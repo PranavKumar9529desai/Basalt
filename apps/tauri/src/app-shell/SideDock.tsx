@@ -9,12 +9,19 @@
  * store's `docks` slice; this component only maps store state to primitives.
  */
 import { useEffect } from "react";
-import { viewRegistry } from "@workspace/views";
+import { leafRegistry, viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
-import { DockGroupStrip, SidebarPanel } from "@workspace/ui/components/sidebar";
-import type { DockGroupTabItem } from "@workspace/ui/components/sidebar";
-import { useTabsStore } from "../features/tabs";
-import type { DockGroupState, DockState } from "../features/tabs";
+import {
+  DockGroupStrip,
+  SidebarPanel,
+  type DockGroupTabItem,
+  type DockTabMenuEntry,
+} from "@workspace/ui/components/sidebar";
+import {
+  DockTabContextProvider,
+  useTabsStore,
+} from "../features/tabs";
+import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
 
 export interface SideDockProps {
   side: ViewSide;
@@ -62,8 +69,74 @@ function DockGroup({
   group: DockGroupState;
 }) {
   const dockActivateTab = useTabsStore((s) => s.dockActivateTab);
+  const dockCloseTab = useTabsStore((s) => s.dockCloseTab);
+  const dockSetPinned = useTabsStore((s) => s.dockSetPinned);
+  const dockSplitGroup = useTabsStore((s) => s.dockSplitGroup);
+  const dockMergeTab = useTabsStore((s) => s.dockMergeTab);
+  const dockOpenInPane = useTabsStore((s) => s.dockOpenInPane);
 
   if (group.tabIds.length === 0) return null;
+
+  const groupLabel = (g: DockGroupState): string => {
+    const first = g.tabIds[0] ? dock.tabs[g.tabIds[0]] : null;
+    const name = first ? viewRegistry.get(first.viewType)?.name : undefined;
+    return `Group ${dock.groups.indexOf(g) + 1}${name ? ` — ${name}` : ""}`;
+  };
+
+  const buildMenu = (tab: DockTabState): DockTabMenuEntry[] => {
+    const view = viewRegistry.get(tab.viewType);
+    const entries: DockTabMenuEntry[] = [
+      {
+        id: "activate",
+        label: "Activate",
+        onSelect: () => dockActivateTab(side, tab.id),
+      },
+    ];
+    if (leafRegistry.get(tab.viewType)) {
+      entries.push({
+        id: "open-in-pane",
+        label: "Open in main editor",
+        onSelect: () => dockOpenInPane(tab.id),
+      });
+    }
+    entries.push(
+      {
+        id: "close",
+        label: "Close",
+        disabled: view?.closable === false,
+        onSelect: () => dockCloseTab(side, tab.id),
+      },
+      {
+        id: "pin",
+        label: tab.pinned ? "Unpin" : "Pin",
+        disabled: view?.canPin === false,
+        onSelect: () => dockSetPinned(side, tab.id, !tab.pinned),
+      },
+      {
+        id: "split-after",
+        label: "Split to new group below",
+        onSelect: () => dockSplitGroup(side, tab.id, "after"),
+      },
+      {
+        id: "split-before",
+        label: "Split to new group above",
+        onSelect: () => dockSplitGroup(side, tab.id, "before"),
+      },
+    );
+    const others = dock.groups.filter((g) => g.id !== group.id);
+    if (others.length > 0) {
+      entries.push({
+        id: "move-to",
+        label: "Move to group",
+        submenu: others.map((g) => ({
+          id: g.id,
+          label: groupLabel(g),
+          onSelect: () => dockMergeTab(side, tab.id, g.id),
+        })),
+      });
+    }
+    return entries;
+  };
 
   const items: DockGroupTabItem[] = group.tabIds.map((id) => {
     const tab = dock.tabs[id];
@@ -74,6 +147,7 @@ function DockGroup({
       icon: view ? <view.icon size={14} stroke={1.5} /> : null,
       active: id === group.activeTabId,
       pinned: tab?.pinned ?? false,
+      menuItems: tab ? buildMenu(tab) : undefined,
     };
   });
 
@@ -98,13 +172,24 @@ function DockGroup({
         if (view.keepAlive === false && !active) return null;
         const Content = view.component;
         return (
-          <div
+          <DockTabContextProvider
             key={id}
-            aria-hidden={active ? undefined : "true"}
-            className={active ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}
+            value={{
+              side,
+              groupId: group.id,
+              tabId: id,
+              viewType: tab.viewType,
+              pinned: tab.pinned ?? false,
+              setPinned: (pinned) => dockSetPinned(side, id, pinned),
+            }}
           >
-            <Content />
-          </div>
+            <div
+              aria-hidden={active ? undefined : "true"}
+              className={active ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}
+            >
+              <Content />
+            </div>
+          </DockTabContextProvider>
         );
       })}
     </div>

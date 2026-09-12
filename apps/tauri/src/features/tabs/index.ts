@@ -5,6 +5,11 @@ export { SplitPane } from "./components/SplitPane";
 export { TabDragGhost } from "./components/TabDragGhost";
 export { useTabDnD } from "./hooks/useTabDnD";
 export { useTabPersistence } from "./hooks/useTabPersistence";
+export {
+  DockTabContextProvider,
+  useDockTabContext,
+} from "./dockTabContext";
+export type { DockTabContextValue } from "./dockTabContext";
 export { getTabByPath } from "./store/selectors";
 export type { CloseTabOptions, OpenTabOptions, TabsState } from "./store";
 export { useTabsStore } from "./store";

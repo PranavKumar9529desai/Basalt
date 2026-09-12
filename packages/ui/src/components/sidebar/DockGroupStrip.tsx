@@ -6,6 +6,15 @@
  * dropdown. The active view's header actions are passed through the
  * `actions` slot. Colors are `--sat-*` tokens; layout is Tailwind only.
  */
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "../ui/context-menu";
 import { IconDotsVertical } from "@tabler/icons-react";
 import { memo } from "react";
 import type { ReactNode } from "react";
@@ -19,12 +28,31 @@ import {
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
+export interface DockTabMenuItem {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  disabled?: boolean;
+  onSelect?: () => void;
+}
+
+export interface DockTabSubmenu {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  submenu: DockTabMenuItem[];
+}
+
+export type DockTabMenuEntry = DockTabMenuItem | DockTabSubmenu;
+
 export interface DockGroupTabItem {
   id: string;
   label: string;
   icon: ReactNode;
   active: boolean;
   pinned: boolean;
+  /** Right-click menu entries (absent → no context menu). */
+  menuItems?: DockTabMenuEntry[];
 }
 
 export interface DockGroupStripProps {
@@ -45,40 +73,86 @@ const DockTabButton = memo(function DockTabButton({
   onActivateTab: (id: string) => void;
   tooltipSide?: "top" | "right" | "bottom" | "left";
 }) {
+  const button = (
+    <Button
+      type="button"
+      variant="sat-ghost"
+      size="icon"
+      aria-label={item.label}
+      aria-current={item.active ? "true" : undefined}
+      onClick={() => onActivateTab(item.id)}
+      className={cn(
+        "relative h-7 w-7 rounded",
+        item.active
+          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
+      )}
+    >
+      {item.icon}
+      {item.pinned ? (
+        <span
+          className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-[var(--sat-accent-primary)]"
+          aria-hidden="true"
+        />
+      ) : null}
+    </Button>
+  );
+
+  const trigger = (
+    <TooltipTrigger render={button}>{item.icon}</TooltipTrigger>
+  );
+
+  const menu = item.menuItems;
+  if (!menu?.length) {
+    return (
+      <Tooltip>
+        {trigger}
+        <TooltipContent side={tooltipSide}>
+          <span className="text-xs">{item.label}</span>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            variant="sat-ghost"
-            size="icon"
-            aria-label={item.label}
-            aria-current={item.active ? "true" : undefined}
-            onClick={() => onActivateTab(item.id)}
-            className={cn(
-              "relative h-7 w-7 rounded",
-              item.active
-                ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-                : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
-            )}
-          >
-            {item.icon}
-            {item.pinned ? (
-              <span
-                className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-[var(--sat-accent-primary)]"
-                aria-hidden="true"
-              />
-            ) : null}
-          </Button>
-        }
-      >
-        {item.icon}
-      </TooltipTrigger>
-      <TooltipContent side={tooltipSide}>
-        <span className="text-xs">{item.label}</span>
-      </TooltipContent>
-    </Tooltip>
+    <ContextMenu>
+      <Tooltip>
+        <ContextMenuTrigger render={trigger}>{item.icon}</ContextMenuTrigger>
+        <TooltipContent side={tooltipSide}>
+          <span className="text-xs">{item.label}</span>
+        </TooltipContent>
+      </Tooltip>
+      <ContextMenuContent align="start" className="min-w-44">
+        {menu.map((entry) =>
+          "submenu" in entry ? (
+            <ContextMenuSub key={entry.id}>
+              <ContextMenuSubTrigger disabled={entry.disabled}>
+                {entry.label}
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                {entry.submenu.map((child) => (
+                  <ContextMenuItem
+                    key={child.id}
+                    disabled={child.disabled}
+                    onSelect={child.onSelect}
+                  >
+                    {child.label}
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          ) : (
+            <ContextMenuItem
+              key={entry.id}
+              disabled={entry.disabled}
+              onSelect={entry.onSelect}
+            >
+              {entry.label}
+            </ContextMenuItem>
+          ),
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 });
 
