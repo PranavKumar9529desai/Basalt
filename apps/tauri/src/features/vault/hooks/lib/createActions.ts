@@ -13,6 +13,7 @@ export interface CreateActions {
   createNoteInstant: () => Promise<void>;
   createCanvasInstant: () => Promise<void>;
   createDrawingInstant: () => Promise<void>;
+  createKanbanInstant: () => Promise<void>;
   startFolderInline: () => void;
 }
 
@@ -67,6 +68,20 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
     });
     await refreshTree();
   };
+  const createKanbanInstant = async () => {
+    const ctx = deriveParentContext();
+    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    const result = await mutations.createUntitledKanban(
+      ctx.parentRelPath || undefined,
+    );
+    if (!result) return;
+    void editor.loadNote({
+      name: result.name,
+      path: result.path,
+      renameOnOpen: true,
+    });
+    await refreshTree();
+  };
 
   const startFolderInline = () => {
     const ctx = deriveParentContext();
@@ -78,6 +93,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
     createNoteInstant,
     createCanvasInstant,
     createDrawingInstant,
+    createKanbanInstant,
     startFolderInline,
   };
 }

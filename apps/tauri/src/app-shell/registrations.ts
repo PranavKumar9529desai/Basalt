@@ -32,6 +32,12 @@ const Canvas = lazy(() =>
 const Drawing = lazy(() =>
   import("../features/drawing").then((m) => ({ default: m.DrawingView })),
 );
+// Kanban pulls in the board leaf UI — lazy-load like the other document
+// leaves; the marker route (`kanban-plugin:` frontmatter) is resolved by
+// `shared/leafType.ts`.
+const Kanban = lazy(() =>
+  import("../features/kanban").then((m) => ({ default: m.KanbanView })),
+);
 
 /**
  * Boot-time view registrations.
@@ -119,4 +125,11 @@ leafRegistry.register({
   icon: IconPencil,
   extensions: [".excalidraw.md", ".excalidraw"],
   component: Drawing,
+});
+leafRegistry.register({
+  type: "kanban",
+  name: "Kanban",
+  icon: IconTable,
+  extensions: [],
+  component: Kanban,
 });

@@ -119,3 +119,20 @@ commandService.registerCommand(
     );
   },
 );
+
+commandService.registerCommand(
+  "kanban:open-as-markdown",
+  () => {
+    const tab = resolveActiveTab();
+    if (!tab || tab.leafType !== "kanban") return;
+    // Reopen the same path with an explicit markdown leaf type, bypassing
+    // `resolve_note_kind` marker routing (ADR-050 §2.2) so the board is
+    // editable as a plain note.
+    useTabsStore.getState().openInPreview({
+      path: tab.path,
+      title: `${tab.title} (markdown)`,
+      leafType: "markdown",
+    });
+  },
+  () => resolveActiveTab()?.leafType === "kanban",
+);

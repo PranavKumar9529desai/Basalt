@@ -38,6 +38,7 @@ export interface UseVaultMutationsReturn {
   createUntitledNote: (parent?: string) => Promise<CreateNoteResult | null>;
   createUntitledCanvas: (parent?: string) => Promise<CreateNoteResult | null>;
   createUntitledDrawing: (parent?: string) => Promise<CreateNoteResult | null>;
+  createUntitledKanban: (parent?: string) => Promise<CreateNoteResult | null>;
   createFolder: (name: string, parent?: string) => Promise<string | null>;
   movePaths: (
     sourcePaths: string[],
@@ -240,6 +241,23 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     },
     [],
   );
+  const createUntitledKanban = useCallback(
+    async (parent?: string): Promise<CreateNoteResult | null> => {
+      setError(null);
+      setIsLoading(true);
+      try {
+        return await invoke<CreateNoteResult>("create_untitled_kanban", {
+          parent: parent ?? null,
+        });
+      } catch (err) {
+        setError(String(err));
+        return null;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [],
+  );
 
   const createFolder = useCallback(
     async (name: string, parent?: string): Promise<string | null> => {
@@ -293,6 +311,7 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     createUntitledNote,
     createUntitledCanvas,
     createUntitledDrawing,
+    createUntitledKanban,
     createFolder,
     movePaths,
     isDeleteConfirmOpen,

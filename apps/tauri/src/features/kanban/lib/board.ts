@@ -1,0 +1,201 @@
+/**
+ * Pure board mutations (ADR-050 §2.3: DnD-agnostic mutation layer).
+ *
+ * Every function returns a NEW board — components commit through the
+ * autosave hook, which serializes via `save_kanban`; nothing here touches
+ * IPC or the DOM. Only card-shaped entries are mutated; raw lines (blanks,
+ * stray prose) keep their position.
+ *
+ * All card operations address cards by ENTRY index (index into
+ * `lane.entries`), which is what the UI and DnD layer already hold.
+ */
+
+import type { Card, KanbanBoard, Lane, LaneEntry } from "../types";
+
+/** The card at an entry index, or null for a raw line. */
+export function cardAt(entries: LaneEntry[], entryIndex: number): Card | null {
+  const entry = entries[entryIndex];
+  return typeof entry === "string" ? null : entry;
+}
+
+/** True when the entry index holds a card. */
+export function isCardEntry(entries: LaneEntry[], entryIndex: number): boolean {
+  return cardAt(entries, entryIndex) !== null;
+}
+
+/** Count of cards in an entries list (raw lines excluded). */
+export function cardCount(entries: LaneEntry[]): number {
+  let n = 0;
+  for (const entry of entries) {
+    if (typeof entry !== "string") n += 1;
+  }
+  return n;
+}
+
+/**
+ * Plugin-compatible block id (`uid(7)`): 7 chars of `[a-z0-9]`. Written back
+ * on the card's first line exactly like the plugin (`^` + id).
+ */
+export function generateBlockId(): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let id = "";
+  for (let i = 0; i < 7; i += 1) {
+    id += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return id;
+}
+
+/** Create a new unchecked card with a generated block id. */
+export function createCard(title: string): Card {
+  const blockId = generateBlockId();
+  return {
+    prefix: "- [ ] ",
+    check_char: " ",
+    title_raw: `${title} ^${blockId}`,
+    block_id: blockId,
+    metadata: { date: null, time: null, tags: [] },
+    lines: [],
+  };
+}
+
+/** Replace the card's display title, keeping its block id on the line. */
+export function updateCardTitle(
+  board: KanbanBoard,
+  laneIndex: number,
+  entryIndex: number,
+  title: string,
+): KanbanBoard {
+  return updateCard(board, laneIndex, entryIndex, (card) => {
+    const blockSuffix = card.block_id ? ` ^${card.block_id}` : "";
+    const clean = title.trimEnd();
+    return { ...card, title_raw: clean + blockSuffix };
+  });
+}
+
+/** Append a card at the end of a lane's entries (after any raw lines). */
+export function addCard(
+  board: KanbanBoard,
+  laneIndex: number,
+  card: Card,
+): KanbanBoard {
+  return mapBoard(board, (lanes) =>
+    lanes.map((lane, li) =>
+      li === laneIndex ? { ...lane, entries: [...lane.entries, card] } : lane,
+    ),
+  );
+}
+/** Toggle a card between `[ ]` (open) and `[x]` (done). */
+export function toggleCard(
+  board: KanbanBoard,
+  laneIndex: number,
+  entryIndex: number,
+): KanbanBoard {
+  return updateCard(board, laneIndex, entryIndex, (card) => {
+    const next = card.check_char === " " ? "x" : " ";
+    // `prefix` is `<marker> [<c>]<space?>` — rewrite only the check char.
+    return {
+      ...card,
+      check_char: next,
+      prefix: card.prefix.slice(0, 4) + next + card.prefix.slice(5),
+    };
+  });
+}
+
+/** Remove the card at an entry index (raw lines keep their position). */
+export function removeCard(
+  board: KanbanBoard,
+  laneIndex: number,
+  entryIndex: number,
+): KanbanBoard {
+  return mapBoard(board, (lanes) =>
+    lanes.map((lane, li) => {
+      if (li !== laneIndex) return lane;
+      return {
+        ...lane,
+        entries: lane.entries.filter((_, ei) => ei !== entryIndex),
+      };
+    }),
+  );
+}
+
+/**
+ * Move a card from one lane/entry to a target lane entry position — the
+ * single mutation DnD uses for sort-in-lane, cross-lane move, and archive.
+ * Raw lines travel with neither source nor target positions: the source card
+ * is removed from its lane, the destination lane inserts a fresh card entry
+ * (raw line separators in the destination are left in place).
+ */
+export function moveCard(
+  board: KanbanBoard,
+  fromLaneIndex: number,
+  fromEntryIndex: number,
+  toLaneIndex: number,
+  toEntryIndex: number,
+): KanbanBoard {
+  const source = board.lanes[fromLaneIndex];
+  const card = cardAt(source.entries, fromEntryIndex);
+  if (!card) return board; // not a card — nothing to move
+
+  return mapBoard(board, (lanes) =>
+    lanes.map((lane, li) => {
+      if (li === fromLaneIndex && li === toLaneIndex) {
+        // Same lane: remove the source, then insert before the target entry
+        // (target index measured in the post-removal list when it was after
+        // the source).
+        let entries = lane.entries.filter((_, ei) => ei !== fromEntryIndex);
+        const insertAt =
+          toEntryIndex > fromEntryIndex ? toEntryIndex - 1 : toEntryIndex;
+        entries = [
+          ...entries.slice(0, insertAt),
+          card,
+          ...entries.slice(insertAt),
+        ];
+        return { ...lane, entries };
+      }
+      if (li === fromLaneIndex) {
+        return {
+          ...lane,
+          entries: lane.entries.filter((_, ei) => ei !== fromEntryIndex),
+        };
+      }
+      if (li === toLaneIndex) {
+        return {
+          ...lane,
+          entries: [
+            ...lane.entries.slice(0, toEntryIndex),
+            card,
+            ...lane.entries.slice(toEntryIndex),
+          ],
+        };
+      }
+      return lane;
+    }),
+  );
+}
+
+function updateCard(
+  board: KanbanBoard,
+  laneIndex: number,
+  entryIndex: number,
+  update: (card: Card) => Card,
+): KanbanBoard {
+  return mapBoard(board, (lanes) =>
+    lanes.map((lane, li) => {
+      if (li !== laneIndex) return lane;
+      return {
+        ...lane,
+        entries: lane.entries.map((entry, ei) => {
+          if (ei !== entryIndex || typeof entry === "string") return entry;
+          return update(entry);
+        }),
+      };
+    }),
+  );
+}
+
+function mapBoard(
+  board: KanbanBoard,
+  mapLanes: (lanes: Lane[]) => Lane[],
+): KanbanBoard {
+  return { ...board, lanes: mapLanes(board.lanes) };
+}

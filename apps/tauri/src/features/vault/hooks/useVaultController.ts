@@ -50,6 +50,7 @@ export interface UseVaultControllerReturn {
   createNoteInstant: () => Promise<void>;
   createCanvasInstant: () => Promise<void>;
   createDrawingInstant: () => Promise<void>;
+  createKanbanInstant: () => Promise<void>;
   startFolderInline: () => void;
   cutIds: Set<string>;
   canPasteToMenuTarget: boolean;
@@ -162,6 +163,7 @@ export function useVaultController(
     createNoteInstant,
     createCanvasInstant,
     createDrawingInstant,
+    createKanbanInstant,
     startFolderInline,
   } = useMemo(
     () =>
@@ -272,11 +274,11 @@ export function useVaultController(
       lastFileClickRef,
     ],
   );
-
   return {
     createNoteInstant,
     createCanvasInstant,
     createDrawingInstant,
+    createKanbanInstant,
     startFolderInline,
     cutIds,
     canPasteToMenuTarget,

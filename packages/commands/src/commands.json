@@ -18,6 +18,18 @@
     "icon": "IconPencil"
   },
   {
+    "id": "kanban:create-board",
+    "name": "Create New Board",
+    "category": "File",
+    "icon": "IconLayoutKanban"
+  },
+  {
+    "id": "kanban:open-as-markdown",
+    "name": "Open Kanban Board as Markdown",
+    "category": "View",
+    "icon": "IconMarkdown"
+  },
+  {
     "id": "app:delete-file",
     "name": "Delete Current Note",
     "category": "File",
