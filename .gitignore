@@ -12,3 +12,6 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 # Local scratch vaults (test data, not part of the repo)
 /Excalidraw/
 /local/
+
+# Headless-Chromium repro harness build output (rebuilt by run.sh)
+packages/editor/tests/browser/dist/

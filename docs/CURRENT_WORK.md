@@ -52,6 +52,14 @@ ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
 
 ## Recently completed (2026-09-11 → 12, all committed)
 
+- **Browser repro harness (debugging tool)** — deterministic headless-Chromium
+  harness for editor scroll/layout/geometry defects:
+  `packages/editor/tests/browser/` (`repro.ts` matrix, `scan.ts` fold-glue
+  verdicts, `run.sh` one-command runner) + recipe doc
+  [`docs/browser-repro-harness.md`](./browser-repro-harness.md). Validated the
+  `</>` code-toggle scroll-jump fix end-to-end: every in-body collapse is
+  fold-glued (≤4 px), near-bottom collapse is accepted CM-native clamp.
+  **Harness files are currently untracked — commit on request.**
 - **Task query perf campaign** — ADR-030/041/045/046/048 optimizations on
   `basalt-task`: off-main-thread queries, Schwartzian sort, top-K LIMIT, fused
   push-down, O(1) line numbers, single-flight dedup, allocation-free filters.
