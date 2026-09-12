@@ -7,6 +7,7 @@ import {
   IconCheck,
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import {
   Tooltip,
   TooltipTrigger,
@@ -187,7 +188,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
         <div className="flex-1 w-full h-full overflow-hidden flex flex-col relative">
           {isEditing ? (
             <div className="p-3 flex flex-col justify-center gap-1 w-full h-full">
-              <input
+              <Input
                 ref={inputRef}
                 type="text"
                 value={inputUrl}

@@ -2,6 +2,8 @@ import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Label } from "@workspace/ui/components/ui/label";
+import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Select } from "@workspace/ui/components/ui/select";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { useCallback, useState } from "react";
@@ -38,9 +40,9 @@ function SmartCheckbox({
         onCheckedChange={onChange}
         className="h-4 w-4"
       />
-      <label htmlFor={id} className="text-xs text-[var(--sat-text-secondary)]">
+      <Label htmlFor={id} className="text-xs text-[var(--sat-text-secondary)]">
         {label}
-      </label>
+      </Label>
     </div>
   );
 }
@@ -106,7 +108,9 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
           </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 px-5 py-4">
+          <ScrollArea className="h-full">
+            <div className="space-y-4">
           <div className="space-y-1.5">
             <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
               Note
@@ -192,12 +196,12 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
           </div>
 
           <div className="space-y-1.5">
-            <label
+            <Label
               htmlFor="export-font-size"
               className="text-xs font-medium text-[var(--sat-text-secondary)]"
             >
               Font Size
-            </label>
+            </Label>
             <div className="flex items-center gap-3">
               <Slider.Root
                 id="export-font-size"
@@ -263,6 +267,8 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
               />
             </div>
           </div>
+            </div>
+          </ScrollArea>
         </div>
 
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--sat-layout-border)]">

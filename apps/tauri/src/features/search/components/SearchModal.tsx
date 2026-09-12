@@ -3,6 +3,7 @@ import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { Input } from "@workspace/ui/components/ui/input";
 
 import { useSearchStore } from "../store";
 import { PreviewPane } from "./PreviewPane";
@@ -185,7 +186,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         <div className="grid grid-cols-[minmax(0,42%)_minmax(0,1fr)] border-b border-[var(--sat-layout-border)]">
           <div className="flex items-center gap-2 px-4 py-3 border-r border-[var(--sat-layout-border)]">
             <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
-            <input
+            <Input
               ref={inputRef}
               value={searchQuery}
               onChange={handleChange}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { Button } from "@workspace/ui/components/ui/button";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 
 export interface SidebarSectionProps {
@@ -28,10 +29,12 @@ export function SidebarSection({
 
   return (
     <div className={cn("flex flex-col", className)}>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="xs"
         onClick={() => setCollapsed((c) => !c)}
-        className="flex h-7 shrink-0 items-center gap-1 px-2 text-left hover:bg-[var(--sat-surface-3)] transition-colors w-full"
+        className="flex h-7 shrink-0 items-center gap-1 px-2 text-left w-full"
         aria-expanded={!collapsed}
       >
         {collapsed ? (
@@ -50,7 +53,7 @@ export function SidebarSection({
         <span className="truncate text-xs font-semibold uppercase tracking-wide text-[var(--sat-text-secondary)] select-none">
           {title}
         </span>
-      </button>
+      </Button>
       {!collapsed && (
         <div className="min-h-0 overflow-y-auto flex-1">{children}</div>
       )}

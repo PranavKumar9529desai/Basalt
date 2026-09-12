@@ -3,6 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useLeafServices, type LeafServices } from "@workspace/views";
 import { exportSceneToSvg } from "../lib/export";
 import type { DrawingPayload, ExcalidrawSceneData } from "../types";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 
 export interface DrawingEmbedProps {
   path: string;
@@ -92,24 +97,32 @@ export const DrawingEmbed = memo(function DrawingEmbed({
   };
 
   return (
-    <div
-      ref={containerRef}
-      onDoubleClick={handleDoubleClick}
-      className={`my-3 overflow-hidden rounded-lg border border-[var(--sat-layout-border,#27272a)] bg-[var(--sat-surface-1,#121110)] p-2 transition-shadow hover:shadow-md cursor-pointer ${
-        className || ""
-      }`}
-      title="Double click to open drawing"
-    >
-      {loading && (
-        <div className="flex h-32 items-center justify-center text-xs text-[var(--sat-text-muted,#71717a)]">
-          Loading drawing preview…
-        </div>
-      )}
-      {error && (
-        <div className="flex h-16 items-center justify-center text-xs text-red-400">
-          Failed to load drawing preview
-        </div>
-      )}
-    </div>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <div
+            ref={containerRef}
+            onDoubleClick={handleDoubleClick}
+            className={`my-3 overflow-hidden rounded-lg border border-[var(--sat-layout-border,#27272a)] bg-[var(--sat-surface-1,#121110)] p-2 transition-shadow hover:shadow-md cursor-pointer ${
+              className || ""
+            }`}
+          >
+            {loading && (
+              <div className="flex h-32 items-center justify-center text-xs text-[var(--sat-text-muted,#71717a)]">
+                Loading drawing preview…
+              </div>
+            )}
+            {error && (
+              <div className="flex h-16 items-center justify-center text-xs text-red-400">
+                Failed to load drawing preview
+              </div>
+            )}
+          </div>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Double click to open drawing</span>
+      </TooltipContent>
+    </Tooltip>
   );
 });

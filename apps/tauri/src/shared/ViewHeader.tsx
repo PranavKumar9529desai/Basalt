@@ -11,6 +11,11 @@ import {
 import { commandService } from "@workspace/commands";
 import { segmentsOf, stemOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 import { BookOpenIcon, PenLineIcon } from "@workspace/ui/components/icons";
 import {
   ContextMenu,
@@ -120,33 +125,41 @@ export function ViewHeader({
     <div className="relative flex h-9 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-2">
       <div className="flex items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
-          <Button
-            ref={backBtnRef}
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Back"
-            title={
-              canGoBack
-                ? `Back (${history[historyIndex - 1]?.title ?? "Previous note"})`
-                : "Back"
-            }
-            disabled={!canGoBack}
-            onClick={handleBackClick}
-            onContextMenu={(e) => {
-              if (previousEntries.length > 0) {
-                e.preventDefault();
-                e.stopPropagation();
-                setBackMenuOpen(true);
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  ref={backBtnRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Back"
+                  disabled={!canGoBack}
+                  onClick={handleBackClick}
+                  onContextMenu={(e) => {
+                    if (previousEntries.length > 0) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setBackMenuOpen(true);
+                    }
+                  }}
+                  className={cn(
+                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                    !canGoBack && "opacity-40 pointer-events-none",
+                  )}
+                >
+                  <IconChevronLeft size={14} />
+                </Button>
               }
-            }}
-            className={cn(
-              "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-              !canGoBack && "opacity-40 pointer-events-none",
-            )}
-          >
-            <IconChevronLeft size={14} />
-          </Button>
+            />
+            <TooltipContent side="bottom">
+              <span>
+                {canGoBack
+                  ? `Back (${history[historyIndex - 1]?.title ?? "Previous note"})`
+                  : "Back"}
+              </span>
+            </TooltipContent>
+          </Tooltip>
           {backMenuOpen && (
             <ContextMenuContent
               anchor={backBtnRef.current ?? undefined}
@@ -178,35 +191,42 @@ export function ViewHeader({
             </ContextMenuContent>
           )}
         </ContextMenu>
-
         <ContextMenu open={forwardMenuOpen} onOpenChange={setForwardMenuOpen}>
-          <Button
-            ref={forwardBtnRef}
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Forward"
-            title={
-              canGoForward
-                ? `Forward (${history[historyIndex + 1]?.title ?? "Next note"})`
-                : "Forward"
-            }
-            disabled={!canGoForward}
-            onClick={handleForwardClick}
-            onContextMenu={(e) => {
-              if (forwardEntries.length > 0) {
-                e.preventDefault();
-                e.stopPropagation();
-                setForwardMenuOpen(true);
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  ref={forwardBtnRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Forward"
+                  disabled={!canGoForward}
+                  onClick={handleForwardClick}
+                  onContextMenu={(e) => {
+                    if (forwardEntries.length > 0) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setForwardMenuOpen(true);
+                    }
+                  }}
+                  className={cn(
+                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                    !canGoForward && "opacity-40 pointer-events-none",
+                  )}
+                >
+                  <IconChevronRight size={14} />
+                </Button>
               }
-            }}
-            className={cn(
-              "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-              !canGoForward && "opacity-40 pointer-events-none",
-            )}
-          >
-            <IconChevronRight size={14} />
-          </Button>
+            />
+            <TooltipContent side="bottom">
+              <span>
+                {canGoForward
+                  ? `Forward (${history[historyIndex + 1]?.title ?? "Next note"})`
+                  : "Forward"}
+              </span>
+            </TooltipContent>
+          </Tooltip>
           {forwardMenuOpen && (
             <ContextMenuContent
               anchor={forwardBtnRef.current ?? undefined}
@@ -248,25 +268,35 @@ export function ViewHeader({
 
       <div className="ml-auto flex items-center gap-1">
         {canToggleMode && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={viewMode === "reading" ? "Edit note" : "Reading view"}
-            title={
-              viewMode === "reading"
-                ? "Edit note (Ctrl/Cmd+E)"
-                : "Reading view (Ctrl/Cmd+E)"
-            }
-            onClick={handleModeClick}
-            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-          >
-            {viewMode === "reading" ? (
-              <PenLineIcon size={14} />
-            ) : (
-              <BookOpenIcon size={14} />
-            )}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={
+                    viewMode === "reading" ? "Edit note" : "Reading view"
+                  }
+                  onClick={handleModeClick}
+                  className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                >
+                  {viewMode === "reading" ? (
+                    <PenLineIcon size={14} />
+                  ) : (
+                    <BookOpenIcon size={14} />
+                  )}
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>
+                {viewMode === "reading"
+                  ? "Edit note (Ctrl/Cmd+E)"
+                  : "Reading view (Ctrl/Cmd+E)"}
+              </span>
+            </TooltipContent>
+          </Tooltip>
         )}
 
         <ContextMenu open={open} onOpenChange={setOpen}>

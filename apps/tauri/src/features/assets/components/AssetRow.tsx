@@ -1,4 +1,9 @@
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 import type { AssetInfo } from "../types";
 
 function formatSize(bytes: number): string {
@@ -31,9 +36,18 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       onClick={() => onOpen?.(asset.abs_path)}
       className="w-full items-center gap-2 px-3 py-1.5 text-left justify-start hover:bg-[var(--sat-surface-2)] group"
     >
-      <span className="text-sm shrink-0" title={asset.file_type}>
-        {TYPE_ICONS[asset.file_type] ?? "📎"}
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span className="text-sm shrink-0">
+              {TYPE_ICONS[asset.file_type] ?? "📎"}
+            </span>
+          }
+        />
+        <TooltipContent side="bottom">
+          <span>{asset.file_type}</span>
+        </TooltipContent>
+      </Tooltip>
 
       <span className="flex-1 truncate text-xs text-[var(--sat-text-primary)]">
         {asset.file_name}
@@ -50,12 +64,18 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       )}
 
       {isOrphan && (
-        <span
-          className="shrink-0 rounded bg-[var(--sat-state-warning,#f59e0b)]/20 px-1 py-px text-[10px] text-[var(--sat-state-warning,#f59e0b)]"
-          title="Not referenced by any note"
-        >
-          orphan
-        </span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span className="shrink-0 rounded bg-[var(--sat-state-warning,#f59e0b)]/20 px-1 py-px text-[10px] text-[var(--sat-state-warning,#f59e0b)]">
+                orphan
+              </span>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>Not referenced by any note</span>
+          </TooltipContent>
+        </Tooltip>
       )}
     </Button>
   );

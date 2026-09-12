@@ -3,6 +3,11 @@ import { cn } from "@workspace/ui/lib/utils";
 import { useState, useMemo } from "react";
 import { SidebarPanel, SidebarSection } from "@workspace/ui/components/sidebar";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 
 export interface SideDockProps {
   side: ViewSide;
@@ -93,24 +98,33 @@ export function SideDock({
             const isVisible = visibleSections.has(view.type);
             const Icon = view.icon;
             return (
-              <Button
-                key={view.type}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={view.name}
-                title={isVisible ? `Hide ${view.name}` : `Show ${view.name}`}
-                aria-pressed={isVisible}
-                onClick={() => toggleSection(view.type)}
-                className={cn(
-                  "rounded",
-                  isVisible
-                    ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-                )}
-              >
-                <Icon size={18} stroke={1.5} />
-              </Button>
+              <Tooltip key={view.type}>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={view.name}
+                      aria-pressed={isVisible}
+                      onClick={() => toggleSection(view.type)}
+                      className={cn(
+                        "rounded",
+                        isVisible
+                          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+                          : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                      )}
+                    >
+                      <Icon size={18} stroke={1.5} />
+                    </Button>
+                  }
+                />
+                <TooltipContent side="bottom">
+                  <span>
+                    {isVisible ? `Hide ${view.name}` : `Show ${view.name}`}
+                  </span>
+                </TooltipContent>
+              </Tooltip>
             );
           })}
 
@@ -150,24 +164,31 @@ export function SideDock({
               const isActive = view.type === active.type;
               const Icon = view.icon;
               return (
-                <Button
-                  key={view.type}
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={view.name}
-                  title={view.name}
-                  aria-pressed={isActive}
-                  onClick={() => setActiveType(view.type)}
-                  className={cn(
-                    "rounded",
-                    isActive
-                      ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-                      : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-                  )}
-                >
-                  <Icon size={18} stroke={1.5} />
-                </Button>
+                <Tooltip key={view.type}>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={view.name}
+                        aria-pressed={isActive}
+                        onClick={() => setActiveType(view.type)}
+                        className={cn(
+                          "rounded",
+                          isActive
+                            ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+                            : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                        )}
+                      >
+                        <Icon size={18} stroke={1.5} />
+                      </Button>
+                    }
+                  />
+                  <TooltipContent side="bottom">
+                    <span>{view.name}</span>
+                  </TooltipContent>
+                </Tooltip>
               );
             })
           : null}

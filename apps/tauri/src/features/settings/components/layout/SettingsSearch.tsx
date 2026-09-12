@@ -1,6 +1,7 @@
 import { IconSearch, IconX } from "@tabler/icons-react";
 import { useRef } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 
 export interface SettingsSearchProps {
   value: string;
@@ -26,7 +27,7 @@ export function SettingsSearch({
         size={14}
         className="absolute left-2.5 text-[var(--sat-text-muted)] flex-shrink-0"
       />
-      <input
+      <Input
         ref={inputRef}
         type="text"
         value={value}

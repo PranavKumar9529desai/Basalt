@@ -22,6 +22,11 @@ import {
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -181,26 +186,34 @@ function WorkspaceShell({
             onCloseTab={handleTabClose}
             onPinToggle={handleTabPinToggle}
             rightSlot={
-              <Button
-                type="button"
-                variant="sat-ghost"
-                size="icon"
-                onClick={() => setRightSidebarOpen((v) => !v)}
-                title={
-                  rightSidebarOpen
-                    ? "Collapse right sidebar"
-                    : "Expand right sidebar"
-                }
-                aria-label="Toggle right sidebar"
-                aria-pressed={rightSidebarOpen}
-                className="h-full w-8"
-              >
-                {rightSidebarOpen ? (
-                  <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
-                ) : (
-                  <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
-                )}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="sat-ghost"
+                      size="icon"
+                      onClick={() => setRightSidebarOpen((v) => !v)}
+                      aria-label="Toggle right sidebar"
+                      aria-pressed={rightSidebarOpen}
+                      className="h-full w-8"
+                    >
+                      {rightSidebarOpen ? (
+                        <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
+                      ) : (
+                        <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
+                      )}
+                    </Button>
+                  }
+                />
+                <TooltipContent side="bottom">
+                  <span>
+                    {rightSidebarOpen
+                      ? "Collapse right sidebar"
+                      : "Expand right sidebar"}
+                  </span>
+                </TooltipContent>
+              </Tooltip>
             }
           />
           <ViewHeader

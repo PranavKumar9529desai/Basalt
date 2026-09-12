@@ -5,6 +5,7 @@ import { IconAlertCircle, IconRotate, IconUnlink } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import {
   Tooltip,
   TooltipTrigger,
@@ -125,7 +126,7 @@ export function HotkeysSection() {
   return (
     <div>
       <div className="mb-3 flex min-h-8 items-center gap-3">
-        <input
+        <Input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState, type FC } from "react";
 import type { BacklinkEntry } from "../types";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 
 interface BacklinksSidebarProps {
   /** Notes that link to the active note, each with its mention lines. */
@@ -79,7 +80,7 @@ export const BacklinksSidebar: FC<BacklinksSidebarProps> = ({
           </span>
         )}
         {backlinks.length > 1 && (
-          <input
+          <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter"

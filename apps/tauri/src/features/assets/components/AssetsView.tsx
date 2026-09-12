@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import {
   Tooltip,
   TooltipTrigger,
@@ -133,7 +134,7 @@ export function AssetsView() {
 
       {/* Search + toggles */}
       <div className="flex items-center gap-1 px-2 py-1.5 shrink-0">
-        <input
+        <Input
           type="text"
           placeholder="Filter…"
           value={search}

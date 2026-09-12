@@ -10,6 +10,11 @@ import {
   IconFocus2,
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 
 export interface CanvasToolbarProps {
   onAddTextCard: () => void;
@@ -30,17 +35,25 @@ function ToolButton({
   onClick?: () => void;
 }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-lg"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      className="text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] hover:scale-105 active:scale-95"
-    >
-      <Icon size={20} stroke={1.5} />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-lg"
+            aria-label={label}
+            onClick={onClick}
+            className="text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] hover:scale-105 active:scale-95"
+          >
+            <Icon size={20} stroke={1.5} />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>{label}</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

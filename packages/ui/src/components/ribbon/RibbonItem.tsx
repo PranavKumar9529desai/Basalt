@@ -1,3 +1,4 @@
+import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import type { FC, ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -26,15 +27,17 @@ export const RibbonItem: FC<RibbonItemProps> = ({
     <Tooltip>
       <TooltipTrigger
         render={
-          <button
+          <Button
             type="button"
+            variant="sat-ghost"
+            size="icon"
             aria-label={label}
             onClick={() => onClick(id)}
             className={cn(
-              "relative flex items-center justify-center py-2.5 w-full transition-colors outline-none",
+              "relative flex items-center justify-center py-2.5 w-full",
               isActive
                 ? "text-[var(--sat-text-primary)]"
-                : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                : "text-[var(--sat-text-muted)]",
             )}
           />
         }

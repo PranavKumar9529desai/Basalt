@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { FC, ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { Button } from "@workspace/ui/components/ui/button";
 
 export interface SidebarAction {
   id: string;
@@ -49,12 +50,14 @@ export const SidebarActionButtons: FC<{ actions: SidebarAction[] }> = memo(
         <Tooltip key={action.id}>
           <TooltipTrigger
             render={
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 aria-label={action.label}
                 onClick={action.onClick}
                 disabled={action.disabled}
-                className="p-1 rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] disabled:cursor-not-allowed"
               />
             }
           >

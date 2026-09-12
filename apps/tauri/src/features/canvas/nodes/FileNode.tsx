@@ -141,12 +141,18 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
                 className="text-[var(--sat-text-muted)] shrink-0"
               />
             )}
-            <span
-              className="text-xs font-semibold truncate text-[var(--sat-text-primary)]"
-              title={filePath}
-            >
-              {fileName}
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="text-xs font-semibold truncate text-[var(--sat-text-primary)]">
+                    {fileName}
+                  </span>
+                }
+              />
+              <TooltipContent side="bottom">
+                <span>{filePath}</span>
+              </TooltipContent>
+            </Tooltip>
             {subpath && (
               <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-muted)] shrink-0">
                 {subpath}

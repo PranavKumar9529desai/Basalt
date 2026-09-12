@@ -10,6 +10,7 @@ import {
   exportSceneToSvg,
 } from "../lib/export";
 import { stemOf } from "@workspace/ui";
+import { Textarea } from "@workspace/ui/components/ui/textarea";
 
 export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
   const {
@@ -98,7 +99,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
         />
       ) : (
         <div className="relative flex-1 w-full h-full p-4 overflow-auto">
-          <textarea
+          <Textarea
             aria-label="Raw Markdown editor"
             className="w-full h-full min-h-[400px] p-4 font-mono text-sm leading-relaxed rounded-lg border border-[var(--sat-layout-border,#27272a)] bg-[var(--sat-surface-2,#18181b)] text-[var(--sat-text-default,#fafafa)] resize-none outline-none focus:ring-1 focus:ring-[var(--sat-accent-primary,#f97316)]"
             value={rawMarkdown}

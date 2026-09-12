@@ -10,6 +10,7 @@ import {
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Input } from "@workspace/ui/components/ui/input";
 
 export interface AssetInfo {
   rel_path: string;
@@ -133,7 +134,7 @@ export function AssetPickerModal({
             size={18}
             className="text-[var(--sat-text-muted)] shrink-0"
           />
-          <input
+          <Input
             ref={inputRef}
             type="text"
             className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-none text-sm"
