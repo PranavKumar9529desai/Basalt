@@ -288,3 +288,117 @@ describe("parseTaskQuery — full query shape", () => {
     expect(parsed.query.groups).toHaveLength(0);
   });
 });
+
+describe("parseTaskQuery — combined instructions on one line", () => {
+  const today = new Date(2026, 8, 10); // 2026-09-10 (Thursday)
+
+  it("parses status + limit on one line", () => {
+    const parsed = parseTaskQuery("not done limit 20", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters).toEqual([
+      { field: "status", op: "not_done", value: "" },
+    ]);
+    expect(parsed.query.limit).toBe(20);
+  });
+
+  it("parses done + limit on one line", () => {
+    const parsed = parseTaskQuery("done limit 10", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters).toEqual([
+      { field: "status", op: "done", value: "" },
+    ]);
+    expect(parsed.query.limit).toBe(10);
+  });
+
+  it("does not confuse the done date field with the done status", () => {
+    const dateFilter = parseTaskQuery("done before 2026-09-01", today);
+    expect(dateFilter.query.filters[0]).toEqual({
+      field: "done",
+      op: "before",
+      value: "2026-09-01",
+    });
+    const status = parseTaskQuery("done limit 10", today);
+    expect(status.query.filters[0]).toEqual({
+      field: "status",
+      op: "done",
+      value: "",
+    });
+    expect(status.query.limit).toBe(10);
+  });
+
+  it("parses a ranged date filter + limit on one line", () => {
+    const parsed = parseTaskQuery("due this week limit 5", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.limit).toBe(5);
+    expect(parsed.query.filters).toContainEqual({
+      field: "due",
+      op: "on_or_after",
+      value: "2026-09-07",
+    });
+    expect(parsed.query.filters).toContainEqual({
+      field: "due",
+      op: "on_or_before",
+      value: "2026-09-13",
+    });
+  });
+
+  it("parses a multi-word date op + limit on one line", () => {
+    const parsed = parseTaskQuery("happens on or after tomorrow limit 10", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters).toEqual([
+      { field: "happens", op: "on_or_after", value: "2026-09-11" },
+    ]);
+    expect(parsed.query.limit).toBe(10);
+  });
+
+  it("keeps a tag value greedy when it ends the line", () => {
+    const parsed = parseTaskQuery("tags include #work #urgent", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters[0]).toEqual({
+      field: "tags",
+      op: "includes",
+      value: "work #urgent",
+    });
+  });
+
+  it("splits a tag filter off a trailing limit", () => {
+    const parsed = parseTaskQuery("tags include #work limit 10", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters[0]).toEqual({
+      field: "tags",
+      op: "includes",
+      value: "work",
+    });
+    expect(parsed.query.limit).toBe(10);
+  });
+
+  it("parses a multi-word status value with a trailing limit", () => {
+    const parsed = parseTaskQuery("status is in progress limit 10", today);
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters[0]).toEqual({
+      field: "status",
+      op: "equals",
+      value: "in progress",
+    });
+    expect(parsed.query.limit).toBe(10);
+  });
+
+  it("parses status + sort + limit on one line", () => {
+    const parsed = parseTaskQuery(
+      "not done sort by priority reverse limit 5",
+      today,
+    );
+    expect(parsed.unsupported).toEqual([]);
+    expect(parsed.query.filters).toHaveLength(1);
+    expect(parsed.query.sorts).toEqual([
+      { field: "priority", reverse: true },
+    ]);
+    expect(parsed.query.limit).toBe(5);
+  });
+
+  it("combines display options on one line", () => {
+    const { display } = parseTaskQuery("hide priority hide due date", today);
+    expect(display.hidePriority).toBe(true);
+    expect(display.hideDue).toBe(true);
+  });
+});
