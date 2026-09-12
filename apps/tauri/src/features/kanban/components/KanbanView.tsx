@@ -1,13 +1,15 @@
 /**
  * Kanban leaf — registered entry point for `leafType: "kanban"` (ADR-050
  * §2.2). Loads the board through `useKanbanBoard` and commits every
- * mutation through the same autosave pipeline; DnD (Phase 4) will route
- * through the identical `applyMutation` seam.
+ * mutation through the same autosave pipeline; DnD resolves targets at
+ * pointermove and commits through the identical `applyMutation` seam.
  */
+
 import { memo } from "react";
 import type { LeafProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import { addCard, createCard, toggleCard, updateCardTitle } from "../lib/board";
+import { useKanbanDnd } from "../lib/dnd";
 import { Board } from "./Board";
 
 export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
@@ -52,6 +54,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
         onToggle={handleToggle}
         onRename={handleRename}
         onAddCard={handleAddCard}
+        dnd={useKanbanDnd({ board, applyMutation })}
       />
     </div>
   );

@@ -92,11 +92,12 @@ export function toggleCard(
 ): KanbanBoard {
   return updateCard(board, laneIndex, entryIndex, (card) => {
     const next = card.check_char === " " ? "x" : " ";
-    // `prefix` is `<marker> [<c>]<space?>` — rewrite only the check char.
+    // `prefix` is `<marker> [<c>]<space?>` — the check char sits at index
+    // 3 (`- [ ] `, `* [x] `, `1. [ ] `), so rewrite only that position.
     return {
       ...card,
       check_char: next,
-      prefix: card.prefix.slice(0, 4) + next + card.prefix.slice(5),
+      prefix: card.prefix.slice(0, 3) + next + card.prefix.slice(4),
     };
   });
 }
@@ -191,6 +192,19 @@ function updateCard(
       };
     }),
   );
+}
+
+/** Reorder lanes: move the lane at `from` to position `to` (both 0-based). */
+export function moveLane(
+  board: KanbanBoard,
+  from: number,
+  to: number,
+): KanbanBoard {
+  if (from === to) return board;
+  const lanes = [...board.lanes];
+  const [lane] = lanes.splice(from, 1);
+  lanes.splice(to, 0, lane);
+  return { ...board, lanes };
 }
 
 function mapBoard(

@@ -1,12 +1,13 @@
 /**
- * "+ Add a card" — inline input below a lane's cards. Enter commits, Escape
- * cancels, blur commits. Emits the plain title; the mutation layer attaches
- * the generated block id. Focus is granted via a ref effect (house rule:
- * no `autoFocus` attribute).
+ * "+ Add a card" — inline shadcn Input below a lane's cards. Enter commits,
+ * Escape cancels, blur commits. Emits the plain title; the mutation layer
+ * attaches the generated block id. Focus is granted via a ref effect (house
+ * rule: no `autoFocus` attribute).
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 
 export interface AddCardInputProps {
   onAdd: (title: string) => void;
@@ -44,7 +45,7 @@ export function AddCardInput({ onAdd }: AddCardInputProps) {
 
   return (
     <div className="shrink-0 px-2 pb-2">
-      <input
+      <Input
         ref={inputRef}
         value={draft}
         placeholder="Card title…"
@@ -57,7 +58,7 @@ export function AddCardInput({ onAdd }: AddCardInputProps) {
           }
         }}
         onBlur={commit}
-        className="w-full rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] px-2 py-1.5 text-[13px] text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-secondary)] focus:border-[var(--sat-accent-primary)]"
+        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] text-[13px] text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
       />
     </div>
   );
