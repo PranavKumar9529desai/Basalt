@@ -7,16 +7,43 @@
 
 ---
 
-## Next feature: Rust acceleration (batched IPC)
+## Completed: Native Kanban board (ADR-050) — Obsidian kanban-plugin compat
 
-Phase 5–6 of the clipboard pipeline (ADR-049) shipped with `8ac8a9c`; the last
-gap — the `subfolder` attachment mode — landed with the drawing-paste work
-(`a89e2ca`, docs `75713e9`). See "Recently completed" below.
+**Shipped this session (2026-09-12), one commit per phase:**
+`033e2e3` (crate) · `a841b00` (routing+IPC) · `27376c8` (leaf UI) ·
+`01abae2` (DnD) · `8cb9908` (settings/polish) · verification/docs.
 
-Next up: **Rust acceleration (batched IPC)** — Rust `save_attachment` modes are
-complete (`flat`/`by_note`/`by_type`/`by_date`/`vault_root`/`same_folder`/
-`subfolder`); the working tree carries the other agent's editor fence work
-(`--fences`, harness, parsecheck) as of `a86afbd`.
+A board is a markdown note with `kanban-plugin: board` frontmatter → routed by
+marker-authoritative leaf routing (ADR-047 pattern) to `features/kanban/`,
+backed by `crates/basalt-kanban` (lossless, byte-identical round-trip
+parse/serialize; 15 Rust tests incl. 12-fixture round-trip harness, plus 23
+vitest mutation tests). Highlights:
+
+1. **Phase 1** — `crates/basalt-kanban`: grammar-matrix fixtures, verbatim
+   line model (`LaneEntry` = Card|Raw), WIP limits, archive section.
+2. **Phase 2** — `resolve_note_kind` folds `is_drawing_file`;
+   `commands/kanban.rs` (`read_kanban` / `save_kanban` /
+   `create_untitled_kanban`), atomic_write_file + resolve_vault_path shared
+   plumbing; `kanban:create-board` + `kanban:open-as-markdown` commands.
+3. **Phase 3** — `features/kanban/` leaf: react-virtual horizontal lanes,
+   autosave (450 ms debounce + flush on unmount, `useCanvasPersistence`
+   pattern), inline card edit, raw-line separators.
+4. **Phase 4** — hand-rolled pointer DnD (`features/kanban/lib/dnd.ts`,
+   `useFileDrag` port — WebKitGTK kills HTML5 drag; spike gate decided this,
+   no `@dnd-kit`): card sort-in-lane, cross-lane, lane reorder, ghost portal.
+5. **Phase 5** — session-scoped board prefs (new-card position, lane width,
+   hide dates/tags) via settings popover; card hover menu (archive/delete);
+   collapsible Archive panel (restore to first lane / delete permanently).
+6. **Phase 6** — `features/kanban/lib/board.test.ts` (23 mutation tests);
+   `cargo test --workspace` + `bun run lint` + `bunx tsc --noEmit` all green.
+
+Known decision: board-`@date`s are display-only in task metadata (Basalt
+signifiers are emoji dates; the fused `task_scan` won't parse `@MM-DD`).
+`%% kanban:settings` codeblock is read-only verbatim in v1.
+
+**Deferred (not superseded):** *Rust acceleration (batched IPC)* — the
+cross-vault task dock (ADR-048 §8) + `board_snapshot` batched IPC is the real
+vehicle for it; the leaf delivers only per-file batched IPC. See Backlog.
 
 ---
 
@@ -52,6 +79,12 @@ complete (`flat`/`by_note`/`by_type`/`by_date`/`vault_root`/`same_folder`/
 - **Plugin host (ADR-018 Phase 5)** — do not build before phases 1–4.
 
 ## Recently completed (2026-09-11 → 12, all committed)
+- **Native Kanban board (ADR-050)** — obsidian-kanban-plugin-format-compatible
+  board leaf, shipped in 6 phase commits `033e2e3`…`8cb9908` + this phase's
+  verification commit: `crates/basalt-kanban` (lossless round-trip),
+  marker-routed leaf with autosave, hand-rolled pointer DnD (sort/cross-lane/
+  lane-reorder), settings popover + card menu + archive panel, 23 vitest
+  mutation tests. See the completed section at the top.
 
 - **Browser repro harness (debugging tool)** — deterministic headless-Chromium
   harness for editor scroll/layout/geometry defects:
