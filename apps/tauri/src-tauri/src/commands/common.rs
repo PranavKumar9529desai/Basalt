@@ -10,13 +10,27 @@
 //!      own tree. `vault://file-changed` means "changed by something OTHER
 //!      than the app".
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use basalt_search::SearchState;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
-    if let Ok(mut guard) = state.self_writes.lock() {
+    register_self_writes_on(&state.self_writes, paths);
+}
+
+/// Same marker registration on an owned `self_writes` handle — lets write
+/// commands run off the WebView's main thread inside `spawn_blocking`
+/// (ADR-046), with the canonical contract unchanged for main-thread callers.
+pub(super) fn register_self_writes_on(
+    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
+    paths: &[PathBuf],
+) {
+    if let Ok(mut guard) = self_writes.lock() {
         for p in paths {
             guard.insert(p.clone());
         }
@@ -24,7 +38,17 @@ pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
 }
 
 pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
-    if let Ok(mut guard) = state.search.write() {
+    index_upsert_on(&state.search, path_str, content);
+}
+
+/// Same index upsert on an owned `search` handle — the off-main-thread mirror
+/// of [`index_upsert`] for write commands that run inside `spawn_blocking`.
+pub(super) fn index_upsert_on(
+    search: &Arc<RwLock<Option<SearchState>>>,
+    path_str: &str,
+    content: &str,
+) {
+    if let Ok(mut guard) = search.write() {
         if let Some(ref mut search) = *guard {
             let tags = extract_inline_tags(content);
             let _ = search.update_document(path_str, content, &tags);

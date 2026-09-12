@@ -10,21 +10,27 @@
 //! re-exports for the DQL `TASK` branch — both surfaces share the wire
 //! shapes defined here.
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 
+use basalt_search::SearchState;
 use basalt_tables::{QueryResult, TaskQuery};
 use basalt_task::{
     build_task_line, collect_matching_tasks, execute_collected_tasks, next_in_cycle,
     parse_task_line, priority_from_name, status_from_name, status_symbol, TaskLineParts,
     DEFAULT_STATUS_CYCLE,
 };
+use basalt_vault::Vault;
 use serde::Deserialize;
 use tauri::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{canonical_md_path, index_upsert, register_self_writes};
+use super::common::{
+    canonical_md_path, index_upsert_on, register_self_writes_on,
+};
 
 // ---------------------------------------------------------------------------
 // Wire shapes (IPC contract — stays byte-identical for the frontend)
@@ -165,12 +171,29 @@ pub async fn get_tasks(
 /// `status_sequence` is optional and mirrors the `tasksStatusSequence`
 /// setting ("in_progress,done" → `[ ] → [/] → [x] → [ ]`); when absent the
 /// default cycle is used. Returns the new status name.
+///
+/// Runs off the main thread (ADR-046) — the read-modify-write + reindex
+/// never blocks the WebView renderer, matching `get_tasks`.
 #[tauri::command]
-pub fn toggle_task(
+pub async fn toggle_task(
     path: String,
     line_number: usize,
     status_sequence: Option<Vec<String>>,
-    state: State<AppState>,
+    state: State<'_, AppState>,
+) -> AppResult<String> {
+    let st = TaskWriteState::from_state(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        toggle_task_blocking(path, line_number, status_sequence, st)
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("task toggle task failed: {e}")))?
+}
+
+fn toggle_task_blocking(
+    path: String,
+    line_number: usize,
+    status_sequence: Option<Vec<String>>,
+    st: TaskWriteState,
 ) -> AppResult<String> {
     let abs = canonical_md_path(&path)?;
     let content = std::fs::read_to_string(&abs)
@@ -223,7 +246,7 @@ pub fn toggle_task(
         }),
     );
 
-    write_and_reindex(&abs, &new_line, &path, &state)?;
+    write_and_reindex(&abs, &new_line, &path, &st)?;
 
     Ok(next.name().to_string())
 }
@@ -235,7 +258,17 @@ pub fn toggle_task(
 /// Create a new task by appending a checkbox line to a markdown file.
 /// Returns the line number (1-indexed) of the newly created task.
 #[tauri::command]
-pub fn create_task(input: CreateTaskInput, state: State<AppState>) -> AppResult<usize> {
+pub async fn create_task(
+    input: CreateTaskInput,
+    state: State<'_, AppState>,
+) -> AppResult<usize> {
+    let st = TaskWriteState::from_state(&state);
+    tauri::async_runtime::spawn_blocking(move || create_task_blocking(input, st))
+        .await
+        .map_err(|e| AppError::Io(format!("task create task failed: {e}")))?
+}
+
+fn create_task_blocking(input: CreateTaskInput, st: TaskWriteState) -> AppResult<usize> {
     let abs = canonical_md_path(&input.path)?;
     let mut content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
@@ -266,7 +299,7 @@ pub fn create_task(input: CreateTaskInput, state: State<AppState>) -> AppResult<
     content.push_str(&task_line);
     content.push('\n');
 
-    write_and_reindex(&abs, &content, &input.path, &state)?;
+    write_and_reindex(&abs, &content, &input.path, &st)?;
 
     Ok(line_number)
 }
@@ -281,7 +314,17 @@ pub fn create_task(input: CreateTaskInput, state: State<AppState>) -> AppResult<
 /// provided, and preserving the signifiers the modal does not edit
 /// (created/done/cancelled dates, id, dependencies, on-completion).
 #[tauri::command]
-pub fn update_task(input: UpdateTaskInput, state: State<AppState>) -> AppResult<()> {
+pub async fn update_task(
+    input: UpdateTaskInput,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let st = TaskWriteState::from_state(&state);
+    tauri::async_runtime::spawn_blocking(move || update_task_blocking(input, st))
+        .await
+        .map_err(|e| AppError::Io(format!("task update task failed: {e}")))?
+}
+
+fn update_task_blocking(input: UpdateTaskInput, st: TaskWriteState) -> AppResult<()> {
     let abs = canonical_md_path(&input.path)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
@@ -338,7 +381,7 @@ pub fn update_task(input: UpdateTaskInput, state: State<AppState>) -> AppResult<
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 
-    write_and_reindex(&abs, &new_content, &input.path, &state)?;
+    write_and_reindex(&abs, &new_content, &input.path, &st)?;
 
     Ok(())
 }
@@ -349,7 +392,16 @@ pub fn update_task(input: UpdateTaskInput, state: State<AppState>) -> AppResult<
 
 /// Read a task line and return its parsed components.
 #[tauri::command]
-pub fn get_task_line(path: String, line_number: usize) -> AppResult<TaskLineResult> {
+pub async fn get_task_line(
+    path: String,
+    line_number: usize,
+) -> AppResult<TaskLineResult> {
+    tauri::async_runtime::spawn_blocking(move || get_task_line_blocking(path, line_number))
+        .await
+        .map_err(|e| AppError::Io(format!("task line read task failed: {e}")))?
+}
+
+fn get_task_line_blocking(path: String, line_number: usize) -> AppResult<TaskLineResult> {
     let abs = canonical_md_path(&path)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
@@ -392,6 +444,27 @@ pub fn get_task_line(path: String, line_number: usize) -> AppResult<TaskLineResu
 // ---------------------------------------------------------------------------
 // Shared read/write helpers (CRLF-preserving)
 // ---------------------------------------------------------------------------
+
+/// Owned, `Send` handle to the `AppState` pieces the task write path touches —
+/// captured once on the main thread and moved into `spawn_blocking`, so the
+/// read-modify-write + reindex of `toggle_task`/`create_task`/`update_task`
+/// never blocks the WebView renderer (ADR-046).
+#[derive(Clone)]
+struct TaskWriteState {
+    vault: Arc<RwLock<Vault>>,
+    search: Arc<RwLock<Option<SearchState>>>,
+    self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+impl TaskWriteState {
+    fn from_state(state: &AppState) -> Self {
+        Self {
+            vault: state.vault.clone(),
+            search: state.search.clone(),
+            self_writes: state.self_writes.clone(),
+        }
+    }
+}
 
 /// Return the 1-indexed line, validating the range.
 fn line_at(content: &str, line_number: usize) -> AppResult<&str> {
@@ -463,22 +536,28 @@ fn clearable<'a>(input: Option<&'a str>, existing: Option<&'a str>) -> Option<&'
 }
 
 /// Write content to disk, update vault cache, and re-index.
-fn write_and_reindex(abs: &Path, content: &str, path: &str, state: &AppState) -> AppResult<()> {
+fn write_and_reindex(
+    abs: &Path,
+    content: &str,
+    path: &str,
+    st: &TaskWriteState,
+) -> AppResult<()> {
     // Register self-write before touching disk.
-    register_self_writes(state, &[abs.to_path_buf()]);
+    register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 
     std::fs::write(abs, content).map_err(|e| AppError::Io(format!("failed to write file: {e}")))?;
 
     // Update vault cache.
-    let mut vault = state
-        .vault
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
-    vault.add_document(path, content);
-    drop(vault);
+    {
+        let mut vault = st
+            .vault
+            .write()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault.add_document(path, content);
+    }
 
     // Update search index.
-    index_upsert(state, path, content);
+    index_upsert_on(&st.search, path, content);
 
     Ok(())
 }
