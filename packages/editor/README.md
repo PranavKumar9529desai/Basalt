@@ -340,16 +340,26 @@ typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
 **DOM-only** `buildPreviewState`. The rule, applied to the ```tasks widget:
 
 - **The shell + rows are pure DOM.** The decoration walk emits the widget
-  container, the result rows, and (later) readonly anchors — no React, no
-  virtual DOM, no component render on the hot path.
+  container, the toolbar anchor, the result rows, and a per-row actions
+  anchor — no React, no virtual DOM, no component render on the hot path.
+  The row renderer tags every row with `data-path` / `data-line` (the vault
+  target for checkbox toggle / edit) so the islands never re-parse the DOM
+  to find their wire targets (`block-widgets/task-query-html.ts`).
 - **React/shadcn renders only controls** — toolbar, row-action menu, explain
-  panel — as islands mounted **after** the walk paints the shell.
+  panel — as islands mounted **after** the walk paints the shell. The island
+  host (`mountTaskQueryIslands` in `features/tasks`) mounts a shadcn toolbar
+  that rewrites instruction lines through the pure builder
+  (`block-widgets/task-query-instructions.ts`) via a normal, undoable
+  `view.dispatch`; per-row dropdowns drive the toggle/edit seams; a delegated
+  click listener handles checkbox toggles.
 - **Facet-injected host.** `packages/editor` must not import React (ADR-007 /
   layer rule). The feature layer injects the host through
   `taskQueryRendererFacet` (`block-widgets/task-query-widget.ts`); the facet
   is absent in reading/preview surfaces, which renders the widget DOM-only.
   Mirror facets (`onToggleTaskFacet`, `onEditTaskFacet`) inject the row-action
-  seams the same way.
+  seams the same way. The host double-gates on `ctx.isLive`, so reading and
+  search-preview surfaces keep the plain DOM shell even when the facet is
+  present.
 - **Lifecycle contract.** `MountTaskQueryIslandsFn(container, ctx) => cleanup`
   returns a teardown that unmounts what that call mounted. `TaskQueryWidget`
   runs the previous cleanup before re-mounting (content swaps rebuild the
@@ -357,8 +367,10 @@ typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
   `queueMicrotask` so a render never races an unmount. Mounting is deferred
   with `queueMicrotask` so the synchronous walk stays DOM-only.
 - **Speed contract for the islands themselves:** the anchored roots are
-  viewport-bounded and torn down on remount/destroy (see sidebar in
-  `apps/tauri/src/features/tasks/components/query-block/` for phase scope).
+  viewport-bounded and torn down on remount/destroy. Controls render only
+  in live mode; the DOM shell is identical across live, reading,
+  search-preview, and PDF-export surfaces (documented in
+  `apps/tauri/src/features/tasks/components/query-block/`).
 
 The host that mounts the islands lives in the feature layer
 (`mountTaskQueryIslands` in `features/tasks`), keeping this package free of
