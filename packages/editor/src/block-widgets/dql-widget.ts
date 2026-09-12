@@ -46,6 +46,17 @@ export function clearQueryCache(): void {
   queryCache.clear();
 }
 
+/**
+ * Live DQL widgets (mounted, viewport-visible) — refreshed in place by
+ * `refreshDqlWidgets()` when vault data changes. Widgets register in toDOM
+ * and unregister in destroy, so the set holds exactly the drawn instances.
+ */
+const liveDqlWidgets = new Set<DqlResultWidget>();
+
+export function refreshDqlWidgets(): void {
+  for (const widget of Array.from(liveDqlWidgets)) widget.refresh();
+}
+
 // ---------------------------------------------------------------------------
 // Widget
 // ---------------------------------------------------------------------------
@@ -58,6 +69,11 @@ interface DqlModel {
 }
 
 export class DqlResultWidget extends WidgetType {
+  /** Mounted DOM + owning view, captured at toDOM so refresh() can re-render. */
+  private dom: HTMLElement | null = null;
+  private view: EditorView | null = null;
+  private destroyed = false;
+
   constructor(
     private readonly queryText: string,
     private readonly runQuery: RunQueryFn | undefined,
@@ -77,6 +93,50 @@ export class DqlResultWidget extends WidgetType {
       this.isLive === other.isLive
     );
   }
+
+  destroy(): void {
+    this.destroyed = true;
+    liveDqlWidgets.delete(this);
+  }
+
+  /** Re-fetch and swap the result in place — the dynamic-widget update path
+   *  (vault data changed under a visible block; no doc change to rebuild on).
+   *  Current content stays visible until the fresh result lands. */
+  refresh(): void {
+    if (this.destroyed || !this.dom || !this.dom.isConnected || !this.view) {
+      return;
+    }
+    const view = this.view;
+    const content =
+      this.dom.querySelector<HTMLElement>('[data-slot="cm-dql-content"]') ??
+      this.dom;
+    this.fetchInto(content, view, this.queryText);
+  }
+
+  /** Async fetch → innerHTML swap. Shared by first load and refresh. */
+  private fetchInto(
+    content: HTMLElement,
+    view: EditorView,
+    queryText: string,
+  ): void {
+    if (!this.runQuery) return;
+    this.runQuery(queryText)
+      .then((result) => {
+        queryCache.set(queryText, result);
+        if (this.destroyed || !content.isConnected || this.queryText !== queryText)
+          return;
+        content.innerHTML = renderDqlResult(result);
+        this.bindLinks(content.closest(".cm-dql-result") as HTMLElement | null ?? content);
+        notifyViewOfSizeChange(content, view);
+      })
+      .catch((err) => {
+        if (this.destroyed || !content.isConnected || this.queryText !== queryText)
+          return;
+        content.innerHTML = `<div class="cm-dql-error">Query error: ${escapeHtml(String(err))}</div>`;
+        notifyViewOfSizeChange(content, view);
+      });
+  }
+
   /** Attach a delegated click handler so result links open notes via onOpenLink. */
   private bindLinks(div: HTMLElement): void {
     const onOpenLink = this.onOpenLink;
@@ -94,6 +154,9 @@ export class DqlResultWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const div = document.createElement("div");
     div.className = "cm-dql-result";
+    this.dom = div;
+    this.view = view;
+    liveDqlWidgets.add(this);
 
     if (this.isLive && this.from !== undefined) {
       const codeBtn = createCodeToggleButton(view, (v) => {
@@ -104,44 +167,26 @@ export class DqlResultWidget extends WidgetType {
       div.appendChild(codeBtn);
     }
 
+    const content = document.createElement("div");
+    content.dataset.slot = "cm-dql-content";
+    div.appendChild(content);
+
     // Synchronous fast path: render from cache
     const cached = queryCache.get(this.queryText);
     if (cached) {
-      const content = document.createElement("div");
       content.innerHTML = renderDqlResult(cached);
-      div.appendChild(content);
-      this.bindLinks(div);
-      return div;
-    }
-
-    // Async path: show loading, fetch in background
-    const content = document.createElement("div");
-    content.innerHTML = '<div class="cm-dql-loading">Loading query…</div>';
-    div.appendChild(content);
-    this.bindLinks(div);
-
-    if (this.runQuery) {
-      const queryText = this.queryText;
-      this.runQuery(queryText)
-        .then((result) => {
-          queryCache.set(queryText, result);
-          if (!div.isConnected || this.queryText !== queryText) return;
-          content.innerHTML = renderDqlResult(result);
-          this.bindLinks(div);
-          notifyViewOfSizeChange(div, view);
-        })
-        .catch((err) => {
-          if (!div.isConnected || this.queryText !== queryText) return;
-          content.innerHTML = `<div class="cm-dql-error">Query error: ${escapeHtml(String(err))}</div>`;
-          notifyViewOfSizeChange(div, view);
-        });
+    } else if (this.runQuery) {
+      content.innerHTML = '<div class="cm-dql-loading">Loading query…</div>';
+      this.fetchInto(content, view, this.queryText);
     } else {
       content.innerHTML =
         '<div class="cm-dql-error">Query engine not available</div>';
     }
+    this.bindLinks(div);
 
     return div;
   }
+
 
   /**
    * Ignore all editor events inside the widget: a click must not move the

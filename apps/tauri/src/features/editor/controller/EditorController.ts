@@ -183,7 +183,6 @@ export class EditorController {
       editFrontmatter,
       runQuery: this.io.runQuery,
       runTasksQuery: this.io.runTasksQuery,
-      taskQueryRenderer: this.services.mountTaskQueryIslands,
       onToggleTask: this.services.onToggleTask,
       onEditTask: this.services.onEditTask,
       resolveAsset: this.services.resolveAsset,

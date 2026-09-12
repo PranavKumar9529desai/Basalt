@@ -1,4 +1,4 @@
-// Pure row-body rewrite helpers for the ```tasks toolbar (island phase 3).
+// Pure row-body rewrite helpers for the ```tasks toolbar.
 // The toolbar serializes a UI snapshot into instruction lines and rewrites
 // only the lines it owns (sort/group/limit/display); filter and comment
 // lines survive untouched. Round-trips through parseTaskQuery exactly:

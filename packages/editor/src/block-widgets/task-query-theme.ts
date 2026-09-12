@@ -20,8 +20,8 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     fontSize: "13px",
     padding: "4px 0",
   },
-  // Toolbar anchor — the island host mounts the shadcn toolbar into it when
-  // present. Hidden when empty so reading/search-preview render no chrome.
+  // Toolbar shell — hidden when empty so reading/search-preview render no
+  // chrome; live preview fills it with the native controls.
   ".cm-task-toolbar": {
     display: "flex",
     alignItems: "center",
@@ -39,16 +39,16 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     padding: "0",
   },
   ".cm-task-item": {
+    position: "relative",
     display: "flex",
     alignItems: "flex-start",
     gap: "8px",
     padding: "3px 0",
     fontSize: "13px",
   },
-  // Task status box — CSS-drawn checkbox shared with the inline editor
   // (see src/styling/task-checkbox.ts). Static by default; live-preview rows
-  // (React TaskQueryBlock) render it as a focusable button — data-clickable
-  // opts into the pointer cursor + button reset.
+  // render it as a focusable button — opts into the pointer cursor + button
+  // reset.
   ".cm-task-item .cm-task-checkbox": {
     marginTop: "3px",
     cursor: "default",
@@ -61,6 +61,12 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     font: "inherit",
     color: "inherit",
     cursor: "pointer",
+  },
+  // Row awaiting its toggle IPC response — muted + inert against double-taps
+  // until the vault-event refresh (or the IPC resolution) lands.
+  ".cm-task-checkbox--pending": {
+    opacity: "0.45",
+    pointerEvents: "none",
   },
   ...TASK_CHECKBOX_STYLE,
   ".cm-task-body": {
@@ -147,9 +153,236 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     color: "var(--sat-text-muted, #94a3b8)",
     fontSize: "11px",
   },
-  ".cm-task-unsupported": {
-    marginTop: "6px",
-    color: "var(--sat-state-warning, #fbbf24)",
+  // ── interactive chrome (live preview; rendered only when interactive) ──
+  // Toolbar shell doubles as the legacy shadcn mount anchor — when we render
+  // native controls it is never empty, but reading/search keep it empty and
+  // the `:empty` rule above hides it, so static surfaces stay clean.
+  ".cm-task-toolbar-summary": {
+    flex: "1 1 auto",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: "var(--sat-text-muted, #94a3b8)",
+  },
+  ".cm-task-toolbar-controls": {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    flexShrink: "0",
+  },
+  ".cm-task-toolbar-field": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "3px",
+    color: "var(--sat-text-secondary, #cbd5e1)",
+  },
+  ".cm-task-toolbar-field > span": {
+    fontSize: "10px",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    color: "var(--sat-text-muted, #94a3b8)",
+  },
+  ".cm-task-toolbar-field select": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+    color: "var(--sat-text-primary, #e2e8f0)",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    borderRadius: "4px",
     fontSize: "11px",
+    padding: "1px 16px 1px 6px",
+    cursor: "pointer",
+  },
+  ".cm-task-toolbar-field input[type='number']": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+    color: "var(--sat-text-primary, #e2e8f0)",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    borderRadius: "4px",
+    fontSize: "11px",
+    width: "44px",
+    padding: "1px 4px",
+  },
+  ".cm-task-toolbar-icon": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    background: "none",
+    border: "none",
+    padding: "0 2px",
+    fontSize: "12px",
+    lineHeight: "1",
+    color: "var(--sat-text-muted, #94a3b8)",
+    cursor: "pointer",
+  },
+  ".cm-task-toolbar-icon:hover": {
+    color: "var(--sat-text-secondary, #cbd5e1)",
+  },
+  ".cm-task-toolbar-popover": {
+    position: "relative",
+  },
+  ".cm-task-toolbar-popover > summary": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    listStyle: "none",
+    cursor: "pointer",
+    fontSize: "11px",
+    color: "var(--sat-text-muted, #94a3b8)",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+    borderRadius: "4px",
+    padding: "1px 6px",
+  },
+  ".cm-task-toolbar-popover > summary::-webkit-details-marker": {
+    display: "none",
+  },
+  ".cm-task-toolbar-popover[open] > summary": {
+    color: "var(--sat-text-primary, #e2e8f0)",
+  },
+  ".cm-task-toolbar-popover-body": {
+    position: "absolute",
+    right: "0",
+    top: "calc(100% + 4px)",
+    zIndex: "10",
+    minWidth: "180px",
+    backgroundColor: "var(--sat-surface-2, #0f172a)",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    borderRadius: "6px",
+    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.35)",
+    padding: "4px",
+    display: "grid",
+    gap: "1px",
+  },
+  ".cm-task-toolbar-toggle": {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "2px 4px",
+    borderRadius: "4px",
+    cursor: "pointer",
+    fontSize: "12px",
+    color: "var(--sat-text-secondary, #cbd5e1)",
+  },
+  ".cm-task-toolbar-toggle:hover": {
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+  },
+  ".cm-task-toolbar-toggle input": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    width: "13px",
+    height: "13px",
+    margin: "0",
+    border: "1px solid var(--sat-layout-border, #475569)",
+    borderRadius: "3px",
+    backgroundColor: "var(--sat-surface-1, #020617)",
+    cursor: "pointer",
+    flexShrink: "0",
+  },
+  ".cm-task-toolbar-toggle input:checked": {
+    backgroundColor: "var(--sat-accent-primary, #3b82f6)",
+    borderColor: "var(--sat-accent-primary, #3b82f6)",
+  },
+  ".cm-task-toolbar-reset": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    background: "none",
+    border: "none",
+    padding: "3px 4px",
+    marginTop: "3px",
+    textAlign: "left",
+    fontSize: "12px",
+    borderRadius: "4px",
+    color: "var(--sat-accent-primary, #3b82f6)",
+    cursor: "pointer",
+  },
+  ".cm-task-explain": {
+    minWidth: "220px",
+  },
+  ".cm-task-explain-section": {
+    display: "grid",
+    gap: "1px",
+    padding: "2px 4px",
+  },
+  ".cm-task-explain-title": {
+    fontSize: "10px",
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    color: "var(--sat-text-muted, #94a3b8)",
+  },
+  ".cm-task-explain-section--danger .cm-task-explain-title": {
+    color: "var(--sat-state-warning, #fbbf24)",
+  },
+  ".cm-task-explain-section ul": {
+    listStyle: "none",
+    margin: "0",
+    padding: "0",
+  },
+  ".cm-task-explain-section li": {
+    fontSize: "11px",
+    color: "var(--sat-text-secondary, #cbd5e1)",
+  },
+  // Per-row action menu — native <details> positioned absolutely so it never
+  // contributes to the flex-row height (the alignment regression: Chrome's
+  // default summary padding expands the details box in a flex context).
+  ".cm-task-row-menu": {
+    position: "absolute",
+    right: "0",
+    top: "3px",
+    zIndex: "10",
+    flexShrink: "0",
+  },
+  ".cm-task-row-menu > summary": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    listStyle: "none",
+    cursor: "pointer",
+    background: "none",
+    border: "none",
+    padding: "0 2px",
+    margin: "0",
+    fontSize: "12px",
+    lineHeight: "1",
+    color: "var(--sat-text-muted, #94a3b8)",
+    borderRadius: "4px",
+  },
+  ".cm-task-row-menu > summary::-webkit-details-marker": {
+    display: "none",
+  },
+  ".cm-task-row-menu > summary:hover": {
+    color: "var(--sat-text-primary, #e2e8f0)",
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+  },
+  ".cm-task-row-menu-body": {
+    position: "absolute",
+    right: "0",
+    top: "calc(100% + 2px)",
+    zIndex: "10",
+    minWidth: "140px",
+    backgroundColor: "var(--sat-surface-2, #0f172a)",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    borderRadius: "6px",
+    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.35)",
+    padding: "2px",
+    display: "grid",
+    gap: "1px",
+  },
+  ".cm-task-row-menu-item": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    background: "none",
+    border: "none",
+    width: "100%",
+    textAlign: "left",
+    padding: "4px 8px",
+    borderRadius: "4px",
+    fontSize: "12px",
+    color: "var(--sat-text-secondary, #cbd5e1)",
+    cursor: "pointer",
+  },
+  ".cm-task-row-menu-item:hover": {
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+    color: "var(--sat-text-primary, #e2e8f0)",
   },
 });

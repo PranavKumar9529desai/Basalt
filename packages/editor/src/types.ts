@@ -4,12 +4,10 @@ import type { RunQueryFn } from "./block-widgets/dql-widget";
 export type { RunQueryFn } from "./block-widgets/dql-widget";
 import type {
   RunTasksQueryFn,
-  MountTaskQueryIslandsFn,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
 export type {
   RunTasksQueryFn,
-  MountTaskQueryIslandsFn,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
 export type FetchLinksFn = (
@@ -209,14 +207,6 @@ export interface EditorConfig {
    * Unlike `runQuery` (DQL text), this takes a structured TaskQuery.
    */
   runTasksQuery?: RunTasksQueryFn;
-  /**
-   * Mount React islands for ```` ```tasks ```` widgets (island architecture:
-   * the widget renders DOM shells + rows for speed, the feature layer mounts
-   * React/shadcn controls into them after the decoration walk — React never
-   * runs on the typing path). Injected so this package stays React-free;
-   * absent = DOM-only rendering.
-   */
-  taskQueryRenderer?: MountTaskQueryIslandsFn;
   /** Toggle a ```` ```tasks ```` row's checkbox at (path, line). */
   onToggleTask?: TaskRowActionFn;
   /** Open the task-edit modal for a ```` ```tasks ```` row at (path, line). */

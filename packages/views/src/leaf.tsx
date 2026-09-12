@@ -1,9 +1,6 @@
 import type { ComponentType } from "react";
 import { createContext, useContext, type ReactNode } from "react";
-import type {
-  MountTaskQueryIslandsFn,
-  TaskRowActionFn,
-} from "@workspace/editor";
+import type { TaskRowActionFn } from "@workspace/editor";
 import type { ViewIconType } from "./types";
 
 /**
@@ -107,12 +104,6 @@ export interface LeafServices {
     defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
     pastedUrlMode: "smart" | "always" | "never";
   };
-  /** ```` ```tasks ```` widget augmentation (island architecture): the editor
-   * renders DOM shells + rows for speed, and this mount function mounts the
-   * React/shadcn controls into the widget's DOM after the decoration walk —
-   * React never runs on the typing path. Injected by the shell so the editor
-   * package stays React-free. Optional — absent means DOM-only rendering. */
-  mountTaskQueryIslands?: MountTaskQueryIslandsFn;
   /** Toggle a ```` ```tasks ```` row's checkbox at (path, line). */
   onToggleTask?: TaskRowActionFn;
   /** Open the task-edit modal for a ```` ```tasks ```` row at (path, line). */

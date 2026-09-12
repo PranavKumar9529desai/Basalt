@@ -17,6 +17,7 @@ entry="${ENTRY:-repro}"
 port="${PORT:-8765}"
 budget="${BUDGET:-60000}"
 out="$(mktemp)"
+html="${HTML:-index.html}"
 chromium_bin="${CHROMIUM:-}"
 
 if [[ -z "$chromium_bin" ]]; then
@@ -38,10 +39,11 @@ server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true' EXIT
 sleep 1
 
-url="http://127.0.0.1:${port}/index.html"
+url="http://127.0.0.1:${port}/${html}"
 if [[ -n "${CASE:-}" ]]; then
   url="${url}?case=${CASE}"
 fi
+
 
 timeout 70 "$chromium_bin" \
   --headless=new --no-sandbox --disable-gpu \

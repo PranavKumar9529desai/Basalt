@@ -4,7 +4,7 @@ import {
   type ContextMenuState,
   clearQueryCache,
   clearTaskQueryCache,
-  requestPreviewRebuild,
+  refreshBlockWidgets,
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { type LeafProps, useLeafServices } from "@workspace/views";
@@ -150,13 +150,14 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
       async (event) => {
         const { path: changedPath, kind } = event.payload;
         // Any external vault change can alter DQL + task query results
-        // regardless of which file changed — drop both widget caches and
-        // re-render the active view so blocks show fresh results. (Tasks
-        // results also change when a row toggle writes back via IPC.)
+        // regardless of which file changed — drop both widget caches (fresh
+        // mounts must not serve stale data) and refresh every live widget IN
+        // PLACE so open blocks show fresh results immediately. (Tasks results
+        // also change when a row toggle writes back via IPC; the widget
+        // re-fetches itself — no decoration rebuild needed.)
         clearQueryCache();
         clearTaskQueryCache();
-        const currentView = viewRef.current;
-        if (currentView) requestPreviewRebuild(currentView);
+        refreshBlockWidgets();
         const active = tabRef.current;
         if (!active || changedPath !== active.path) return;
 

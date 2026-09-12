@@ -75,15 +75,15 @@ export {
   dqlBlockSpec,
   DQL_WIDGET_THEME,
   clearQueryCache,
+  refreshDqlWidgets,
   runQueryFacet,
   openLinkFacet,
 } from "./block-widgets/dql-widget";
 export {
-  taskQueryBlockSpec,
-  TASK_WIDGET_THEME,
   clearTaskQueryCache,
+  refreshTaskQueryWidgets,
+  refreshBlockWidgets,
   getTasksQueryFacet,
-  taskQueryRendererFacet,
   onToggleTaskFacet,
   onEditTaskFacet,
 } from "./block-widgets/task-query-widget";
@@ -94,10 +94,22 @@ export type {
   TaskDisplayOptions,
   ParsedTaskQuery,
   RunTasksQueryFn,
-  MountTaskQueryIslandsFn,
-  TaskQueryIslandCtx,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
+export {
+  renderTaskQueryResult,
+  type TaskQueryRenderOptions,
+} from "./block-widgets/task-query-html";
+export {
+  renderTaskToolbar,
+} from "./block-widgets/task-query-toolbar";
+export {
+  renderTaskRowMenu,
+} from "./block-widgets/task-query-row-menu";
+export {
+  bindTaskQueryInteractions,
+  type TaskQueryInteractions,
+} from "./block-widgets/task-query-interactions";
 export {
   rewriteTaskQueryBody,
   serializeDisplayLines,

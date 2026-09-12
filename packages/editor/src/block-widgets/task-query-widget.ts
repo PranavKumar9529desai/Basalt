@@ -6,10 +6,11 @@ import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyViewOfSizeChange } from "./utils";
 import { renderTaskQueryResult } from "./task-query-html";
+import { bindTaskQueryInteractions } from "./task-query-interactions";
 import { parseTaskQuery } from "./task-query-parser";
 import type { ParsedTaskQuery, RunTasksQueryFn } from "./task-query-types";
 import type { OpenLinkFn, QueryResult, TypedValue } from "./dql-types";
-import { openLinkFacet } from "./dql-widget";
+import { openLinkFacet, refreshDqlWidgets } from "./dql-widget";
 
 export type {
   TaskQuery,
@@ -39,51 +40,7 @@ export const getTasksQueryFacet = Facet.define<
  * engine-reported row points at. The feature layer owns the mutation (IPC /
  * edit modal); this package only carries the reference.
  */
-export type TaskRowActionFn = (path: string, line: number) => void;
-
-/**
- * Render context for the task-widget island host (island architecture: the
- * editor emits a DOM shell + row DOM, the app mounts React/shadcn controls
- * into it AFTER the decoration walk — React never runs on the typing path,
- * ADR-019 gate untouched).
- */
-export interface TaskQueryIslandCtx {
-  /** The editor view this widget belongs to (toolbar edits dispatch through it). */
-  view: EditorView;
-  /** Parsed ```tasks instructions + display options for this block. */
-  parsed: ParsedTaskQuery;
-  /** Latest query result; null while loading or after an error. */
-  result: QueryResult | null;
-  /** Fetch error, when the last run failed (shown instead of loading). */
-  error?: string;
-  /** Live-preview surface vs reading/preview — read-only surfaces hide controls. */
-  isLive: boolean;
-  /** ```` ```tasks ```` fence offsets — toolbar edits and edit-query jump here. */
-  from: number;
-  to: number;
-  /** Row-action seams injected by the feature layer (null in read-only views). */
-  onToggleTask?: TaskRowActionFn;
-  onEditTask?: TaskRowActionFn;
-  /** Open a note by name from a row backlink or the row menu. */
-  onOpenLink?: OpenLinkFn;
-}
-
-/** Mount (or update) React islands for a task-widget container; returns the
- *  cleanup that unmounts what this call mounted. Shell + rows stay DOM. */
-export type MountTaskQueryIslandsFn = (
-  container: HTMLElement,
-  ctx: TaskQueryIslandCtx,
-) => () => void;
-
-/**
- * Dependency facet — the feature layer injects the island host so
- * `packages/editor` never sees React (same seam as `getTasksQueryFacet`).
- * Facet absent = this widget renders DOM-only, exactly as before.
- */
-export const taskQueryRendererFacet = Facet.define<
-  MountTaskQueryIslandsFn | undefined,
-  MountTaskQueryIslandsFn | undefined
->({ combine: (values) => values[0] });
+export type TaskRowActionFn = (path: string, line: number) => void | Promise<unknown>;
 
 /** Dependency facet — toggle a task's checkbox at (path, line). */
 export const onToggleTaskFacet = Facet.define<
@@ -97,12 +54,34 @@ export const onEditTaskFacet = Facet.define<
   TaskRowActionFn | undefined
 >({ combine: (values) => values[0] });
 
-// Result cache keyed by date + normalized body — relative dates ("this week")
-// resolve against "today", so results expire at midnight.
+
 const taskCache = new Map<string, QueryResult>();
 
 export function clearTaskQueryCache(): void {
   taskCache.clear();
+}
+
+/**
+ * Live task widgets (mounted, viewport-visible) — refreshed in place by
+ * `refreshTaskQueryWidgets()` when vault data changes. Widgets register in
+ * toDOM and unregister in destroy, so the set holds exactly the drawn
+ * instances across all views.
+ */
+const liveTaskWidgets = new Set<TaskQueryWidget>();
+
+export function refreshTaskQueryWidgets(): void {
+  for (const widget of Array.from(liveTaskWidgets)) widget.refresh();
+}
+
+/**
+ * Refresh every live data-driven block widget (tasks + DQL) in place after a
+ * vault change. The feature layer calls this in its vault-change handler; the
+ * widgets own their DOM and re-fetch/re-render themselves (dynamic-widget
+ * model — no decoration rebuild, no cache-busting round-trip).
+ */
+export function refreshBlockWidgets(): void {
+  refreshTaskQueryWidgets();
+  refreshDqlWidgets();
 }
 
 function todayKey(): string {
@@ -119,16 +98,18 @@ interface TaskBlockModel {
 }
 
 export class TaskQueryWidget extends WidgetType {
-  /** Cleanup from the latest island mount; run on re-mount and on destroy(). */
-  private islandCleanup: (() => void) | null = null;
-
-  /** Monotonic mount generation. Bumped on every schedule and on destroy so a
-   *  superseded (or destroyed) widget's pending deferred mount never rains on
-   *  a container CM already replaced. */
-  private islandEpoch = 0;
+  /** Mounted shell + owning view, captured at toDOM so refresh() can re-render. */
+  private dom: HTMLElement | null = null;
+  private view: EditorView | null = null;
+  private content: HTMLElement | null = null;
+  /** Monotonic fetch generation — the newest refresh wins over late resolves. */
+  private fetchGen = 0;
+  /** Cleanup from the latest interaction binding; run on destroy(). */
+  private unbind: (() => void) | null = null;
 
   /** True once CM destroys this widget — no further mounts may be scheduled. */
   private destroyed = false;
+
 
   constructor(
     private readonly body: string,
@@ -137,7 +118,6 @@ export class TaskQueryWidget extends WidgetType {
     private readonly from?: number,
     private readonly to?: number,
     private readonly isLive: boolean = true,
-    private readonly mountIslands?: MountTaskQueryIslandsFn,
     private readonly onToggleTask?: TaskRowActionFn,
     private readonly onEditTask?: TaskRowActionFn,
   ) {
@@ -146,70 +126,84 @@ export class TaskQueryWidget extends WidgetType {
 
   eq(other: TaskQueryWidget): boolean {
     return (
-      this.body === other.body &&
-      this.from === other.from &&
-      this.to === other.to &&
       this.isLive === other.isLive &&
-      this.mountIslands === other.mountIslands &&
       this.onToggleTask === other.onToggleTask &&
       this.onEditTask === other.onEditTask
     );
   }
 
-  /** Schedule an island-host mount for this widget's container, tearing down
-   *  any previous mount first — content swaps rebuild the DOM, so roots bound
-   *  to the old tree must die. The mount is deferred with queueMicrotask so the
-   *  synchronous decoration walk stays DOM-only (ADR-019 typing gate), and
-   *  guarded so a superseded/destroyed widget never mounts into a detached or
-   *  replaced container. */
-  private scheduleIslandMount(
-    div: HTMLElement,
-    view: EditorView,
-    parsed: ParsedTaskQuery,
-    result: QueryResult | null,
-    error?: string,
-  ): void {
-    if (this.destroyed) return;
-    const epoch = ++this.islandEpoch;
-    queueMicrotask(() => {
-      if (epoch !== this.islandEpoch) return; // superseded or destroyed
-      if (!div.isConnected) return; // replaced / scrolled away meanwhile
-      this.islandCleanup?.();
-      this.islandCleanup = null;
-      const mount = this.mountIslands;
-      if (!mount) return;
-      const ctx: TaskQueryIslandCtx = {
-        view,
-        parsed,
-        result,
-        error,
-        isLive: this.isLive,
-        from: this.from ?? 0,
-        to: this.to ?? 0,
-        onToggleTask: this.onToggleTask,
-        onEditTask: this.onEditTask,
-        onOpenLink: this.onOpenLink,
-      };
-      this.islandCleanup = mount(div, ctx) ?? null;
-    });
-  }
 
   /**
-   * CM removes this widget's DOM (scroll-away, rebuild, mode switch): tear
-   * down its React islands. Deferred via queueMicrotask so an in-flight
-   * microtask render never races an unmount (observed in EditorView.tsx).
+   * Re-fetch and re-render in place when vault data changed under a visible
+   * block — the dynamic-widget update path. Rows live in OTHER files, so no
+   * doc change exists to rebuild on: the widget updates itself and re-binds
+   * its interactive surface. Current content stays visible until the fetch
+   * lands.
    */
-  destroy(_dom: HTMLElement): void {
+  refresh(): void {
+    if (this.destroyed || !this.dom || !this.dom.isConnected || !this.view) {
+      return;
+    }
+    const view = this.view;
+    const div = this.dom;
+    const parsed = parseTaskQuery(this.body);
+    const cacheKey = `${todayKey()}::${this.body}`;
+    const content =
+      this.content ??
+      div.querySelector<HTMLElement>('[data-slot="cm-task-content"]') ??
+      div;
+    this.fetchDomInto(content, div, view, cacheKey, parsed);
+  }
+
+
+  /** DOM-path fetch → innerHTML swap. Shared by first load and refresh(); the
+   *  generation guard makes the newest fetch win over late resolves. */
+  private fetchDomInto(
+    content: HTMLElement,
+    div: HTMLElement,
+    view: EditorView,
+    cacheKey: string,
+    parsed: ParsedTaskQuery,
+  ): void {
+    if (!this.runTasks) return;
+    const gen = ++this.fetchGen;
+    const body = this.body;
+    this.runTasks(parsed.query)
+      .then((result) => {
+        if (gen !== this.fetchGen) return; // superseded by a newer refresh
+        taskCache.set(cacheKey, result);
+        if (this.destroyed || !content.isConnected || this.body !== body)
+          return;
+        content.innerHTML = renderTaskQueryResult(result, parsed, {
+          interactive: this.isLive,
+        });
+        this.bindContent(div, view, parsed);
+        notifyViewOfSizeChange(div, view);
+      })
+      .catch((err) => {
+        if (gen !== this.fetchGen) return;
+        if (this.destroyed || !content.isConnected || this.body !== body)
+          return;
+        content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
+        notifyViewOfSizeChange(div, view);
+      });
+  }
+
+  /** CM removes this widget's DOM (scroll-away, rebuild, mode switch): drop
+   *  the registry entry and release the interaction listeners. */
+  destroy(): void {
     this.destroyed = true;
-    this.islandEpoch++; // cancel any pending scheduled mount
-    const cleanup = this.islandCleanup;
-    this.islandCleanup = null;
-    if (cleanup) queueMicrotask(cleanup);
+    liveTaskWidgets.delete(this);
+    this.unbind?.();
+    this.unbind = null;
   }
 
   toDOM(view: EditorView): HTMLElement {
     const div = document.createElement("div");
     div.className = "cm-task-result";
+    this.dom = div;
+    this.view = view;
+    liveTaskWidgets.add(this);
 
     if (this.isLive && this.from !== undefined) {
       const codeBtn = createCodeToggleButton(view, (v) => {
@@ -220,52 +214,28 @@ export class TaskQueryWidget extends WidgetType {
       div.appendChild(codeBtn);
     }
 
+    const content = document.createElement("div");
+    content.className = "cm-task-content";
+    content.dataset.slot = "cm-task-content";
+    div.appendChild(content);
+    this.content = content;
+
     const parsed = parseTaskQuery(this.body);
     const cacheKey = `${todayKey()}::${this.body}`;
     const cached = taskCache.get(cacheKey);
 
-    const content = document.createElement("div");
 
-    if (this.mountIslands) {
-      // Host present (live preview in the app): the React/shadcn
-      // TaskQueryBlock owns the whole content subtree — the shell is just
-      // the slide-in slot it mounts into. Fetch + scheduling otherwise
-      // mirror the DOM path below.
-      content.className = "cm-task-content";
-      content.dataset.slot = "cm-task-content";
-      div.appendChild(content);
-      this.scheduleIslandMount(div, view, parsed, cached ?? null);
-      this.fetchAndMount(div, view, parsed, cacheKey);
-      return div;
-    }
-
-    // No host (reading mode / search preview / PDF export): DOM-only shell.
+    // One path for every surface: reading/search/PDF render static HTML,
+    // live preview renders the interactive surface (toolbar + row menus +
+    // button checkboxes) through the same emitter.
     if (cached) {
-      content.innerHTML = renderTaskQueryResult(cached, parsed);
-      div.appendChild(content);
-      this.bindLinks(div);
-      return div;
-    }
-
-    content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
-    div.appendChild(content);
-    this.bindLinks(div);
-
-    if (this.runTasks) {
-      const body = this.body;
-      this.runTasks(parsed.query)
-        .then((result) => {
-          taskCache.set(cacheKey, result);
-          if (!div.isConnected || this.body !== body) return;
-          content.innerHTML = renderTaskQueryResult(result, parsed);
-          this.bindLinks(div);
-          notifyViewOfSizeChange(div, view);
-        })
-        .catch((err) => {
-          if (!div.isConnected || this.body !== body) return;
-          content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
-          notifyViewOfSizeChange(div, view);
-        });
+      content.innerHTML = renderTaskQueryResult(cached, parsed, {
+        interactive: this.isLive,
+      });
+      this.bindContent(div, view, parsed);
+    } else if (this.runTasks) {
+      content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
+      this.fetchDomInto(content, div, view, cacheKey, parsed);
     } else {
       content.innerHTML =
         '<div class="cm-task-error">Task engine not available</div>';
@@ -274,50 +244,14 @@ export class TaskQueryWidget extends WidgetType {
     return div;
   }
 
-  /** Fetch the query and re-schedule the React mount with the latest result —
-   *  the host-present counterpart of the DOM path's innerHTML updates. */
-  private fetchAndMount(
-    div: HTMLElement,
-    view: EditorView,
-    parsed: ParsedTaskQuery,
-    cacheKey: string,
-  ): void {
-    if (!this.runTasks) {
-      this.scheduleIslandMount(
-        div,
-        view,
-        parsed,
-        null,
-        "Task engine not available",
-      );
-      return;
-    }
-    const body = this.body;
-    this.runTasks(parsed.query)
-      .then((result) => {
-        taskCache.set(cacheKey, result);
-        if (!div.isConnected || this.body !== body) return;
-        this.scheduleIslandMount(div, view, parsed, result);
-        notifyViewOfSizeChange(div, view);
-      })
-      .catch((err) => {
-        if (!div.isConnected || this.body !== body) return;
-        this.scheduleIslandMount(
-          div,
-          view,
-          parsed,
-          null,
-          `Task query error: ${String(err)}`,
-        );
-        notifyViewOfSizeChange(div, view);
-      });
-  }
 
-  /** Delegated click handler so backlinks open notes via onOpenLink. */
-  private bindLinks(div: HTMLElement): void {
+
+  /** Delegated click handler so backlinks open notes via onOpenLink.
+   *  Returns the cleanup that detaches it. */
+  private bindLinks(div: HTMLElement): () => void {
     const onOpenLink = this.onOpenLink;
-    if (!onOpenLink) return;
-    div.addEventListener("click", (event) => {
+    if (!onOpenLink) return () => {};
+    const onClick = (event: MouseEvent) => {
       const anchor = (event.target as HTMLElement | null)?.closest?.(
         "a.internal-link",
       );
@@ -325,7 +259,36 @@ export class TaskQueryWidget extends WidgetType {
       event.preventDefault();
       const name = anchor.getAttribute("data-name") ?? anchor.textContent ?? "";
       if (name) onOpenLink(name.trim());
-    });
+    };
+    div.addEventListener("click", onClick);
+    return () => div.removeEventListener("click", onClick);
+  }
+
+  /**
+   * Bind the interactive surface (toolbar / checkboxes / row menus) and the
+   * backlink handlers for a freshly rendered subtree. Delegated listeners
+   * live on the shell div, so innerHTML swaps keep them; re-binding replaces
+   * the previous set so refreshes never stack handlers.
+   */
+  private bindContent(
+    div: HTMLElement,
+    view: EditorView,
+    parsed: ParsedTaskQuery,
+  ): void {
+    this.unbind?.();
+    const cleanups: Array<() => void> = [this.bindLinks(div)];
+    if (this.isLive && this.from !== undefined && this.to !== undefined) {
+      cleanups.push(
+        bindTaskQueryInteractions(div, view, this.from, this.to, parsed, {
+          onToggleTask: this.onToggleTask,
+          onEditTask: this.onEditTask,
+          onOpenLink: this.onOpenLink,
+        }),
+      );
+    }
+    this.unbind = () => {
+      for (const cleanup of cleanups) cleanup();
+    };
   }
 
   /**
@@ -334,7 +297,7 @@ export class TaskQueryWidget extends WidgetType {
    * source via `inCursor`), so checkboxes / row actions / links stay
    * interactive and only the code toggle reveals the raw text — same contract
    * as the table / mermaid / embed widgets. The widget's own DOM listeners
-   * (bindLinks, island handlers, code toggle) fire normally.
+   * (bindLinks, the interaction handlers, code toggle) fire normally.
    */
   ignoreEvent() {
     return true;
@@ -392,7 +355,6 @@ const renderWidget = (
     model.from,
     model.to,
     state.facet(renderModeFacet) === "live",
-    state.facet(taskQueryRendererFacet),
     state.facet(onToggleTaskFacet),
     state.facet(onEditTaskFacet),
   );

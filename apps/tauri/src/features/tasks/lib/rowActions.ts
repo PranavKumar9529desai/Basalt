@@ -1,6 +1,6 @@
 /**
  * Plain (non-hook) row actions for ```tasks widget rows — the seams the shell
- * injects into leaf services and the editor wires to the island host. The
+ * injects into leaf services and the editor wires to the DOM widget. The
  * source document is the source of truth, but a query row can live in a
  * DIFFERENT note than the one being edited, so cross-note mutations go
  * through Rust (`toggle_task` read-modify-write + reindex, same pipeline as

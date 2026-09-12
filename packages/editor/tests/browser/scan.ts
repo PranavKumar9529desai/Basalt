@@ -40,27 +40,32 @@ for (const [id, r] of Object.entries(parsed) as [
   Record<string, unknown>,
 ][]) {
   if (!r || (r.ok !== true && r.error)) {
-    console.log(`${id.padEnd(22)} ERROR ${String(r?.error).slice(0, 120)}`);
+    console.log(`${id.padEnd(22)} ERROR ${String(r?.error).slice(0, 200)}`);
     continue;
   }
-  const before = r.before as Record<string, number>;
-  const after = r.after as Record<string, number>;
-  const dScrollTop = Number(r.dScrollTop);
-  const topYD = Math.round(Number(after.blockTopY) - Number(before.blockTopY));
-  // Bottom-clamp collapses reflow the fold by design (CM scrolled-to-bottom +
-  // browser scrollTop clamp); see repro.ts header. Everything else is a defect
-  // only if the block's screen position actually moves.
-  const dTopRecord = Number.isFinite(after.blockTopY) && Number.isFinite(before.blockTopY);
-  const glued = dTopRecord && Math.abs(topYD) <= 4;
-  const verdict = glued
-    ? "glued"
-    : (id.endsWith("-bottomLast") ? "clamp" : Math.abs(dScrollTop) > 1 ? "JUMP!" : "ok");
-  const dRef = r.dRefBelow === null ? "  -" : String(Math.round(Number(r.dRefBelow))).padStart(3);
-  console.log(
-    `${id.padEnd(22)} ${verdict.padEnd(6)}  dScrollTop=${String(dScrollTop).padStart(7)}  ` +
-      `topY=${String(Math.round(Number(before.blockTopY))).padStart(4)}->${String(Math.round(Number(after.blockTopY))).padStart(4)}  ` +
-      `dRef=${dRef}  shrink=${String(r.shrink === null ? "-" : Math.round(Number(r.shrink))).padStart(5)}  ` +
-      `clamp=${String((before.scrollTop + before.clientHeight) > (before.scrollHeight + 1))}->${String(Boolean(r.clampAfter))}  ` +
-      `collapsed=${String(Boolean(r.collapsed))} caretAtStart=${String(Boolean(r.caretAtBlockStart))}`,
-  );
+  const before = r.before as Record<string, number> | undefined;
+  const after = r.after as Record<string, number> | undefined;
+  if (after && before) {
+    const dScrollTop = Number(r.dScrollTop);
+    const topYD = Math.round(Number(after.blockTopY) - Number(before.blockTopY));
+    // Bottom-clamp collapses reflow the fold by design (CM scrolled-to-bottom +
+    // browser scrollTop clamp); see repro.ts header. Everything else is a defect
+    // only if the block's screen position actually moves.
+    const dTopRecord = Number.isFinite(after.blockTopY) && Number.isFinite(before.blockTopY);
+    const glued = dTopRecord && Math.abs(topYD) <= 4;
+    const verdict = glued
+      ? "glued"
+      : (id.endsWith("-bottomLast") ? "clamp" : Math.abs(dScrollTop) > 1 ? "JUMP!" : "ok");
+    const dRef = r.dRefBelow === null ? "  -" : String(Math.round(Number(r.dRefBelow))).padStart(3);
+    console.log(
+      `${id.padEnd(22)} ${verdict.padEnd(6)}  dScrollTop=${String(dScrollTop).padStart(7)}  ` +
+        `topY=${String(Math.round(Number(before.blockTopY))).padStart(4)}->${String(Math.round(Number(after.blockTopY))).padStart(4)}  ` +
+        `dRef=${dRef}  shrink=${String(r.shrink === null ? "-" : Math.round(Number(r.shrink))).padStart(5)}  ` +
+        `clamp=${String((before.scrollTop + before.clientHeight) > (before.scrollHeight + 1))}->${String(Boolean(r.clampAfter))}  ` +
+        `collapsed=${String(Boolean(r.collapsed))} caretAtStart=${String(Boolean(r.caretAtBlockStart))}`,
+    );
+    continue;
+  }
+  const detail = r.detail ?? "";
+  console.log(`${id.padEnd(22)} ok${detail ? `  ${String(detail).slice(0, 160)}` : ""}`);
 }

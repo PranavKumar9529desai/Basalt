@@ -9,7 +9,6 @@ import { useSearchStore } from "../features/search";
 import { getSetting } from "../features/settings";
 import {
   editTaskRow,
-  mountTaskQueryIslands,
   toggleTaskRow,
 } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
@@ -131,9 +130,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
-      // ```tasks widget augmentation — the editor emits the DOM shell + rows,
-      // the island host mounts React/shadcn controls after the walk.
-      mountTaskQueryIslands,
       onToggleTask: toggleTaskRow,
       onEditTask: editTaskRow,
       // Read at call time (not memoized) so the drawing canvas's paste

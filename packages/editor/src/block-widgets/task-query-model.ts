@@ -27,8 +27,8 @@ export interface TaskRowChip {
   className: string;
 }
 
-/** View-model for one task row — consumed by both the DOM renderer
- *  (task-query-html.ts) and the React component (TaskQueryBlock). */
+/** View-model for one task row — consumed by the single DOM renderer
+ *  (task-query-html.ts). */
 export interface TaskRowView {
   desc: string;
   status: string;
