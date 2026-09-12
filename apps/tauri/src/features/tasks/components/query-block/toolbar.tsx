@@ -12,6 +12,7 @@
 import {
   IconAdjustmentsHorizontal,
   IconHierarchy2,
+  IconInfoCircle,
   IconListNumbers,
   IconSortAscending,
 } from "@tabler/icons-react";
@@ -21,6 +22,7 @@ import type {
   TaskQueryBodyEdits,
 } from "@workspace/editor";
 import { DEFAULT_TASK_DISPLAY } from "@workspace/editor";
+import { explainParsedTaskQuery } from "@workspace/editor";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -102,6 +104,7 @@ export function TaskQueryToolbar({ ctx }: { ctx: TaskQueryIslandCtx }) {
   const { view, from, to, parsed, result } = ctx;
   const apply = (edits: TaskQueryBodyEdits) =>
     applyTaskQueryBodyEdits(view, from, to, edits);
+  const explain = explainParsedTaskQuery(parsed);
 
   const sort = parsed.query.sorts[0];
   const group = parsed.query.groups[0] ?? null;
@@ -256,6 +259,70 @@ export function TaskQueryToolbar({ ctx }: { ctx: TaskQueryIslandCtx }) {
           </div>
         </PopoverContent>
       </Popover>
+
+      <Popover>
+        <PopoverTrigger render={<ToolbarButton label="Explain this query" icon={<IconInfoCircle />} />} />
+        <PopoverContent align="end" className="w-80">
+          <PopoverHeader>
+            <PopoverTitle>Query explanation</PopoverTitle>
+          </PopoverHeader>
+          {explain.filters.length > 0 ? (
+            <ExplainSection title="Filters" items={explain.filters} />
+          ) : null}
+          {explain.sorts.length > 0 ? (
+            <ExplainSection title="Sort" items={explain.sorts} />
+          ) : null}
+          {explain.groups.length > 0 ? (
+            <ExplainSection title="Group" items={explain.groups} />
+          ) : null}
+          {explain.limit ? (
+            <ExplainSection title="Limit" items={[explain.limit]} />
+          ) : null}
+          <ExplainSection title="Display" items={explain.display} />
+          {explain.unsupported.length > 0 ? (
+            <ExplainSection
+              title="Unsupported"
+              items={explain.unsupported}
+              danger
+            />
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+function ExplainSection({
+  title,
+  items,
+  danger = false,
+}: {
+  title: string;
+  items: string[];
+  danger?: boolean;
+}) {
+  return (
+    <div className="grid gap-1">
+      <span
+        className={cn(
+          "text-xs font-medium uppercase tracking-wide",
+          danger
+            ? "text-[var(--sat-state-warning)]"
+            : "text-[var(--sat-text-muted)]",
+        )}
+      >
+        {title}
+      </span>
+      <ul className="grid gap-0.5">
+        {items.map((item) => (
+          <li
+            key={item}
+            className="text-xs text-[var(--sat-text-secondary)]"
+          >
+            {item}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

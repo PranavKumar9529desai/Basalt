@@ -40,6 +40,7 @@ export const mountTaskQueryIslands: MountTaskQueryIslandsFn = (
   for (const anchor of container.querySelectorAll<HTMLElement>(
     '[data-slot="task-row-actions"]',
   )) {
+    if (!ctx.isLive) break;
     const rowEl = anchor.closest<HTMLElement>(".cm-task-item");
     if (!rowEl) continue;
     const root = createRoot(anchor);

@@ -105,6 +105,11 @@ export {
   isOwnedInstructionLine,
   type TaskQueryBodyEdits,
 } from "./block-widgets/task-query-instructions";
+export {
+  explainParsedTaskQuery,
+  explainFilter,
+  type TaskQueryExplain,
+} from "./block-widgets/task-query-explain";
 export { DEFAULT_TASK_DISPLAY } from "./block-widgets/task-query-types";
 export type {
   QueryResult,

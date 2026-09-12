@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { explainParsedTaskQuery } from "../../src/block-widgets/task-query-explain";
 import {
   isOwnedInstructionLine,
   rewriteTaskQueryBody,
@@ -85,5 +86,33 @@ describe("isOwnedInstructionLine", () => {
     ["show urgency", true],
   ])("%p → %p", (line, expected) => {
     expect(isOwnedInstructionLine(line)).toBe(expected);
+  });
+});
+
+describe("explainParsedTaskQuery", () => {
+  it("derives human lines from a parsed block", () => {
+    const e = explainParsedTaskQuery(
+      parseTaskQuery(
+        "not done\npriority above medium\nsort by due reverse\nlimit 3\ngroup by status\nshort mode",
+      ),
+    );
+    expect(e.filters).toEqual([
+      "status is not done",
+      "priority is above medium",
+    ]);
+    expect(e.sorts).toEqual(["sort by due reverse"]);
+    expect(e.groups).toEqual(["group by status"]);
+    expect(e.limit).toBe("limit 3");
+    expect(e.display).toEqual(["short mode"]);
+    expect(e.unsupported).toEqual([]);
+  });
+
+  it("flags unsupported instructions and default display", () => {
+    const e = explainParsedTaskQuery(parseTaskQuery("bogus line"));
+    expect(e.display).toEqual(["full mode (default)"]);
+    expect(e.unsupported).toEqual(["bogus line"]);
+    expect(e.filters).toEqual([]);
+    expect(e.sorts).toEqual([]);
+    expect(e.limit).toBeNull();
   });
 });

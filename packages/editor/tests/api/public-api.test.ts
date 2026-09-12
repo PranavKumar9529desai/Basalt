@@ -47,6 +47,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "editorBenchmarkState",
   "embedRawModeField",
   "extensionOf",
+  "explainFilter",
+  "explainParsedTaskQuery",
   "findActiveMarkdownView",
   "formatBenchmarkReport",
   "formatWatchdogReport",
