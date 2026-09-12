@@ -1,11 +1,11 @@
 /**
  * Marker-authoritative leaf-type resolution.
  *
- * The leaf registry routes by extension (fast path, zero IO). But a drawing
- * renamed to a plain name (`carfleet.md`) still carries the Obsidian
- * Excalidraw marker in its frontmatter — extension routing would open it as
- * markdown and show the raw scene blob as prose. For ambiguous `.md` files we
- * ask Rust (one head read) whether the file is a drawing.
+ * The leaf registry routes by extension (fast path, zero IO). But drawings
+ * and kanban boards renamed to plain names (`carfleet.md`, `board.md`) still
+ * carry their markers in frontmatter — extension routing would open them as
+ * markdown and show the raw payload as prose. For ambiguous `.md` files we
+ * ask Rust (one head read) for the note kind.
  */
 
 import { invoke } from "@tauri-apps/api/core";
@@ -20,8 +20,7 @@ export async function resolveLeafType(path: string): Promise<string> {
   const base = leafRegistry.leafTypeForPath(path) ?? "markdown";
   if (base !== "markdown") return base;
   try {
-    const isDrawing = await invoke<boolean>("is_drawing_file", { path });
-    return isDrawing ? "drawing" : "markdown";
+    return await invoke<string>("resolve_note_kind", { path });
   } catch {
     return "markdown";
   }

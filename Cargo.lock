@@ -4607,6 +4607,7 @@ dependencies = [
  "basalt-canvas",
  "basalt-drawing",
  "basalt-graph",
+ "basalt-kanban",
  "basalt-parser",
  "basalt-search",
  "basalt-tables",

@@ -110,6 +110,41 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
     }
 }
 
+/// Resolve a user-supplied vault-relative or absolute path to a canonical
+/// absolute path. Absolute paths must exist; relative paths resolve against
+/// the vault root (checked inside the vault when the target exists, and for
+/// not-yet-existing relative paths too so writes can't escape).
+pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
+    let p = Path::new(path);
+    if p.is_absolute() && p.exists() {
+        return p
+            .canonicalize()
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
+    }
+
+    if let Ok(guard) = state.vault_path.read() {
+        if let Some(vault_path_str) = guard.as_ref() {
+            if let Ok(vault_root) = Path::new(vault_path_str).canonicalize() {
+                let candidate = vault_root.join(path);
+                if candidate.exists() {
+                    let canonical = candidate
+                        .canonicalize()
+                        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
+                    ensure_inside_vault(&canonical, &vault_root)?;
+                    return Ok(canonical);
+                }
+                if !p.is_absolute() {
+                    ensure_inside_vault(&candidate, &vault_root)?;
+                    return Ok(candidate);
+                }
+            }
+        }
+    }
+
+    p.canonicalize()
+        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
+}
+
 pub(super) fn prune_nested_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut sorted = paths;
     sorted.sort_by_key(|p| p.components().count());

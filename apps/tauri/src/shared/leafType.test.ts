@@ -27,6 +27,12 @@ describe("resolveLeafType", () => {
       component: () => null,
     });
     leafRegistry.register({
+      type: "kanban",
+      name: "Kanban",
+      extensions: [],
+      component: () => null,
+    });
+    leafRegistry.register({
       type: "canvas",
       name: "Canvas",
       extensions: [".canvas"],
@@ -39,7 +45,7 @@ describe("resolveLeafType", () => {
   });
 
   it("uses the extension fast path without any IPC", async () => {
-    mockedInvoke.mockResolvedValue(true);
+    mockedInvoke.mockResolvedValue("markdown");
     expect(await resolveLeafType("diagram.excalidraw.md")).toBe("drawing");
     expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
     expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
@@ -47,15 +53,23 @@ describe("resolveLeafType", () => {
   });
 
   it("routes a renamed drawing (.md carrying the marker) to the drawing leaf", async () => {
-    mockedInvoke.mockResolvedValue(true);
+    mockedInvoke.mockResolvedValue("drawing");
     expect(await resolveLeafType("carfleet.md")).toBe("drawing");
-    expect(mockedInvoke).toHaveBeenCalledWith("is_drawing_file", {
+    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
       path: "carfleet.md",
     });
   });
 
+  it("routes a renamed kanban board (.md carrying the kanban marker) to the kanban leaf", async () => {
+    mockedInvoke.mockResolvedValue("kanban");
+    expect(await resolveLeafType("board.md")).toBe("kanban");
+    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
+      path: "board.md",
+    });
+  });
+
   it("keeps plain markdown as markdown", async () => {
-    mockedInvoke.mockResolvedValue(false);
+    mockedInvoke.mockResolvedValue("markdown");
     expect(await resolveLeafType("notes.md")).toBe("markdown");
   });
 

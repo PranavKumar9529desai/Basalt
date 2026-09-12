@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use tauri::State;
 
-use super::common::{ensure_inside_vault, index_upsert, register_self_writes};
+use super::common::{ensure_inside_vault, index_upsert, register_self_writes, resolve_vault_path};
 use crate::app_state::AppState;
 use crate::core::drawing::{
     atomic_write_file, create_drawing_file, is_drawing_content, parse_drawing_content,
@@ -26,37 +26,6 @@ fn is_valid_drawing_extension(path: &Path) -> bool {
         || path.extension().and_then(|e| e.to_str()) == Some("excalidraw")
 }
 
-fn resolve_drawing_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let p = Path::new(path);
-    if p.is_absolute() && p.exists() {
-        return p
-            .canonicalize()
-            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-    }
-
-    if let Ok(guard) = state.vault_path.read() {
-        if let Some(vault_path_str) = guard.as_ref() {
-            if let Ok(vault_root) = Path::new(vault_path_str).canonicalize() {
-                let candidate = vault_root.join(path);
-                if candidate.exists() {
-                    let canonical = candidate
-                        .canonicalize()
-                        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
-                    ensure_inside_vault(&canonical, &vault_root)?;
-                    return Ok(canonical);
-                }
-                if !p.is_absolute() {
-                    ensure_inside_vault(&candidate, &vault_root)?;
-                    return Ok(candidate);
-                }
-            }
-        }
-    }
-
-    p.canonicalize()
-        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
-}
-
 /// Read a drawing file from disk and return its structured DrawingPayload.
 /// Parse drawing content (`.excalidraw.md` plugin shell or raw `.excalidraw`
 /// JSON) into a structured payload. Used by the view-mode toggle to rebuild
@@ -73,28 +42,13 @@ pub fn serialize_drawing(data_json: String, existing_markdown: Option<String>) -
     serialize_drawing_content(&data_json, existing_markdown.as_deref())
 }
 
-/// Marker-authoritative drawing classification for a vault path. The frontend
-/// routes plain `.md` files here: a drawing renamed to `carfleet.md` still
-/// carries `excalidraw-plugin: parsed` and must open in the drawing leaf.
-/// Reads only the one file — extension fast paths never call this.
-#[tauri::command]
-pub fn is_drawing_file(path: String, state: State<AppState>) -> bool {
-    let Ok(abs) = resolve_drawing_path(&path, &state) else {
-        return false;
-    };
-    let Ok(content) = std::fs::read_to_string(&abs) else {
-        return false;
-    };
-    is_drawing_content(&content)
-}
-
 /// Read a drawing file from disk and return its structured DrawingPayload.
 /// Classification is marker-authoritative: an `.md` renamed drawing
 /// (`carfleet.md`) opens here, while a plain note is rejected even when it
 /// wears a drawing-looking extension.
 #[tauri::command]
 pub fn read_drawing(path: String, state: State<AppState>) -> AppResult<DrawingPayload> {
-    let abs = resolve_drawing_path(&path, &state)?;
+    let abs = resolve_vault_path(&path, &state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read drawing: {e}")))?;
     if !is_drawing_content(&content) {
@@ -113,7 +67,7 @@ pub fn save_drawing(
     raw_markdown: Option<String>,
     state: State<AppState>,
 ) -> AppResult<()> {
-    let abs = resolve_drawing_path(&path, &state)?;
+    let abs = resolve_vault_path(&path, &state)?;
 
     // Never let a drawing scene overwrite a plain note: require the drawing
     // extension fast path or an existing file that actually carries the marker.
