@@ -82,35 +82,6 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
     };
   }, [folder, dateFormat, year, month]);
 
-  // Navigate to previous month
-  const prevMonth = useCallback(() => {
-    setMonth((m) => {
-      if (m === 1) {
-        setYear((y) => y - 1);
-        return 12;
-      }
-      return m - 1;
-    });
-  }, []);
-
-  // Navigate to next month
-  const nextMonth = useCallback(() => {
-    setMonth((m) => {
-      if (m === 12) {
-        setYear((y) => y + 1);
-        return 1;
-      }
-      return m + 1;
-    });
-  }, []);
-
-  // Jump to today's month
-  const goToToday = useCallback(() => {
-    const t = new Date();
-    setYear(t.getFullYear());
-    setMonth(t.getMonth() + 1);
-  }, []);
-
   // Open (or create) the daily note for a specific date.
   const openDate = useCallback(
     (date: Date) => openDailyNoteAt(date, openNote),
@@ -122,9 +93,6 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
     month,
     setYear,
     setMonth,
-    prevMonth,
-    nextMonth,
-    goToToday,
     openDate,
     activityMap,
   };

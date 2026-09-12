@@ -23,9 +23,6 @@ export function Calendar() {
       activityMap={calendar.activityMap}
       weekStartsOn={resolveWeekStart(weekStartSetting, navigator.language)}
       showWeekNumbers={showWeekNumbers}
-      onPrevMonth={calendar.prevMonth}
-      onNextMonth={calendar.nextMonth}
-      onGoToToday={calendar.goToToday}
       onMonthChange={(y, m) => {
         calendar.setYear(y);
         calendar.setMonth(m);
