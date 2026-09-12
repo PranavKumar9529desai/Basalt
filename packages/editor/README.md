@@ -31,9 +31,14 @@ import { createBasaltGrammar } from "@workspace/editor";
 ```
 
 Registered syntaxes (in `basaltSyntaxManifests`): wikilinks **and `![[…]]`
-embeds**, YAML frontmatter, `==highlight==`, GFM tables, HTML blocks, and DQL
-fences. **Built-in markdown stays built-in** — the registry wraps nodes
-(`Table`, `HTMLBlock`, `FencedCode`), it never renames them.
+embeds**, YAML frontmatter, `==highlight==`, GFM tables, HTML blocks, the
+typed **Basalt fenced blocks** (```` ```dql/Dataview ```` → `DqlQuery`, ```` ```tasks/task ```` →
+`TasksQuery`, ```` ```mermaid ```` → `Mermaid`), `[x]`/`[/]`/`[-]` task-list
+statuses, and math. **Built-in markdown stays built-in** — the base parser
+owns tables, HTML blocks, and plain `FencedCode`; the registry never renames
+those. The one exception is Basalt's own fenced block languages, which get
+*typed* nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — see
+["Basalt fenced blocks"](#basalt-fenced-blocks--typed-block-languages) below.
 
 `createEditorExtensions()` builds the markdown language with
 `createBasaltGrammar()`, so `syntax/registry.ts` is the **only** place the
@@ -43,11 +48,46 @@ parser runs `before: "Image"` — see ADR-033) rather than by list order. See th
 
 ### Adding a custom grammar
 
-The rule: **add a custom `MarkdownConfig` only when the base parser collides**
-(frontmatter `---` vs `HorizontalRule`, highlight `==` vs `Emphasis`, wikilink
-`[[` vs `Link`, embed `![[` vs `Image`). If the base parser already emits a
-usable node (tables, HTML blocks, fenced/DQL code), declare its built-in name
-with no `grammar` and stop. Never rename built-in nodes.
+The default rule: **add a custom `MarkdownConfig` only when the base parser
+collides** (frontmatter `---` vs `HorizontalRule`, highlight `==` vs
+`Emphasis`, wikilink `[[` vs `Link`, embed `![[` vs `Image`). If the base
+parser already emits a usable node (tables, HTML blocks), declare its built-in
+name with no `grammar` and stop. Never rename built-in nodes.
+
+### Basalt fenced blocks — typed block languages
+
+The one rule exception: Basalt's own fenced block languages. Obsidian users
+write them as plain ` ``` ` fences — ` ```tasks ``, ` ```dql ``, ` ```mermaid ``
+— so the source syntax must stay CommonMark. But riding the generic
+`FencedCode` node forced every consumer to re-derive the language tag with its
+own regex. Instead, one tagged-fence parser (`src/syntax/fenced-blocks.ts`)
+re-emits those fences as **typed nodes** with the same span and caret behavior
+as `FencedCode`:
+
+| Info tag            | Node         |
+| ------------------- | ------------ |
+| `tasks`, `task`     | `TasksQuery` |
+| `dql`, `dataview`   | `DqlQuery`   |
+| `mermaid`           | `Mermaid`    |
+
+Every other tag (```` ```js ````, ```` ```ts ````…) falls through to the base
+`FencedCode` parser untouched. `src/syntax/fenced-blocks.ts` is the extension
+point, and `registry.ts` folds it in via one shared manifest grammar
+(deduplicated by identity across the dql/tasks/mermaid manifests).
+
+**Adding a new Basalt block language** (e.g. ` ```kanban ``, ADR-050) is:
+1. One row in `basaltFencedBlockTags` (`src/syntax/fenced-blocks.ts`) mapping
+   the tag → node name — the parser is the single authority on the tag, no
+   regex anywhere; and
+2. A widget `BlockWidgetSpec` whose `matches` checks `node.type.name ===
+   "KanbanBoard"` (see `block-widgets/task-query-widget.ts`), registered via
+   `registerBlockWidget`; plus a manifest entry so the coverage gate pins the
+   node.
+
+`isBasaltFencedBlockNode()` / `isBasaltFenceTag()` (`fenced-blocks.ts`) are the
+shared predicates the live-preview walker (`preview/code-blocks.ts`,
+`preview/collector.ts`) uses to treat these nodes as code blocks when no
+widget is active — never re-derive the tag list in the walker.
 
 Worked example — a `@@mention@@` inline syntax:
 
@@ -215,7 +255,8 @@ import { renderModeFacet, renderModeReading } from "@workspace/editor";
 Builds the full stack of CM6 extensions:
 
 - **Syntax**: markdown language via the syntax registry (frontmatter,
-  `==highlight==`, `[[WikiLinks]]` + `![[embeds]]`, tables, HTML blocks, DQL)
+  `==highlight==`, `[[WikiLinks]]` + `![[embeds]]`, tables, HTML blocks,
+  typed Basalt fenced blocks → widget nodes — `TasksQuery`/`DqlQuery`/`Mermaid`)
 - **Styling**: custom editor theme (via `EditorView.theme()` + `HighlightStyle`)
 - **Live preview**: decorations for headings, blockquotes, code blocks, callouts,
   tables, lists, inline marks (bold/italic/code/wiki-link/highlight/strikethrough),
@@ -270,8 +311,9 @@ The editor is organized by conceptual function, NOT by file type:
 ```
 src/
 ├── syntax/              # Language syntax extensions (Lezer MarkdownConfig)
-│   ├── frontmatter.ts   # YAML frontmatter parser
-│   ├── highlight.ts     # ==highlight== syntax extension
+│   ├── frontmatter.ts     # YAML frontmatter parser
+│   ├── fenced-blocks.ts   # Typed Basalt fenced blocks → TasksQuery/DqlQuery/Mermaid (tag table)
+│   ├── highlight.ts       # ==highlight== syntax extension
 │   ├── wiki-links.ts    # [[WikiLink]] + ![[embed]] parser + click handler
 │   ├── registry.ts      # SyntaxManifest registry → createBasaltGrammar() (ADR-033)
 │   └── index.ts
@@ -333,48 +375,45 @@ The name `styling/` was chosen over `themes/` to avoid confusion with
 CodeMirror `EditorView.theme()` configuration that references SAT tokens
 via CSS variables — it's not a design token system itself.
 
-## Island Architecture for Block-Widget Controls
+## Block-Widget Controls: React Host + DOM Fallback
 
 Block widgets (```dql, ```tasks, rich tables) must stay off the React/Codemirror
 typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
 **DOM-only** `buildPreviewState`. The rule, applied to the ```tasks widget:
 
-- **The shell + rows are pure DOM.** The decoration walk emits the widget
-  container, the toolbar anchor, the result rows, and a per-row actions
-  anchor — no React, no virtual DOM, no component render on the hot path.
-  The row renderer tags every row with `data-path` / `data-line` (the vault
-  target for checkbox toggle / edit) so the islands never re-parse the DOM
-  to find their wire targets (`block-widgets/task-query-html.ts`).
-- **React/shadcn renders only controls** — toolbar, row-action menu, explain
-  panel — as islands mounted **after** the walk paints the shell. The island
-  host (`mountTaskQueryIslands` in `features/tasks`) mounts a shadcn toolbar
-  that rewrites instruction lines through the pure builder
-  (`block-widgets/task-query-instructions.ts`) via a normal, undoable
-  `view.dispatch`; per-row dropdowns drive the toggle/edit seams; a delegated
-  click listener handles checkbox toggles.
-- **Facet-injected host.** `packages/editor` must not import React (ADR-007 /
-  layer rule). The feature layer injects the host through
-  `taskQueryRendererFacet` (`block-widgets/task-query-widget.ts`); the facet
-  is absent in reading/preview surfaces, which renders the widget DOM-only.
-  Mirror facets (`onToggleTaskFacet`, `onEditTaskFacet`) inject the row-action
-  seams the same way. The host double-gates on `ctx.isLive`, so reading and
-  search-preview surfaces keep the plain DOM shell even when the facet is
-  present.
+- **The walk stays DOM-only.** The decoration walk emits only the widget
+  container (`.cm-task-result`) and a content slide-in slot
+  (`[data-slot="cm-task-content"]`); mounting is deferred with
+  `queueMicrotask` so the synchronous walk never runs React (ADR-019).
+- **One React tree per container.** When the host facet is present (live
+  preview in the app), the host mounts a single full **shadcn component tree**
+  — `TaskQueryBlock` (toolbar, grouped rows, row menus, footer) — into the
+  slot via one `createRoot`. Rows render in React from the same pure
+  view-model (`block-widgets/task-query-model.ts`) the DOM path uses; nothing
+  is built as HTML strings or portaled into anchors. Row toggles/edits drive
+  the seams directly (`features/tasks/components/query-block/TaskQueryBlock.tsx`).
+- **DOM fallback for facet-less surfaces.** Reading mode, search preview, and
+  PDF export have no host facet and no React — the widget renders the same
+  view-model as a DOM-only shell (`block-widgets/task-query-html.ts`), and
+  `packages/editor` never imports React (ADR-007 / layer rule). The host
+  (`taskQueryRendererFacet`) double-gates on `ctx.isLive`, so read-only
+  surfaces keep the plain shell even when the facet is present.
+- **Facet-injected seams.** `onToggleTaskFacet` / `onEditTaskFacet` inject the
+  row-action seams and `openLinkFacet` the backlink handler, mirroring how the
+  renderer host is injected — all from `block-widgets/task-query-widget.ts`.
 - **Lifecycle contract.** `MountTaskQueryIslandsFn(container, ctx) => cleanup`
   returns a teardown that unmounts what that call mounted. `TaskQueryWidget`
   runs the previous cleanup before re-mounting (content swaps rebuild the
   container), and `WidgetType.destroy()` runs the latest cleanup via
-  `queueMicrotask` so a render never races an unmount. Mounting is deferred
-  with `queueMicrotask` so the synchronous walk stays DOM-only.
-- **Speed contract for the islands themselves:** the anchored roots are
-  viewport-bounded and torn down on remount/destroy. Controls render only
-  in live mode; the DOM shell is identical across live, reading,
-  search-preview, and PDF-export surfaces (documented in
-  `apps/tauri/src/features/tasks/components/query-block/`).
+  `queueMicrotask` so a render never races an unmount.
+- **Speed contract:** each container has exactly one React root, torn down on
+  remount/destroy (a 663-row block costs one reconciler, not 663
+  `createRoot()` cycles). Controls render only in live mode; the DOM shell is
+  identical across live, reading, search-preview, and PDF-export surfaces.
 
-The host that mounts the islands lives in the feature layer
-(`mountTaskQueryIslands` in `features/tasks`), keeping this package free of
-React and Tauri.
+The host lives in the feature layer
+(`mountTaskQueryIslands` in `features/tasks/components/query-block/`), keeping
+this package free of React and Tauri.
 
 ## External conventions (for feature-layer consumers)
 
