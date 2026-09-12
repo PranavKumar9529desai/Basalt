@@ -10,6 +10,7 @@ members = [
   "crates/basalt-search",
   "crates/basalt-canvas",
   "crates/basalt-drawing",
+  "crates/basalt-kanban",
   "apps/tauri/src-tauri",
 ]
 

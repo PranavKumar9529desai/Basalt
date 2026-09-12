@@ -1,0 +1,8 @@
+[package]
+name = "basalt-kanban"
+version = "0.1.0"
+edition = "2021"
+description = "Obsidian Kanban plugin board format — byte-identical round-trip parse/serialize"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

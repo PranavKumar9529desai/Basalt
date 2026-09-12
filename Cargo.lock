@@ -301,6 +301,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-kanban"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "basalt-parser"
 version = "0.1.0"
 dependencies = [
