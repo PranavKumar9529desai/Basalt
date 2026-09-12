@@ -22,6 +22,9 @@ const TASK_RESULT: QueryResult = {
     { name: "Urgency", type: "number" },
     { name: "Path", type: "text" },
     { name: "Line", type: "number" },
+    { name: "Start", type: "date" },
+    { name: "Created", type: "date" },
+    { name: "Recurrence", type: "text" },
   ],
   rows: [
     [
@@ -35,6 +38,9 @@ const TASK_RESULT: QueryResult = {
       { type: "number", value: 8 },
       { type: "text", value: "docs/plan.md" },
       { type: "number", value: 3 },
+      { type: "date", value: "2026-09-11" },
+      { type: "date", value: "2026-09-01" },
+      { type: "text", value: "every week" },
     ],
     [
       { type: "link", name: "Ideas", path: "inbox/ideas.md" },
@@ -47,6 +53,9 @@ const TASK_RESULT: QueryResult = {
       { type: "number", value: 3 },
       { type: "text", value: "inbox/ideas.md" },
       { type: "number", value: 7 },
+      { type: "null" },
+      { type: "null" },
+      { type: "null" },
     ],
   ],
   total: 2,
@@ -87,6 +96,47 @@ describe("renderTaskQueryResult", () => {
     const html = renderTaskQueryResult(TASK_RESULT, p);
     expect(html).toContain("cm-task-unsupported");
     expect(html).toContain("bogus line");
+  });
+
+  it("renders start, created and recurrence chips when present", () => {
+    const html = renderTaskQueryResult(TASK_RESULT, parseTaskQuery("not done"));
+    expect(html).toContain("cm-task-date--start");
+    expect(html).toContain("▶️ 2026-09-11");
+    expect(html).toContain("cm-task-date--created");
+    expect(html).toContain("➕ 2026-09-01");
+    expect(html).toContain("cm-task-recurrence");
+    expect(html).toContain("🔁 every week");
+  });
+
+  it("suppresses the anchor chips when hidden", () => {
+    const html = renderTaskQueryResult(
+      TASK_RESULT,
+      parseTaskQuery(
+        "hide start date\nhide created date\nhide recurrence rule",
+      ),
+    );
+    expect(html).not.toContain("cm-task-date--start");
+    expect(html).not.toContain("cm-task-date--created");
+    expect(html).not.toContain("cm-task-recurrence");
+    expect(html).toContain("📅 2026-09-15");
+    expect(html).toContain("🛫 2026-09-10");
+  });
+
+  it("labels anchor group buckets with their no-<field> placeholders", () => {
+    const byStart = parseTaskQuery("group by start");
+    const startHtml = renderTaskQueryResult(TASK_RESULT, byStart);
+    expect(startHtml).toContain("2026-09-11");
+    expect(startHtml).toContain("no start date");
+
+    const byCreated = parseTaskQuery("group by created");
+    const createdHtml = renderTaskQueryResult(TASK_RESULT, byCreated);
+    expect(createdHtml).toContain("2026-09-01");
+    expect(createdHtml).toContain("no created date");
+
+    const byRecurrence = parseTaskQuery("group by recurrence");
+    const recurrenceHtml = renderTaskQueryResult(TASK_RESULT, byRecurrence);
+    expect(recurrenceHtml).toContain("every week");
+    expect(recurrenceHtml).toContain("no recurrence");
   });
 });
 

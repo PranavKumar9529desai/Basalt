@@ -2,7 +2,10 @@ import { escapeHtml } from "./utils";
 import type { QueryResult, TypedValue } from "./dql-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 
-// Column indices — must match crates/basalt-tables/src/output.rs task_columns().
+// Column indices — must match crates/basalt-task/src/query.rs task_columns().
+// Appending-only: indices 0..=9 are stable; Phase-2 anchor columns land at
+// 10..=12 so older rows (10 cells) still render — missing cells read as
+// undefined and fall through the null guards.
 const COL = {
   file: 0,
   description: 1,
@@ -14,12 +17,16 @@ const COL = {
   urgency: 7,
   path: 8,
   line: 9,
+  start: 10,
+  created: 11,
+  recurrence: 12,
 } as const;
 
 /**
- * Render a task QueryResult (10-column TaskQuery shape) as grouped checkbox
- * lists with priority badges and date chips. The engine returns a flat sorted
- * list, so grouping by `parsed.query.groups[0]` happens client-side here.
+ * Render a task QueryResult (13-column TaskQuery shape: 10 base columns plus
+ * Start/Created/Recurrence) as grouped checkbox lists with priority badges
+ * and date chips. The engine returns a flat sorted list, so grouping by
+ * `parsed.query.groups[0]` happens client-side here.
  */
 export function renderTaskQueryResult(
   result: QueryResult,
@@ -94,6 +101,30 @@ function renderRow(row: TypedValue[], parsed: ParsedTaskQuery): string {
       );
     }
   }
+  if (!display.hideStart) {
+    const start = row[COL.start];
+    if (start && start.type === "date") {
+      chips.push(
+        `<span class="cm-task-chip cm-task-date--start">▶️ ${escapeHtml(start.value)}</span>`,
+      );
+    }
+  }
+  if (!display.hideCreated) {
+    const created = row[COL.created];
+    if (created && created.type === "date") {
+      chips.push(
+        `<span class="cm-task-chip cm-task-date--created">➕ ${escapeHtml(created.value)}</span>`,
+      );
+    }
+  }
+  if (!display.hideRecurrence) {
+    const recurrence = row[COL.recurrence];
+    if (recurrence && recurrence.type === "text" && recurrence.value) {
+      chips.push(
+        `<span class="cm-task-chip cm-task-recurrence">🔁 ${escapeHtml(recurrence.value)}</span>`,
+      );
+    }
+  }
   if (!display.hideTags) {
     const tagsCell = row[COL.tags];
     if (tagsCell && tagsCell.type === "list") {
@@ -146,6 +177,24 @@ function groupKey(row: TypedValue[], field: string): string {
     case "scheduled": {
       const cell = row[COL.scheduled];
       return cell && cell.type === "date" ? cell.value : "no scheduled date";
+    }
+    case "start": {
+      const cell = row[COL.start];
+      return cell && cell.type === "date" ? cell.value : "no start date";
+    }
+    case "created": {
+      const cell = row[COL.created];
+      return cell && cell.type === "date" ? cell.value : "no created date";
+    }
+    case "recurrence": {
+      const cell = row[COL.recurrence];
+      return cell && cell.type === "text" && cell.value
+        ? cell.value
+        : "no recurrence";
+    }
+    case "path": {
+      const cell = row[COL.path];
+      return cellText(cell) || "no path";
     }
     default:
       return "";

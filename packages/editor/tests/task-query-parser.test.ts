@@ -244,6 +244,24 @@ describe("parseTaskQuery — display options", () => {
     expect(display.hideDue).toBe(true);
     expect(display.showUrgency).toBe(true);
   });
+
+  it("parses the anchor-column hide options", () => {
+    const { display } = parseTaskQuery(
+      "hide start date\nhide created date\nhide recurrence rule",
+    );
+    expect(display.hideStart).toBe(true);
+    expect(display.hideCreated).toBe(true);
+    expect(display.hideRecurrence).toBe(true);
+  });
+
+  it("full mode re-enables anchor columns", () => {
+    const { display } = parseTaskQuery(
+      "short mode\nfull mode",
+    );
+    expect(display.hideStart).toBe(false);
+    expect(display.hideCreated).toBe(false);
+    expect(display.hideRecurrence).toBe(false);
+  });
 });
 
 describe("parseTaskQuery — unsupported", () => {

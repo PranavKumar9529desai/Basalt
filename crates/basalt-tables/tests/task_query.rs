@@ -65,8 +65,9 @@ fn task_query_returns_all_tasks_across_documents() {
     let vault = vault_with_tasks(today());
     let result = execute_task_query(&vault, None).unwrap();
     assert_total(&result, 5);
-    // Columns: File, Description, Status, Priority, Due, Scheduled, Tags, Urgency, Path, Line
-    assert_eq!(result.columns.len(), 10);
+    // Columns: File, Description, Status, Priority, Due, Scheduled, Tags,
+    // Urgency, Path, Line, Start, Created, Recurrence.
+    assert_eq!(result.columns.len(), 13);
     let paths: Vec<String> = result.rows.iter().map(|r| first_row_path(r)).collect();
     assert_eq!(
         paths
@@ -248,5 +249,6 @@ fn dql_task_query_dispatches_to_task_engine() {
     let vault = vault_with_tasks(today());
     let result = execute_query(&vault, "TASK FROM \"/\"").unwrap();
     assert_total(&result, 5);
-    assert_eq!(result.columns.len(), 10);
+    // 10 base columns + Start/Created/Recurrence (appended, not inserted).
+    assert_eq!(result.columns.len(), 13);
 }

@@ -76,6 +76,12 @@ pub struct TaskQuery {
 // ---------------------------------------------------------------------------
 
 /// Columns for task query results.
+///
+/// Appending (NOT inserting) is a wire-contract rule: the frontend
+/// `renderTaskQueryResult` addresses rows by stable positional indices
+/// (0..=9), so new anchor columns — Start, Created, Recurrence — land at
+/// 10..=12. Absent values ship as `TypedValue::Null` (three-state cells:
+/// present date / rule, `Null`).
 fn task_columns() -> Vec<QueryColumn> {
     vec![
         QueryColumn {
@@ -117,6 +123,18 @@ fn task_columns() -> Vec<QueryColumn> {
         QueryColumn {
             name: "Line".to_string(),
             type_: QueryColumnType::Number,
+        },
+        QueryColumn {
+            name: "Start".to_string(),
+            type_: QueryColumnType::Date,
+        },
+        QueryColumn {
+            name: "Created".to_string(),
+            type_: QueryColumnType::Date,
+        },
+        QueryColumn {
+            name: "Recurrence".to_string(),
+            type_: QueryColumnType::Text,
         },
     ]
 }
@@ -168,6 +186,25 @@ fn task_to_row(task: &TaskData, path: &str) -> Vec<TypedValue> {
         },
         TypedValue::Number {
             value: task.line as f64,
+        },
+        // Anchor fields (Phase 2): every task carries a start/created date
+        // and a recurrence rule as either the value or Null — the frontend
+        // gates display on `hideStart`/`hideCreated`/`hideRecurrence`.
+        task.start
+            .map(|d| TypedValue::Date {
+                value: d.to_string(),
+            })
+            .unwrap_or(TypedValue::Null),
+        task.created
+            .map(|d| TypedValue::Date {
+                value: d.to_string(),
+            })
+            .unwrap_or(TypedValue::Null),
+        match task.recurrence.as_deref() {
+            Some(rule) if !rule.is_empty() => TypedValue::Text {
+                value: rule.to_string(),
+            },
+            _ => TypedValue::Null,
         },
     ]
 }

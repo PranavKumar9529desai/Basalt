@@ -392,10 +392,10 @@ const DISPLAY_OPTIONS: Record<string, keyof TaskDisplayOptions> = {
 function parseDisplayLine(rest: string, state: ParserState): boolean {
   const line = rest.trim().toLowerCase();
   if (line === "full mode") {
-    state.display.shortMode = false;
-    state.display.hideDue = false;
-    state.display.hidePriority = false;
-    state.display.hideTags = false;
+    // Full mode = default display: every hide flag off (inverse of short
+    // mode, which turns some on). Snapshotting the default keeps the anchor
+    // columns (start/created/recurrence) re-enabled too.
+    state.display = { ...DEFAULT_TASK_DISPLAY };
     return true;
   }
   if (line === "short mode") {
