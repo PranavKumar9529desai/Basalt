@@ -7,15 +7,16 @@
 
 ---
 
-## Next feature: Clipboard pipeline Phase 5–6 (VS Code model)
+## Next feature: Rust acceleration (batched IPC)
 
-ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
-1–4 shipped (`573917a` service, `8ac8a9c` paste/canvas/file-tree). Remaining:
+Phase 5–6 of the clipboard pipeline (ADR-049) shipped with `8ac8a9c`; the last
+gap — the `subfolder` attachment mode — landed with the drawing-paste work
+(`a89e2ca`, docs `75713e9`). See "Recently completed" below.
 
-- **Phase 5 — settings + paste mode:** `defaultPasteMode` (smart/keep/plain) +
-  `pasteUrlAsLink` in `filesLinks.ts`; wire Rust `save_attachment` modes
-  `same_folder` / `subfolder` (currently `flat`/`by_note`/`by_type`/`by_date`).
-- **Phase 6 — smart paste:** URL over selected text → `[text](url)`.
+Next up: **Rust acceleration (batched IPC)** — Rust `save_attachment` modes are
+complete (`flat`/`by_note`/`by_type`/`by_date`/`vault_root`/`same_folder`/
+`subfolder`); the working tree carries the other agent's editor fence work
+(`--fences`, harness, parsecheck) as of `a86afbd`.
 
 ---
 
@@ -38,7 +39,7 @@ ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
    | 045 DQL engine | sub-15 ms @ 25k | ⏳ top-K heap selection implemented |
    | 046 two-tier boot | ≤60 ms cold / ≤20 ms warm | ⏳ implemented, measuring |
 
-2. **Clipboard Phase 5–6** — see top section (the active feature).
+2. **Clipboard Phase 5–6** — complete (ADR-049, see Recently completed).
 3. **Rust test parity (ADR-030 Phase 5)** — planned, not started:
    wasm-bindgen tests for `frontmatter-wasm` + `graph-wasm`; inline unit tests
    for `basalt-tables` engine/expr internals.
@@ -80,6 +81,13 @@ ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
   through Excalidraw's own document handler (centering/dims/selection/undo).
   Plugin RGBA is re-encoded to PNG via canvas in `features/drawing`;
   `ReadImageResult.encoded` now carries its MIME.
+- **Clipboard Phase 5–6 (ADR-049)** — shipped 2026-09-12. Files & Links
+  `defaultPasteMode` (smart/keep/plain) + `pastedUrlMode` (always/smart/never)
+  drive the unified paste pipeline; smart paste wraps a URL pasted over a
+  selection as `[text](url)` (paste-extension step 4, EditorController
+  `urlLinkFormatter`); `save_attachment` gained the `subfolder` mode
+  (`a89e2ca`, a note at vault root falls back to the global attachment
+  folder) completing `same_folder`/`subfolder`; settings spec `filesLinks.ts`.
 
 ## Release / CI pipeline (handoff-critical)
 

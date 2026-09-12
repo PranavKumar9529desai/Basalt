@@ -192,7 +192,11 @@ fn save_attachment_impl(
 
     // Compute organization subdirectory. `vault_root` and `same_folder`
     // ignore `attachments_dir` entirely (Obsidian's "vault root" /
-    // "same folder as note" attachment locations).
+    // "same folder as note" attachment locations). `subfolder` mirrors
+    // Obsidian's "subfolder under current folder": the configured attachment
+    // folder is created BESIDE the note (notes/prj/_attachments for
+    // notes/prj/report.md); a note at the vault root falls back to the
+    // global attachment folder.
     let base_dir = vault_root.join(attachments_dir);
     let sub_dir = match organization {
         "vault_root" => vault_root.to_path_buf(),
@@ -204,6 +208,20 @@ fn save_attachment_impl(
                 .map(PathBuf::from)
                 .unwrap_or_default();
             vault_root.join(note_dir)
+        }
+        "subfolder" => {
+            let note_dir = note_path
+                .and_then(|p| Path::new(p).parent())
+                .and_then(|s| s.to_str())
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_default();
+            let note_root = vault_root.join(note_dir);
+            if note_root == vault_root {
+                base_dir.clone()
+            } else {
+                note_root.join(attachments_dir)
+            }
         }
         "by_note" => {
             let note_stem = note_path
@@ -481,6 +499,40 @@ mod tests {
         .unwrap();
         assert_eq!(res.rel_path, "notes/report.png");
         assert!(root.join("notes/report.png").exists());
+    }
+
+    #[test]
+    fn save_impl_subfolder_places_under_the_notes_folder() {
+        let (root, state) = temp_vault();
+
+        let res = save_attachment_impl(
+            "report.png",
+            &[1u8, 2, 3],
+            Some("projects/report.md"),
+            "_attachments",
+            "subfolder",
+            "{original_name}",
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.rel_path, "projects/_attachments/report.png");
+        assert!(root.join("projects/_attachments/report.png").exists());
+
+        // A note at the vault root has no folder to host the subfolder beside,
+        // so it falls back to the global attachment folder.
+        let root_note = save_attachment_impl(
+            "cover.png",
+            &[4u8, 5, 6],
+            Some("index.md"),
+            "_attachments",
+            "subfolder",
+            "{original_name}",
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(root_note.rel_path, "_attachments/cover.png");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # ADR-049: Clipboard Service Architecture — VS Code Model
 
-**Status:** Accepted; Phases 1–4 implemented (2026-09-12), Phases 5–6 pending  
+**Status:** Accepted; Phases 1–6 implemented (2026-09-12)  
 **Date:** 2026-09-12  
 **Supersedes:** `docs/clipboard-plan.md`, `docs/clipboard-research.md` (removed — distilled here)
 
@@ -72,6 +72,8 @@ Layer 3: Feature copy/paste handlers               features/vault, features/canv
 - Session-only typed state is a deliberate discard-on-restart choice (matches
   Obsidian file-tree copy, which is also in-memory only). User-facing text
   copies always go through the OS clipboard.
-- Phases 5–6 remain **pending**: `defaultPasteMode` / `pasteUrlAsLink`
-  settings, `save_attachment` `same_folder`/`subfolder` modes, and smart paste
-  (URL over selection → `[text](url)`).
+- Phases 5–6 are **complete**: `defaultPasteMode` (smart/keep/plain) and
+  `pastedUrlMode` (always/smart/never) Files & Links settings drive the
+  unified paste pipeline; `save_attachment` supports `flat`/`by_note`/
+  `by_type`/`by_date`/`vault_root`/`same_folder`/`subfolder` organization;
+  smart paste turns a URL pasted over a selection into `[text](url)`.

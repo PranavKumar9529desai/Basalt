@@ -31,7 +31,8 @@ const DEFAULTS = {
     | "by_type"
     | "by_date"
     | "vault_root"
-    | "same_folder",
+    | "same_folder"
+    | "subfolder",
   /** Template for attachment file naming. */
   attachmentNaming: "{original_name}" as
     | "{original_name}"

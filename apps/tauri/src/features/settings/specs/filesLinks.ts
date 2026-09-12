@@ -55,6 +55,7 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
       { label: "By type", value: "by_type" },
       { label: "Vault root", value: "vault_root" },
       { label: "Same folder as note", value: "same_folder" },
+      { label: "Subfolder under note's folder", value: "subfolder" },
     ],
     keywords: ["attachment", "organization", "folder"],
   },
