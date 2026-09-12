@@ -195,7 +195,7 @@ export class DqlResultWidget extends WidgetType {
    * the raw text — same contract as the table / mermaid / embed widgets. The
    * widget's own DOM listeners (bindLinks, code toggle) fire normally.
    */
-  ignoreEvent() {
+  ignoreEvent(_event: Event): boolean {
     return true;
   }
 }

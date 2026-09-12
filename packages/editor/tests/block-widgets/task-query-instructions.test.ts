@@ -35,7 +35,7 @@ describe("rewriteTaskQueryBody", () => {
 
   it("is idempotent for the same edits", () => {
     const edits = {
-      sorts: [{ field: "due" }],
+      sorts: [{ field: "due", reverse: false }],
       limit: 5,
       display: { ...DEFAULT_TASK_DISPLAY, hidePriority: true },
     };
@@ -57,7 +57,7 @@ describe("rewriteTaskQueryBody", () => {
 
   it("round-trips full snapshot back to unchanged parse", () => {
     const built = rewriteTaskQueryBody(BODY, {
-      sorts: [{ field: "due" }],
+      sorts: [{ field: "due", reverse: false }],
       limit: 5,
       display: { ...DEFAULT_TASK_DISPLAY, hidePriority: true },
     });

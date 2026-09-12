@@ -124,8 +124,15 @@ export class TaskQueryWidget extends WidgetType {
     super();
   }
 
+  /** A toolbar rewrite changes the body (and often the span); without the
+   *  body/position comparison CM6 reuses this widget's DOM and keeps
+   *  stale rows after a `view.dispatch` filter change. Toggles ride the
+   *  IPC → refresh() path, which is why they stayed instant. */
   eq(other: TaskQueryWidget): boolean {
     return (
+      this.body === other.body &&
+      this.from === other.from &&
+      this.to === other.to &&
       this.isLive === other.isLive &&
       this.onToggleTask === other.onToggleTask &&
       this.onEditTask === other.onEditTask
@@ -299,7 +306,7 @@ export class TaskQueryWidget extends WidgetType {
    * as the table / mermaid / embed widgets. The widget's own DOM listeners
    * (bindLinks, the interaction handlers, code toggle) fire normally.
    */
-  ignoreEvent() {
+  ignoreEvent(_event: Event): boolean {
     return true;
   }
 }

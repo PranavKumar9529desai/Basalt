@@ -9,7 +9,7 @@
  */
 import type { EditorView } from "@codemirror/view";
 import type { OpenLinkFn } from "./dql-types";
-import type { ParsedTaskQuery } from "./task-query-types";
+import type { ParsedTaskQuery, TaskDisplayOptions } from "./task-query-types";
 import { DEFAULT_TASK_DISPLAY } from "./task-query-types";
 import {
   rewriteTaskQueryBody,
@@ -84,12 +84,49 @@ export function bindTaskQueryInteractions(
       return;
     }
 
-    const reverse = target.closest<HTMLElement>("[data-tq='sort-reverse']");
-    if (reverse) {
-      const pressed = reverse.getAttribute("aria-pressed") === "true";
-      reverse.setAttribute("aria-pressed", String(!pressed));
+    const sortItem = target.closest<HTMLElement>("[data-tq-sort]");
+    if (sortItem) {
+      const field = sortItem.dataset.tqSort ?? "";
+      // Re-clicking the active field keeps its direction; new fields start
+      // ascending; "None" clears.
+      const reverse =
+        field !== "" && field === parsed.query.sorts[0]?.field
+          ? parsed.query.sorts[0]?.reverse ?? false
+          : false;
+      apply({ sorts: field ? [{ field, reverse }] : [] });
+      sortItem.closest("details")?.removeAttribute("open");
+      return;
+    }
+
+    const sortReverse = target.closest<HTMLElement>("[data-tq-sort-reverse]");
+    if (sortReverse) {
       const field = parsed.query.sorts[0]?.field;
-      apply({ sorts: field ? [{ field, reverse: !pressed }] : [] });
+      if (field) {
+        apply({
+          sorts: [{ field, reverse: sortReverse.dataset.tqSortReverse === "1" }],
+        });
+        sortReverse.closest("details")?.removeAttribute("open");
+      }
+      return;
+    }
+
+    const groupItem = target.closest<HTMLElement>("[data-tq-group]");
+    if (groupItem) {
+      apply({ group: groupItem.dataset.tqGroup || null });
+      groupItem.closest("details")?.removeAttribute("open");
+      return;
+    }
+
+    const displayItem = target.closest<HTMLElement>("[data-tq-display]");
+    if (displayItem) {
+      const key = displayItem.dataset.tqDisplay as
+        | keyof TaskDisplayOptions
+        | undefined;
+      if (key) {
+        // Toggle in place — popover stays open for multi-select, like shadcn
+        // DropdownMenuCheckboxItem. The rewrite is a single undoable dispatch.
+        apply({ display: { ...parsed.display, [key]: !parsed.display[key] } });
+      }
       return;
     }
 
@@ -103,33 +140,6 @@ export function bindTaskQueryInteractions(
     }
   };
 
-  const onBodyChange = (event: Event) => {
-    const target = event.target as HTMLElement | null;
-    if (!target) return;
-
-    if (target.matches("[data-tq='sort']")) {
-      const field = (target as HTMLSelectElement).value;
-      apply({ sorts: field ? [{ field, reverse: false }] : [] });
-      return;
-    }
-    if (target.matches("[data-tq='group']")) {
-      const field = (target as HTMLSelectElement).value;
-      apply({ group: field || null });
-      return;
-    }
-    const displayBox = target.closest<HTMLElement>("[data-tq-display]");
-    if (displayBox) {
-      const key = displayBox.dataset.tqDisplay;
-      if (!key) return;
-      apply({
-        display: {
-          ...parsed.display,
-          [key]: (displayBox as HTMLInputElement).checked,
-        },
-      });
-    }
-  };
-
   const onBodyKeydown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null;
     if (target?.matches("[data-tq='limit']") && event.key === "Enter") {
@@ -138,12 +148,25 @@ export function bindTaskQueryInteractions(
     }
   };
 
+  /** Close any open popover when the user clicks elsewhere — shadcn menu
+   *  semantics for the DOM popovers (also closes a row menu while opening a
+   *  toolbar popover, and vice versa; one open at a time). */
+  const onDocClick = (event: MouseEvent) => {
+    const node = event.target as Node | null;
+    if (!node) return;
+    div
+      .querySelectorAll<HTMLDetailsElement>("details[open]")
+      .forEach((details) => {
+        if (!details.contains(node)) details.removeAttribute("open");
+      });
+  };
+
   div.addEventListener("click", onBodyClick);
-  div.addEventListener("change", onBodyChange);
   div.addEventListener("keydown", onBodyKeydown);
+  document.addEventListener("click", onDocClick);
   return () => {
     div.removeEventListener("click", onBodyClick);
-    div.removeEventListener("change", onBodyChange);
     div.removeEventListener("keydown", onBodyKeydown);
+    document.removeEventListener("click", onDocClick);
   };
 }

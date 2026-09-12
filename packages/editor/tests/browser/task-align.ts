@@ -12,7 +12,7 @@
  *                  reading: span checkboxes + no toolbar + no menus.
  *   3. toggle    — live checkbox click → .cm-task-checkbox--pending +
  *                  disabled → onToggleTask IPC resolve flips data-status.
- *   4. toolbar   — sort <select> change rewrites the ```tasks body via an
+ *   4. toolbar   — sort popover item rewrites the ```tasks body via an
  *                  undoable dispatch (doc text updates, widget rebuilds).
  *
  * Run: ENTRY=task-align HTML=task-align.html ./tests/browser/run.sh
@@ -43,48 +43,71 @@ const TASKS_DOC =
   "```\n";
 
 const tasksResult: QueryResult = {
+  columns: [],
   total: 3,
   rows: [
     [
-      { type: "null" },
+      { type: "link", name: "Groceries", path: "inbox/tasks.md" },
       { type: "text", value: "Buy groceries for the week" },
       { type: "text", value: "todo" },
-      { type: "text", value: "high" },
-      { type: "date", value: "2026-12-15" },
+      { type: "text", value: "medium" },
       { type: "null" },
-      { type: "list", items: [] },
       { type: "null" },
-      { type: "text", value: "notes/todo.md" },
-      { type: "text", value: "5" },
+      { type: "list", items: [{ type: "text", value: "chore" }] },
+      { type: "number", value: 5 },
+      { type: "text", value: "inbox/tasks.md" },
+      { type: "number", value: 1 },
+      { type: "null" },
+      { type: "null" },
+      { type: "null" },
     ],
     [
       { type: "link", name: "ADR-048", path: "docs/adr-048.md" },
       { type: "text", value: "Write ADR-048 for task management" },
       { type: "text", value: "done" },
+      { type: "text", value: "low" },
+      { type: "null" },
+      { type: "null" },
+      { type: "list", items: [{ type: "text", value: "docs" }] },
+      { type: "number", value: 9 },
+      { type: "text", value: "docs/adr-048.md" },
+      { type: "number", value: 1 },
       { type: "null" },
       { type: "null" },
       { type: "null" },
-      { type: "list", items: [] },
-      { type: "null" },
-      { type: "text", value: "docs/adr.md" },
-      { type: "text", value: "12" },
     ],
     [
+      { type: "link", name: "Auth", path: "src/auth.ts" },
+      { type: "text", value: "Fix the login session timeout bug" },
+      { type: "text", value: "in_progress" },
+      { type: "text", value: "high" },
       { type: "null" },
-      { type: "text", value: "Fix alignment bug in reading mode" },
-      { type: "text", value: "in-progress" },
+      { type: "null" },
+      { type: "list", items: [{ type: "text", value: "bugfix" }] },
+      { type: "number", value: 7 },
+      { type: "text", value: "src/auth.ts" },
+      { type: "number", value: 1 },
       { type: "null" },
       { type: "null" },
       { type: "null" },
-      { type: "list", items: [] },
-      { type: "null" },
-      { type: "text", value: "current-work.md" },
-      { type: "text", value: "1" },
     ],
   ],
-  groups: [{ key: "All", indices: [0, 1, 2] }],
 };
-
+// Sorting-aware fake engine: responds to the query's sort field so a
+// toolbar filter change is visible in the rendered rows.
+const sortedRows = tasksResult.rows;
+const engineFor = (
+  query: { sorts: Array<{ field: string }> },
+): QueryResult => {
+  if (query.sorts[0]?.field === "status") {
+    return {
+      columns: [],
+      total: 3,
+      rows: [sortedRows[1], sortedRows[2], sortedRows[0]],
+    };
+  }
+  return tasksResult;
+};
 const baseConfig: EditorConfig = {
   onFetchLinks: async () => [],
   onFetchTags: async () => [],
@@ -92,8 +115,8 @@ const baseConfig: EditorConfig = {
   onOpenTag: () => {},
   parseFrontmatter: () => null,
   resolveAsset: () => null,
-  runQuery: async () => ({ total: 0, rows: [], groups: [] } satisfies QueryResult),
-  runTasksQuery: async () => tasksResult,
+  runQuery: async () => ({ total: 0, rows: [], columns: [] } satisfies QueryResult),
+  runTasksQuery: async (query) => engineFor(query),
 };
 
 // Live: interactive surface (buttons + toolbar + row menus) + toggle IPC stub
@@ -287,11 +310,10 @@ try {
   };
 
   // 4. Toolbar — sort change rewrites the ```tasks body (undoable dispatch).
-  const select = liveHost.querySelector<HTMLSelectElement>(
-    ".cm-task-toolbar select[data-tq='sort']",
+  const sortItem = liveHost.querySelector<HTMLButtonElement>(
+    ".cm-task-toolbar [data-tq-sort='status']",
   )!;
-  select.value = "status";
-  select.dispatchEvent(new Event("change", { bubbles: true }));
+  sortItem.click();
   await settle(150); // doc change → decoration rebuild → refetch
   const doc = viewLive.state.doc.toString();
   const toolbarOk =
@@ -302,6 +324,19 @@ try {
     ok: toolbarOk,
     error: toolbarOk ? undefined : `doc=${JSON.stringify(doc)}`,
     doc,
+  };
+  // 4b. Filter reflect — the doc rewrite must reach the rendered widget rows
+  // in place (new engine rows for sort by status), not only after remount.
+  const firstDesc = liveHost
+    .querySelector<HTMLElement>(".cm-task-item .cm-task-desc")
+    ?.textContent ?? "";
+  const filterReflectOk = firstDesc.includes("ADR-048"); // rows[1] = done
+  report.filterReflect = {
+    ok: filterReflectOk,
+    error: filterReflectOk
+      ? undefined
+      : JSON.stringify({ firstDesc, doc: viewLive.state.doc.toString() }),
+    detail: `firstDesc=${JSON.stringify(firstDesc)}`,
   };
 } catch (err) {
   report.scenario = { ok: false, error: String(err) };

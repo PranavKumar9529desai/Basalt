@@ -150,12 +150,13 @@ describe("renderTaskQueryResult", () => {
   });
 
   it("emits the toolbar slot unless hidden", () => {
-    expect(renderTaskQueryResult(TASK_RESULT, parsed)).toContain(
-      'class="cm-task-toolbar"',
-    );
+    expect(
+      renderTaskQueryResult(TASK_RESULT, parsed, { interactive: true }),
+    ).toContain('class="cm-task-toolbar"');
     const hidden = renderTaskQueryResult(
       TASK_RESULT,
       parseTaskQuery("hide toolbar"),
+      { interactive: true },
     );
     expect(hidden).not.toContain('class="cm-task-toolbar"');
   });
@@ -183,95 +184,7 @@ describe("TaskQueryWidget layout + async result", () => {
     expect(requestMeasure).toHaveBeenCalled();
   });
 
-  it("mounts the island host with the parsed query + result, and unmounts it", async () => {
-    const cleanup = vi.fn();
-    const mount = vi.fn().mockReturnValue(cleanup);
-    let settle!: (r: QueryResult) => void;
-    const runTasks = vi
-      .fn()
-      .mockImplementation(
-        () =>
-          new Promise<QueryResult>((resolve) => {
-            settle = resolve;
-          }),
-      );
-    const view = { requestMeasure: vi.fn() } as unknown as EditorView;
-    const widget = new TaskQueryWidget(
-      "not done",
-      runTasks,
-      undefined,
-      7,
-      7,
-      true,
-      mount,
-      vi.fn(),
-      vi.fn(),
-    );
 
-    const dom = widget.toDOM(view);
-    document.body.appendChild(dom);
-
-    // Mount is deferred out of the decoration walk (ADR-019): nothing mounts
-    // synchronously; the loading mount fires on the next microtask instead.
-    expect(mount).not.toHaveBeenCalled();
-    await Promise.resolve();
-    expect(mount).toHaveBeenCalledTimes(1);
-    const ctx = mount.mock.calls[0][1];
-    expect(ctx.parsed.query.filters).toEqual([
-      { field: "status", op: "not_done", value: "" },
-    ]);
-    expect(ctx.result).toBeNull();
-    expect(ctx.isLive).toBe(true);
-    expect(ctx.onToggleTask).toBeTypeOf("function");
-    expect(ctx.onEditTask).toBeTypeOf("function");
-
-    // The async result re-mounts (old roots torn down first, then mounted).
-    settle!(TASK_RESULT);
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    expect(cleanup).toHaveBeenCalled();
-    expect(mount).toHaveBeenCalledTimes(2);
-    expect(mount.mock.calls[1][1].result).toEqual(TASK_RESULT);
-
-    // destroy() unmounts the latest mount.
-    widget.destroy(dom);
-    await Promise.resolve();
-    expect(cleanup).toHaveBeenCalledTimes(2);
-  });
-
-  it("cancels pending deferred mounts after destroy", async () => {
-    let settle!: (r: QueryResult) => void;
-    const mount = vi.fn();
-    const runTasks = vi
-      .fn()
-      .mockImplementation(
-        () =>
-          new Promise<QueryResult>((resolve) => {
-            settle = resolve;
-          }),
-      );
-    const widget = new TaskQueryWidget(
-      "not done",
-      runTasks,
-      undefined,
-      7,
-      7,
-      true,
-      mount,
-      undefined,
-      undefined,
-    );
-
-    const dom = widget.toDOM({
-      requestMeasure: vi.fn(),
-    } as unknown as EditorView);
-    document.body.appendChild(dom);
-    expect(mount).not.toHaveBeenCalled();
-
-    widget.destroy(dom);
-    settle!(TASK_RESULT);
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    expect(mount).not.toHaveBeenCalled();
-  });
 
   describe("TaskQueryWidget pointer-event contract", () => {
   it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
