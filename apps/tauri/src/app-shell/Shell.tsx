@@ -30,7 +30,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   Suspense,
 } from "react";
@@ -81,35 +80,18 @@ export function Shell({ boot }: ShellProps) {
 
   return (
     <AppProvider vaultPath={boot.vault_path} initialTree={boot.tree}>
-      <WorkspaceShell
-        defaultSidebarWidth={boot.workspace?.sidebarWidth as number | undefined}
-        defaultRightSidebarOpen={
-          boot.workspace?.rightSidebarOpen as boolean | undefined
-        }
-      />
+      <WorkspaceShell />
     </AppProvider>
   );
 }
 
-function WorkspaceShell({
-  defaultSidebarWidth,
-  defaultRightSidebarOpen,
-}: {
-  defaultSidebarWidth?: number;
-  defaultRightSidebarOpen?: boolean;
-}) {
+function WorkspaceShell() {
   const ws = useAppContext();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(
-    defaultRightSidebarOpen ?? false,
+  const rightCollapsed = useTabsStore(
+    (s) => s.docks.right?.collapsed ?? true,
   );
-  // Persist right sidebar open/close (Tier 3 vault-local workspace.json).
-  useEffect(() => {
-    void invoke("set_workspace_key", {
-      key: "rightSidebarOpen",
-      value: rightSidebarOpen,
-    });
-  }, [rightSidebarOpen]);
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
 
   const activateTab = useTabsStore((s) => s.activateTab);
   const closeTab = useTabsStore((s) => s.closeTab);
@@ -128,6 +110,7 @@ function WorkspaceShell({
   useGestures();
   const leafServices = useLeafServices(ws);
   const { openNote, findNote } = ws;
+
 
   // Derive keybinding contexts (editorFocused) from the active-editor
   // authority — single owner, so pane churn can't leave stale flags.
@@ -193,24 +176,22 @@ function WorkspaceShell({
                       type="button"
                       variant="sat-ghost"
                       size="icon"
-                      onClick={() => setRightSidebarOpen((v) => !v)}
+                      onClick={() => dockSetCollapsed("right", !rightCollapsed)}
                       aria-label="Toggle right sidebar"
-                      aria-pressed={rightSidebarOpen}
-                      className="h-full w-8"
+                      aria-pressed={!rightCollapsed}
+                      className="h-8 w-8 self-center"
                     >
-                      {rightSidebarOpen ? (
-                        <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
-                      ) : (
+                      {rightCollapsed ? (
                         <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
+                      ) : (
+                        <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
                       )}
                     </Button>
                   }
                 />
                 <TooltipContent side="bottom">
                   <span>
-                    {rightSidebarOpen
-                      ? "Collapse right sidebar"
-                      : "Expand right sidebar"}
+                    {rightCollapsed ? "Expand right sidebar" : "Collapse right sidebar"}
                   </span>
                 </TooltipContent>
               </Tooltip>
@@ -248,19 +229,13 @@ function WorkspaceShell({
       handleTabSelect,
       handleTabClose,
       handleTabPinToggle,
-      rightSidebarOpen,
+      rightCollapsed,
+      dockSetCollapsed,
     ],
   );
 
   const root = useTabsStore((s) => s.root);
 
-  const widthDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const handleSidebarWidthChange = useCallback((width: number) => {
-    if (widthDebounceRef.current) clearTimeout(widthDebounceRef.current);
-    widthDebounceRef.current = setTimeout(() => {
-      void invoke("set_workspace_key", { key: "sidebarWidth", value: width });
-    }, 400);
-  }, []);
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
@@ -269,18 +244,10 @@ function WorkspaceShell({
           <Ribbon
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((v) => !v)}
-            rightSidebarOpen={rightSidebarOpen}
-            onToggleRightSidebar={() => setRightSidebarOpen((v) => !v)}
           />
         </div>
 
-        <SideDock
-          side="left"
-          collapsed={!sidebarOpen}
-          defaultWidth={defaultSidebarWidth}
-          onWidthChange={handleSidebarWidthChange}
-          className="col-start-2 row-span-full"
-        />
+        <SideDock side="left" className="col-start-2 row-span-full" />
 
         <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
           <PaneRenderer node={root} renderLeaf={renderLeaf} />
@@ -288,11 +255,7 @@ function WorkspaceShell({
 
         <HeaderBandRule className="col-start-2 col-end-[-1] row-start-1 self-end" />
 
-        <SideDock
-          side="right"
-          collapsed={!rightSidebarOpen}
-          className="col-start-4 row-span-full"
-        />
+        <SideDock side="right" className="col-start-4 row-span-full" />
       </div>
 
       <Overlays

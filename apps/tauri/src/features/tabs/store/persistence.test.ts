@@ -13,6 +13,13 @@ type TestStore = UseBoundStore<StoreApi<TabsState>>;
 
 vi.mock("@workspace/views", () => ({
   leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: {
+    getBySide: () => [],
+    get: () => undefined,
+    getAll: () => [],
+    register: vi.fn(),
+    unregister: vi.fn(),
+  },
 }));
 
 function createTestStore(): TestStore {
@@ -24,6 +31,8 @@ function createTestStore(): TestStore {
         root: initialLeaf as LayoutNode,
         activePaneId: initialLeaf.id,
         persistVersion: 0,
+        docks: {},
+
         ...createCoreSlice(set, get, api),
         ...createPersistenceSlice(set, get, api),
       }) as unknown as TabsState,

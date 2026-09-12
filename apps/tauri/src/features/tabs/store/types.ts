@@ -6,7 +6,11 @@ import type {
   TabsWorkspaceSnapshot,
   PaneId,
   LayoutNode,
+  DockGroupId,
+  DockTabId,
+  DockState,
 } from "../types";
+import type { ViewSide } from "@workspace/views";
 
 export type { TabPaneId };
 export type { PaneId };
@@ -97,6 +101,57 @@ export interface TabsState {
   /** Resize a split's children (0–1 fractions) — ADR-032 Phase 6 sashes.
    * Sizes are normalized to sum to 1 and persisted with the layout tree. */
   resizeSplit: (splitPaneId: PaneId, sizes: number[]) => void;
+
+  // Side Docks (ADR-051) — keyed by "left" | "right". A side is absent
+  // only before its registry defaults have been materialized (see
+  // `dockBuildDefaults`); consumers treat absence as "not built yet" and
+  // call `dockBuildDefaults` (SideDock mounts do this on first render).
+  docks: Partial<Record<ViewSide, DockState>>;
+
+  /** Materialize a side's dock from view registry defaults (ADR-051):
+   * one group holding every `defaultOpen !== false` view in registration
+   * order, first view active. No-op if the side already has state. */
+  dockBuildDefaults: (side: ViewSide) => void;
+  /** Open (or activate) a registered view in a side dock. `expand`
+   * uncollapses the dock; `groupId` targets one of its groups (defaults
+   * to the string-occurrence group, else the first). Returns the tab id
+   * when the view is registered for the side, else null. */
+  dockOpenView: (
+    side: ViewSide,
+    viewType: string,
+    options?: { groupId?: DockGroupId; pin?: boolean; expand?: boolean },
+  ) => DockTabId | null;
+  /** Close a dock tab. No-op for views whose descriptor sets
+   * `closable: false` and for unknown tabs. Empty groups are removed. */
+  dockCloseTab: (side: ViewSide, tabId: DockTabId) => void;
+  dockActivateTab: (side: ViewSide, tabId: DockTabId) => void;
+  /** Reorder tabs within a dock group (drag & drop). */
+  dockReorderTabs: (
+    side: ViewSide,
+    groupId: DockGroupId,
+    fromIndex: number,
+    toIndex: number,
+  ) => void;
+  /** Push a tab into a new group above/below its current one. */
+  dockSplitGroup: (
+    side: ViewSide,
+    tabId: DockTabId,
+    placement: "before" | "after",
+  ) => void;
+  /** Move a tab into another group of the same dock. The moved tab stays
+   * active; an emptied source group is removed. */
+  dockMergeTab: (
+    side: ViewSide,
+    tabId: DockTabId,
+    targetGroupId: DockGroupId,
+    insertIndex?: number,
+  ) => void;
+  dockSetPinned: (side: ViewSide, tabId: DockTabId, pinned: boolean) => void;
+  dockSetCollapsed: (side: ViewSide, collapsed: boolean) => void;
+  dockSetWidth: (side: ViewSide, width: number) => void;
+  /** Open the tab's view as a root-pane tab when a matching leaf type is
+   * registered (e.g. graph); dock-only views (backlinks, tags, …) no-op. */
+  dockOpenInPane: (tabId: DockTabId) => void;
 
   toWorkspaceSnapshot: () => TabsWorkspaceSnapshot;
   hydrateFromWorkspaceSnapshot: (snapshot: TabsWorkspaceSnapshot) => void;

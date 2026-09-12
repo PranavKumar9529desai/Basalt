@@ -8,7 +8,6 @@ import {
   IconPaperclip,
   IconPencil,
 } from "@tabler/icons-react";
-import { TableControls } from "./views/TableControls";
 import { leafRegistry, viewRegistry } from "@workspace/views";
 import { EditorView } from "../features/editor";
 import { Backlinks } from "./views/Backlinks";
@@ -62,7 +61,6 @@ viewRegistry.register({
   icon: IconLink,
   side: "right",
   component: Backlinks,
-  section: true,
 });
 viewRegistry.register({
   type: "tags",
@@ -70,7 +68,6 @@ viewRegistry.register({
   icon: IconTag,
   side: "right",
   component: Tags,
-  section: true,
 });
 
 viewRegistry.register({
@@ -79,7 +76,6 @@ viewRegistry.register({
   icon: IconCalendar,
   side: "right",
   component: CalendarView,
-  section: true,
 });
 
 viewRegistry.register({
@@ -88,17 +84,8 @@ viewRegistry.register({
   icon: IconPaperclip,
   side: "right",
   component: AssetsView,
-  section: true,
 });
 
-viewRegistry.register({
-  type: "table-controls",
-  name: "Table",
-  icon: IconTable,
-  side: "right",
-  component: TableControls,
-  section: true,
-});
 
 leafRegistry.register({
   type: "markdown",

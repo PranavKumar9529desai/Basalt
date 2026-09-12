@@ -191,7 +191,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               value={searchQuery}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
-              role="combobox"
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
               aria-activedescendant={

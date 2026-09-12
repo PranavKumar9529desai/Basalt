@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { useTabsStore } from "../store";
-import type { TabsWorkspaceSnapshot } from "../types";
+import type { TabsWorkspaceSnapshot, TabsWorkspaceSnapshotV2 } from "../types";
 
 interface UseTabPersistenceOptions {
   workspace?: Record<string, unknown>;
@@ -50,6 +50,22 @@ export function useTabPersistence({
     const maybeSnapshot = workspace?.[workspaceKey];
     if (isTabSnapshot(maybeSnapshot)) {
       hydrateFromWorkspaceSnapshot(maybeSnapshot);
+      // ADR-051 migration: legacy rightSidebarOpen=true (Tier 3 workspace
+      // key) → open the right dock, then zero the key so it can't re-apply
+      // on later boots. Only when the snapshot carries no dock layout yet
+      // (upgrade path) — a persisted dock state wins over the legacy key.
+      const snapshotDocks = (maybeSnapshot as Partial<TabsWorkspaceSnapshotV2>)
+        .docks;
+      if (!snapshotDocks?.right && workspace?.rightSidebarOpen === true) {
+        const state = useTabsStore.getState();
+        if (state.docks.right?.collapsed === true) {
+          state.dockSetCollapsed("right", false);
+        }
+        void invoke("set_workspace_key", {
+          key: "rightSidebarOpen",
+          value: false,
+        });
+      }
     }
     restoredRef.current = true;
   }, [enabled, hydrateFromWorkspaceSnapshot, workspace, workspaceKey]);

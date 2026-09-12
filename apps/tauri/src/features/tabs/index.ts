@@ -22,6 +22,11 @@ export type {
   SplitNode,
   LeafNode,
   TabGroup,
+  DockGroupId,
+  DockTabId,
+  DockGroupState,
+  DockTabState,
+  DockState,
 } from "./types";
 export {
   createLeaf,

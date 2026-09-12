@@ -6,6 +6,13 @@ import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
   leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: {
+    getBySide: () => [],
+    get: () => undefined,
+    getAll: () => [],
+    register: vi.fn(),
+    unregister: vi.fn(),
+  },
 }));
 
 describe("persistenceSync slice", () => {

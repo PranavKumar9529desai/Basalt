@@ -149,6 +149,58 @@ export type SerializedLayoutNode = SerializedSplitNode | SerializedLeafNode;
 
 // --- End Serialized Layout Tree ---
 
+// --- Side Docks (ADR-051) ---
+
+export type DockGroupId = string;
+export type DockTabId = string;
+
+export interface DockTabState {
+  id: DockTabId;
+  /** viewRegistry key of the view this tab hosts. */
+  viewType: string;
+  pinned: boolean;
+  /** Opaque view-defined state retained across tab switches (keep-alive). */
+  state?: unknown;
+}
+
+export interface DockGroupState {
+  id: DockGroupId;
+  tabIds: DockTabId[];
+  activeTabId: DockTabId | null;
+}
+
+export interface DockState {
+  collapsed: boolean;
+  width: number;
+  groups: DockGroupState[];
+  tabs: Record<DockTabId, DockTabState>;
+}
+
+// --- Serialized Side Docks (ADR-051) ---
+
+export interface SerializedDockTabState {
+  id: DockTabId;
+  viewType: string;
+  pinned: boolean;
+  state?: unknown;
+}
+
+export interface SerializedDockGroupState {
+  id: DockGroupId;
+  tabIds: DockTabId[];
+  activeTabId: DockTabId | null;
+}
+
+export interface SerializedDockState {
+  collapsed: boolean;
+  width: number;
+  groups: SerializedDockGroupState[];
+  tabs: Record<DockTabId, SerializedDockTabState>;
+}
+
+// --- End Serialized Side Docks ---
+
+
 /** Version 1: single pane (legacy). */
 export interface TabsWorkspaceSnapshotV1 {
   version: 1;
@@ -168,6 +220,9 @@ export interface TabsWorkspaceSnapshotV2 {
   root: SerializedLayoutNode;
   activePaneId: PaneId;
   tabs: SerializedTab[];
+  /** Dock layout per side (ADR-051). Absent sides are rebuilt from the
+   * view registry defaults on hydrate. */
+  docks?: Partial<Record<"left" | "right", SerializedDockState>>;
 }
 
 export type TabsWorkspaceSnapshot =

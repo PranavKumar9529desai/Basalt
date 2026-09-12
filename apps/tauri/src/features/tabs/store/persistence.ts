@@ -8,8 +8,12 @@ import type {
   PaneId,
   LayoutNode,
   TabGroup,
+  DockState,
+  SerializedDockState,
 } from "../types";
+import type { ViewSide } from "@workspace/views";
 import type { TabsState } from "./types";
+import { baseDockState, sanitizeDockState } from "./core/docks";
 import {
   serializeNode,
   deserializeNode,
@@ -18,6 +22,19 @@ import {
   collectLeaves,
   pruneEmptyLeaves,
 } from "../lib/layoutTree";
+
+/** Resolve persisted docks for both sides, rebuilding registry defaults for
+ * absent sides (upgrade path: old snapshots carry no `docks` field). */
+function resolveDocks(
+  saved?: Partial<Record<ViewSide, SerializedDockState>>,
+): Partial<Record<ViewSide, DockState>> {
+  const docks: Partial<Record<ViewSide, DockState>> = {};
+  for (const side of ["left", "right"] as const) {
+    const value = saved?.[side];
+    docks[side] = value ? sanitizeDockState(value) : baseDockState(side);
+  }
+  return docks;
+}
 
 export interface PersistenceSlice {
   toWorkspaceSnapshot: TabsState["toWorkspaceSnapshot"];
@@ -67,15 +84,44 @@ export const createPersistenceSlice: StateCreator<
       historyIndex: tab.historyIndex,
     }));
 
+    const docks: Partial<Record<"left" | "right", SerializedDockState>> = {};
+    for (const side of ["left", "right"] as const) {
+      const dock = state.docks[side];
+      if (!dock) continue;
+      const tabs: SerializedDockState["tabs"] = {};
+      for (const [id, tab] of Object.entries(dock.tabs)) {
+        tabs[id] = {
+          id: tab.id,
+          viewType: tab.viewType,
+          pinned: tab.pinned,
+          state: tab.state,
+        };
+      }
+      docks[side] = {
+        collapsed: dock.collapsed,
+        width: dock.width,
+        groups: dock.groups.map((group) => ({
+          id: group.id,
+          tabIds: group.tabIds,
+          activeTabId: group.activeTabId,
+        })),
+        tabs,
+      };
+    }
+
     return {
       version: 2 as const,
       root: serializeNode(state.root),
       activePaneId: state.activePaneId,
       tabs: serializedTabs,
+      docks,
     };
   },
 
   hydrateFromWorkspaceSnapshot: (snapshot) => {
+    const docks = resolveDocks(
+      snapshot.version === 2 ? snapshot.docks : undefined,
+    );
     const tabs = Object.fromEntries(
       snapshot.tabs.map((tab) => {
         const leafType =
@@ -164,7 +210,7 @@ export const createPersistenceSlice: StateCreator<
           ? snapshot.activePaneId
           : (firstLeafId ?? (ROOT_PANE_ID as PaneId));
 
-      set({ tabs: prunedTabs, root, activePaneId });
+      set({ tabs: prunedTabs, root, activePaneId, docks });
       return;
     }
 
@@ -201,6 +247,7 @@ export const createPersistenceSlice: StateCreator<
       tabs,
       root: leaf,
       activePaneId: leaf.id,
+      docks,
     });
   },
 });

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import type { AppContextValue } from "./AppProvider";
 import { openDailyNoteAt } from "./useCalendar";
+import { registerDockCommands } from "./commands/dockCommands";
 
 /**
  * Registers vault-level commands that require runtime context (controller,
@@ -11,6 +12,11 @@ import { openDailyNoteAt } from "./useCalendar";
 export function useShellCommands(ws: AppContextValue) {
   const { openNote } = ws;
   useEffect(() => {
+    // Side-dock commands (ADR-051): toggles + per-view open. Registered
+    // first so palette/keybinding lookups see them even before the
+    // vault-level commands below.
+    registerDockCommands();
+
     /**
      * Daily notes (ADR-036): open today's note, creating it on first use.
      * Shared with the calendar dock — the date filename and template

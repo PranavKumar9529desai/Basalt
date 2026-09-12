@@ -20,8 +20,6 @@ import { useTabsStore } from "../features/tabs";
 interface RibbonProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  rightSidebarOpen: boolean;
-  onToggleRightSidebar: () => void;
 }
 
 /**
@@ -32,15 +30,11 @@ interface RibbonProps {
  * The file-tree toggle is the first (topmost) item here, taking the
  * top-left corner position of the workspace.
  */
-export function Ribbon({
-  sidebarOpen,
-  onToggleSidebar,
-  rightSidebarOpen,
-  onToggleRightSidebar,
-}: RibbonProps) {
+export function Ribbon({ sidebarOpen, onToggleSidebar }: RibbonProps) {
   const openSearch = useSearchStore((s) => s.openSearch);
   const openSettings = useSettingsModalStore((s) => s.open);
   const openGraph = useTabsStore((s) => s.openView);
+  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
 
   const SidebarToggleIcon = sidebarOpen
     ? IconLayoutSidebarLeftCollapse
@@ -57,13 +51,13 @@ export function Ribbon({
       id: "backlinks",
       icon: <IconLink size={20} stroke={1.5} />,
       label: "Backlinks",
-      onClick: onToggleRightSidebar,
+      onClick: () => commandService.execute("dock:open-backlinks"),
     },
     {
       id: "tags",
       icon: <IconTag size={20} stroke={1.5} />,
       label: "Tags",
-      onClick: onToggleRightSidebar,
+      onClick: () => commandService.execute("dock:open-tags"),
     },
     {
       id: "search",
@@ -117,7 +111,7 @@ export function Ribbon({
     },
   ];
 
-  const activeId = rightSidebarOpen ? "backlinks" : null;
+  const activeId = rightCollapsed ? null : "backlinks";
 
   return (
     <RibbonUI

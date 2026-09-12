@@ -28,9 +28,11 @@ vitest mutation tests). Highlights:
 3. **Phase 3** — `features/kanban/` leaf: react-virtual horizontal lanes,
    autosave (450 ms debounce + flush on unmount, `useCanvasPersistence`
    pattern), inline card edit, raw-line separators.
-4. **Phase 4** — hand-rolled pointer DnD (`features/kanban/lib/dnd.ts`,
-   `useFileDrag` port — WebKitGTK kills HTML5 drag; spike gate decided this,
-   no `@dnd-kit`): card sort-in-lane, cross-lane, lane reorder, ghost portal.
+4. **Phase 4** — @dnd-kit multiple-containers DnD (`hooks/useKanbanDnd.ts` +
+   `lib/dnd.ts` id/layout/commit helpers — cards sort-in-lane, cross-lane,
+   lane reorder, DragOverlay preview, keyboard sensor; reworked 2026-09-12
+   over the hand-rolled pointer session: WebKitGTK kills HTML5 drag, not
+   pointer events).
 5. **Phase 5** — session-scoped board prefs (new-card position, lane width,
    hide dates/tags) via settings popover; card hover menu (archive/delete);
    collapsible Archive panel (restore to first lane / delete permanently).
@@ -40,7 +42,13 @@ vitest mutation tests). Highlights:
 Known decision: board-`@date`s are display-only in task metadata (Basalt
 signifiers are emoji dates; the fused `task_scan` won't parse `@MM-DD`).
 `%% kanban:settings` codeblock is read-only verbatim in v1.
-
+**DnD rework (2026-09-12):** hand-rolled pointer DnD replaced with @dnd-kit
+(`@dnd-kit/core` + `@dnd-kit/sortable` + `@dnd-kit/utilities`) — fixes the
+cross-lane drop + card-vanishes-on-drag bugs (DragOverlay keeps the dragged
+card in the layout; commit math in `lib/dnd.ts` maps final card order to
+entry-index mutations, no-op drop-back guards). Board keeps its perf model:
+zero IPC during drag (pure CSS transforms + id-list reorder), ONE mutation +
+debounced Rust save on drop.
 **Deferred (not superseded):** *Rust acceleration (batched IPC)* — the
 cross-vault task dock (ADR-048 §8) + `board_snapshot` batched IPC is the real
 vehicle for it; the leaf delivers only per-file batched IPC. See Backlog.
@@ -94,6 +102,20 @@ vehicle for it; the leaf delivers only per-file batched IPC. See Backlog.
   `</>` code-toggle scroll-jump fix end-to-end: every in-body collapse is
   fold-glued (≤4 px), near-bottom collapse is accepted CM-native clamp.
   **Harness files are currently untracked — commit on request.**
+- **Kanban DnD rework** — @dnd-kit multiple-containers drag replaces the
+  hand-rolled pointer DnD (ADR-050 §2.5): cross-lane card drops + lane
+  reorder fixed (cards no longer vanish — DragOverlay + dim-in-place), id
+  map → entry-index commit with drop-back no-op guards, keyboard sensor,
+  drag affordances (grip icon, hover shadow), `CardPreview`/`LanePreview`
+  overlays; 27 → 35 vitest tests.
+- **Kanban drag UX pass (2026-09-12)** — pointer-following collision
+  (`pointerWithin` → `rectIntersection` fallback; rect-corner `closestCorners`
+  lagged the `over` flip by half a card, so the target column only lit up
+  after dragging past its edge), column highlight derived from over
+  membership (`dnd.overLaneId` ring — fires when hovering ANY card in the
+  lane), per-card `isOver` ring, board centered (`mx-auto` + left border),
+  settings moved to a floating bottom-right button (toolbar + its separator
+  removed).
 - **Task query perf campaign** — ADR-030/041/045/046/048 optimizations on
   `basalt-task`: off-main-thread queries, Schwartzian sort, top-K LIMIT, fused
   push-down, O(1) line numbers, single-flight dedup, allocation-free filters.

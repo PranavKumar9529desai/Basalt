@@ -1,0 +1,54 @@
+/**
+ * dockCommands — app-level registrations for side-dock commands (ADR-051).
+ *
+ * Registered at runtime (not module scope) because the `dock:open-*` command
+ * names and icons are derived from the view registry, which is populated
+ * after this module evaluates (registrations.ts imports later in the Shell
+ * module graph). Toggling commands read the docks store directly; open
+ * commands expand the dock and activate the view.
+ */
+import { createElement } from "react";
+import { commandService } from "@workspace/commands";
+import { viewRegistry } from "@workspace/views";
+import { useTabsStore } from "../../features/tabs";
+
+let registered = false;
+
+export function registerDockCommands(): void {
+  if (registered) return;
+  registered = true;
+
+  const store = () => useTabsStore.getState();
+
+  commandService.register({
+    id: "dock:toggle-left",
+    name: "Toggle left sidebar",
+    category: "Workspace",
+    callback: () => {
+      const dock = store().docks.left;
+      store().dockSetCollapsed("left", dock ? !dock.collapsed : true);
+    },
+  });
+
+  commandService.register({
+    id: "dock:toggle-right",
+    name: "Toggle right sidebar",
+    category: "Workspace",
+    callback: () => {
+      const dock = store().docks.right;
+      store().dockSetCollapsed("right", dock ? !dock.collapsed : true);
+    },
+  });
+
+  for (const view of viewRegistry.getAll()) {
+    commandService.register({
+      id: `dock:open-${view.type}`,
+      name: `Open ${view.name}`,
+      category: "Dock",
+      icon: createElement(view.icon, { size: 16 }),
+      callback: () => {
+        store().dockOpenView(view.side, view.type, { expand: true });
+      },
+    });
+  }
+}

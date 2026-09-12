@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 
 import { useTabsStore } from "../store";
 import { collectLeaves } from "../lib/layoutTree";
@@ -43,5 +44,33 @@ describe("useTabPersistence", () => {
     );
     expect(useTabsStore.getState().root).toBe(before);
     expect(useTabsStore.getState().root.type).toBe("leaf");
+  });
+  it("migrates legacy rightSidebarOpen=true to an open right dock and zeroes the key", () => {
+    const snap = useTabsStore.getState().toWorkspaceSnapshot();
+    renderHook(() =>
+      useTabPersistence({
+        workspace: { tabsWorkspace: snap, rightSidebarOpen: true },
+        debounceMs: 10000,
+      }),
+    );
+    expect(useTabsStore.getState().docks.right?.collapsed).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("set_workspace_key", {
+      key: "rightSidebarOpen",
+      value: false,
+    });
+  });
+
+  it("builds default docks for both sides when the snapshot has none", () => {
+    const snap = useTabsStore.getState().toWorkspaceSnapshot();
+    renderHook(() =>
+      useTabPersistence({
+        workspace: { tabsWorkspace: snap },
+        debounceMs: 10000,
+      }),
+    );
+    const { docks } = useTabsStore.getState();
+    expect(docks.left).toBeDefined();
+    expect(docks.right).toBeDefined();
+    expect(docks.right!.collapsed).toBe(true);
   });
 });
