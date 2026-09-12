@@ -1,4 +1,4 @@
-import type { LeafServices } from "@workspace/views";
+import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 import { classifyMediaExtension, extensionOf } from "@workspace/editor";
@@ -12,6 +12,7 @@ import {
   mountTaskQueryIslands,
   toggleTaskRow,
 } from "../features/tasks";
+import { clipboardService } from "./clipboardService";
 import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlFor } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
@@ -135,6 +136,21 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       mountTaskQueryIslands,
       onToggleTask: toggleTaskRow,
       onEditTask: editTaskRow,
+      // Read at call time (not memoized) so the drawing canvas's paste
+      // fallback sees the freshest clipboard, never a stale snapshot.
+      readPasteImage: async (): Promise<PastedImageData | null> => {
+        const read = await clipboardService.readImage();
+        if (!read) return null;
+        return read.kind === "encoded"
+          ? { kind: "encoded", mime: read.mime, data: read.data }
+          : {
+              kind: "rgba",
+              mime: "image/png",
+              data: read.data,
+              width: read.width,
+              height: read.height,
+            };
+      },
     }),
     [
       ws.openNote,

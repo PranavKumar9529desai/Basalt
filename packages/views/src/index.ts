@@ -15,6 +15,7 @@ export type {
   LeafProps,
   LeafServices,
   LeafTabInfo,
+  PastedImageData,
   RenameResult,
 } from "./leaf";
 export { ViewRegistry, viewRegistry } from "./registry";

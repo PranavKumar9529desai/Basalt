@@ -38,6 +38,16 @@ export type RenameResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
 
+/** An image read from the OS clipboard, for leaves whose native paste path
+ *  cannot source one (e.g. the drawing canvas on WebKitGTK, where the
+ *  paste event's dataTransfer frequently reports no image). `encoded` carries
+ *  real compressed bytes (PNG/JPEG/…) with their MIME; `rgba` carries planar
+ *  RGBA pixels plus dimensions and must be re-encoded (e.g. to PNG) by the
+ *  caller (ADR-049 keeps dimensions with the pixel data). */
+export type PastedImageData =
+  | { kind: "encoded"; mime: string; data: Uint8Array }
+  | { kind: "rgba"; mime: string; data: Uint8Array; width: number; height: number };
+
 /**
  * Services a leaf may need from the workbench. Provided by the shell
  * (WorkspaceShell) around the leaf content — the same role Obsidian's
@@ -107,6 +117,11 @@ export interface LeafServices {
   onToggleTask?: TaskRowActionFn;
   /** Open the task-edit modal for a ```` ```tasks ```` row at (path, line). */
   onEditTask?: TaskRowActionFn;
+  /** Read an image from the OS clipboard (drawing-canvas paste fallback).
+   *  Optional — leaves must tolerate its absence. Null when the clipboard
+   *  holds nothing image-like. Read at call time so the freshest clipboard
+   *  content is returned. */
+  readPasteImage?: () => Promise<PastedImageData | null>;
 }
 
 const LeafServicesContext = createContext<LeafServices | null>(null);

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import "../drawing-chrome.css";
@@ -11,6 +11,7 @@ import type {
   AppState,
   BinaryFiles,
   ExcalidrawImperativeAPI,
+  ExcalidrawProps,
 } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type {
@@ -19,6 +20,8 @@ import type {
   ExcalidrawSceneData,
 } from "../types";
 import { CANVAS_BG } from "../lib/scene";
+import { useLeafServices } from "@workspace/views";
+import { handleDrawingPaste } from "../lib/pasteImage";
 
 export interface ExcalidrawWrapperProps {
   initialData: Partial<ExcalidrawSceneData> | null;
@@ -48,6 +51,20 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   onApiReady,
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
+  const { readPasteImage } = useLeafServices();
+
+  /**
+   * Paste fallback: Excalidraw's own clipboard paths run first and only call
+   * `onPaste` when the event yielded no image. On WebKitGTK the paste
+   * dataTransfer omits images (WebKit bug 218519); `handleDrawingPaste` then
+   * probes the OS clipboard via the injected reader and re-injects the image
+   * as a synthetic paste into Excalidraw's own handler.
+   */
+  const onPaste = useCallback<NonNullable<ExcalidrawProps["onPaste"]>>(
+    async (pasteData, event) =>
+      handleDrawingPaste({ event, pasteData, readPasteImage }),
+    [readPasteImage],
+  );
 
   /**
    * Keep Excalidraw's theme (grid dots, element dark-filtering, chrome class)
@@ -80,6 +97,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
             : null
         }
         theme={theme}
+        onPaste={onPaste}
         onChange={(elements, appState, files) => {
           onChange(
             elements as unknown as readonly ExcalidrawElementStub[],

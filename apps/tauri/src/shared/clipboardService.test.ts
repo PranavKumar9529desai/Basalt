@@ -131,7 +131,11 @@ describe("clipboardService OS reads with an image-only clipboard", () => {
     ]);
 
     const image = await clipboardService.readImage();
-    expect(image).toEqual({ kind: "encoded", data: new Uint8Array([1, 2, 3]) });
+    expect(image).toEqual({
+      kind: "encoded",
+      mime: "image/png",
+      data: new Uint8Array([1, 2, 3]),
+    });
   });
 
   it("readImage falls back to the plugin and returns RGBA + dimensions (Linux screenshot path)", async () => {

@@ -79,10 +79,10 @@ async function osWriteHtml(html: string, fallback: string): Promise<void> {
 }
 
 /** Clipboard image contents. The web path yields real encoded bytes (PNG/
- *  JPEG/…); the Tauri plugin path yields raw RGBA pixels plus dimensions,
- *  which must be re-encoded to PNG before saving (ADR-049). */
+ *  JPEG/… + their MIME); the Tauri plugin path yields raw RGBA pixels plus
+ *  dimensions, which must be re-encoded to PNG before saving (ADR-049). */
 export type ReadImageResult =
-  | { kind: "encoded"; data: Uint8Array }
+  | { kind: "encoded"; mime: string; data: Uint8Array }
   | { kind: "rgba"; data: Uint8Array; width: number; height: number };
 
 async function osReadImage(): Promise<ReadImageResult | null> {
@@ -100,7 +100,11 @@ async function osReadImage(): Promise<ReadImageResult | null> {
     const mime = supportedTypes.find((t) => item.types.includes(t));
     if (mime) {
       const blob = await item.getType(mime);
-      return { kind: "encoded", data: new Uint8Array(await blob.arrayBuffer()) };
+      return {
+        kind: "encoded",
+        mime,
+        data: new Uint8Array(await blob.arrayBuffer()),
+      };
     }
   } catch {
     // Fall through to plugin.
