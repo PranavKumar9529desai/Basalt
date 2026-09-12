@@ -4,6 +4,7 @@ export type { LeafRenderContext } from "./components/PaneRenderer";
 export { SplitPane } from "./components/SplitPane";
 export { TabDragGhost } from "./components/TabDragGhost";
 export { useTabDnD } from "./hooks/useTabDnD";
+export { useDockDnd } from "./hooks/useDockDnd";
 export { useTabPersistence } from "./hooks/useTabPersistence";
 export {
   DockTabContextProvider,

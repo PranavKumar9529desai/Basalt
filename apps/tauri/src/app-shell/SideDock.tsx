@@ -8,7 +8,8 @@
  * ribbon commands are the only affordances. All state lives in the tabs
  * store's `docks` slice; this component only maps store state to primitives.
  */
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { leafRegistry, viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@workspace/ui/components/sidebar";
 import {
   DockTabContextProvider,
+  useDockDnd,
   useTabsStore,
 } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
@@ -33,6 +35,20 @@ export function SideDock({ side, className }: SideDockProps) {
   const dockBuildDefaults = useTabsStore((s) => s.dockBuildDefaults);
   const dockSetWidth = useTabsStore((s) => s.dockSetWidth);
 
+  const dockRef = useRef<HTMLDivElement>(null);
+  const { caretByGroup, edgeZone, draggingTabId, state } = useDockDnd(
+    side,
+    dockRef,
+  );
+  const dockPosition = state.active ? state.position : null;
+
+  // Overlay shows the dragged tab's registry label.
+  const draggedLabel = useMemo(() => {
+    if (!state.origin) return "";
+    const tab = dock?.tabs[state.origin.tabId];
+    return tab ? (viewRegistry.get(tab.viewType)?.name ?? tab.viewType) : "";
+  }, [dock, state.origin]);
+
   // Materialize registry defaults on first render (mount happens after
   // registrations.ts has evaluated, so the registry is populated).
   useEffect(() => {
@@ -44,29 +60,78 @@ export function SideDock({ side, className }: SideDockProps) {
   if (!dock || dock.collapsed) return null;
 
   return (
-    <SidebarPanel
-      side={side}
-      defaultWidth={dock.width}
-      minWidth={160}
-      maxWidth={440}
-      onWidthChange={(width) => dockSetWidth(side, width)}
-      className={className}
-    >
-      {dock.groups.map((group) => (
-        <DockGroup key={group.id} side={side} dock={dock} group={group} />
-      ))}
-    </SidebarPanel>
+    <div ref={dockRef} className="relative flex h-full min-h-0">
+      {edgeZone ? (
+        <div
+          aria-hidden="true"
+          data-dock-edge={edgeZone}
+          className={
+            edgeZone === "before"
+              ? "pointer-events-none absolute inset-x-0 top-0 z-10 h-5 rounded-t border-b-2 border-dashed border-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10"
+              : "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-5 rounded-b border-t-2 border-dashed border-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10"
+          }
+        />
+      ) : null}
+      <SidebarPanel
+        side={side}
+        defaultWidth={dock.width}
+        minWidth={160}
+        maxWidth={440}
+        onWidthChange={(width) => dockSetWidth(side, width)}
+        className={className}
+      >
+        {dock.groups.map((group) => (
+          <DockGroup
+            key={group.id}
+            side={side}
+            dock={dock}
+            group={group}
+            caretIndex={caretByGroup[group.id] ?? null}
+            draggingTabId={draggingTabId}
+          />
+        ))}
+      </SidebarPanel>
+      {dockPosition && state.origin ? (
+        createPortal(
+          <div
+            className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] shadow-lg"
+            style={{ left: dockPosition.x + 10, top: dockPosition.y + 12 }}
+          >
+            {viewRegistry.get(
+              dock.tabs[state.origin.tabId]?.viewType ?? "",
+            ) ? (
+              <ViewIcon
+                viewType={dock.tabs[state.origin.tabId]?.viewType ?? ""}
+              />
+            ) : null}
+            <span className="truncate">{draggedLabel}</span>
+          </div>,
+          document.body,
+        )
+      ) : null}
+    </div>
   );
+}
+
+function ViewIcon({ viewType }: { viewType: string }) {
+  const view = viewRegistry.get(viewType);
+  if (!view) return null;
+  const Icon = view.icon;
+  return <Icon size={14} stroke={1.5} />;
 }
 
 function DockGroup({
   side,
   dock,
   group,
+  caretIndex,
+  draggingTabId,
 }: {
   side: ViewSide;
   dock: DockState;
   group: DockGroupState;
+  caretIndex: number | null;
+  draggingTabId: string | null;
 }) {
   const dockActivateTab = useTabsStore((s) => s.dockActivateTab);
   const dockCloseTab = useTabsStore((s) => s.dockCloseTab);
@@ -163,6 +228,9 @@ function DockGroup({
         tabs={items}
         actions={ActiveActions ? <ActiveActions /> : null}
         onActivateTab={(id) => dockActivateTab(side, id)}
+        groupId={group.id}
+        caretIndex={caretIndex}
+        draggingTabId={draggingTabId ?? undefined}
       />
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];

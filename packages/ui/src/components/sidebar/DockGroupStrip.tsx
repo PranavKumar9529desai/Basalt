@@ -16,7 +16,7 @@ import {
   ContextMenuTrigger,
 } from "../ui/context-menu";
 import { IconDotsVertical } from "@tabler/icons-react";
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "../ui/button";
@@ -62,27 +62,37 @@ export interface DockGroupStripProps {
   onActivateTab: (id: string) => void;
   /** Max inline tabs before the remainder folds into the overflow dropdown. */
   maxVisible?: number;
+  /** Emits data-dock-group-id / data-dock-tab-id for the app-level drag. */
+  groupId?: string;
+  /** Renders an accent caret before the tab at this gap index (0-based). */
+  caretIndex?: number | null;
+  /** Dims this tab's button while it is being dragged. */
+  draggingTabId?: string;
 }
 
 const DockTabButton = memo(function DockTabButton({
   item,
   onActivateTab,
   tooltipSide = "bottom",
+  dragging = false,
 }: {
   item: DockGroupTabItem;
   onActivateTab: (id: string) => void;
   tooltipSide?: "top" | "right" | "bottom" | "left";
+  dragging?: boolean;
 }) {
   const button = (
     <Button
       type="button"
       variant="sat-ghost"
       size="icon"
+      data-dock-tab-id={item.id}
       aria-label={item.label}
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
       className={cn(
         "relative h-7 w-7 rounded",
+        dragging && "opacity-40",
         item.active
           ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
           : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
@@ -156,23 +166,41 @@ const DockTabButton = memo(function DockTabButton({
   );
 });
 
+function CaretMarker() {
+  return (
+    <span
+      aria-hidden="true"
+      className="h-5 w-0.5 shrink-0 rounded-full bg-[var(--sat-accent-primary)]"
+    />
+  );
+}
+
 export const DockGroupStrip = memo(function DockGroupStrip({
   tabs,
   actions,
   onActivateTab,
   maxVisible = 8,
+  groupId,
+  caretIndex = null,
+  draggingTabId,
 }: DockGroupStripProps) {
   const inline = tabs.slice(0, maxVisible);
   const overflow = tabs.slice(maxVisible);
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5">
-      {inline.map((item) => (
-        <DockTabButton
-          key={item.id}
-          item={item}
-          onActivateTab={onActivateTab}
-        />
+    <div
+      data-dock-group-id={groupId}
+      className="flex h-10 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5"
+    >
+      {inline.map((item, index) => (
+        <Fragment key={item.id}>
+          {index === caretIndex ? <CaretMarker /> : null}
+          <DockTabButton
+            item={item}
+            onActivateTab={onActivateTab}
+            dragging={item.id === draggingTabId}
+          />
+        </Fragment>
       ))}
       {overflow.length > 0 ? (
         <DropdownMenu>
@@ -180,7 +208,15 @@ export const DockGroupStrip = memo(function DockGroupStrip({
             <TooltipTrigger
               render={
                 <DropdownMenuTrigger
-                  render={<Button type="button" variant="sat-ghost" size="icon" className="h-7 w-7 rounded" aria-label="More dock tabs" />}
+                  render={
+                    <Button
+                      type="button"
+                      variant="sat-ghost"
+                      size="icon"
+                      className="h-7 w-7 rounded"
+                      aria-label="More dock tabs"
+                    />
+                  }
                 >
                   <IconDotsVertical size={14} stroke={1.5} />
                 </DropdownMenuTrigger>
