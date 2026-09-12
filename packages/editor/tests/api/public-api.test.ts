@@ -70,6 +70,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "moveRowDown",
   "moveRowUp",
   "notifyViewOfSizeChange",
+  "onEditTaskFacet",
+  "onToggleTaskFacet",
   "openExternalLinkFacet",
   "openLinkFacet",
   "openTagFacet",
@@ -100,6 +102,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "tablePositionAtCursor",
   "tableRawModeField",
   "taskQueryBlockSpec",
+  "taskQueryRendererFacet",
   "tokenizeCode",
   "updateCellText",
 ].sort();

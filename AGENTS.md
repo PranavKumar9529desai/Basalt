@@ -57,7 +57,7 @@ a hard stop, not a suggestion. Fix the violation, do not ship around it.
 
 The bar is Obsidian, and then beat it: sub-16ms input latency, <800ms TTI, <150ms search on 5k notes. Every change is measured against that feel. When in doubt, prefer the approach that keeps the app fast.
 
-## Current State (as of 2026-09-09)
+## Current State (as of 2026-09-12)
 
 | Area                                                                | Status                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,8 +95,11 @@ The bar is Obsidian, and then beat it: sub-16ms input latency, <800ms TTI, <150m
 | **Graph WASM force sim (ADR-044)**                                  | ✅ Complete — Barnes-Hut quadtree, C-ABI wasm, WebGL2 double-buffered renderer; graph_step 25k = 13.70 ms (≤ 16.6 ms gate passes); binary IPC snapshot decoding wired                                                                                                                                                               |
 | **DQL query engine exec (ADR-045)**                                 | ✅ Complete — Schwartzian sort, streaming top-K heap selection, predicate push-down, 3VL                                                                                                                                                                                                                                            |
 | **Two-tier boot (ADR-046)**                                         | ✅ Complete — instant O(1) warm boot (<20ms) + `fast_scan_flat_tree` + fused worker (`core/indexing.rs`) + background mtime sync + progress toast                                                                                                                                                                                   |
-| **Native task management (ADR-048)**                                | ✅ Complete — Rust task scanner + query engine + IPC (`commands/tasks/{line,signifiers,serializer}.rs`), ```tasks block widget, editor signifier decorations, create/edit modal, settings + commands + keybindings (CURRENT_WORK archived; kanban excluded by user)                                                                 |
-| **Calendar sidebar (Obsidian plugin parity)**                       | ✅ Complete — shadcn Calendar dock (`features/calendar/` + `shared/useCalendar`), Rust `calendar_activity` batch scan (word-count + unfinished-task dots, date-format compiler — no regex dep), locale week start, dailies-section settings, `calendar:open-today` command                                                          |
+| **Native task management (ADR-048)**                                | ✅ Complete — Rust task scanner + query engine + IPC (`commands/tasks/{line,signifiers,serializer}.rs`), ```tasks block widget, editor signifier decorations, create/edit modal, settings + commands + keybindings (CURRENT_WORK archived; kanban excluded by user); `basalt-task` crate + CSS-drawn checkboxes landed later                                                                                                                              |
+| **Task query engine perf (ADR-030/041/045/046/048 gates)**           | ✅ Complete — queries off main thread, Schwartzian sort + deterministic ties, streaming top-K `LIMIT`, fused collect+filter push-down, O(1) amortized task line numbers, single-flight frontend dedup, allocation-free case-insensitive filters; first criterion `basalt-task` benches, 25k gates closed: collect_all 41.5 ms / panel_query 8.5 ms (< 50 ms)                                                                                                              |
+| **Clipboard pipeline (VS Code model)**                              | ✅ Complete (phases 1–4) — `shared/clipboardService` typed session clipboard (session-only, cleared on boot), unified rich paste (image save → embed, atomic undo), canvas node/edge copy-paste + context menu, file-tree copy/cut/copy-as; phases 5–6 (paste-mode settings, smart URL paste) pending                                                                                                                                                                                                    |
+| **Native drawing (ADR-047, Excalidraw format)**                     | ✅ Complete — `.excalidraw.md` shell emitter, marker-authoritative leaf routing, legacy `.drawing.md` removed (round-trip harness over 13 real fixtures), WebKit canvas-filter shim for dark-mode image invert, `features/drawing/README.md`                                                                                                                                                                                                                             |
+| Calendar sidebar (Obsidian plugin parity)                           | ✅ Complete — shadcn Calendar dock (`features/calendar/` + `shared/useCalendar`), Rust `calendar_activity` batch scan (word-count + unfinished-task dots, date-format compiler — no regex dep), locale week start, dailies-section settings, `calendar:open-today` command. Committed `980ddfc`                                                                                                                                                                                     |
 | Rust acceleration (batched IPC)                                     | ⏳ Not started                                                                                                                                                                                                                                                                                                                      |
 | Plugin host (ADR-018 Phase 5)                                       | ⏳ Not started — do not build before phases 1–4                                                                                                                                                                                                                                                                                     |
 
@@ -265,6 +268,12 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
   Obsidian comparison MUST be made at that scale — small-vault numbers are
   marketing, not evidence. Criterion tiers: include a 25k fixture wherever
   a 5k one exists.
+- **Bottleneck hunting:** if the editor feels slow (typing lag, freezes,
+  stray rebuilds), use the editor debug flow — `dev:watchdog`,
+  `dev:editor-benchmark`, `dev:editor-benchmark-isolation`, and the
+  `editorBenchmarkState.debug` phase timings. The full recipe (and how it
+  caught the task-management regressions) is in
+  [`docs/performance-baseline.md`](docs/performance-baseline.md#debug-flow--finding-a-bottleneck-save-this-recipe).
 
 ---
 
@@ -331,6 +340,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 
 | [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md) | ADR-047: Native Drawing and Infinite Whiteboard Integration |
 | [048-native-task-management-system](docs/adr/048-native-task-management-system.md) | ADR-048: Native Task Management System |
+| [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |
 
 <!-- ADR_INDEX_END -->
 

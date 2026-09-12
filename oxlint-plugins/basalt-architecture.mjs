@@ -193,7 +193,7 @@ const noBaseUiImportsInApps = {
             `Direct @base-ui/react import in apps/. ` +
             `Use the shadcn wrapper from @workspace/ui/components/ui/ instead ` +
             `(CONVENTIONS §5.3). If the wrapper doesn't exist, add it to ` +
-            `packages/ui/src/components/ui/ first (Phase 1 of shadcn-migration-plan.md).`,
+            `packages/ui/src/components/ui/ first.`,
         });
       },
     };

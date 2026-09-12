@@ -6,7 +6,7 @@
 one commit per phase: `3e8036b` (1) · `3147787` (2) · `d40231b` (3) · `1c6d21c` (4) ·
 phase-5 gate commit. Tier disposition is stamped inline below (✓ everywhere; the only
 planned split not executed is `vault/lib/vaultDnD.ts` — no DnD code exists in the vault
-feature, verified at extraction). `docs/file-splitting-plan.md` is the working breakdown.
+feature, verified at extraction).
 
 ## Extends
 

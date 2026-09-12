@@ -7,117 +7,64 @@
 
 ---
 
-## Calendar sidebar (Obsidian Calendar plugin parity) — complete, uncommitted
+## Next feature: Clipboard pipeline Phase 5–6 (VS Code model)
 
-**Status:** Built + all gates green (tsc, oxlint, 67+11 Rust tests, 361
-frontend tests, prod build). Not yet committed.
+ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
+1–4 shipped (`573917a` service, `8ac8a9c` paste/canvas/file-tree). Remaining:
 
-### What was built
-
-- **Rust** `calendar_activity` (`src-tauri/src/commands/calendar/mod.rs`) — one
-  batch IPC scan of the daily-notes folder: matches each `.md` filename
-  against the user's date format (deterministic format compiler — no regex
-  dep), returns per-day `{exists, word_count, unfinished_tasks}` keyed by
-  `YYYY-MM-DD`. Unfinished = checkbox not Done/Cancelled (basalt-task status
-  grammar). 11 unit tests incl. format edge cases (slash-folders, MMMM/MMM,
-  YY century, weekday skip, task counting).
-- **Feature** `features/calendar/` — presentational `CalendarDock` (shadcn
-  `Calendar` + custom `DayButton` with activity dots), `types.ts`, barrel.
-  Pure: no settings/templates imports (oxlint rule enforced).
-- **Shared** `shared/useCalendar.ts` — orchestration: reads dailies settings,
-  fetches activity on month change (cancelled-effect), exports `openDailyNoteAt`
-  (date → template-expand → `open_daily_note` → `openNote`), month nav state.
-- **Shell** `app-shell/views/CalendarView.tsx` + registry entry
-  (`type: "calendar"`, right side, `section: true`, IconCalendar) — the
-  sanctioned wrapper pattern.
-- **Settings** `calendarWeekStart` (auto/0/1/6 dropdown) + `calendarShowWeekNumbers`
-  toggle in `DAILIES_SPECS`; week start resolves via `Intl.Locale#weekInfo`
-  (typed cast — TS 5.9 lacks the type).
-- **Commands** `calendar:open-today` registered in `useShellCommands`;
-  `dailies:open-today` refactored to reuse `openDailyNoteAt` (no dup).
-  `calendar:prev-month`/`next-month`/`open-today` metadata in commands.json.
-- **shadcn** `packages/ui` — installed `calendar` via CLI (`react-day-picker`
-  v9 + `date-fns` added), adapted to `--sat-*` tokens.
-
-### Deferred (v2 candidates)
-
-- Weekly notes support (week-number click → weekly note; needs 3 settings + reuse of command).
-- Activity-dot levels (multi-dot for word-count ranges, like the Obsidian plugin buckets).
-- ADR write-up if we want to record the format-compiler decision.
+- **Phase 5 — settings + paste mode:** `defaultPasteMode` (smart/keep/plain) +
+  `pasteUrlAsLink` in `filesLinks.ts`; wire Rust `save_attachment` modes
+  `same_folder` / `subfolder` (currently `flat`/`by_note`/`by_type`/`by_date`).
+- **Phase 6 — smart paste:** URL over selected text → `[text](url)`.
 
 ---
 
-## ADR-047 Excalidraw format adoption — ACTIVE
+## Other active workstreams
 
-**Status:** Phases 1–4 committed. Remaining: Phase 5 (migration + round-trip harness), Phase 6 (docs).
+1. **Benchmark & ADR-040-046 gate verification** — implementation source-verified
+   (2026-09-09, table below); measurement ongoing: full Criterion baseline
+   (`docs/performance-baseline.md`), per-ADR gate check, then ADR-046 remainder
+   (fused progressive worker, search banner + graph progress, Tier-2 cache).
+   Task-query gates (ADR-048 §14.2) closed separately — `basalt-task` benches
+   landed `3f6f618`.
 
-### Phase log
+   | ADR | Gate | Status |
+   | --- | --- | --- |
+   | 040 typing latency | p95 ≤ 2.0 ms @ 100 KB | ⏳ optimizing & benchmarking |
+   | 041 zero-AST parser + SIMD | >500k notes/s @ 25k | ❓ unverified |
+   | 042 parallel indexing + cache | ≤250 ms cold / ≤15 ms warm @ 25k | ⏳ unverified |
+   | 043 full-text + fuzzy search | switcher < 16 ms | ❓ unverified |
+   | 044 graph WASM force sim | graph_step 25k ≤ 16.6 ms | ✅ 13.70 ms + binary IPC wired |
+   | 045 DQL engine | sub-15 ms @ 25k | ⏳ top-K heap selection implemented |
+   | 046 two-tier boot | ≤60 ms cold / ≤20 ms warm | ⏳ implemented, measuring |
 
-| Phase | Commit    | What                                                                                                                                                                                                                                                                               | Gate                                            |
-| ----- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| 1     | `f05e96a` | ADR-047 doc — Obsidian shell spec, evidence table, capabilities                                                                                                                                                                                                                    | doc written                                     |
-| 2     | `72b0303` | Rust core — `create_drawing_file` emitter, bare-line text elements, tighter marker                                                                                                                                                                                                 | 21 tests pass                                   |
-| 3     | `36ef4b4` | Marker-authoritative classification in command layer (`is_drawing_content`, `read_drawing` gate)                                                                                                                                                                                   | 22 tests pass                                   |
-| 4     | `4468d95` | TS surface — `resolveLeafType` + `is_drawing_file` IPC, `leafType` hint through tabs/openers, mocks + unit tests                                                                                                                                                                   | tsc clean, 74 tests                             |
-| 5     | `e2f63b6` | Legacy format removed per user (test files deleted) — `basalt.rs` deleted, `.drawing.md` purged from registry/paths/rename/classifiers, migration flow dropped, in-place writer normalizes malformed plugin files to canonical shell; round-trip harness over all 13 real fixtures | 19 + harness + 67 + 358 tests, tsc/oxlint clean |
-| 6     | —         | Docs: `features/drawing/README.md`                                                                                                                                                                                                                                                 |                                                 |
+2. **Clipboard Phase 5–6** — see top section (the active feature).
+3. **Rust test parity (ADR-030 Phase 5)** — planned, not started:
+   wasm-bindgen tests for `frontmatter-wasm` + `graph-wasm`; inline unit tests
+   for `basalt-tables` engine/expr internals.
+4. **Pending (coordinate with user):** `test/editor-testing` render-mode fix +
+   table fix (untracked `render-mode.ts`) — not part of Rust commits.
 
-### Remaining after Phase 6
+## Backlog (not started)
 
-- Rust batched IPC (separate workstream)
-- Plugin host (ADR-018 Phase 5)
+- **Rust acceleration (batched IPC)** — listed ⏳ in AGENTS.md.
+- **Plugin host (ADR-018 Phase 5)** — do not build before phases 1–4.
 
----
+## Recently completed (2026-09-11 → 12, all committed)
 
-## Benchmark & ADR-040-046 gate verification — ACTIVE
-
-**Status:** ADR-040-046 implementation is in the tree (source-verified
-2026-09-09, table below). Implementation phase closed; active workstream is
-measurement: fresh Criterion baseline, per-ADR gate check, then the ADR-046
-remainder.
-
-### ADR implementation state (source-verified 2026-09-09)
-
-| ADR                                  | Code                                                                                                                                                                | Gate                             | Gate status                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------ |
-| 040 typing latency                   | ✅ `packages/editor/src/preview/` — switch dispatch, O(1) code-block cursor, heading-7 bypass, deco caches, pre-allocated list widgets, 48KB lazy path + hysteresis | p95 ≤ 2.0 ms @ 100 KB            | ⏳ optimizing & benchmarking               |
-| 041 zero-AST parser + SIMD           | ✅ `crates/basalt-parser` — memchr3, ASCII Tier-1, SpanCursor Tier-2, in-place dedup                                                                                | >500k notes/s @ 25k              | ❓ unverified                              |
-| 042 parallel indexing + binary cache | ✅ `basalt-vault` Rayon map-reduce, deferred hashing, `BSLT` bincode cache (magic + atomic rename)                                                                  | ≤250 ms cold / ≤15 ms warm @ 25k | ⏳ unverified                              |
-| 043 full-text + fuzzy search         | ✅ `basalt-search` MmapDirectory BM25, nucleo two-stage, SIMD snippets, 10s commit                                                                                  | switcher < 16 ms                 | ❓ unverified                              |
-| 044 graph WASM force sim             | ✅ sim + Barnes-Hut + C-ABI wasm + WebGL2 + double-buffer + binary IPC `decodeBinaryGraphSnapshot`                                                                  | graph_step 25k ≤ 16.6 ms         | ✅ 13.70 ms + binary IPC wired             |
-| 045 DQL engine                       | ✅ `basalt-tables` Schwartzian sort, streaming top-K heap selection, predicate push-down, 3VL                                                                       | sub-15 ms @ 25k claim            | ⏳ stream top-k heap selection implemented |
-| 046 two-tier boot                    | ✅ Complete — instant O(1) warm boot (<20ms) + `fast_scan_flat_tree` + fused worker (`core/indexing.rs`) + background mtime sync + progress toast                   | boot ≤ 60 ms cold / ≤ 20 ms warm | ⏳ implemented, measuring                  |
-
-### Benchmark process (this session)
-
-1. `cargo bench --workspace -- --save-baseline adr040-046` — full release run
-   ≈ 24 min (running via `hub` process `bench`).
-2. Diff vs the 2026-09-08 baseline (`docs/performance-baseline.md`);
-   confirm/refute flagged `index_walk/5000` +73%.
-3. Verify gates: parse 25k, index cold/warm, DQL 25k, graph_step 25k.
-4. Frontend gates need the app: typing p95 via `dev:editor-benchmark`, search
-   via `dev:search-benchmark` (DEV-gated; prod numbers need `VITE_BENCH`
-   relaxation).
-5. Update `docs/performance-baseline.md` rows with fresh numbers; report.
-6. ADR-046 remainder after gates: fused progressive worker `core/indexing.rs`
-   (parse once → NoteGraph + Tantivy batch-by-batch), search banner + graph
-   progress state, Tier-2 cache save.
-7. Not started: Rust batched IPC; plugin host (ADR-018 Phase 5).
-
----
-
-## Rust test parity (ADR-030 Phase 5) — PLANNED, not started
-
-- wasm-bindgen tests for `frontmatter-wasm` + `graph-wasm` (both use
-  `#[wasm_bindgen_test]` and are built standalone via scripts hex).
-- Inline unit tests for `basalt-tables` engine/expr internals.
-
-## Pending (separate workstream, coordinate with user)
-
-- `test/editor-testing` render-mode fix + table fix (untracked `render-mode.ts`
-  — committed test) — NOT part of Rust commits; confirm branch first.
-
----
+- **Task query perf campaign** — ADR-030/041/045/046/048 optimizations on
+  `basalt-task`: off-main-thread queries, Schwartzian sort, top-K LIMIT, fused
+  push-down, O(1) line numbers, single-flight dedup, allocation-free filters.
+  Criterion 25k gates closed: collect_all 41.5 ms / panel_query 8.5 ms
+  (< 50 ms). Commits `1376b37` … `3f6f618`.
+- **Clipboard phases 1–4** — see ADR-049 + top section (`573917a`/`8ac8a9c`).
+- **CSS-drawn task checkboxes** (`03f03a2`) — shared `styling/task-checkbox.ts`
+  per-status glyphs via `--sat-*`, inline widget + DQL rows.
+- **ADR-047 Excalidraw format adoption** — all 6 phases + `features/drawing/README.md`,
+  WebKit dark-mode shim (`8e93aae`).
+- **Calendar sidebar** (`980ddfc`) — shadcn dock, Rust `calendar_activity`
+  batch scan, `calendar:open-today`.
+- **UI primitive migration** (`0eb14ef`) + CI/format pass (`86d36fb`).
 
 ## Release / CI pipeline (handoff-critical)
 
@@ -129,22 +76,23 @@ never add macOS to per-push triggers; sync version across `tauri.conf.json`,
 `src-tauri/Cargo.toml`, and `apps/tauri/package.json`; regenerate + commit
 WASM before tagging.
 
-## Task management review — DISCUSSED, not started
+## Task management — remaining open decisions
 
-Full review + roadmap captured in [`docs/task-management-roadmap.md`](./task-management-roadmap.md).
-
-Status: capability matrix + bug list + beyond-Obsidian integration ideas written up; **no code changed**.
-Icon rendering decision (custom SVG glyph set over raw emoji) documented in ADR-048 §17 after web research — emoji stay as the data format.
-Open decisions for next session: `basalt-task` crate (proposed domain layer), bug-fix order, kanban return?, icon authorship/license + manifest + default setting, task-line wikilinks indexing, parse-vs-ignore the 5 unparsed signifiers.
+ADR-048 shipped (kanban excluded); `basalt-task` crate + full perf pass done,
+icons decided (SVG glyph set over emoji, emoji stays the data format — ADR-048
+§17). Open for next session: kanban return?, icon authorship/license + manifest
++ default setting, task-line wikilinks indexing, parse-vs-ignore the 5
+unparsed signifiers.
 
 ## Previous Work (completed, for context)
 
-See git log (all merged to main): native task management (ADR-048, kanban
-excluded, FF-merged 2026-09-10, 7 commits), Obsidian Excalidraw plugin compat,
-Rust crate quality-hardening (ADR-030, all phases 0–5), frontend/packages
-hygiene refactor, settings system (ADR-037), file decomposition (ADR-038),
-templates + dailies (ADR-036), split pane layout tree (ADR-032), infinite
-canvas (ADR-035), embed rendering (ADR-034), file drag-and-drop, command module
-refactor, ADR↔code consistency audit, ADR-039 mermaid/math merge, ADR-023
-(inline title + rename), typing-latency campaign (ADR-019/020, p95 = 3.10 ms
-@ 100KB), graph view (ADR-021), DQL query engine (ADR-027/028).
+See git log (all merged to main): calendar sidebar, ADR-047 Excalidraw compat
+(all 6 phases), task perf campaign + `basalt-task` crate, clipboard pipeline
+phases 1–4 (ADR-049), CSS-drawn task checkboxes, UI primitive migration
+(`0eb14ef`), CI/vitest/clippy/format pass (`86d36fb`), native task management
+(ADR-048), Rust crate quality-hardening (ADR-030), settings system (ADR-037),
+file decomposition (ADR-038), templates + dailies (ADR-036), split pane layout
+tree (ADR-032), infinite canvas (ADR-035), embed rendering (ADR-034), file
+drag-and-drop, ADR-039 mermaid/math, ADR-023 inline title + rename,
+typing-latency campaign (ADR-019/020, p95 = 3.10 ms @ 100KB), graph view
+(ADR-021), DQL query engine (ADR-027/028).

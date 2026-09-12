@@ -1243,9 +1243,9 @@ These features are explicitly deferred:
 
 ## 17. Icon Rendering — Custom SVG Glyph Set (2026-09-11)
 
-**Status:** Direction agreed (discussion recorded in
-`docs/task-management-roadmap.md`); implementation pending the task-cleanup
-workstream. Supersedes the emoji-rendering details of §5.1 (priority badge
+**Status:** Direction agreed (discussion recorded in ADR-048 §2
+capability matrix / task-cleanup workstream); implementation pending the
+task-cleanup workstream. Supersedes the emoji-rendering details of §5.1 (priority badge
 content, date/tag chip rendering) — the §2 markdown format itself is unchanged.
 
 ### 17.1 Context

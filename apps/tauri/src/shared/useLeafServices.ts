@@ -7,6 +7,11 @@ import { resolveLeafType } from "./leafType";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
 import { getSetting } from "../features/settings";
+import {
+  editTaskRow,
+  mountTaskQueryIslands,
+  toggleTaskRow,
+} from "../features/tasks";
 import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlFor } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
@@ -125,6 +130,11 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
+      // ```tasks widget augmentation — the editor emits the DOM shell + rows,
+      // the island host mounts React/shadcn controls after the walk.
+      mountTaskQueryIslands,
+      onToggleTask: toggleTaskRow,
+      onEditTask: editTaskRow,
     }),
     [
       ws.openNote,

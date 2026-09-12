@@ -3,6 +3,20 @@ import { EditorView } from "@codemirror/view";
 export interface CodeToggleButtonOptions {
   className?: string;
   title?: string;
+  /**
+   * Preserve the click-time scroll anchor across the collapse (default true).
+   *
+   * Collapsing a tall block widget to raw markdown shrinks the content by the
+   * widget's height in one synchronous transaction. The browser then clamps
+   * `scrollTop` (near-bottom collapse) or CodeMirror re-anchors on the next
+   * measure against shifted geometry, which readers perceive as a "jump" when
+   * they click the `</>` icon. Capturing `view.scrollSnapshot()` before the
+   * dispatch and replaying it with/after the collapse keeps the clicked
+   * block's top line at its original screen Y wherever the scroll range still
+   * reaches (the only hard floor is content that literally no longer exists
+   * below the fold).
+   */
+  preserveAnchor?: boolean;
 }
 
 /**
@@ -26,7 +40,20 @@ export function createCodeToggleButton(
   btn.addEventListener("mousedown", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    onToggle(view);
+    if (options?.preserveAnchor !== false) {
+      // Snapshot BEFORE the collapse: the widget block is still the fold
+      // anchor here, so the anchor line survives the collapse as the raw
+      // block's first line and CM re-glues the fold to it.
+      const snapshot = view.scrollSnapshot();
+      onToggle(view);
+      // Replay after the collapse so CodeMirror restores the fold to its
+      // pre-click anchor; the browser's near-bottom clamp already ran during
+      // the collapse dispatch, so this either pins the exact position or the
+      // true content floor (nothing below) limits it.
+      view.dispatch({ effects: snapshot });
+    } else {
+      onToggle(view);
+    }
     view.focus();
   });
 

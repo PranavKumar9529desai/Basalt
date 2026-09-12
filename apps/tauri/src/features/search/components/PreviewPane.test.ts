@@ -11,6 +11,7 @@ import {
 const deps: PreviewDeps = {
   parseFrontmatter: () => null,
   runQuery: async () => ({ columns: [], rows: [], total: 0 }),
+  runTasksQuery: async () => ({ columns: [], rows: [], total: 0 }),
   resolveAsset: () => null,
   onOpenLink: () => {},
   openExternalLink: () => {},

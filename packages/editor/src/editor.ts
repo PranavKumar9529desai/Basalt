@@ -39,6 +39,9 @@ import {
   taskQueryBlockSpec,
   TASK_WIDGET_THEME,
   getTasksQueryFacet,
+  taskQueryRendererFacet,
+  onToggleTaskFacet,
+  onEditTaskFacet,
 } from "./block-widgets/task-query-widget";
 import {
   tableBlockSpec,
@@ -106,6 +109,9 @@ function commonBlockWidgetExtensions(config?: {
   runQuery?: EditorConfig["runQuery"];
   onOpenLink?: EditorConfig["onOpenLink"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
+  taskQueryRenderer?: EditorConfig["taskQueryRenderer"];
+  onToggleTask?: EditorConfig["onToggleTask"];
+  onEditTask?: EditorConfig["onEditTask"];
 }): Extension[] {
   const exts: Extension[] = [
     // Sanitized HTML block widget + its theme.
@@ -141,6 +147,15 @@ function commonBlockWidgetExtensions(config?: {
       TASK_WIDGET_THEME,
     );
     exts.push(getTasksQueryFacet.of(config.runTasksQuery));
+    if (config.taskQueryRenderer) {
+      exts.push(taskQueryRendererFacet.of(config.taskQueryRenderer));
+    }
+    if (config.onToggleTask) {
+      exts.push(onToggleTaskFacet.of(config.onToggleTask));
+    }
+    if (config.onEditTask) {
+      exts.push(onEditTaskFacet.of(config.onEditTask));
+    }
   }
   return exts;
 }
@@ -225,6 +240,9 @@ export function createEditorExtensionGroups(
         runQuery: config.runQuery,
         runTasksQuery: config.runTasksQuery,
         onOpenLink: config.onOpenLink,
+        taskQueryRenderer: config.taskQueryRenderer,
+        onToggleTask: config.onToggleTask,
+        onEditTask: config.onEditTask,
       }),
     ],
   };

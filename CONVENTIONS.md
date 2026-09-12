@@ -336,25 +336,24 @@ import { Button } from "@workspace/ui/components/ui/button";
 <button className="px-4 py-2 ...">Save</button>
 ```
 
-**Migration mandate:** hand-rolled UI in `apps/tauri/` is a known debt —
-recorded inventory + phased checklist in
-[`docs/shadcn-migration-plan.md`](docs/shadcn-migration-plan.md). While it is
-open:
+**Migration mandate:** the shadcn migration of hand-rolled UI in `apps/tauri/`
+onto `packages/ui/src/components/ui/` primitives is **complete** (ADR-003).
+The mandate below is permanent and machine-checked (oxlint plugin
+`oxlint-plugins/basalt-architecture.mjs`, wired as errors in `.oxlintrc.json` —
+a violation fails `bun run lint` and CI):
 
 - 🚫 NEVER reach directly into `@base-ui/react/*` from `apps/` — if an `ui/*`
   wrapper doesn't exist for a primitive you need (e.g. `switch`, `slider`),
-  **add it to `packages/ui/src/components/ui/` first** (Phase 1 of the plan),
-  then consume the wrapper.
+  **add it to `packages/ui/src/components/ui/` first**, then consume the wrapper.
 - 🚫 NEVER hand-roll a dialog, modal, context menu, or dropdown where an
   `ui/*` primitive exists — modal chrome means `Dialog`, context menus mean
-  `ContextMenu` (see `CanvasContextMenu` → migration Phase 3).
+  `ContextMenu`.
 - 🚫 No `title=` tooltips on interactive icon controls — use the `Tooltip`
   primitive (`TooltipProvider` is already mounted in `routes/__root.tsx`).
 - ✅ Raw elements still allowed: modal backdrop buttons (`aria-hidden`,
   `tabIndex={-1}`), the `SplitPane` resize sash, `<input type="date">`, and
   editor-surface chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
-- ✅ New primitives and new features use shadcn from day one; keep the plan's
-  inventory table current as migrations land (tick phases, delete rows).
+- ✅ New primitives and new features use shadcn from day one.
 
 **Machine-checked, not just documented.** These three bullets are enforced by
 oxlint rules in `oxlint-plugins/basalt-architecture.mjs`, wired as errors in

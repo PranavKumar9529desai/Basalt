@@ -83,6 +83,9 @@ export {
   TASK_WIDGET_THEME,
   clearTaskQueryCache,
   getTasksQueryFacet,
+  taskQueryRendererFacet,
+  onToggleTaskFacet,
+  onEditTaskFacet,
 } from "./block-widgets/task-query-widget";
 export type {
   TaskQuery,
@@ -91,6 +94,9 @@ export type {
   TaskDisplayOptions,
   ParsedTaskQuery,
   RunTasksQueryFn,
+  MountTaskQueryIslandsFn,
+  TaskQueryIslandCtx,
+  TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
 export type {
   QueryResult,

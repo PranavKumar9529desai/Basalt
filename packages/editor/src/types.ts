@@ -2,8 +2,16 @@ import { Facet, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { RunQueryFn } from "./block-widgets/dql-widget";
 export type { RunQueryFn } from "./block-widgets/dql-widget";
-import type { RunTasksQueryFn } from "./block-widgets/task-query-widget";
-export type { RunTasksQueryFn } from "./block-widgets/task-query-widget";
+import type {
+  RunTasksQueryFn,
+  MountTaskQueryIslandsFn,
+  TaskRowActionFn,
+} from "./block-widgets/task-query-widget";
+export type {
+  RunTasksQueryFn,
+  MountTaskQueryIslandsFn,
+  TaskRowActionFn,
+} from "./block-widgets/task-query-widget";
 export type FetchLinksFn = (
   query: string,
 ) => Promise<Array<{ name: string; path: string }>>;
@@ -201,6 +209,18 @@ export interface EditorConfig {
    * Unlike `runQuery` (DQL text), this takes a structured TaskQuery.
    */
   runTasksQuery?: RunTasksQueryFn;
+  /**
+   * Mount React islands for ```` ```tasks ```` widgets (island architecture:
+   * the widget renders DOM shells + rows for speed, the feature layer mounts
+   * React/shadcn controls into them after the decoration walk — React never
+   * runs on the typing path). Injected so this package stays React-free;
+   * absent = DOM-only rendering.
+   */
+  taskQueryRenderer?: MountTaskQueryIslandsFn;
+  /** Toggle a ```` ```tasks ```` row's checkbox at (path, line). */
+  onToggleTask?: TaskRowActionFn;
+  /** Open the task-edit modal for a ```` ```tasks ```` row at (path, line). */
+  onEditTask?: TaskRowActionFn;
   /**
    * Resolve an embed target (`![[file]]`) to a loadable asset URL (e.g. via
    * Tauri's `convertFileSrc`). Return `null` when the target is not a

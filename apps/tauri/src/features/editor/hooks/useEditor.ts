@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   type ContextMenuState,
   clearQueryCache,
+  clearTaskQueryCache,
   requestPreviewRebuild,
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
@@ -148,10 +149,12 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
       "vault://file-changed",
       async (event) => {
         const { path: changedPath, kind } = event.payload;
-        // Any external vault change can alter DQL query results regardless of
-        // which file changed — drop the widget cache and re-render the active
-        // view so dql blocks show fresh results.
+        // Any external vault change can alter DQL + task query results
+        // regardless of which file changed — drop both widget caches and
+        // re-render the active view so blocks show fresh results. (Tasks
+        // results also change when a row toggle writes back via IPC.)
         clearQueryCache();
+        clearTaskQueryCache();
         const currentView = viewRef.current;
         if (currentView) requestPreviewRebuild(currentView);
         const active = tabRef.current;

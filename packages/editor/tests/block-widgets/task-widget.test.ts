@@ -112,6 +112,46 @@ describe("TaskQueryWidget layout + async result", () => {
     expect(requestMeasure).toHaveBeenCalled();
   });
 
+  it("mounts the island host with the parsed query + result, and unmounts it", async () => {
+    const cleanup = vi.fn();
+    const mount = vi.fn().mockReturnValue(cleanup);
+    const view = { requestMeasure: vi.fn() } as unknown as EditorView;
+    const widget = new TaskQueryWidget(
+      "not done",
+      async () => TASK_RESULT,
+      undefined,
+      7,
+      7,
+      true,
+      mount,
+      vi.fn(),
+      vi.fn(),
+    );
+
+    const dom = widget.toDOM(view);
+    document.body.appendChild(dom);
+    expect(mount).toHaveBeenCalled();
+    const ctx = mount.mock.calls[0][1];
+    expect(ctx.parsed.query.filters).toEqual([
+      { field: "status", op: "not_done", value: "" },
+    ]);
+    expect(ctx.result).toBeNull();
+    expect(ctx.isLive).toBe(true);
+    expect(ctx.onToggleTask).toBeTypeOf("function");
+    expect(ctx.onEditTask).toBeTypeOf("function");
+
+    // The async result re-mounts (old roots torn down first, then mounted).
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(cleanup).toHaveBeenCalled();
+    expect(mount).toHaveBeenCalledTimes(2);
+    expect(mount.mock.calls[1][1].result).toEqual(TASK_RESULT);
+
+    // destroy() unmounts the latest mount.
+    widget.destroy(dom);
+    await Promise.resolve();
+    expect(cleanup).toHaveBeenCalledTimes(2);
+  });
+
   it("renders cached results synchronously", () => {
     // Prime the cache with the same body for today, then render again.
     const view = { requestMeasure: vi.fn() } as unknown as EditorView;

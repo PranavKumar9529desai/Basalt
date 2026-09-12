@@ -34,6 +34,65 @@ export const getTasksQueryFacet = Facet.define<
   combine: (values) => values[0],
 });
 
+/**
+ * A task row's vault location — (path, line) targets the checkbox line the
+ * engine-reported row points at. The feature layer owns the mutation (IPC /
+ * edit modal); this package only carries the reference.
+ */
+export type TaskRowActionFn = (path: string, line: number) => void;
+
+/**
+ * Render context for the task-widget island host (island architecture: the
+ * editor emits a DOM shell + row DOM, the app mounts React/shadcn controls
+ * into it AFTER the decoration walk — React never runs on the typing path,
+ * ADR-019 gate untouched).
+ */
+export interface TaskQueryIslandCtx {
+  /** The editor view this widget belongs to (toolbar edits dispatch through it). */
+  view: EditorView;
+  /** Parsed ```tasks instructions + display options for this block. */
+  parsed: ParsedTaskQuery;
+  /** Latest query result; null while loading or after an error. */
+  result: QueryResult | null;
+  /** Live-preview surface vs reading/preview — read-only surfaces hide controls. */
+  isLive: boolean;
+  /** ```` ```tasks ```` fence offsets — toolbar edits and edit-query jump here. */
+  from: number;
+  to: number;
+  /** Row-action seams injected by the feature layer (null in read-only views). */
+  onToggleTask?: TaskRowActionFn;
+  onEditTask?: TaskRowActionFn;
+}
+
+/** Mount (or update) React islands for a task-widget container; returns the
+ *  cleanup that unmounts what this call mounted. Shell + rows stay DOM. */
+export type MountTaskQueryIslandsFn = (
+  container: HTMLElement,
+  ctx: TaskQueryIslandCtx,
+) => () => void;
+
+/**
+ * Dependency facet — the feature layer injects the island host so
+ * `packages/editor` never sees React (same seam as `getTasksQueryFacet`).
+ * Facet absent = this widget renders DOM-only, exactly as before.
+ */
+export const taskQueryRendererFacet = Facet.define<
+  MountTaskQueryIslandsFn | undefined,
+  MountTaskQueryIslandsFn | undefined
+>({ combine: (values) => values[0] });
+
+/** Dependency facet — toggle a task's checkbox at (path, line). */
+export const onToggleTaskFacet = Facet.define<
+  TaskRowActionFn | undefined,
+  TaskRowActionFn | undefined
+>({ combine: (values) => values[0] });
+
+/** Dependency facet — open the task-edit modal for (path, line). */
+export const onEditTaskFacet = Facet.define<
+  TaskRowActionFn | undefined,
+  TaskRowActionFn | undefined
+>({ combine: (values) => values[0] });
+
 // Result cache keyed by date + normalized body — relative dates ("this week")
 // resolve against "today", so results expire at midnight.
 const taskCache = new Map<string, QueryResult>();
@@ -56,6 +115,9 @@ interface TaskBlockModel {
 }
 
 export class TaskQueryWidget extends WidgetType {
+  /** Cleanup from the latest island mount; run on re-mount and on destroy(). */
+  private islandCleanup: (() => void) | null = null;
+
   constructor(
     private readonly body: string,
     private readonly runTasks: RunTasksQueryFn | undefined,
@@ -63,6 +125,9 @@ export class TaskQueryWidget extends WidgetType {
     private readonly from?: number,
     private readonly to?: number,
     private readonly isLive: boolean = true,
+    private readonly mountIslands?: MountTaskQueryIslandsFn,
+    private readonly onToggleTask?: TaskRowActionFn,
+    private readonly onEditTask?: TaskRowActionFn,
   ) {
     super();
   }
@@ -72,8 +137,50 @@ export class TaskQueryWidget extends WidgetType {
       this.body === other.body &&
       this.from === other.from &&
       this.to === other.to &&
-      this.isLive === other.isLive
+      this.isLive === other.isLive &&
+      this.mountIslands === other.mountIslands &&
+      this.onToggleTask === other.onToggleTask &&
+      this.onEditTask === other.onEditTask
     );
+  }
+
+  /** (Re)mount the island host into this widget's container, tearing down any
+   *  previous mount first — content swaps rebuild the DOM, so roots bound to
+   *  the old tree must die. Mount is deferred with queueMicrotask: the
+   *  synchronous decoration walk stays DOM-only, so the ADR-019 typing gate
+   *  measures an unchanged buildPreviewState. */
+  private mountIslandsNow(
+    div: HTMLElement,
+    view: EditorView,
+    parsed: ParsedTaskQuery,
+    result: QueryResult | null,
+  ): void {
+    this.islandCleanup?.();
+    this.islandCleanup = null;
+    const mount = this.mountIslands;
+    if (!mount) return;
+    const ctx: TaskQueryIslandCtx = {
+      view,
+      parsed,
+      result,
+      isLive: this.isLive,
+      from: this.from ?? 0,
+      to: this.to ?? 0,
+      onToggleTask: this.onToggleTask,
+      onEditTask: this.onEditTask,
+    };
+    this.islandCleanup = mount(div, ctx) ?? null;
+  }
+
+  /**
+   * CM removes this widget's DOM (scroll-away, rebuild, mode switch): tear
+   * down its React islands. Deferred via queueMicrotask so an in-flight
+   * microtask render never races an unmount (observed in EditorView.tsx).
+   */
+  destroy(_dom: HTMLElement): void {
+    const cleanup = this.islandCleanup;
+    this.islandCleanup = null;
+    if (cleanup) queueMicrotask(cleanup);
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -98,12 +205,14 @@ export class TaskQueryWidget extends WidgetType {
       content.innerHTML = renderTaskQueryResult(cached, parsed);
       div.appendChild(content);
       this.bindLinks(div);
+      this.mountIslandsNow(div, view, parsed, cached);
       return div;
     }
 
     content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
     div.appendChild(content);
     this.bindLinks(div);
+    this.mountIslandsNow(div, view, parsed, null);
 
     if (this.runTasks) {
       const body = this.body;
@@ -113,16 +222,19 @@ export class TaskQueryWidget extends WidgetType {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = renderTaskQueryResult(result, parsed);
           this.bindLinks(div);
+          this.mountIslandsNow(div, view, parsed, result);
           notifyViewOfSizeChange(div, view);
         })
         .catch((err) => {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
+          this.mountIslandsNow(div, view, parsed, null);
           notifyViewOfSizeChange(div, view);
         });
     } else {
       content.innerHTML =
         '<div class="cm-task-error">Task engine not available</div>';
+      this.mountIslandsNow(div, view, parsed, null);
     }
 
     return div;
@@ -208,6 +320,9 @@ const renderWidget = (
     model.from,
     model.to,
     state.facet(renderModeFacet) === "live",
+    state.facet(taskQueryRendererFacet),
+    state.facet(onToggleTaskFacet),
+    state.facet(onEditTaskFacet),
   );
 };
 

@@ -333,6 +333,37 @@ The name `styling/` was chosen over `themes/` to avoid confusion with
 CodeMirror `EditorView.theme()` configuration that references SAT tokens
 via CSS variables — it's not a design token system itself.
 
+## Island Architecture for Block-Widget Controls
+
+Block widgets (```dql, ```tasks, rich tables) must stay off the React/Codemirror
+typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
+**DOM-only** `buildPreviewState`. The rule, applied to the ```tasks widget:
+
+- **The shell + rows are pure DOM.** The decoration walk emits the widget
+  container, the result rows, and (later) readonly anchors — no React, no
+  virtual DOM, no component render on the hot path.
+- **React/shadcn renders only controls** — toolbar, row-action menu, explain
+  panel — as islands mounted **after** the walk paints the shell.
+- **Facet-injected host.** `packages/editor` must not import React (ADR-007 /
+  layer rule). The feature layer injects the host through
+  `taskQueryRendererFacet` (`block-widgets/task-query-widget.ts`); the facet
+  is absent in reading/preview surfaces, which renders the widget DOM-only.
+  Mirror facets (`onToggleTaskFacet`, `onEditTaskFacet`) inject the row-action
+  seams the same way.
+- **Lifecycle contract.** `MountTaskQueryIslandsFn(container, ctx) => cleanup`
+  returns a teardown that unmounts what that call mounted. `TaskQueryWidget`
+  runs the previous cleanup before re-mounting (content swaps rebuild the
+  container), and `WidgetType.destroy()` runs the latest cleanup via
+  `queueMicrotask` so a render never races an unmount. Mounting is deferred
+  with `queueMicrotask` so the synchronous walk stays DOM-only.
+- **Speed contract for the islands themselves:** the anchored roots are
+  viewport-bounded and torn down on remount/destroy (see sidebar in
+  `apps/tauri/src/features/tasks/components/query-block/` for phase scope).
+
+The host that mounts the islands lives in the feature layer
+(`mountTaskQueryIslands` in `features/tasks`), keeping this package free of
+React and Tauri.
+
 ## External conventions (for feature-layer consumers)
 
 The React `<Host>` wrapper with `onViewReady` lives in

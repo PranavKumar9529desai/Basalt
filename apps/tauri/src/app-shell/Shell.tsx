@@ -146,6 +146,10 @@ function WorkspaceShell({
           dql,
           path: "",
         }),
+      runTasksQuery: (query: import("@workspace/editor").TaskQuery) =>
+        invoke<import("@workspace/editor").QueryResult>("get_tasks", {
+          query,
+        }),
       resolveAsset: leafServices.resolveAsset ?? (() => null),
       onOpenLink: (name: string) => {
         const target = findNote(name) ?? findNote(`${name}.md`);

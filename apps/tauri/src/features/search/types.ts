@@ -1,4 +1,8 @@
-import type { FrontmatterModel, QueryResult } from "@workspace/editor";
+import type {
+  FrontmatterModel,
+  QueryResult,
+  TaskQuery,
+} from "@workspace/editor";
 
 export interface Highlight {
   start: number;
@@ -60,6 +64,8 @@ export interface PreviewDeps {
   parseFrontmatter: (text: string) => FrontmatterModel | null;
   /** Execute a DQL query for ```dql blocks. */
   runQuery: (dql: string) => Promise<QueryResult>;
+  /** Execute a task query for ```tasks blocks (renders rows in preview/PDF). */
+  runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null. */
   resolveAsset: (target: string) => string | null;
   /** Open a note linked from a preview (wikilink / DQL result / link). */

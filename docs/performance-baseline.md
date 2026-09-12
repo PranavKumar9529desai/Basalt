@@ -29,6 +29,53 @@ Criterion HTML + JSON land in `target/criterion/` (`estimates.json` per bench; `
 > dev (isolation benchmark is still valid as differential attribution) or (b) relax
 > the gate to an env flag (`import.meta.env.DEV || VITE_BENCH`).
 
+## Debug flow — finding a bottleneck (save this recipe)
+
+This is the flow that found the task-management typing-path regressions
+(widgets added on every keystroke). When anything in the editor feels slow,
+run it top-to-bottom — it names the culprit instead of guessing.
+
+1. **Amplify the symptom with `dev:watchdog`** (palette, DEV only). It starts
+   a rAF heartbeat that fires `[WATCHDOG] Main thread blocked for Xms` +
+   `console.trace()` whenever the main thread stalls >100 ms. Reproduce the
+   slow interaction. A trace here catches what the benchmark cannot: infinite
+   loops, synchronous work, giant stray rebuilds. `dev:watchdog-report` writes
+   the summary to `<tempdir>/basalt-reports/watchdog-report.md`.
+2. **Measure end-to-end with `dev:editor-benchmark`** — full extension stack,
+   deterministic synthetic docs at 1/10/100 KB, 200 keystrokes each, doc
+   restored afterwards. **The p95 column is the number to watch** (16.67 ms =
+   one frame). Report → `editor-benchmark.md`.
+3. **Attribute the cost with `dev:editor-benchmark-isolation`** — same run
+   once per extension group, cumulatively: `base → +syntax → +input →
+   +live-preview → +suggestions → +links → +block-widgets → full`. The group
+   that first explodes is your culprit. The task feature lives in
+   `+live-preview` (checkbox/signifier decorations) and `+block-widgets`
+   (the ```tasks query widget) — a task regression shows up there. → `editor-benchmark-isolation.md`.
+4. **Pinpoint the phase.** Set `editorBenchmarkState.debug = true` (exported
+   from `packages/editor/src/perf/benchmark.ts`) and retype. The live-preview
+   pipeline logs every dispatch: `[live-preview] field.update path=…`
+   (`lazy-map` vs `full-rebuild` — typing must stay on the lazy path),
+   `[live-preview] walk docLen=… elapsed=…ms` (the single-walk decoration
+   cost), and `[live-preview] incomplete tree — no decorations (budget hit)`
+   when a huge doc exceeds its parse budget. The phase with the big elapsed
+   delta is the target.
+5. **Differential before/after (Rust side):** `cargo bench --workspace -- --save-baseline <name>`,
+   change, `cargo bench --workspace -- --baseline <name>`. Criterion numbers
+   are the truth for parser/search/index/dql/graph work; frontend diffs read
+   from the markdown reports above.
+
+Invariants that kept measurements honest (don't break them):
+
+- The benchmark **never saves**: while `editorBenchmarkState.active` is set,
+  the update listener skips dirty/autosave/stats, and the original doc +
+  selection are restored synchronously at the end.
+- The isolation benchmark rebuilds each extension group **fresh** — never
+  reuse plugin instances across states.
+- `PreviewScheduler` never schedules an idle rebuild while a benchmark runs —
+  measurements must see the pure keystroke path.
+- No devtools open while measuring (they inflate numbers); reports go through
+  `write_dev_report` into `<tempdir>/basalt-reports/` instead.
+
 ## Dev vs prod — which to measure
 
 Measure **prod (release)**, not dev, for any absolute number that represents the
