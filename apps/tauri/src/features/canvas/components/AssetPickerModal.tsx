@@ -137,7 +137,7 @@ export function AssetPickerModal({
           <Input
             ref={inputRef}
             type="text"
-            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-none text-sm"
+            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden text-sm"
             placeholder="Search media or asset in vault..."
             value={query}
             onChange={(e) => {

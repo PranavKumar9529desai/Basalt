@@ -106,7 +106,7 @@ function EdgeZoneHighlight({ edge }: { edge: EdgeZone }) {
 function PaneBodyHighlight() {
   return (
     <div
-      className="absolute inset-1 rounded-sm ring-1 ring-inset ring-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/5"
+      className="absolute inset-1 rounded-xs ring-1 ring-inset ring-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/5"
       style={{ opacity: 0.7 }}
     />
   );

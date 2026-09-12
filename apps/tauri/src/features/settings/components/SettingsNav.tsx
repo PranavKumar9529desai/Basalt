@@ -54,7 +54,7 @@ export function SettingsNav() {
   }, [q, sections]);
 
   return (
-    <aside className="flex h-full w-[240px] flex-shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
+    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
       <div className="border-b border-[var(--sat-layout-border)] p-3">
         <SettingsSearch
           value={searchQuery}
@@ -98,7 +98,7 @@ export function SettingsNav() {
                           : "text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
                       )}
                     >
-                      <span className="flex h-4 w-4 flex-shrink-0 items-center justify-center">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                         <Icon size={15} />
                       </span>
                       <span className="truncate">{section.label}</span>

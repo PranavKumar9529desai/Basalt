@@ -46,7 +46,7 @@ export function SettingDropdown({
                 <Select.Item key={option.value} value={option.value}>
                   <Select.ItemText>{option.label}</Select.ItemText>
                   <Select.ItemIndicator>
-                    <IconCheck size={12} className="flex-shrink-0" />
+                    <IconCheck size={12} className="shrink-0" />
                   </Select.ItemIndicator>
                 </Select.Item>
               ))}

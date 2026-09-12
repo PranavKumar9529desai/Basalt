@@ -115,7 +115,7 @@ export function CorePluginsSection() {
             name={plugin.name}
             description={
               <span className="flex items-center gap-1.5">
-                <Icon size={13} className="flex-shrink-0" />
+                <Icon size={13} className="shrink-0" />
                 {plugin.description}
               </span>
             }

@@ -208,7 +208,7 @@ function InlineEditInput({
   return (
     <input
       ref={inputRef}
-      className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-none bg-transparent border border-[var(--sat-accent-primary)] rounded-sm text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-muted)]"
+      className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-none bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
       defaultValue={node.name}
       placeholder={node.isFolder ? "Folder name" : "Note title"}
       onKeyDown={(e) => {
@@ -314,7 +314,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
       >
         <div
           className={cn(
-            "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-none font-normal",
+            "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden font-normal",
             // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
             "transform-gpu transition-colors duration-75",
             "rounded-md",

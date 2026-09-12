@@ -34,6 +34,7 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:default",
     "@tanstack/router-plugin": "^1.161.4",
     "@tanstack/router-vite-plugin": "^1.161.4",
     "@tauri-apps/cli": "^2",
@@ -43,11 +44,10 @@
     "@types/react": "catalog:default",
     "@types/react-dom": "catalog:default",
     "@vitejs/plugin-react": "^4.6.0",
-    "autoprefixer": "^10.4.24",
     "babel-plugin-react-compiler": "^1.0.0",
     "jsdom": "^30.0.1",
-    "postcss": "^8.5.6",
-    "tailwindcss": "3.4",
+    "tailwindcss": "catalog:default",
+    "tw-animate-css": "catalog:default",
     "typescript": "~5.8.3",
     "vite": "^7.0.4",
     "vite-plugin-wasm": "^3.6.0",

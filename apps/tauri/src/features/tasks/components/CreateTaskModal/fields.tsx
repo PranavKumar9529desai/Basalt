@@ -51,7 +51,7 @@ export function LabeledSelect({
       <DropdownMenu>
         <DropdownMenuTrigger
           id={id}
-          className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] outline-none transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+          className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
         >
           <span
             className={cn(
@@ -63,7 +63,7 @@ export function LabeledSelect({
           </span>
           <IconChevronDown
             size={12}
-            className="flex-shrink-0 text-[var(--sat-text-muted)]"
+            className="shrink-0 text-[var(--sat-text-muted)]"
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={4}>
@@ -76,7 +76,7 @@ export function LabeledSelect({
               {o.value === value && (
                 <IconCheck
                   size={12}
-                  className="ml-auto flex-shrink-0 text-[var(--sat-accent-primary)]"
+                  className="ml-auto shrink-0 text-[var(--sat-accent-primary)]"
                 />
               )}
             </DropdownMenuItem>

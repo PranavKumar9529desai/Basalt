@@ -101,7 +101,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
         <div className="relative flex-1 w-full h-full p-4 overflow-auto">
           <Textarea
             aria-label="Raw Markdown editor"
-            className="w-full h-full min-h-[400px] p-4 font-mono text-sm leading-relaxed rounded-lg border border-[var(--sat-layout-border,#27272a)] bg-[var(--sat-surface-2,#18181b)] text-[var(--sat-text-default,#fafafa)] resize-none outline-none focus:ring-1 focus:ring-[var(--sat-accent-primary,#f97316)]"
+            className="w-full h-full min-h-[400px] p-4 font-mono text-sm leading-relaxed rounded-lg border border-[var(--sat-layout-border,#27272a)] bg-[var(--sat-surface-2,#18181b)] text-[var(--sat-text-default,#fafafa)] resize-none outline-hidden focus:ring-1 focus:ring-[var(--sat-accent-primary,#f97316)]"
             value={rawMarkdown}
             onChange={(e) => setRawMarkdown(e.target.value)}
             spellCheck={false}

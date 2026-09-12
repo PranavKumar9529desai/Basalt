@@ -13,13 +13,13 @@ function GhostCardNodeInner({ data }: NodeProps<CanvasXYNode>) {
         type="target"
         position={Position.Left}
         id="left"
-        className="!w-3 !h-3 !rounded-full !border-2 !border-[var(--sat-accent-primary)] !bg-[var(--sat-surface-1)] opacity-80"
+        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-primary)]! bg-[var(--sat-surface-1)]! opacity-80"
       />
       <Handle
         type="target"
         position={Position.Top}
         id="top"
-        className="!w-3 !h-3 !rounded-full !border-2 !border-[var(--sat-accent-primary)] !bg-[var(--sat-surface-1)] opacity-80"
+        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-primary)]! bg-[var(--sat-surface-1)]! opacity-80"
       />
 
       <Button

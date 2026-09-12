@@ -131,7 +131,7 @@ export function HotkeysSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search commands or keybindings..."
-          className="h-8 w-[280px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] focus:outline-none"
+          className="h-8 w-[280px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] focus:outline-hidden"
         />
         {notice && (
           <span

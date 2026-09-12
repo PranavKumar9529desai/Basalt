@@ -197,7 +197,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                 onBlur={commitUrl}
                 onDoubleClick={(e) => e.stopPropagation()}
                 placeholder="https://example.com"
-                className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-none"
+                className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
               />
               <span className="text-[10px] text-[var(--sat-text-muted)]">
                 Press Enter to save, Escape to cancel

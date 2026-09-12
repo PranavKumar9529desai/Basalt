@@ -51,7 +51,7 @@ export function SettingSlider({
           <Slider.Thumb />
         </Slider.Control>
       </Slider.Root>
-      <span className="w-8 text-right text-xs font-mono text-[var(--sat-text-muted)] flex-shrink-0">
+      <span className="w-8 text-right text-xs font-mono text-[var(--sat-text-muted)] shrink-0">
         {value}
         {unit}
       </span>

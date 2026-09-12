@@ -40,7 +40,7 @@ export function SettingItem({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-end flex-shrink-0 gap-2 min-w-0">
+      <div className="flex items-center justify-end shrink-0 gap-2 min-w-0">
         {children}
       </div>
     </div>

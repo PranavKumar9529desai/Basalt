@@ -91,7 +91,7 @@ export const BacklinksSidebar: FC<BacklinksSidebarProps> = ({
               text-[var(--sat-text-primary)]
               placeholder:text-[var(--sat-text-muted)]
               border border-[var(--sat-layout-border)]
-              focus:outline-none focus:border-[var(--sat-accent-primary)]
+              focus:outline-hidden focus:border-[var(--sat-accent-primary)]
             "
           />
         )}

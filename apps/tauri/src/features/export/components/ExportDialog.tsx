@@ -146,7 +146,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                           <Select.Item key={size.value} value={size.value}>
                             <Select.ItemText>{size.label}</Select.ItemText>
                             <Select.ItemIndicator>
-                              <IconCheck size={12} className="flex-shrink-0" />
+                              <IconCheck size={12} className="shrink-0" />
                             </Select.ItemIndicator>
                           </Select.Item>
                         ))}
@@ -183,7 +183,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                           <Select.Item key={o.value} value={o.value}>
                             <Select.ItemText>{o.label}</Select.ItemText>
                             <Select.ItemIndicator>
-                              <IconCheck size={12} className="flex-shrink-0" />
+                              <IconCheck size={12} className="shrink-0" />
                             </Select.ItemIndicator>
                           </Select.Item>
                         ))}

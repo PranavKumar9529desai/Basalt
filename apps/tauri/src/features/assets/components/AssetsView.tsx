@@ -139,7 +139,7 @@ export function AssetsView() {
           placeholder="Filter…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 rounded bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-none focus:ring-1 focus:ring-[var(--sat-accent-primary)]"
+          className="flex-1 rounded bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] outline-hidden focus:ring-1 focus:ring-[var(--sat-accent-primary)]"
         />
         <Tooltip>
           <TooltipTrigger

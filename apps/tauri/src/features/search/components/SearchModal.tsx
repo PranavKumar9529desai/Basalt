@@ -199,7 +199,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               aria-autocomplete="list"
               placeholder="Search in vault…"
               spellCheck={false}
-              className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--sat-text-primary)] outline-none placeholder:text-[var(--sat-text-muted)]"
+              className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
             />
             {showCount && (
               <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">

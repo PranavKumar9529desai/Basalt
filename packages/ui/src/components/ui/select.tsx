@@ -24,7 +24,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] outline-none transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+        "flex h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
         className,
       )}
       {...props}
@@ -46,7 +46,7 @@ function SelectIcon({
   return (
     <SelectPrimitive.Icon
       data-slot="select-icon"
-      className={cn("flex-shrink-0 text-[var(--sat-text-muted)]", className)}
+      className={cn("shrink-0 text-[var(--sat-text-muted)]", className)}
       {...props}
     >
       {children}
@@ -105,7 +105,7 @@ function SelectItem({ className, ...props }: SelectPrimitive.Item.Props) {
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-xs text-[var(--sat-text-secondary)] outline-none select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[selected]:text-[var(--sat-accent-primary)]",
+        "flex cursor-pointer items-center justify-between gap-2 rounded-xs px-2 py-1.5 text-xs text-[var(--sat-text-secondary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[selected]:text-[var(--sat-accent-primary)]",
         className,
       )}
       {...props}
@@ -125,7 +125,7 @@ function SelectItemIndicator({
   return (
     <SelectPrimitive.ItemIndicator
       data-slot="select-item-indicator"
-      className={cn("flex-shrink-0", className)}
+      className={cn("shrink-0", className)}
       {...props}
     >
       {children}

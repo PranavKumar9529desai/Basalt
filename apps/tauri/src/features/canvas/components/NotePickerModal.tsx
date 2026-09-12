@@ -101,7 +101,7 @@ export function NotePickerModal({
           <Input
             ref={inputRef}
             type="text"
-            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-none text-sm"
+            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden text-sm"
             placeholder="Search note to add to canvas..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}

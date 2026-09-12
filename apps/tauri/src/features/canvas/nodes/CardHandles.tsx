@@ -27,8 +27,8 @@ function CardHandlesInner({ borderColor, selected }: CardHandlesProps) {
           type="source"
           position={pos}
           id={id}
-          className={`!w-3.5 !h-3.5 !rounded-full !border-2 transition-all duration-150 cursor-crosshair hover:!scale-125 hover:!brightness-110 shadow-sm ${
-            selected ? "!opacity-100" : "!opacity-0 group-hover:!opacity-100"
+          className={`w-3.5! h-3.5! rounded-full! border-2! transition-all duration-150 cursor-crosshair hover:scale-125! hover:brightness-110! shadow-sm ${
+            selected ? "opacity-100!" : "opacity-0! group-hover:opacity-100!"
           }`}
           style={{
             backgroundColor: highlightColor,

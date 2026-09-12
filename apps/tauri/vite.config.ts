@@ -1,14 +1,43 @@
+import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import wasm from "vite-plugin-wasm";
-
+import path from "node:path";
+import type { Plugin } from "vite";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
+// Tailwind v4: `@source` paths in App.css are relative to the vite root.
+// The compiler resolves relative `@source` strings against a base that is
+// neither the CSS dir nor the vite root (known resolution quirk), silently
+// dropping sources. Rewrite them to absolute paths at build time — this is
+// the form that provably compiles (verified vs relative forms).
+function resolveTailwindSources(): Plugin {
+  let root = "";
+  return {
+    name: "resolve-tailwind-sources",
+    enforce: "pre",
+    configResolved(config) {
+      root = config.root;
+    },
+    transform(code, id) {
+      if (!/\.[cm]?css($|\?)/.test(id) || !code.includes("@source")) return;
+      return code.replace(
+        /@source\s+"([^"]+)"/g,
+        (match, p) =>
+          /\//.test(p) && !p.startsWith("/")
+            ? `@source "${path.resolve(root, p).split(path.sep).join("/")}"`
+            : match,
+      );
+    },
+  };
+}
 export default defineConfig(async () => ({
   plugins: [
+    resolveTailwindSources(),
+    tailwindcss(),
     TanStackRouterVite(),
     react({
       babel: {

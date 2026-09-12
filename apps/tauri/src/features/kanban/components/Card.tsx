@@ -100,7 +100,7 @@ export function Card({
               if (e.key === "Escape") setEditing(false);
             }}
             onBlur={commit}
-            className="min-w-0 flex-1 rounded-sm border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 text-[13px] text-[var(--sat-text-primary)] outline-none focus-visible:ring-0"
+            className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 text-[13px] text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
           />
         ) : (
           <Button
@@ -111,7 +111,7 @@ export function Card({
               setEditing(true);
             }}
             className={cn(
-              "h-auto min-w-0 flex-1 justify-start rounded-sm px-1 py-0 text-left text-[13px] font-normal leading-snug text-[var(--sat-text-primary)]",
+              "h-auto min-w-0 flex-1 justify-start rounded-xs px-1 py-0 text-left text-[13px] font-normal leading-snug text-[var(--sat-text-primary)]",
               done && "line-through text-[var(--sat-text-secondary)]",
             )}
           >

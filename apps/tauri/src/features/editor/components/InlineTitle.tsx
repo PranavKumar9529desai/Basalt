@@ -233,7 +233,7 @@ export function InlineTitle({
         disabled={pending}
         spellCheck={false}
         aria-label="Note title"
-        className="block w-full bg-transparent py-0 outline-none"
+        className="block w-full bg-transparent py-0 outline-hidden"
       />
       {error && (
         <div className="pt-1 text-xs text-[var(--sat-state-danger,var(--sat-accent-primary))]">

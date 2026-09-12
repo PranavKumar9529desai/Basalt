@@ -53,7 +53,7 @@ export function IndexingToast({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss"
-            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors p-0.5 rounded outline-none"
+            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors p-0.5 rounded outline-hidden"
           >
             <svg
               width="14"

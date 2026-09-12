@@ -68,7 +68,7 @@ function SliderThumb({ className, ...props }: SliderPrimitive.Thumb.Props) {
     <SliderPrimitive.Thumb
       data-slot="slider-thumb"
       className={cn(
-        "block h-4 w-4 rounded-full border border-[var(--sat-layout-border)] bg-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
+        "block h-4 w-4 rounded-full border border-[var(--sat-layout-border)] bg-white shadow-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
         className,
       )}
       {...props}

@@ -181,7 +181,7 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
       <div
         ref={containerRef}
         tabIndex={-1}
-        className="relative h-full w-full bg-[var(--sat-surface-0)] outline-none"
+        className="relative h-full w-full bg-[var(--sat-surface-0)] outline-hidden"
         onContextMenu={handleContextMenu}
         onDoubleClick={handleDoubleClick}
       >
