@@ -138,6 +138,28 @@ describe("renderTaskQueryResult", () => {
     expect(recurrenceHtml).toContain("every week");
     expect(recurrenceHtml).toContain("no recurrence");
   });
+
+  it("emits data-path/data-line and row-action anchors for the island host", () => {
+    const html = renderTaskQueryResult(TASK_RESULT, parsed);
+    expect(html).toContain(
+      'class="cm-task-item" data-path="docs/plan.md" data-line="3"',
+    );
+    expect(html).toContain(
+      'class="cm-task-checkbox" data-status="in_progress" data-path="docs/plan.md" data-line="3"',
+    );
+    expect(html).toContain('data-slot="task-row-actions"');
+  });
+
+  it("emits the toolbar anchor unless hidden", () => {
+    expect(renderTaskQueryResult(TASK_RESULT, parsed)).toContain(
+      'data-slot="task-toolbar"',
+    );
+    const hidden = renderTaskQueryResult(
+      TASK_RESULT,
+      parseTaskQuery("hide toolbar"),
+    );
+    expect(hidden).not.toContain('data-slot="task-toolbar"');
+  });
 });
 
 describe("TaskQueryWidget layout + async result", () => {

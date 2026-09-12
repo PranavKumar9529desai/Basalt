@@ -20,6 +20,19 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     fontSize: "13px",
     padding: "4px 0",
   },
+  // Toolbar anchor — the island host mounts the shadcn toolbar into it when
+  // present. Hidden when empty so reading/search-preview render no chrome.
+  ".cm-task-toolbar": {
+    display: "flex",
+    alignItems: "center",
+    marginBottom: "6px",
+    paddingBottom: "4px",
+    borderBottom: "1px solid var(--sat-layout-border, #334155)",
+    minHeight: "24px",
+  },
+  ".cm-task-toolbar:empty": {
+    display: "none",
+  },
   ".cm-task-list": {
     listStyle: "none",
     margin: "0",
@@ -33,12 +46,28 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     fontSize: "13px",
   },
   // Task status box — CSS-drawn checkbox shared with the inline editor
-  // (see src/styling/task-checkbox.ts). Static (not clickable) here.
+  // (see src/styling/task-checkbox.ts). Static by default; the island host
+  // marks the container .cm-task-island in live mode, giving the checkbox a
+  // pointer cursor (toggling happens via the host's delegated click listener).
   ".cm-task-item .cm-task-checkbox": {
     marginTop: "3px",
     cursor: "default",
   },
   ...TASK_CHECKBOX_STYLE,
+  // Row-action animation anchor — host mounts a DropdownMenu here. Hidden
+  // unless the container is live (cm-task-island) so read-only surfaces show
+  // rows sans chrome.
+  ".cm-task-row-actions": {
+    display: "none",
+  },
+  ".cm-task-island .cm-task-row-actions": {
+    display: "inline-flex",
+    alignItems: "center",
+    flexShrink: "0",
+  },
+  ".cm-task-island .cm-task-checkbox": {
+    cursor: "pointer",
+  },
   ".cm-task-body": {
     flex: "1 1 auto",
     minWidth: "0",

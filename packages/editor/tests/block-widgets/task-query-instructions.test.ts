@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  isOwnedInstructionLine,
+  rewriteTaskQueryBody,
+  serializeDisplayLines,
+} from "../../src/block-widgets/task-query-instructions";
+import { parseTaskQuery } from "../../src/block-widgets/task-query-parser";
+import { DEFAULT_TASK_DISPLAY } from "../../src/block-widgets/task-query-types";
+
+const BODY = "not done\n# comment\nsort by due\nlimit 5\nhide priority\n";
+
+describe("rewriteTaskQueryBody", () => {
+  it("keeps filters/comments and drops owned lines when unset", () => {
+    const next = rewriteTaskQueryBody(BODY, {
+      sorts: [],
+      group: null,
+      limit: null,
+      display: DEFAULT_TASK_DISPLAY,
+    });
+    expect(next).toBe("not done\n# comment\n");
+  });
+
+  it("appends new sort/group/limit/display lines after kept lines", () => {
+    const next = rewriteTaskQueryBody(BODY, {
+      sorts: [{ field: "priority", reverse: true }],
+      group: "status",
+      limit: 10,
+      display: { ...DEFAULT_TASK_DISPLAY, hideDue: true },
+    });
+    expect(next).toBe(
+      "not done\n# comment\nhide due date\nsort by priority reverse\ngroup by status\nlimit 10\n",
+    );
+  });
+
+  it("is idempotent for the same edits", () => {
+    const edits = {
+      sorts: [{ field: "due" }],
+      limit: 5,
+      display: { ...DEFAULT_TASK_DISPLAY, hidePriority: true },
+    };
+    const built = rewriteTaskQueryBody(BODY, edits);
+    expect(rewriteTaskQueryBody(built, edits)).toBe(built);
+  });
+
+  it("round-trips a short-mode + hide due state through the parser", () => {
+    const display = { ...DEFAULT_TASK_DISPLAY, shortMode: true, hideDue: true };
+    const body = serializeDisplayLines(display).join("\n") + "\n";
+    const parsed = parseTaskQuery(body);
+    expect(parsed.display.shortMode).toBe(true);
+    expect(parsed.display.hideDue).toBe(true);
+    expect(parsed.display.hidePriority).toBe(true);
+    expect(parsed.display.hideScheduled).toBe(true);
+    expect(parsed.display.hideRecurrence).toBe(true);
+    expect(parsed.display.hideTags).toBe(true);
+  });
+
+  it("round-trips full snapshot back to unchanged parse", () => {
+    const built = rewriteTaskQueryBody(BODY, {
+      sorts: [{ field: "due" }],
+      limit: 5,
+      display: { ...DEFAULT_TASK_DISPLAY, hidePriority: true },
+    });
+    const parsed = parseTaskQuery(built);
+    expect(parsed.query).toEqual({
+      filters: [{ field: "status", op: "not_done", value: "" }],
+      sorts: [{ field: "due", reverse: false }],
+      groups: [],
+      limit: 5,
+    });
+    expect(parsed.display.hidePriority).toBe(true);
+    expect(parsed.display.hideDue).toBe(false);
+  });
+});
+
+describe("isOwnedInstructionLine", () => {
+  it.each([
+    ["sort by due reverse", true],
+    ["group by status", true],
+    ["limit 10", true],
+    ["hide due date", true],
+    ["short mode", true],
+    ["Full Mode", true],
+    ["not done", false],
+    ["# comment", false],
+    ["show urgency", true],
+  ])("%p → %p", (line, expected) => {
+    expect(isOwnedInstructionLine(line)).toBe(expected);
+  });
+});

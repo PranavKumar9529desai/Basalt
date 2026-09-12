@@ -67,7 +67,11 @@ export function renderTaskQueryResult(
   if (parsed.unsupported.length > 0) {
     footer += `<div class="cm-task-unsupported">Unsupported: ${parsed.unsupported.map(escapeHtml).join(" · ")}</div>`;
   }
-  return `${body}${footer}`;
+  let toolbar = "";
+  if (!parsed.display.hideToolbar) {
+    toolbar = `<div class="cm-task-toolbar" data-slot="task-toolbar"></div>`;
+  }
+  return `${toolbar}${body}${footer}`;
 }
 
 function renderRow(row: TypedValue[], parsed: ParsedTaskQuery): string {
@@ -75,6 +79,11 @@ function renderRow(row: TypedValue[], parsed: ParsedTaskQuery): string {
   const desc = escapeHtml(cellText(row[COL.description]));
   const status = cellText(row[COL.status]);
   const link = row[COL.file];
+  // (path, line) target the checkbox line in the vault — the island host
+  // reads them off the DOM to wire toggle/edit/row-menu actions (Phase 3).
+  const linkPath = link?.type === "link" ? link.path : "";
+  const pathAttr = escapeHtml(cellText(row[COL.path]) || linkPath);
+  const lineAttr = cellText(row[COL.line]) || "0";
 
   const chips: string[] = [];
   if (!display.hidePriority) {
@@ -154,13 +163,14 @@ function renderRow(row: TypedValue[], parsed: ParsedTaskQuery): string {
       ? `<a class="cm-task-backlink internal-link" href="#" data-name="${escapeHtml(link.name)}" data-path="${escapeHtml(link.path)}">${escapeHtml(link.name)}</a>`
       : "";
 
-  return `<li class="cm-task-item">
-    <span class="cm-task-checkbox" data-status="${escapeHtml(status)}"></span>
+  return `<li class="cm-task-item" data-path="${pathAttr}" data-line="${lineAttr}">
+    <span class="cm-task-checkbox" data-status="${escapeHtml(status)}" data-path="${pathAttr}" data-line="${lineAttr}"></span>
     <span class="cm-task-body">
       <span class="cm-task-desc">${desc || "<em>Untitled task</em>"}</span>
       ${chipsHtml}
     </span>
     ${linkHtml ? `<span class="cm-task-file">${linkHtml}</span>` : ""}
+    <span class="cm-task-row-actions" data-slot="task-row-actions"></span>
   </li>`;
 }
 

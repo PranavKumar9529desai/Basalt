@@ -98,6 +98,14 @@ export type {
   TaskQueryIslandCtx,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
+export {
+  rewriteTaskQueryBody,
+  serializeDisplayLines,
+  serializeSortLine,
+  isOwnedInstructionLine,
+  type TaskQueryBodyEdits,
+} from "./block-widgets/task-query-instructions";
+export { DEFAULT_TASK_DISPLAY } from "./block-widgets/task-query-types";
 export type {
   QueryResult,
   QueryColumn,
