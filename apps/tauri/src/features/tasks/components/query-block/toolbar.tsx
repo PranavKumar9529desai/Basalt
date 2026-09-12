@@ -1,7 +1,7 @@
 /**
- * ```tasks toolbar island (island architecture, Phase 3). Mounted by the
- * host into `[data-slot="task-toolbar"]` in live mode only — reading and
- * search-preview surfaces keep the DOM shell without React (ADR-007/019).
+ * ```tasks toolbar control. Rendered inside the single React root of
+ * `TaskQueryBlock` in live mode only — reading and search-preview surfaces
+ * keep the DOM shell without React (ADR-007/019).
  *
  * Each control is a shadcn Popover that rewrites the block body through the
  * pure instruction builder (packages/editor) — a normal `view.dispatch`, so
