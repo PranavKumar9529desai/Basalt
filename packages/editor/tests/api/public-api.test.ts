@@ -76,6 +76,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "parseTaskSignifiers",
   "priorityToEmoji",
   "previewExtensions",
+  "RGBA_PASTE_DIMS_TYPE",
   "readingExtensions",
   "readingModeExtras",
   "registerBlockWidget",

@@ -179,6 +179,7 @@ export type {
   AmbiguousPasteResolver,
   PasteRichChoice,
 } from "./input/paste-extension";
+export { RGBA_PASTE_DIMS_TYPE } from "./input/paste-extension";
 export type { WatchdogEvent, WatchdogStats } from "./perf/watchdog";
 export {
   startWatchdog,

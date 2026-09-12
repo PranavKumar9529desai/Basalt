@@ -31,7 +31,15 @@ async function importPlugin(): Promise<ClipboardPlugin | null> {
 
 async function osReadText(): Promise<string> {
   const plugin = await importPlugin();
-  if (plugin) return plugin.readText();
+  if (plugin) {
+    try {
+      return await plugin.readText();
+    } catch {
+      // Image-only clipboard (e.g. an OS screenshot) has no selectable text
+      // and the plugin rejects. That's not an error — fall through so image
+      // reads stay possible. NEVER reject from a clipboard read.
+    }
+  }
   try {
     return await navigator.clipboard.readText();
   } catch {
@@ -70,7 +78,14 @@ async function osWriteHtml(html: string, fallback: string): Promise<void> {
   }
 }
 
-async function osReadImage(): Promise<Uint8Array | null> {
+/** Clipboard image contents. The web path yields real encoded bytes (PNG/
+ *  JPEG/…); the Tauri plugin path yields raw RGBA pixels plus dimensions,
+ *  which must be re-encoded to PNG before saving (ADR-049). */
+export type ReadImageResult =
+  | { kind: "encoded"; data: Uint8Array }
+  | { kind: "rgba"; data: Uint8Array; width: number; height: number };
+
+async function osReadImage(): Promise<ReadImageResult | null> {
   // Primary: async clipboard API gives raw encoded bytes (PNG/JPEG/GIF/BMP/TIFF).
   try {
     const items = await navigator.clipboard.read();
@@ -85,18 +100,20 @@ async function osReadImage(): Promise<Uint8Array | null> {
     const mime = supportedTypes.find((t) => item.types.includes(t));
     if (mime) {
       const blob = await item.getType(mime);
-      return new Uint8Array(await blob.arrayBuffer());
+      return { kind: "encoded", data: new Uint8Array(await blob.arrayBuffer()) };
     }
   } catch {
     // Fall through to plugin.
   }
-  // Fallback: Tauri native (returns RGBA pixels — raw encoded not available).
-  // Callers that need RGBA → PNG encoding can use the Rust image crate directly.
+  // Fallback: Tauri native clipboard plugin. It normalizes to raw RGBA pixels
+  // on every platform (v2.0.2+); the dimensions + RGBA are passed to
+  // `save_attachment`, which encodes a real PNG at the save boundary.
   try {
     const plugin = await importPlugin();
     if (plugin) {
       const img = await plugin.readImage();
-      return img.rgba();
+      const [data, size] = await Promise.all([img.rgba(), img.size()]);
+      return { kind: "rgba", data, width: size.width, height: size.height };
     }
   } catch {
     // Unavailable.
@@ -160,7 +177,7 @@ export interface ClipboardService {
   readText(): Promise<string>;
   writeText(text: string): Promise<void>;
   writeHtml(html: string, fallbackText: string): Promise<void>;
-  readImage(): Promise<Uint8Array | null>;
+  readImage(): Promise<ReadImageResult | null>;
   writeImage(data: Uint8Array | ArrayBuffer): Promise<void>;
 
   writeTyped(key: string, value: unknown): void;
@@ -201,7 +218,7 @@ class ClipboardServiceImpl implements ClipboardService {
     }
   }
 
-  async readImage(): Promise<Uint8Array | null> {
+  async readImage(): Promise<ReadImageResult | null> {
     return osReadImage();
   }
 

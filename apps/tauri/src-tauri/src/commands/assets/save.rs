@@ -12,6 +12,17 @@ use crate::error::{AppError, AppResult};
 use super::infer::{infer_ext_from_data, infer_ext_from_name, strip_ext_from_name};
 use super::SaveAttachmentResult;
 
+/// Optional pixel dimensions for a pasted image delivered as raw RGBA bytes
+/// (Tauri clipboard plugin). When present, `data` is re-encoded to PNG before
+/// saving so the written file is always a decodable image — the Linux plugin
+/// normalizes clipboard images to RGBA, never to file-encoded bytes.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RgbaSize {
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Save a binary attachment (pasted/dropped image, PDF, etc.) to the vault.
 ///
 /// Organization rules (from settings):
@@ -32,6 +43,7 @@ pub fn save_attachment(
     name: String,
     data: Vec<u8>,
     note_path: Option<String>,
+    rgba: Option<RgbaSize>,
     state: State<AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<SaveAttachmentResult> {
@@ -42,6 +54,12 @@ pub fn save_attachment(
         .clone()
         .ok_or(AppError::NoVault)?;
     let (attachments_dir, organization, naming) = attachment_policy(&app);
+    // Pinned RGBA pixels (plugin path) are re-encoded to PNG before the save
+    // pipeline sees them, so naming/dedup/ext inference operate on a real file.
+    let data = match rgba {
+        Some(rgba) => encode_rgba_png(&data, rgba.width, rgba.height)?,
+        None => data,
+    };
     save_attachment_impl(
         &name,
         &data,
@@ -52,6 +70,26 @@ pub fn save_attachment(
         Path::new(&vault_root),
         &state,
     )
+}
+
+/// Encode raw rows-top-to-bottom RGBA pixels to PNG bytes. The buffer length
+/// must equal `width * height * 4`; anything else is a corrupt paste and is
+/// rejected rather than written as a broken `.png`.
+fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> AppResult<Vec<u8>> {
+    use image::{ImageFormat, RgbaImage};
+    let expected = (width as usize) * (height as usize) * 4;
+    if rgba.len() != expected {
+        return Err(AppError::Validation(format!(
+            "RGBA {width}x{height} expects {expected} bytes, got {}",
+            rgba.len()
+        )));
+    }
+    let img = RgbaImage::from_raw(width, height, rgba.to_vec())
+        .ok_or_else(|| AppError::Validation("invalid RGBA dimensions".into()))?;
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), ImageFormat::Png)
+        .map_err(|e| AppError::Other(format!("failed to encode pasted image to PNG: {e}")))?;
+    Ok(out)
 }
 
 /// Copy an external file (delivered as a `file://` URI from an OS paste) into
@@ -143,9 +181,12 @@ fn save_attachment_impl(
 ) -> AppResult<SaveAttachmentResult> {
     use basalt_vault::asset_index::{compute_md5, infer_file_type, infer_mime_type, AssetInfo};
 
-    // Determine extension.
-    let ext = infer_ext_from_name(name)
-        .or_else(|| infer_ext_from_data(data))
+    // Determine extension. Magic bytes are authoritative: a file whose
+    // *content* says PNG/JPEG/etc. is written with the content-derived ext,
+    // even when the pasted name lied (e.g. a JPEG delivered as "x.png").
+    // Name-based ext is only a fallback for formats with no sniffable magic.
+    let ext = infer_ext_from_data(data)
+        .or_else(|| infer_ext_from_name(name))
         .unwrap_or("bin");
     let original_stem = strip_ext_from_name(name);
 
@@ -459,5 +500,83 @@ mod tests {
         .unwrap();
         assert_eq!(res.rel_path, "photo.png");
         assert!(root.join("photo.png").exists());
+    }
+
+    #[test]
+    fn encode_rgba_png_writes_a_decodable_png() {
+        // 2x2 RGBA: 16 bytes, red+green+blue+white.
+        let rgba = [
+            255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ];
+        let png = encode_rgba_png(&rgba, 2, 2).unwrap();
+
+        // Ground truth: the result must be a real, decodable PNG — encoding
+        // to a decodable file is the whole point of the RGBA→PNG seam.
+        assert!(
+            png.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "RGBA-encoded bytes must be a real PNG, got {:?}",
+            &png[..8.min(png.len())]
+        );
+        let decoded = image::load_from_memory(&png).expect("PNG must decode");
+        assert_eq!(decoded.width(), 2);
+        assert_eq!(decoded.height(), 2);
+    }
+
+    #[test]
+    fn encode_rgba_png_rejects_size_mismatch() {
+        // 3 bytes of RGBA for a 2x2 image (expects 16) → must fail rather
+        // than silently write a corrupt attachment.
+        let err = encode_rgba_png(&[0u8, 0, 0], 2, 2).unwrap_err();
+        assert!(err.to_string().contains("expects 16 bytes"), "{err}");
+    }
+
+    #[test]
+    fn save_impl_writes_real_png_for_rgba_paste() {
+        let (root, state) = temp_vault();
+
+        // Simulate the Linux clipboard path: raw RGBA pixels with dims, named
+        // "pasted-image.png". The saved file must be a genuine PNG on disk.
+        let rgba = vec![0u8, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]; // 2x2 black
+        let png = encode_rgba_png(&rgba, 2, 2).unwrap();
+        let res = save_attachment_impl(
+            "pasted-image.png",
+            &png,
+            None,
+            "_attachments",
+            "flat",
+            "{original_name}",
+            &root,
+            &state,
+        )
+        .unwrap();
+
+        let written = std::fs::read(root.join(&res.rel_path)).unwrap();
+        assert!(
+            written.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "saved rgba-paste file must be a real PNG (regression: raw RGBA was written before)"
+        );
+    }
+
+    #[test]
+    fn save_impl_data_magic_wins_over_misleading_name_ext() {
+        let (root, state) = temp_vault();
+
+        // Content is really a JPEG but the name says .png — extension must
+        // come from the magic bytes.
+        let jpeg = [0xffu8, 0xd8, 0xff, 0xe0, 0x00, 0x10, b'J', b'F'];
+        let res = save_attachment_impl(
+            "mislabeled.png",
+            &jpeg,
+            None,
+            "_attachments",
+            "flat",
+            "{original_name}",
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.rel_path, "_attachments/mislabeled.jpg");
+        assert!(root.join("_attachments/mislabeled.jpg").exists());
+        assert!(!root.join("_attachments/mislabeled.png").exists());
     }
 }

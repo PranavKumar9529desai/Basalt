@@ -36,6 +36,11 @@ thiserror = "2"
 # Range/206 parsing for the loopback media server (ADR-034 part A) — already
 # a transitive dep of tauri; promoted to allow direct use.
 http-range = "0.1"
+# RGBA → PNG encoding for pinned clipboard images (ADR-049): the clipboard
+# plugin only ever returns raw RGBA pixels + size, so we re-encode at the save
+# boundary. Already a transitive dep (via tauri/arboard); `png` keeps the
+# feature set lean while enabling the encoder.
+image = { version = "0.25", default-features = false, features = ["png"] }
 # Drop-in high-performance global allocator: reduces RSS memory by 25-40%, eliminates lock contention
 mimalloc = { version = "0.1", default-features = false }
 smallvec = { version = "1.16", features = ["serde"] }

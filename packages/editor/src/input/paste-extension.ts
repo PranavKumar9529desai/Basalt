@@ -10,6 +10,12 @@ import type {
   UrlLinkFormatterFn,
 } from "../types";
 
+/// Custom DataTransfer type used by the app's `editor:paste` command to carry
+/// RGBA pixel dimensions alongside the fabricated image `File`. The plugin
+/// clipboard read (Linux) delivers raw RGBA — the dims let the host re-encode
+/// to PNG at save time instead of writing a corrupt file.
+export const RGBA_PASTE_DIMS_TYPE = "application/x-basalt-rgba-dims";
+
 export type { AmbiguousPasteRequest, AmbiguousPasteResolver, PasteRichChoice };
 
 /**
@@ -86,6 +92,17 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
         );
         if (imageItems.length > 0) {
           event.preventDefault();
+          // The app's synthetic `editor:paste` rides RGBA dimensions on this
+          // out-of-band type; native pastes never set it (encoded bytes).
+          let rgba: { width: number; height: number } | undefined;
+          const dims = data.getData(RGBA_PASTE_DIMS_TYPE);
+          if (dims) {
+            try {
+              rgba = JSON.parse(dims) as { width: number; height: number };
+            } catch {
+              rgba = undefined;
+            }
+          }
           const jobs = imageItems.map(async (item) => {
             const file = item.getAsFile();
             if (!file) return null;
@@ -93,6 +110,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
             return onPasteImage(
               new Uint8Array(buf),
               file.name || "pasted-image.png",
+              rgba,
             );
           });
           void Promise.all(jobs).then((relPaths) => {

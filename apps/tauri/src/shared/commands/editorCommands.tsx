@@ -36,6 +36,7 @@ import {
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
+import { RGBA_PASTE_DIMS_TYPE } from "@workspace/editor";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController, resolveActiveTab } from "../activeEditor";
 import { clipboardService } from "../clipboardService";
@@ -270,13 +271,29 @@ const editorCommands = [
       // will never deliver a native paste here; feeding the same handler
       // keeps image/HTML/file/URL behavior identical to a real Ctrl+V.
       const dt = new DataTransfer();
-      const text = await clipboardService.readText();
+      // Read text + image independently: an image-only clipboard (OS
+      // screenshot) makes the text read come back empty, and either read may
+      // be denied — one failure must never abort the other or surface as an
+      // unhandled rejection.
+      const [textRes, imageRes] = await Promise.allSettled([
+        clipboardService.readText(),
+        clipboardService.readImage(),
+      ]);
+      const text = textRes.status === "fulfilled" ? textRes.value : "";
+      const image = imageRes.status === "fulfilled" ? imageRes.value : null;
       if (text) dt.setData("text/plain", text);
-      const image = await clipboardService.readImage();
       if (image) {
         dt.items.add(
-          new File([image], "pasted-image.png", { type: "image/png" }),
+          new File([image.data], "pasted-image.png", { type: "image/png" }),
         );
+        // Plugin path (Linux): raw RGBA pixels — ride the dimensions out of
+        // band so the save boundary can re-encode a real PNG.
+        if (image.kind === "rgba") {
+          dt.setData(
+            RGBA_PASTE_DIMS_TYPE,
+            JSON.stringify({ width: image.width, height: image.height }),
+          );
+        }
       }
       if (!text && !image) return;
       view.focus();

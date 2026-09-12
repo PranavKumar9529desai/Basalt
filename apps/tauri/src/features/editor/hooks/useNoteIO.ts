@@ -91,7 +91,11 @@ export function useNoteIO() {
   );
 
   const onPasteImage = useCallback(
-    async (data: Uint8Array, filename: string): Promise<string | null> => {
+    async (
+      data: Uint8Array,
+      filename: string,
+      rgba?: { width: number; height: number },
+    ): Promise<string | null> => {
       try {
         const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
         const result = await invoke<{
@@ -102,6 +106,7 @@ export function useNoteIO() {
           name: filename,
           data: Array.from(data),
           notePath,
+          rgba,
         });
         return result.rel_path;
       } catch (err) {
