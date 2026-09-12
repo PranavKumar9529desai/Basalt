@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { handleBlockquoteNode } from "../../src/preview/blockquotes";
 import { makeContext } from "../_helpers/mock-context";
-import { makeCollector } from "../_helpers/mock-collector";
+import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
 
 function nodeRef(from: number, to: number, name: string): SyntaxNodeRef {

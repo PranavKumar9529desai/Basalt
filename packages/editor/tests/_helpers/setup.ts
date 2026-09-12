@@ -1,5 +1,8 @@
 // Vitest globals + jest-dom matchers for editor tests.
 import "@testing-library/jest-dom/vitest";
+// Registers the DecorationReport custom matchers (toHaveLineClass, toHaveMark,
+// toHaveReplace, …) via expect.extend — see assert-decorations.ts.
+import "./assert-decorations";
 
 // jsdom lacks requestIdleCallback, which the editor's PreviewScheduler uses.
 // Polyfill it to run the callback synchronously-ish via a macrotask.

@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { HighlightedText } from "@workspace/ui/components/palette-shell";
+import { HighlightedText } from "./HighlightedText";
 
 const hitSpans = (container: HTMLElement): (string | null)[] =>
   [...container.querySelectorAll("span span")].map((s) => s.textContent);

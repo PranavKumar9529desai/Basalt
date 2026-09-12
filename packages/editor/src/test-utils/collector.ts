@@ -1,8 +1,12 @@
 /**
- * Test helper: an in-memory `DecorationCollector` that records every
+ * Test utility: an in-memory `DecorationCollector` that records every
  * addLineClass / addMark / addReplace call. Lets handler tests assert on the
  * exact decoration calls without building a real DecorationSet (which needs
  * `@codemirror/view`'s DOM types).
+ *
+ * Public via `@workspace/editor/test-utils` so any package (e.g. apps/tauri
+ * feature tests) shares one implementation instead of re-stubbing the
+ * collector interface inline.
  *
  * Mirrors the same interface as `DecorationCollector` from `preview/types`.
  */

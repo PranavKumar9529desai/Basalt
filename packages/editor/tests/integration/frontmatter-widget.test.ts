@@ -7,22 +7,10 @@
  * when no parser is available.
  */
 import { describe, expect, it } from "vitest";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import {
-  EditorState,
-  EditorSelection,
-  type Extension,
-} from "@codemirror/state";
-import { ensureSyntaxTree } from "@codemirror/language";
-import {
-  livePreviewField,
-  livePreviewPlugin,
-} from "../../src/preview/live-preview";
-import { renderModeFacet } from "../../src/preview/render-mode";
-import { basaltMarkdownExtensions } from "../_helpers/parse-markdown";
+import { livePreviewField } from "../../src/preview/live-preview";
 import { frontmatterBlockWidgetGroup } from "../../src/block-widgets/frontmatter-block";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
-import { dumpDecorations, type DecorationReport } from "../_helpers/dump-decos";
+import { testMarkdownFixture } from "../_helpers";
 
 /**
  * Stub parser that faithfully mirrors the real WASM parser's `fm_bounds`
@@ -70,7 +58,7 @@ const stubParser: ParseFrontmatterFn = (
   };
 };
 
-function buildState(
+function makeFixture(
   doc: string,
   opts: {
     renderMode?: "live" | "reading";
@@ -79,26 +67,18 @@ function buildState(
 ) {
   const groupConfig: { parseFrontmatter?: ParseFrontmatterFn } =
     opts.parser === null ? {} : { parseFrontmatter: opts.parser ?? stubParser };
-  const extensions: Extension[] = [
-    markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
-    ...livePreviewPlugin,
-    ...frontmatterBlockWidgetGroup(groupConfig),
-  ];
-  if (opts.renderMode) extensions.push(renderModeFacet.of(opts.renderMode));
-  const state = EditorState.create({
-    doc,
-    selection: EditorSelection.cursor(doc.length),
-    extensions,
+  return testMarkdownFixture(doc, {
+    renderMode: opts.renderMode,
+    selection: doc.length,
+    extensions: [frontmatterBlockWidgetGroup(groupConfig)],
   });
-  ensureSyntaxTree(state, state.doc.length, 10_000);
-  return state;
 }
 
 const DOC = "---\ntitle: Hello\n---\n\nBody text";
 
 describe("frontmatter widget — live-preview pipeline", () => {
   it("produces a frontmatter model in live mode (parser provided)", () => {
-    const state = buildState(DOC, { renderMode: "live" });
+    const { state } = makeFixture(DOC, { renderMode: "live" });
     const lp = state.field(livePreviewField);
     const model = lp.widgetModels["frontmatter"]?.[0] as
       | FrontmatterModel
@@ -110,7 +90,7 @@ describe("frontmatter widget — live-preview pipeline", () => {
   });
 
   it("produces a frontmatter model in reading mode (parser provided)", () => {
-    const state = buildState(DOC, { renderMode: "reading" });
+    const { state } = makeFixture(DOC, { renderMode: "reading" });
     const lp = state.field(livePreviewField);
     const model = lp.widgetModels["frontmatter"]?.[0] as
       | FrontmatterModel
@@ -120,15 +100,14 @@ describe("frontmatter widget — live-preview pipeline", () => {
   });
 
   it("returns null model when no parser is provided (dim fallback path)", () => {
-    const state = buildState(DOC, { parser: null });
+    const { state } = makeFixture(DOC, { parser: null });
     const lp = state.field(livePreviewField);
     const model = lp.widgetModels["frontmatter"];
     expect(model).toBeUndefined();
   });
 
   it("produces a replace decoration covering the frontmatter block (live)", () => {
-    const state = buildState(DOC, { renderMode: "live" });
-    const report: DecorationReport = dumpDecorations(state);
+    const { report } = makeFixture(DOC, { renderMode: "live" });
     const replace = report.replaces.find(
       (r) => r.from === 0 && r.widget.includes("Frontmatter"),
     );

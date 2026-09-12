@@ -35,7 +35,6 @@ jobs:
         run: bun run build
 
       - name: Test
-        working-directory: apps/tauri
         run: bun run test
 
   rust:

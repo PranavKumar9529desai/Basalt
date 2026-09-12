@@ -12,7 +12,7 @@ import { renderModeFacet } from "../../src/preview/render-mode";
 import { livePreviewField } from "../../src/preview/live-preview";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
-import { makeCollector } from "../_helpers/mock-collector";
+import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
 
 vi.mock("katex", () => ({

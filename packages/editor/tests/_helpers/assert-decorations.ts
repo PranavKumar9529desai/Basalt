@@ -1,112 +1,124 @@
 /**
- * Diagnostic assertion helper: check a `DecorationReport` (see `dump-decos.ts`)
- * in a readable, failure-friendly way. Built on vitest `expect` so a mismatch
- * prints the full formatted report next to the offending assertion.
+ * Decoration-report matchers — register with `expect.extend` so tests assert
+ * on a `DecorationReport` (see `dump-decos.ts`) natively:
  *
- * Mirrors the "assertDecorations" diagnostic agreed for this suite — the
- * `dump*` helpers pour *and* the report double as test failure output.
+ *   expect(report).toHaveLineClass(0, "cm-live-heading-1");
+ *   expect(report).toHaveMark(0, 2, "cm-live-hide");
+ *   expect(report).toHaveReplace(0, 13, "EmbedChipWidget");
+ *
+ * Failure output prints the full formatted report next to the offending
+ * assertion. Loaded via `setup.ts` (editor vitest project setupFiles); no
+ * per-test import needed.
  */
 import { expect } from "vitest";
 import { formatDecorationReport, type DecorationReport } from "./dump-decos";
 
-export interface DecorationAssertions {
-  toHaveLineClass(pos: number, cls: string): DecorationAssertions;
-  toHaveLineClasses(entries: Array<[number, string]>): DecorationAssertions;
-  toHaveMark(from: number, to: number, cls: string): DecorationAssertions;
-  toHaveMarks(entries: Array<[number, number, string]>): DecorationAssertions;
-  toHaveNoMark(from: number, to: number, cls: string): DecorationAssertions;
+declare module "vitest" {
+  interface Assertion<T> {
+    toHaveLineClass(pos: number, cls: string): void;
+    toHaveLineClasses(entries: Array<[number, string]>): void;
+    toHaveMark(from: number, to: number, cls: string): void;
+    toHaveMarks(entries: Array<[number, number, string]>): void;
+    toHaveNoMark(from: number, to: number, cls: string): void;
+    toHaveReplace(from: number, to: number, widgetName: string): void;
+    toHaveNoDecorations(): void;
+  }
+}
+
+/** Failure diagnostic: the full decoration report, which is itself the dump. */
+const reportSuffix = (report: DecorationReport) =>
+  `in decoration report:\n${formatDecorationReport(report)}`;
+
+expect.extend({
+  toHaveLineClass(report: DecorationReport, pos: number, cls: string) {
+    const expected = { pos, class: cls };
+    const found = report.lineClasses.some((l) => this.equals(l, expected));
+    return {
+      pass: found,
+      message: () =>
+        `expected lineClass ${this.utils.printExpected(expected)}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
+  toHaveLineClasses(
+    report: DecorationReport,
+    entries: Array<[number, string]>,
+  ) {
+    const missing = entries.find(([pos, cls]) => {
+      const expected = { pos, class: cls };
+      return !report.lineClasses.some((l) => this.equals(l, expected));
+    });
+    return {
+      pass: !missing,
+      message: () =>
+        `expected lineClasses ${this.utils.printExpected(entries)}${missing ? ` (missing ${this.utils.printExpected({ pos: missing[0], class: missing[1] })})` : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
+  toHaveMark(report: DecorationReport, from: number, to: number, cls: string) {
+    const expected = { from, to, class: cls };
+    const found = report.marks.some((m) => this.equals(m, expected));
+    return {
+      pass: found,
+      message: () =>
+        `expected mark ${this.utils.printExpected(expected)}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
+  toHaveMarks(
+    report: DecorationReport,
+    entries: Array<[number, number, string]>,
+  ) {
+    const missing = entries.find(([from, to, cls]) => {
+      const expected = { from, to, class: cls };
+      return !report.marks.some((m) => this.equals(m, expected));
+    });
+    return {
+      pass: !missing,
+      message: () =>
+        `expected marks ${this.utils.printExpected(entries)}${missing ? ` (missing ${this.utils.printExpected({ from: missing[0], to: missing[1], class: missing[2] })})` : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
+  toHaveNoMark(
+    report: DecorationReport,
+    from: number,
+    to: number,
+    cls: string,
+  ) {
+    const found = report.marks.some(
+      (m) => m.from === from && m.to === to && m.class === cls,
+    );
+    return {
+      pass: !found,
+      message: () =>
+        `expected no mark ${this.utils.printExpected({ from, to, class: cls })} but found one ${reportSuffix(report)}`,
+    };
+  },
+
   toHaveReplace(
+    report: DecorationReport,
     from: number,
     to: number,
     widgetName: string,
-  ): DecorationAssertions;
-  /** Assert the report produced no decorations at all. */
-  toHaveNoDecorations(): DecorationAssertions;
-  // Free-form access for custom checks.
-  readonly report: DecorationReport;
-}
+  ) {
+    const expected = { from, to, widget: widgetName };
+    const found = report.replaces.some((r) => this.equals(r, expected));
+    return {
+      pass: found,
+      message: () =>
+        `expected replace ${this.utils.printExpected(expected)}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+    };
+  },
 
-/**
- * Create a chainable assertion object over a decoration report. Every method
- * returns `this` so checks can be chained:
- *
- *   assertDecorations(report)
- *     .toHaveLineClass(0, "cm-live-heading-1")
- *     .toHaveMark(0, 1, "cm-live-hide");
- */
-export function assertDecorations(
-  report: DecorationReport,
-): DecorationAssertions {
-  const fmt = () => formatDecorationReport(report);
-
-  function containEqual(arr: unknown[], expected: unknown, label: string) {
-    expect(arr, `${label}\n${fmt()}`).toContainEqual(expected);
-  }
-
-  const api: DecorationAssertions = {
-    report,
-    toHaveLineClass(pos, cls) {
-      containEqual(
-        report.lineClasses,
-        { pos, class: cls },
-        `lineClass ${cls}@${pos}`,
-      );
-      return api;
-    },
-    toHaveLineClasses(entries) {
-      for (const [pos, cls] of entries) {
-        containEqual(
-          report.lineClasses,
-          { pos, class: cls },
-          `lineClass ${cls}@${pos}`,
-        );
-      }
-      return api;
-    },
-    toHaveMark(from, to, cls) {
-      containEqual(
-        report.marks,
-        { from, to, class: cls },
-        `mark [${from}..${to}]=${cls}`,
-      );
-      return api;
-    },
-    toHaveMarks(entries) {
-      for (const [from, to, cls] of entries) {
-        containEqual(
-          report.marks,
-          { from, to, class: cls },
-          `mark [${from}..${to}]=${cls}`,
-        );
-      }
-      return api;
-    },
-    toHaveNoMark(from, to, cls) {
-      expect(
-        report.marks.some(
-          (m) => m.from === from && m.to === to && m.class === cls,
-        ),
-        `unexpected mark [${from}..${to}]=${cls}\n${fmt()}`,
-      ).toBe(false);
-      return api;
-    },
-    toHaveReplace(from, to, widgetName) {
-      containEqual(
-        report.replaces,
-        { from, to, widget: widgetName },
-        `replace [${from}..${to}] as ${widgetName}`,
-      );
-      return api;
-    },
-    toHaveNoDecorations() {
-      const empty =
-        report.lineClasses.length === 0 &&
-        report.marks.length === 0 &&
-        report.replaces.length === 0;
-      expect(empty, `expected no decorations, got:\n${fmt()}`).toBe(true);
-      return api;
-    },
-  };
-
-  return api;
-}
+  toHaveNoDecorations(report: DecorationReport) {
+    const pass =
+      report.lineClasses.length === 0 &&
+      report.marks.length === 0 &&
+      report.replaces.length === 0;
+    return {
+      pass,
+      message: () => `expected no decorations, got ${reportSuffix(report)}`,
+    };
+  },
+});

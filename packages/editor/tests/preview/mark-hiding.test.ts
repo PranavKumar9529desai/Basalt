@@ -19,7 +19,7 @@ import {
   handleMarkHidingNode,
 } from "../../src/preview/mark-hiding";
 import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
-import { makeCollector } from "../_helpers/mock-collector";
+import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
 
 function nodeRef(from: number, to: number, name: string): SyntaxNodeRef {

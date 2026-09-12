@@ -1,27 +1,22 @@
 /**
  * Diagnostic/test fixture: run a markdown doc through the full live-preview
  * decoration pipeline (StateField create) and hand back the resolved
- * `DecorationReport`, ready for `assertDecorations`.
+ * `DecorationReport`, ready for the `expect(report).toHave*` matchers.
  *
  * This is the highest-fidelity unit-level check available without an
  * EditorView: `livePreviewField` builds decorations inside `EditorState.create`,
  * so constructing a state with `livePreviewPlugin` (+ any per-fixture block
  * widgets / render-mode facets) yields a real decoration set to assert on.
  *
- * The state is built directly (NOT via `parseMarkdown`), so pipe characters are
- * preserved — table fixtures work verbatim.
+ * The state is built via `createEditorState` directly (NOT via `parseMarkdown`),
+ * so pipe characters are preserved — table fixtures work verbatim.
  */
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import {
-  EditorState,
-  EditorSelection,
-  type Extension,
-} from "@codemirror/state";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import type { EditorState, Extension } from "@codemirror/state";
 import type { Tree } from "@lezer/common";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { renderModeFacet } from "../../src/preview/render-mode";
-import { basaltMarkdownExtensions } from "./parse-markdown";
+import { createEditorState } from "./parse-markdown";
 import { dumpDecorations, type DecorationReport } from "./dump-decos";
 
 export interface MarkdownFixtureOptions {
@@ -47,22 +42,13 @@ export function testMarkdownFixture(
   doc: string,
   opts: MarkdownFixtureOptions = {},
 ): MarkdownFixture {
-  const extensions: Extension[] = [
-    markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
-    livePreviewPlugin,
-    ...(opts.extensions ?? []),
-  ];
-  if (opts.renderMode) {
-    extensions.push(renderModeFacet.of(opts.renderMode));
-  }
-
-  const state = EditorState.create({
-    doc,
-    selection:
-      opts.selection !== undefined
-        ? EditorSelection.cursor(opts.selection)
-        : undefined,
-    extensions,
+  const state = createEditorState(doc, {
+    selection: opts.selection,
+    extensions: [
+      livePreviewPlugin,
+      ...(opts.extensions ?? []),
+      ...(opts.renderMode ? [renderModeFacet.of(opts.renderMode)] : []),
+    ],
   });
 
   const tree =

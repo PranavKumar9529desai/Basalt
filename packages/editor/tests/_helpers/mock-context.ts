@@ -7,15 +7,12 @@
  * (a real EditorState with the grammar so `state.doc.lineAt` works), and a
  * mutable `codeBlockRanges` array.
  *
- * See `mock-collector.ts` for the matching collector to pass alongside it.
+ * See `makeCollector` (src/test-utils) for the matching collector to pass alongside it.
  */
 
-import type { EditorState } from "@codemirror/state";
-import { EditorSelection } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import type { DecorationContext } from "../../src/preview/types";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { EditorState as CMS } from "@codemirror/state";
-import { basaltMarkdownExtensions } from "./parse-markdown";
+import { createEditorState } from "./parse-markdown";
 
 export interface MakeContextOptions {
   /** Cursor head position; defaults to 0. */
@@ -25,7 +22,7 @@ export interface MakeContextOptions {
   /** Pre-populated code-block ranges (usually empty; handlers fill it). */
   codeBlockRanges?: DecorationContext["codeBlockRanges"];
   /** Extra CM6 extensions for the underlying state. */
-  extensions?: unknown;
+  extensions?: Extension[];
 }
 
 /**
@@ -44,16 +41,10 @@ export function makeContext(
   doc: string;
 } {
   const headPos = opts.headPos ?? 0;
-  const extensions = [
-    markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
-    ...(Array.isArray(opts.extensions) ? opts.extensions : []),
-  ];
-  const state = CMS.create({
-    doc,
-    selection: EditorSelection.cursor(headPos),
-    extensions,
+  const state = createEditorState(doc, {
+    selection: headPos,
+    extensions: opts.extensions,
   });
-
   const activeLine =
     opts.focused === false
       ? null

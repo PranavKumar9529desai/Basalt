@@ -17,7 +17,7 @@ import {
   handleInlineNode,
   handleTagsInLine,
 } from "../../src/preview/inline-marks";
-import { makeCollector } from "../_helpers/mock-collector";
+import { makeCollector } from "../_helpers";
 import { parseMarkdown } from "../_helpers/parse-markdown";
 import type { SyntaxNodeRef } from "@lezer/common";
 

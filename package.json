@@ -7,6 +7,7 @@
   "type": "module",
   "module": "index.ts",
   "scripts": {
+    "test": "vitest run",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
@@ -25,7 +26,8 @@
     "bun-types": "latest",
     "oxfmt": "^0.65.0",
     "oxlint": "^1.80.0",
-    "oxlint-tsgolint": "^7.0.2001"
+    "oxlint-tsgolint": "^7.0.2001",
+    "vitest": "^4.1.11"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"

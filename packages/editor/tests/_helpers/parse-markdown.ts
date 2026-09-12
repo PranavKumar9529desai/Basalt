@@ -55,6 +55,47 @@ export interface ParseMarkdownResult {
   doc: string;
 }
 
+export interface CreateEditorStateOptions {
+  /** Extra CM6 extensions to layer on top of the Basalt grammar (e.g. `livePreviewPlugin`). */
+  extensions?: Extension[];
+  /** Cursor to set. Pass `{ anchor, head }` for a range selection. */
+  selection?: number | { anchor: number; head: number };
+}
+
+/**
+ * Create an EditorState configured with Basalt's markdown grammar — the single
+ * state constructor for every grammar/handler test. Layers on top of
+ * `basaltMarkdownExtensions` (the syntax registry, §ADR-033) and any extra
+ * extensions.
+ */
+export function createEditorState(
+  doc: string,
+  opts: CreateEditorStateOptions = {},
+): EditorState {
+  const extensions: Extension[] = [
+    markdown({
+      base: markdownLanguage,
+      extensions: basaltMarkdownExtensions,
+    }),
+    ...(opts.extensions ?? []),
+  ];
+
+  let selection: EditorSelection | undefined;
+  if (opts.selection !== undefined) {
+    const { anchor, head } =
+      typeof opts.selection === "number"
+        ? { anchor: opts.selection, head: opts.selection }
+        : opts.selection;
+    selection = EditorSelection.create([
+      anchor === head
+        ? EditorSelection.cursor(anchor)
+        : EditorSelection.range(anchor, head),
+    ]);
+  }
+
+  return EditorState.create({ doc, selection, extensions });
+}
+
 /**
  * Create an EditorState + guaranteed-complete syntax tree for a markdown doc.
  *
@@ -77,29 +118,16 @@ export function parseMarkdown(
   const cleanDoc = stripped?.doc ?? doc;
   const cursors = stripped?.cursors ?? [];
 
-  let selection: { anchor: number; head: number } | undefined;
-  if (opts.selection !== undefined && typeof opts.selection !== "number") {
+  let selection: number | { anchor: number; head: number } | undefined;
+  if (opts.selection !== undefined) {
     selection = opts.selection;
-  } else if (opts.selection !== undefined) {
-    selection = { anchor: opts.selection, head: opts.selection };
   } else if (cursors.length > 0) {
-    selection = { anchor: cursors[0], head: cursors[0] };
+    selection = cursors[0];
   }
 
-  const extensions: Extension[] = [
-    markdown({
-      base: markdownLanguage,
-      extensions: basaltMarkdownExtensions,
-    }),
-    ...(opts.extensions ?? []),
-  ];
-
-  const state = EditorState.create({
-    doc: cleanDoc,
-    selection: selection
-      ? EditorSelection.create([EditorSelection.cursor(selection.anchor)])
-      : undefined,
-    extensions,
+  const state = createEditorState(cleanDoc, {
+    extensions: opts.extensions,
+    selection,
   });
 
   // Force a full synchronous parse. Null only if the 10s budget is blown,

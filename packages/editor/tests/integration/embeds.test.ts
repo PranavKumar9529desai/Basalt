@@ -8,14 +8,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { resolveAssetFacet } from "../../src";
-import { assertDecorations, testMarkdownFixture } from "../_helpers";
+import { testMarkdownFixture } from "../_helpers";
 
 describe("embed chip reveal — live mode", () => {
   it("renders a chip when the caret is off the embed line", () => {
     const doc = "line above\n![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, { selection: 0 });
     // The whole `![[...]]` span (indices 11..37) is replaced by the chip.
-    assertDecorations(report).toHaveReplace(11, 37, "EmbedChipWidget");
+    expect(report).toHaveReplace(11, 37, "EmbedChipWidget");
   });
 
   it("leaves the raw embed visible when the caret is on its line", () => {
@@ -31,15 +31,15 @@ describe("embed chip reveal — live mode", () => {
     const doc = "![[clip.mp4]]\n\n![[report.pdf]]";
     // Caret on the empty middle line — both embeds are off the active line.
     const { report } = testMarkdownFixture(doc, { selection: 14 });
-    assertDecorations(report)
-      .toHaveReplace(0, 13, "EmbedChipWidget")
-      .toHaveReplace(15, 30, "EmbedChipWidget");
+    expect(report);
+    expect(report).toHaveReplace(0, 13, "EmbedChipWidget");
+    expect(report).toHaveReplace(15, 30, "EmbedChipWidget");
   });
 
   it("renders a chip for embeds with alias syntax", () => {
     const doc = "text\n![[sound.mp3|100x50]]";
     const { report } = testMarkdownFixture(doc, { selection: 0 });
-    assertDecorations(report).toHaveReplace(5, 26, "EmbedChipWidget");
+    expect(report).toHaveReplace(5, 26, "EmbedChipWidget");
   });
 
   it("does not chip plain wikilinks", () => {
@@ -82,7 +82,7 @@ describe("live-preview real media (ADR-034 part C)", () => {
       selection: 0,
       extensions: [resolvable],
     });
-    assertDecorations(report).toHaveReplace(11, 37, "EmbedMediaWidget");
+    expect(report).toHaveReplace(11, 37, "EmbedMediaWidget");
   });
 
   it("renders video and audio embeds as real media too", () => {
@@ -91,9 +91,9 @@ describe("live-preview real media (ADR-034 part C)", () => {
       selection: 14, // empty middle line — neither embed is active
       extensions: [resolvable],
     });
-    assertDecorations(report)
-      .toHaveReplace(0, 13, "EmbedMediaWidget")
-      .toHaveReplace(15, 29, "EmbedMediaWidget");
+    expect(report);
+    expect(report).toHaveReplace(0, 13, "EmbedMediaWidget");
+    expect(report).toHaveReplace(15, 29, "EmbedMediaWidget");
   });
 
   it("keeps the fallback chip for unresolved targets — never a broken <img>", () => {
@@ -102,7 +102,7 @@ describe("live-preview real media (ADR-034 part C)", () => {
       selection: 0,
       extensions: [resolveAssetFacet.of(() => null)],
     });
-    assertDecorations(report).toHaveReplace(11, 25, "EmbedChipWidget");
+    expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
   });
 
   it("renders media even with the caret on the embed's active line (ADR-034)", () => {
@@ -111,7 +111,7 @@ describe("live-preview real media (ADR-034 part C)", () => {
       selection: 20, // inside the embed span
       extensions: [resolvable],
     });
-    assertDecorations(report).toHaveReplace(0, 26, "EmbedMediaWidget");
+    expect(report).toHaveReplace(0, 26, "EmbedMediaWidget");
   });
 
   it("keeps the raw source visible under the caret for broken embeds, chip off it", () => {
@@ -131,6 +131,6 @@ describe("live-preview real media (ADR-034 part C)", () => {
       selection: 0,
       extensions: [never],
     });
-    assertDecorations(offLine.report).toHaveReplace(11, 25, "EmbedChipWidget");
+    expect(offLine.report).toHaveReplace(11, 25, "EmbedChipWidget");
   });
 });

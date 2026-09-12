@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./test-utils": "./src/test-utils.ts"
   },
   "scripts": {
     "dev": "tsc --watch",
