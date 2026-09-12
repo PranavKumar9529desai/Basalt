@@ -65,6 +65,13 @@ ADR-049 (`docs/adr/049-clipboard-service-architecture.md`) accepted, phases
 - **Calendar sidebar** (`980ddfc`) — shadcn dock, Rust `calendar_activity`
   batch scan, `calendar:open-today`.
 - **UI primitive migration** (`0eb14ef`) + CI/format pass (`86d36fb`).
+- **Drawing image-paste fallback** (`a89e2ca`) — guarded `onPaste` in
+  `ExcalidrawWrapper`: when Excalidraw finds no image on the paste event
+  (WebKitGTK dataTransfer, WebKit bug 218519), probe the OS clipboard via a
+  new `LeafServices.readPasteImage` seam and re-inject as a synthetic paste
+  through Excalidraw's own document handler (centering/dims/selection/undo).
+  Plugin RGBA is re-encoded to PNG via canvas in `features/drawing`;
+  `ReadImageResult.encoded` now carries its MIME.
 
 ## Release / CI pipeline (handoff-critical)
 
