@@ -1,8 +1,7 @@
 /**
  * The board canvas: horizontally scrollable, lanes virtualized with
- * @tanstack/react-virtual (`laneWidth` = the plugin's default 280 px; a
- * lane count of ~10 means the virtualizer is nearly free, but a 50-lane
- * board never pays to render offscreen columns).
+ * @tanstack/react-virtual (lane width comes from board prefs; the default
+ * 280 px matches the plugin).
  *
  * DnD: a lane-reorder drop snaps a 2px accent bar to the target lane's left
  * edge, and the drag ghost floats above everything via a portal.
@@ -15,14 +14,17 @@ import type { KanbanBoard as BoardModel } from "../types";
 import type { KanbanDnd } from "../lib/dnd";
 import { Lane } from "./Lane";
 
-const LANE_WIDTH = 280;
-
 export interface BoardProps {
   board: BoardModel;
   onToggle: (laneIndex: number, entryIndex: number) => void;
   onRename: (laneIndex: number, entryIndex: number, title: string) => void;
   onAddCard: (laneIndex: number, title: string) => void;
+  onArchiveCard: (laneIndex: number, entryIndex: number) => void;
+  onDeleteCard: (laneIndex: number, entryIndex: number) => void;
   dnd: KanbanDnd;
+  laneWidth: number;
+  hideDates: boolean;
+  hideTags: boolean;
 }
 
 export function Board({
@@ -30,14 +32,19 @@ export function Board({
   onToggle,
   onRename,
   onAddCard,
+  onArchiveCard,
+  onDeleteCard,
   dnd,
+  laneWidth,
+  hideDates,
+  hideTags,
 }: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const virtualizer = useVirtualizer({
     count: board.lanes.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => LANE_WIDTH,
+    estimateSize: () => laneWidth,
     horizontal: true,
     overscan: 2,
   });
@@ -65,11 +72,14 @@ export function Board({
             <div
               key={laneIndex}
               className={`absolute inset-y-0 ${laneDrop === laneIndex ? "ring-2 ring-inset ring-[var(--sat-accent-primary)]" : ""}`}
-              style={{ left: 0, width: LANE_WIDTH, transform: `translateX(${vi.start}px)` }}
+              style={{ left: 0, width: laneWidth, transform: `translateX(${vi.start}px)` }}
             >
               <Lane
                 laneIndex={laneIndex}
                 lane={lane}
+                laneWidth={laneWidth}
+                hideDates={hideDates}
+                hideTags={hideTags}
                 draggingEntry={
                   draggingEntry?.laneIndex === laneIndex
                     ? draggingEntry.entryIndex
@@ -85,6 +95,8 @@ export function Board({
                   onRename(laneIndex, entryIndex, title)
                 }
                 onAddCard={(title) => onAddCard(laneIndex, title)}
+                onArchiveCard={(entryIndex) => onArchiveCard(laneIndex, entryIndex)}
+                onDeleteCard={(entryIndex) => onDeleteCard(laneIndex, entryIndex)}
               />
             </div>
           );

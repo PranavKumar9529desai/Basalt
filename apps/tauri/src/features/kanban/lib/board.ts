@@ -10,7 +10,7 @@
  * `lane.entries`), which is what the UI and DnD layer already hold.
  */
 
-import type { Card, KanbanBoard, Lane, LaneEntry } from "../types";
+import type { Archive, Card, KanbanBoard, Lane, LaneEntry } from "../types";
 
 /** The card at an entry index, or null for a raw line. */
 export function cardAt(entries: LaneEntry[], entryIndex: number): Card | null {
@@ -71,17 +71,24 @@ export function updateCardTitle(
     return { ...card, title_raw: clean + blockSuffix };
   });
 }
+/** Insert a card into a lane — appended after raw lines by default, or
+ * prepended ahead of every entry (board pref `newCardPosition`). */
 
-/** Append a card at the end of a lane's entries (after any raw lines). */
 export function addCard(
   board: KanbanBoard,
   laneIndex: number,
   card: Card,
+  position: "append" | "prepend" = "append",
 ): KanbanBoard {
   return mapBoard(board, (lanes) =>
-    lanes.map((lane, li) =>
-      li === laneIndex ? { ...lane, entries: [...lane.entries, card] } : lane,
-    ),
+    lanes.map((lane, li) => {
+      if (li !== laneIndex) return lane;
+      const entries =
+        position === "prepend"
+          ? [card, ...lane.entries]
+          : [...lane.entries, card];
+      return { ...lane, entries };
+    }),
   );
 }
 /** Toggle a card between `[ ]` (open) and `[x]` (done). */
@@ -207,6 +214,66 @@ export function moveLane(
   return { ...board, lanes };
 }
 
+// --- Archive (ADR-050 §2.8: restore/delete in the archive panel) ---
+
+/** Move a card from its lane to the archive (keeps the archive heading). */
+export function archiveCard(
+  board: KanbanBoard,
+  laneIndex: number,
+  entryIndex: number,
+): KanbanBoard {
+  const card = cardAt(board.lanes[laneIndex]?.entries ?? [], entryIndex);
+  if (!card) return board;
+  const lanes = board.lanes.map((lane, li) =>
+    li === laneIndex
+      ? { ...lane, entries: lane.entries.filter((_, ei) => ei !== entryIndex) }
+      : lane,
+  );
+  const archive: Archive = board.archive ?? {
+    marker: "***\n",
+    prelude: [],
+    heading: "## Archive\n",
+    entries: [],
+  };
+  return { ...board, lanes, archive: { ...archive, entries: [...archive.entries, card] } };
+}
+
+/** Remove an archived card (permanent — no restore path). */
+export function deleteArchivedCard(
+  board: KanbanBoard,
+  entryIndex: number,
+): KanbanBoard {
+  if (!board.archive) return board;
+  return {
+    ...board,
+    archive: {
+      ...board.archive,
+      entries: board.archive.entries.filter((_, ei) => ei !== entryIndex),
+    },
+  };
+}
+
+/** Move an archived card back into a lane's end (default: the first lane). */
+export function restoreArchivedCard(
+  board: KanbanBoard,
+  entryIndex: number,
+  toLaneIndex = 0,
+): KanbanBoard {
+  if (!board.archive) return board;
+  const card = cardAt(board.archive.entries, entryIndex);
+  if (!card) return board;
+  const lanes = board.lanes.map((lane, li) =>
+    li === toLaneIndex ? { ...lane, entries: [...lane.entries, card] } : lane,
+  );
+  return {
+    ...board,
+    lanes,
+    archive: {
+      ...board.archive,
+      entries: board.archive.entries.filter((_, ei) => ei !== entryIndex),
+    },
+  };
+}
 function mapBoard(
   board: KanbanBoard,
   mapLanes: (lanes: Lane[]) => Lane[],

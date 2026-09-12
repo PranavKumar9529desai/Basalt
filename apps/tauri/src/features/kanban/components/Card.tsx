@@ -1,7 +1,8 @@
 /**
  * A board card: shadcn Checkbox (native-status), editable title (block id
- * stripped for display), verbatim continuation lines (read-only v1), and the
- * classic `@date` / `@@time` / `#tag` chips parsed by basalt-kanban.
+ * stripped for display), hover menu (archive/delete), verbatim continuation
+ * lines (read-only v1), and the classic `@date` / `@@time` / `#tag` chips
+ * (hideDates/hideTags board prefs gate them).
  *
  * The title sits inside a shadcn Button so the whole line is click-to-edit;
  * focus is granted via a ref effect (house rule: no `autoFocus` attribute).
@@ -16,6 +17,7 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CardDragHandlers } from "../lib/dnd";
 import type { Card as CardModel } from "../types";
+import { CardMenu } from "./CardMenu";
 
 export interface CardProps {
   card: CardModel;
@@ -27,6 +29,12 @@ export interface CardProps {
   /** True while this card is the one being dragged (visual dim only). */
   dragging?: boolean;
   dragHandlers?: CardDragHandlers;
+  /** Board display prefs. */
+  hideDates?: boolean;
+  hideTags?: boolean;
+  /** Menu actions; when either is provided the hover menu renders. */
+  onArchive?: () => void;
+  onDelete?: () => void;
 }
 
 export function Card({
@@ -37,6 +45,10 @@ export function Card({
   onRename,
   dragging,
   dragHandlers,
+  hideDates,
+  hideTags,
+  onArchive,
+  onDelete,
 }: CardProps) {
   const done = card.check_char !== " ";
   const [editing, setEditing] = useState(false);
@@ -44,6 +56,10 @@ export function Card({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const displayTitle = card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
+  const hasMenu = Boolean(onArchive || onDelete);
+  const showChips =
+    !hideDates && (card.metadata.date || card.metadata.time);
+  const showTags = !hideTags && card.metadata.tags.length > 0;
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
@@ -110,28 +126,35 @@ export function Card({
             )}
           </Button>
         )}
+
+        {hasMenu && !editing && (
+          <div onPointerDown={(e) => e.stopPropagation()}>
+            <CardMenu onArchive={onArchive ?? (() => {})} onDelete={onDelete ?? (() => {})} />
+          </div>
+        )}
       </div>
 
-      {(card.metadata.date || card.metadata.time || card.metadata.tags.length > 0) && (
+      {(showChips || showTags) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-6">
-          {card.metadata.date && (
+          {!hideDates && card.metadata.date && (
             <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[11px] text-[var(--sat-text-secondary)]">
               {card.metadata.date}
             </span>
           )}
-          {card.metadata.time && (
+          {!hideDates && card.metadata.time && (
             <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[11px] text-[var(--sat-text-secondary)]">
               {card.metadata.time}
             </span>
           )}
-          {card.metadata.tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded bg-[var(--sat-accent-primary,#2563eb)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary,#2563eb)]"
-            >
-              #{tag}
-            </span>
-          ))}
+          {!hideTags &&
+            card.metadata.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded bg-[var(--sat-accent-primary,#2563eb)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary,#2563eb)]"
+              >
+                #{tag}
+              </span>
+            ))}
         </div>
       )}
     </div>
