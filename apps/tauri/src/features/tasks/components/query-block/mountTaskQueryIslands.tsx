@@ -8,6 +8,13 @@
  * on the typing path: mounting is deferred past the walk (ADR-019 gate) and
  * every root is torn down on remount / destroy.
  *
+ * ONE React root per container: the shell renders every row menu through a
+ * portal into its `[data-slot="task-row-actions"]` anchor, so a 663-row block
+ * costs one reconciler instead of 663 `createRoot()`/`unmount()` cycles per
+ * rebuild (the previously-observed mount storm). Each host call renders a
+ * fresh shell, which re-reads the CURRENT anchors from the container — row
+ * anchors are new elements after every content swap.
+ *
  * Live mode only: the toolbar, row menus, and checkbox toggles mount when the
  * toggle/edit seams are present. Reading / search-preview surfaces render
  * DOM-only from the same shell.
@@ -16,43 +23,62 @@ import type {
   MountTaskQueryIslandsFn,
   TaskQueryIslandCtx,
 } from "@workspace/editor";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { TaskRowActions } from "./rowMenu";
 import { TaskQueryToolbar } from "./toolbar";
+
+/**
+ * Pure shell: reads the container's current DOM anchors at render time and
+ * portals the controls into them. Re-rendered (fresh root) on every host
+ * call, so it always targets the live anchors of the latest content swap.
+ */
+function TaskQueryIslandShell({
+  container,
+  ctx,
+}: {
+  container: HTMLElement;
+  ctx: TaskQueryIslandCtx;
+}) {
+  if (!ctx.isLive) return null;
+
+  const toolbarAnchor = container.querySelector<HTMLElement>(
+    '[data-slot="task-toolbar"]',
+  );
+  const rowAnchors = Array.from(
+    container.querySelectorAll<HTMLElement>('[data-slot="task-row-actions"]'),
+  );
+
+  return (
+    <>
+      {toolbarAnchor
+        ? createPortal(<TaskQueryToolbar ctx={ctx} />, toolbarAnchor)
+        : null}
+      {rowAnchors.map((anchor, index) => {
+        const rowEl = anchor.closest<HTMLElement>(".cm-task-item");
+        if (!rowEl) return null;
+        return createPortal(
+          <TaskRowActions
+            rowEl={rowEl}
+            onToggleTask={ctx.onToggleTask}
+            onEditTask={ctx.onEditTask}
+          />,
+          anchor,
+          index,
+        );
+      })}
+    </>
+  );
+}
 
 export const mountTaskQueryIslands: MountTaskQueryIslandsFn = (
   container: HTMLElement,
   ctx: TaskQueryIslandCtx,
 ): (() => void) => {
-  const roots: Array<ReturnType<typeof createRoot>> = [];
-
-  if (ctx.isLive) {
-    const toolbarAnchor = container.querySelector<HTMLElement>(
-      '[data-slot="task-toolbar"]',
-    );
-    if (toolbarAnchor) {
-      const root = createRoot(toolbarAnchor);
-      root.render(<TaskQueryToolbar ctx={ctx} />);
-      roots.push(root);
-    }
-  }
-
-  for (const anchor of container.querySelectorAll<HTMLElement>(
-    '[data-slot="task-row-actions"]',
-  )) {
-    if (!ctx.isLive) break;
-    const rowEl = anchor.closest<HTMLElement>(".cm-task-item");
-    if (!rowEl) continue;
-    const root = createRoot(anchor);
-    root.render(
-      <TaskRowActions
-        rowEl={rowEl}
-        onToggleTask={ctx.onToggleTask}
-        onEditTask={ctx.onEditTask}
-      />,
-    );
-    roots.push(root);
-  }
+  // The shell renders only portals, so its root container is a detached node
+  // that never touches the widget's own DOM subtree.
+  const root = createRoot(document.createElement("div"));
+  root.render(<TaskQueryIslandShell container={container} ctx={ctx} />);
 
   const islandClass = "cm-task-island";
   let enabledIsland: boolean | undefined;
@@ -76,7 +102,7 @@ export const mountTaskQueryIslands: MountTaskQueryIslandsFn = (
   }
 
   return () => {
-    for (const root of roots) root.unmount();
+    root.unmount();
     unlistenCheckbox?.();
     if (enabledIsland !== undefined && !enabledIsland) {
       container.classList.remove(islandClass);

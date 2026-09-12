@@ -118,6 +118,14 @@ export class TaskQueryWidget extends WidgetType {
   /** Cleanup from the latest island mount; run on re-mount and on destroy(). */
   private islandCleanup: (() => void) | null = null;
 
+  /** Monotonic mount generation. Bumped on every schedule and on destroy so a
+   *  superseded (or destroyed) widget's pending deferred mount never rains on
+   *  a container CM already replaced. */
+  private islandEpoch = 0;
+
+  /** True once CM destroys this widget — no further mounts may be scheduled. */
+  private destroyed = false;
+
   constructor(
     private readonly body: string,
     private readonly runTasks: RunTasksQueryFn | undefined,
@@ -144,32 +152,39 @@ export class TaskQueryWidget extends WidgetType {
     );
   }
 
-  /** (Re)mount the island host into this widget's container, tearing down any
-   *  previous mount first — content swaps rebuild the DOM, so roots bound to
-   *  the old tree must die. Mount is deferred with queueMicrotask: the
-   *  synchronous decoration walk stays DOM-only, so the ADR-019 typing gate
-   *  measures an unchanged buildPreviewState. */
-  private mountIslandsNow(
+  /** Schedule an island-host mount for this widget's container, tearing down
+   *  any previous mount first — content swaps rebuild the DOM, so roots bound
+   *  to the old tree must die. The mount is deferred with queueMicrotask so the
+   *  synchronous decoration walk stays DOM-only (ADR-019 typing gate), and
+   *  guarded so a superseded/destroyed widget never mounts into a detached or
+   *  replaced container. */
+  private scheduleIslandMount(
     div: HTMLElement,
     view: EditorView,
     parsed: ParsedTaskQuery,
     result: QueryResult | null,
   ): void {
-    this.islandCleanup?.();
-    this.islandCleanup = null;
-    const mount = this.mountIslands;
-    if (!mount) return;
-    const ctx: TaskQueryIslandCtx = {
-      view,
-      parsed,
-      result,
-      isLive: this.isLive,
-      from: this.from ?? 0,
-      to: this.to ?? 0,
-      onToggleTask: this.onToggleTask,
-      onEditTask: this.onEditTask,
-    };
-    this.islandCleanup = mount(div, ctx) ?? null;
+    if (this.destroyed) return;
+    const epoch = ++this.islandEpoch;
+    queueMicrotask(() => {
+      if (epoch !== this.islandEpoch) return; // superseded or destroyed
+      if (!div.isConnected) return; // replaced / scrolled away meanwhile
+      this.islandCleanup?.();
+      this.islandCleanup = null;
+      const mount = this.mountIslands;
+      if (!mount) return;
+      const ctx: TaskQueryIslandCtx = {
+        view,
+        parsed,
+        result,
+        isLive: this.isLive,
+        from: this.from ?? 0,
+        to: this.to ?? 0,
+        onToggleTask: this.onToggleTask,
+        onEditTask: this.onEditTask,
+      };
+      this.islandCleanup = mount(div, ctx) ?? null;
+    });
   }
 
   /**
@@ -178,6 +193,8 @@ export class TaskQueryWidget extends WidgetType {
    * microtask render never races an unmount (observed in EditorView.tsx).
    */
   destroy(_dom: HTMLElement): void {
+    this.destroyed = true;
+    this.islandEpoch++; // cancel any pending scheduled mount
     const cleanup = this.islandCleanup;
     this.islandCleanup = null;
     if (cleanup) queueMicrotask(cleanup);
@@ -205,14 +222,14 @@ export class TaskQueryWidget extends WidgetType {
       content.innerHTML = renderTaskQueryResult(cached, parsed);
       div.appendChild(content);
       this.bindLinks(div);
-      this.mountIslandsNow(div, view, parsed, cached);
+      this.scheduleIslandMount(div, view, parsed, cached);
       return div;
     }
 
     content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
     div.appendChild(content);
     this.bindLinks(div);
-    this.mountIslandsNow(div, view, parsed, null);
+    this.scheduleIslandMount(div, view, parsed, null);
 
     if (this.runTasks) {
       const body = this.body;
@@ -222,19 +239,19 @@ export class TaskQueryWidget extends WidgetType {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = renderTaskQueryResult(result, parsed);
           this.bindLinks(div);
-          this.mountIslandsNow(div, view, parsed, result);
+          this.scheduleIslandMount(div, view, parsed, result);
           notifyViewOfSizeChange(div, view);
         })
         .catch((err) => {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
-          this.mountIslandsNow(div, view, parsed, null);
+          this.scheduleIslandMount(div, view, parsed, null);
           notifyViewOfSizeChange(div, view);
         });
     } else {
       content.innerHTML =
         '<div class="cm-task-error">Task engine not available</div>';
-      this.mountIslandsNow(div, view, parsed, null);
+      this.scheduleIslandMount(div, view, parsed, null);
     }
 
     return div;

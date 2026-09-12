@@ -187,10 +187,19 @@ describe("TaskQueryWidget layout + async result", () => {
   it("mounts the island host with the parsed query + result, and unmounts it", async () => {
     const cleanup = vi.fn();
     const mount = vi.fn().mockReturnValue(cleanup);
+    let settle!: (r: QueryResult) => void;
+    const runTasks = vi
+      .fn()
+      .mockImplementation(
+        () =>
+          new Promise<QueryResult>((resolve) => {
+            settle = resolve;
+          }),
+      );
     const view = { requestMeasure: vi.fn() } as unknown as EditorView;
     const widget = new TaskQueryWidget(
       "not done",
-      async () => TASK_RESULT,
+      runTasks,
       undefined,
       7,
       7,
@@ -202,7 +211,12 @@ describe("TaskQueryWidget layout + async result", () => {
 
     const dom = widget.toDOM(view);
     document.body.appendChild(dom);
-    expect(mount).toHaveBeenCalled();
+
+    // Mount is deferred out of the decoration walk (ADR-019): nothing mounts
+    // synchronously; the loading mount fires on the next microtask instead.
+    expect(mount).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(mount).toHaveBeenCalledTimes(1);
     const ctx = mount.mock.calls[0][1];
     expect(ctx.parsed.query.filters).toEqual([
       { field: "status", op: "not_done", value: "" },
@@ -213,6 +227,7 @@ describe("TaskQueryWidget layout + async result", () => {
     expect(ctx.onEditTask).toBeTypeOf("function");
 
     // The async result re-mounts (old roots torn down first, then mounted).
+    settle!(TASK_RESULT);
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(cleanup).toHaveBeenCalled();
     expect(mount).toHaveBeenCalledTimes(2);
@@ -222,6 +237,41 @@ describe("TaskQueryWidget layout + async result", () => {
     widget.destroy(dom);
     await Promise.resolve();
     expect(cleanup).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels pending deferred mounts after destroy", async () => {
+    let settle!: (r: QueryResult) => void;
+    const mount = vi.fn();
+    const runTasks = vi
+      .fn()
+      .mockImplementation(
+        () =>
+          new Promise<QueryResult>((resolve) => {
+            settle = resolve;
+          }),
+      );
+    const widget = new TaskQueryWidget(
+      "not done",
+      runTasks,
+      undefined,
+      7,
+      7,
+      true,
+      mount,
+      undefined,
+      undefined,
+    );
+
+    const dom = widget.toDOM({
+      requestMeasure: vi.fn(),
+    } as unknown as EditorView);
+    document.body.appendChild(dom);
+    expect(mount).not.toHaveBeenCalled();
+
+    widget.destroy(dom);
+    settle!(TASK_RESULT);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(mount).not.toHaveBeenCalled();
   });
 
   it("renders cached results synchronously", () => {
