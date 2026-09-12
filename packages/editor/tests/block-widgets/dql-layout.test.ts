@@ -12,7 +12,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { Table } from "@lezer/markdown";
 import type { EditorView } from "@codemirror/view";
 import {
   clearQueryCache,
@@ -21,13 +20,13 @@ import {
 } from "../../src/block-widgets/dql-widget";
 import type { QueryResult } from "../../src/block-widgets/dql-widget";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
-import { wikiLinkExtension } from "../../src/syntax/wiki-links";
 import {
   livePreviewField,
   livePreviewPlugin,
 } from "../../src/preview/live-preview";
 import { blockWidgetSpecsFacet } from "../../src/block-widgets/registry";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
+import { basaltMarkdownExtensions } from "../_helpers";
 
 function mockView(): {
   view: EditorView;
@@ -210,7 +209,7 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
     const extensions: Extension[] = [
       markdown({
         base: markdownLanguage,
-        extensions: [wikiLinkExtension, Table],
+        extensions: basaltMarkdownExtensions,
       }),
       livePreviewPlugin,
       blockWidgetSpecsFacet.of(dqlBlockSpec),
@@ -240,5 +239,15 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
       }
     });
     expect(foundDql).toBe(true);
+  });
+
+  it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
+    const widget = new DqlResultWidget("TABLE FROM /", async () => TABLE_RESULT);
+    expect(
+      widget.ignoreEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      ),
+    ).toBe(true);
+    expect(widget.ignoreEvent(new Event("pointerdown"))).toBe(true);
   });
 });

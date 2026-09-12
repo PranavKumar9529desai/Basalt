@@ -54,6 +54,8 @@ export interface TaskQueryIslandCtx {
   parsed: ParsedTaskQuery;
   /** Latest query result; null while loading or after an error. */
   result: QueryResult | null;
+  /** Fetch error, when the last run failed (shown instead of loading). */
+  error?: string;
   /** Live-preview surface vs reading/preview — read-only surfaces hide controls. */
   isLive: boolean;
   /** ```` ```tasks ```` fence offsets — toolbar edits and edit-query jump here. */
@@ -62,6 +64,8 @@ export interface TaskQueryIslandCtx {
   /** Row-action seams injected by the feature layer (null in read-only views). */
   onToggleTask?: TaskRowActionFn;
   onEditTask?: TaskRowActionFn;
+  /** Open a note by name from a row backlink or the row menu. */
+  onOpenLink?: OpenLinkFn;
 }
 
 /** Mount (or update) React islands for a task-widget container; returns the
@@ -163,6 +167,7 @@ export class TaskQueryWidget extends WidgetType {
     view: EditorView,
     parsed: ParsedTaskQuery,
     result: QueryResult | null,
+    error?: string,
   ): void {
     if (this.destroyed) return;
     const epoch = ++this.islandEpoch;
@@ -177,11 +182,13 @@ export class TaskQueryWidget extends WidgetType {
         view,
         parsed,
         result,
+        error,
         isLive: this.isLive,
         from: this.from ?? 0,
         to: this.to ?? 0,
         onToggleTask: this.onToggleTask,
         onEditTask: this.onEditTask,
+        onOpenLink: this.onOpenLink,
       };
       this.islandCleanup = mount(div, ctx) ?? null;
     });
@@ -215,21 +222,34 @@ export class TaskQueryWidget extends WidgetType {
 
     const parsed = parseTaskQuery(this.body);
     const cacheKey = `${todayKey()}::${this.body}`;
+    const cached = taskCache.get(cacheKey);
 
     const content = document.createElement("div");
-    const cached = taskCache.get(cacheKey);
+
+    if (this.mountIslands) {
+      // Host present (live preview in the app): the React/shadcn
+      // TaskQueryBlock owns the whole content subtree — the shell is just
+      // the slide-in slot it mounts into. Fetch + scheduling otherwise
+      // mirror the DOM path below.
+      content.className = "cm-task-content";
+      content.dataset.slot = "cm-task-content";
+      div.appendChild(content);
+      this.scheduleIslandMount(div, view, parsed, cached ?? null);
+      this.fetchAndMount(div, view, parsed, cacheKey);
+      return div;
+    }
+
+    // No host (reading mode / search preview / PDF export): DOM-only shell.
     if (cached) {
       content.innerHTML = renderTaskQueryResult(cached, parsed);
       div.appendChild(content);
       this.bindLinks(div);
-      this.scheduleIslandMount(div, view, parsed, cached);
       return div;
     }
 
     content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
     div.appendChild(content);
     this.bindLinks(div);
-    this.scheduleIslandMount(div, view, parsed, null);
 
     if (this.runTasks) {
       const body = this.body;
@@ -239,22 +259,58 @@ export class TaskQueryWidget extends WidgetType {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = renderTaskQueryResult(result, parsed);
           this.bindLinks(div);
-          this.scheduleIslandMount(div, view, parsed, result);
           notifyViewOfSizeChange(div, view);
         })
         .catch((err) => {
           if (!div.isConnected || this.body !== body) return;
           content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
-          this.scheduleIslandMount(div, view, parsed, null);
           notifyViewOfSizeChange(div, view);
         });
     } else {
       content.innerHTML =
         '<div class="cm-task-error">Task engine not available</div>';
-      this.scheduleIslandMount(div, view, parsed, null);
     }
 
     return div;
+  }
+
+  /** Fetch the query and re-schedule the React mount with the latest result —
+   *  the host-present counterpart of the DOM path's innerHTML updates. */
+  private fetchAndMount(
+    div: HTMLElement,
+    view: EditorView,
+    parsed: ParsedTaskQuery,
+    cacheKey: string,
+  ): void {
+    if (!this.runTasks) {
+      this.scheduleIslandMount(
+        div,
+        view,
+        parsed,
+        null,
+        "Task engine not available",
+      );
+      return;
+    }
+    const body = this.body;
+    this.runTasks(parsed.query)
+      .then((result) => {
+        taskCache.set(cacheKey, result);
+        if (!div.isConnected || this.body !== body) return;
+        this.scheduleIslandMount(div, view, parsed, result);
+        notifyViewOfSizeChange(div, view);
+      })
+      .catch((err) => {
+        if (!div.isConnected || this.body !== body) return;
+        this.scheduleIslandMount(
+          div,
+          view,
+          parsed,
+          null,
+          `Task query error: ${String(err)}`,
+        );
+        notifyViewOfSizeChange(div, view);
+      });
   }
 
   /** Delegated click handler so backlinks open notes via onOpenLink. */
@@ -272,18 +328,21 @@ export class TaskQueryWidget extends WidgetType {
     });
   }
 
+  /**
+   * Ignore all editor events inside the widget: a click must not move the
+   * caret into the ```tasks block (that collapses the decoration to raw
+   * source via `inCursor`), so checkboxes / row actions / links stay
+   * interactive and only the code toggle reveals the raw text — same contract
+   * as the table / mermaid / embed widgets. The widget's own DOM listeners
+   * (bindLinks, island handlers, code toggle) fire normally.
+   */
   ignoreEvent() {
-    return false; // allow clicks on links and the code toggle
+    return true;
   }
 }
 
-const TASK_LANGUAGES: Record<string, true> = {
-  tasks: true,
-  task: true,
-};
-
 const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "FencedCode";
+  node.type.name === "TasksQuery";
 
 interface TaskBlockSpecModel extends TaskBlockModel {
   inCursor: boolean;
@@ -293,14 +352,10 @@ const parse = (
   state: EditorState,
   node: SyntaxNodeRef,
 ): TaskBlockSpecModel | null => {
-  if (node.type.name !== "FencedCode") return null;
+  if (node.type.name !== "TasksQuery") return null;
 
   const doc = state.doc;
   const startLine = doc.lineAt(node.from);
-  const langMatch = startLine.text.match(/^```([^\s]*)/);
-  const lang = langMatch ? langMatch[1].toLowerCase() : "";
-  if (!(lang in TASK_LANGUAGES)) return null;
-
   const endLine = doc.lineAt(node.to);
   const bodyStart = startLine.to + 1;
   const bodyEnd = endLine.from;

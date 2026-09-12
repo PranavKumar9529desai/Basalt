@@ -22,6 +22,7 @@ import { renderModeFacet } from "./render-mode";
 import { handleBlockquoteNode } from "./blockquotes";
 import { handleCalloutNode } from "./callouts";
 import { handleCodeBlockNode } from "./code-blocks";
+import { isBasaltFencedBlockNode } from "../syntax/fenced-blocks";
 import { handleFrontmatterFallback } from "./frontmatter";
 import {
   blockWidgetsFor,
@@ -273,7 +274,11 @@ export function buildPreviewState(
       }
 
       // 2. Code blocks: record ranges, line classes, header/footer widgets
-      if (name === "FencedCode" || name === "CodeBlock") {
+      if (
+        name === "FencedCode" ||
+        name === "CodeBlock" ||
+        isBasaltFencedBlockNode(name)
+      ) {
         if (handleCodeBlockNode(node, 0, doc.length, ctx, collector)) {
           return false;
         }

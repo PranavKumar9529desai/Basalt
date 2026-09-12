@@ -37,11 +37,9 @@ describe("mermaidBlockSpec", () => {
   });
 
   describe("matches", () => {
-    it("matches FencedCode nodes", () => {
+    it("matches Mermaid nodes", () => {
+      expect(mermaidBlockSpec.matches(mockNode("Mermaid", 0, 20))).toBe(true);
       expect(mermaidBlockSpec.matches(mockNode("FencedCode", 0, 20))).toBe(
-        true,
-      );
-      expect(mermaidBlockSpec.matches(mockNode("CodeBlock", 0, 20))).toBe(
         false,
       );
       expect(mermaidBlockSpec.matches(mockNode("Paragraph", 0, 20))).toBe(
@@ -61,7 +59,7 @@ describe("mermaidBlockSpec", () => {
 
       const model = mermaidBlockSpec.parse!(
         state,
-        mockNode("FencedCode", 0, 31),
+        mockNode("Mermaid", 0, 31),
       );
       expect(model).not.toBeNull();
       expect(model?.diagramText).toBe("graph TD\n  A-->B");
@@ -70,7 +68,7 @@ describe("mermaidBlockSpec", () => {
       expect(model?.inCursor).toBe(false);
     });
 
-    it("ignores non-mermaid code blocks", () => {
+    it("ignores non-Mermaid nodes (plain FencedCode, etc.)", () => {
       const doc = "```typescript\nconst x = 1;\n```";
       const state = EditorState.create({
         doc,
@@ -93,7 +91,7 @@ describe("mermaidBlockSpec", () => {
 
       const model = mermaidBlockSpec.parse!(
         state,
-        mockNode("FencedCode", 0, doc.length),
+        mockNode("Mermaid", 0, doc.length),
       );
       expect(model).toBeNull();
     });
@@ -108,7 +106,7 @@ describe("mermaidBlockSpec", () => {
 
       const model = mermaidBlockSpec.parse!(
         state,
-        mockNode("FencedCode", 0, doc.length),
+        mockNode("Mermaid", 0, doc.length),
       );
       expect(model?.inCursor).toBe(true);
     });
@@ -123,7 +121,7 @@ describe("mermaidBlockSpec", () => {
 
       const model = mermaidBlockSpec.parse!(
         state,
-        mockNode("FencedCode", 0, doc.length),
+        mockNode("Mermaid", 0, doc.length),
       );
       expect(model?.inCursor).toBe(false);
     });

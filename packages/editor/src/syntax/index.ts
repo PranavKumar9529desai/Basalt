@@ -1,3 +1,10 @@
+export {
+  basaltFencedBlockTags,
+  BASALT_FENCED_BLOCK_NODES,
+  isBasaltFenceTag,
+  isBasaltFencedBlockNode,
+  taggedFencedBlocksExtension,
+} from "./fenced-blocks";
 export { codeSyntaxHighlightingExtension } from "./code-highlight-style";
 export { yamlFrontmatterExtension } from "./frontmatter";
 export { highlightExtension } from "./highlight";

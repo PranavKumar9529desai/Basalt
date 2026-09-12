@@ -9,7 +9,6 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { Table } from "@lezer/markdown";
 import {
   livePreviewField,
   livePreviewPlugin,
@@ -19,7 +18,7 @@ import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import { setTableRawMode } from "../../src/block-widgets/table-state";
-import { wikiLinkExtension } from "../../src/syntax/wiki-links";
+import { basaltMarkdownExtensions } from "../_helpers";
 
 function stateFor(
   doc: string,
@@ -28,7 +27,7 @@ function stateFor(
   const extensions: Extension[] = [
     markdown({
       base: markdownLanguage,
-      extensions: [wikiLinkExtension, Table],
+      extensions: basaltMarkdownExtensions,
     }),
     livePreviewPlugin,
     registerBlockWidget(tableBlockSpec),

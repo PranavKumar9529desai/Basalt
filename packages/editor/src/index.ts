@@ -110,6 +110,13 @@ export {
   explainFilter,
   type TaskQueryExplain,
 } from "./block-widgets/task-query-explain";
+export {
+  buildTaskRowGroups,
+  mapTaskRowView,
+  type TaskRowGroup,
+  type TaskRowView,
+  type TaskRowChip,
+} from "./block-widgets/task-query-model";
 export { DEFAULT_TASK_DISPLAY } from "./block-widgets/task-query-types";
 export type {
   QueryResult,

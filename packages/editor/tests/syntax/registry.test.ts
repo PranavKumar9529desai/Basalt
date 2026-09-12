@@ -41,6 +41,8 @@ describe("syntax registry — coverage contract", () => {
     expect(ids).toContain("table");
     expect(ids).toContain("html-block");
     expect(ids).toContain("dql");
+    expect(ids).toContain("tasks");
+    expect(ids).toContain("mermaid");
   });
 
   it("every declared node is produced by at least one fixture (fixtures may exercise subsets)", () => {
@@ -73,8 +75,12 @@ describe("syntax registry — coverage contract", () => {
 describe("createBasaltGrammar", () => {
   it("folds every manifest grammar exactly once, in declaration order", () => {
     const grammar = createBasaltGrammar();
-    const expectedGrammar: SyntaxManifest["grammar"] =
-      basaltSyntaxManifests.flatMap((m) => m.grammar ?? []);
+    // Manifests may share a grammar object by identity (dql/tasks/mermaid all
+    // reference taggedFencedBlocksExtension) — the fold dedupes, so the result
+    // equals the unique-ified manifest grammar list in declaration order.
+    const expectedGrammar: SyntaxManifest["grammar"] = [
+      ...new Set(basaltSyntaxManifests.flatMap((m) => m.grammar ?? [])),
+    ];
     expect(grammar).toHaveLength(expectedGrammar?.length ?? 0);
     expect(new Set(grammar).size).toBe(grammar.length);
     // Order preserved: the first grammar entries match the manifest order.

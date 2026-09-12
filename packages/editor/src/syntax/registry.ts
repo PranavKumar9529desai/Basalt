@@ -4,6 +4,7 @@ import { yamlFrontmatterExtension } from "./frontmatter";
 import { highlightExtension } from "./highlight";
 import { EMBED_MARK, wikiLinkExtension } from "./wiki-links";
 import { taskStatusExtension } from "./task-status";
+import { taggedFencedBlocksExtension } from "./fenced-blocks";
 
 /**
  * Basalt Markdown Syntax Registry (ADR-033) — the single source of truth for
@@ -17,8 +18,17 @@ import { taskStatusExtension } from "./task-status";
  * parser cannot produce a usable node (a parser collision — frontmatter `---`
  * vs `HorizontalRule`, highlight `==` vs `Emphasis`, wikilink `[[` vs `Link`,
  * embed `![[` vs `Image`). Constructs the base parser already addresses
- * correctly (tables, HTML blocks, fenced/DQL code) declare their built-in node
- * names with no grammar. We do not rename built-in nodes.
+ * correctly (tables, HTML blocks) declare their built-in node names with no
+ * grammar. We do not rename built-in nodes.
+ *
+ * Exception — Basalt's own fenced block languages (```` ```tasks ````, ```` ```dql ````,
+ * ```` ```mermaid ````): the base parser already parses them as `FencedCode`, but
+ * that leaves the info tag's semantics to be re-derived by regex in every
+ * consumer. A single tagged-fence parser (`fenced-blocks.ts`) re-emits them as
+ * typed nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — same span, same fence
+ * behavior — while every other tag falls through to the base `FencedCode`.
+ * Adding a new Basalt block syntax = one row in `basaltFencedBlockTags`. This
+ * is the ONE case where a built-in node gets a typed alias.
  *
  * `createBasaltGrammar()` folds the manifests into the one `MarkdownConfig[]`
  * used by every `markdown({ extensions })` call in `editor.ts` and the test
@@ -94,8 +104,9 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
   {
     id: "dql",
     description:
-      "```dql query blocks — ride the base FencedCode node (semantics via the info string).",
-    nodeNames: ["FencedCode"],
+      "```dql / ```dataview query blocks — typed DqlQuery node via the tagged-fenced parser (other fence tags ride FencedCode).",
+    nodeNames: ["DqlQuery"],
+    grammar: [taggedFencedBlocksExtension],
     fixtures: ['```dql\nTABLE FROM "docs"\n```'],
   },
   {
@@ -120,10 +131,22 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     ],
   },
   {
+    id: "tasks",
+    description:
+      "```tasks / ```task query blocks — typed TasksQuery node via the tagged-fenced parser.",
+    nodeNames: ["TasksQuery"],
+    grammar: [taggedFencedBlocksExtension],
+    fixtures: [
+      "```tasks\nnot done\ndue before: tomorrow\n```",
+      "```task\ndone\nsort by due\n```",
+    ],
+  },
+  {
     id: "mermaid",
     description:
-      "```mermaid diagram blocks — ride the base FencedCode node (semantics via the info string).",
-    nodeNames: ["FencedCode"],
+      "```mermaid diagram blocks — typed Mermaid node via the tagged-fenced parser.",
+    nodeNames: ["Mermaid"],
+    grammar: [taggedFencedBlocksExtension],
     fixtures: ["```mermaid\ngraph TD\n  A-->B\n```"],
   },
 ];

@@ -143,31 +143,27 @@ export class DqlResultWidget extends WidgetType {
     return div;
   }
 
+  /**
+   * Ignore all editor events inside the widget: a click must not move the
+   * caret into the ```dql block (that collapses the decoration to raw source
+   * via `inCursor`), so links stay clickable and only the code toggle reveals
+   * the raw text — same contract as the table / mermaid / embed widgets. The
+   * widget's own DOM listeners (bindLinks, code toggle) fire normally.
+   */
   ignoreEvent() {
-    return false; // allow clicks on links
+    return true;
   }
 }
 
-// ---------------------------------------------------------------------------
 // Note on CM block-widget layout: multi-line block widgets must use
 // `block: true` (registry.ts), so CM draws them *between* lines in their own
 // block slot. Vertical PADDING on the container is fine (it's inside the box
 // and measured), but block widgets must not rely on vertical MARGIN, which
 // collapses out of CM's height measurement — prefer padding for spacing.
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// BlockWidgetSpec — registered in the live-preview walk
-// ---------------------------------------------------------------------------
-
-/** Language tags that activate the DQL widget (case-insensitive). */
-const DQL_LANGUAGES: Record<string, true> = {
-  dql: true,
-  dataview: true,
-};
-
+// BlockWidgetSpec — registered in the live-preview walk.
 const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "FencedCode";
+  node.type.name === "DqlQuery";
 
 interface DqlBlockSpecModel extends DqlModel {
   inCursor: boolean;
@@ -177,13 +173,10 @@ const parse = (
   state: EditorState,
   node: SyntaxNodeRef,
 ): DqlBlockSpecModel | null => {
-  if (node.type.name !== "FencedCode") return null;
+  if (node.type.name !== "DqlQuery") return null;
 
   const doc = state.doc;
   const startLine = doc.lineAt(node.from);
-  const langMatch = startLine.text.match(/^```([^\s]*)/);
-  const lang = langMatch ? langMatch[1].toLowerCase() : "";
-  if (!(lang in DQL_LANGUAGES)) return null;
 
   // Extract query body (everything between opening and closing fences).
   const endLine = doc.lineAt(node.to);

@@ -139,7 +139,7 @@ describe("renderTaskQueryResult", () => {
     expect(recurrenceHtml).toContain("no recurrence");
   });
 
-  it("emits data-path/data-line and row-action anchors for the island host", () => {
+  it("emits data-path/data-line on rows and checkboxes for row actions", () => {
     const html = renderTaskQueryResult(TASK_RESULT, parsed);
     expect(html).toContain(
       'class="cm-task-item" data-path="docs/plan.md" data-line="3"',
@@ -147,18 +147,17 @@ describe("renderTaskQueryResult", () => {
     expect(html).toContain(
       'class="cm-task-checkbox" data-status="in_progress" data-path="docs/plan.md" data-line="3"',
     );
-    expect(html).toContain('data-slot="task-row-actions"');
   });
 
-  it("emits the toolbar anchor unless hidden", () => {
+  it("emits the toolbar slot unless hidden", () => {
     expect(renderTaskQueryResult(TASK_RESULT, parsed)).toContain(
-      'data-slot="task-toolbar"',
+      'class="cm-task-toolbar"',
     );
     const hidden = renderTaskQueryResult(
       TASK_RESULT,
       parseTaskQuery("hide toolbar"),
     );
-    expect(hidden).not.toContain('data-slot="task-toolbar"');
+    expect(hidden).not.toContain('class="cm-task-toolbar"');
   });
 });
 
@@ -272,6 +271,68 @@ describe("TaskQueryWidget layout + async result", () => {
     settle!(TASK_RESULT);
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(mount).not.toHaveBeenCalled();
+  });
+
+  describe("TaskQueryWidget pointer-event contract", () => {
+  it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
+    const widget = new TaskQueryWidget("not done", undefined, undefined);
+    expect(
+      widget.ignoreEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      ),
+    ).toBe(true);
+    expect(widget.ignoreEvent(new Event("pointerdown"))).toBe(true);
+    expect(widget.ignoreEvent(new Event("click"))).toBe(true);
+  });
+
+  it("keeps the caret outside the ```tasks block when clicking inside the rendered widget", async () => {
+    const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "before\n```tasks\nnot done\n```\nafter",
+        extensions: createEditorExtensions({ runTasksQuery: runTasks }),
+      }),
+      parent,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const widgetDom = parent.querySelector(".cm-task-result");
+    expect(widgetDom).not.toBeNull();
+
+    const headBefore = view.state.selection.main.head;
+    widgetDom!.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 0,
+        clientY: 0,
+      }),
+    );
+    widgetDom!.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 0,
+        clientY: 0,
+      }),
+    );
+    await Promise.resolve();
+
+    // The caret must not land inside the ```tasks block (which would flip
+    // `inCursor` and collapse the decoration to raw source).
+    expect(view.state.selection.main.head).toBe(headBefore);
+    expect(
+      view.state.selection.main.head >= "before\n".length &&
+        view.state.selection.main.head <=
+          "before\n```tasks\nnot done\n```\n".length - 1,
+    ).toBe(false);
+    expect(parent.innerHTML).toContain("cm-task-item");
+    view.destroy();
+  });
   });
 
   it("renders cached results synchronously", () => {

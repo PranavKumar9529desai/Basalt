@@ -3,8 +3,9 @@
  * (`handleCodeBlockNode`, `CodeHeaderWidget`, `CodeFooterWidget`).
  *
  * Behavior contract (from source; values pinned from real Lezer trees):
- *  - FencedCode with `dql`/`dataview` lang: adds `cm-live-code`/`-begin`/`-end`
- *    line classes, returns `false` (defers widget dispatch to the DQL block
+ *  - Typed Basalt blocks (`DqlQuery`) and FencedCode with a Basalt info tag
+ *    (`dql`/`dataview`/`tasks`/`mermaid`): adds `cm-live-code`/`-begin`/`-end`
+ *    line classes, returns `false` (defers widget dispatch to the block
  *    widget), and does NOT record a code-block range.
  *  - Other FencedCode / CodeBlock: records the block range into
  *    `ctx.codeBlockRanges`, adds begin/mid/end code-block line classes. Every
@@ -136,10 +137,10 @@ describe("handleCodeBlockNode — FencedCode (js)", () => {
   });
 });
 
-describe("handleCodeBlockNode — FencedCode (dql)", () => {
+describe("handleCodeBlockNode — DqlQuery (```dql)", () => {
   it("adds code lines, defers (returns false), and does NOT record a range", () => {
     const doc = "```dql\nTABLE FROM x\n```";
-    const { handled, ranges, lines } = invoke(doc, 5, "FencedCode");
+    const { handled, ranges, lines } = invoke(doc, 5, "DqlQuery");
     expect(handled).toBe(false);
     expect(ranges).toEqual([]);
     expect(lines).toEqual([

@@ -46,28 +46,23 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     fontSize: "13px",
   },
   // Task status box — CSS-drawn checkbox shared with the inline editor
-  // (see src/styling/task-checkbox.ts). Static by default; the island host
-  // marks the container .cm-task-island in live mode, giving the checkbox a
-  // pointer cursor (toggling happens via the host's delegated click listener).
+  // (see src/styling/task-checkbox.ts). Static by default; live-preview rows
+  // (React TaskQueryBlock) render it as a focusable button — data-clickable
+  // opts into the pointer cursor + button reset.
   ".cm-task-item .cm-task-checkbox": {
     marginTop: "3px",
     cursor: "default",
   },
-  ...TASK_CHECKBOX_STYLE,
-  // Row-action animation anchor — host mounts a DropdownMenu here. Hidden
-  // unless the container is live (cm-task-island) so read-only surfaces show
-  // rows sans chrome.
-  ".cm-task-row-actions": {
-    display: "none",
-  },
-  ".cm-task-island .cm-task-row-actions": {
-    display: "inline-flex",
-    alignItems: "center",
-    flexShrink: "0",
-  },
-  ".cm-task-island .cm-task-checkbox": {
+  "button.cm-task-checkbox": {
+    appearance: "none",
+    WebkitAppearance: "none",
+    padding: "0",
+    margin: "0",
+    font: "inherit",
+    color: "inherit",
     cursor: "pointer",
   },
+  ...TASK_CHECKBOX_STYLE,
   ".cm-task-body": {
     flex: "1 1 auto",
     minWidth: "0",

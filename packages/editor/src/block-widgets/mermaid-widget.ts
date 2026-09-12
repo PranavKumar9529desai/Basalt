@@ -186,23 +186,17 @@ interface MermaidModel {
   theme: string;
 }
 
-const MERMAID_LANGUAGES = new Set(["mermaid"]);
-
 const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "FencedCode";
+  node.type.name === "Mermaid";
 
 const parse = (
   state: EditorState,
   node: SyntaxNodeRef,
 ): MermaidModel | null => {
-  if (node.type.name !== "FencedCode") return null;
+  if (node.type.name !== "Mermaid") return null;
 
   const doc = state.doc;
   const startLine = doc.lineAt(node.from);
-  const langMatch = startLine.text.match(/^```([^\s]*)/);
-  const lang = langMatch ? langMatch[1].toLowerCase() : "";
-  if (!MERMAID_LANGUAGES.has(lang)) return null;
-
   const endLine = doc.lineAt(node.to);
   const bodyStart = startLine.to + 1;
   const bodyEnd = endLine.from;

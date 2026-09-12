@@ -4,6 +4,10 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { renderModeFacet } from "./render-mode";
+import {
+  isBasaltFencedBlockNode,
+  isBasaltFenceTag,
+} from "../syntax/fenced-blocks";
 
 export class CodeHeaderWidget extends WidgetType {
   constructor(
@@ -230,7 +234,9 @@ export function handleCodeBlockNode(
   collector: DecorationCollector,
 ): boolean {
   const name = node.type.name;
-  if (name !== "FencedCode" && name !== "CodeBlock") return false;
+  const isFenced = name === "FencedCode";
+  const isBasaltNode = isBasaltFencedBlockNode(name);
+  if (!isFenced && !isBasaltNode && name !== "CodeBlock") return false;
 
   const doc = ctx.state.doc;
   const startLine = doc.lineAt(node.from);
@@ -242,22 +248,18 @@ export function handleCodeBlockNode(
   );
   const endRenderLine = Math.min(endLine.number, doc.lineAt(rangeTo).number);
 
-  // DQL/dataview/tasks blocks: add the code-block background line classes, but
-  // leave widget dispatch and child-skipping to the query block widgets
-  // (live-preview). Return false so handleBlockWidgetsNode dispatches them.
-  if (name === "FencedCode") {
-    const langMatch = startLine.text.match(/^```([^\s]*)/);
-    const lang = langMatch ? langMatch[1].toLowerCase() : "";
-    if (
-      lang === "dql" ||
-      lang === "dataview" ||
-      lang === "tasks" ||
-      lang === "task" ||
-      lang === "mermaid"
-    ) {
-      addCodeLineClasses(startRenderLine, endRenderLine, doc, collector);
-      return false;
-    }
+  // Basalt block languages (```` ```tasks ```` / ```` ```dql ```` / ```` ```mermaid ````) keep
+  // the code-block background line classes, but leave widget dispatch and
+  // child-skipping to the query block widgets (live-preview). The typed nodes
+  // are Basalt blocks by definition; a plain FencedCode claims one when its
+  // info tag is a registered Basalt tag. Return false so
+  // handleBlockWidgetsNode dispatches them.
+  const lang = isFenced
+    ? (startLine.text.match(/^```([^\s]*)/)?.[1] ?? "").toLowerCase()
+    : "";
+  if (isBasaltNode || isBasaltFenceTag(lang)) {
+    addCodeLineClasses(startRenderLine, endRenderLine, doc, collector);
+    return false;
   }
 
   // Record this range so other handlers can skip nodes inside code blocks
