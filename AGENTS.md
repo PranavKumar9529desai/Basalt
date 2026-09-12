@@ -101,7 +101,8 @@ The bar is Obsidian, and then beat it: sub-16ms input latency, <800ms TTI, <150m
 | **Clipboard pipeline (VS Code model)**                              | ✅ Complete (phases 1–6) — `shared/clipboardService` typed session clipboard (session-only, cleared on boot), unified rich paste (image save → embed, atomic undo), canvas node/edge copy-paste + context menu, file-tree copy/cut/copy-as, paste-mode settings (`defaultPasteMode`/`pastedUrlMode`), smart URL paste (`[text](url)`); drawing paste fallback (`a89e2ca`) probes the OS clipboard when Excalidraw's paste event carries no image                                                            |
 | **Native drawing (ADR-047, Excalidraw format)**                     | ✅ Complete — `.excalidraw.md` shell emitter, marker-authoritative leaf routing, legacy `.drawing.md` removed (round-trip harness over 13 real fixtures), WebKit canvas-filter shim for dark-mode image invert, `features/drawing/README.md`                                                                                                                                                                                                                             |
 | Calendar sidebar (Obsidian plugin parity)                           | ✅ Complete — shadcn Calendar dock (`features/calendar/` + `shared/useCalendar`), Rust `calendar_activity` batch scan (word-count + unfinished-task dots, date-format compiler — no regex dep), locale week start, dailies-section settings, `calendar:open-today` command. Committed `980ddfc`                                                                                                                                                                                     |
-| Rust acceleration (batched IPC)                                     | ⏳ Not started                                                                                                                                                                                                                                                                                                                      |
+| Native Kanban board (ADR-050)                                        | ⏳ ADR accepted 2026-09-12 — obsidian-kanban format compat leaf: `crates/basalt-kanban` (Rust parse/serialize), marker-routed `features/kanban/` leaf, spike-gated `@dnd-kit` DnD; plan in `docs/adr/050-native-kanban-board.md`, implementation next session                                                                              |
+| Rust acceleration (batched IPC)                                     | ⏳ Deferred — the real vehicle is the deferred cross-vault task dock (ADR-048 §8) + `board_snapshot` batched IPC, not the per-file board leaf (see ADR-050 §2.8)                                                                                                                                                                          |
 | Plugin host (ADR-018 Phase 5)                                       | ⏳ Not started — do not build before phases 1–4                                                                                                                                                                                                                                                                                     |
 
 > **Freshness:** the authoritative "what's done / what's next" is
@@ -175,18 +176,23 @@ apps/tauri/src/
 ├── app-shell/              ← Layout composition (thin glue)
 │   ├── Ribbon.tsx            (far-left quick-access bar; Obsidian lexicon)
 │   ├── SideDock.tsx          (generic registry-driven side dock)
-│   ├── StatusBar.tsx
 │   ├── ThemeProvider.tsx
 │   ├── Shell.tsx            ← Workspace grid + header band
-│   ├── Overlays.tsx
-│   ├── Boot.tsx             ← One-time boot + persistence
-│   ├── registrations.ts   ← registerView()/leaf registry entries
-│   └── views/               ← Registered dock views (FileExplorer, Backlinks)
+│   ├── Overlays.tsx          (lazy modals / context menus)
+│   ├── registrations.ts     ← registerView()/leaf registry entries
+│   └── views/               ← Registered dock views (FileExplorer, Backlinks,
+│                              Tags, AssetsView, CalendarView, TableControls)
 ├── shared/                 ← Cross-feature orchestration
-│   ├── useWorkspace.ts     (useWorkspace)
-│   └── tabCommands.ts
+│   ├── useWorkspace.ts     (useWorkspace — app state for views)
+│   ├── Boot.tsx            ← One-time boot + two-tier cache load
+│   ├── AppProvider.tsx     (useWorkspace + app context for views)
+│   ├── ViewHeader.tsx      (per-leaf chrome band)
+│   ├── clipboardService.ts (session clipboard, rich paste)
+│   ├── tabCommands.ts      (tab commands needing active-note state)
+│   └── commands/           (editorCommands, tableCommands, devBenchmarks)
 ├── features/               ← Business logic (zero cross-feature imports)
-│  ├── editor/  search/  settings/  tabs/  vault/  graph/
+│  ├── editor/  search/  settings/  tabs/  vault/  graph/  tasks/
+│  ├── canvas/  drawing/  calendar/  templates/  export/  assets/
 ├── routes/                 ← TanStack Router (2 routes max)
 └── main.tsx
 ```
@@ -342,6 +348,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md) | ADR-047: Native Drawing and Infinite Whiteboard Integration |
 | [048-native-task-management-system](docs/adr/048-native-task-management-system.md) | ADR-048: Native Task Management System |
 | [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |
+| [050-native-kanban-board](docs/adr/050-native-kanban-board.md)                     | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
 
 <!-- ADR_INDEX_END -->
 

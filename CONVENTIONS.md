@@ -496,47 +496,98 @@ or forgotten.
 apps/tauri/src/
 ├── app-shell/                     # Layout composition (thin glue, no orchestration)
 │   ├── Shell.tsx                  # Workspace grid + header band; tab handlers inlined
-│   ├── Boot.tsx                   # One-time boot + persistence
-│   ├── AppProvider.tsx            # useWorkspace + app context for views (ADR-018)
 │   ├── Overlays.tsx               # Lazy modals / context menus
 │   ├── Ribbon.tsx                 # Far-left quick-access bar
 │   ├── SideDock.tsx               # Generic registry-driven dock (knows no views)
-│   ├── ViewHeader.tsx             # Per-leaf chrome band
-│   ├── StatusBar.tsx
-│   ├── ThemeProvider.tsx
+│   ├── ThemeProvider.tsx          # SAT theming + injectable persistence
 │   ├── registrations.ts           # ★ viewRegistry + leafRegistry entries
-│   └── views/                     # Registered dock views (FileExplorer, Backlinks)
+│   └── views/                     # Registered dock views (FileExplorer, Backlinks, Tags,
+│                                  #   AssetsView, CalendarView, TableControls)
 ├── shared/                        # Cross-feature orchestration (imports 2+ features)
 │   ├── useWorkspace.ts            # useWorkspace — the single cross-feature orchestrator
-│   └── tabCommands.ts             # Tab commands needing active-note state
+│   ├── Boot.tsx                   # One-time boot + two-tier cache load
+│   ├── AppProvider.tsx            # useWorkspace + app context for views (ADR-018)
+│   ├── ViewHeader.tsx             # Per-leaf chrome band
+│   ├── clipboardService.ts        # Session clipboard: typed copy/cut, rich paste
+│   ├── tabCommands.ts             # Tab commands needing active-note state
+│   ├── useCalendar.ts             # Calendar dock + date math
+│   ├── leafType.ts                # Leaf type ↔ file-extension mapping
+│   ├── commands/                  # App-level command registrations (editorCommands,
+│   │                              #   tableCommands, devBenchmarks)
+│   ├── fileDnd/, gestures/        # Pointer-drag file/tab DnD helpers
+│   └── index.ts                   # shared barrel
 ├── features/                      # Business logic, one dir per domain, zero cross-imports
 │   ├── editor/
-│   │   ├── components/            # Host, EditorView, Reading, ContextMenu, InlineTitle, StatusLine
+│   │   ├── components/            # Host, EditorView, InlineTitle, ScrollContainer, StatusLine,
+│   │   │                          #   ContextMenu, ConflictBanner, PasteAsPicker, CommandPalette
 │   │   ├── controller/            # EditorController (+ test)
-│   │   ├── hooks/                 # useEditor, useNoteIO, useEditorCommands, useLatestRef
-│   │   ├── lib/                   # saveManager, reconcile, pruneCache, stats, frontmatter (+ tests)
-│   │   ├── store/                 # activeNote.ts + renameSignal.ts (index barrel)
+│   │   ├── hooks/                 # useEditor, useNoteIO, useLatestRef
+│   │   ├── lib/                   # saveManager, reconcile, pruneCache, registry, frontmatter,
+│   │   │                          #   htmlToMarkdown, pasteAsPicker (+ tests)
+│   │   ├── store/                 # activeNote.ts, renameSignal.ts, tableCursor.ts (index barrel)
 │   │   ├── commands.ts, types.ts, index.ts
 │   ├── tabs/
-│   │   ├── components/            # Tabs, TabsBar
-│   │   ├── hooks/                 # useTabDnD, useTabPersistence
-│   │   ├── store/                 # core.ts + persistence.ts (+ store/index.ts barrel)
-│   │   ├── constants.ts, selectors.ts, types.ts, index.ts
+│   │   ├── components/            # TabsBar, TabDragGhost, EdgeDropZones, SplitPane, PaneRenderer
+│   │   ├── hooks/                 # useTabDnD, useTabPersistence (+ hooks/lib: dragState, dropExec)
+│   │   ├── lib/                   # layoutTree, ids, constants
+│   │   ├── store/                 # core.ts + persistence.ts (+ selectors, types, index barrel;
+│   │   │                          #   core/ subdir decomposes core.ts)
+│   │   ├── types.ts, index.ts
 │   ├── vault/
-│   │   ├── hooks/                 # useVaultTree, useVaultMutations, useVaultController
-│   │   ├── components/            # FileTree, BacklinksSidebar, VaultSplash
+│   │   ├── hooks/                 # useVaultTree, useVaultSelection, useVaultMutations,
+│   │   │                          #   useVaultController, useVaultContextMenu, useVaultClipboard,
+│   │   │                          #   useIndexingProgress (+ hooks/lib: commit/create/menu actions)
+│   │   ├── components/            # FileTree, BacklinksSidebar, TagsSidebar, IndexingProgressToast,
+│   │   │                          #   VaultSplash
+│   │   ├── lib/                   # deleteFlow
 │   │   ├── types.ts, index.ts
 │   ├── search/
-│   │   ├── components/            # SearchModal, QuickSwitcher, PreviewPane, SearchResultRows
-│   │   ├── store.ts, types.ts, commands.ts, index.ts, benchmark.ts
+│   │   ├── components/            # SearchModal, QuickSwitcher, SearchResultRows, PreviewPane/
+│   │   ├── lib/                   # commands.ts, searchApi, benchmark
+│   │   ├── store.ts, types.ts, index.ts
 │   ├── settings/
-│   │   ├── components/            # SettingsModal, SettingsNav, SettingsPanel, sections/
-│   │   ├── settings-data.ts       # useSettingsStore (values) + useSetting/setSetting
+│   │   ├── components/            # SettingsModal, SettingsNav, SettingsPanel, sections/,
+│   │   │                          #   controls/ (SettingDropdown/Slider/Toggle/…), layout/
+│   │   ├── lib/                   # settings-data (useSettingsStore + useSetting), registry, commands
+│   │   ├── specs/                 # per-section setting specs (general, editor, filesLinks, …)
 │   │   ├── store.ts               # useSettingsModalStore (modal chrome)
-│   │   ├── commands.ts, index.ts
-│   └── graph/                     # Graph leaf (useLeafServices only — no direct feature imports)
-│       ├── components/            # Graph, GraphControls, GraphContextMenu, GraphWorker, graph_sim.wasm
-│       ├── spatialGrid.ts (+ test), nodeScale.ts, index.ts
+│   │   ├── types.ts, index.ts
+│   ├── graph/                     # Graph leaf (imports useLeafServices from @workspace/views —
+│   │   │                          #   no direct feature imports)
+│   │   ├── components/            # Graph, GraphControls, GraphContextMenu (+ graph_sim.wasm)
+│   │   ├── hooks/useGraphEngine/  # hook, camera, scene, draw, theme, interactions, loader, rebuild
+│   │   ├── lib/                   # graphData, spatialGrid, nodeScale, localGraph, filters, labels
+│   │   └── index.ts
+│   ├── tasks/                     # Native task management (ADR-048)
+│   │   ├── components/            # CreateTaskModal/, query-block/ (toolbar, rowMenu, islands)
+│   │   ├── hooks/                 # useTaskActions
+│   │   ├── lib/                   # commands.ts, rowActions
+│   │   ├── store.ts, index.ts
+│   ├── canvas/                    # Infinite canvas leaf (@xyflow/react, ADR-035)
+│   │   ├── components/            # CanvasView, CanvasCardEditor, CanvasToolbar, GuidelineLines,
+│   │   │                          #   AssetPickerModal, NotePickerModal, CanvasContextMenu
+│   │   ├── nodes/, edges/         # FileNode, LinkNode, TextCardNode, GroupNode, CardHandles, CanvasEdge
+│   │   ├── hooks/                 # useCanvasState, useCanvasSelection, useCanvasPersistence, …
+│   │   ├── lib/                   # commands.ts, clipboard, colors, mapper, connections, guidelines
+│   │   ├── types.ts, index.ts
+│   ├── drawing/                   # Native drawing leaf, Excalidraw format (ADR-047)
+│   │   ├── components/            # DrawingView, DrawingEmbed, ExcalidrawWrapper, DrawingHeaderActions
+│   │   ├── hooks/                 # useDrawingState
+│   │   ├── lib/                   # scene, export, pasteImage, canvasFilterShim
+│   │   ├── types.ts, index.ts
+│   ├── calendar/                  # shadcn Calendar dock + dailies section (CalendarDock.tsx)
+│   ├── templates/                 # Templates + daily notes core plugins (ADR-036)
+│   │   ├── components/            # picker
+│   │   ├── lib/                   # commands, expand-template, date-format, split-frontmatter
+│   │   ├── picker-store.ts, index.ts
+│   ├── export/                    # PDF export (ADR-031)
+│   │   ├── components/            # ExportDialog
+│   │   ├── lib/                   # pdf, commands
+│   │   ├── store.ts, types.ts, index.ts
+│   └── assets/                    # Asset health audit + orphan cleanup
+│       ├── components/            # AssetsView, AssetRow
+│       ├── hooks/                 # useAssetsIPC
+│       ├── store.ts, types.ts, index.ts
 ├── routes/
 │   ├── __root.tsx
 │   └── index.tsx
@@ -544,6 +595,7 @@ apps/tauri/src/
 
 packages/ui/src/components/
 ├── ui/                            # shadcn primitives only
+├── brand/                         # BasaltMark, BasaltWordmark
 ├── ribbon/                        # Ribbon + RibbonItem (quick-access bar)
 ├── sidebar/
 ├── tabs/
@@ -553,6 +605,8 @@ packages/ui/src/components/
 ├── input-dialog/
 ├── palette-shell/
 ├── header-band/                   # HeaderBandRule (header-band hairline)
+├── icons/
+├── indexing-toast/                # IndexingProgressToast
 └── (no loose files at components/ level)
 ```
 
