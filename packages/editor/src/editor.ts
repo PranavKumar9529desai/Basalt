@@ -3,7 +3,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { backticksKeymap } from "./input/backticks";
+import { fencesKeymap } from "./input/fences";
 import { tableNavigationKeymap } from "./input/table-navigation";
 import { tableCursorExtension } from "./input/table-cursor";
 import { pasteExtension } from "./input/paste-extension";
@@ -85,7 +85,7 @@ export interface EditorExtensionGroups {
   base: Extension[];
   /** Code block syntax highlighting. */
   syntax: Extension[];
-  /** Typing helpers: task checkboxes, close brackets, backticks keymap. */
+  /** Typing helpers: task checkboxes, close brackets, Enter-based code fences. */
   input: Extension[];
   /** Live-preview mark hiding (headings, bold, …). */
   livePreview: Extension[];
@@ -198,7 +198,7 @@ export function createEditorExtensionGroups(
       TASK_CHECKBOX_THEME,
       taskListPlugin,
       closeBrackets(),
-      keymap.of(backticksKeymap),
+      keymap.of(fencesKeymap),
       keymap.of(tableNavigationKeymap),
       pasteExtension({
         onPasteImage: config.onPasteImage,

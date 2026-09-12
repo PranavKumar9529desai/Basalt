@@ -1,4 +1,4 @@
-export { backticksKeymap } from "./backticks";
+export { fencesKeymap } from "./fences";
 export type { ContextMenuState } from "./context-menu";
 export { contextMenuExtension } from "./context-menu";
 export { pasteExtension } from "./paste-extension";
