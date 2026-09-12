@@ -1,26 +1,23 @@
 /**
- * Lane header: title (with the WIP count chip). The whole header is the
- * lane-reorder drag handle (ADR-050 §2.5 pointer-session fallback).
+ * Lane header: title (with WIP count chip) + a grip icon as the drag
+ * affordance. The whole lane column is the draggable (useSortable on
+ * `Lane`); the grip signals reorder-ability on hover.
  */
 
+import { IconGripVertical } from "@tabler/icons-react";
 import { cardCount } from "../lib/board";
-import type { LaneDragHandlers } from "../lib/dnd";
 import type { Lane as LaneModel } from "../types";
 
 export interface ColumnHeaderProps {
   lane: LaneModel;
-  dragHandlers?: LaneDragHandlers;
 }
 
-export function ColumnHeader({ lane, dragHandlers }: ColumnHeaderProps) {
+export function ColumnHeader({ lane }: ColumnHeaderProps) {
   const count = cardCount(lane.entries);
   const limit = lane.wip_limit;
 
   return (
-    <div
-      {...(dragHandlers ?? {})}
-      className="flex h-9 shrink-0 cursor-grab items-center gap-2 border-b border-[var(--sat-layout-border)] px-3 active:cursor-grabbing"
-    >
+    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--sat-layout-border)] px-2">
       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--sat-text-primary)]">
         {lane.title}
       </span>
@@ -28,6 +25,10 @@ export function ColumnHeader({ lane, dragHandlers }: ColumnHeaderProps) {
         {count}
         {limit != null ? `/${limit}` : ""}
       </span>
+      <IconGripVertical
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-[var(--sat-text-secondary)] opacity-0 transition-opacity group-hover:opacity-100"
+      />
     </div>
   );
 }

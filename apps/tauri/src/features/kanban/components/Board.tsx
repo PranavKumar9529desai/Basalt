@@ -1,18 +1,24 @@
 /**
- * The board canvas: horizontally scrollable, lanes virtualized with
- * @tanstack/react-virtual (lane width comes from board prefs; the default
- * 280 px matches the plugin).
- *
- * DnD: a lane-reorder drop snaps a 2px accent bar to the target lane's left
- * edge, and the drag ghost floats above everything via a portal.
+ * The board canvas: horizontally scrollable lanes wrapped in the DndContext
+ * that powers card/lane drag-and-drop (@dnd-kit multiple containers). Lanes
+ * sort in a horizontal SortableContext; each lane owns its vertical card
+ * SortableContext. The DragOverlay renders the lifted card/column preview —
+ * the original element stays in the layout (dimmed), so a drag never
+ * "disappears" a card.
  */
 
 import { useRef } from "react";
-import { createPortal } from "react-dom";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { DndContext, DragOverlay } from "@dnd-kit/core";
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import type { KanbanBoard as BoardModel } from "../types";
-import type { KanbanDnd } from "../lib/dnd";
+import { laneIndexFromId } from "../lib/dnd";
+import type { KanbanDnd } from "../hooks/useKanbanDnd";
+import { CardPreview } from "./CardPreview";
 import { Lane } from "./Lane";
+import { LanePreview } from "./LanePreview";
 
 export interface BoardProps {
   board: BoardModel;
@@ -41,78 +47,62 @@ export function Board({
 }: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const virtualizer = useVirtualizer({
-    count: board.lanes.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => laneWidth,
-    horizontal: true,
-    overscan: 2,
-  });
-
-  const draggingEntry =
-    dnd.drag?.kind === "card"
-      ? { laneIndex: dnd.drag.fromLane, entryIndex: dnd.drag.fromEntry }
-      : null;
-  const laneDrop =
-    dnd.indicator?.kind === "lane" ? dnd.indicator.laneIndex : null;
+  const overlay =
+    dnd.activeDrag?.kind === "card" ? (
+      <CardPreview
+        card={dnd.activeDrag.card}
+        hideDates={hideDates}
+        hideTags={hideTags}
+      />
+    ) : dnd.activeDrag?.kind === "lane" ? (
+      <LanePreview lane={dnd.activeDrag.lane} />
+    ) : null;
 
   return (
     <div
       ref={scrollRef}
       className="h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-1,#121110)]"
     >
-      <div
-        className="relative"
-        style={{ width: virtualizer.getTotalSize(), height: "100%" }}
-      >
-        {virtualizer.getVirtualItems().map((vi) => {
-          const laneIndex = vi.index;
-          const lane = board.lanes[laneIndex];
-          return (
-            <div
-              key={laneIndex}
-              className={`absolute inset-y-0 ${laneDrop === laneIndex ? "ring-2 ring-inset ring-[var(--sat-accent-primary)]" : ""}`}
-              style={{ left: 0, width: laneWidth, transform: `translateX(${vi.start}px)` }}
-            >
-              <Lane
-                laneIndex={laneIndex}
-                lane={lane}
-                laneWidth={laneWidth}
-                hideDates={hideDates}
-                hideTags={hideTags}
-                draggingEntry={
-                  draggingEntry?.laneIndex === laneIndex
-                    ? draggingEntry.entryIndex
-                    : null
-                }
-                indicator={dnd.indicator}
-                cardHandlers={(entryIndex) =>
-                  dnd.cardHandlers(laneIndex, entryIndex)
-                }
-                laneHeaderHandlers={dnd.laneHeaderHandlers(laneIndex)}
-                onToggle={(entryIndex) => onToggle(laneIndex, entryIndex)}
-                onRename={(entryIndex, title) =>
-                  onRename(laneIndex, entryIndex, title)
-                }
-                onAddCard={(title) => onAddCard(laneIndex, title)}
-                onArchiveCard={(entryIndex) => onArchiveCard(laneIndex, entryIndex)}
-                onDeleteCard={(entryIndex) => onDeleteCard(laneIndex, entryIndex)}
-              />
-            </div>
-          );
-        })}
-      </div>
-
-      {dnd.ghost &&
-        createPortal(
-          <div
-            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[120%] whitespace-nowrap rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2,#1e1c1a)] px-2.5 py-1.5 text-[13px] text-[var(--sat-text-primary)] shadow-lg"
-            style={{ left: dnd.ghost.x, top: dnd.ghost.y }}
-          >
-            {dnd.ghost.label}
-          </div>,
-          document.body,
-        )}
+      <DndContext sensors={dnd.sensors} {...dnd.dndProps}>
+        <SortableContext
+          items={dnd.items.lanes}
+          strategy={horizontalListSortingStrategy}
+        >
+          <div className="mx-auto flex h-full w-max justify-center border-l border-t border-[var(--sat-layout-border)]">
+            {dnd.items.lanes.map((id) => {
+              const laneIndex = laneIndexFromId(id);
+              const lane = board.lanes[laneIndex];
+              if (!lane) return null;
+              return (
+                <Lane
+                  key={id}
+                  id={id}
+                  lane={lane}
+                  cardIds={dnd.items.cards[id] ?? []}
+                  overLaneId={dnd.overLaneId}
+                  hideDates={hideDates}
+                  hideTags={hideTags}
+                  laneWidth={laneWidth}
+                  onToggle={(entryIndex) => onToggle(laneIndex, entryIndex)}
+                  onRename={(entryIndex, title) =>
+                    onRename(laneIndex, entryIndex, title)
+                  }
+                  onAddCard={(title) => onAddCard(laneIndex, title)}
+                  onArchiveCard={(entryIndex) =>
+                    onArchiveCard(laneIndex, entryIndex)
+                  }
+                  onDeleteCard={(entryIndex) =>
+                    onDeleteCard(laneIndex, entryIndex)
+                  }
+                />
+              );
+            })}
+          </div>
+        </SortableContext>
+        <DragOverlay dropAnimation={null} zIndex={50}>
+          {overlay}
+        </DragOverlay>
+      </DndContext>
     </div>
   );
 }

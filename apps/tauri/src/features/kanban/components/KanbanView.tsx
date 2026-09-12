@@ -19,7 +19,7 @@ import {
   updateCardTitle,
 } from "../lib/board";
 import { useBoardPrefsStore } from "../lib/prefs-store";
-import { useKanbanDnd } from "../lib/dnd";
+import { useKanbanDnd } from "../hooks/useKanbanDnd";
 import { ArchivePanel } from "./ArchivePanel";
 import { Board } from "./Board";
 import { SettingsPanel } from "./SettingsPanel";
@@ -28,6 +28,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
   const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
   const { laneWidth, newCardPosition, hideDates, hideTags } =
     useBoardPrefsStore();
+  const dnd = useKanbanDnd({ board, applyMutation });
 
   if (!isLoaded) {
     return (
@@ -80,12 +81,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-1,#121110)]">
-      {/* Toolbar — always visible, pinned above the scrollable board. */}
-      <div className="flex h-8 shrink-0 items-center justify-end border-b border-[var(--sat-layout-border)] px-2">
-        <SettingsPanel />
-      </div>
-
+    <div className="relative flex h-full min-h-0 flex-col bg-[var(--sat-surface-1,#121110)]">
       <div className="min-h-0 flex-1">
         <Board
           board={board}
@@ -97,7 +93,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
           laneWidth={laneWidth}
           hideDates={hideDates}
           hideTags={hideTags}
-          dnd={useKanbanDnd({ board, applyMutation })}
+          dnd={dnd}
         />
       </div>
 
@@ -108,6 +104,11 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
           onDelete={handleDeleteArchived}
         />
       )}
+
+      {/* Settings float bottom-right over the board (toolbar removed). */}
+      <div className="absolute bottom-3 right-3 z-20">
+        <SettingsPanel floating />
+      </div>
     </div>
   );
 });

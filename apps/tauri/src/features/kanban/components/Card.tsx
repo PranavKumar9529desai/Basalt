@@ -4,32 +4,29 @@
  * lines (read-only v1), and the classic `@date` / `@@time` / `#tag` chips
  * (hideDates/hideTags board prefs gate them).
  *
- * The title sits inside a shadcn Button so the whole line is click-to-edit;
- * focus is granted via a ref effect (house rule: no `autoFocus` attribute).
- * The root carries the `data-kanban-card` / `data-lane` / `data-entry`
- * attributes the DnD resolver reads at pointermove.
+ * Each card is a @dnd-kit sortable item: the dragged card dims in place
+ * while the DragOverlay preview floats with the pointer — the card never
+ * disappears from the layout. The 5 px PointerSensor threshold keeps
+ * clicks/toggles/edits working; the title button is click-to-edit (focus
+ * granted via a ref effect — house rule: no `autoFocus` attribute).
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useSortable } from "@dnd-kit/sortable";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
-import type { CardDragHandlers } from "../lib/dnd";
 import type { Card as CardModel } from "../types";
+import { transformString } from "../lib/dnd";
 import { CardMenu } from "./CardMenu";
 
 export interface CardProps {
+  /** Card dnd id (`lib/dnd` `cardId`). */
+  id: string;
   card: CardModel;
-  /** Lane/entry indices drive the DOM attributes the DnD resolver reads. */
-  laneIndex: number;
-  entryIndex: number;
   onToggle: () => void;
   onRename: (title: string) => void;
-  /** True while this card is the one being dragged (visual dim only). */
-  dragging?: boolean;
-  dragHandlers?: CardDragHandlers;
-  /** Board display prefs. */
   hideDates?: boolean;
   hideTags?: boolean;
   /** Menu actions; when either is provided the hover menu renders. */
@@ -38,18 +35,18 @@ export interface CardProps {
 }
 
 export function Card({
+  id,
   card,
-  laneIndex,
-  entryIndex,
   onToggle,
   onRename,
-  dragging,
-  dragHandlers,
   hideDates,
   hideTags,
   onArchive,
   onDelete,
 }: CardProps) {
+  const { setNodeRef, transform, transition, isDragging, isOver, attributes, listeners } =
+    useSortable({ id, data: { type: "card" } });
+
   const done = card.check_char !== " ";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -57,8 +54,7 @@ export function Card({
 
   const displayTitle = card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
   const hasMenu = Boolean(onArchive || onDelete);
-  const showChips =
-    !hideDates && (card.metadata.date || card.metadata.time);
+  const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
   useEffect(() => {
@@ -73,14 +69,15 @@ export function Card({
 
   return (
     <div
-      data-kanban-card=""
-      data-lane={laneIndex}
-      data-entry={entryIndex}
-      {...(dragHandlers ?? {})}
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      style={{ transform: transformString(transform), transition }}
       className={cn(
-        "group rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] px-2.5 py-2 transition-colors hover:border-[var(--sat-accent-primary)]",
-        done && "opacity-70",
-        dragging && "opacity-40 saturate-50",
+        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-primary)] hover:shadow-md active:cursor-grabbing",
+        done && "bg-[var(--sat-surface-2,#171512)]",
+        isDragging && "opacity-40 saturate-50",
+        isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}
     >
       <div className="flex items-start gap-2">
@@ -129,7 +126,10 @@ export function Card({
 
         {hasMenu && !editing && (
           <div onPointerDown={(e) => e.stopPropagation()}>
-            <CardMenu onArchive={onArchive ?? (() => {})} onDelete={onDelete ?? (() => {})} />
+            <CardMenu
+              onArchive={onArchive ?? (() => {})}
+              onDelete={onDelete ?? (() => {})}
+            />
           </div>
         )}
       </div>

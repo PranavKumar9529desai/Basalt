@@ -12,6 +12,7 @@ import {
   cardCount,
   createCard,
   deleteArchivedCard,
+  insertionEntryIndex,
   moveCard,
   moveLane,
   removeCard,
@@ -19,7 +20,7 @@ import {
   toggleCard,
   updateCardTitle,
 } from "./board";
-import type { Card, KanbanBoard } from "../types";
+import type { Card, KanbanBoard, LaneEntry } from "../types";
 
 /** Mirror of `crates/basalt-kanban/tests/fixtures/basic.md` (parsed shape). */
 function makeBoard(): KanbanBoard {
@@ -265,5 +266,38 @@ describe("deleteArchivedCard", () => {
     expect(cardCount(board.archive!.entries)).toBe(1);
     // deleteArchivedCard(0) removed the first archived card ("Fix leaky faucet").
     expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
+  });
+});
+
+describe("insertionEntryIndex", () => {
+  it("points at the entry of the k-th card, preserving raw lines", () => {
+    const entries: LaneEntry[] = [createCard("A"), "", createCard("B"), "", createCard("C")];
+    expect(insertionEntryIndex(entries, 0)).toBe(0);
+    expect(insertionEntryIndex(entries, 1)).toBe(2); // after the raw line at 1
+    expect(insertionEntryIndex(entries, 3)).toBe(5); // past the last card → append
+  });
+
+  it("appends at the very end when cardOrder reaches the card count", () => {
+    expect(insertionEntryIndex([createCard("A")], 1)).toBe(1);
+    expect(insertionEntryIndex([createCard("A"), "", createCard("B")], 2)).toBe(3);
+  });
+
+  it("returns entries.length for an empty (or raw-only) lane", () => {
+    expect(insertionEntryIndex([], 0)).toBe(0);
+    expect(insertionEntryIndex(["", ""], 0)).toBe(2);
+  });
+
+  it("skips the origin card for same-lane moves", () => {
+    // [A, B, C] — moving B to card-order 0 lands before A (entry 0).
+    const entries: LaneEntry[] = [createCard("A"), createCard("B"), createCard("C")];
+    expect(insertionEntryIndex(entries, 0, 1)).toBe(0);
+    // Moving A (entry 0) to card-order 2 (after C) lands at the end (entry 3).
+    expect(insertionEntryIndex(entries, 2, 0)).toBe(3);
+    // Same-lane skip respects raw lines: [A, "", B], move A (entry 0) to
+    // card-order 0 → A lands before B but after the raw line (entry 2);
+    // card-order 1 → after B (append at 3). Card order counts CARDS only.
+    const withRaw: LaneEntry[] = [createCard("A"), "", createCard("B")];
+    expect(insertionEntryIndex(withRaw, 0, 0)).toBe(2);
+    expect(insertionEntryIndex(withRaw, 1, 0)).toBe(3);
   });
 });

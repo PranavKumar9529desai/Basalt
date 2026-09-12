@@ -1,92 +1,90 @@
 /**
- * One lane column: header (drag handle), cards (raw lines render as
- * separators), and the add-card input. Card entry indices are passed as-is
- * to the mutation layer, so raw lines keep their byte positions.
- *
- * DnD surfaces: `data-kanban-lane` for pointer-target resolution and the
- * card drop-line rendered before the indicated entry (or at the lane's end
- * when the indicator points past the last entry).
+ * One lane column: a sortable droppable (the whole column reorders lanes),
+ * hosting a vertical SortableContext for its cards. Raw lines render as
+ * inert separators and keep their byte position — sorting is card-only and
+ * addresses cards by entry index in the mutation layer.
  */
 
-import { Fragment } from "react";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Lane as LaneModel } from "../types";
-import type { CardDragHandlers, DropIndicator, LaneDragHandlers } from "../lib/dnd";
+import { cardId, laneIndexFromId, transformString } from "../lib/dnd";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
 import { ColumnHeader } from "./ColumnHeader";
 
 export interface LaneProps {
-  laneIndex: number;
+  /** Lane dnd id (`lane-<index>`). */
+  id: string;
   lane: LaneModel;
+  /** Card ids for the sortable context (live-reordered during a drag). */
+  cardIds: string[];
+  /** Lane id under the pointer — highlights this column while a card is
+   * dragged over any of its cards (the column's own `isOver` only fires
+   * when the lane itself is the collision target). */
+  overLaneId: string | null;
   onToggle: (entryIndex: number) => void;
   onRename: (entryIndex: number, title: string) => void;
   onAddCard: (title: string) => void;
   onArchiveCard: (entryIndex: number) => void;
   onDeleteCard: (entryIndex: number) => void;
-  /** DnD — attached to every card / the column header. */
-  cardHandlers: (entryIndex: number) => CardDragHandlers;
-  laneHeaderHandlers?: LaneDragHandlers;
-  indicator: DropIndicator | null;
-  /** Entry (in this lane) that is being dragged — dims that one card. */
-  draggingEntry: number | null;
-  /** Board display prefs forwarded to each card. */
   hideDates: boolean;
   hideTags: boolean;
   laneWidth: number;
 }
 
 export function Lane({
-  laneIndex,
+  id,
   lane,
+  cardIds,
+  overLaneId,
   onToggle,
   onRename,
   onAddCard,
   onArchiveCard,
   onDeleteCard,
-  cardHandlers,
-  laneHeaderHandlers,
-  indicator,
-  draggingEntry,
   hideDates,
   hideTags,
   laneWidth,
 }: LaneProps) {
-  const showLineBefore = (entryIndex: number) =>
-    indicator?.kind === "card" &&
-    indicator.laneIndex === laneIndex &&
-    indicator.entryIndex === entryIndex;
-
-  const showLineAfterAll =
-    indicator?.kind === "card" &&
-    indicator.laneIndex === laneIndex &&
-    indicator.entryIndex >= lane.entries.length;
+  const laneIndex = laneIndexFromId(id);
+  const { setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    data: { type: "lane" },
+  });
+  const isOver = overLaneId === id;
 
   return (
     <section
-      data-kanban-lane={laneIndex}
+      ref={setNodeRef}
       aria-label={lane.title}
-      style={{ width: laneWidth }}
+      style={{
+        width: laneWidth,
+        transform: transformString(transform),
+        transition,
+      }}
       className={cn(
-        "flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)]",
-        laneWidth !== 280 && "w-full",
+        "group flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)]",
+        isDragging && "relative z-10 opacity-40",
+        isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}
     >
-      <ColumnHeader lane={lane} dragHandlers={laneHeaderHandlers} />
+      <ColumnHeader lane={lane} />
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        <div className="flex flex-col gap-1.5">
-          {lane.entries.map((entry, entryIndex) => (
-            <Fragment key={entryIndex}>
-              {showLineBefore(entryIndex) && <DropLine />}
-              {typeof entry === "string" ? (
-                <div className="h-1.5" aria-hidden="true" />
+        <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
+          <div className="flex flex-col gap-1.5">
+            {lane.entries.map((entry, entryIndex) =>
+              typeof entry === "string" ? (
+                <div key={entryIndex} className="h-1.5" aria-hidden="true" />
               ) : (
                 <Card
+                  key={cardId(entry, laneIndex, entryIndex)}
+                  id={cardId(entry, laneIndex, entryIndex)}
                   card={entry}
-                  laneIndex={laneIndex}
-                  entryIndex={entryIndex}
-                  dragging={draggingEntry === entryIndex}
-                  dragHandlers={cardHandlers(entryIndex)}
                   hideDates={hideDates}
                   hideTags={hideTags}
                   onToggle={() => onToggle(entryIndex)}
@@ -94,23 +92,12 @@ export function Lane({
                   onArchive={() => onArchiveCard(entryIndex)}
                   onDelete={() => onDeleteCard(entryIndex)}
                 />
-              )}
-            </Fragment>
-          ))}
-          {showLineAfterAll && <DropLine />}
-        </div>
+              ),
+            )}
+          </div>
+        </SortableContext>
       </div>
       <AddCardInput onAdd={onAddCard} />
     </section>
-  );
-}
-
-/** The accent insertion line; never intercepts pointer for DnD resolution. */
-function DropLine() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none h-0.5 rounded-full bg-[var(--sat-accent-primary)]"
-    />
   );
 }

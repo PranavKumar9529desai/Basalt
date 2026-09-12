@@ -24,8 +24,13 @@ const LANE_WIDTHS: Array<{ label: string; value: LaneWidth }> = [
   { label: "Default", value: 280 },
   { label: "Wide", value: 320 },
 ];
+export interface SettingsPanelProps {
+  /** Bottom-right floating action button (board chrome) instead of a
+   * toolbar ghost icon. */
+  floating?: boolean;
+}
 
-export function SettingsPanel() {
+export function SettingsPanel({ floating = false }: SettingsPanelProps) {
   const {
     newCardPosition,
     laneWidth,
@@ -41,7 +46,13 @@ export function SettingsPanel() {
     <Popover>
       <PopoverTrigger
         render={
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Board settings">
+          <Button
+            type="button"
+            variant={floating ? "sat-primary" : "ghost"}
+            size="icon"
+            aria-label="Board settings"
+            className={cn(floating && "h-10 w-10 rounded-full shadow-lg")}
+          >
             <IconSettings className="h-4 w-4" />
           </Button>
         }

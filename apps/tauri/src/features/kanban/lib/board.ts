@@ -33,6 +33,28 @@ export function cardCount(entries: LaneEntry[]): number {
 }
 
 /**
+ * Entry index at which a card of the given 0-based CARD order should be
+ * inserted: the entry of the card that will follow it (raw lines keep
+ * position), or `entries.length` to append. `skipEntryIndex` excludes the
+ * card itself — used for same-lane moves, where entry indices are measured
+ * in the ORIGINAL list and `moveCard` adjusts for the removal.
+ */
+export function insertionEntryIndex(
+  entries: LaneEntry[],
+  cardOrder: number,
+  skipEntryIndex = -1,
+): number {
+  let seen = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    if (i === skipEntryIndex) continue;
+    if (typeof entries[i] === "string") continue;
+    if (seen === cardOrder) return i;
+    seen += 1;
+  }
+  return entries.length;
+}
+
+/**
  * Plugin-compatible block id (`uid(7)`): 7 chars of `[a-z0-9]`. Written back
  * on the card's first line exactly like the plugin (`^` + id).
  */

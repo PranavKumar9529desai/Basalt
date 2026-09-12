@@ -1,260 +1,178 @@
 /**
- * Kanban pointer DnD — the `useFileDrag`/`useTabDnD` session pattern
- * (ADR-050 §2.5 fallback: no @dnd-kit, no HTML5 drag, which WebKitGTK
- * blocks). A drag starts only after the pointer travels past 5 px, window
- * listeners outlive the leaf, and the drop is committed through the same
- * `applyMutation` seam as every other edit (mutation layer is DnD-agnostic).
+ * Kanban DnD — id scheme + pure layout helpers for the @dnd-kit
+ * multiple-containers drag (ADR-050 §2.5 rework). dnd-kit's PointerSensor
+ * listens to pointer events, which WebKitGTK does not block the way it
+ * blocks the HTML5 drag-and-drop API.
  *
- * Targets resolve at pointermove from the DOM (`data-kanban-card` /
- * `data-kanban-lane`), so the board never re-renders per move; the drop
- * line only appears at the indicator index. Card drags drop before/after a
- * card or at a lane's end; lane-header drags reorder lanes.
+ * Only cards are sortable; raw separator lines are inert and keep their
+ * byte position (the mutation layer in `lib/board.ts` is DnD-agnostic and
+ * addresses cards by ENTRY index). Ids are cheap and stable within a drag
+ * snapshot: lane ids encode the board lane index, card ids prefer the
+ * plugin block id with a positional fallback.
  */
 
-import { useCallback, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
-import type { KanbanBoard } from "../types";
-import { cardAt } from "./board";
-import { moveCard, moveLane } from "./board";
+import type { Card, KanbanBoard, Lane, LaneEntry } from "../types";
+import { insertionEntryIndex, moveCard, moveLane } from "./board";
 
-const DRAG_THRESHOLD_PX = 5;
+export const LANE_PREFIX = "lane-";
 
-export type DragSession =
-  | { kind: "card"; fromLane: number; fromEntry: number; label: string }
-  | { kind: "lane"; fromLane: number; label: string };
+/** Lane id for a board lane index — the id ENCODES the index (`lane-2`). */
+export const laneId = (laneIndex: number): string => `${LANE_PREFIX}${laneIndex}`;
 
-export type DropIndicator =
-  | { kind: "card"; laneIndex: number; entryIndex: number }
-  | { kind: "lane"; laneIndex: number };
-
-export interface DragGhost {
-  x: number;
-  y: number;
-  label: string;
+/** Board lane index encoded in a lane id. */
+export function laneIndexFromId(id: string): number {
+  return Number(id.slice(LANE_PREFIX.length));
 }
 
-export interface CardDragHandlers {
-  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+export const isLaneId = (id: string): boolean => id.startsWith(LANE_PREFIX);
+
+/** Stable card id: plugin block id, else a positional fallback. */
+export function cardId(
+  card: Card,
+  laneIndex: number,
+  entryIndex: number,
+): string {
+  return card.block_id
+    ? `card-${card.block_id}`
+    : `card-${laneIndex}-${entryIndex}`;
 }
 
-export interface LaneDragHandlers {
-  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+/** Live drag layout: lane ids in visual order, card ids per lane. */
+export interface Items {
+  lanes: string[];
+  cards: Record<string, string[]>;
 }
 
-export interface UseKanbanDndOptions {
+/** What the DragOverlay renders while a drag is active. */
+export type ActiveDrag =
+  | { kind: "card"; card: Card; laneIndex: number; entryIndex: number }
+  | { kind: "lane"; lane: Lane; laneIndex: number };
+
+/** Origin of a card at drag start (needed to commit the drop). */
+export interface CardOrigin {
+  laneIndex: number;
+  entryIndex: number;
+  cardOrder: number;
+}
+
+/** Origin of a lane at drag start (for lane reorder commits). */
+export interface LaneOrigin {
+  laneIndex: number;
+  lane: Lane;
+}
+
+/** Everything captured when a drag starts, so the drop commits against a
+ * frozen board (the live board never changes mid-drag). */
+export interface DragSnapshot {
   board: KanbanBoard;
-  applyMutation: (mutate: (board: KanbanBoard) => KanbanBoard) => void;
+  cards: Map<string, CardOrigin>;
+  lanes: Map<string, LaneOrigin>;
 }
 
-export interface KanbanDnd {
-  drag: DragSession | null;
-  indicator: DropIndicator | null;
-  ghost: DragGhost | null;
-  /** Attach to a card's root element. */
-  cardHandlers: (laneIndex: number, entryIndex: number) => CardDragHandlers;
-  /** Attach to a lane header (the whole header is the reorder handle). */
-  laneHeaderHandlers: (laneIndex: number) => LaneDragHandlers;
+/** Build the layout from a board. */
+export function buildItems(board: KanbanBoard | null): Items {
+  if (!board) return { lanes: [], cards: {} };
+  const cards: Record<string, string[]> = {};
+  board.lanes.forEach((lane, li) => {
+    cards[laneId(li)] = lane.entries.flatMap((entry, ei) =>
+      typeof entry === "string" ? [] : [cardId(entry, li, ei)],
+    );
+  });
+  return { lanes: board.lanes.map((_, li) => laneId(li)), cards };
 }
 
-/** Append sentinel — beyond `entries.length` clamps to a lane-end insert. */
-const LANE_END = Number.MAX_SAFE_INTEGER;
+/** Capture origin positions + board for commit-at-drop. */
+export function buildSnapshot(board: KanbanBoard | null): DragSnapshot | null {
+  if (!board) return null;
+  const cards = new Map<string, CardOrigin>();
+  const lanes = new Map<string, LaneOrigin>();
+  board.lanes.forEach((lane, li) => {
+    lanes.set(laneId(li), { laneIndex: li, lane });
+    let cardOrder = 0;
+    lane.entries.forEach((entry, ei) => {
+      if (typeof entry === "string") return;
+      cards.set(cardId(entry, li, ei), { laneIndex: li, entryIndex: ei, cardOrder });
+      cardOrder += 1;
+    });
+  });
+  return { board, cards, lanes };
+}
 
-function resolveDropTarget(
-  x: number,
-  y: number,
-  kind: DragSession["kind"],
-): DropIndicator | null {
-  const el = document.elementFromPoint(x, y);
-  if (!el) return null;
+/** The lane a droppable id (lane or card) currently belongs to. */
+export function findLaneOf(items: Items, id: string): string | null {
+  if (id in items.cards) return id;
+  const lane = items.lanes.find((l) => items.cards[l]?.includes(id));
+  return lane ?? null;
+}
 
-  if (kind === "lane") {
-    // Lane reorder: any lane element (header, cards, background) is a target
-    // lane; the drop column snaps to its left edge.
-    const laneEl = el.closest<HTMLElement>("[data-kanban-lane]");
-    return laneEl
-      ? { kind: "lane" as const, laneIndex: Number(laneEl.dataset.lane) }
-      : null;
+/** Insert `activeId` into a lane's card list before `overId` (append when
+ * `overId` is the lane itself / not found). `below` = pointer is past the
+ * over item's bottom edge → insert after it. */
+export function insertCardInto(
+  cards: string[],
+  activeId: string,
+  overId: string,
+  below: boolean,
+): string[] {
+  const rest = cards.filter((id) => id !== activeId);
+
+  const overIndex = cards.indexOf(overId);
+  if (overIndex === -1) return [...rest, activeId];
+  const at = Math.min(overIndex + (below ? 1 : 0), rest.length);
+  return [...rest.slice(0, at), activeId, ...rest.slice(at)];
+}
+
+/** Commit a drop against the frozen snapshot: ONE mutation (lane reorder or
+ * card move), no-op when the item lands back on itself. */
+export function commitDrop(
+  snapshot: DragSnapshot,
+  items: Items,
+  activeId: string,
+  overId: string,
+  applyMutation: (mutate: (board: KanbanBoard) => KanbanBoard) => void,
+): void {
+  if (isLaneId(activeId)) {
+    const targetLaneId = findLaneOf(items, overId);
+    if (!targetLaneId) return;
+    // Commit at the ACTIVE lane's final position in the live layout — the
+    // hovered lane only validates the drop is on the board (it may already
+    // have been shifted away by the live reorder).
+    const from = laneIndexFromId(activeId);
+    const to = items.lanes.indexOf(activeId);
+    if (from !== -1 && to !== -1 && from !== to) {
+      applyMutation((b) => moveLane(b, from, to));
+    }
+    return;
   }
-
-  // Card drag: prefer a card boundary, else the enclosing lane → lane end.
-  const cardEl = el.closest<HTMLElement>("[data-kanban-card]");
-  if (cardEl) {
-    const laneIndex = Number(cardEl.dataset.lane);
-    const entryIndex = Number(cardEl.dataset.entry);
-    const rect = cardEl.getBoundingClientRect();
-    const after = y > rect.top + rect.height / 2;
-    return {
-      kind: "card" as const,
-      laneIndex,
-      entryIndex: after ? entryIndex + 1 : entryIndex,
-    };
-  }
-  const laneEl = el.closest<HTMLElement>("[data-kanban-lane]");
-  if (laneEl) {
-    return {
-      kind: "card" as const,
-      laneIndex: Number(laneEl.dataset.lane),
-      entryIndex: LANE_END,
-    };
-  }
-  return null;
+  const origin = snapshot.cards.get(activeId);
+  const targetLaneId = findLaneOf(items, overId);
+  if (!origin || !targetLaneId) return;
+  const toLaneIndex = items.lanes.indexOf(targetLaneId);
+  const k = items.cards[targetLaneId].indexOf(activeId);
+  if (k === -1) return;
+  if (toLaneIndex === origin.laneIndex && k === origin.cardOrder) return;
+  const targetEntries: LaneEntry[] =
+    snapshot.board.lanes[toLaneIndex]?.entries ?? [];
+  const toEntry = insertionEntryIndex(
+    targetEntries,
+    k,
+    toLaneIndex === origin.laneIndex ? origin.entryIndex : -1,
+  );
+  applyMutation((b) =>
+    moveCard(b, origin.laneIndex, origin.entryIndex, toLaneIndex, toEntry),
+  );
 }
 
-function swallowClickAfterDrag(e: MouseEvent) {
-  e.preventDefault();
-  e.stopPropagation();
-}
-
-export function useKanbanDnd({
-  board,
-  applyMutation,
-}: UseKanbanDndOptions): KanbanDnd {
-  const [drag, setDrag] = useState<DragSession | null>(null);
-  const [indicator, setIndicator] = useState<DropIndicator | null>(null);
-  const [ghost, setGhost] = useState<DragGhost | null>(null);
-
-  const dragRef = useRef<DragSession | null>(null);
-  const pendingRef = useRef<{ startX: number; startY: number } | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
-
-  const endSession = useCallback(() => {
-    cleanupRef.current?.();
-    cleanupRef.current = null;
-    pendingRef.current = null;
-    dragRef.current = null;
-    setDrag(null);
-    setIndicator(null);
-    setGhost(null);
-  }, []);
-
-  const commitDrop = useCallback(
-    (session: DragSession, target: DropIndicator) => {
-      if (session.kind === "lane") {
-        if (target.kind === "lane" && target.laneIndex !== session.fromLane) {
-          applyMutation((b) => moveLane(b, session.fromLane, target.laneIndex));
-        }
-        return;
-      }
-      if (target.kind !== "card") return;
-      const sameSpot =
-        target.laneIndex === session.fromLane &&
-        (target.entryIndex === session.fromEntry ||
-          target.entryIndex === session.fromEntry + 1);
-      if (sameSpot) return; // dropped on itself / directly after itself
-      applyMutation((b) =>
-        moveCard(
-          b,
-          session.fromLane,
-          session.fromEntry,
-          target.laneIndex,
-          target.entryIndex,
-        ),
-      );
-    },
-    [applyMutation],
-  );
-
-  const begin = useCallback(
-    (event: ReactPointerEvent<HTMLElement>, session: DragSession) => {
-      if (event.button !== 0 || dragRef.current || pendingRef.current) return;
-      if (cleanupRef.current) {
-        endSession();
-        return;
-      }
-      pendingRef.current = { startX: event.clientX, startY: event.clientY };
-
-      const onPointerMove = (e: globalThis.PointerEvent) => {
-        if (!pendingRef.current) return;
-        if (!dragRef.current) {
-          const dx = e.clientX - pendingRef.current.startX;
-          const dy = e.clientY - pendingRef.current.startY;
-          if (dx * dx + dy * dy < DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
-            return;
-          }
-          dragRef.current = session;
-          setDrag(session);
-        }
-        setGhost({ x: e.clientX, y: e.clientY, label: session.label });
-        setIndicator(resolveDropTarget(e.clientX, e.clientY, session.kind));
-      };
-
-      const onPointerUp = (e: globalThis.PointerEvent) => {
-        if (!pendingRef.current) return;
-        if (dragRef.current) {
-          setGhost({ x: e.clientX, y: e.clientY, label: session.label });
-          const target = resolveDropTarget(e.clientX, e.clientY, session.kind);
-          if (target) commitDrop(session, target);
-          // Swallow the synthetic click after a real drag so a drop does not
-          // also toggle/rename the card (or open the lane under the cursor).
-          window.addEventListener("click", swallowClickAfterDrag, {
-            capture: true,
-            once: true,
-          });
-        }
-        endSession();
-      };
-
-      const onPointerCancel = () => {
-        if (pendingRef.current) endSession();
-      };
-
-      const onWindowBlur = () => {
-        if (pendingRef.current) endSession();
-      };
-
-      const onKeyDown = (e: KeyboardEvent) => {
-        if (e.key === "Escape" && pendingRef.current) endSession();
-      };
-
-      const onSelectStart = (e: Event) => {
-        if (dragRef.current) e.preventDefault();
-      };
-
-      window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onPointerCancel);
-      window.addEventListener("blur", onWindowBlur);
-      window.addEventListener("keydown", onKeyDown);
-      window.addEventListener("selectstart", onSelectStart);
-      cleanupRef.current = () => {
-        window.removeEventListener("pointermove", onPointerMove);
-        window.removeEventListener("pointerup", onPointerUp);
-        window.removeEventListener("pointercancel", onPointerCancel);
-        window.removeEventListener("blur", onWindowBlur);
-        window.removeEventListener("keydown", onKeyDown);
-        window.removeEventListener("selectstart", onSelectStart);
-      };
-    },
-    [commitDrop, endSession],
-  );
-
-  const cardHandlers = useCallback(
-    (laneIndex: number, entryIndex: number): CardDragHandlers => ({
-      onPointerDown: (event) => {
-        const card = cardAt(board.lanes[laneIndex]?.entries ?? [], entryIndex);
-        if (!card) return;
-        const label = card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
-        begin(event, {
-          kind: "card",
-          fromLane: laneIndex,
-          fromEntry: entryIndex,
-          label,
-        });
-      },
-    }),
-    [board, begin],
-  );
-
-  const laneHeaderHandlers = useCallback(
-    (laneIndex: number): LaneDragHandlers => ({
-      onPointerDown: (event) => {
-        const lane = board.lanes[laneIndex];
-        if (!lane) return;
-        begin(event, { kind: "lane", fromLane: laneIndex, label: lane.title });
-      },
-    }),
-    [board, begin],
-  );
-
-  return { drag, indicator, ghost, cardHandlers, laneHeaderHandlers };
+/** CSS transform string for a dnd-kit `Transform` — byte-identical to
+ * `CSS.Transform.toString` from `@dnd-kit/utilities` (kept local to avoid
+ * resolving that namespace through the bundler). */
+export function transformString(
+  transform: { x: number; y: number; scaleX: number; scaleY: number } | null,
+): string | undefined {
+  if (!transform) return undefined;
+  const { x, y, scaleX, scaleY } = transform;
+  const translate = `translate3d(${x ? Math.round(x) : 0}px, ${
+    y ? Math.round(y) : 0
+  }px, 0)`;
+  return `${translate} scaleX(${scaleX}) scaleY(${scaleY})`;
 }
