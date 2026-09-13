@@ -18,7 +18,7 @@
  * stays in Shell because those commands depend on `controller` from
  * useWorkspace, which is a runtime hook result — not boot data.
  */
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { BootResult } from "../features/vault";
 import { initSettings } from "../features/settings/lib/settings-data";
@@ -32,13 +32,20 @@ interface BootProps {
 }
 
 export function Boot({ boot }: BootProps) {
-  // Plain function call — reads boot.settings once and writes to the Zustand
-  // settings store. Idempotent: calling again with same data is a no-op.
-  initSettings(boot.settings);
+  const initializedRef = useRef(false);
 
-  // Session-only clipboard: stale cut-state (or canvas node snapshots) must
-  // never survive a restart. System clipboard (readText/writeText) is unaffected.
-  clipboardService.clearAllTyped();
+  // Hydrate before the first browser paint, but after Boot has committed. A
+  // render must stay pure: initSettings notifies AppearanceEffects through
+  // Zustand and would otherwise update a sibling while Boot is rendering.
+  useLayoutEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+    initSettings(boot.settings);
+
+    // Session-only clipboard: stale cut-state (or canvas node snapshots) must
+    // never survive a restart. System clipboard is unaffected.
+    clipboardService.clearAllTyped();
+  }, [boot.settings]);
 
   // Restores the previous session's tab layout from boot.workspace on mount,
   // then debounces saves back to Rust on structural mutations.

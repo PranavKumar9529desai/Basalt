@@ -213,6 +213,5 @@ export type StringSettingKey = {
 export function initSettings(backend: Record<string, unknown> | undefined) {
   if (!backend) return;
   const merged = { ...DEFAULTS, ...backend };
-  useSettingsStore.getState().set("__init__", undefined);
   useSettingsStore.setState({ values: merged });
 }
