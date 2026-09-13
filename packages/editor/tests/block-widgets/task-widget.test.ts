@@ -62,7 +62,7 @@ const TASK_RESULT: QueryResult = {
 };
 
 describe("renderTaskQueryResult", () => {
-  const parsed = parseTaskQuery("not done\nshow urgency");
+  const parsed = parseTaskQuery("not done\nshow urgency\nview list");
 
   it("renders checkbox status, priority badge, tags and urgency chip", () => {
     const html = renderTaskQueryResult(TASK_RESULT, parsed);
@@ -83,7 +83,7 @@ describe("renderTaskQueryResult", () => {
     );
     expect(html).toContain("cm-task-table-header");
     expect(html).toContain("cm-task-table-row");
-    expect(html).toContain("cm-task-status-label");
+    expect(html).toContain('aria-label="In progress"');
     expect(html).toContain("cm-task-date--due");
     expect(html).toContain("cm-task-table-line");
     expect(html).toContain("data-tq-menu=\"edit\"");
@@ -114,7 +114,7 @@ describe("renderTaskQueryResult", () => {
   });
 
   it("renders start, created and recurrence chips when present", () => {
-    const html = renderTaskQueryResult(TASK_RESULT, parseTaskQuery("not done"));
+    const html = renderTaskQueryResult(TASK_RESULT, parseTaskQuery("not done\nview list"));
     expect(html).toContain("cm-task-date--start");
     expect(html).toContain("▶️ 2026-09-11");
     expect(html).toContain("cm-task-date--created");
@@ -210,7 +210,7 @@ describe("TaskQueryWidget layout + async result", () => {
     const requestMeasure = vi.fn();
     const view = { requestMeasure } as unknown as EditorView;
     const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
-    const widget = new TaskQueryWidget("not done", runTasks, undefined);
+    const widget = new TaskQueryWidget("not done\nview list", runTasks, undefined);
 
     const dom = widget.toDOM(view);
     document.body.appendChild(dom);
@@ -228,7 +228,7 @@ describe("TaskQueryWidget layout + async result", () => {
 
   describe("TaskQueryWidget pointer-event contract", () => {
   it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
-    const widget = new TaskQueryWidget("not done", undefined, undefined);
+    const widget = new TaskQueryWidget("not done\nview list", undefined, undefined);
     expect(
       widget.ignoreEvent(
         new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
@@ -245,7 +245,7 @@ describe("TaskQueryWidget layout + async result", () => {
 
     const view = new EditorView({
       state: EditorState.create({
-        doc: "before\n```tasks\nnot done\n```\nafter",
+        doc: "before\n```tasks\nnot done\nview list\n```\nafter",
         extensions: createEditorExtensions({ runTasksQuery: runTasks }),
       }),
       parent,
@@ -281,7 +281,7 @@ describe("TaskQueryWidget layout + async result", () => {
     expect(
       view.state.selection.main.head >= "before\n".length &&
         view.state.selection.main.head <=
-          "before\n```tasks\nnot done\n```\n".length - 1,
+          "before\n```tasks\nnot done\nview list\n```\n".length - 1,
     ).toBe(false);
     expect(parent.innerHTML).toContain("cm-task-item");
     view.destroy();
@@ -292,7 +292,7 @@ describe("TaskQueryWidget layout + async result", () => {
     // Prime the cache with the same body for today, then render again.
     const view = { requestMeasure: vi.fn() } as unknown as EditorView;
     const first = new TaskQueryWidget(
-      "not done",
+      "not done\nview list",
       async () => TASK_RESULT,
       undefined,
     );
@@ -301,7 +301,7 @@ describe("TaskQueryWidget layout + async result", () => {
     void dom; // async settles into cache via the promise chain
 
     return Promise.resolve().then(() => {
-      const second = new TaskQueryWidget("not done", undefined, undefined);
+      const second = new TaskQueryWidget("not done\nview list", undefined, undefined);
       const dom2 = second.toDOM(view);
       expect(dom2.innerHTML).toContain("cm-task-item");
       expect(dom2.querySelector(".cm-task-loading")).toBeNull();
@@ -310,7 +310,7 @@ describe("TaskQueryWidget layout + async result", () => {
 
   it("shows an error state when the engine rejects", async () => {
     const runTasks = vi.fn().mockRejectedValue(new Error("boom"));
-    const widget = new TaskQueryWidget("not done", runTasks, undefined);
+      const widget = new TaskQueryWidget("not done\nview list", runTasks, undefined);
     const dom = widget.toDOM({
       requestMeasure: vi.fn(),
     } as unknown as EditorView);
@@ -340,7 +340,7 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(parent.innerHTML).toContain("cm-task-item");
+    expect(parent.innerHTML).toContain("cm-task-table-row");
     expect(parent.innerHTML).toContain("Ship ADR-048");
     // The query sent to the engine is the parsed TaskQuery.
     expect(runTasks).toHaveBeenCalledWith(

@@ -73,7 +73,11 @@ export function bindTaskQueryInteractions(
         button.disabled = false;
         // Authoritative status straight from toggle_task IPC — the refresh
         // reconciles any drift when the vault-change event lands.
-        if (next) toggle.setAttribute("data-status", next);
+        if (next) {
+          toggle.setAttribute("data-status", next);
+          toggle.setAttribute("title", next.replace("_", " "));
+          toggle.setAttribute("aria-label", next.replace("_", " "));
+        }
       };
       const out = deps.onToggleTask?.(path, line);
       if (out && typeof (out as Promise<unknown>).then === "function") {

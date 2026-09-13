@@ -21,6 +21,21 @@ import { openExternalUrl, openLinkedNote } from "./lib/linkFetch";
 import { createDocChangedListener } from "./lib/viewEvents";
 import { showPasteAsPicker } from "../lib/pasteAsPicker";
 
+function taskStatusChar(status: string): string {
+  switch (status) {
+    case "in_progress":
+      return "/";
+    case "done":
+      return "x";
+    case "on_hold":
+      return "?";
+    case "cancelled":
+      return "-";
+    default:
+      return " ";
+  }
+}
+
 /**
  * The note I/O surface the controller talks to — a structural subset of
  * `useNoteIO`'s return (the persistence paths plus the two setters that
@@ -183,7 +198,7 @@ export class EditorController {
       editFrontmatter,
       runQuery: this.io.runQuery,
       runTasksQuery: this.io.runTasksQuery,
-      onToggleTask: this.services.onToggleTask,
+      onToggleTask: this.toggleTask,
       onEditTask: this.services.onEditTask,
       resolveAsset: this.services.resolveAsset,
       onTableCursorChange,
@@ -194,6 +209,44 @@ export class EditorController {
     openLinkedNote(linkName, this.services, (status) =>
       this.io.setStatus(status),
     );
+  };
+
+  /**
+   * Task rows can mutate a file directly through Rust, including a file that
+   * is already open in this controller. Reconcile the one checkbox character
+   * into every cached state for that path so a later autosave/tab switch
+   * cannot write the pre-toggle document back over the task mutation.
+   */
+  toggleTask = async (path: string, line: number) => {
+    const next = await this.services.onToggleTask?.(path, line);
+    if (!next) return next;
+
+    const statusChar = taskStatusChar(String(next));
+    for (const [tabId, state] of this.statesRef) {
+      const meta = this.tabMetaRef.get(tabId);
+      if (!meta || meta.path !== path || line < 1 || line > state.doc.lines) {
+        continue;
+      }
+      const target = state.doc.line(line);
+      const match = /^(\s*-\s*\[)([^\]])(\])/.exec(target.text);
+      if (!match) continue;
+      const statusOffset = target.from + match[1].length;
+      if (tabId === this.currentTab?.id && this.view) {
+        if (this.view.state.doc.line(line).from === target.from) {
+          this.view.dispatch({
+            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+          });
+        }
+      } else {
+        this.statesRef.set(
+          tabId,
+          state.update({
+            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+          }).state,
+        );
+      }
+    }
+    return next;
   };
 
   /** `#tag` pill click — open search with `tag:<tag>` (shell-provided

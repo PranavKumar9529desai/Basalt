@@ -2,6 +2,7 @@ import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 import { classifyMediaExtension } from "@workspace/editor/media";
+import { clearTaskQueryCache, refreshTaskQueryWidgets } from "@workspace/editor";
 import { extensionOf } from "@workspace/ui";
 
 import { resolveLeafType } from "./leafType";
@@ -91,6 +92,18 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     });
   }, []);
 
+  const onToggleTask = useCallback(async (path: string, line: number) => {
+    const next = await toggleTaskRow(path, line);
+    if (next) {
+      // Task writes are self-write suppressed at the vault event boundary.
+      // Reconcile task widgets explicitly so the next render cannot reuse a
+      // pre-toggle query result.
+      clearTaskQueryCache();
+      refreshTaskQueryWidgets();
+    }
+    return next;
+  }, []);
+
   return useMemo(
     () => ({
       openNote: ws.openNote,
@@ -128,7 +141,7 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
-      onToggleTask: toggleTaskRow,
+      onToggleTask,
       onEditTask: editTaskRow,
       // Read at call time (not memoized) so the drawing canvas's paste
       // fallback sees the freshest clipboard, never a stale snapshot.
@@ -156,6 +169,7 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       getOpenTabPaths,
       getTabInfo,
       onTabStructureChanged,
+      onToggleTask,
       openPinned,
       ws.renameNote,
       ws.vaultPath,

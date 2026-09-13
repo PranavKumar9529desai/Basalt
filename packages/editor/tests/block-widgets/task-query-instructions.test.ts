@@ -83,6 +83,11 @@ describe("rewriteTaskQueryBody", () => {
     expect(next).toBe("not done\nview list\n");
     expect(parseTaskQuery(next).display.view).toBe("list");
   });
+
+  it("uses table view when no explicit view instruction is present", () => {
+    expect(parseTaskQuery("not done").display.view).toBe("table");
+    expect(parseTaskQuery("not done\nview list").display.view).toBe("list");
+  });
 });
 
   it("splits a combined one-liner so the toolbar limit replaces it", () => {

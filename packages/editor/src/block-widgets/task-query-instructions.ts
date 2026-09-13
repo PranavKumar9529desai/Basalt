@@ -50,7 +50,7 @@ export function serializeDisplayLines(
   display: TaskDisplayOptions,
 ): string[] {
   const lines: string[] = [];
-  if (display.view !== "list") lines.push(`view ${display.view}`);
+  if (display.view !== "table") lines.push(`view ${display.view}`);
   if (display.shortMode) lines.push("short mode");
   for (const [key, text] of DISPLAY_LINE) {
     if (!display[key]) continue;

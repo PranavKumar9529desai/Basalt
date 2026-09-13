@@ -53,7 +53,7 @@ export interface TaskDisplayOptions {
 }
 
 export const DEFAULT_TASK_DISPLAY: TaskDisplayOptions = {
-  view: "list",
+  view: "table",
   shortMode: false,
   hidePriority: false,
   hideDue: false,

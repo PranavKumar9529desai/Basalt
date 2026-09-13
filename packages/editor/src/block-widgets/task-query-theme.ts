@@ -40,7 +40,7 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-task-table-header, .cm-task-table-row": {
     display: "grid",
-    gridTemplateColumns: "minmax(92px, 0.9fr) minmax(220px, 2.5fr) minmax(74px, 0.7fr) minmax(112px, 0.9fr) minmax(120px, 1fr) minmax(150px, 1.2fr)",
+    gridTemplateColumns: "minmax(82px, 0.8fr) minmax(0, 2.5fr) minmax(58px, 0.6fr) minmax(86px, 0.9fr) minmax(64px, 0.8fr) minmax(0, 1fr)",
     alignItems: "center",
     columnGap: "10px",
   },
@@ -103,6 +103,12 @@ export const TASK_WIDGET_THEME = EditorView.baseTheme({
     display: "flex",
     alignItems: "center",
     gap: "3px",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  ".cm-task-table-source .cm-task-backlink": {
     minWidth: "0",
     overflow: "hidden",
     textOverflow: "ellipsis",
