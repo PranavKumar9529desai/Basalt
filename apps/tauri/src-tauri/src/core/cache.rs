@@ -40,19 +40,42 @@ pub fn load_cached_vault(
     state: &AppState,
     app: &tauri::AppHandle,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
-    let cache_file = cache_path(app, vault_path);
+    load_cached_vault_timed(vault_path, state, app, None)
+}
 
+/// Timed variant of [`load_cached_vault`] — records the bincode deserialize
+/// and state-populate phase durations (µs) into `timings` when provided (boot
+/// TTI instrumentation, ADR-017).
+pub(crate) fn load_cached_vault_timed(
+    vault_path: &str,
+    state: &AppState,
+    app: &tauri::AppHandle,
+    mut timings: Option<&mut std::collections::HashMap<String, u64>>,
+) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
+    let cache_file = cache_path(app, vault_path);
+    let t = std::time::Instant::now();
     if let Some(cache) = VaultCache::load(&cache_file) {
+        if let Some(timings) = timings.as_mut() {
+            timings.insert(
+                "rust:cache_deserialize".into(),
+                t.elapsed().as_micros() as u64,
+            );
+        }
+        let t = std::time::Instant::now();
         let note_count = cache.vault.graph.metadata_cache.len();
         let mtimes = cache.file_mtimes.clone();
         *state
             .vault
             .write()
             .map_err(|_| "vault lock poisoned".to_string())? = cache.vault;
-
+        if let Some(timings) = timings.as_mut() {
+            timings.insert(
+                "rust:cache_populate_state".into(),
+                t.elapsed().as_micros() as u64,
+            );
+        }
         return Ok((note_count, mtimes));
     }
-
     Err("cache missing or invalid".to_string())
 }
 
@@ -78,7 +101,9 @@ pub fn load_or_index_vault(
 
         // Persist updated cache (rebuild to keep fresh file mtimes).
         let real_cache = VaultCache::build(vault_path, vault);
-        let _ = real_cache.save(&cache_file);
+        if let Err(e) = real_cache.save(&cache_file) {
+            eprintln!("[cache] incremental save failed: {e}");
+        }
         *state
             .vault
             .write()
@@ -92,7 +117,9 @@ pub fn load_or_index_vault(
     let note_count = vault.graph.metadata_cache.len();
 
     let cache = VaultCache::build(vault_path, vault);
-    let _ = cache.save(&cache_file);
+    if let Err(e) = cache.save(&cache_file) {
+        eprintln!("[cache] full-index save failed: {e}");
+    }
     *state
         .vault
         .write()
@@ -116,7 +143,9 @@ pub fn index_and_persist(
 
     let cache = VaultCache::build(vault_path, vault);
     let cache_file = cache_path(app, vault_path);
-    let _ = cache.save(&cache_file);
+    if let Err(e) = cache.save(&cache_file) {
+        eprintln!("[cache] index_and_persist save failed: {e}");
+    }
     *state
         .vault
         .write()

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl, ttiMark } from "../shared";
@@ -19,14 +20,22 @@ export const Route = createFileRoute("/")({
     ttiMark("boot_resolved");
     return { boot };
   },
-  pendingComponent: () => (
-    <div className="flex flex-col items-center justify-center flex-1 gap-3 text-[var(--sat-text-muted)]">
-      <div className="w-5 h-5 border-2 border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)] rounded-full animate-spin" />
-      <span className="text-sm text-[var(--sat-text-primary)]">
-        Loading vault…
-      </span>
-    </div>
-  ),
+  pendingComponent: function PendingLoader() {
+    // The static HTML splash is replaced by this spinner the moment React
+    // mounts — marks the end of "Loading Basalt…" / the start of the visible
+    // "Loading vault…" interval.
+    useEffect(() => {
+      ttiMark("pending_shown");
+    }, []);
+    return (
+      <div className="flex flex-col items-center justify-center flex-1 gap-3 text-[var(--sat-text-muted)]">
+        <div className="w-5 h-5 border-2 border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)] rounded-full animate-spin" />
+        <span className="text-sm text-[var(--sat-text-primary)]">
+          Loading vault…
+        </span>
+      </div>
+    );
+  },
 
   component: function RouteComponent() {
     const { boot } = Route.useLoaderData();

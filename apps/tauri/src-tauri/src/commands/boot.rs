@@ -32,17 +32,26 @@ pub fn run_preboot(app: AppHandle) {
         Err(poisoned) => poisoned.into_inner(),
     };
     let state = app.state::<AppState>();
-    let result = perform_boot(&state, &app);
-    *guard = Some(result.unwrap_or_else(|e| BootResult {
-        vault_path: None,
-        note_count: 0,
-        status: format!("boot_error:{e}"),
-        tree: Vec::new(),
-        settings: Default::default(),
-        workspace: Default::default(),
-        timings: Default::default(),
-        indexing: false,
-    }));
+    let result = match perform_boot(&state, &app) {
+        Ok(r) => {
+            log_boot_timeline(&r.status, &r.timings);
+            r
+        }
+        Err(e) => {
+            eprintln!("[boot] preboot failed: {e}");
+            BootResult {
+                vault_path: None,
+                note_count: 0,
+                status: format!("boot_error:{e}"),
+                tree: Vec::new(),
+                settings: Default::default(),
+                workspace: Default::default(),
+                timings: Default::default(),
+                indexing: false,
+            }
+        }
+    };
+    *guard = Some(result);
 }
 
 /// Record a phase duration (µs) into the boot timings map.
@@ -52,6 +61,17 @@ fn phase(timings: &mut HashMap<String, u64>, name: &str, start: Instant) {
 
 fn phase_duration(timings: &mut HashMap<String, u64>, name: &str, duration: Duration) {
     timings.insert(name.to_string(), duration.as_micros() as u64);
+}
+/// One-line boot timeline to stdout (the `tauri dev` terminal). Prints every
+/// `rust:*` phase; `status` is the boot mode (loaded_cache / cold_boot / …).
+fn log_boot_timeline(status: &str, timings: &HashMap<String, u64>) {
+    let mut phases: Vec<String> = timings
+        .iter()
+        .filter(|(k, _)| k.starts_with("rust:"))
+        .map(|(k, v)| format!("{k}={:.1}ms", *v as f64 / 1000.0))
+        .collect();
+    phases.sort();
+    eprintln!("[boot] status={status} {}", phases.join(" "));
 }
 
 #[derive(Serialize, Clone)]
@@ -80,6 +100,14 @@ pub struct BootResult {
 
 #[tauri::command]
 pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult> {
+    // True spawn→invoke arrival: when served from the preboot cache, the
+    // `process_to_invoke` stamp inside was recorded when the PREBOOT thread
+    // started (≈ process spawn), not when this webview invoke arrived. Stamp
+    // the real arrival here so the frontend's "spawn → painted" estimate is
+    // exact even when the webview was the slow part.
+    let arrival_ms = crate::process_uptime_ms().unwrap_or(0);
+    let lock_start = Instant::now();
+
     // Serve the speculative preboot result when available. If the preboot
     // thread is still computing, this lock BLOCKS until it finishes — never
     // double work. Poison recovery falls through to inline compute.
@@ -88,12 +116,26 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        if let Some(pre) = guard.take() {
+        if let Some(mut pre) = guard.take() {
+            pre.timings
+                .insert("process_to_invoke".into(), arrival_ms * 1000);
+            pre.timings.insert(
+                "invoke_wait_on_preboot_us".into(),
+                lock_start.elapsed().as_micros() as u64,
+            );
+            log_boot_timeline(&pre.status, &pre.timings);
             return Ok(pre);
         }
         // None: preboot never ran (e.g. thread spawn failed) — fall through.
     }
-    perform_boot(state.inner(), &app)
+    let mut result = perform_boot(state.inner(), &app)?;
+    result.timings.insert("process_to_invoke".into(), arrival_ms * 1000);
+    result.timings.insert(
+        "invoke_wait_on_preboot_us".into(),
+        lock_start.elapsed().as_micros() as u64,
+    );
+    log_boot_timeline(&result.status, &result.timings);
+    Ok(result)
 }
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
@@ -178,7 +220,13 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // same cache twice just to validate it and then populate state.
     let cached = {
         let t = Instant::now();
-        let result = crate::cache::load_cached_vault(&vault_path, state, app).ok();
+        let result = crate::cache::load_cached_vault_timed(
+            &vault_path,
+            state,
+            app,
+            Some(&mut timings),
+        )
+        .ok();
         phase(&mut timings, "rust:vault_load_or_index", t);
         result
     };

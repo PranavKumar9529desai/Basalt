@@ -43,9 +43,79 @@ impl FileMetadata {
 
 mod frontmatter_serde {
     use serde::{Deserialize, Deserializer, Serializer};
+    use serde_yaml_ng::Value as Yaml;
+
+    /// YAML → JSON, stringifying any non-string mapping key along the way.
+    ///
+    /// Why: frontmatter can contain template placeholders such as
+    /// `date: {{date}}`, which YAML parses as a FLOW MAPPING — i.e. a mapping
+    /// whose key is itself a mapping. `serde_json::to_string` rejects
+    /// non-string map keys (`SerializeError("key must be a string")`), which
+    /// previously aborted every bincode cache save (orphaned `.tmp`, no final
+    /// file, permanent cold boot). Stringifying keys is lossless — the key's
+    /// JSON text IS the key — and the format of ordinary string-keyed
+    /// frontmatter is byte-identical to the old encoding.
+    fn yaml_to_json(v: &Yaml) -> serde_json::Value {
+        match v {
+            Yaml::Null => serde_json::Value::Null,
+            Yaml::Bool(b) => serde_json::Value::Bool(*b),
+            Yaml::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    serde_json::Value::Number(i.into())
+                } else if let Some(u) = n.as_u64() {
+                    serde_json::Value::Number(u.into())
+                } else {
+                    match serde_json::Number::from_f64(n.as_f64().unwrap_or(0.0)) {
+                        Some(j) => serde_json::Value::Number(j),
+                        // Non-finite (.nan / .inf) — JSON has no literal.
+                        None => serde_json::Value::String(n.to_string()),
+                    }
+                }
+            }
+            Yaml::String(s) => serde_json::Value::String(s.clone()),
+            Yaml::Sequence(seq) => {
+                serde_json::Value::Array(seq.iter().map(yaml_to_json).collect())
+            }
+            Yaml::Mapping(map) => {
+                let mut obj = serde_json::Map::new();
+                for (k, val) in map {
+                    let key = match k {
+                        Yaml::String(s) => s.clone(),
+                        other => yaml_to_json(other).to_string(),
+                    };
+                    obj.insert(key, yaml_to_json(val));
+                }
+                serde_json::Value::Object(obj)
+            }
+            Yaml::Tagged(t) => yaml_to_json(&t.value),
+        }
+    }
+
+    fn json_to_yaml(v: &serde_json::Value) -> Yaml {
+        match v {
+            serde_json::Value::Null => Yaml::Null,
+            serde_json::Value::Bool(b) => Yaml::Bool(*b),
+            serde_json::Value::Number(n) => n
+                .as_i64()
+                .map(Yaml::from)
+                .or_else(|| n.as_u64().map(Yaml::from))
+                .unwrap_or_else(|| Yaml::from(n.as_f64().unwrap_or(0.0))),
+            serde_json::Value::String(s) => Yaml::String(s.clone()),
+            serde_json::Value::Array(a) => {
+                Yaml::Sequence(a.iter().map(json_to_yaml).collect())
+            }
+            serde_json::Value::Object(o) => {
+                let mut m = serde_yaml_ng::Mapping::new();
+                for (k, val) in o {
+                    m.insert(Yaml::String(k.clone()), json_to_yaml(val));
+                }
+                Yaml::Mapping(m)
+            }
+        }
+    }
 
     pub fn serialize<S>(
-        val: &Option<serde_yaml_ng::Value>,
+        val: &Option<Yaml>,
         serializer: S,
     ) -> Result<S::Ok, S::Error>
     where
@@ -53,23 +123,26 @@ mod frontmatter_serde {
     {
         match val {
             Some(v) => {
-                let json = serde_json::to_string(v).map_err(serde::ser::Error::custom)?;
+                let json = serde_json::to_string(&yaml_to_json(v))
+                    .map_err(serde::ser::Error::custom)?;
                 serializer.serialize_some(&json)
             }
             None => serializer.serialize_none(),
         }
     }
 
-    pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<serde_yaml_ng::Value>, D::Error>
+    pub fn deserialize<'de, D>(
+        deserializer: D,
+    ) -> Result<Option<Yaml>, D::Error>
     where
         D: Deserializer<'de>,
     {
         let opt: Option<String> = Option::deserialize(deserializer)?;
         match opt {
             Some(json) => {
-                let val: serde_yaml_ng::Value =
+                let val: serde_json::Value =
                     serde_json::from_str(&json).map_err(serde::de::Error::custom)?;
-                Ok(Some(val))
+                Ok(Some(json_to_yaml(&val)))
             }
             None => Ok(None),
         }

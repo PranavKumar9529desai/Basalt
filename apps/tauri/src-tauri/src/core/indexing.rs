@@ -172,7 +172,9 @@ pub fn start_fused_indexing(
                 if let Some(vault) = vault_clone {
                     let cache = VaultCache::build(&vault_path, vault);
                     let cache_file = cache_path(&app_handle, &vault_path);
-                    let _ = cache.save(&cache_file);
+                    if let Err(e) = cache.save(&cache_file) {
+                        eprintln!("[cache] fused-index save failed: {e}");
+                    }
                 }
             }
 
@@ -276,7 +278,9 @@ pub fn start_background_mtime_sync(
                 if let Ok(vault_guard) = vault_arc.read() {
                     let cache = VaultCache::build(&vault_path, vault_guard.clone());
                     let cache_file = cache_path(&app_handle, &vault_path);
-                    let _ = cache.save(&cache_file);
+                    if let Err(e) = cache.save(&cache_file) {
+                        eprintln!("[cache] mtime-sync save failed: {e}");
+                    }
                 }
             }
         })

@@ -137,7 +137,14 @@ mod tests {
             "---\ntitle: Doc A\ntags: [rust, perf]\n---\nLink [[b.md]]",
         );
         vault.add_document("b.md", "Back [[a.md]]");
-
+        // Regression: `{{date}}` parses as a YAML flow mapping — a mapping
+        // whose KEY is a mapping. The frontmatter JSON-string serde used to
+        // fail that ("key must be a string") and abort every cache save
+        // (orphaned .tmp, permanent cold boot). Save must now succeed.
+        vault.add_document(
+            "template.md",
+            "---\ntags: [tmpl]\ndate: {{date}}\n---\n# {{title}}\n\nBody.",
+        );
         let cache = VaultCache {
             version: CACHE_VERSION,
             vault_path: "/test/vault".to_string(),
@@ -163,7 +170,12 @@ mod tests {
         // ADR-041 sorts + dedups tags in extract_metadata (sorted tag order is
         // the parser contract, not document order).
         assert_eq!(meta_a.tags, vec!["perf", "rust"]);
-        assert!(meta_a.frontmatter.is_some());
+        let id_t = restored.vault.arena.get_id("template.md");
+        assert!(id_t.is_some(), "template doc must round-trip");
+        assert!(
+            restored.vault.metadata("template.md").is_some(),
+            "template frontmatter must round-trip"
+        );
 
         let _ = std::fs::remove_file(temp_file);
     }

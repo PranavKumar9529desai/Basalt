@@ -29,6 +29,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   Suspense,
 } from "react";
@@ -53,6 +54,7 @@ import {
   useGestures,
   ViewHeader,
   startEditorContextSync,
+  ttiMark,
 } from "../shared";
 import { setTaskContext } from "../features/tasks/lib/commands";
 import "../features/search/lib/commands";
@@ -86,6 +88,9 @@ export function Shell({ boot }: ShellProps) {
 }
 
 function WorkspaceShell() {
+  // TTI: React has committed the workspace DOM (pre-paint). Splits the
+  // "boot resolved → painted" gap into render+commit vs effects+frame cost.
+  useLayoutEffect(() => ttiMark("shell_committed"), []);
   const ws = useAppContext();
   const leftCollapsed = useTabsStore(
     (s) => s.docks.left?.collapsed ?? false,

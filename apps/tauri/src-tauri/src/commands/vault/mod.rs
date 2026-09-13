@@ -32,7 +32,9 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 
     let cache = VaultCache::build(&vault_path, vault);
     let cache_file = cache_path(&app, &vault_path);
-    let _ = cache.save(&cache_file);
+    if let Err(e) = cache.save(&cache_file) {
+        eprintln!("[cache] reindex save failed: {e}");
+    }
     let paths: Vec<String> = cache
         .vault
         .arena

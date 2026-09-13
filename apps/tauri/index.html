@@ -8,6 +8,13 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Basalt</title>
+    <script>
+      // Earliest webview-side timestamp: evaluates before ANY module fetch/eval.
+      // tti.ts compares it against ttiMark("js_entry") — which runs after the
+      // module graph imports hoist/evaluate — to get the true bundle fetch+eval
+      // cost, i.e. exactly how long the "Loading Basalt…" splash is visible.
+      window.__basaltStart = performance.now();
+    </script>
     <style>
       html,
       body,

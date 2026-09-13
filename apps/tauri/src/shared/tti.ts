@@ -17,6 +17,13 @@ import { invoke } from "@tauri-apps/api/core";
  *   loader starts and adds the measured loader→paint tail onto it.
  */
 
+declare global {
+  interface Window {
+    /** Stamped by an inline script in index.html BEFORE any module fetch. */
+    __basaltStart?: number;
+  }
+}
+
 const marks: Record<string, number> = {};
 /** One report per session — StrictMode double-mounts must not double-write. */
 let reported = false;
@@ -38,28 +45,51 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
 
   const m = (n: string) => marks[n];
   const has = (...ns: string[]) => ns.every((n) => marks[n] !== undefined);
+  // nav start ≈ the inline-script stamp (index.html). Falls back to js_entry
+  // when the script is absent (e.g. unit tests).
+  const bootStart = window.__basaltStart ?? m("js_entry");
 
   const rows: { phase: string; ms: number }[] = [];
   const push = (phase: string, ms: number | undefined) => {
     if (ms !== undefined && Number.isFinite(ms)) rows.push({ phase, ms });
   };
 
+  if (has("js_entry"))
+    push(
+      "webview: nav → js_entry (bundle fetch+eval)",
+      m("js_entry") - bootStart,
+    );
   if (has("js_entry", "loader_start"))
     push("webview: js entry → loader start", m("loader_start") - m("js_entry"));
+  if (has("js_entry", "pending_shown"))
+    push(
+      "loader: splash → 'Loading vault…' spinner",
+      m("pending_shown") - m("js_entry"),
+    );
+  if (has("pending_shown", "boot_resolved"))
+    push(
+      "loader: 'Loading vault…' visible",
+      m("boot_resolved") - m("pending_shown"),
+    );
   if (has("loader_start", "boot_resolved"))
     push(
       "loader: invoke(boot) round-trip",
       m("boot_resolved") - m("loader_start"),
+    );
+  if (has("boot_resolved", "shell_committed"))
+    push(
+      "react: boot resolved → Shell committed",
+      m("shell_committed") - m("boot_resolved"),
     );
   if (has("boot_resolved", "mount_effect"))
     push(
       "react: boot resolved → mount effect",
       m("mount_effect") - m("boot_resolved"),
     );
-  if (has("mount_effect", "show_resolved"))
+  if (has("shell_committed", "workspace_painted"))
     push(
-      "window: native-visible startup gap",
-      m("show_resolved") - m("mount_effect"),
+      "window: Shell committed → first painted frame",
+      m("workspace_painted") - m("shell_committed"),
     );
   if (has("show_resolved", "workspace_painted"))
     push(
@@ -72,11 +102,18 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       m("workspace_painted") - m("boot_resolved"),
     );
   if (m("workspace_painted") !== undefined)
+    push(
+      "loader total visible: splash → painted",
+      m("workspace_painted") - bootStart,
+    );
+  if (m("workspace_painted") !== undefined)
     push("TTI (webview): nav start → painted", m("workspace_painted"));
 
   const processToInvokeMs = meta.timings?.process_to_invoke
     ? meta.timings.process_to_invoke / 1000
     : undefined;
+  // process_to_invoke is now stamped at the boot command handler entry (true
+  // spawn → webview-invoke arrival), so this estimate is exact.
   if (
     processToInvokeMs !== undefined &&
     has("loader_start", "workspace_painted")
@@ -88,6 +125,26 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   }
 
   console.table(rows);
+  if (has("js_entry") && m("workspace_painted") !== undefined) {
+    console.log(
+      `[boot] status=${meta.status} · loader visible ${(m("workspace_painted") - bootStart).toFixed(0)} ms · bundle fetch+eval ${(m("js_entry") - bootStart).toFixed(0)} ms · invoke round-trip ${(m("boot_resolved") - m("loader_start")).toFixed(0)} ms · Shell commit→paint ${(m("workspace_painted") - m("shell_committed")).toFixed(0)} ms`,
+    );
+  }
+
+  // Which scripts cost the most (dev: unbundled modules; prod: chunks).
+  const scripts = (
+    performance.getEntriesByType("resource") as PerformanceResourceTiming[]
+  )
+    .filter(
+      (r) =>
+        r.initiatorType === "script" ||
+        /\.(js|mjs|ts|tsx|jsx|wasm)(\?|$)/.test(r.name),
+    )
+    .sort((a, b) => b.transferSize - a.transferSize)
+    .slice(0, 8);
+  const nav = performance.getEntriesByType("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
 
   const lines = [
     "# Boot / TTI report",
@@ -110,6 +167,20 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     ...Object.entries(meta.timings ?? {})
       .filter(([k]) => k.startsWith("rust:"))
       .map(([k, us]) => `| ${k.slice(5)} | ${(us / 1000).toFixed(2)} |`),
+    "",
+    "## Navigation & top scripts",
+    "",
+    `- domContentLoadedEventEnd: ${nav?.domContentLoadedEventEnd?.toFixed(0) ?? "n/a"} ms`,
+    `- loadEventEnd: ${nav?.loadEventEnd?.toFixed(0) ?? "n/a"} ms`,
+    "",
+    "| script | KiB | fetch ms |",
+    "|---|---|---|",
+    ...(scripts.length
+      ? scripts.map(
+          (r) =>
+            `| ${decodeURIComponent(r.name.split("?")[0].split("/").pop() ?? r.name)} | ${(r.transferSize / 1024).toFixed(0)} | ${r.duration.toFixed(1)} |`,
+        )
+      : ["| _none_ | | |"]),
     "",
   ];
   const md = lines.join("\n");
