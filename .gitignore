@@ -13,5 +13,3 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 /Excalidraw/
 /local/
 
-# Headless-Chromium repro harness build output (rebuilt by run.sh)
-packages/editor/tests/browser/dist/

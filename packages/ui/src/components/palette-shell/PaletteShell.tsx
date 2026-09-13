@@ -4,7 +4,7 @@ import {
   IconCornerDownLeft,
 } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { Input } from "@workspace/ui/components/ui/input";
+import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
@@ -60,18 +60,18 @@ export function PaletteShellHeader({
   rightAccessory,
 }: PaletteShellHeaderProps) {
   return (
-    <div className="flex items-center gap-2 px-4 py-3">
-      <Input
+    <div className="flex items-center w-full pr-4">
+      <input
         ref={inputRef}
         value={value}
         onChange={onChange}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         {...inputProps}
-        className="border-0 shadow-none focus-visible:ring-0 h-auto py-0 bg-transparent"
+        className={cn(commandInputClassName, "px-4 py-3")}
       />
       {isLoading && (
-        <div className="w-3 h-3 border-2 border-muted-foreground border-t-primary rounded-full animate-spin" />
+        <div className="w-3 h-3 shrink-0 border-2 border-muted-foreground border-t-primary rounded-full animate-spin" />
       )}
       {rightAccessory}
     </div>

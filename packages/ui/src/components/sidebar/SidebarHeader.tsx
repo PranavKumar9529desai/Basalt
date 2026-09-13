@@ -21,7 +21,7 @@ export interface SidebarHeaderProps {
 
 /**
  * Header strip rendered at the top of a sidebar panel. Sized to match the
- * tab bar (h-10). The bottom hairline is NOT drawn here — the shell's
+ * tab bar (h-9). The bottom hairline is NOT drawn here — the shell's
  * <HeaderBandRule> owns the single continuous line across all header
  * sections, so they read as one unified band (the Obsidian look).
  */
@@ -29,7 +29,7 @@ export const SidebarHeader: FC<SidebarHeaderProps> = memo(
   ({ title, actions, trailing }) => {
     const actionButtons = <SidebarActionButtons actions={actions} />;
     return (
-      <div className="relative flex shrink-0 items-center h-10 bg-[var(--sat-surface-2)] px-2 gap-0.5">
+      <div className="relative flex shrink-0 items-center h-9 bg-[var(--sat-surface-2)] px-2 gap-0.5">
         {title ? (
           <span className="mr-auto truncate text-xs font-semibold uppercase tracking-wide text-[var(--sat-text-secondary)] select-none">
             {title}

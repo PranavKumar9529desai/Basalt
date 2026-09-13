@@ -94,14 +94,6 @@ vehicle for it; the leaf delivers only per-file batched IPC. See Backlog.
   lane-reorder), settings popover + card menu + archive panel, 23 vitest
   mutation tests. See the completed section at the top.
 
-- **Browser repro harness (debugging tool)** — deterministic headless-Chromium
-  harness for editor scroll/layout/geometry defects:
-  `packages/editor/tests/browser/` (`repro.ts` matrix, `scan.ts` fold-glue
-  verdicts, `run.sh` one-command runner) + recipe doc
-  [`docs/browser-repro-harness.md`](./browser-repro-harness.md). Validated the
-  `</>` code-toggle scroll-jump fix end-to-end: every in-body collapse is
-  fold-glued (≤4 px), near-bottom collapse is accepted CM-native clamp.
-  **Harness files are currently untracked — commit on request.**
 - **Kanban DnD rework** — @dnd-kit multiple-containers drag replaces the
   hand-rolled pointer DnD (ADR-050 §2.5): cross-lane card drops + lane
   reorder fixed (cards no longer vanish — DragOverlay + dim-in-place), id

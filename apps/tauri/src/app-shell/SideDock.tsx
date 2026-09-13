@@ -88,6 +88,7 @@ export function SideDock({ side, className }: SideDockProps) {
             group={group}
             caretIndex={caretByGroup[group.id] ?? null}
             draggingTabId={draggingTabId}
+            actionsAlign={side === "left" ? "start" : "end"}
           />
         ))}
       </SidebarPanel>
@@ -126,12 +127,14 @@ function DockGroup({
   group,
   caretIndex,
   draggingTabId,
+  actionsAlign,
 }: {
   side: ViewSide;
   dock: DockState;
   group: DockGroupState;
   caretIndex: number | null;
   draggingTabId: string | null;
+  actionsAlign: "start" | "end";
 }) {
   const dockActivateTab = useTabsStore((s) => s.dockActivateTab);
   const dockCloseTab = useTabsStore((s) => s.dockCloseTab);
@@ -231,6 +234,7 @@ function DockGroup({
         groupId={group.id}
         caretIndex={caretIndex}
         draggingTabId={draggingTabId ?? undefined}
+        actionsAlign={actionsAlign}
       />
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];

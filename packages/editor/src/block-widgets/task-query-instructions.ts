@@ -5,6 +5,7 @@
 // serializing a state then parsing it yields the same state.
 
 import type { TaskDisplayOptions, TaskSort } from "./task-query-types";
+import { splitInstructionChunks } from "./task-query-parser";
 
 /** Display instructions the builder owns, keyed to TaskDisplayOptions flags. */
 const DISPLAY_LINE: Array<[keyof TaskDisplayOptions, string]> = [
@@ -81,12 +82,26 @@ export function rewriteTaskQueryBody(
   body: string,
   edits: TaskQueryBodyEdits,
 ): string {
-  const kept = body
-    .split("\n")
-    .filter(
-      (raw) => raw.trim().length > 0 && !isOwnedInstructionLine(raw),
-    )
-    .map((line) => line.trimEnd());
+  const kept: string[] = [];
+  for (const raw of body.split("\n")) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    if (trimmed.startsWith("#")) {
+      kept.push(raw.trimEnd());
+      continue;
+    }
+    const chunks = splitInstructionChunks(trimmed);
+    if (!chunks) {
+      kept.push(raw.trimEnd());
+      continue;
+    }
+    // Combined one-liners ("not done limit 20") are split so the owned
+    // instruction is actually replaced/removed by the toolbar edit below —
+    // otherwise "Clear limit" would leave the embedded `limit` alive.
+    for (const chunk of chunks) {
+      if (!isOwnedInstructionLine(chunk)) kept.push(chunk);
+    }
+  }
   const added: string[] = [];
   if (edits.display !== undefined) {
     added.push(...serializeDisplayLines(edits.display));

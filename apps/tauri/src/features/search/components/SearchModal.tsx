@@ -3,7 +3,8 @@ import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Input } from "@workspace/ui/components/ui/input";
+import { commandInputClassName } from "@workspace/ui/components/ui/command";
+import { cn } from "@workspace/ui/lib/utils";
 
 import { useSearchStore } from "../store";
 import { PreviewPane } from "./PreviewPane";
@@ -186,11 +187,12 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         <div className="grid grid-cols-[minmax(0,42%)_minmax(0,1fr)] border-b border-[var(--sat-layout-border)]">
           <div className="flex items-center gap-2 px-4 py-3 border-r border-[var(--sat-layout-border)]">
             <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
-            <Input
+            <input
               ref={inputRef}
               value={searchQuery}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
+              role="combobox"
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
               aria-activedescendant={
@@ -199,7 +201,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               aria-autocomplete="list"
               placeholder="Search in vault…"
               spellCheck={false}
-              className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
+              className={cn(
+                commandInputClassName,
+                "text-[12px] text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]",
+              )}
             />
             {showCount && (
               <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">

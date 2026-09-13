@@ -130,8 +130,16 @@ export function bindTaskQueryInteractions(
       return;
     }
 
+    const limitPreset = target.closest<HTMLElement>("[data-tq-limit]");
+    if (limitPreset) {
+      apply({ limit: Number(limitPreset.dataset.tqLimit) });
+      limitPreset.closest("details")?.removeAttribute("open");
+      return;
+    }
+
     if (target.closest("[data-tq='limit-clear']")) {
       apply({ limit: null });
+      target.closest("details")?.removeAttribute("open");
       return;
     }
 
@@ -145,8 +153,10 @@ export function bindTaskQueryInteractions(
     if (target?.matches("[data-tq='limit']") && event.key === "Enter") {
       const n = Number((target as HTMLInputElement).value);
       apply({ limit: Number.isFinite(n) && n > 0 ? n : null });
+      target.closest("details")?.removeAttribute("open");
     }
   };
+
 
   /** Close any open popover when the user clicks elsewhere — shadcn menu
    *  semantics for the DOM popovers (also closes a row menu while opening a

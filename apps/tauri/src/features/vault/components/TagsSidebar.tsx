@@ -52,7 +52,7 @@ export const TagsSidebar: FC<TagsSidebarProps> = ({ onOpenTag }) => {
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--sat-layout-border)] shrink-0">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--sat-layout-border)] shrink-0">
         <svg
           width="13"
           height="13"

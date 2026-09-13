@@ -160,6 +160,31 @@ describe("renderTaskQueryResult", () => {
     );
     expect(hidden).not.toContain('class="cm-task-toolbar"');
   });
+
+  it("renders limit presets, a custom input and a No limit row", () => {
+    const html = renderTaskQueryResult(TASK_RESULT, parsed, {
+      interactive: true,
+    });
+    expect(html).toContain('data-tq-limit="25"');
+    expect(html).toContain('data-tq-limit="500"');
+    expect(html).toContain('placeholder="Custom…"');
+    expect(html).toContain('data-tq="limit-clear"');
+    expect(html).toContain(">No limit<");
+  });
+
+  it("highlights the active limit preset", () => {
+    const html = renderTaskQueryResult(
+      TASK_RESULT,
+      parseTaskQuery("limit 100"),
+      { interactive: true },
+    );
+    expect(html).toContain(
+      'class="cm-task-limit-chip cm-task-limit-chip--checked" data-tq-limit="100"',
+    );
+    expect(html).not.toContain(
+      'class="cm-task-limit-chip cm-task-limit-chip--checked" data-tq-limit="25"',
+    );
+  });
 });
 
 describe("TaskQueryWidget layout + async result", () => {
@@ -326,6 +351,36 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
     await Promise.resolve();
     expect(parent.innerHTML).not.toContain("cm-task-item");
     expect(runTasks).not.toHaveBeenCalled();
+    view.destroy();
+  });
+
+  it("applies a limit preset click by rewriting the block body", async () => {
+    const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: "before\n```tasks\nnot done\n```\nafter",
+        extensions: createEditorExtensions({ runTasksQuery: runTasks }),
+      }),
+      parent,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const toolbar = parent.querySelector<HTMLElement>(".cm-task-toolbar");
+    expect(toolbar).not.toBeNull();
+    const summary =
+      toolbar!.querySelector<HTMLElement>(".cm-task-toolbar-popover > summary");
+    summary!.click();
+    const chip = toolbar!.querySelector<HTMLElement>("[data-tq-limit='100']");
+    expect(chip).not.toBeNull();
+    chip!.click();
+
+    const doc = view.state.doc.toString();
+    expect(doc).toContain("limit 100");
+    expect(doc).toContain("not done");
     view.destroy();
   });
 });

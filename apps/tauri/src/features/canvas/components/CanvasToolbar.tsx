@@ -41,12 +41,12 @@ function ToolButton({
           <Button
             type="button"
             variant="ghost"
-            size="icon-lg"
+            size="icon"
             aria-label={label}
             onClick={onClick}
             className="text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] hover:scale-105 active:scale-95"
           >
-            <Icon size={20} stroke={1.5} />
+            <Icon size={17} stroke={1.5} />
           </Button>
         }
       />
@@ -66,7 +66,7 @@ export function CanvasToolbar({
   onZoomToFit,
 }: CanvasToolbarProps) {
   return (
-    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 rounded-2xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/90 px-2 py-1.5 shadow-xl backdrop-blur-md">
+    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/90 px-1.5 py-1 shadow-lg backdrop-blur-md">
       <ToolButton
         icon={IconFileText}
         label="Add card (double-click canvas)"
@@ -83,7 +83,7 @@ export function CanvasToolbar({
         onClick={onAddMedia}
       />
       <ToolButton icon={IconLink} label="Add web link" onClick={onAddLink} />
-      <div className="mx-1 h-5 w-px bg-[var(--sat-layout-border)]" />
+      <div className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" />
       <ToolButton
         icon={IconBorderCornerRounded}
         label="Add group"
@@ -91,7 +91,7 @@ export function CanvasToolbar({
       />
       {onZoomToFit && (
         <>
-          <div className="mx-1 h-5 w-px bg-[var(--sat-layout-border)]" />
+          <div className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" />
           <ToolButton
             icon={IconFocus2}
             label="Zoom to fit"

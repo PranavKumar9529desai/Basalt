@@ -122,7 +122,7 @@ export function ViewHeader({
   };
 
   return (
-    <div className="relative flex h-9 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-2">
+    <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-2">
       <div className="flex items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
           <Tooltip>

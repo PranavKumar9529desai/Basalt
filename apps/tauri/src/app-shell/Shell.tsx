@@ -30,7 +30,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useState,
   Suspense,
 } from "react";
 
@@ -87,7 +86,9 @@ export function Shell({ boot }: ShellProps) {
 
 function WorkspaceShell() {
   const ws = useAppContext();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const leftCollapsed = useTabsStore(
+    (s) => s.docks.left?.collapsed ?? false,
+  );
   const rightCollapsed = useTabsStore(
     (s) => s.docks.right?.collapsed ?? true,
   );
@@ -239,11 +240,11 @@ function WorkspaceShell() {
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[40px_1fr]">
+      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr]">
         <div className="col-start-1 row-span-full">
           <Ribbon
-            sidebarOpen={sidebarOpen}
-            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            sidebarOpen={!leftCollapsed}
+            onToggleSidebar={() => dockSetCollapsed("left", !leftCollapsed)}
           />
         </div>
 

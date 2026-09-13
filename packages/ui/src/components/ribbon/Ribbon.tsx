@@ -17,7 +17,7 @@ export const Ribbon: FC<RibbonProps> = ({
 }) => {
   return (
     <div className="flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
-      <div className="flex flex-col items-center mt-2 space-y-2">
+      <div className="flex flex-col items-center mt-1.5 space-y-1">
         {topItems.map((item) => (
           <RibbonItem
             key={item.id}
@@ -27,7 +27,7 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         ))}
       </div>
-      <div className="flex flex-col items-center mt-auto mb-2 space-y-2">
+      <div className="flex flex-col items-center mt-auto mb-1.5 space-y-1">
         {bottomItems.map((item) => (
           <RibbonItem
             key={item.id}

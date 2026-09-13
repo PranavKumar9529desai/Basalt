@@ -42,7 +42,7 @@ export function FileExplorer() {
   );
 
   return (
-    <div onKeyDownCapture={handleTreeKeyDown} className="contents">
+    <div onKeyDownCapture={handleTreeKeyDown} className="flex h-full min-h-0 flex-col">
       <FileTree
         visibleNodes={visibleNodes}
         openFolders={openFolders}
@@ -59,6 +59,7 @@ export function FileExplorer() {
         onCommitRename={controller.handleCommitRename}
         onCancelRename={controller.handleCancelRename}
         onDragStart={handleFilePointerDown}
+        className="min-h-0"
       />
       {isDraggingFile && <FileDragGhost />}
     </div>

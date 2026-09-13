@@ -1,5 +1,6 @@
 import { useSearchStore } from "../../features/search";
 import { TagsSidebar } from "../../features/vault/components/TagsSidebar";
+import { PropertiesPanel } from "./PropertiesPanel";
 
 /**
  * Right-dock Tags section (ADR-018 view registry). Shell glue only: the
@@ -9,6 +10,11 @@ import { TagsSidebar } from "../../features/vault/components/TagsSidebar";
 export function Tags() {
   const openSearchWithQuery = useSearchStore((s) => s.openSearchWithQuery);
   return (
-    <TagsSidebar onOpenTag={(tag) => void openSearchWithQuery(`tag:${tag}`)} />
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <TagsSidebar onOpenTag={(tag) => void openSearchWithQuery(`tag:${tag}`)} />
+      </div>
+      <PropertiesPanel />
+    </div>
   );
 }

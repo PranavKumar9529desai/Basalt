@@ -144,7 +144,7 @@ export function TabsBar({
       // carve through it. A z-index on this root would lift the opaque
       // background above the line and hide it.
       className={cn(
-        "pt-[0.5px] relative flex h-10 items-end gap-0 bg-[var(--sat-surface-2)] px-2 overflow-hidden",
+        "pt-[0.5px] relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2 overflow-hidden",
         className,
       )}
       onKeyDown={(event) => {
@@ -325,7 +325,7 @@ export function TabsBar({
         // No opaque background: it would chop the HeaderBandRule hairline
         // short of the right edge.
         // self-stretch overrides the root's items-end so buttons center
-        // vertically in the h-10 bar (tabs stay bottom-aligned).
+        // vertically in the h-9 bar (tabs stay bottom-aligned).
         className="shrink-0 self-stretch flex items-center"
       >
         <OverflowMenu

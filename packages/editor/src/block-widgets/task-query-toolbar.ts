@@ -73,6 +73,13 @@ function item(
   return `<button type="button" class="cm-task-toolbar-item${checked ? " cm-task-toolbar-item--checked" : ""}${extraClass ? ` ${extraClass}` : ""}" ${attrs}><span class="cm-task-toolbar-item-check" aria-hidden="true">${checked ? "✓" : ""}</span><span>${escapeHtml(label)}</span></button>`;
 }
 
+/** Compact preset chip for single-value controls (limit grid): centered
+ *  label, no check cell; `--checked` = accent border + text. */
+function chip(attrs: string, label: string, checked = false): string {
+  return `<button type="button" class="cm-task-limit-chip${checked ? " cm-task-limit-chip--checked" : ""}" ${attrs}>${escapeHtml(label)}</button>`;
+}
+
+
 /** A `<details>` popover: ghost-button trigger + absolutely positioned card. */
 function popover(
   title: string,
@@ -117,7 +124,13 @@ export function renderTaskToolbar(
     ),
   ].join("");
 
-  const limitBody = `<input type="number" min="1" class="cm-task-toolbar-limit" data-tq="limit" placeholder="∞" value="${parsed.query.limit ?? ""}"><button type="button" class="cm-task-toolbar-reset" data-tq="limit-clear">Clear</button>`;
+  // Limit — preset chip grid (single-click apply), a full-width custom
+  // number input (Enter applies), and a "No limit" row. Single-select
+  // semantics like sort/group: picking a preset or No limit closes the
+  // popover; the active value is shown accent-highlighted.
+  const LIMIT_PRESETS = [25, 50, 100, 250, 500];
+  const activeLimit = parsed.query.limit;
+  const limitBody = `<div class="cm-task-limit-grid" role="group" aria-label="Quick limits">${LIMIT_PRESETS.map((n) => chip(`data-tq-limit="${n}"`, `${n}`, activeLimit === n)).join("")}</div><div class="cm-task-limit-custom"><input type="number" min="1" class="cm-task-toolbar-limit" data-tq="limit" placeholder="Custom…" value="${activeLimit ?? ""}" aria-label="Custom limit"></div><div class="cm-task-toolbar-sep" role="separator"></div>${item(`data-tq="limit-clear"`, "No limit", activeLimit === null)}`;
 
   const displayItems = DISPLAY_OPTIONS.map(({ key, label }) =>
     item(`data-tq-display="${key}"`, label, parsed.display[key]),

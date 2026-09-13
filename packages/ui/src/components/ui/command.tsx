@@ -60,6 +60,14 @@ function CommandDialog({
   );
 }
 
+/**
+ * Flush, borderless input styling shared by the command palette and other
+ * palette-shell/search inputs. Raw-input look: no border, radius, box height,
+ * or focus ring of its own — the padded container owns spacing.
+ */
+export const commandInputClassName =
+  "bg-transparent flex-1 w-full text-base outline-hidden border-none focus:ring-0 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50";
+
 function CommandInput({
   className,
   ...props
@@ -71,10 +79,7 @@ function CommandInput({
     >
       <CommandPrimitive.Input
         data-slot="command-input"
-        className={cn(
-          "bg-transparent flex-1 w-full text-base outline-hidden border-none focus:ring-0 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50",
-          className,
-        )}
+        className={cn(commandInputClassName, className)}
         {...props}
       />
     </div>

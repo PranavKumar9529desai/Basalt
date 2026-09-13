@@ -9,7 +9,6 @@
 import type { EditorView } from "@codemirror/view";
 import { editorControllerRegistry } from "../../features/editor";
 import type { DraggedFile } from "../../features/vault";
-import { canvasFileDropAt } from "../../features/canvas";
 
 /** CM6's root view element carries the `.cm-editor` class; matching it back
  *  to the registry entry whose view owns that element resolves the pane. */
