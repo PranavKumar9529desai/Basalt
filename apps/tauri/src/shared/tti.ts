@@ -28,6 +28,13 @@ const marks: Record<string, number> = {};
 /** One report per session — StrictMode double-mounts must not double-write. */
 let reported = false;
 
+// Aux mark: when every font used by the first paint has finished loading.
+// Prompted at module scope so the clock starts at entry eval, not at report
+// time; ttiMark stamps the RESOLUTION instant (first-write-wins).
+if (typeof document !== "undefined" && document.fonts?.ready) {
+  void document.fonts.ready.then(() => ttiMark("fonts_ready"));
+}
+
 export function ttiMark(name: string): void {
   if (marks[name] === undefined) marks[name] = performance.now();
 }
@@ -43,12 +50,37 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   if (reported) return;
   reported = true;
 
+  // Paint marks are already captured (first-write-wins); stall only until the
+  // aux marks (fonts, editor chunk/commit) settle so the snapshot splits the
+  // commit→paint window instead of guessing at it.
+  if (typeof document !== "undefined" && document.fonts?.ready) {
+    const { promise: bail, resolve: bailOut } = Promise.withResolvers<void>();
+    const timer = setTimeout(bailOut, 3000);
+    await Promise.race([document.fonts.ready.catch(() => undefined), bail]);
+    clearTimeout(timer);
+  }
+  // If a note leaf is mounting (editor chunk already loading), stall until its
+  // DOM commits — the commit lands AFTER the shell's first paint, so a paint
+  // snapshot alone misses it. No note leaf → skip (clean-session boots).
+  if (
+    marks["editor_chunk_loaded"] !== undefined &&
+    marks["editor_committed"] === undefined
+  ) {
+    const deadline = performance.now() + 600;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const poll = setInterval(() => {
+      if (marks["editor_committed"] !== undefined || performance.now() > deadline) {
+        clearInterval(poll);
+        resolve();
+      }
+    }, 25);
+    await promise;
+  }
   const m = (n: string) => marks[n];
   const has = (...ns: string[]) => ns.every((n) => marks[n] !== undefined);
   // nav start ≈ the inline-script stamp (index.html). Falls back to js_entry
   // when the script is absent (e.g. unit tests).
   const bootStart = window.__basaltStart ?? m("js_entry");
-
   const rows: { phase: string; ms: number }[] = [];
   const push = (phase: string, ms: number | undefined) => {
     if (ms !== undefined && Number.isFinite(ms)) rows.push({ phase, ms });
@@ -96,10 +128,25 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       "window: shown → first painted frame",
       m("workspace_painted") - m("show_resolved"),
     );
-  if (has("boot_resolved", "workspace_painted"))
+  if (has("shell_committed", "editor_chunk_loaded"))
     push(
-      "react: boot resolved → workspace painted",
-      m("workspace_painted") - m("boot_resolved"),
+      "react: Shell committed → editor chunk loaded",
+      m("editor_chunk_loaded") - m("shell_committed"),
+    );
+  if (has("shell_committed", "editor_committed"))
+    push(
+      "react: Shell committed → editor committed",
+      m("editor_committed") - m("shell_committed"),
+    );
+  if (has("shell_committed", "fonts_ready"))
+    push(
+      "window: Shell committed → fonts ready",
+      m("fonts_ready") - m("shell_committed"),
+    );
+  if (has("workspace_painted", "editor_committed"))
+    push(
+      "react: workspace painted → editor committed",
+      m("editor_committed") - m("workspace_painted"),
     );
   if (m("workspace_painted") !== undefined)
     push(

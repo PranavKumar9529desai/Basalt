@@ -246,7 +246,7 @@ function WorkspaceShell() {
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr]">
+      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
         <div className="col-start-1 row-span-full">
           <Ribbon
             sidebarOpen={!leftCollapsed}

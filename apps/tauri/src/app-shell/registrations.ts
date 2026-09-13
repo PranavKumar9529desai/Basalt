@@ -1,4 +1,5 @@
-import { lazy } from "react";
+import { createElement, lazy, useLayoutEffect } from "react";
+import { ttiMark } from "../shared/tti";
 import {
   IconFileText,
   IconTable,
@@ -8,7 +9,7 @@ import {
   IconPaperclip,
   IconPencil,
 } from "@tabler/icons-react";
-import { leafRegistry, viewRegistry } from "@workspace/views";
+import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 import { IconCalendar } from "@tabler/icons-react";
 
 import { FileExplorerHeaderActions, FileExplorer } from "./views/FileExplorer";
@@ -29,10 +30,18 @@ const AssetsView = lazy(() =>
   import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
 );
 const Markdown = lazy(() =>
-  import("../features/editor/components/EditorView").then((m) => ({
-    default: m.EditorView,
-  })),
+  import("../features/editor/components/EditorView").then((m) => {
+    ttiMark("editor_chunk_loaded");
+    return { default: m.EditorView };
+  }),
 );
+/** Shell-level wrapper — captures editor DOM commit for the mount profiler. */
+function MarkdownLeaf(props: LeafProps) {
+  useLayoutEffect(() => {
+    ttiMark("editor_committed");
+  });
+  return createElement(Markdown, props);
+}
 
 // Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
 // it out of the startup bundle (ADR-007: lazy-load non-critical panels).
@@ -108,7 +117,7 @@ leafRegistry.register({
   name: "Markdown",
   icon: IconFileText,
   extensions: [".md", ".markdown"],
-  component: Markdown,
+  component: MarkdownLeaf,
 });
 leafRegistry.register({
   type: "graph",

@@ -93,7 +93,14 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
   }, []);
 
   const onToggleTask = useCallback(async (path: string, line: number) => {
-    const next = await toggleTaskRow(path, line);
+    const configuredSequence = getSetting("tasksStatusSequence")
+      .split(",")
+      .map((status) => status.trim())
+      .filter(Boolean);
+    const statusSequence = configuredSequence.length > 0
+      ? configuredSequence
+      : ["in_progress", "done"];
+    const next = await toggleTaskRow(path, line, statusSequence);
     if (next) {
       // Task writes are self-write suppressed at the vault event boundary.
       // Reconcile task widgets explicitly so the next render cannot reuse a

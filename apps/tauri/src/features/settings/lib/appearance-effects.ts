@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useSetting } from "./settings-data";
 
 /**
@@ -31,10 +31,11 @@ export function AppearanceEffects() {
   const fontFamily = useSetting("fontFamily");
   const fontSize = useSetting("fontSize");
   const zoomLevel = useSetting("zoomLevel");
-
-  // Accent override → primary token + derived hover shade. Empty (the
-  // default) restores whatever the active theme defines.
-  useEffect(() => {
+  // useLayoutEffect (not useEffect): these CSS custom-property writes must
+  // land BEFORE the browser paints. Settings hydrate pre-paint (Boot.tsx
+  // initSettings in useLayoutEffect), so a useEffect here would leave the
+  // first frame rendering with the default look — one-frame flash.
+  useLayoutEffect(() => {
     const style = document.documentElement.style;
     if (HEX_RE.test(accentColor)) {
       style.setProperty("--sat-accent-primary", accentColor);
@@ -46,7 +47,7 @@ export function AppearanceEffects() {
   }, [accentColor]);
 
   // Interface font override; empty restores the theme's default.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const style = document.documentElement.style;
     if (fontFamily.trim()) {
       style.setProperty("--sat-font-sans", fontFamily);
@@ -58,12 +59,12 @@ export function AppearanceEffects() {
   // Base font size: scale rem-based sizing proportionally around the
   // 14px default (root 16px today ⇔ fontSize 14 — so the default is
   // exactly the current look).
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.style.fontSize = `${(16 * fontSize) / 14}px`;
   }, [fontSize]);
 
   // Interface zoom: CSS `zoom` on <html> (supported by the Tauri webview).
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty("zoom", String(zoomLevel / 100));
   }, [zoomLevel]);
 

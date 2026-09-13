@@ -336,7 +336,9 @@ export function TabsBar({
         {rightSlot ? (
           <>
             <div className="w-px h-5 self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
-            <div className="shrink-0 self-stretch flex items-center">{rightSlot}</div>
+            <div className="shrink-0 self-stretch flex items-center">
+              {rightSlot}
+            </div>
           </>
         ) : null}
       </div>

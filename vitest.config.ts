@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     projects: [
       "apps/tauri",
+      "packages/commands",
       "packages/editor",
       "packages/ui",
       "packages/keybindings",

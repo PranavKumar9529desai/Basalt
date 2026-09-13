@@ -15,9 +15,14 @@ import { useTaskModalStore } from "../store";
 export async function toggleTaskRow(
   path: string,
   line: number,
+  statusSequence?: string[],
 ): Promise<string | null> {
   try {
-    return await invoke<string>("toggle_task", { path, lineNumber: line });
+    return await invoke<string>("toggle_task", {
+      path,
+      lineNumber: line,
+      statusSequence,
+    });
   } catch (err) {
     console.error("[tasks] toggle_task failed:", err);
     return null;
