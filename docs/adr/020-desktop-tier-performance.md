@@ -34,15 +34,15 @@ after:  [spawn ──> boot pipeline starts immediately]
 
 A web app cannot do this. Expected: −150ms+ off launch.
 
-### 2. Hidden-until-painted window ✅ IMPLEMENTED
+### 2. Immediate native loading surface ✅ IMPLEMENTED
 
-Window created `"visible": false`; the frontend calls `show()` immediately on
-mount — deliberately **not** gated on a paint rAF, because WebKit suspends
-`requestAnimationFrame` for hidden windows (observed deadlock until the
-failsafe). rAF is used only _after_ `show()` to timestamp paint. Rust runs a
-10s failsafe timer that shows the window regardless (JS failure must never
-yield an invisible app). Kills the white-flash and improves perceived launch
-even when real time is unchanged.
+The window is created visible and the static HTML document provides a minimal
+dark loading surface before JavaScript mounts. React replaces that surface
+with the workspace after `boot` resolves. This removes the compositor-bound
+`window.show()` round-trip and the hidden-window `requestAnimationFrame`
+throttling/deadlock risk from the critical path while still avoiding a white
+flash. A Rust failsafe timer is no longer needed because the window is already
+visible if JavaScript or a bundle fails.
 
 ### 3. Binary IPC for bulk payloads (proposed)
 
@@ -82,7 +82,7 @@ not hundreds. Adopt after profiling shows real jank.
 - Bulk-data surfaces scale to ≥25k notes without JSON taxes
   − Preboot thread duplicates work if user picks a different vault within the
   first seconds (benign; `set_vault` clears the cache)
-  − Window invisible until JS paints — mitigated by the 10s Rust failsafe
+- A startup loading surface is visible briefly before React mounts
 
 ## Verification
 

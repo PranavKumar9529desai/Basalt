@@ -3,8 +3,8 @@ import {
   type FrontmatterModel,
   type FrontmatterValue,
   type ParseFrontmatterFn,
-  getBlockWidgetModel,
-} from "@workspace/editor";
+} from "@workspace/editor/types";
+import { getBlockWidgetModel } from "@workspace/editor/live-preview";
 import { parseFrontmatterSync } from "./frontmatter-wasm";
 
 // Re-export the loader so EditorView can await wasm before

@@ -140,8 +140,7 @@ fn task_columns() -> Vec<QueryColumn> {
 }
 
 /// Serialize a `TaskData` into a row of `TypedValue`s.
-fn task_to_row(task: &TaskData, path: &str) -> Vec<TypedValue> {
-    let today = chrono::Local::now().date_naive();
+fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<TypedValue> {
     vec![
         TypedValue::Link {
             name: path
@@ -592,8 +591,12 @@ fn apply_permutation(tasks: &mut [(String, TaskData)], order: &[usize]) {
 /// the selected prefix is sorted — O(N + k log k) instead of O(N log N).
 /// The partition comparator is a strict total order (see [`compare_keys`]
 /// path/line tie-break), which `select_nth_unstable_by` requires.
-fn sort_tasks(tasks: &mut Vec<(String, TaskData)>, sorts: &[TaskSort], limit: Option<usize>) {
-    let today = chrono::Local::now().date_naive();
+fn sort_tasks(
+    tasks: &mut Vec<(String, TaskData)>,
+    sorts: &[TaskSort],
+    limit: Option<usize>,
+    today: NaiveDate,
+) {
     let n = tasks.len();
     let k = limit.map(|k| k.min(n));
 
@@ -661,30 +664,51 @@ pub fn execute_task_query(
     query: Option<&TaskQuery>,
 ) -> Result<QueryResult, TaskQueryError> {
     let filters = query.map(|q| q.filters.as_slice()).unwrap_or(&[]);
-    execute_collected_tasks(collect_matching_tasks(vault, filters), query)
+    execute_collected_tasks_filtered(collect_matching_tasks(vault, filters), query)
 }
 
 /// Run the full filter → sort → limit → row pipeline against
 /// already-collected tasks. Does **not** touch the vault — safe to execute
 /// outside any lock (the IPC layer collects under a brief read lock, drops
-/// it, then calls this off-thread). Filters are re-applied here for
-/// robustness; the fused [`collect_matching_tasks`] pass has already
-/// removed non-matching tasks allocation-free, so this pass is cheap
-/// (idempotent on filtered input).
+/// it, then calls this off-thread). This public entry point applies filters
+/// itself for callers that provide an unfiltered collection.
 pub fn execute_collected_tasks(
     tasks: Vec<(String, TaskData)>,
     query: Option<&TaskQuery>,
 ) -> Result<QueryResult, TaskQueryError> {
+    execute_collected_tasks_inner(tasks, query, true)
+}
+
+/// Execute a task query after the caller has already applied the query
+/// filters while borrowing the vault metadata. This is the hot path used by
+/// `get_tasks` and `execute_task_query`: filtering twice would scan and test
+/// every surviving task a second time after the vault lock is released.
+pub fn execute_collected_tasks_filtered(
+    tasks: Vec<(String, TaskData)>,
+    query: Option<&TaskQuery>,
+) -> Result<QueryResult, TaskQueryError> {
+    execute_collected_tasks_inner(tasks, query, false)
+}
+
+fn execute_collected_tasks_inner(
+    tasks: Vec<(String, TaskData)>,
+    query: Option<&TaskQuery>,
+    apply_filters: bool,
+) -> Result<QueryResult, TaskQueryError> {
     let columns = task_columns();
     let mut tasks = tasks;
+    let today = chrono::Local::now().date_naive();
 
     // Apply filters. Values are pre-lowered once per query (ADR-030) — the
     // per-task retain loop only touches `matches_prepared` (allocation-free
     // for ASCII text; no per-task `.to_lowercase()`).
-    if let Some(q) = query {
-        let prepared: Vec<PreparedFilter<'_>> = q.filters.iter().map(prepare_filter).collect();
-        for pf in &prepared {
-            tasks.retain(|(path, t)| matches_prepared(path, t, pf));
+    if apply_filters {
+        if let Some(q) = query {
+            let prepared: Vec<PreparedFilter<'_>> =
+                q.filters.iter().map(prepare_filter).collect();
+            for pf in &prepared {
+                tasks.retain(|(path, t)| matches_prepared(path, t, pf));
+            }
         }
     }
 
@@ -693,15 +717,15 @@ pub fn execute_collected_tasks(
     // Sort (+ top-K limit selection in a single pass). `total` stays
     // pre-limit so the "X of Y tasks" footer shows the full match count.
     if let Some(q) = query {
-        sort_tasks(&mut tasks, &q.sorts, q.limit);
+        sort_tasks(&mut tasks, &q.sorts, q.limit, today);
     } else {
-        sort_tasks(&mut tasks, &[], None);
+        sort_tasks(&mut tasks, &[], None, today);
     }
 
     // Build rows.
     let rows: Vec<Vec<TypedValue>> = tasks
         .iter()
-        .map(|(path, task)| task_to_row(task, path))
+        .map(|(path, task)| task_to_row(task, path, today))
         .collect();
 
     Ok(QueryResult {
@@ -856,10 +880,20 @@ mod tests {
                 reverse,
             }]
         };
-        sort_tasks(&mut tasks, &sort(false), None);
+        sort_tasks(
+            &mut tasks,
+            &sort(false),
+            None,
+            NaiveDate::from_ymd_opt(2024, 1, 15).unwrap(),
+        );
         assert_eq!(tasks[0].0, "dated.md");
         assert_eq!(tasks[1].0, "undated.md");
-        sort_tasks(&mut tasks, &sort(true), None);
+        sort_tasks(
+            &mut tasks,
+            &sort(true),
+            None,
+            NaiveDate::from_ymd_opt(2024, 1, 15).unwrap(),
+        );
         assert_eq!(tasks[0].0, "dated.md");
         assert_eq!(tasks[1].0, "undated.md");
     }
@@ -887,6 +921,7 @@ mod tests {
                 reverse: false,
             }],
             None,
+            NaiveDate::from_ymd_opt(2024, 1, 15).unwrap(),
         );
         let names: Vec<&str> = tasks.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(names, vec!["in_progress.md", "on_hold.md", "todo.md"]);
@@ -942,12 +977,22 @@ mod tests {
 
         // Full sort + truncate(3) for reference.
         let mut expected = tasks.clone();
-        sort_tasks(&mut expected, &[], None);
+        sort_tasks(
+            &mut expected,
+            &[],
+            None,
+            NaiveDate::from_ymd_opt(2024, 1, 15).unwrap(),
+        );
         expected.truncate(3);
         let expected_paths: Vec<&str> = expected.iter().map(|(p, _)| p.as_str()).collect();
 
         // Top-K selection.
-        sort_tasks(&mut tasks, &[], Some(3));
+        sort_tasks(
+            &mut tasks,
+            &[],
+            Some(3),
+            NaiveDate::from_ymd_opt(2024, 1, 15).unwrap(),
+        );
         let topk_paths: Vec<&str> = tasks.iter().map(|(p, _)| p.as_str()).collect();
 
         assert_eq!(

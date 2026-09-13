@@ -4,10 +4,11 @@
  * Cross-feature orchestration (shared layer): the drop target is decided at
  * pointerup by hit-testing the element under the cursor, then routed to the
  * owning feature — an editor pane (wikilink at the caret) or the canvas (a
- * new file node). Receivers are looked up at execution time, never captured.
+ * new file node). Receivers are looked up at execution time via a lazy
+ * dynamic import, so @xyflow/react is never pulled into the startup bundle.
  */
 import type { EditorView } from "@codemirror/view";
-import { editorControllerRegistry } from "../../features/editor";
+import { editorControllerRegistry } from "../../features/editor/lib/registry";
 import type { DraggedFile } from "../../features/vault";
 
 /** CM6's root view element carries the `.cm-editor` class; matching it back
@@ -35,11 +36,11 @@ function insertWikiLink(view: EditorView, file: DraggedFile): void {
 }
 
 /** Resolve and execute a drop at screen (x, y). Returns true if handled. */
-export function dispatchFileDrop(
+export async function dispatchFileDrop(
   file: DraggedFile,
   x: number,
   y: number,
-): boolean {
+): Promise<boolean> {
   const el = document.elementFromPoint(x, y);
   if (!el) return false;
 
@@ -54,6 +55,8 @@ export function dispatchFileDrop(
   }
 
   if (el.closest(".react-flow")) {
+    // Lazy: load @xyflow (canvas) only when a drop actually claims it.
+    const { canvasFileDropAt } = await import("../../features/canvas");
     return canvasFileDropAt(x, y, file.path);
   }
 

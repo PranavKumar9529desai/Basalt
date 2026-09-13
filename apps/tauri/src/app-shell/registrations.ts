@@ -9,14 +9,30 @@ import {
   IconPencil,
 } from "@tabler/icons-react";
 import { leafRegistry, viewRegistry } from "@workspace/views";
-import { EditorView } from "../features/editor";
-import { Backlinks } from "./views/Backlinks";
-import { Tags } from "./views/Tags";
-import { AssetsView } from "./views/AssetsView";
-import { Calendar as CalendarView } from "./views/CalendarView";
 import { IconCalendar } from "@tabler/icons-react";
 
 import { FileExplorerHeaderActions, FileExplorer } from "./views/FileExplorer";
+
+// Right-dock views are not needed to render the initial workspace. Keep their
+// registries synchronous, but defer each implementation until its tab is
+// activated; this removes their feature graphs from the critical entry chunk.
+const Backlinks = lazy(() =>
+  import("./views/Backlinks").then((m) => ({ default: m.Backlinks })),
+);
+const Tags = lazy(() =>
+  import("./views/Tags").then((m) => ({ default: m.Tags })),
+);
+const CalendarView = lazy(() =>
+  import("./views/CalendarView").then((m) => ({ default: m.Calendar })),
+);
+const AssetsView = lazy(() =>
+  import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
+);
+const Markdown = lazy(() =>
+  import("../features/editor/components/EditorView").then((m) => ({
+    default: m.EditorView,
+  })),
+);
 
 // Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
 // it out of the startup bundle (ADR-007: lazy-load non-critical panels).
@@ -92,7 +108,7 @@ leafRegistry.register({
   name: "Markdown",
   icon: IconFileText,
   extensions: [".md", ".markdown"],
-  component: EditorView,
+  component: Markdown,
 });
 leafRegistry.register({
   type: "graph",

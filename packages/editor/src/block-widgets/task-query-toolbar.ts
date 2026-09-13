@@ -132,6 +132,12 @@ export function renderTaskToolbar(
   const activeLimit = parsed.query.limit;
   const limitBody = `<div class="cm-task-limit-grid" role="group" aria-label="Quick limits">${LIMIT_PRESETS.map((n) => chip(`data-tq-limit="${n}"`, `${n}`, activeLimit === n)).join("")}</div><div class="cm-task-limit-custom"><input type="number" min="1" class="cm-task-toolbar-limit" data-tq="limit" placeholder="Custom…" value="${activeLimit ?? ""}" aria-label="Custom limit"></div><div class="cm-task-toolbar-sep" role="separator"></div>${item(`data-tq="limit-clear"`, "No limit", activeLimit === null)}`;
 
+  const view = parsed.display.view;
+  const viewBody = [
+    item(`data-tq-view="list"`, "List", view === "list"),
+    item(`data-tq-view="table"`, "Table", view === "table"),
+  ].join("");
+
   const displayItems = DISPLAY_OPTIONS.map(({ key, label }) =>
     item(`data-tq-display="${key}"`, label, parsed.display[key]),
   ).join("");
@@ -171,7 +177,7 @@ export function renderTaskToolbar(
     limitLabel,
     limitBody,
     parsed.query.limit !== null,
-  )}${popover("Display options", "Display", displayBody, displayActive)}${
+  )}${popover("View mode", `View: ${view === "table" ? "Table" : "List"}`, viewBody, view === "table")}${popover("Display options", "Display", displayBody, displayActive)}${
     sections.length > 0
       ? popover("Explain this query", "?", sections.join(""), false, "cm-task-explain")
       : ""

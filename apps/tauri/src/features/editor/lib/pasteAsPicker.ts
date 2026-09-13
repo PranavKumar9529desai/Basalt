@@ -2,7 +2,7 @@ import type {
   AmbiguousPasteRequest,
   AmbiguousPasteResolver,
   PasteRichChoice,
-} from "@workspace/editor";
+} from "@workspace/editor/paste-extension";
 
 // Paste-As chooser state (VS Code PostEditWidget). Owned by the editor
 // feature: the CM6 paste extension emits an ambiguous-paste request, the

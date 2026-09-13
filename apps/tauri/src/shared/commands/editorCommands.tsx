@@ -36,8 +36,8 @@ import {
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
-import { RGBA_PASTE_DIMS_TYPE } from "@workspace/editor";
-import { useRenameSignalStore } from "../../features/editor";
+import { RGBA_PASTE_DIMS_TYPE } from "@workspace/editor/paste-extension";
+import { useRenameSignalStore } from "../../features/editor/store/renameSignal";
 import { resolveActiveController, resolveActiveTab } from "../activeEditor";
 import { clipboardService } from "../clipboardService";
 

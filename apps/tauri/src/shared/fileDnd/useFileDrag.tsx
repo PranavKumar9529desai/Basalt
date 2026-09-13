@@ -10,7 +10,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { stemOf } from "@workspace/ui";
-import type { DraggedFile, FlatTreeNode } from "../../features/vault";
+import type { DraggedFile, FlatTreeNode } from "../../features/vault/types";
 import { dispatchFileDrop } from "./drop";
 import {
   DRAG_THRESHOLD_PX,

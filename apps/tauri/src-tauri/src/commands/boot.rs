@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use basalt_vault::fast_scan_flat_tree;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::app_state::AppState;
-use crate::cache::{has_valid_cache, update_last_vault};
+use crate::cache::update_last_vault;
 use crate::config::load_config;
 use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
@@ -48,6 +48,10 @@ pub fn run_preboot(app: AppHandle) {
 /// Record a phase duration (µs) into the boot timings map.
 fn phase(timings: &mut HashMap<String, u64>, name: &str, start: Instant) {
     timings.insert(name.to_string(), start.elapsed().as_micros() as u64);
+}
+
+fn phase_duration(timings: &mut HashMap<String, u64>, name: &str, duration: Duration) {
+    timings.insert(name.to_string(), duration.as_micros() as u64);
 }
 
 #[derive(Serialize, Clone)]
@@ -150,8 +154,6 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // ADR-046: Two-tier boot — branch on cache state.
     // Mode 1 (warm): valid bincode cache → sync incremental reindex, vault fully populated.
     // Mode 2 (cold): no/corrupt cache → fast scan only, background indexing, vault empty.
-    let warm = has_valid_cache(app, &vault_path);
-
     let t = Instant::now();
     start_watcher(state, &vault_path, app)?;
     start_search_flusher(state);
@@ -163,12 +165,26 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         *search_guard = None;
     }
 
-    if warm {
-        // ── Mode 1: warm cache hit → O(1) cache load (<20ms) ──
-        let t = Instant::now();
-        let (note_count, known_mtimes) = crate::cache::load_cached_vault(&vault_path, state, app)?;
-        phase(&mut timings, "rust:vault_load_or_index", t);
+    // Cache restore and the flat tree walk are independent filesystem work.
+    // Run them concurrently so warm boot does not pay both costs serially.
+    let tree_path = vault_path.clone();
+    let tree_handle = std::thread::spawn(move || {
+        let started = Instant::now();
+        let tree = fast_scan_flat_tree(Path::new(&tree_path));
+        (tree, started.elapsed())
+    });
 
+    // Loading the cache is also the validity check. Do not deserialize the
+    // same cache twice just to validate it and then populate state.
+    let cached = {
+        let t = Instant::now();
+        let result = crate::cache::load_cached_vault(&vault_path, state, app).ok();
+        phase(&mut timings, "rust:vault_load_or_index", t);
+        result
+    };
+
+    if let Some((note_count, known_mtimes)) = cached {
+        // ── Mode 1: warm cache hit → O(1) cache load (<20ms) ──
         // Fast search init (<10ms): open tantivy index + nucleo scorer immediately.
         let t = Instant::now();
         let index_dir = crate::cache::search_index_dir(app, &vault_path);
@@ -198,9 +214,10 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         }
         phase(&mut timings, "rust:search_init_fast", t);
 
-        let t = Instant::now();
-        let tree = fast_scan_flat_tree(Path::new(&vault_path));
-        phase(&mut timings, "rust:build_flat_tree", t);
+        let (tree, tree_duration) = tree_handle
+            .join()
+            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
+        phase_duration(&mut timings, "rust:build_flat_tree", tree_duration);
 
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
@@ -229,9 +246,10 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     } else {
         // ── Mode 2: cold boot (no cache) → fast scan + background indexing ──
         // Tier 1: fast scan only (<30ms, no vault population, no file content reads)
-        let t = Instant::now();
-        let tree = fast_scan_flat_tree(Path::new(&vault_path));
-        phase(&mut timings, "rust:fast_scan_flat_tree", t);
+        let (tree, tree_duration) = tree_handle
+            .join()
+            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
+        phase_duration(&mut timings, "rust:fast_scan_flat_tree", tree_duration);
 
         // Collect all note paths from the fast scan for the search indexer.
         let paths: Vec<String> = tree
@@ -316,14 +334,18 @@ pub fn set_vault(
     start_watcher(&state, &vault_path, &app)?;
     start_search_flusher(&state);
 
+    // Cache restore and tree enumeration do not depend on each other.
+    let tree_path = vault_path.clone();
+    let tree_handle = std::thread::spawn(move || {
+        fast_scan_flat_tree(Path::new(&tree_path))
+    });
+
     // ADR-046: Two-tier set_vault — branch on cache state.
-    let warm = has_valid_cache(&app, &vault_path);
+    // The load itself validates the cache; avoid a second full bincode decode.
+    let cached = crate::cache::load_cached_vault(&vault_path, &state, &app).ok();
 
-    if warm {
+    if let Some((note_count, known_mtimes)) = cached {
         // ── Mode 1: warm cache → instant load + background mtime sync ──
-        let (note_count, known_mtimes) =
-            crate::cache::load_cached_vault(&vault_path, &state, &app)?;
-
         // Initialise the search index.
         {
             use crate::cache::search_index_dir;
@@ -361,7 +383,9 @@ pub fn set_vault(
             }
         }
 
-        let tree = fast_scan_flat_tree(&root);
+        let tree = tree_handle
+            .join()
+            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
@@ -392,7 +416,9 @@ pub fn set_vault(
         Ok(boot_result)
     } else {
         // ── Mode 2: cold boot → fast scan + fused background indexing ──
-        let tree = fast_scan_flat_tree(&root);
+        let tree = tree_handle
+            .join()
+            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
 
         let paths: Vec<String> = tree
             .iter()

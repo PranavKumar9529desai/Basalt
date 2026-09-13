@@ -23,6 +23,8 @@ export interface TaskSort {
   reverse: boolean;
 }
 
+export type TaskView = "list" | "table";
+
 /** Complete task query — mirrors Rust `TaskQuery` (serde, all fields present). */
 export interface TaskQuery {
   filters: TaskFilter[];
@@ -36,6 +38,7 @@ export type RunTasksQueryFn = (query: TaskQuery) => Promise<QueryResult>;
 
 /** Display options parsed from ```tasks blocks (frontend-only rendering). */
 export interface TaskDisplayOptions {
+  view: TaskView;
   shortMode: boolean;
   hidePriority: boolean;
   hideDue: boolean;
@@ -50,6 +53,7 @@ export interface TaskDisplayOptions {
 }
 
 export const DEFAULT_TASK_DISPLAY: TaskDisplayOptions = {
+  view: "list",
   shortMode: false,
   hidePriority: false,
   hideDue: false,

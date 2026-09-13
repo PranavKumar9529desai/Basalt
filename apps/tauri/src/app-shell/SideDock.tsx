@@ -8,7 +8,14 @@
  * ribbon commands are the only affordances. All state lives in the tabs
  * store's `docks` slice; this component only maps store state to primitives.
  */
-import { useEffect, useMemo, useRef } from "react";
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
 import { leafRegistry, viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
@@ -244,26 +251,67 @@ function DockGroup({
         if (view.keepAlive === false && !active) return null;
         const Content = view.component;
         return (
-          <DockTabContextProvider
+          <DockTab
             key={id}
-            value={{
-              side,
-              groupId: group.id,
-              tabId: id,
-              viewType: tab.viewType,
-              pinned: tab.pinned ?? false,
-              setPinned: (pinned) => dockSetPinned(side, id, pinned),
-            }}
-          >
-            <div
-              aria-hidden={active ? undefined : "true"}
-              className={active ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}
-            >
-              <Content />
-            </div>
-          </DockTabContextProvider>
+            side={side}
+            groupId={group.id}
+            tab={tab}
+            active={active}
+            Content={Content}
+            dockSetPinned={dockSetPinned}
+          />
         );
       })}
     </div>
   );
 }
+
+/**
+ * Stable host for a keep-alive dock view. DockGroup itself observes the whole
+ * dock slice, but an unchanged tab should not receive a fresh context object
+ * (or rerender its potentially expensive view) on every sibling update.
+ */
+const DockTab = memo(function DockTab({
+  side,
+  groupId,
+  tab,
+  active,
+  Content,
+  dockSetPinned,
+}: {
+  side: ViewSide;
+  groupId: string;
+  tab: DockTabState;
+  active: boolean;
+  Content: NonNullable<ReturnType<typeof viewRegistry.get>>["component"];
+  dockSetPinned: (side: ViewSide, tabId: string, pinned: boolean) => void;
+}) {
+  const setPinned = useCallback(
+    (pinned: boolean) => dockSetPinned(side, tab.id, pinned),
+    [dockSetPinned, side, tab.id],
+  );
+  const contextValue = useMemo(
+    () => ({
+      side,
+      groupId,
+      tabId: tab.id,
+      viewType: tab.viewType,
+      pinned: tab.pinned ?? false,
+      setPinned,
+    }),
+    [side, groupId, tab.id, tab.viewType, tab.pinned, setPinned],
+  );
+
+  return (
+    <DockTabContextProvider value={contextValue}>
+      <div
+        aria-hidden={active ? undefined : "true"}
+        className={active ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}
+      >
+        <Suspense fallback={null}>
+          <Content />
+        </Suspense>
+      </div>
+    </DockTabContextProvider>
+  );
+});

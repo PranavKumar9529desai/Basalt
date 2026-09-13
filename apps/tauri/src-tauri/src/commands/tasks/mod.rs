@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use basalt_search::SearchState;
 use basalt_tables::{QueryResult, TaskQuery};
 use basalt_task::{
-    build_task_line, collect_matching_tasks, execute_collected_tasks, next_in_cycle,
+    build_task_line, collect_matching_tasks, execute_collected_tasks_filtered, next_in_cycle,
     parse_task_line, priority_from_name, status_from_name, status_symbol, TaskLineParts,
     DEFAULT_STATUS_CYCLE,
 };
@@ -154,7 +154,8 @@ pub async fn get_tasks(
             query.as_ref().map(|q| q.filters.as_slice()).unwrap_or(&[]);
         let tasks = collect_matching_tasks(&guard, filters);
         drop(guard);
-        execute_collected_tasks(tasks, query.as_ref()).map_err(|e| AppError::Query(e.to_string()))
+        execute_collected_tasks_filtered(tasks, query.as_ref())
+            .map_err(|e| AppError::Query(e.to_string()))
     })
     .await
     .map_err(|e| AppError::Io(format!("task query task failed: {e}")))?

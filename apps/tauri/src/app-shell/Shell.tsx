@@ -40,9 +40,10 @@ import {
   TabDragGhost,
   type LeafRenderContext,
 } from "../features/tabs";
-import { parseFrontmatter } from "../features/editor";
+import { parseFrontmatter } from "../features/editor/lib/frontmatter-parse";
 import type { BootResult } from "../features/vault";
-import { useVaultMutations, VaultSplash } from "../features/vault";
+import { useVaultMutations } from "../features/vault/hooks/useVaultMutations";
+import { VaultSplash } from "../features/vault/components/VaultSplash";
 import type { PreviewDeps } from "../features/search";
 import {
   AppProvider,
@@ -53,8 +54,8 @@ import {
   ViewHeader,
   startEditorContextSync,
 } from "../shared";
-import "../features/tasks";
-import { setTaskContext } from "../features/tasks";
+import { setTaskContext } from "../features/tasks/lib/commands";
+import "../features/search/lib/commands";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
 import "./registrations";

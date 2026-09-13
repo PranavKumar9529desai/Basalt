@@ -19,10 +19,9 @@
  * useWorkspace, which is a runtime hook result — not boot data.
  */
 import { useEffect } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { BootResult } from "../features/vault";
-import { initSettings } from "../features/settings";
+import { initSettings } from "../features/settings/lib/settings-data";
 import { useTabPersistence } from "../features/tabs";
 import { ttiMark, writeTtiReport } from "./tti";
 import { clipboardService } from "./clipboardService";
@@ -46,26 +45,14 @@ export function Boot({ boot }: BootProps) {
   // Needs boot.workspace to seed the hydration — cannot be moved to stores.
   useTabPersistence({ workspace: boot.workspace });
 
-  // TTI + window reveal. Show the window as soon as the workspace DOM is
-  // committed — do NOT gate show() on requestAnimationFrame: WebKit suspends
-  // rAF for hidden windows, so waiting-for-paint-to-show deadlocks until the
-  // 10s Rust failsafe (observed in the 2026-08-24 TTI run: painted @ 9997ms).
-  // rAF is still used AFTER show() to timestamp the first real painted frame.
+  // TTI instrumentation. The native window is visible immediately and the
+  // inline HTML splash covers the gap before React mounts, so there is no
+  // asynchronous window.show() round-trip on the critical path.
   useEffect(() => {
     ttiMark("mount_effect");
-    getCurrentWindow()
-      .show()
-      .then(() => {
-        // Gap between show-resolved and the paint mark = window-mapping /
-        // compositor latency (WM map, first frame after reveal). If large,
-        // the paint tail is reveal cost, not React work.
-        ttiMark("show_resolved");
-      })
-      .catch((err) => {
-        // Missing capability etc. must never fail silently — the 10s Rust
-        // failsafe would mask it as "slow boot" (see TTI run 18:10/18:15).
-        console.error("[Boot] window.show() failed:", err);
-      });
+    // Keep the existing report schema meaningful: visible=true means the
+    // reveal milestone is reached when the React workspace mounts.
+    ttiMark("show_resolved");
     let inner = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {

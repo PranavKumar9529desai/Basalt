@@ -1,7 +1,8 @@
 import { SidebarActionButtons } from "@workspace/ui/components/sidebar";
 import { IconFilePlus, IconFolderPlus } from "@tabler/icons-react";
 import { useCallback } from "react";
-import { FileTree, copyPathsAs } from "../../features/vault";
+import { FileTree } from "../../features/vault/components/FileTree";
+import { copyPathsAs } from "../../features/vault/hooks/lib/copyActions";
 import { useAppContext } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/fileDnd";
 
@@ -59,7 +60,6 @@ export function FileExplorer() {
         onCommitRename={controller.handleCommitRename}
         onCancelRename={controller.handleCancelRename}
         onDragStart={handleFilePointerDown}
-        className="min-h-0"
       />
       {isDraggingFile && <FileDragGhost />}
     </div>

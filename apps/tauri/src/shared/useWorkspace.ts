@@ -22,10 +22,11 @@ import { resolveLeafType } from "./leafType";
 import type { RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import type { FlatTreeNode } from "../features/vault";
-import { useVaultController, useVaultMutations } from "../features/vault";
+import type { FlatTreeNode } from "../features/vault/types";
+import { useVaultController } from "../features/vault/hooks/useVaultController";
+import { useVaultMutations } from "../features/vault/hooks/useVaultMutations";
 import { isMarkdownPath, stemOf } from "@workspace/ui";
-import { useSetting } from "../features/settings";
+import { useSetting } from "../features/settings/lib/settings-data";
 
 interface NoteSelection {
   path: string;

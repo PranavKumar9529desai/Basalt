@@ -1,18 +1,16 @@
 import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
-import { classifyMediaExtension, extensionOf } from "@workspace/editor";
+import { classifyMediaExtension } from "@workspace/editor/media";
+import { extensionOf } from "@workspace/ui";
 
 import { resolveLeafType } from "./leafType";
 import { useTabsStore } from "../features/tabs";
-import { useSearchStore } from "../features/search";
-import { getSetting } from "../features/settings";
-import {
-  editTaskRow,
-  toggleTaskRow,
-} from "../features/tasks";
+import { useSearchStore } from "../features/search/store";
+import { getSetting } from "../features/settings/lib/settings-data";
+import { editTaskRow, toggleTaskRow } from "../features/tasks/lib/rowActions";
 import { clipboardService } from "./clipboardService";
-import type { FlatTreeNode } from "../features/vault";
+import type { FlatTreeNode } from "../features/vault/types";
 import { isLinux, mediaUrlFor } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
 

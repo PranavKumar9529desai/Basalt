@@ -57,7 +57,10 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       m("mount_effect") - m("boot_resolved"),
     );
   if (has("mount_effect", "show_resolved"))
-    push("window: show() round-trip", m("show_resolved") - m("mount_effect"));
+    push(
+      "window: native-visible startup gap",
+      m("show_resolved") - m("mount_effect"),
+    );
   if (has("show_resolved", "workspace_painted"))
     push(
       "window: shown → first painted frame",

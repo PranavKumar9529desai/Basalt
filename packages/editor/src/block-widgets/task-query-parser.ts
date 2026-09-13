@@ -181,7 +181,7 @@ const FIXED_INSTRUCTION_RE =
 
 /** Display instructions — case-insensitive, matching `parseDisplayLine`. */
 const DISPLAY_INSTRUCTION_RE =
-  /^(?:hide\s+(?:priority|due\s+date|scheduled\s+date|start\s+date|created\s+date|recurrence\s+rule|tags|task\s+count|toolbar)|show\s+urgency|full\s+mode|short\s+mode)(?=\s|$)/i;
+  /^(?:hide\s+(?:priority|due\s+date|scheduled\s+date|start\s+date|created\s+date|recurrence\s+rule|tags|task\s+count|toolbar)|show\s+urgency|full\s+mode|short\s+mode|view\s+(?:list|table))(?=\s|$)/i;
 
 /** Prefixes of value-consuming filters (greedy values; a trailing instruction
  *  is split off only when the remainder tokenizes as instructions). */
@@ -513,7 +513,9 @@ function parseLimitLine(rest: string, state: ParserState): boolean {
   return true;
 }
 
-const DISPLAY_OPTIONS: Record<string, keyof TaskDisplayOptions> = {
+type TaskDisplayFlag = Exclude<keyof TaskDisplayOptions, "view">;
+
+const DISPLAY_OPTIONS: Record<string, TaskDisplayFlag> = {
   "hide priority": "hidePriority",
   "hide due date": "hideDue",
   "hide scheduled date": "hideScheduled",
@@ -541,6 +543,10 @@ function parseDisplayLine(rest: string, state: ParserState): boolean {
     state.display.hideScheduled = true;
     state.display.hideRecurrence = true;
     state.display.hideTags = true;
+    return true;
+  }
+  if (line === "view table" || line === "view list") {
+    state.display.view = line === "view table" ? "table" : "list";
     return true;
   }
   const key = DISPLAY_OPTIONS[line];

@@ -1,4 +1,4 @@
-import { useSearchStore } from "../../features/search";
+import { useSearchStore } from "../../features/search/store";
 import { TagsSidebar } from "../../features/vault/components/TagsSidebar";
 import { PropertiesPanel } from "./PropertiesPanel";
 

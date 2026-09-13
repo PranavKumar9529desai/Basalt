@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileChangeEvent, FlatTreeNode } from "../types";
 import { segmentsOf } from "@workspace/ui";
 
@@ -71,6 +71,9 @@ export interface UseVaultTreeReturn {
 export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const refreshPendingRef = useRef(false);
 
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
@@ -131,11 +134,34 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   }, []);
 
   const refreshTree = useCallback(async () => {
+    if (refreshInFlightRef.current) {
+      // A watcher event can arrive while a scan is in progress. Remember it
+      // and let the current request perform one follow-up scan, rather than
+      // queueing an unbounded series of identical IPC calls.
+      refreshPendingRef.current = true;
+      return refreshInFlightRef.current;
+    }
+
+    const run = async () => {
+      do {
+        refreshPendingRef.current = false;
+        try {
+          const tree = await invoke<FlatTreeNode[]>("get_vault_tree");
+          setTreeNodes(tree);
+        } catch (err) {
+          console.error("[useVaultTree] get_vault_tree failed:", err);
+        }
+      } while (refreshPendingRef.current);
+    };
+
+    const request = run();
+    refreshInFlightRef.current = request;
     try {
-      const tree = await invoke<FlatTreeNode[]>("get_vault_tree");
-      setTreeNodes(tree);
-    } catch (err) {
-      console.error("[useVaultTree] get_vault_tree failed:", err);
+      await request;
+    } finally {
+      if (refreshInFlightRef.current === request) {
+        refreshInFlightRef.current = null;
+      }
     }
   }, []);
 
@@ -147,13 +173,23 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
       "vault://file-changed",
       (event) => {
         if (event.payload.needsTreeRefresh) {
-          // Watcher-driven refresh is fire-and-forget by design.
-          void refreshTree();
+          // Watchers often emit several events for one logical save. Coalesce
+          // the burst before invoking Rust; refreshTree also coalesces events
+          // that arrive while the scan itself is in flight.
+          if (refreshTimerRef.current !== null) return;
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null;
+            void refreshTree();
+          }, 50);
         }
       },
     );
 
     return () => {
+      if (refreshTimerRef.current !== null) {
+        clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
       // If listen() itself rejected there is nothing to unlisten.
       unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
     };

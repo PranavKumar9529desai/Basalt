@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BacklinksSidebar } from "../../features/vault";
+import { BacklinksSidebar } from "../../features/vault/components/BacklinksSidebar";
 import type { BacklinkEntry } from "../../features/vault/types";
 import { useDockTabContext } from "../../features/tabs";
 import { useAppContext } from "../../shared";

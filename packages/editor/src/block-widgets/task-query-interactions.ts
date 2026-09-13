@@ -146,6 +146,15 @@ export function bindTaskQueryInteractions(
     if (target.closest("[data-tq='display-reset']")) {
       apply({ display: { ...DEFAULT_TASK_DISPLAY } });
     }
+
+    const viewItem = target.closest<HTMLElement>("[data-tq-view]");
+    if (viewItem) {
+      const view = viewItem.dataset.tqView;
+      if (view === "list" || view === "table") {
+        apply({ view });
+        viewItem.closest("details")?.removeAttribute("open");
+      }
+    }
   };
 
   const onBodyKeydown = (event: KeyboardEvent) => {

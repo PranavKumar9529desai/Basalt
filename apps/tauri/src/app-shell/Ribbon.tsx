@@ -13,8 +13,8 @@ import {
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
-import { useSearchStore } from "../features/search";
-import { useSettingsModalStore } from "../features/settings";
+import { useSearchStore } from "../features/search/store";
+import { useSettingsModalStore } from "../features/settings/store";
 import { useTabsStore } from "../features/tabs";
 
 interface RibbonProps {

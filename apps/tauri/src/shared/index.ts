@@ -1,7 +1,7 @@
 import "./tabCommands";
 import "./editorCommands";
 
-export { AppProvider, useAppContext } from "./AppProvider";
+export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";
 export type { AppContextValue } from "./AppProvider";
 export { useLeafServices } from "./useLeafServices";
 export { useShellCommands } from "./useShellCommands";

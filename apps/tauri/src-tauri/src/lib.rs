@@ -18,8 +18,6 @@ pub use core::workspace;
 
 pub use app_state::AppState;
 
-use tauri::Manager;
-
 /// Wall-clock anchor for TTI measurement (ADR-017): set before any Tauri
 /// setup so `boot` can report how long after process spawn the webview's
 /// first invoke arrives. Read via [`process_uptime_ms`].
@@ -64,22 +62,6 @@ pub fn run() {
                 std::thread::Builder::new()
                     .name("preboot".into())
                     .spawn(move || commands::boot::run_preboot(handle))?;
-            }
-            // Failsafe for the hidden-until-painted window (ADR-020 move 2):
-            // if the frontend never paints (JS error, asset failure), show
-            // anyway — an invisible app is worse than a blank one.
-            {
-                let handle = app.handle().clone();
-                std::thread::Builder::new()
-                    .name("show-failsafe".into())
-                    .spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_secs(10));
-                        if let Some(win) = handle.get_webview_window("main") {
-                            if !win.is_visible().unwrap_or(true) {
-                                let _ = win.show();
-                            }
-                        }
-                    })?;
             }
             Ok(())
         })

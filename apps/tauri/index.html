@@ -8,10 +8,38 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Basalt</title>
+    <style>
+      html,
+      body,
+      #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: var(--sat-surface-1);
+      }
+
+      :root {
+        --sat-surface-1: #0d0e12;
+        --sat-text-muted: #8f93a3;
+      }
+
+      #startup-splash {
+        display: grid;
+        width: 100%;
+        height: 100%;
+        place-items: center;
+        color: var(--sat-text-muted);
+        font: 13px system-ui, sans-serif;
+      }
+
+      #startup-splash::after {
+        content: "Loading Basalt…";
+      }
+    </style>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="startup-splash" aria-label="Loading Basalt"></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

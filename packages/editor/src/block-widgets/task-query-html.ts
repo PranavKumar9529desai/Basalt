@@ -17,7 +17,12 @@
 import { escapeHtml } from "./utils";
 import type { QueryResult } from "./dql-types";
 import type { ParsedTaskQuery } from "./task-query-types";
-import { buildTaskRowGroups, type TaskRowView } from "./task-query-model";
+import {
+  buildTaskRowGroups,
+  priorityClass,
+  priorityLabel,
+  type TaskRowView,
+} from "./task-query-model";
 import { renderTaskToolbar } from "./task-query-toolbar";
 import { renderTaskRowMenu } from "./task-query-row-menu";
 
@@ -39,15 +44,18 @@ export function renderTaskQueryResult(
   const groups = buildTaskRowGroups(result, parsed);
 
   let body: string;
+  const render = parsed.display.view === "table" ? renderTable : renderRow;
   if (parsed.query.groups[0]) {
     body = groups
       .map(
         (group) =>
-          `<section class="cm-task-group"><h4 class="cm-task-group-title">${escapeHtml(group.key)} <span class="cm-task-group-count">${group.count}</span></h4><ul class="cm-task-list">${group.rows.map((row) => renderRow(row, interactive)).join("")}</ul></section>`,
+          `<section class="cm-task-group"><h4 class="cm-task-group-title">${escapeHtml(group.key)} <span class="cm-task-group-count">${group.count}</span></h4>${parsed.display.view === "table" ? renderTableHeader() : ""}<ul class="${parsed.display.view === "table" ? "cm-task-table" : "cm-task-list"}">${group.rows.map((row) => render(row, interactive)).join("")}</ul></section>`,
       )
       .join("");
   } else {
-    body = `<ul class="cm-task-list">${groups.map((group) => group.rows.map((row) => renderRow(row, interactive)).join("")).join("")}</ul>`;
+    body = parsed.display.view === "table"
+      ? `${renderTableHeader()}<ul class="cm-task-table">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`
+      : `<ul class="cm-task-list">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`;
   }
 
   let toolbar = "";
@@ -87,4 +95,26 @@ function renderRow(row: TaskRowView, interactive: boolean): string {
     : `<span class="cm-task-checkbox" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
   const menu = interactive ? renderTaskRowMenu(row) : "";
   return `<li class="cm-task-item" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}">${checkbox}<span class="cm-task-body"><span class="cm-task-desc">${escapeHtml(row.desc) || "<em>Untitled task</em>"}</span>${chipsHtml}</span>${fileHtml}${menu}</li>`;
+}
+
+function renderTableHeader(): string {
+  return `<div class="cm-task-table-header" role="row"><span>Status</span><span>Task</span><span>Priority</span><span>Due</span><span>Tags</span><span>Source</span></div>`;
+}
+
+function renderTable(row: TaskRowView, interactive: boolean): string {
+  const checkbox = interactive
+    ? `<button type="button" class="cm-task-checkbox" data-tq-toggle data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></button>`
+    : `<span class="cm-task-checkbox" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
+  const priority = row.priority && row.priority !== "none"
+    ? `<span class="cm-task-chip ${priorityClass(row.priority)}">${escapeHtml(priorityLabel(row.priority))}</span>`
+    : `<span class="cm-task-table-muted">—</span>`;
+  const due = row.due ? `<span class="cm-task-chip cm-task-date--due">📅 ${escapeHtml(row.due)}</span>` : `<span class="cm-task-table-muted">—</span>`;
+  const tags = row.tags.length
+    ? row.tags.map((tag) => `<span class="cm-task-chip cm-task-tag">#${escapeHtml(tag)}</span>`).join("")
+    : `<span class="cm-task-table-muted">—</span>`;
+  const source = row.link
+    ? `<a class="cm-task-backlink internal-link" href="#" data-name="${escapeHtml(row.link.name)}" data-path="${escapeHtml(row.link.path)}">${escapeHtml(row.link.name)}</a><span class="cm-task-table-line">:${escapeHtml(row.line)}</span>`
+    : escapeHtml(row.path);
+  const menu = interactive ? renderTaskRowMenu(row) : "";
+  return `<li class="cm-task-table-row" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"><span class="cm-task-table-status">${checkbox}<span class="cm-task-status-label">${escapeHtml(row.status.replace("_", " "))}</span></span><span class="cm-task-table-task">${escapeHtml(row.desc) || "<em>Untitled task</em>"}${row.scheduled ? `<span class="cm-task-table-secondary">Scheduled ${escapeHtml(row.scheduled)}</span>` : ""}${row.recurrence ? `<span class="cm-task-table-secondary">↻ ${escapeHtml(row.recurrence)}</span>` : ""}</span><span>${priority}</span><span>${due}</span><span class="cm-task-table-tags">${tags}</span><span class="cm-task-table-source">${source}${menu}</span></li>`;
 }

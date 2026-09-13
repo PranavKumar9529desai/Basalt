@@ -71,6 +71,18 @@ describe("rewriteTaskQueryBody", () => {
     expect(parsed.display.hidePriority).toBe(true);
     expect(parsed.display.hideDue).toBe(false);
   });
+
+  it("round-trips table view and treats it as an owned instruction", () => {
+    const parsed = parseTaskQuery("not done\nview table\n");
+    expect(parsed.display.view).toBe("table");
+    expect(isOwnedInstructionLine("view table")).toBe(true);
+
+    const next = rewriteTaskQueryBody("not done\nview table\n", {
+      view: "list",
+    });
+    expect(next).toBe("not done\nview list\n");
+    expect(parseTaskQuery(next).display.view).toBe("list");
+  });
 });
 
   it("splits a combined one-liner so the toolbar limit replaces it", () => {

@@ -16,7 +16,7 @@ import {
   parseTaskSignifiers,
   cycleStatus,
   statusToCheckboxChar,
-} from "@workspace/editor";
+} from "@workspace/editor/task-signifiers";
 
 import { useTaskModalStore } from "../store";
 

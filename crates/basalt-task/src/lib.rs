@@ -18,8 +18,8 @@ pub mod urgency;
 
 pub use line::{parse_task_line, TaskLineRef};
 pub use query::{
-    collect_matching_tasks, collect_tasks, execute_collected_tasks, execute_task_query, TaskFilter,
-    TaskQuery, TaskSort,
+    collect_matching_tasks, collect_tasks, execute_collected_tasks,
+    execute_collected_tasks_filtered, execute_task_query, TaskFilter, TaskQuery, TaskSort,
 };
 pub use serializer::{build_task_line, TaskLineParts};
 pub use signifiers::{

@@ -1,7 +1,7 @@
 import { CalendarDock, resolveWeekStart } from "../../features/calendar";
-import { useAppContext } from "../../shared";
+import { useWorkspaceActions } from "../../shared";
 import { useCalendar } from "../../shared/useCalendar";
-import { useSetting } from "../../features/settings";
+import { useSetting } from "../../features/settings/lib/settings-data";
 
 /**
  * Calendar view — the right dock's registered view.
@@ -10,7 +10,7 @@ import { useSetting } from "../../features/settings";
  * a fully presentational CalendarDock.
  */
 export function Calendar() {
-  const { openNote } = useAppContext();
+  const { openNote } = useWorkspaceActions();
   const calendar = useCalendar(openNote);
 
   const weekStartSetting = useSetting("calendarWeekStart");

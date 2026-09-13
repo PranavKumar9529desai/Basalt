@@ -75,6 +75,21 @@ describe("renderTaskQueryResult", () => {
     expect(html).toContain("cm-task-backlink");
   });
 
+  it("renders table view with aligned metadata and source location", () => {
+    const html = renderTaskQueryResult(
+      TASK_RESULT,
+      parseTaskQuery("not done\nview table"),
+      { interactive: true },
+    );
+    expect(html).toContain("cm-task-table-header");
+    expect(html).toContain("cm-task-table-row");
+    expect(html).toContain("cm-task-status-label");
+    expect(html).toContain("cm-task-date--due");
+    expect(html).toContain("cm-task-table-line");
+    expect(html).toContain("data-tq-menu=\"edit\"");
+    expect(html).not.toContain("cm-task-list");
+  });
+
   it("renders grouped output when group by status is requested", () => {
     const g = parseTaskQuery("group by status");
     const html = renderTaskQueryResult(TASK_RESULT, g);

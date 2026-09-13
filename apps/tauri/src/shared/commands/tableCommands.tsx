@@ -5,14 +5,16 @@
  */
 import {
   tablePositionAtCursor,
+} from "@workspace/editor/table-navigation";
+import {
   insertRowAbove,
   insertRowBelow,
   deleteRow,
   insertColumnLeft,
   insertColumnRight,
   deleteColumn,
-} from "@workspace/editor";
-import type { MutationResult } from "@workspace/editor";
+} from "@workspace/editor/table-mutations";
+import type { MutationResult } from "@workspace/editor/table-mutations";
 import {
   IconColumnInsertLeft,
   IconColumnInsertRight,

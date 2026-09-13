@@ -32,6 +32,11 @@ export interface TaskRowChip {
 export interface TaskRowView {
   desc: string;
   status: string;
+  priority: string;
+  due: string;
+  scheduled: string;
+  recurrence: string;
+  tags: string[];
   path: string;
   line: string;
   link?: { name: string; path: string };
@@ -82,6 +87,11 @@ export function mapTaskRowView(
   const { display } = parsed;
   const desc = cellText(row[COL.description]);
   const status = cellText(row[COL.status]);
+  const priority = cellText(row[COL.priority]);
+  const due = dateText(row[COL.due]);
+  const scheduled = dateText(row[COL.scheduled]);
+  const recurrence = cellText(row[COL.recurrence]);
+  const tags = listText(row[COL.tags]);
   const file = row[COL.file];
   const linkPath = file?.type === "link" ? file.path : "";
   const path = cellText(row[COL.path]) || linkPath;
@@ -146,7 +156,7 @@ export function mapTaskRowView(
     }
   }
 
-  return { desc, status, path, line, link, chips };
+  return { desc, status, priority, due, scheduled, recurrence, tags, path, line, link, chips };
 }
 
 // ── helpers ──────────────────────────────────────────────────────────
@@ -198,7 +208,16 @@ function cellText(v: TypedValue | undefined): string {
   }
 }
 
-function priorityClass(priority: string): string {
+function dateText(v: TypedValue | undefined): string {
+  return v?.type === "date" ? v.value : "";
+}
+
+function listText(v: TypedValue | undefined): string[] {
+  if (v?.type !== "list") return [];
+  return v.items.flatMap((item) => (item.type === "text" ? [item.value] : []));
+}
+
+export function priorityClass(priority: string): string {
   switch (priority) {
     case "highest":
       return "cm-task-priority--highest";
@@ -215,7 +234,7 @@ function priorityClass(priority: string): string {
   }
 }
 
-function priorityLabel(priority: string): string {
+export function priorityLabel(priority: string): string {
   const symbols: Record<string, string> = {
     highest: "\u{1F53A}",
     high: "\u23EB",

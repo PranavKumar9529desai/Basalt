@@ -17,7 +17,7 @@ const { editorRegistryMock } = vi.hoisted(() => {
   };
 });
 
-vi.mock("../../features/editor", () => ({
+vi.mock("../../features/editor/lib/registry", () => ({
   editorControllerRegistry: editorRegistryMock,
 }));
 

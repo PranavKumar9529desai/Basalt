@@ -4,7 +4,7 @@
 // lines survive untouched. Round-trips through parseTaskQuery exactly:
 // serializing a state then parsing it yields the same state.
 
-import type { TaskDisplayOptions, TaskSort } from "./task-query-types";
+import type { TaskDisplayOptions, TaskSort, TaskView } from "./task-query-types";
 import { splitInstructionChunks } from "./task-query-parser";
 
 /** Display instructions the builder owns, keyed to TaskDisplayOptions flags. */
@@ -24,6 +24,7 @@ const DISPLAY_LINE: Array<[keyof TaskDisplayOptions, string]> = [
 const SORT_LINE_RE = /^sort by /i;
 const GROUP_LINE_RE = /^group by /i;
 const LIMIT_LINE_RE = /^limit \d+$/;
+const VIEW_LINE_RE = /^view (?:list|table)$/i;
 
 /** Flags `short mode` already sets; not re-emitted when shortMode is on. */
 const SHORT_MODE_IMPLIES: ReadonlySet<keyof TaskDisplayOptions> = new Set([
@@ -38,6 +39,7 @@ export function isOwnedInstructionLine(rawLine: string): boolean {
   const line = rawLine.trim();
   if (SORT_LINE_RE.test(line) || GROUP_LINE_RE.test(line)) return true;
   if (LIMIT_LINE_RE.test(line)) return true;
+  if (VIEW_LINE_RE.test(line)) return true;
   const low = line.toLowerCase();
   if (low === "full mode" || low === "short mode") return true;
   return DISPLAY_LINE.some(([, text]) => low === text);
@@ -48,6 +50,7 @@ export function serializeDisplayLines(
   display: TaskDisplayOptions,
 ): string[] {
   const lines: string[] = [];
+  if (display.view !== "list") lines.push(`view ${display.view}`);
   if (display.shortMode) lines.push("short mode");
   for (const [key, text] of DISPLAY_LINE) {
     if (!display[key]) continue;
@@ -71,6 +74,8 @@ export interface TaskQueryBodyEdits {
   group?: string | null;
   /** Limit value (null removes the `limit` line). */
   limit?: number | null;
+  /** Render mode for the result surface. */
+  view?: TaskView;
 }
 
 /**
@@ -115,5 +120,6 @@ export function rewriteTaskQueryBody(
   if (edits.limit !== undefined) {
     if (edits.limit !== null) added.push(`limit ${edits.limit}`);
   }
+  if (edits.view !== undefined) added.push(`view ${edits.view}`);
   return [...kept, ...added].join("\n") + "\n";
 }

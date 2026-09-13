@@ -19,7 +19,9 @@ vi.mock("../../shared", () => ({
   useAppContext: vi.fn(),
 }));
 
-vi.mock("../../features/vault", () => ({ BacklinksSidebar }));
+vi.mock("../../features/vault/components/BacklinksSidebar", () => ({
+  BacklinksSidebar,
+}));
 
 function entries(paths: string[]): BacklinkEntry[] {
   return paths.map((path) => ({ path, name: path, mentions: [] }));

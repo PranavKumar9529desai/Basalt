@@ -1,14 +1,17 @@
-import { useActiveNoteStore } from "../features/editor";
+import { useActiveNoteStore } from "../features/editor/store/activeNote";
 import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
-import {
-  findNoteByName,
-  useVaultTree,
-  type FlatTreeNode,
-} from "../features/vault";
+import { findNoteByName, useVaultTree } from "../features/vault/hooks/useVaultTree";
+import type { FlatTreeNode } from "../features/vault/types";
 import { useWorkspace } from "./useWorkspace";
 import { resolveLeafType } from "./leafType";
 import { basename, isMarkdownPath } from "@workspace/ui";
-import { type ReactNode, createContext, useCallback, useContext } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+} from "react";
 
 function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   const tree = useVaultTree(initialTree);
@@ -114,6 +117,20 @@ export type AppContextValue = ReturnType<typeof useWorkspaceState>;
 const AppContext = createContext<AppContextValue | null>(null);
 
 /**
+ * Low-churn workspace seams for views that perform an action but do not need
+ * the full reactive workspace snapshot. Keeping these callbacks in a separate
+ * context prevents those views from rerendering on active-tab, dirty-state,
+ * selection, or editor updates.
+ */
+interface WorkspaceActions {
+  openNote: AppContextValue["openNote"];
+  findNote: AppContextValue["findNote"];
+  createNoteFromQuery: AppContextValue["createNoteFromQuery"];
+}
+
+const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
+
+/**
  * App context for workbench views (ADR-018): owns the single instance of the
  * cross-feature composition (vault tree + useWorkspace) and exposes
  * it via context instead of prop drills — the role Obsidian's `app` object
@@ -131,13 +148,35 @@ export function AppProvider({
   children: ReactNode;
 }) {
   const value = useWorkspaceState(vaultPath, initialTree);
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const actions = useMemo<WorkspaceActions>(
+    () => ({
+      openNote: value.openNote,
+      findNote: value.findNote,
+      createNoteFromQuery: value.createNoteFromQuery,
+    }),
+    [value.openNote, value.findNote, value.createNoteFromQuery],
+  );
+  return (
+    <AppContext.Provider value={value}>
+      <WorkspaceActionsContext.Provider value={actions}>
+        {children}
+      </WorkspaceActionsContext.Provider>
+    </AppContext.Provider>
+  );
 }
 
 export function useAppContext(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) {
     throw new Error("useAppContext must be used within an AppProvider");
+  }
+  return ctx;
+}
+
+export function useWorkspaceActions(): WorkspaceActions {
+  const ctx = useContext(WorkspaceActionsContext);
+  if (!ctx) {
+    throw new Error("useWorkspaceActions must be used within an AppProvider");
   }
   return ctx;
 }

@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getSetting } from "../features/settings";
-import { expandTemplate, formatDate } from "../features/templates";
+import { getSetting } from "../features/settings/lib/settings-data";
+import { expandTemplate } from "../features/templates/lib/expand-template";
+import { formatDate } from "../features/templates/lib/date-format";
 import { stemOf } from "@workspace/ui";
 import type { DayActivity } from "../features/calendar";
 
