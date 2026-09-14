@@ -1,6 +1,7 @@
-// Per-frame draw (the hot path), camera/color state, and resize handling.
-// Kept separate from uploads and setup so the per-frame state is contiguous.
-// Split out of renderer.ts per the 200-line module budget.
+// Per-frame draw (the hot path), camera/color state, resize handling, and GPU
+// node picking (ID-in-color FBO pass). Kept separate from uploads and setup so
+// the per-frame state is contiguous. Split out of renderer.ts per the 200-line
+// module budget.
 
 import type { GraphTransform } from "./types";
 import type { ContextTracker } from "./context";
@@ -10,7 +11,6 @@ import type { BufferSet } from "./buffers";
 export class FrameRenderer {
   private readonly ctx: ContextTracker;
   private readonly gl: WebGL2RenderingContext;
-  private readonly canvas: HTMLCanvasElement;
   private readonly progs: ProgramSet;
   private readonly buffers: BufferSet;
 
@@ -25,28 +25,27 @@ export class FrameRenderer {
   private hoverAccent: [number, number, number] = [0.3, 0.76, 1];
   private hoverRing: [number, number, number] = [0.9, 0.93, 0.95];
 
+  // GPU picking: offscreen RGBA8 FBO holding node-id colors; 1px readback.
+  private pickFbo: WebGLFramebuffer | null = null;
+  private pickTex: WebGLTexture | null = null;
+  private pickBuf: Uint8Array = new Uint8Array(16);
+
   constructor(
     ctx: ContextTracker,
     gl: WebGL2RenderingContext,
-    canvas: HTMLCanvasElement,
     progs: ProgramSet,
     buffers: BufferSet,
   ) {
     this.ctx = ctx;
     this.gl = gl;
-    this.canvas = canvas;
     this.progs = progs;
     this.buffers = buffers;
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
-    if (this.ctx.lost) return;
     this.cssW = cssW;
     this.cssH = cssH;
     this.dpr = dpr;
-    this.canvas.width = Math.max(1, Math.round(cssW * dpr));
-    this.canvas.height = Math.max(1, Math.round(cssH * dpr));
-    this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   }
 
   setView(t: GraphTransform): void {
@@ -72,6 +71,65 @@ export class FrameRenderer {
     this.hoverRing = ring;
   }
 
+  /**
+   * GPU pick: render nodes (id-as-color) into an offscreen FBO, read the 1px
+   * under the cursor, decode the node index. O(1) readback replaces the CPU
+   * spatial-grid hit test — no per-frame rebuild, no per-move O(local) scan.
+   */
+  pickNode(cssX: number, cssY: number): number {
+    const gl = this.gl;
+    if (this.buffers.nodeCount === 0) return -1;
+    const W = Math.max(1, Math.round(this.cssW * this.dpr));
+    const H = Math.max(1, Math.round(this.cssH * this.dpr));
+    // (GL origin is bottom-left; the canvas overlay reports top-left.)
+    const px = Math.min(W - 1, Math.max(0, Math.round(cssX * this.dpr)));
+    const py = Math.min(H - 1, Math.max(0, Math.round((this.cssH - cssY) * this.dpr)));
+
+    // Allocate/reallocate the pick FBO at device size (dpr, resize).
+    if (!this.pickFbo || !this.pickTex) {
+      this.pickFbo = this.createPickFbo(W, H, gl);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFbo);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const v = this.view;
+    gl.useProgram(this.progs.progPick);
+    gl.uniform2f(this.progs.uPickRes, W, H);
+    gl.uniform1f(this.progs.uPickScale, v.scale);
+    gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
+    gl.uniform1f(this.progs.uPickDpr, this.dpr);
+    gl.uniform1i(this.progs.uPickSprite, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+    gl.bindVertexArray(this.buffers.vaoScene);
+    gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
+
+    if (this.pickBuf.length < 4) this.pickBuf = new Uint8Array(4);
+    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pickBuf);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+
+    const [r, g, b] = this.pickBuf;
+    if (r === 0 && g === 0 && b === 0) return -1; // cleared = no node
+    return (r | (g << 8) | (b << 16)) >>> 0;
+  }
+
+  private createPickFbo(W: number, H: number, gl: WebGL2RenderingContext): WebGLFramebuffer {
+    this.pickTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.pickTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.pickTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return fbo;
+  }
+
   render(): void {
     if (this.ctx.lost) return;
     const gl = this.gl;
@@ -81,7 +139,8 @@ export class FrameRenderer {
     const v = this.view;
 
     // Edges (instanced variable-width quads; weight drives thickness). Drawn
-    // first so nodes sit on top of their connections.
+    // first so nodes sit on top of their connections. TexelFetch path binds
+    // the positions texture the vertex shader samples for endpoints.
     if (this.buffers.edgeCount > 0) {
       gl.useProgram(this.progs.progEdge);
       gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
@@ -91,11 +150,19 @@ export class FrameRenderer {
       gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
       gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
+      if (this.progs.edgeTexelFetch && this.buffers.positionsTex) {
+        gl.uniform1i(this.progs.uEdgePositions, 0);
+        gl.uniform1f(this.progs.uEdgePositionsW, this.buffers.positionsTexW);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.buffers.positionsTex);
+      }
       gl.bindVertexArray(this.buffers.vaoEdges);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.buffers.edgeCount);
     }
 
-    // Nodes (points) + hover highlight.
+    // Nodes (points) + hover highlight. Sprite texture on unit 0 (the edge
+    // program's positions texture is on the same unit, but only one program
+    // is bound at a time, so rebinding here is safe).
     gl.useProgram(this.progs.progScene);
     gl.uniform2f(this.progs.uSceneRes, this.cssW, this.cssH);
     gl.uniform1f(this.progs.uSceneScale, v.scale);
@@ -104,6 +171,9 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uSceneHasHover, this.hasHover ? 1 : 0);
     gl.uniform3fv(this.progs.uSceneAccent, this.hoverAccent);
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
+    gl.uniform1i(this.progs.uSceneSprite, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
 
@@ -123,5 +193,13 @@ export class FrameRenderer {
       gl.bindVertexArray(this.buffers.vaoArrows);
       gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
     }
+  }
+
+  dispose(): void {
+    const gl = this.gl;
+    if (this.pickFbo) gl.deleteFramebuffer(this.pickFbo);
+    if (this.pickTex) gl.deleteTexture(this.pickTex);
+    this.pickFbo = null;
+    this.pickTex = null;
   }
 }

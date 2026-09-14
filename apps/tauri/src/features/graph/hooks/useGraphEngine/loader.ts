@@ -1,20 +1,14 @@
-//! The C-ABI wasm worker + the full-graph snapshot store: fetch via
-//! `get_graph`, decode the binary snapshot into the context's full-graph refs,
-//! and refresh on `vault://file-changed` (debounced 150 ms).
-
+// Loader: creates the worker, fetches the initial graph snapshot over binary
+// IPC, and subscribes to vault changes. The worker stays a dynamic
+// `new Worker(new URL(...))` import so main-thread code never statically
+// bundles it.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { decodeBinaryGraphSnapshot, snapshotToGraphData } from "../../lib/graphData";
 import type { EngineContext } from "./context";
-import {
-  decodeBinaryGraphSnapshot,
-  snapshotToGraphData,
-} from "../../lib/graphData";
 
 export interface Loader {
-  /** Terminate the worker, stop listening, clear the refresh timer. */
   destroy: () => void;
-  /** Re-fetch the vault snapshot and re-seed the worker; sets `loaded`. */
-  reload: () => Promise<void>;
 }
 
 /**
@@ -34,8 +28,18 @@ export function initLoader(ctx: EngineContext): Loader {
     const data = e.data;
     if ("action" in data) {
       // The only union member with `action` is the error message.
-      ctx.setError((data as { message: string }).message);
+      ctx.setError(data.message);
       return;
+    }
+    const prev = ctx.frameRef.current;
+    // A newer sim frame supersedes the previous one — return its transferred
+    // position buffer to the worker's recycled pool so ticks stop allocating
+    // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
+    if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
+      worker.postMessage(
+        { action: "recycle", buffer: prev.positions.buffer },
+        [prev.positions.buffer],
+      );
     }
     ctx.frameRef.current = data;
     ctx.dirtyRef.current = true;
@@ -109,6 +113,5 @@ export function initLoader(ctx: EngineContext): Loader {
       window.clearTimeout(refreshTimer);
       void unlisten.then((dispose) => dispose());
     },
-    reload,
   };
 }

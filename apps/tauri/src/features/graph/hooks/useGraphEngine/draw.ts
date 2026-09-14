@@ -2,6 +2,11 @@
 //! resources when the GL context needs it, draw arrowheads, render, and paint
 //! overlay labels. Idle when nothing changed (dirty flag off) — a settled
 //! graph costs zero GPU/CPU work.
+//!
+//! Per-frame work is gated: GPU position upload + arrow rebuild only run when
+//! a NEW sim frame arrived; camera-only frames (pan/zoom, same positions
+//! array) just re-render with the new view. Hover hit-testing is GPU picking
+//! (renderer.pickNode), so there is no CPU spatial structure to maintain.
 
 import type { GraphRenderer } from "@workspace/graph";
 import type { EngineContext } from "./context";
@@ -23,6 +28,10 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   const labelCtx = labelCanvas?.getContext("2d");
   let raf = 0;
 
+  // Cache of the positions array last uploaded to the GPU, so camera-only
+  // frames skip the O(E) endpoint gather + upload entirely.
+  let lastUploadedP: Float32Array | null = null;
+
   const draw = () => {
     const f = ctx.frameRef.current;
     const map = ctx.activeMapRef.current;
@@ -40,9 +49,14 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
           // renderer with the current subset uploaded into it.
           renderer.dispose();
           renderer = reinitRenderer(ctx, glCanvas);
+          lastUploadedP = null;
           if (!renderer) return;
         }
-        renderer.setPositions(p);
+        const positionsChanged = p !== lastUploadedP;
+        if (positionsChanged) {
+          renderer.setPositions(p);
+          lastUploadedP = p;
+        }
         renderer.setView({ scale: v.scale, ox: v.ox, oy: v.oy });
         if (ctx.flagsDirtyRef.current) {
           renderer.setFlags(ctx.flagsRef.current);
@@ -53,7 +67,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
           ctx.edgeFlagsDirtyRef.current = false;
         }
         // Arrowheads depend on positions AND zoom; rebuild only when either
-        // changed.
+        // changed. Camera pan (same frame + scale) can't change the
+        // world-space arrow geometry, so it's skipped here.
         if (
           f !== ctx.lastArrowFrameRef.current ||
           v.scale !== ctx.lastArrowScaleRef.current
@@ -77,9 +92,6 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
           ctx.lastArrowScaleRef.current = v.scale;
         }
         renderer.render();
-        // Bin nodes in screen space for O(local) hover hit-testing; reused
-        // while idle.
-        ctx.gridRef.current.build(p, count, (wx, wy) => project(ctx, wx, wy));
       }
       // Labels on the transparent 2D overlay (only when zoomed past
       // LABEL_SCALE); the hovered node's neighborhood is always labeled.
@@ -115,7 +127,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
 
 /**
  * Recreate the renderer after a resource rebuild (GL context regrow) and
- * re-upload the current subset: colors, edges, weights, hover flags.
+ * re-upload the current subset: colors, edges, weights, hover flags. Note the
+ * position upload is intentionally not repeated here — `startDrawLoop`'s
+ * `lastUploadedP` tracks the same array, so the next draw skips it.
  */
 function reinitRenderer(
   ctx: EngineContext,

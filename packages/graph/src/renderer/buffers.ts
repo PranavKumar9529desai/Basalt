@@ -1,9 +1,50 @@
 // Geometry buffers, vertex-array objects, and the upload paths that fill them.
 // The simulation positions are uploaded every frame; colors/edges on rebuild;
 // flags on hover. Split out of renderer.ts per the 200-line module budget.
+//
+// Hot paths upload via bufferSubData into grow-only GPU allocations:
+// gl.bufferData on every frame reallocates GPU memory and churns the driver.
+// The buffers grow with headroom and are reused until the graph outgrows them.
+//
+// Edge endpoints have two paths, chosen once (with the shader) at construction:
+//   - texelFetch (default): edges carry static (nodeA, nodeB) index pairs;
+//     the vertex shader fetches endpoint positions from an RG32F positions
+//     texture. No per-frame endpoint gather or upload — only the positions
+//     texture is refreshed.
+//   - CPU gather (fallback): per-frame gather of endpoint positions into a
+//     vec4 attribute (the driver rejected texelFetch in a vertex shader).
+
+// Pre-rendered node sprite: soft radial-gradient alpha (Pixi/Obsidian
+// technique). Generated once on the CPU, bilinear-filtered on the GPU.
+const SPRITE_SIZE = 64;
+
+function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
+  const tex = gl.createTexture()!;
+  const data = new Uint8Array(SPRITE_SIZE * SPRITE_SIZE);
+  const c = (SPRITE_SIZE - 1) / 2;
+  for (let y = 0; y < SPRITE_SIZE; y++) {
+    for (let x = 0; x < SPRITE_SIZE; x++) {
+      const dx = (x - c) / c;
+      const dy = (y - c) / c;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      // gaussian-ish falloff: alpha = exp(-k*d²), tuned so the sprite reads
+      // as a soft-bordered disc, not a hard circle.
+      data[y * SPRITE_SIZE + x] = Math.round(255 * Math.exp(-4.0 * d * d));
+    }
+  }
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, SPRITE_SIZE, SPRITE_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return tex;
+}
 
 export class BufferSet {
   readonly gl: WebGL2RenderingContext;
+  readonly edgeTexelFetch: boolean;
 
   posBuf: WebGLBuffer;
   colorBuf: WebGLBuffer;
@@ -15,19 +56,41 @@ export class BufferSet {
   edgeFlagBuf!: WebGLBuffer;
   arrowBuf: WebGLBuffer;
 
+  // Node sprite texture (radial gradient) shared by the scene program.
+  readonly spriteTex: WebGLTexture;
+
   vaoScene: WebGLVertexArrayObject;
   vaoEdges: WebGLVertexArrayObject;
   vaoArrows: WebGLVertexArrayObject;
 
   edgePairs: Uint32Array = new Uint32Array(0);
   edgeEndpoints: Float32Array = new Float32Array(0);
+  // TexelFetch path: static per-edge node index pairs (uploaded once at
+  // setEdges; never refreshed per frame).
+  edgeNodes: Float32Array = new Float32Array(0);
 
   nodeCount = 0;
   edgeCount = 0;
   arrowVertCount = 0;
 
-  constructor(gl: WebGL2RenderingContext) {
+  // TexelFetch path: RG32F positions texture + scratch padded to texture dims.
+  positionsTex: WebGLTexture | null = null;
+  positionsTexW = 0;
+  positionsTexH = 0;
+  private positionsScratch: Float32Array = new Float32Array(0);
+  private positionsTexNodes = 0;
+
+  // GPU buffer byte capacities (grow-only) backing the bufferSubData calls.
+  private posCap = 0;
+  private flagCap = 0;
+  private sizeCap = 0;
+  private edgeEndpointsCap = 0;
+  private edgeFlagCap = 0;
+  private arrowCap = 0;
+
+  constructor(gl: WebGL2RenderingContext, edgeTexelFetch: boolean) {
     this.gl = gl;
+    this.edgeTexelFetch = edgeTexelFetch;
     this.posBuf = gl.createBuffer()!;
     this.colorBuf = gl.createBuffer()!;
     this.flagBuf = gl.createBuffer()!;
@@ -42,6 +105,19 @@ export class BufferSet {
       gl.STATIC_DRAW,
     );
     this.arrowBuf = gl.createBuffer()!;
+
+    this.spriteTex = makeGlowTexture(gl);
+
+    if (edgeTexelFetch) {
+      const tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      this.positionsTex = tex;
+    }
 
     this.vaoScene = this.buildSceneVao();
     this.vaoEdges = this.buildEdgeVao();
@@ -82,10 +158,12 @@ export class BufferSet {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeCornerBuf);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    // Per-instance endpoint positions (ax, ay, bx, by), refreshed each frame.
+    // Per-instance edge geometry: node index pairs (texelFetch path, 2
+    // floats, static) or endpoint positions (gather path, 4 floats,
+    // refreshed each frame).
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(1, this.edgeTexelFetch ? 2 : 4, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(1, 1);
     // Per-instance connection weight (drives thickness + opacity).
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeWeightBuf);
@@ -101,12 +179,78 @@ export class BufferSet {
     return vao;
   }
 
+  /**
+   * Ensure `buf` holds at least `needed` bytes, growing with 1.5x headroom so
+   * steady-state bufferSubData calls never hit the GPU allocator.
+   */
+  private ensureCapacity(
+    buf: WebGLBuffer,
+    needed: number,
+    cap: () => number,
+    setCap: (v: number) => void,
+  ): void {
+    if (needed > cap()) {
+      setCap(Math.ceil(needed * 1.5));
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, cap(), gl.DYNAMIC_DRAW);
+    }
+  }
+
   setPositions(positions: Float32Array): void {
     const gl = this.gl;
     this.nodeCount = positions.length >> 1;
+    this.ensureCapacity(this.posBuf, positions.byteLength, () => this.posCap, (v) => (this.posCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
-    if (this.edgeCount > 0) this.updateEdgeEndpoints(positions);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+    if (this.edgeTexelFetch) {
+      this.updatePositionsTex(positions);
+    } else if (this.edgeCount > 0) {
+      this.updateEdgeEndpoints(positions);
+    }
+  }
+
+  /**
+   * TexelFetch path: refresh the RG32F positions texture the edge shader
+   * samples. Rows are padded to a square-ish width so node counts > the
+   * driver max texture width still fit (width = ceil(sqrt(n)) keeps every
+   * layout under MAX_TEXTURE_SIZE at any vault scale).
+   */
+  private updatePositionsTex(positions: Float32Array): void {
+    const n = this.nodeCount;
+    if (n === 0) return;
+    const gl = this.gl;
+    if (n !== this.positionsTexNodes) {
+      this.positionsTexNodes = n;
+      this.positionsTexW = Math.ceil(Math.sqrt(n));
+      this.positionsTexH = Math.ceil(n / this.positionsTexW);
+      this.positionsScratch = new Float32Array(this.positionsTexW * this.positionsTexH * 2);
+      gl.bindTexture(gl.TEXTURE_2D, this.positionsTex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RG32F,
+        this.positionsTexW,
+        this.positionsTexH,
+        0,
+        gl.RG,
+        gl.FLOAT,
+        null,
+      );
+    }
+    this.positionsScratch.set(positions);
+    gl.bindTexture(gl.TEXTURE_2D, this.positionsTex);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      this.positionsTexW,
+      this.positionsTexH,
+      gl.RG,
+      gl.FLOAT,
+      this.positionsScratch,
+    );
   }
 
   setColors(colors: Float32Array): void {
@@ -117,25 +261,43 @@ export class BufferSet {
 
   setFlags(flags: Float32Array): void {
     const gl = this.gl;
+    this.ensureCapacity(this.flagBuf, flags.byteLength, () => this.flagCap, (v) => (this.flagCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.flagBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, flags, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
   }
   setEdgeFlags(flags: Float32Array): void {
     const gl = this.gl;
+    this.ensureCapacity(this.edgeFlagBuf, flags.byteLength, () => this.edgeFlagCap, (v) => (this.edgeFlagCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFlagBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, flags, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
   }
 
   setSizes(sizes: Float32Array): void {
     const gl = this.gl;
+    this.ensureCapacity(this.sizeBuf, sizes.byteLength, () => this.sizeCap, (v) => (this.sizeCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sizeBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, sizes, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, sizes);
   }
 
   setEdges(edges: Uint32Array, edgeCount: number): void {
     this.edgePairs = edges;
     this.edgeCount = edgeCount;
-    if (this.edgeEndpoints.length !== edgeCount * 4) {
+    if (this.edgeTexelFetch) {
+      // Static index pairs; uploaded once here, never per frame.
+      if (this.edgeNodes.length !== edgeCount * 2) {
+        this.edgeNodes = new Float32Array(edgeCount * 2);
+      }
+      for (let e = 0; e < edgeCount; e++) {
+        this.edgeNodes[e * 2] = edges[e * 2];
+        this.edgeNodes[e * 2 + 1] = edges[e * 2 + 1];
+      }
+      if (edgeCount > 0) {
+        const gl = this.gl;
+        this.ensureCapacity(this.edgeEndpointsBuf, edgeCount * 8, () => this.edgeEndpointsCap, (v) => (this.edgeEndpointsCap = v));
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.edgeNodes);
+      }
+    } else if (this.edgeEndpoints.length !== edgeCount * 4) {
       this.edgeEndpoints = new Float32Array(edgeCount * 4);
     }
   }
@@ -148,6 +310,7 @@ export class BufferSet {
     }
   }
 
+  /** CPU-gather fallback: expand edge pairs into endpoint positions each frame. */
   private updateEdgeEndpoints(positions: Float32Array): void {
     const n = this.edgeCount;
     if (n === 0) return;
@@ -162,15 +325,17 @@ export class BufferSet {
       buf[e * 4 + 3] = positions[v * 2 + 1];
     }
     const gl = this.gl;
+    this.ensureCapacity(this.edgeEndpointsBuf, n * 16, () => this.edgeEndpointsCap, (v) => (this.edgeEndpointsCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf);
   }
 
   setArrows(arrows: Float32Array): void {
     const gl = this.gl;
     this.arrowVertCount = arrows.length / 2;
+    this.ensureCapacity(this.arrowBuf, arrows.byteLength, () => this.arrowCap, (v) => (this.arrowCap = v));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, arrows, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, arrows);
   }
 
   dispose(): void {
@@ -184,6 +349,8 @@ export class BufferSet {
     gl.deleteBuffer(this.edgeCornerBuf);
     gl.deleteBuffer(this.edgeFlagBuf);
     gl.deleteBuffer(this.arrowBuf);
+    gl.deleteTexture(this.spriteTex);
+    if (this.positionsTex) gl.deleteTexture(this.positionsTex);
     gl.deleteVertexArray(this.vaoScene);
     gl.deleteVertexArray(this.vaoEdges);
     gl.deleteVertexArray(this.vaoArrows);
