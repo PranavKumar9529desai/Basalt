@@ -82,12 +82,12 @@ export function Shell({ boot }: ShellProps) {
 
   return (
     <AppProvider vaultPath={boot.vault_path} initialTree={boot.tree}>
-      <WorkspaceShell />
+      <Workspace />
     </AppProvider>
   );
 }
 
-function WorkspaceShell() {
+function Workspace() {
   // TTI: React has committed the workspace DOM (pre-paint). Splits the
   // "boot resolved → painted" gap into render+commit vs effects+frame cost.
   useLayoutEffect(() => ttiMark("shell_committed"), []);

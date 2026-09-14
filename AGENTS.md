@@ -382,3 +382,19 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 ## Git Commit Rules
 
 - 🚫 **NEVER** add a `Co-Authored-By` trailer (or any auto-generated trailer such as `Co-Authored-By: ...`) to commit messages. This is a hard, user-mandated rule — commit messages must carry **no trailers**. When asked to commit, write the message body yourself and omit trailers entirely.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `github.com/PranavKumar9529desai/Basalt`, driven via the `gh` CLI (PRs are not a triage surface). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical roles with default label strings: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context layout: a root `CONTEXT-MAP.md` points at per-context `CONTEXT.md` files; `docs/adr/` holds system-wide decisions, context-scoped ADRs live beside their context. See `docs/agents/domain.md`.
