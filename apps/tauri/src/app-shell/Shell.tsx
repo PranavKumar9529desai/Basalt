@@ -91,12 +91,8 @@ function Workspace() {
   // "boot resolved → painted" gap into render+commit vs effects+frame cost.
   useLayoutEffect(() => ttiMark("shell_committed"), []);
   const ws = useAppContext();
-  const leftCollapsed = useTabsStore(
-    (s) => s.docks.left?.collapsed ?? false,
-  );
-  const rightCollapsed = useTabsStore(
-    (s) => s.docks.right?.collapsed ?? true,
-  );
+  const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
+  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
 
   const activateTab = useTabsStore((s) => s.activateTab);
@@ -116,7 +112,6 @@ function Workspace() {
   useGestures();
   const leafServices = useLeafServices(ws);
   const { openNote, findNote } = ws;
-
 
   // Derive keybinding contexts (editorFocused) from the active-editor
   // authority — single owner, so pane churn can't leave stale flags.
@@ -190,14 +185,19 @@ function Workspace() {
                       {rightCollapsed ? (
                         <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
                       ) : (
-                        <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
+                        <IconLayoutSidebarRightCollapse
+                          size={16}
+                          stroke={1.5}
+                        />
                       )}
                     </Button>
                   }
                 />
                 <TooltipContent side="bottom">
                   <span>
-                    {rightCollapsed ? "Expand right sidebar" : "Collapse right sidebar"}
+                    {rightCollapsed
+                      ? "Expand right sidebar"
+                      : "Collapse right sidebar"}
                   </span>
                 </TooltipContent>
               </Tooltip>
@@ -241,7 +241,6 @@ function Workspace() {
   );
 
   const root = useTabsStore((s) => s.root);
-
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
