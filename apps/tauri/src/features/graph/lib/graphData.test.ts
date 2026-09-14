@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { decodeBinaryGraphSnapshot, snapshotToGraphData } from "./graphData";
-import type { GraphNodeMeta } from "./graphWorker";
+import type { GraphNodeMeta } from "../types";
 
 describe("decodeBinaryGraphSnapshot", () => {
   function createTestBinarySnapshot(

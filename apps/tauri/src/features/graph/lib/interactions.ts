@@ -5,7 +5,7 @@
 import { basename } from "./filters";
 import { noteExcerpt } from "./excerpt";
 import { zoomAt } from "./geometry";
-import type { GraphFrame } from "./graphWorker";
+import type { GraphFrame } from "../types";
 import type { GraphRenderer } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
 

@@ -1,7 +1,7 @@
 // Node/edge color derivation from the `--sat-*` theme tokens (ADR-038 §3
 // graph split). `readThemeColors` resolves CSS custom properties once per
 // theme change; `colorFor` maps a full-graph node to its drawn RGB triple.
-import type { GraphColorMode } from "../components/GraphControls";
+import type { GraphColorMode } from "../types";
 import { segmentsOf } from "@workspace/ui";
 
 export interface ThemeColors {

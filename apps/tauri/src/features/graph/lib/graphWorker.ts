@@ -13,6 +13,7 @@
 // hooks/useGraphEngine.ts) — main-thread code imports its message types with
 // `import type`, which the compiler erases.
 import init from "../components/graph_sim.wasm?init";
+import type { GraphFrame } from "../types";
 
 type GraphExports = {
   graph_alloc_edges(capacity: number): number;
@@ -33,26 +34,6 @@ type GraphExports = {
 
 // --- Worker protocol types (imported by the engine with `import type`) ------
 
-export interface GraphNodeMeta {
-  path: string;
-  tags: string[];
-  is_attachment: boolean;
-  is_tag: boolean;
-  cluster: number;
-}
-
-export interface GraphSnapshot {
-  node_count: number;
-  nodes: GraphNodeMeta[];
-  edges: number[] | Uint32Array;
-  edge_weights: number[] | Float32Array;
-}
-
-export interface GraphFrame {
-  positions: Float32Array;
-  nodeCount: number;
-  alpha: number;
-}
 
 export type GraphWorkerMessage =
   | GraphFrame

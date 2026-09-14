@@ -1,0 +1,81 @@
+/**
+ * Graph feature domain types (ADR-021 / ADR-044). Shared vocabulary for the
+ * full-graph data model, the wasm force-sim frames, and the persisted view
+ * state. Module-local helper types stay in their modules; the public leaf
+ * component `Graph` and `SpatialGrid` remain in the feature barrel.
+ */
+
+/** Color mode for node/edge tinting — `GraphControls` offers the picker. */
+export type GraphColorMode = "single" | "tag" | "folder" | "cluster";
+
+/** Camera/viewBox of the graph canvas (engine keeps it in `viewRef`). */
+export interface ViewTransform {
+  scale: number;
+  ox: number;
+  oy: number;
+}
+
+/** Node metadata from the Rust graph snapshot. */
+export interface GraphNodeMeta {
+  path: string;
+  tags: string[];
+  is_attachment: boolean;
+  is_tag: boolean;
+  cluster: number;
+}
+
+/** Full-graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
+export interface GraphSnapshot {
+  node_count: number;
+  nodes: GraphNodeMeta[];
+  edges: number[] | Uint32Array;
+  edge_weights: number[] | Float32Array;
+}
+
+/** One wasm force-sim frame posted back to the main thread. */
+export interface GraphFrame {
+  positions: Float32Array;
+  nodeCount: number;
+  alpha: number;
+}
+
+/** The full-graph arrays the engine derives once from a `get_graph`
+ * snapshot (see `snapshotToGraphData`). All fixed-size typed arrays; used by
+ * filters/localGraph (read-only) and the rebuild path. */
+export interface GraphData {
+  paths: string[];
+  tags: string[][];
+  attach: boolean[];
+  isTag: boolean[];
+  edges: Uint32Array;
+  edgeWeights: Float32Array;
+  cluster: Uint32Array;
+  clusterCount: number;
+  adj: number[][];
+  scaleInputs: Float32Array;
+}
+
+/** Persisted graph view state (workspace store under `graphState:<tab>`). */
+export interface PersistedGraphState {
+  query: string;
+  local: boolean;
+  localDepth: number;
+  localRoot: string | null;
+  showOrphans: boolean;
+  showAttach: boolean;
+  colorMode: GraphColorMode;
+  controlsOpen: boolean;
+  camera?: { scale: number; ox: number; oy: number };
+}
+
+/** The subset of `PersistedGraphState` fed by the controls (no camera). */
+export interface PersistenceValues {
+  query: string;
+  local: boolean;
+  localDepth: number;
+  localRoot: string | null;
+  showOrphans: boolean;
+  showAttach: boolean;
+  colorMode: GraphColorMode;
+  controlsOpen: boolean;
+}

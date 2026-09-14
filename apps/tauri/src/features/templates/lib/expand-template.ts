@@ -3,17 +3,8 @@ import {
   DEFAULT_TIME_FORMAT,
   formatDate,
 } from "./date-format";
+import type { TemplateContext } from "../types";
 
-export interface TemplateContext {
-  /** Resolved note title — the `{{title}}` variable. */
-  title: string;
-  /** Wall-clock anchor for `{{date}}` / `{{time}}` (local timezone). */
-  now: Date;
-  /** Override for bare `{{date}}`; defaults to `YYYY-MM-DD` (Obsidian parity). */
-  dateFormat?: string;
-  /** Override for bare `{{time}}`; defaults to `HH:mm` (Obsidian parity). */
-  timeFormat?: string;
-}
 
 /** `{{var}}` / `{{var:format}}` with optional surrounding whitespace inside the braces. */
 const VARIABLE_RE = /\{\{\s*(date|time|title)(?::\s*([^}]+?))?\s*\}\}/g;

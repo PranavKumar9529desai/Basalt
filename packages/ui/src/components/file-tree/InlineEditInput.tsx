@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useRef } from "react";
+import type { FileNode } from "./types";
+
+interface InlineEditInputProps {
+  node: FileNode;
+  onCommitEdit?: (node: FileNode, newName: string) => void;
+  onCancelEdit?: (node: FileNode) => void;
+}
+
+export function InlineEditInput({
+  node,
+  onCommitEdit,
+  onCancelEdit,
+}: InlineEditInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const committedRef = useRef(false);
+
+  useEffect(() => {
+    // Auto-focus and select all text when the input mounts
+    const el = inputRef.current;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, []);
+
+  const commit = useCallback(
+    (value: string) => {
+      if (committedRef.current) return; // prevent double-fire
+      committedRef.current = true;
+      const trimmed = value.trim();
+      if (trimmed && onCommitEdit) {
+        onCommitEdit(node, trimmed);
+      } else if (onCancelEdit) {
+        onCancelEdit(node);
+      }
+    },
+    [node, onCommitEdit, onCancelEdit],
+  );
+
+  const cancel = useCallback(() => {
+    if (committedRef.current) return;
+    committedRef.current = true;
+    if (onCancelEdit) onCancelEdit(node);
+  }, [node, onCancelEdit]);
+
+  return (
+    <input
+      ref={inputRef}
+      className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-none bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
+      defaultValue={node.name}
+      placeholder={node.isFolder ? "Folder name" : "Note title"}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit(e.currentTarget.value);
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+        }
+        // Stop propagation so tree keyboard nav doesn't interfere
+        e.stopPropagation();
+      }}
+      onBlur={(e) => {
+        commit(e.currentTarget.value);
+      }}
+      onClick={(e) => e.stopPropagation()}
+    />
+  );
+}

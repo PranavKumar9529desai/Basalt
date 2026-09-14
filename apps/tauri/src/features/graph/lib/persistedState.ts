@@ -3,32 +3,13 @@
 // (zoom + offset) under `graphState:<tab path>` in the workspace store.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { GraphColorMode } from "../components/GraphControls";
-import type { ViewTransform } from "./geometry";
+import type {
+  PersistedGraphState,
+  PersistenceValues,
+  ViewTransform,
+} from "../types";
 import type { Ref } from "./interactions";
 
-export interface PersistedGraphState {
-  query: string;
-  local: boolean;
-  localDepth: number;
-  localRoot: string | null;
-  showOrphans: boolean;
-  showAttach: boolean;
-  colorMode: GraphColorMode;
-  controlsOpen: boolean;
-  camera?: { scale: number; ox: number; oy: number };
-}
-
-export interface PersistenceValues {
-  query: string;
-  local: boolean;
-  localDepth: number;
-  localRoot: string | null;
-  showOrphans: boolean;
-  showAttach: boolean;
-  colorMode: GraphColorMode;
-  controlsOpen: boolean;
-}
 
 export function buildPersistedState(
   values: PersistenceValues,

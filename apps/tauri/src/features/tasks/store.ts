@@ -1,11 +1,6 @@
 import { create } from "zustand";
+import type { TaskEditTarget } from "./types";
 
-/** Target of an in-place task edit (the task line in the active note). */
-export interface TaskEditTarget {
-  path: string;
-  /** 1-based line number of the task checkbox. */
-  line: number;
-}
 
 interface TaskModalState {
   isOpen: boolean;

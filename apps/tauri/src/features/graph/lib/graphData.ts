@@ -1,20 +1,4 @@
-import type { GraphNodeMeta, GraphSnapshot } from "./graphWorker";
-
-/** The full-graph arrays the engine derives once from a `get_graph`
- * snapshot (see `snapshotToGraphData`). All fixed-size typed arrays; used by
- * filters/localGraph (read-only) and the rebuild path. */
-export interface GraphData {
-  paths: string[];
-  tags: string[][];
-  attach: boolean[];
-  isTag: boolean[];
-  edges: Uint32Array;
-  edgeWeights: Float32Array;
-  cluster: Uint32Array;
-  clusterCount: number;
-  adj: number[][];
-  scaleInputs: Float32Array;
-}
+import type { GraphData, GraphNodeMeta, GraphSnapshot } from "../types";
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
 export function decodeBinaryGraphSnapshot(buffer: ArrayBuffer): GraphSnapshot {

@@ -6,22 +6,8 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
+import type { TaskLineResult } from "../types";
 
-/** Wire shape of `get_task_line` result. */
-export interface TaskLineResult {
-  raw: string;
-  status_char: string;
-  description: string;
-  signifiers: {
-    priority?: string;
-    due?: string;
-    scheduled?: string;
-    start?: string;
-    created?: string;
-    recurrence?: string;
-    tags: string[];
-  };
-}
 
 export function useTaskActions() {
   /** Read a single task line's parsed components (for the edit modal). */

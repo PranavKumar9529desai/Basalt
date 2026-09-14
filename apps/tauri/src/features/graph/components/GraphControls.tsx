@@ -5,7 +5,7 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { Select } from "@workspace/ui/components/ui/select";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
-export type GraphColorMode = "single" | "tag" | "folder" | "cluster";
+import type { GraphColorMode } from "../types";
 
 const COLOR_MODES: { label: string; value: GraphColorMode }[] = [
   { label: "Color: single", value: "single" },

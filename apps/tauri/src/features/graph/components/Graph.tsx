@@ -15,7 +15,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLeafServices, type LeafProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
-import { GraphControls, type GraphColorMode } from "./GraphControls";
+import { GraphControls } from "./GraphControls";
+import type { GraphColorMode } from "../types";
 import { GraphContextMenu } from "./GraphContextMenu";
 import {
   useGraphEngine,

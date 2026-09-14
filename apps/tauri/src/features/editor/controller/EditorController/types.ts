@@ -1,0 +1,47 @@
+import {
+  type ContextMenuState,
+  type FrontmatterModel,
+  type QueryResult,
+  type TaskQuery,
+} from "@workspace/editor";
+import type { useKeybindingService } from "@workspace/keybindings";
+import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
+
+/**
+ * The note I/O surface the controller talks to — a structural subset of
+ * `useNoteIO`'s return (the persistence paths plus the two setters that
+ * carry strings out of CM into UI state). Keeping this an interface (rather
+ * than importing the hook) means the controller stays testable without
+ * React: a fake `NoteIO` is a plain object.
+ */
+export interface NoteIO {
+  readFile: (path: string) => Promise<string>;
+  saveFile: (path: string, content: string) => Promise<unknown>;
+  refreshBacklinks: (path: string) => Promise<void>;
+  setStatus: (status: string | null) => void;
+  setSaveStatus: (status: SaveStatus) => void;
+  onFetchLinks: (query: string) => Promise<LinkSuggestion[]>;
+  onFetchTags: (query: string) => Promise<string[]>;
+  runQuery: (dql: string) => Promise<QueryResult>;
+  runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
+  parseFrontmatter: (text: string) => FrontmatterModel | null;
+  onPasteImage?: (data: Uint8Array, filename: string) => Promise<string | null>;
+  onPasteHtml?: (html: string) => Promise<string | null>;
+  onPasteFile?: (uri: string, filename: string) => Promise<string | null>;
+  urlLinkFormatter?: (url: string, selectionText: string) => string | null;
+}
+
+export interface EditorControllerOptions {
+  io: NoteIO;
+  services: LeafServices;
+  keybindingService: ReturnType<typeof useKeybindingService>;
+  currentTab: LeafTabInfo | null;
+  setContextMenuState: (state: ContextMenuState | null) => void;
+  onStatus: (status: string | null) => void;
+  /** Notifies the leaf when a tab document has been loaded or reloaded. */
+  onDocumentReady?: () => void;
+  onTableCursorChange?: (
+    state: { inTable: boolean; row: number; col: number } | null,
+  ) => void;
+}

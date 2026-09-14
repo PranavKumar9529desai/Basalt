@@ -26,8 +26,9 @@ interface SyntaxManifest {
   fixtures: string[]; // real docs — the mandatory coverage-test gate
 }
 
-// Fold all manifests into the one MarkdownConfig[] consumed by the editor:
-import { createBasaltGrammar } from "@workspace/editor";
+// Internal: `createBasaltGrammar()` in src/syntax/registry.ts folds the
+// manifests into the one MarkdownConfig[] consumed by the editor:
+import { createBasaltGrammar } from "./syntax/registry";
 ```
 
 Registered syntaxes (in `basaltSyntaxManifests`): wikilinks **and `![[…]]`
@@ -421,4 +422,4 @@ The React `<Host>` wrapper with `onViewReady` lives in
 `apps/tauri/src/features/editor/components/Host.tsx`.
 
 The `useEditorCommands` hook (registers bold/italic/etc. in the global command
-palette) lives in `apps/tauri/src/shared/editorCommands.tsx`.
+palette) lives in `apps/tauri/src/shared/commands/editorCommands.tsx`.

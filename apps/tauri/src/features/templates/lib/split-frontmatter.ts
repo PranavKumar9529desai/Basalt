@@ -8,13 +8,8 @@
  * note rather than dropping it at the cursor where it would render as literal
  * text (ADR-022 research point 3: "the `---` must be byte-0").
  */
+import type { SplitTemplate } from "../types";
 
-export interface SplitTemplate {
-  /** The leading `---` block including both fences, or null when absent. */
-  frontmatter: string | null;
-  /** Everything after the frontmatter block (the template body). */
-  body: string;
-}
 
 const LEADING_FRONTMATTER_RE = /^---\n[\s\S]*?\n---[ \t]*\n?/;
 

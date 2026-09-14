@@ -1,0 +1,170 @@
+/**
+ * Live Preview — node-type category dispatch for the fused tree walk.
+ *
+ * Maps syntax node names to their decoration handlers (ADR-040 "fast category
+ * dispatch"), extracted from `buildPreviewState` so node-type handling lives
+ * beside the handler modules it calls (headings.ts, lists.ts, tables.ts,
+ * embeds.ts, blockquotes.ts, callouts.ts, inline-marks.ts, mark-hiding.ts,
+ * block-widgets). Single-pass invariant (ADR-019): called once per node
+ * inside the walk's `enter` — no handler adds another tree pass.
+ */
+import type { EditorState } from "@codemirror/state";
+import type { SyntaxNodeRef } from "@lezer/common";
+import {
+  type BlockWidgetSpec,
+  handleBlockWidgetsNode,
+} from "../../block-widgets/registry";
+import { handleInlineMathNode } from "../../block-widgets/math-widget";
+import { handleBlockquoteNode } from "../blockquotes";
+import { handleCalloutNode } from "../callouts";
+import { handleEmbedNode } from "../embeds";
+import { handleHeadingNode } from "../headings";
+import { handleInlineNode } from "../inline-marks";
+import { handleListNode } from "../lists";
+import { handleMarkHidingNode } from "../mark-hiding";
+import { handleTableNode } from "../tables";
+import type { DecorationCollector, DecorationContext } from "../types";
+import { HorizontalRuleWidget } from "./hr-widget";
+
+/**
+ * Frontmatter-widget outcomes from the block-widget arms of the category
+ * dispatch. Shared with the walk so the regex fallback in `buildPreviewState`
+ * can decide whether a node-based presentation already covered the block.
+ * Mutable status bag (same pattern as `CodeBlockCursor`) — no return plumbing.
+ */
+export interface FrontmatterFlags {
+  found: boolean;
+  widgeted: boolean;
+}
+
+/**
+ * Fast category dispatch for the fused pre-order walk: one node-name switch,
+ * falling back to mark-hiding for unknown nodes.
+ *
+ * @returns true when the walk must NOT descend into this node's children
+ * (the original `return false` arms); false when traversal descends (the
+ * original bare `return` arms).
+ */
+export function dispatchNodeCategory(
+  name: string,
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+  doc: EditorState["doc"],
+  specs: readonly BlockWidgetSpec<unknown>[],
+  models: Record<string, unknown[]>,
+  frontmatter: FrontmatterFlags,
+): boolean {
+  switch (name) {
+    case "ATXHeading1":
+    case "ATXHeading2":
+    case "ATXHeading3":
+    case "ATXHeading4":
+    case "ATXHeading5":
+    case "ATXHeading6":
+    case "ATXHeading7":
+    case "SetextHeading1":
+    case "SetextHeading2":
+      handleHeadingNode(node, ctx, collector);
+      return false;
+
+    case "Blockquote":
+      if (!handleCalloutNode(node, ctx, collector)) {
+        handleBlockquoteNode(node, 0, doc.length, ctx, collector);
+      }
+      return false;
+
+    case "ListItem":
+      handleListNode(node, ctx, collector);
+      return false;
+
+    case "ListMark":
+      handleListNode(node, ctx, collector);
+      return false;
+
+    case "Table": {
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        models,
+        specs,
+      );
+      if (handled.found) frontmatter.found = true;
+      if (handled.widgeted) frontmatter.widgeted = true;
+      if (handleTableNode(node, ctx, collector)) {
+        return true;
+      }
+      return false;
+    }
+
+    case "HorizontalRule": {
+      const line = doc.lineAt(node.from);
+      const onActiveLine = ctx.activeLine?.number === line.number;
+      if (!onActiveLine) {
+        collector.addReplace(
+          line.from,
+          line.to,
+          new HorizontalRuleWidget(),
+        );
+      }
+      return false;
+    }
+
+    case "HTMLBlock":
+    case "YAMLFrontMatter":
+    case "Frontmatter":
+    case "BlockMath": {
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        models,
+        specs,
+      );
+      if (handled.found) frontmatter.found = true;
+      if (handled.widgeted) frontmatter.widgeted = true;
+      return true;
+    }
+
+    case "WikiLink":
+      if (handleEmbedNode(node, ctx, collector)) {
+        return true;
+      }
+      handleInlineNode(node, collector);
+      return false;
+
+    case "InlineMath":
+      if (handleInlineMathNode(node, ctx, collector)) {
+        return true;
+      }
+      return false;
+
+    case "InlineCode":
+    case "Highlight":
+    case "Strikethrough":
+    case "HTMLTag":
+    case "StrongEmphasis":
+    case "Emphasis":
+      handleInlineNode(node, collector);
+      return false;
+
+    case "HeaderMark":
+    case "QuoteMark":
+    case "LinkMark":
+    case "EmphasisMark":
+    case "CodeMark":
+    case "HighlightMark":
+    case "StrikethroughMark":
+    case "WikiLinkMark":
+    case "EmbedMark":
+    case "InlineMathMark":
+    case "BlockMathMark":
+      handleMarkHidingNode(node, ctx, collector);
+      return false;
+
+    default:
+      handleMarkHidingNode(node, ctx, collector);
+      return false;
+  }
+}

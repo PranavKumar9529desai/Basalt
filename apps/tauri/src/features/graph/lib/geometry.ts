@@ -1,11 +1,7 @@
 // Camera/viewBox math for the graph canvas (ADR-038 §3 graph split). Pure
 // functions over the `ViewTransform` object the engine keeps in `viewRef` —
 // fit/center/zoom mutate it in place so the sibling `fitted` flag survives.
-export interface ViewTransform {
-  scale: number;
-  ox: number;
-  oy: number;
-}
+import type { ViewTransform } from "../types";
 
 // Node radius in screen px — matches the renderer's constant-size glyph.
 export const NODE_R = 2.6;

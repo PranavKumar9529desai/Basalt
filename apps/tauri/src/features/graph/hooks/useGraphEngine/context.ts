@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer } from "@workspace/graph";
-import type { GraphColorMode } from "../../components/GraphControls";
+import type { GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
-import type { ViewTransform } from "../../lib/geometry";
+import type { ViewTransform } from "../../types";
 import { SpatialGrid } from "../../lib/spatialGrid";
-import type { GraphFrame } from "../../lib/graphWorker";
+import type { GraphFrame } from "../../types";
 
 /** Live mirror of the leaf controls, written during render so the mount-only
  * engine reads current values without re-mounting. */
