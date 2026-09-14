@@ -115,11 +115,6 @@ pub fn build_page_rows_projected(
     pages
 }
 
-/// Build `PageRow`s from the vault's metadata cache (full extraction fallback).
-pub fn build_page_rows(arena: &StringArena, graph: &NoteGraph) -> Vec<PageRow> {
-    build_page_rows_projected(arena, graph, None, None, true, true)
-}
-
 /// Check if raw note metadata matches a `SourceFilter` without constructing a `PageRow`.
 pub fn matches_source_raw(
     folder: &str,
@@ -156,7 +151,3 @@ pub fn matches_source_raw(
     }
 }
 
-/// Filter pages by a `FROM` source clause (tag / folder / link / boolean combinations).
-pub fn matches_source(page: &PageRow, source: &SourceFilter) -> bool {
-    matches_source_raw(page.folder(), &page.tags, &page.links, source)
-}

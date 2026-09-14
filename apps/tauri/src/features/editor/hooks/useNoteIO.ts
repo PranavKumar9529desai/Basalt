@@ -40,12 +40,12 @@ export function useNoteIO() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
 
   const readFile = useCallback(
-    (path: string) => invoke<string>("open_file", { path }),
+    (path: string) => invoke<string>("open_note", { path }),
     [],
   );
 
   const saveFile = useCallback(
-    (path: string, content: string) => invoke("save_file", { path, content }),
+    (path: string, content: string) => invoke("save_note", { path, content }),
     [],
   );
 

@@ -10,7 +10,7 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{canonical_md_path, resolve_parent_dir, write_markdown_note};
-use basalt_vault::path_utils::resolve_creation_path;
+use basalt_types::path_utils::resolve_creation_path;
 use basalt_vault::BacklinkContext;
 mod rename;
 mod rename_attachments;
@@ -190,7 +190,7 @@ pub fn create_untitled_note(
 
 #[cfg(test)]
 mod tests {
-    use basalt_vault::path_utils::resolve_creation_path;
+    use basalt_types::path_utils::resolve_creation_path;
     #[test]
     fn test_valid_note_creation_path() {
         let vault = std::path::PathBuf::from("/vault");

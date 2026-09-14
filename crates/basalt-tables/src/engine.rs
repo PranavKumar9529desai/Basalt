@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use basalt_parser::query::{DataCommand, QueryType, SortDirection};
+use basalt_task::TaskQueryError;
 use basalt_types::{QueryResult, TypedValue};
 use basalt_vault::Vault;
 
@@ -25,6 +26,10 @@ pub enum DqlError {
     /// Runtime error during execution.
     #[error("{0}")]
     Runtime(String),
+    /// Task-query pipeline failure, surfaced typed instead of wrapped in
+    /// [`DqlError::Runtime`].
+    #[error(transparent)]
+    Task(#[from] TaskQueryError),
 }
 
 /// Maximum working rows generated during query pipeline expansion (e.g. FLATTEN).
@@ -308,8 +313,6 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     match plan.query_type {
         QueryType::Table => execute_table_query(&plan, &rows, total),
         QueryType::List => execute_list_query(&rows, total),
-        QueryType::Task => {
-            execute_task_query(vault, None).map_err(|e| DqlError::Runtime(e.to_string()))
-        }
+        QueryType::Task => execute_task_query(vault, None).map_err(DqlError::from),
     }
 }

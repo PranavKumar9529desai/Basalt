@@ -18,8 +18,8 @@ use basalt_search::SearchState;
 use basalt_tables::{QueryResult, TaskQuery};
 use basalt_task::{
     build_task_line, collect_matching_tasks, execute_collected_tasks_filtered, next_in_cycle,
-    parse_task_line, priority_from_name, status_from_name, status_symbol, TaskLineParts,
-    DEFAULT_STATUS_CYCLE,
+    parse_task_line, priority_from_name, status_from_name, status_symbol, OwnedSignifiers,
+    TaskLineParts, DEFAULT_STATUS_CYCLE,
 };
 use basalt_vault::Vault;
 use serde::Deserialize;
@@ -43,25 +43,8 @@ pub struct TaskLineResult {
     pub status_char: char,
     /// Description text (without signifiers).
     pub description: String,
-    /// Parsed signifiers.
-    pub signifiers: TaskSignifiers,
-}
-
-/// Parsed signifiers from a task line, as wire strings.
-#[derive(serde::Serialize, Default)]
-pub struct TaskSignifiers {
-    pub priority: Option<String>,
-    pub created: Option<String>,
-    pub due: Option<String>,
-    pub scheduled: Option<String>,
-    pub start: Option<String>,
-    pub done: Option<String>,
-    pub cancelled: Option<String>,
-    pub recurrence: Option<String>,
-    pub id: Option<String>,
-    pub depends_on: Vec<String>,
-    pub on_completion: Option<String>,
-    pub tags: Vec<String>,
+    /// Parsed signifiers (wire projection owned by `basalt-task`).
+    pub signifiers: OwnedSignifiers,
 }
 
 /// Input for creating a new task.
@@ -404,30 +387,7 @@ fn get_task_line_blocking(path: String, line_number: usize) -> AppResult<TaskLin
         raw: line.to_string(),
         status_char: status_symbol(parsed.status),
         description: parsed.description.clone(),
-        signifiers: TaskSignifiers {
-            priority: parsed.signifiers.priority.map(|p| p.name().to_string()),
-            created: parsed.signifiers.created.map(String::from),
-            due: parsed.signifiers.due.map(String::from),
-            scheduled: parsed.signifiers.scheduled.map(String::from),
-            start: parsed.signifiers.start.map(String::from),
-            done: parsed.signifiers.done.map(String::from),
-            cancelled: parsed.signifiers.cancelled.map(String::from),
-            recurrence: parsed.signifiers.recurrence.clone(),
-            id: parsed.signifiers.id.map(String::from),
-            depends_on: parsed
-                .signifiers
-                .depends_on
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-            on_completion: parsed.signifiers.on_completion.map(String::from),
-            tags: parsed
-                .signifiers
-                .tags
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-        },
+        signifiers: parsed.signifiers.to_owned_signifiers(),
     })
 }
 

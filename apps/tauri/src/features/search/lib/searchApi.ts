@@ -56,4 +56,4 @@ export const searchFiles = (
 
 /** Read a file's text for the search preview pane. */
 export const openFileForPreview = (path: string): Promise<string> =>
-  invoke<string>("open_file", { path });
+  invoke<string>("open_note", { path });

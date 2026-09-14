@@ -44,7 +44,7 @@ pub fn start_watcher(
         Path::new(vault_path),
         vault_arc,
         move |changed_path: PathBuf, needs_refresh: bool| {
-            // App-initiated writes (save_file) register themselves here
+            // App-initiated writes (save_note) register themselves here
             // BEFORE writing. Consume the marker and skip: the save path
             // already updated the cache and the search index, and the
             // frontend knows about its own writes. vault://file-changed

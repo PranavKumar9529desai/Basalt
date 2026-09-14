@@ -40,7 +40,7 @@ pub fn open_or_create_note_impl(
 
     // Exists → open as-is (idempotent; never re-apply the template).
     let (_, file_path, file_name) =
-        basalt_vault::path_utils::resolve_creation_path(&parent_dir, None, &name, false)?;
+        basalt_types::path_utils::resolve_creation_path(&parent_dir, None, &name, false)?;
     let clean_name = file_name.trim_end_matches(".md").to_string();
     if file_path.exists() {
         let abs = file_path

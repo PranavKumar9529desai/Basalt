@@ -19,11 +19,13 @@ pub mod urgency;
 pub use line::{parse_task_line, TaskLineRef};
 pub use query::{
     collect_matching_tasks, collect_tasks, execute_collected_tasks,
-    execute_collected_tasks_filtered, execute_task_query, TaskFilter, TaskQuery, TaskSort,
+    execute_collected_tasks_filtered, execute_task_query, TaskFilter, TaskQuery, TaskQueryError,
+    TaskSort,
 };
 pub use serializer::{build_task_line, TaskLineParts};
 pub use signifiers::{
     is_signifier_token, next_in_cycle, parse_signifiers, priority_emoji, priority_from_emoji,
-    priority_from_name, status_from_name, status_from_symbol, status_symbol, Signifiers, DEFAULT_STATUS_CYCLE,
+    priority_from_name, status_from_name, status_from_symbol, status_symbol, OwnedSignifiers,
+    Signifiers, DEFAULT_STATUS_CYCLE,
 };
 pub use urgency::calculate_urgency;

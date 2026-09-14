@@ -4,11 +4,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use basalt_parser::extract_metadata;
-use basalt_types::{is_canvas_path, is_note_path, mtime_secs, stem_of, FileMetadata};
+use basalt_types::{is_note_path, mtime_secs};
 use basalt_vault::{indexer::incremental_reindex, VaultCache};
 use ignore::WalkBuilder;
-use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -83,41 +81,17 @@ pub fn start_fused_indexing(
                     return;
                 }
 
-                // Phase 1: Parallel disk read + zero-AST metadata extraction (no locks held)
-                let prepared_batch: Vec<(String, Option<FileMetadata>, String, String, String)> =
-                    chunk
-                        .par_iter()
-                        .filter_map(|path| {
-                            let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-
-                            if is_canvas_path(Path::new(path)) {
-                                Some((path.clone(), None, title, String::new(), String::new()))
-                            } else if let Ok(content) = std::fs::read_to_string(path) {
-                                let meta = extract_metadata(&content);
-                                let tags = if !meta.tags.is_empty() {
-                                    meta.tags.join(" ")
-                                } else {
-                                    content
-                                        .split_whitespace()
-                                        .filter(|w| w.starts_with('#') && w.len() > 1)
-                                        .map(|w| w.trim_start_matches('#'))
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                };
-                                Some((path.clone(), Some(meta), title, content, tags))
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
+                // Phase 1: Parallel disk read + zero-AST metadata extraction
+                // (no locks held) — shared kernel from basalt-vault.
+                let prepared_batch = basalt_vault::prepare_note_batch(chunk);
 
                 // Phase 2: Progressive write to state.vault (short lock duration)
                 if let Ok(mut vault_guard) = vault_arc.write() {
-                    for (path, meta, _title, _content, _tags) in &prepared_batch {
-                        if let Some(m) = meta {
-                            vault_guard.add_note_metadata(path, m.clone());
+                    for note in &prepared_batch {
+                        if let Some(m) = &note.meta {
+                            vault_guard.add_note_metadata(&note.path, m.clone());
                         } else {
-                            vault_guard.add_note(path, "");
+                            vault_guard.add_note(&note.path, "");
                         }
                     }
                 }
@@ -125,8 +99,13 @@ pub fn start_fused_indexing(
                 // Phase 3: Update Tantivy search index
                 if let Ok(mut search_guard) = search_arc.write() {
                     if let Some(ref mut search) = *search_guard {
-                        for (path, _meta, title, content, tags) in &prepared_batch {
-                            let _ = search.update_document_tantivy_only(path, title, content, tags);
+                        for note in &prepared_batch {
+                            let _ = search.update_document_tantivy_only(
+                                &note.path,
+                                &note.title,
+                                &note.content,
+                                &note.tags,
+                            );
                         }
                         docs_since_commit += chunk.len();
                         if docs_since_commit >= COMMIT_INTERVAL_DOCS {
@@ -255,18 +234,13 @@ pub fn start_background_mtime_sync(
             if !stale_paths.is_empty() {
                 if let Ok(mut search_guard) = search_arc.write() {
                     if let Some(ref mut search) = *search_guard {
-                        let vault_read = vault_arc.read().ok();
-                        for path in &stale_paths {
-                            if let Ok(content) = std::fs::read_to_string(path) {
-                                let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-                                let tags = vault_read
-                                    .as_ref()
-                                    .and_then(|v| v.metadata(path))
-                                    .map(|m| m.tags.join(" "))
-                                    .unwrap_or_default();
-                                let _ = search
-                                    .update_document_tantivy_only(path, &title, &content, &tags);
-                            }
+                        for note in basalt_vault::prepare_note_batch(&stale_paths) {
+                            let _ = search.update_document_tantivy_only(
+                                &note.path,
+                                &note.title,
+                                &note.content,
+                                &note.tags,
+                            );
                         }
                         let _ = search.commit();
                     }

@@ -3,7 +3,7 @@
 use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
 use crate::vault::Vault;
 use basalt_parser::extract_metadata;
-use basalt_types::{is_canvas_path, is_md_path, mtime_secs, FileMetadata};
+use basalt_types::{is_canvas_path, is_md_path, mtime_secs, stem_of, FileMetadata};
 use ignore::WalkBuilder;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -35,6 +35,59 @@ fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
     })
 }
 
+/// One prepared note from a batch: parallel disk-read content + zero-AST
+/// metadata extraction, ready for vault/search ingestion. Canvas files carry
+/// `meta: None` (no markdown parsing; empty content/tags).
+pub struct PreparedNote {
+    pub path: String,
+    pub meta: Option<FileMetadata>,
+    pub title: String,
+    pub content: String,
+    pub tags: String,
+}
+
+/// Parallel disk-read + metadata/tag extraction for a batch of note paths
+/// (markdown and canvas). The shared kernel for full indexing,
+/// [`index_directory`], [`incremental_reindex`], and the app's fused boot
+/// indexing and mtime-sync re-indexing. Unreadable paths are skipped.
+pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
+    paths
+        .par_iter()
+        .filter_map(|path| {
+            let title = stem_of(path).unwrap_or(path.as_str()).to_string();
+            if is_canvas_path(Path::new(path)) {
+                Some(PreparedNote {
+                    path: path.clone(),
+                    meta: None,
+                    title,
+                    content: String::new(),
+                    tags: String::new(),
+                })
+            } else {
+                let content = std::fs::read_to_string(path).ok()?;
+                let meta = extract_metadata(&content);
+                let tags = if !meta.tags.is_empty() {
+                    meta.tags.join(" ")
+                } else {
+                    content
+                        .split_whitespace()
+                        .filter(|w| w.starts_with('#') && w.len() > 1)
+                        .map(|w| w.trim_start_matches('#'))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                Some(PreparedNote {
+                    path: path.clone(),
+                    meta: Some(meta),
+                    title,
+                    content,
+                    tags,
+                })
+            }
+        })
+        .collect()
+}
+
 pub fn index_directory(path: &Path) -> Vault {
     let mut vault = Vault::new();
 
@@ -60,18 +113,13 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 1: Parallel map (Rayon) across pre-sorted markdown files
     md_files.sort_unstable();
-    let parsed: Vec<(String, FileMetadata)> = md_files
-        .par_iter()
-        .filter_map(|md_path| {
-            let text = std::fs::read_to_string(md_path).ok()?;
-            let meta = extract_metadata(&text);
-            Some((md_path.clone(), meta))
-        })
-        .collect();
+    let prepared = prepare_note_batch(&md_files);
 
     // Phase 2: Sequential deterministic reduce into Vault arena & graph
-    for (md_path, meta) in parsed {
-        vault.add_note_metadata(&md_path, meta);
+    for note in prepared {
+        if let Some(meta) = note.meta {
+            vault.add_note_metadata(&note.path, meta);
+        }
     }
     vault.graph.prune_orphan_tags();
 
@@ -123,18 +171,13 @@ pub fn incremental_reindex(
 
     // Phase 1: Parallel map for modified markdown files
     md_to_reindex.sort_unstable();
-    let parsed: Vec<(String, FileMetadata)> = md_to_reindex
-        .par_iter()
-        .filter_map(|path_str| {
-            let content = std::fs::read_to_string(path_str).ok()?;
-            let meta = extract_metadata(&content);
-            Some((path_str.clone(), meta))
-        })
-        .collect();
+    let prepared = prepare_note_batch(&md_to_reindex);
 
     // Phase 2: Sequential deterministic reduce
-    for (path_str, meta) in parsed {
-        vault.add_note_metadata(&path_str, meta);
+    for note in prepared {
+        if let Some(meta) = note.meta {
+            vault.add_note_metadata(&note.path, meta);
+        }
     }
     for path_str in canvas_to_reindex {
         vault.add_note(&path_str, "");

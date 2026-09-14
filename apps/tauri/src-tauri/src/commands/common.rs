@@ -233,7 +233,7 @@ pub(super) fn write_markdown_note(
     content: &str,
 ) -> AppResult<(PathBuf, String)> {
     let (target_dir, file_path, file_name) =
-        basalt_vault::path_utils::resolve_creation_path(parent_dir, None, name, false)?;
+        basalt_types::path_utils::resolve_creation_path(parent_dir, None, name, false)?;
 
     if file_path.exists() {
         return Err(AppError::Validation(format!("'{name}' already exists")));

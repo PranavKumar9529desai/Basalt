@@ -119,12 +119,14 @@ fn reorganize_noop_when_already_correct() {
 
 #[test]
 fn rewrite_asset_embeds_boundary() {
+    use basalt_parser::link_rewrite::{rewrite_wikilinks_asset, AssetRename};
     let content = concat!(
         "A ![[_attachments/foo.png]] and ![[_attachments/foobar.png]] and\n",
         "![[_attachments/foo/bar.png]] and [[_attachments/foo.png|alias]] and\n",
         "![[_attachments/foo.png#anchor]]",
     );
-    let out = rewrite_asset_embeds(content, "_attachments/foo", "_attachments/images/foo");
+    let rename = AssetRename::new("_attachments/foo", "_attachments/images/foo");
+    let out = rewrite_wikilinks_asset(content, &rename);
     assert!(
         out.contains("![[_attachments/images/foo.png]]"),
         "exact embed rewritten"

@@ -13,7 +13,7 @@ use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, prune_nested_paths,
     register_self_writes,
 };
-use basalt_vault::path_utils::resolve_creation_path;
+use basalt_types::path_utils::resolve_creation_path;
 
 mod common;
 #[path = "move.rs"]
@@ -178,7 +178,7 @@ pub fn delete_paths(paths: Vec<String>, state: State<AppState>) -> AppResult<()>
 
 #[cfg(test)]
 mod tests {
-    use basalt_vault::path_utils::resolve_creation_path;
+    use basalt_types::path_utils::resolve_creation_path;
     #[test]
     fn test_valid_folder_creation() {
         let vault = std::path::PathBuf::from("/vault");

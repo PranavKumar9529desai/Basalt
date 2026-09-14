@@ -57,8 +57,8 @@ impl From<std::io::Error> for AppError {
     }
 }
 
-impl From<basalt_vault::path_utils::PathError> for AppError {
-    fn from(e: basalt_vault::path_utils::PathError) -> Self {
+impl From<basalt_types::path_utils::PathError> for AppError {
+    fn from(e: basalt_types::path_utils::PathError) -> Self {
         AppError::Validation(e.to_string())
     }
 }
@@ -66,6 +66,12 @@ impl From<basalt_vault::path_utils::PathError> for AppError {
 impl From<basalt_parser::ParseError> for AppError {
     fn from(e: basalt_parser::ParseError) -> Self {
         AppError::Query(e.to_string())
+    }
+}
+
+impl From<basalt_vault::GraphSnapshotError> for AppError {
+    fn from(e: basalt_vault::GraphSnapshotError) -> Self {
+        AppError::Other(e.to_string())
     }
 }
 

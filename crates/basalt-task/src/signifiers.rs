@@ -351,8 +351,51 @@ fn is_iso_date(s: &str) -> bool {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
 }
 
+
+/// Owned, IPC-ready projection of [`Signifiers`] — the wire shape used by
+/// the Tauri task command layer (single definition: field names and value
+/// forms live here, not mirrored in the app crate). All date/id/text fields
+/// are plain strings; priority serializes as its canonical name.
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct OwnedSignifiers {
+    pub priority: Option<String>,
+    pub created: Option<String>,
+    pub due: Option<String>,
+    pub scheduled: Option<String>,
+    pub start: Option<String>,
+    pub done: Option<String>,
+    pub cancelled: Option<String>,
+    pub recurrence: Option<String>,
+    pub id: Option<String>,
+    pub depends_on: Vec<String>,
+    pub on_completion: Option<String>,
+    pub tags: Vec<String>,
+}
+
+impl Signifiers<'_> {
+    /// Project the borrowed signifiers into the owned IPC shape.
+    #[must_use]
+    pub fn to_owned_signifiers(&self) -> OwnedSignifiers {
+        OwnedSignifiers {
+            priority: self.priority.map(|p| p.name().to_string()),
+            created: self.created.map(String::from),
+            due: self.due.map(String::from),
+            scheduled: self.scheduled.map(String::from),
+            start: self.start.map(String::from),
+            done: self.done.map(String::from),
+            cancelled: self.cancelled.map(String::from),
+            recurrence: self.recurrence.clone(),
+            id: self.id.map(String::from),
+            depends_on: self.depends_on.iter().map(|s| s.to_string()).collect(),
+            on_completion: self.on_completion.map(String::from),
+            tags: self.tags.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]

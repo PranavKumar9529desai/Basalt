@@ -12,7 +12,6 @@ use super::common::register_self_writes;
 
 mod infer;
 mod reorganize;
-mod rewrite;
 mod save;
 pub use reorganize::reorganize_assets;
 pub use save::{copy_attachment_from_path, save_attachment};

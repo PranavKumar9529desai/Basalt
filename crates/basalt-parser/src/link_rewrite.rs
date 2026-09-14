@@ -9,6 +9,19 @@
 //! (`metadata::extract_metadata`): measure the raw text, splice replacements
 //! from the end so byte offsets stay valid.
 
+use std::path::Path;
+
+/// Strip only the final extension segment of a path-like string, keeping any
+/// directory components. `"_attachments/foo.png"` → `"_attachments/foo"`;
+/// `"_attachments/foo"` (no dot) is returned unchanged.
+pub fn strip_last_ext(s: &str) -> &str {
+    let slash = s.rfind('/').map_or(0, |v| v + 1);
+    match s[slash..].rfind('.') {
+        Some(dot) => &s[..slash + dot],
+        None => s,
+    }
+}
+
 /// The old/new basenames (stems, no extension) of a renamed note.
 ///
 /// Matching follows the graph resolver's normalized forms (`commands/vault.rs`):
@@ -216,6 +229,52 @@ pub fn rewrite_wikilinks(text: &str, rename: &NoteRename) -> String {
 /// Returns the input unchanged when nothing matches.
 pub fn rewrite_wikilinks_path(text: &str, rename: &PathRename) -> String {
     splice_wikilinks(text, |target| rename.rewrite(target))
+}
+
+// ---------------------------------------------------------------------------
+// Asset-move rewriting
+// ---------------------------------------------------------------------------
+
+/// Old/new vault-relative asset targets (extension-stripped) for embed-target
+/// rewriting during asset moves. Boundary-safe: `_attachments/foo` never
+/// corrupts `![[foobar.png]]`. Matching is case-insensitive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetRename {
+    pub old_target: String,
+    pub new_target: String,
+}
+
+impl AssetRename {
+    pub fn new(old_target: &str, new_target: &str) -> Self {
+        Self {
+            old_target: old_target.to_string(),
+            new_target: new_target.to_string(),
+        }
+    }
+
+    pub fn matches(&self, raw: &str) -> bool {
+        strip_last_ext(raw.trim()).eq_ignore_ascii_case(&self.old_target)
+    }
+
+    fn replacement(&self, raw: &str) -> Option<String> {
+        let trimmed = raw.trim();
+        if !self.matches(trimmed) {
+            return None;
+        }
+        let mut out = self.new_target.clone();
+        if let Some(ext) = Path::new(trimmed).extension().and_then(|e| e.to_str()) {
+            out.push('.');
+            out.push_str(ext);
+        }
+        Some(out)
+    }
+}
+
+/// Rewrite `[[...]]` / `![[...]]` embed targets whose extension-stripped
+/// form matches `rename.old_target`, replacing the target with
+/// `rename.new_target` + the original extension.
+pub fn rewrite_wikilinks_asset(text: &str, rename: &AssetRename) -> String {
+    splice_wikilinks(text, |target| rename.replacement(target))
 }
 
 /// Splice `[[...]]` targets in `text` with the replacements produced by

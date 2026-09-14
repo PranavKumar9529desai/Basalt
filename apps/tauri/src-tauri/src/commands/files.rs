@@ -16,7 +16,7 @@ use super::common::{canonical_md_path, index_upsert, register_self_writes};
 
 /// Read a markdown file from disk.
 #[tauri::command]
-pub fn open_file(path: String) -> AppResult<String> {
+pub fn open_note(path: String) -> AppResult<String> {
     let abs = canonical_md_path(&path)?;
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
@@ -35,7 +35,7 @@ pub fn open_file(path: String) -> AppResult<String> {
 ///     `vault://file-changed` therefore means "changed by something OTHER
 ///     than the app" — the contract graph view and plugins will rely on.
 #[tauri::command]
-pub fn save_file(path: String, content: String, state: State<AppState>) -> AppResult<()> {
+pub fn save_note(path: String, content: String, state: State<AppState>) -> AppResult<()> {
     let abs = canonical_md_path(&path)?;
 
     // Register BEFORE the write so the watcher can never observe the file

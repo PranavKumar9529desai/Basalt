@@ -8,11 +8,6 @@ use crate::app_state::AppState;
 use crate::cache::cache_path;
 use crate::error::{AppError, AppResult};
 
-mod cc;
-
-mod graph;
-pub(crate) use graph::{build_graph_snapshot, encode_graph_snapshot_binary};
-
 #[derive(Serialize)]
 pub struct VaultSummary {
     pub note_count: usize,
@@ -103,7 +98,8 @@ pub fn get_graph(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
         .vault
         .read()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
-    let snapshot = build_graph_snapshot(&vault, Path::new(&vault_path))?;
-    let bytes = encode_graph_snapshot_binary(&snapshot)?;
+    let snapshot =
+        basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
+    let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
