@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::is_document_path;
+use basalt_types::is_note_path;
 use ignore::WalkBuilder;
 
 use crate::Vault;
@@ -55,7 +55,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
         .metadata_cache
         .keys()
         .filter_map(|id| vault.arena.get_string(*id).cloned())
-        .filter(|p| is_document_path(Path::new(p)) && Path::new(p).exists())
+        .filter(|p| is_note_path(Path::new(p)) && Path::new(p).exists())
         .collect();
     paths.sort_unstable();
 
@@ -143,7 +143,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         let Some(ft) = entry.file_type() else {
             continue;
         };
-        if ft.is_file() && is_document_path(path) {
+        if ft.is_file() && is_note_path(path) {
             let parts: Vec<&str> = rel_str.split('/').collect();
             insert_path(&mut root, &parts);
         }
@@ -287,7 +287,7 @@ mod tests {
                 fs::create_dir_all(parent).unwrap();
             }
             fs::write(&abs, "").unwrap();
-            vault.add_document(abs.to_str().unwrap(), "");
+            vault.add_note(abs.to_str().unwrap(), "");
         }
         (dir, vault)
     }

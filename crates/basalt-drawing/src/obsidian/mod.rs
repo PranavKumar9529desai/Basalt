@@ -14,8 +14,6 @@ pub use parse::is_obsidian_excalidraw_format;
 pub(crate) use parse::parse_obsidian_excalidraw;
 #[cfg(test)]
 pub(crate) use parse::strip_block_ref;
-#[cfg(test)]
-pub(crate) use parse::ParsedObsidianDrawing;
 pub use serialize::{create_drawing_file, serialize_obsidian_markdown};
 
 #[cfg(test)]

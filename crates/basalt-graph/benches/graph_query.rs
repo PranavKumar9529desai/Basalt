@@ -23,7 +23,7 @@ fn populate(size: usize) -> (NoteGraph, StringArena, Vec<NodeId>) {
         let path = format!("note-{:04}.md", i);
         let meta = make_metadata(i, size);
         let id = arena.get_or_insert(&path);
-        graph.add_document(&path, meta, &mut arena);
+        graph.add_note(&path, meta, &mut arena);
         ids.push(id);
     }
 

@@ -18,34 +18,34 @@ import { useSettingsModalStore } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
 
 interface RibbonProps {
-  sidebarOpen: boolean;
-  onToggleSidebar: () => void;
+  dockOpen: boolean;
+  onToggleDock: () => void;
 }
 
 /**
  * The ribbon — the far-left vertical bar of the workspace. Mirrors Obsidian's
- * ribbon: quick-access actions that stay visible even when the sidebars are
+ * ribbon: quick-access actions that stay visible even when the docks are
  * collapsed (Backlinks toggles right, Search opens, Settings opens).
  *
  * The file-tree toggle is the first (topmost) item here, taking the
  * top-left corner position of the workspace.
  */
-export function Ribbon({ sidebarOpen, onToggleSidebar }: RibbonProps) {
+export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const openSearch = useSearchStore((s) => s.openSearch);
   const openSettings = useSettingsModalStore((s) => s.open);
   const openGraph = useTabsStore((s) => s.openView);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
 
-  const SidebarToggleIcon = sidebarOpen
+  const DockToggleIcon = dockOpen
     ? IconLayoutSidebarLeftCollapse
     : IconLayoutSidebarLeftExpand;
 
   const topItems = [
     {
       id: "file-tree",
-      icon: <SidebarToggleIcon size={20} stroke={1.5} />,
-      label: sidebarOpen ? "Collapse file tree" : "Expand file tree",
-      onClick: onToggleSidebar,
+      icon: <DockToggleIcon size={20} stroke={1.5} />,
+      label: dockOpen ? "Collapse file tree" : "Expand file tree",
+      onClick: onToggleDock,
     },
     {
       id: "backlinks",

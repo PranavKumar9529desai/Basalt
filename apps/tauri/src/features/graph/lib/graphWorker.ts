@@ -10,9 +10,9 @@
 // `graph_reheat` / `graph_set_position`.
 //
 // This module is loaded ONLY as a worker entry (`new Worker(new URL(...))` in
-// hooks/useGraphEngine.ts) — main-thread code imports its message types with
+// hooks/use-graph-engine.ts) — main-thread code imports its message types with
 // `import type`, which the compiler erases.
-import init from "../components/graph_sim.wasm?init";
+import init from "./graph_sim.wasm?init";
 import type { GraphFrame } from "../types";
 
 type GraphExports = {

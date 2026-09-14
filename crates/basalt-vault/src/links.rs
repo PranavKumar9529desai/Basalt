@@ -236,7 +236,7 @@ mod tests {
             let abs = dir.join(rel);
             std::fs::create_dir_all(abs.parent().unwrap()).unwrap();
             std::fs::write(&abs, content).unwrap();
-            vault.add_document(abs.to_str().unwrap(), content);
+            vault.add_note(abs.to_str().unwrap(), content);
         }
         (dir, vault)
     }

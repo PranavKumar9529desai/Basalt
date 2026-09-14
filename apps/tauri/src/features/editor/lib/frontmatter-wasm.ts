@@ -1,4 +1,4 @@
-import init from "../components/frontmatter.wasm?init";
+import init from "./frontmatter.wasm?init";
 import type { FrontmatterModel } from "@workspace/editor/types";
 
 type FmExports = {

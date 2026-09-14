@@ -11,16 +11,16 @@ import {
   useVaultSelectionState,
   type VaultSelectionApi,
 } from "./useVaultSelection";
-import { createCommitActions } from "./lib/commitActions";
-import { createCreateActions } from "./lib/createActions";
-import { createMenuActions } from "./lib/menuActions";
-import { createTreeEvents } from "./lib/treeEvents";
-import type { CopyAsFormat } from "./lib/copyActions";
-import { parseInlineName, resolveRenameName } from "./lib/names";
-import { parentContextFor } from "./lib/parentContext";
-import type { RenameTarget, VaultNoteController } from "./lib/types";
+import { createCommitActions } from "../lib/commitActions";
+import { createCreateActions } from "../lib/createActions";
+import { createMenuActions } from "../lib/menuActions";
+import { createTreeEvents } from "../lib/treeEvents";
+import type { CopyAsFormat } from "../lib/copyActions";
+import { parseInlineName, resolveRenameName } from "../lib/names";
+import { parentContextFor } from "../lib/parentContext";
+import type { RenameTarget, VaultNoteController } from "../lib/types";
 
-export type { RenameTarget } from "./lib/types";
+export type { RenameTarget } from "../lib/types";
 
 export interface UseVaultControllerOptions {
   treeNodes: FlatTreeNode[];

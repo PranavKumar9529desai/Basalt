@@ -4,7 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
-import { notifyViewOfSizeChange } from "./utils";
+import { notifyEditorOfSizeChange } from "./utils";
 
 // ---------------------------------------------------------------------------
 // Mermaid theme facet — injected so the widget can re-initialize on theme
@@ -143,7 +143,7 @@ class MermaidWidget extends WidgetType {
 
       // Notify CM6 that this widget's height changed so the layout engine
       // can reflow the document around the newly rendered SVG.
-      notifyViewOfSizeChange(container, view);
+      notifyEditorOfSizeChange(container, view);
     } catch (err) {
       // Clean up any stray error elements Mermaid may have injected into document.body
       if (typeof document !== "undefined") {
@@ -159,7 +159,7 @@ class MermaidWidget extends WidgetType {
       errDiv.className = "cm-mermaid-error";
       errDiv.textContent = `Diagram error: ${String(err)}`;
       container.appendChild(errDiv);
-      notifyViewOfSizeChange(container, view);
+      notifyEditorOfSizeChange(container, view);
     }
   }
 

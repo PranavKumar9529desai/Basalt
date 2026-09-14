@@ -5,27 +5,27 @@ use basalt_vault::Vault;
 fn populate_vault() -> Vault {
     let mut vault = Vault::new();
 
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-alpha.md",
         "---\ntags: [work, projects]\npriority: 3\nstatus: active\nlabels: [frontend, rust]\n---\n# Project Alpha\n\nCompleted the initial prototype. See [[project-beta]] for follow-up.\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-beta.md",
         "---\ntags: [work, projects]\npriority: 5\nstatus: active\nlabels: [backend, rust]\n---\n# Project Beta\n\nFollow-up to [[project-alpha]]. High priority migration work.\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/personal/journal.md",
         "---\ntags: [personal, journal]\npriority: 1\nstatus: done\n---\n# Weekly Journal\n\nRelaxed week. Read about [[project-alpha]] progress.\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/personal/reading.md",
         "---\ntags: [personal, reading]\npriority: 2\nstatus: active\n---\n# Reading List\n\nBooks to finish before [[project-beta]] ships.\n",
     );
-    vault.add_document(
+    vault.add_note(
         "archive/old-note.md",
         "---\ntags: [archive]\npriority: 1\nstatus: done\n---\n# Old Note\n\nSuperseded by [[project-alpha]].\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/urgent-fix.md",
         "---\ntags: [work, urgent]\npriority: 5\nstatus: active\n---\n# Urgent Fix\n\nCritical bug blocking [[project-beta]] release.\n",
     );

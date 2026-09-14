@@ -5,13 +5,13 @@ import { classifyMediaExtension } from "@workspace/editor/media";
 import { clearTaskQueryCache, refreshTaskQueryWidgets } from "@workspace/editor";
 import { extensionOf } from "@workspace/ui";
 
-import { resolveLeafType } from "./leafType";
+import { resolveLeafType } from "./resolveLeafType";
 import { useTabsStore } from "../features/tabs";
-import { useSearchStore } from "../features/search/store";
-import { getSetting } from "../features/settings/lib/settings-data";
-import { editTaskRow, toggleTaskRow } from "../features/tasks/lib/rowActions";
+import { useSearchStore } from "../features/search";
+import { getSetting } from "../features/settings";
+import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
-import type { FlatTreeNode } from "../features/vault/types";
+import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlFor } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
 

@@ -93,7 +93,7 @@ export interface SettingSectionDef {
   component?: React.ComponentType;
   /**
    * Declarative item specifications. If `component` is omitted,
-   * SettingsPanel renders these items automatically using standard
+   * SettingsContent renders these items automatically using standard
    * SettingItem rows.
    */
   specs?: SettingItemSpec[];

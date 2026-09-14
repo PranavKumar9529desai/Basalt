@@ -1,7 +1,7 @@
-import { Facet, type Extension } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { RunQueryFn } from "./block-widgets/dql-widget";
-export type { RunQueryFn } from "./block-widgets/dql-widget";
+import type { RunQueryFn } from "./block-widgets/dql-types";
+export type { RunQueryFn, OpenLinkFn } from "./block-widgets/dql-types";
 import type {
   RunTasksQueryFn,
   TaskRowActionFn,
@@ -226,23 +226,3 @@ export interface EditorConfig {
   ) => void;
 }
 
-/** Resolve an embed target (`![[file]]`) to a loadable asset URL.
- * Injected by the feature layer so `packages/editor` stays pure. */
-export const resolveAssetFacet = Facet.define<
-  ((target: string) => string | null) | undefined,
-  ((target: string) => string | null) | undefined
->({ combine: (values) => values[0] });
-
-/** Open an external (http/https) URL in the system browser. Injected by the
- * feature layer so `packages/editor` stays pure. */
-export const openExternalLinkFacet = Facet.define<
-  OpenExternalLinkFn | undefined,
-  OpenExternalLinkFn | undefined
->({ combine: (values) => values[0] });
-
-/** Open a tag (`#tag` pill click) — the feature layer opens search prefilled
- * with `tag:<tag>`. Injected so `packages/editor` stays pure. */
-export const openTagFacet = Facet.define<
-  ((tag: string) => void) | undefined,
-  ((tag: string) => void) | undefined
->({ combine: (values) => values[0] });

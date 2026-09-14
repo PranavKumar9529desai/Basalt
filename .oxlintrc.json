@@ -25,6 +25,9 @@
     // raw <button> must be replaced with shadcn Button.
     "basalt/no-base-ui-imports-in-apps": "error",
     "basalt/no-raw-button-in-apps": "error",
+    // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.
+    "basalt/no-sidebar-vocabulary": "error",
+    "basalt/no-strip-vocabulary": "error",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",

@@ -39,7 +39,7 @@ impl NoteGraph {
         Default::default()
     }
 
-    pub fn add_document(&mut self, id: &str, metadata: FileMetadata, arena: &mut StringArena) {
+    pub fn add_note(&mut self, id: &str, metadata: FileMetadata, arena: &mut StringArena) {
         let doc_id = arena.get_or_insert(id);
 
         // Remove old forward links for this document (incl. prior tag edges)
@@ -119,7 +119,7 @@ impl NoteGraph {
         }
     }
 
-    pub fn remove_document(&mut self, id: &str, arena: &mut StringArena) {
+    pub fn remove_note(&mut self, id: &str, arena: &mut StringArena) {
         if let Some(doc_id) = arena.get_id(id) {
             // 1. Remove from metadata cache
             self.metadata_cache.remove(&doc_id);
@@ -248,9 +248,9 @@ mod tests {
         };
         let c_meta = FileMetadata::new();
 
-        graph.add_document("a.md", a_meta.clone(), &mut arena);
-        graph.add_document("b.md", b_meta.clone(), &mut arena);
-        graph.add_document("c.md", c_meta.clone(), &mut arena);
+        graph.add_note("a.md", a_meta.clone(), &mut arena);
+        graph.add_note("b.md", b_meta.clone(), &mut arena);
+        graph.add_note("c.md", c_meta.clone(), &mut arena);
 
         let id_a = arena.get_id("a.md").unwrap();
         let id_b = arena.get_id("b.md").unwrap();
@@ -262,7 +262,7 @@ mod tests {
         assert!(graph.get_metadata(id_a).is_some());
 
         // Remove document B
-        graph.remove_document("b.md", &mut arena);
+        graph.remove_note("b.md", &mut arena);
 
         // B's metadata should be gone
         assert!(graph.get_metadata(id_b).is_none());
@@ -293,7 +293,7 @@ mod tests {
             ],
             ..FileMetadata::new()
         };
-        graph.add_document("a.md", meta, &mut arena);
+        graph.add_note("a.md", meta, &mut arena);
 
         let id_a = arena.get_id("a.md").unwrap();
         let id_proj = arena.get_id("#project").unwrap();
@@ -342,11 +342,11 @@ mod tests {
             tags: vec!["x/y".to_string()],
             ..FileMetadata::new()
         };
-        graph.add_document("a.md", meta, &mut arena);
+        graph.add_note("a.md", meta, &mut arena);
         assert_eq!(graph.tag_nodes.len(), 2, "both #x and #x/y present");
 
         // Removing the only note using the x/ subtree must drop the whole tree.
-        graph.remove_document("a.md", &mut arena);
+        graph.remove_note("a.md", &mut arena);
         assert!(
             graph.tag_nodes.is_empty(),
             "tag tree must be pruned when no note uses it"
@@ -365,8 +365,8 @@ mod tests {
             tags: vec!["topic".to_string()],
             ..FileMetadata::new()
         };
-        graph.add_document("a.md", ma, &mut arena);
-        graph.add_document("b.md", mb, &mut arena);
+        graph.add_note("a.md", ma, &mut arena);
+        graph.add_note("b.md", mb, &mut arena);
 
         let id_topic = arena.get_id("#topic").unwrap();
         let id_a = arena.get_id("a.md").unwrap();

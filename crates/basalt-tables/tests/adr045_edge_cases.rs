@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use basalt_tables::expr::compare_typed;
+use basalt_types::compare_typed;
 use basalt_tables::{execute_query, DqlError, TypedValue};
 use basalt_vault::Vault;
 
@@ -8,21 +8,21 @@ use basalt_vault::Vault;
 fn test_edge_case_1_heterogeneous_sort_tiering() {
     let mut vault = Vault::new();
     // Null
-    vault.add_document("notes/n1.md", "---\npriority: null\n---\n# N1\n");
+    vault.add_note("notes/n1.md", "---\npriority: null\n---\n# N1\n");
     // Checkbox false
-    vault.add_document("notes/n2.md", "---\npriority: false\n---\n# N2\n");
+    vault.add_note("notes/n2.md", "---\npriority: false\n---\n# N2\n");
     // Checkbox true
-    vault.add_document("notes/n3.md", "---\npriority: true\n---\n# N3\n");
+    vault.add_note("notes/n3.md", "---\npriority: true\n---\n# N3\n");
     // Number
-    vault.add_document("notes/n4.md", "---\npriority: 10\n---\n# N4\n");
+    vault.add_note("notes/n4.md", "---\npriority: 10\n---\n# N4\n");
     // Date
-    vault.add_document("notes/n5.md", "---\npriority: 2024-01-15\n---\n# N5\n");
+    vault.add_note("notes/n5.md", "---\npriority: 2024-01-15\n---\n# N5\n");
     // Text
-    vault.add_document("notes/n6.md", "---\npriority: \"alpha\"\n---\n# N6\n");
+    vault.add_note("notes/n6.md", "---\npriority: \"alpha\"\n---\n# N6\n");
     // Link
-    vault.add_document("notes/n7.md", "---\npriority: \"[[Target]]\"\n---\n# N7\n");
+    vault.add_note("notes/n7.md", "---\npriority: \"[[Target]]\"\n---\n# N7\n");
     // List
-    vault.add_document("notes/n8.md", "---\npriority: [1, 2]\n---\n# N8\n");
+    vault.add_note("notes/n8.md", "---\npriority: [1, 2]\n---\n# N8\n");
 
     let r = execute_query(&vault, "TABLE file.name, priority SORT priority ASC").unwrap();
     assert_eq!(r.rows.len(), 8);
@@ -94,9 +94,9 @@ fn test_edge_case_1_heterogeneous_sort_tiering() {
 #[test]
 fn test_edge_case_2_three_valued_logic_nulls() {
     let mut vault = Vault::new();
-    vault.add_document("notes/has_rating_5.md", "---\nrating: 5\n---\n# Has 5\n");
-    vault.add_document("notes/has_rating_2.md", "---\nrating: 2\n---\n# Has 2\n");
-    vault.add_document(
+    vault.add_note("notes/has_rating_5.md", "---\nrating: 5\n---\n# Has 5\n");
+    vault.add_note("notes/has_rating_2.md", "---\nrating: 2\n---\n# Has 2\n");
+    vault.add_note(
         "notes/no_rating.md",
         "---\nstatus: active\n---\n# Missing\n",
     );
@@ -165,7 +165,7 @@ fn test_edge_case_2_three_valued_logic_nulls() {
 #[test]
 fn test_edge_case_3_aggregate_division_by_zero_and_empty() {
     let mut vault = Vault::new();
-    vault.add_document("notes/a.md", "---\ncategory: cat1\n---\n# A\n");
+    vault.add_note("notes/a.md", "---\ncategory: cat1\n---\n# A\n");
 
     // Empty numeric list average over group
     let r = execute_query(
@@ -188,7 +188,7 @@ fn test_edge_case_4_flatten_row_limit() {
         .join(", ");
     let content = format!("---\nlist1: [{}]\n---\n# Chunk\n", l1);
     for i in 0..51 {
-        vault.add_document(&format!("notes/n{}.md", i), &content);
+        vault.add_note(&format!("notes/n{}.md", i), &content);
     }
 
     let res = execute_query(&vault, "TABLE l1 FLATTEN list1 AS \"l1\"");
@@ -210,11 +210,11 @@ fn test_edge_case_4_flatten_row_limit() {
 #[test]
 fn test_edge_case_5_exact_subtag_matching() {
     let mut vault = Vault::new();
-    vault.add_document("notes/w1.md", "# W1\n\nTags: #work\n");
-    vault.add_document("notes/w2.md", "# W2\n\nTags: #work/client-a\n");
-    vault.add_document("notes/w3.md", "# W3\n\nTags: #homework\n");
-    vault.add_document("notes/w4.md", "# W4\n\nTags: #framework\n");
-    vault.add_document("notes/w5.md", "# W5\n\nTags: #working\n");
+    vault.add_note("notes/w1.md", "# W1\n\nTags: #work\n");
+    vault.add_note("notes/w2.md", "# W2\n\nTags: #work/client-a\n");
+    vault.add_note("notes/w3.md", "# W3\n\nTags: #homework\n");
+    vault.add_note("notes/w4.md", "# W4\n\nTags: #framework\n");
+    vault.add_note("notes/w5.md", "# W5\n\nTags: #working\n");
 
     let r = execute_query(&vault, "TABLE file.name FROM #work SORT file.name ASC").unwrap();
     let names: Vec<String> = r
@@ -232,7 +232,7 @@ fn test_edge_case_5_exact_subtag_matching() {
 #[test]
 fn test_edge_case_6_built_in_attribute_shadowing() {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/my-real-file.md",
         "---\nfile: \"malicious_override\"\nname: \"Custom Display Title\"\n---\n# Note Content\n",
     );
@@ -267,9 +267,9 @@ fn test_edge_case_6_built_in_attribute_shadowing() {
 #[test]
 fn test_edge_case_7_date_and_datetime_ordering() {
     let mut vault = Vault::new();
-    vault.add_document("notes/d1.md", "---\ndate: 2026-10-01\n---\n# D1\n");
-    vault.add_document("notes/d2.md", "---\ndate: 2026-09-09\n---\n# D2\n");
-    vault.add_document("notes/d3.md", "---\ndate: 2026-01-15\n---\n# D3\n");
+    vault.add_note("notes/d1.md", "---\ndate: 2026-10-01\n---\n# D1\n");
+    vault.add_note("notes/d2.md", "---\ndate: 2026-09-09\n---\n# D2\n");
+    vault.add_note("notes/d3.md", "---\ndate: 2026-01-15\n---\n# D3\n");
 
     let r = execute_query(&vault, "TABLE file.name, date SORT date ASC").unwrap();
     let names: Vec<String> = r
@@ -289,7 +289,7 @@ fn test_top_k_heap_selection() {
     let mut vault = Vault::new();
     for i in 0..100 {
         let content = format!("---\npriority: {}\n---\n# Note {}\n", i, i);
-        vault.add_document(&format!("notes/n{}.md", i), &content);
+        vault.add_note(&format!("notes/n{}.md", i), &content);
     }
 
     // Top-5 highest priority via DESC LIMIT 5

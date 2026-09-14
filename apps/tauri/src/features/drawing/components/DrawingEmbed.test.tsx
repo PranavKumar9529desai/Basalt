@@ -20,10 +20,14 @@ vi.mock("../lib/export", () => ({
 }));
 
 describe("DrawingEmbed component", () => {
-  it("renders container with title and loading indicator", () => {
+  it("renders the embed container and loading indicator", () => {
     render(<DrawingEmbed path="test.excalidraw.md" />);
+
+    // The embed renders inside a double-clickable container (cursor-pointer).
     expect(
-      screen.getByTitle("Double click to open drawing"),
+      document.querySelector("[class*=cursor-pointer]"),
     ).toBeInTheDocument();
+    // Loading indicator is visible synchronously before async renderSvg completes.
+    expect(screen.getByText("Loading drawing preview…")).toBeInTheDocument();
   });
 });

@@ -19,7 +19,7 @@ fn temp_vault_with_self_refs() -> (std::path::PathBuf, crate::app_state::AppStat
         let p = root.join(file);
         std::fs::write(&p, content).unwrap();
         let str = p.to_string_lossy().to_string();
-        state.vault.write().unwrap().add_document(&str, content);
+        state.vault.write().unwrap().add_note(&str, content);
     }
     *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
     (root, state)
@@ -166,7 +166,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         .vault
         .write()
         .unwrap()
-        .add_document(&c_str, &c_content);
+        .add_note(&c_str, &c_content);
 
     // Simulate by_note settings.
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -216,7 +216,7 @@ fn rename_drawing_file_preserves_extension() {
         .vault
         .write()
         .unwrap()
-        .add_document(&draw_path.to_string_lossy(), scene);
+        .add_note(&draw_path.to_string_lossy(), scene);
 
     let res =
         rename_note_impl(&draw_path.to_string_lossy(), "system_design", &state, None).unwrap();

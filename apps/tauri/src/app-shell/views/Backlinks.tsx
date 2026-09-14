@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { BacklinksSidebar } from "../../features/vault/components/BacklinksSidebar";
-import type { BacklinkEntry } from "../../features/vault/types";
+import { BacklinksView as BacklinksList } from "../../features/vault";
+import type { BacklinkEntry } from "../../features/vault";
 import { useDockTabContext } from "../../features/tabs";
 import { useAppContext } from "../../shared";
 
@@ -35,7 +35,7 @@ function usePinnedBacklinks(
   return pinned && frozen ? frozen.backlinks : null;
 }
 
-export function Backlinks() {
+export function BacklinksView() {
   const { activeNoteBacklinks, activeNote, openNote } = useAppContext();
   const dockTab = useDockTabContext();
   const pinned = dockTab?.pinned ?? false;
@@ -46,7 +46,7 @@ export function Backlinks() {
   );
 
   return (
-    <BacklinksSidebar
+    <BacklinksList
       backlinks={frozen ?? activeNoteBacklinks}
       onOpenNote={(path, line) => openNote(path, line)}
     />

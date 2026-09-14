@@ -16,7 +16,7 @@ import { useTableCursorStore } from "../store/tableCursor";
 import {
   EditorController,
   type EditorControllerOptions,
-} from "../controller/EditorController";
+} from "../lib/controller";
 import { decideReconcileAction } from "../lib/reconcile";
 import { editorControllerRegistry } from "../lib/registry";
 import { useActiveNoteStore } from "../store/activeNote";

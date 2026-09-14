@@ -21,7 +21,7 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, content).unwrap();
         let str = p.to_string_lossy().to_string();
-        state.vault.write().unwrap().add_document(&str, content);
+        state.vault.write().unwrap().add_note(&str, content);
     }
     *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
     (root, state)

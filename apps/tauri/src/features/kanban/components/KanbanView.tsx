@@ -18,11 +18,11 @@ import {
   toggleCard,
   updateCardTitle,
 } from "../lib/board";
-import { useBoardPrefsStore } from "../lib/prefs-store";
+import { useBoardPrefsStore } from "../store";
 import { useKanbanDnd } from "../hooks/useKanbanDnd";
-import { ArchivePanel } from "./ArchivePanel";
+import { KanbanArchive } from "./KanbanArchive";
 import { Board } from "./Board";
-import { SettingsPanel } from "./SettingsPanel";
+import { KanbanSettings } from "./KanbanSettings";
 
 export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
   const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
@@ -98,7 +98,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
       </div>
 
       {board.archive && board.archive.entries.length > 0 && (
-        <ArchivePanel
+        <KanbanArchive
           archive={board.archive}
           onRestore={handleRestore}
           onDelete={handleDeleteArchived}
@@ -107,7 +107,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
 
       {/* Settings float bottom-right over the board (toolbar removed). */}
       <div className="absolute bottom-3 right-3 z-20">
-        <SettingsPanel floating />
+        <KanbanSettings floating />
       </div>
     </div>
   );

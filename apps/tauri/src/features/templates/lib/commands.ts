@@ -1,14 +1,14 @@
-import { findActiveMarkdownView } from "@workspace/editor/active-view";
+import { findActiveMarkdownEditor } from "@workspace/editor/active-editor";
 import { invoke } from "@tauri-apps/api/core";
 import { commandService } from "@workspace/commands";
 
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
-import { useTemplatePickerStore } from "../picker-store";
+import { useTemplatePickerStore } from "../store";
 
 /** Derive the note title from the first H1 (matching the inline-title model). */
 function getActiveNoteTitle(): string {
-  const view = findActiveMarkdownView();
+  const view = findActiveMarkdownEditor();
   if (!view || view.state.doc.lines === 0) return "Untitled";
   const firstLine = view.state.doc.line(1).text;
   const heading = firstLine.match(/^#\s+(.+)/);
@@ -26,7 +26,7 @@ function getActiveNoteTitle(): string {
  * the body is inserted at the cursor.
  */
 export async function insertTemplate(name: string): Promise<void> {
-  const view = findActiveMarkdownView();
+  const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
   const raw = await invoke<string>("read_template", { name });

@@ -11,7 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { EditorState } from "@codemirror/state";
 
 import { useTaskModalStore } from "../store";
-import { CreateTaskModal } from "./CreateTaskModal";
+import { CreateTaskModal } from "./create-task-modal";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 // exact text it produces) and stub only the DOM view lookup.
 vi.mock("@workspace/editor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/editor")>()),
-  findActiveMarkdownView: vi.fn(),
+  findActiveMarkdownEditor: vi.fn(),
 }));
 
 const mockInvoke = invoke as unknown as Mock;
@@ -47,7 +47,7 @@ function setup() {
 describe("CreateTaskModal", () => {
   beforeEach(() => {
     mockInvoke.mockReset();
-    (findActiveMarkdownView as unknown as Mock).mockReset();
+    (findActiveMarkdownEditor as unknown as Mock).mockReset();
     useTaskModalStore.setState({
       isOpen: false,
       mode: "create",
@@ -62,7 +62,7 @@ describe("CreateTaskModal", () => {
 
   it("inserts the composed task line at the caret (no IPC write)", async () => {
     const view = viewFor("hello world");
-    (findActiveMarkdownView as unknown as Mock).mockReturnValue(view);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
     setup();
     act(() => useTaskModalStore.getState().openCreate());
 
@@ -83,7 +83,7 @@ describe("CreateTaskModal", () => {
 
   it("fills an empty line without a leading newline", async () => {
     const view = viewFor("hello\n", 6); // cursor on the empty second line
-    (findActiveMarkdownView as unknown as Mock).mockReturnValue(view);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
     setup();
     act(() => useTaskModalStore.getState().openCreate());
 
@@ -102,7 +102,7 @@ describe("CreateTaskModal", () => {
 
   it("serializes signifiers into the dispatched line text", async () => {
     const view = viewFor("hello\nworld", 11);
-    (findActiveMarkdownView as unknown as Mock).mockReturnValue(view);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
     setup();
     act(() => useTaskModalStore.getState().openCreate());
 
@@ -186,7 +186,7 @@ describe("CreateTaskModal", () => {
   });
 
   it("errors when no editor is open", async () => {
-    (findActiveMarkdownView as unknown as Mock).mockReturnValue(null);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(null);
     setup();
     act(() => useTaskModalStore.getState().openCreate());
 
@@ -225,7 +225,7 @@ describe("CreateTaskModal", () => {
     const doc =
       "title\n\n- [x] Ship release ⏫ 📅2024-02-01 🔁every week #release";
     const view = viewFor(doc);
-    (findActiveMarkdownView as unknown as Mock).mockReturnValue(view);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
 
     setup();
     act(() =>
@@ -279,4 +279,4 @@ describe("CreateTaskModal", () => {
 });
 
 // Re-import for the type-only assertion below (avoids shadowing in body).
-import { findActiveMarkdownView } from "@workspace/editor";
+import { findActiveMarkdownEditor } from "@workspace/editor";

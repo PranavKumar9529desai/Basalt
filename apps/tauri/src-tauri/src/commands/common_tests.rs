@@ -25,7 +25,7 @@ pub fn temp_vault() -> (std::path::PathBuf, AppState) {
     for p in [&a, &b, &c] {
         let str = p.to_string_lossy().to_string();
         let content = std::fs::read_to_string(p).unwrap();
-        state.vault.write().unwrap().add_document(&str, &content);
+        state.vault.write().unwrap().add_note(&str, &content);
     }
     *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
     (root, state)

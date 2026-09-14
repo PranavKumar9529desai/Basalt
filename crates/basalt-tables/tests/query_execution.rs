@@ -4,9 +4,9 @@ use basalt_vault::Vault;
 
 fn vault_with_docs() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document("notes/alpha.md", "# Alpha\n\nTags: #work\n");
-    vault.add_document("notes/beta.md", "# Beta\n\nTags: #personal\n");
-    vault.add_document("other/gamma.md", "# Gamma\n\nTags: #work\n");
+    vault.add_note("notes/alpha.md", "# Alpha\n\nTags: #work\n");
+    vault.add_note("notes/beta.md", "# Beta\n\nTags: #personal\n");
+    vault.add_note("other/gamma.md", "# Gamma\n\nTags: #work\n");
     vault
 }
 
@@ -87,15 +87,15 @@ fn malformed_query_returns_error() {
 }
 fn vault_with_frontmatter() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/a.md",
         "---\nstatus: todo\npriority: 2\ncomplete: true\n---\n# A\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/b.md",
         "---\nstatus: todo\npriority: 4\ncomplete: false\n---\n# B\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/c.md",
         "---\nstatus: done\npriority: 1\ncomplete: true\n---\n# C\n\nTags: #work\n",
     );
@@ -141,7 +141,7 @@ fn group_by_count_rows() {
 fn group_by_count_field_counts_non_null() {
     // `complete` is absent on d, so it is not counted.
     let mut vault = vault_with_frontmatter();
-    vault.add_document("notes/d.md", "---\nstatus: todo\n---\n# D\n\nTags: #work\n");
+    vault.add_note("notes/d.md", "---\nstatus: todo\n---\n# D\n\nTags: #work\n");
     let result = execute_query(
         &vault,
         r#"TABLE status, count(rows.complete) FROM #work GROUP BY status"#,
@@ -276,15 +276,15 @@ fn aggregate_without_group_by_is_null() {
 #[test]
 fn group_by_iso_date() {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/a.md",
         "---\ndue: 2024-01-15\n---\n# A\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/b.md",
         "---\ndue: 2024-01-15\n---\n# B\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/c.md",
         "---\ndue: 2024-03-01\n---\n# C\n\nTags: #work\n",
     );
@@ -310,11 +310,11 @@ fn group_by_iso_date() {
 #[test]
 fn sort_by_iso_date_ascending() {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/a.md",
         "---\ndue: 2024-03-01\n---\n# A\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/b.md",
         "---\ndue: 2024-01-15\n---\n# B\n\nTags: #work\n",
     );
@@ -375,11 +375,11 @@ fn flatten_field_groupable() {
 
 fn vault_with_array_frontmatter() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/a.md",
         "---\nlabels: [rust, nom]\n---\n# A\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/b.md",
         "---\nlabels: [nom]\n---\n# B\n\nTags: #work\n",
     );
@@ -410,7 +410,7 @@ fn flatten_list_splits_into_rows() {
 #[test]
 fn flatten_empty_list_injects_as_is() {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/empty.md",
         "---\nlabels: []\n---\n# Empty\n\nTags: #work\n",
     );
@@ -459,11 +459,11 @@ fn flatten_list_then_group_by_count() {
 #[test]
 fn length_of_list_returns_count() {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/multi.md",
         "---\nlabels: [rust, nom, tokio]\n---\nMulti\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/single.md",
         "---\nlabels: [rust]\n---\nSingle\n\nTags: #work\n",
     );

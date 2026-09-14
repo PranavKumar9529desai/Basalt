@@ -108,7 +108,7 @@ export function filterAssets(
 
 /**
  * Load assets and audit report from the Rust backend.
- * Call from the AssetsView component on mount / refresh.
+ * Call from the AssetsBrowser component on mount / refresh.
  */
 export function useAssetsActions() {
   const { fetchAssets, fetchAudit, cleanup, reorganize } = useAssetsIPC();

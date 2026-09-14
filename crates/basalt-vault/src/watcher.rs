@@ -1,4 +1,4 @@
-use basalt_types::is_document_path;
+use basalt_types::is_note_path;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ impl VaultWatcher {
         match event.kind {
             EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_) => {
                 for path in event.paths {
-                    if is_document_path(&path) {
+                    if is_note_path(&path) {
                         pending.insert(path);
                     }
                 }
@@ -108,11 +108,11 @@ impl VaultWatcher {
             if path.exists() {
                 // Modified or created
                 if let Ok(content) = std::fs::read_to_string(&path) {
-                    vault.add_document(&path_str, &content);
+                    vault.add_note(&path_str, &content);
                 }
             } else {
                 // Removed
-                vault.remove_document(&path_str);
+                vault.remove_note(&path_str);
             }
 
             // Content-only modification of an existing file doesn't change tree structure.

@@ -266,7 +266,7 @@ pub(super) fn write_markdown_note(
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_document(&abs_path, content);
+        vault.add_note(&abs_path, content);
     }
     index_upsert(state, &abs_path, content);
 

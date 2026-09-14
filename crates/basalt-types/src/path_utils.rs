@@ -65,7 +65,7 @@ pub fn is_drawing_path(path: &Path) -> bool {
 /// True for document kinds the vault indexes and the tree shows:
 /// Markdown notes (`.md`), JSON Canvas files (`.canvas`), and standalone drawing files (`.excalidraw`).
 #[inline]
-pub fn is_document_path(path: &Path) -> bool {
+pub fn is_note_path(path: &Path) -> bool {
     matches!(
         path.extension().and_then(|e| e.to_str()),
         Some("md" | "canvas" | "excalidraw")
@@ -103,11 +103,11 @@ mod tests {
         assert!(!is_md_path(Path::new("note.canvas")));
         assert!(is_canvas_path(Path::new("board.canvas")));
         assert!(!is_canvas_path(Path::new("board.md")));
-        assert!(is_document_path(Path::new("note.md")));
-        assert!(is_document_path(Path::new("board.canvas")));
-        assert!(is_document_path(Path::new("sketch.excalidraw")));
-        assert!(is_document_path(Path::new("diagram.excalidraw.md")));
-        assert!(!is_document_path(Path::new("image.png")));
+        assert!(is_note_path(Path::new("note.md")));
+        assert!(is_note_path(Path::new("board.canvas")));
+        assert!(is_note_path(Path::new("sketch.excalidraw")));
+        assert!(is_note_path(Path::new("diagram.excalidraw.md")));
+        assert!(!is_note_path(Path::new("image.png")));
 
         assert!(is_drawing_path(Path::new("diagram.excalidraw.md")));
         assert!(is_drawing_path(Path::new("sketch.excalidraw.md")));

@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getSetting } from "../features/settings/lib/settings-data";
-import { expandTemplate } from "../features/templates/lib/expand-template";
-import { formatDate } from "../features/templates/lib/date-format";
+import { getSetting } from "../features/settings";
+import { expandTemplate } from "../features/templates";
+import { formatDate } from "../features/templates";
 import { stemOf } from "@workspace/ui";
 import type { DayActivity } from "../features/calendar";
 
@@ -46,7 +46,7 @@ export async function openDailyNoteAt(
 /**
  * Calendar orchestration (cross-feature seam — lives in shared/, ADR-018):
  * merges settings (dailies folder/format/template), the template engine,
- * and the workspace `openNote` jump so the presentational CalendarDock stays
+ * and the workspace `openNote` jump so the presentational CalendarView stays
  * feature-pure.
  *
  * Mirrors `dailies:open-today` (useShellCommands) but for an arbitrary date.

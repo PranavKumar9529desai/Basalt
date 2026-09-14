@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use crate::vault::Vault;
-use basalt_types::{is_document_path, mtime_secs};
+use basalt_types::{is_note_path, mtime_secs};
 
 /// Magic 4-byte header identifying a Basalt binary cache.
 pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
@@ -49,7 +49,7 @@ impl VaultCache {
         let file_mtimes = vault
             .arena
             .all_strings()
-            .filter(|p| !p.starts_with('#') && is_document_path(Path::new(p)))
+            .filter(|p| !p.starts_with('#') && is_note_path(Path::new(p)))
             .filter_map(|p| {
                 let mtime = mtime_secs(Path::new(p))?;
                 Some((p.clone(), mtime))
@@ -132,16 +132,16 @@ mod tests {
     #[test]
     fn test_cache_roundtrip() {
         let mut vault = Vault::new();
-        vault.add_document(
+        vault.add_note(
             "a.md",
             "---\ntitle: Doc A\ntags: [rust, perf]\n---\nLink [[b.md]]",
         );
-        vault.add_document("b.md", "Back [[a.md]]");
+        vault.add_note("b.md", "Back [[a.md]]");
         // Regression: `{{date}}` parses as a YAML flow mapping — a mapping
         // whose KEY is a mapping. The frontmatter JSON-string serde used to
         // fail that ("key must be a string") and abort every cache save
         // (orphaned .tmp, permanent cold boot). Save must now succeed.
-        vault.add_document(
+        vault.add_note(
             "template.md",
             "---\ntags: [tmpl]\ndate: {{date}}\n---\n# {{title}}\n\nBody.",
         );

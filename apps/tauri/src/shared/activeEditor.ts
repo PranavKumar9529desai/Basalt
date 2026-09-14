@@ -12,9 +12,9 @@
  * together; neither feature may import the other.
  */
 import { keybindingService } from "@workspace/keybindings";
-import { useActiveNoteStore } from "../features/editor/store/activeNote";
-import { editorControllerRegistry } from "../features/editor/lib/registry";
-import type { EditorController } from "../features/editor/controller/EditorController";
+import { useActiveNoteStore } from "../features/editor";
+import { editorControllerRegistry } from "../features/editor";
+import type { EditorController } from "../features/editor";
 import {
   findLeaf,
   getTabByPath,

@@ -34,7 +34,7 @@ fn bench_graph_insert(c: &mut Criterion) {
                 let mut g = NoteGraph::new();
                 let mut a = StringArena::new();
                 for (path, meta) in docs {
-                    g.add_document(black_box(path), black_box(meta.clone()), &mut a);
+                    g.add_note(black_box(path), black_box(meta.clone()), &mut a);
                 }
                 black_box((g, a));
             })
@@ -42,7 +42,7 @@ fn bench_graph_insert(c: &mut Criterion) {
 
         // Pre-populate for query benchmarks that share setup
         for (path, meta) in &docs {
-            graph.add_document(path, meta.clone(), &mut arena);
+            graph.add_note(path, meta.clone(), &mut arena);
         }
     }
 

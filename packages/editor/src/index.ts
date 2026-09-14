@@ -64,12 +64,13 @@ export type {
   OpenExternalLinkFn,
   ParseFrontmatterFn,
   RunQueryFn,
+  OpenLinkFn,
 } from "./types";
 export {
   openExternalLinkFacet,
   openTagFacet,
   resolveAssetFacet,
-} from "./types";
+} from "./facets";
 
 export {
   dqlBlockSpec,
@@ -134,7 +135,6 @@ export type {
   QueryResult,
   QueryColumn,
   TypedValue,
-  OpenLinkFn,
 } from "./block-widgets/dql-widget";
 export {
   getBlockWidgetModel,
@@ -153,8 +153,8 @@ export {
   priorityToEmoji,
   type TaskLineParts,
 } from "./lib/task-line";
-export { findActiveMarkdownView } from "./lib/active-view";
-export { notifyViewOfSizeChange } from "./block-widgets/utils";
+export { findActiveMarkdownEditor } from "./lib/active-editor";
+export { notifyEditorOfSizeChange } from "./block-widgets/utils";
 export type { BlockWidgetSpec } from "./block-widgets/registry";
 export {
   blockWidgetModeFacet,

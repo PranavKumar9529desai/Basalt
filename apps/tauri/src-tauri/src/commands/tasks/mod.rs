@@ -538,7 +538,7 @@ fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &TaskWriteState)
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_document(path, content);
+        vault.add_note(path, content);
     }
 
     // Update search index.

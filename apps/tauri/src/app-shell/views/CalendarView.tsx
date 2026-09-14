@@ -1,15 +1,14 @@
-import { CalendarDock, resolveWeekStart } from "../../features/calendar";
-import { useWorkspaceActions } from "../../shared";
-import { useCalendar } from "../../shared/useCalendar";
-import { useSetting } from "../../features/settings/lib/settings-data";
+import { CalendarView as CalendarGrid, resolveWeekStart } from "../../features/calendar";
+import { useWorkspaceActions, useCalendar } from "../../shared";
+import { useSetting } from "../../features/settings";
 
 /**
  * Calendar view — the right dock's registered view.
  * Shell glue only (ADR-018 view registry pattern): pulls the workspace
  * `openNote` seam + the shared useCalendar orchestration hook, then hands
- * a fully presentational CalendarDock.
+ * a fully presentational CalendarView.
  */
-export function Calendar() {
+export function CalendarView() {
   const { openNote } = useWorkspaceActions();
   const calendar = useCalendar(openNote);
 
@@ -17,7 +16,7 @@ export function Calendar() {
   const showWeekNumbers = useSetting("calendarShowWeekNumbers");
 
   return (
-    <CalendarDock
+    <CalendarGrid
       year={calendar.year}
       month={calendar.month}
       activityMap={calendar.activityMap}

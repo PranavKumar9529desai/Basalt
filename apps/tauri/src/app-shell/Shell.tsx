@@ -14,8 +14,7 @@
 
 import { leafRegistry, LeafServicesProvider } from "@workspace/views";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
-import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
+
 import {
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
@@ -30,7 +29,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   Suspense,
 } from "react";
 
@@ -41,20 +39,20 @@ import {
   TabDragGhost,
   type LeafRenderContext,
 } from "../features/tabs";
-import { parseFrontmatter } from "../features/editor";
-import type { BootResult } from "../features/vault";
+
 import { useVaultMutations, VaultSplash } from "../features/vault";
-import type { PreviewDeps } from "../features/search";
+import type { BootResult } from "../features/vault";
 import {
   AppProvider,
   useAppContext,
   useLeafServices,
   useShellCommands,
   useGestures,
-  ViewHeader,
+  LeafHeader,
   startEditorContextSync,
-  ttiMark,
 } from "../shared";
+import { usePreviewDeps } from "../shared/usePreviewDeps";
+import { ttiMark } from "./tti";
 import { setTaskContext } from "../features/tasks";
 import "../features/search";
 import { Ribbon } from "./Ribbon";
@@ -111,7 +109,6 @@ function Workspace() {
   useShellCommands(ws);
   useGestures();
   const leafServices = useLeafServices(ws);
-  const { openNote, findNote } = ws;
 
   // Derive keybinding contexts (editorFocused) from the active-editor
   // authority — single owner, so pane churn can't leave stale flags.
@@ -123,33 +120,7 @@ function Workspace() {
   useEffect(() => {
     setTaskContext({ getActivePath: () => activePath });
   }, [activePath]);
-  // Reading-mode deps for the search preview, composed where editor + vault
-  // services coexist. See features/search/types.ts (PreviewDeps) — ADR-029
-  // full reading-mode parity. `parseFrontmatter` is a stable module fn and the
-  // rest are stable callbacks, so the bag identity is stable across renders.
-  const previewDeps = useMemo<PreviewDeps>(
-    () => ({
-      parseFrontmatter,
-      runQuery: (dql: string) =>
-        invoke<import("@workspace/editor").QueryResult>("run_query", {
-          dql,
-          path: "",
-        }),
-      runTasksQuery: (query: import("@workspace/editor").TaskQuery) =>
-        invoke<import("@workspace/editor").QueryResult>("get_tasks", {
-          query,
-        }),
-      resolveAsset: leafServices.resolveAsset ?? (() => null),
-      onOpenLink: (name: string) => {
-        const target = findNote(name) ?? findNote(`${name}.md`);
-        if (target) openNote(target.path);
-      },
-      openExternalLink: (url: string) => {
-        void openUrl(url);
-      },
-    }),
-    [leafServices.resolveAsset, findNote, openNote],
-  );
+  const previewDeps = usePreviewDeps(ws, leafServices);
 
   const renderLeaf = useCallback(
     (ctx: LeafRenderContext) => {
@@ -178,7 +149,7 @@ function Workspace() {
                       variant="sat-ghost"
                       size="icon"
                       onClick={() => dockSetCollapsed("right", !rightCollapsed)}
-                      aria-label="Toggle right sidebar"
+                      aria-label="Toggle right dock"
                       aria-pressed={!rightCollapsed}
                       className="h-8 w-8 self-center"
                     >
@@ -196,14 +167,14 @@ function Workspace() {
                 <TooltipContent side="bottom">
                   <span>
                     {rightCollapsed
-                      ? "Expand right sidebar"
-                      : "Collapse right sidebar"}
+                      ? "Expand right dock"
+                      : "Collapse right dock"}
                   </span>
                 </TooltipContent>
               </Tooltip>
             }
           />
-          <ViewHeader
+          <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
             canRename={leaf.type === "markdown"}
@@ -247,8 +218,8 @@ function Workspace() {
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
         <div className="col-start-1 row-span-full">
           <Ribbon
-            sidebarOpen={!leftCollapsed}
-            onToggleSidebar={() => dockSetCollapsed("left", !leftCollapsed)}
+            dockOpen={!leftCollapsed}
+            onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
           />
         </div>
 

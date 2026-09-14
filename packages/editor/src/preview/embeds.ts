@@ -9,7 +9,7 @@ import {
 } from "../input/embed-utils";
 import { buildEmbedWidget } from "../input/embed-media";
 import { isEmbedInRawMode } from "../input/embed-state";
-import { resolveAssetFacet } from "../types";
+import { resolveAssetFacet } from "../facets";
 
 /**
  * Live-preview embed handling — `![[target]]` renders as real

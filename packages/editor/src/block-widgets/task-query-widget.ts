@@ -4,7 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
-import { escapeHtml, notifyViewOfSizeChange } from "./utils";
+import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
 import { renderTaskQueryResult } from "./task-query-html";
 import { bindTaskQueryInteractions } from "./task-query-interactions";
 import { parseTaskQuery } from "./task-query-parser";
@@ -185,14 +185,14 @@ export class TaskQueryWidget extends WidgetType {
           interactive: this.isLive,
         });
         this.bindContent(div, view, parsed);
-        notifyViewOfSizeChange(div, view);
+        notifyEditorOfSizeChange(div, view);
       })
       .catch((err) => {
         if (gen !== this.fetchGen) return;
         if (this.destroyed || !content.isConnected || this.body !== body)
           return;
         content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
-        notifyViewOfSizeChange(div, view);
+        notifyEditorOfSizeChange(div, view);
       });
   }
 

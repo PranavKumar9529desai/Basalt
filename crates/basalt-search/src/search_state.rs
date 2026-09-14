@@ -8,7 +8,7 @@ use crate::error::SearchError;
 use crate::nucleo_scorer::NucleoScorer;
 use crate::tantivy::TantivyIndex;
 use basalt_types::{
-    is_canvas_path, is_document_path, mtime_secs, stem_of, FileResult, SearchContentResult,
+    is_canvas_path, is_note_path, mtime_secs, stem_of, FileResult, SearchContentResult,
 };
 
 type Result<T> = std::result::Result<T, SearchError>;
@@ -102,7 +102,7 @@ impl SearchState {
         let paths: Vec<String> = vault
             .arena
             .all_strings()
-            .filter(|p| is_document_path(Path::new(p)))
+            .filter(|p| is_note_path(Path::new(p)))
             .cloned()
             .collect();
 

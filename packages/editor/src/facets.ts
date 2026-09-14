@@ -1,0 +1,28 @@
+/**
+ * Editor facets — the pure seam through which the feature layer injects
+ * runtime behaviour into the editor. Kept in its own module so
+ * `packages/editor` stays decoupled from any app state.
+ */
+import { Facet } from "@codemirror/state";
+import type { OpenExternalLinkFn } from "./types";
+
+/** Resolve an embed target (`![[file]]`) to a loadable asset URL.
+ * Injected by the feature layer so `packages/editor` stays pure. */
+export const resolveAssetFacet = Facet.define<
+  ((target: string) => string | null) | undefined,
+  ((target: string) => string | null) | undefined
+>({ combine: (values) => values[0] });
+
+/** Open an external (http/https) URL in the system browser. Injected by the
+ * feature layer so `packages/editor` stays pure. */
+export const openExternalLinkFacet = Facet.define<
+  OpenExternalLinkFn | undefined,
+  OpenExternalLinkFn | undefined
+>({ combine: (values) => values[0] });
+
+/** Open a tag (`#tag` pill click) — the feature layer opens search prefilled
+ * with `tag:<tag>`. Injected so `packages/editor` stays pure. */
+export const openTagFacet = Facet.define<
+  ((tag: string) => void) | undefined,
+  ((tag: string) => void) | undefined
+>({ combine: (values) => values[0] });

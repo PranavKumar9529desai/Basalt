@@ -1,246 +1,29 @@
-import { closeBrackets } from "@codemirror/autocomplete";
+import type { Extension } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { EditorState, type Extension } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
-import { fencesKeymap } from "./input/fences";
-import { tableNavigationKeymap } from "./input/table-navigation";
-import { tableCursorExtension } from "./input/table-cursor";
-import { pasteExtension } from "./input/paste-extension";
 import { embedMediaPlugin, EMBED_MEDIA_THEME } from "./input/embed-media";
-import {
-  createSuggestionsPlugin,
-  SUGGESTIONS_THEME,
-} from "./input/suggestions";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
-import { BASE_EDITOR_THEME } from "./styling/base";
-import { SEARCH_PANEL_THEME } from "./styling/search-panel";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
-import { clickableLinksPlugin } from "./syntax/wiki-links";
-import { clickableTagsPlugin } from "./syntax/tags";
-import { createBasaltGrammar } from "./syntax/registry";
-import {
-  frontmatterBlockWidgetGroup,
-  frontmatterDimMode,
-} from "./block-widgets/frontmatter-block";
-import {
-  htmlBlockSpec,
-  HTML_BLOCK_THEME,
-  ensureTypographyStyle,
-} from "./block-widgets/html-block";
-import {
-  dqlBlockSpec,
-  DQL_WIDGET_THEME,
-  openLinkFacet,
-  runQueryFacet,
-} from "./block-widgets/dql-widget";
-import {
-  taskQueryBlockSpec,
-  TASK_WIDGET_THEME,
-  getTasksQueryFacet,
-  onToggleTaskFacet,
-  onEditTaskFacet,
-} from "./block-widgets/task-query-widget";
-import {
-  tableBlockSpec,
-  TABLE_BLOCK_THEME,
-} from "./block-widgets/table-widget";
-import {
-  mermaidBlockSpec,
-  defaultMermaidTheme,
-} from "./block-widgets/mermaid-widget";
-import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
-import { mathBlockSpec } from "./block-widgets/math-widget";
-import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
-import { tableRawModeField } from "./block-widgets/table-state";
-import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
-import { embedRawModeField } from "./input/embed-state";
-import {
-  blockWidgetSpecsFacet,
-  type BlockWidgetSpec,
-} from "./block-widgets/registry";
-import type { EditorConfig } from "./types";
-import {
-  openExternalLinkFacet,
-  openTagFacet,
-  resolveAssetFacet,
-} from "./types";
-import { search } from "@codemirror/search";
-import { renderModeReading } from "./preview/render-mode";
+import { frontmatterBlockWidgetGroup, frontmatterDimMode } from "./block-widgets/frontmatter-block";
 import { readingLinkHandler } from "./preview/links";
+import { renderModeReading } from "./preview/render-mode";
+import type { EditorConfig } from "./types";
+import { openExternalLinkFacet, openTagFacet, resolveAssetFacet } from "./facets";
+import {
+  basaltMarkdownExtensions,
+  commonBlockWidgetExtensions,
+  createEditorExtensionGroups,
+} from "./editor-groups";
 
-/** The ONE grammar list for the editor (ADR-033) — folded from the syntax
- * registry's manifests. Consumed by edit, reading, and preview surfaces. */
-const basaltMarkdownExtensions = createBasaltGrammar();
-
-/**
- * Editor extensions grouped by concern, so the benchmark harness can run
- * against subsets (extension isolation mode) and attribute per-keystroke
- * cost to a specific group.
- */
-export interface EditorExtensionGroups {
-  /** Irreducible floor: markdown language + grammar extensions + theme + wrapping. */
-  base: Extension[];
-  /** Code block syntax highlighting. */
-  syntax: Extension[];
-  /** Typing helpers: task checkboxes, close brackets, Enter-based code fences. */
-  input: Extension[];
-  /** Live-preview mark hiding (headings, bold, …). */
-  livePreview: Extension[];
-  /** Wikilink/tag autocomplete suggestions. */
-  suggestions: Extension[];
-  /** Clickable link hover/click handling. */
-  links: Extension[];
-  /** Block widgets (ADR-022 rule 14): the inline Properties panel et al. Rendered
-   * from live-preview's single walk; this group supplies specs + injected deps. */
-  blockWidgets: Extension[];
-}
-
-/**
- * Shared registration for the HTML/table/DQL/tasks block widgets plus their
- * themes. Each block widget registers a spec (via `blockWidgetSpecsFacet.of`)
- * and a base theme. When a `runQuery`/`onOpenLink`/`runTasksQuery` config is
- * supplied, the live-query widgets and dependency facets are included (skip
- * for read-only preview panes).
- */
-function commonBlockWidgetExtensions(config?: {
-  runQuery?: EditorConfig["runQuery"];
-  onOpenLink?: EditorConfig["onOpenLink"];
-  runTasksQuery?: EditorConfig["runTasksQuery"];
-  onToggleTask?: EditorConfig["onToggleTask"];
-  onEditTask?: EditorConfig["onEditTask"];
-}): Extension[] {
-  const exts: Extension[] = [
-    // Sanitized HTML block widget + its theme.
-    blockWidgetSpecsFacet.of(htmlBlockSpec as BlockWidgetSpec),
-    HTML_BLOCK_THEME,
-    // Table block widget — renders markdown tables as rich <table> HTML.
-    blockWidgetSpecsFacet.of(tableBlockSpec as BlockWidgetSpec),
-    TABLE_BLOCK_THEME,
-    tableRawModeField,
-    embedRawModeField,
-    CODE_TOGGLE_BUTTON_THEME,
-    // Mermaid diagram block widget + theme + default dark theme facet
-    blockWidgetSpecsFacet.of(mermaidBlockSpec as BlockWidgetSpec),
-    MERMAID_WIDGET_THEME,
-    defaultMermaidTheme,
-    // Math (KaTeX) block widget + theme
-    blockWidgetSpecsFacet.of(mathBlockSpec as BlockWidgetSpec),
-    MATH_WIDGET_THEME,
-  ];
-  if (config?.runQuery || config?.onOpenLink) {
-    // DQL query block widget — renders ```dql code blocks as live table/list/task views.
-    exts.push(
-      blockWidgetSpecsFacet.of(dqlBlockSpec as BlockWidgetSpec),
-      DQL_WIDGET_THEME,
-    );
-    exts.push(runQueryFacet.of(config.runQuery));
-    exts.push(openLinkFacet.of(config.onOpenLink));
-  }
-  if (config?.runTasksQuery) {
-    // Task query block widget — renders ```tasks code blocks as live task lists.
-    exts.push(
-      blockWidgetSpecsFacet.of(taskQueryBlockSpec as BlockWidgetSpec),
-      TASK_WIDGET_THEME,
-    );
-    exts.push(getTasksQueryFacet.of(config.runTasksQuery));
-    if (config.onToggleTask) {
-      exts.push(onToggleTaskFacet.of(config.onToggleTask));
-    }
-    if (config.onEditTask) {
-      exts.push(onEditTaskFacet.of(config.onEditTask));
-    }
-  }
-  return exts;
-}
-
-export function createEditorExtensionGroups(
-  config: EditorConfig,
-): EditorExtensionGroups {
-  const {
-    onFetchLinks,
-    onFetchTags,
-    onOpenLink,
-    themeExtensions,
-    includeDefaultTheme = true,
-  } = config;
-  // Inject HTML typography CSS (.sat-html + .cm-content) once per editor creation.
-  // Covers both block widgets and inline HTML elements rendered by the browser.
-  ensureTypographyStyle();
-
-  const themeStack: Extension[] = [];
-  if (themeExtensions) themeStack.push(...themeExtensions);
-  if (includeDefaultTheme) {
-    themeStack.push(BASE_EDITOR_THEME);
-  }
-  return {
-    base: [
-      markdown({
-        base: markdownLanguage,
-        codeLanguages: languages,
-        extensions: basaltMarkdownExtensions,
-      }),
-      ...themeStack,
-      EditorView.lineWrapping,
-      // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
-      // compartment so it works in edit AND reading mode.
-      search({ top: true }),
-      SEARCH_PANEL_THEME,
-    ],
-    syntax: [codeSyntaxHighlightingExtension()],
-    input: [
-      TASK_CHECKBOX_THEME,
-      taskListPlugin,
-      closeBrackets(),
-      keymap.of(fencesKeymap),
-      keymap.of(tableNavigationKeymap),
-      pasteExtension({
-        onPasteImage: config.onPasteImage,
-        onPasteHtml: config.onPasteHtml,
-        onPasteFile: config.onPasteFile,
-        urlLinkFormatter: config.urlLinkFormatter,
-        getPasteMode: config.getPasteMode,
-        onAmbiguousPaste: config.onAmbiguousPaste,
-      }),
-      ...(config.onTableCursorChange
-        ? [tableCursorExtension(config.onTableCursorChange)]
-        : []),
-    ],
-    livePreview: [
-      LIVE_PREVIEW_THEME,
-      EMBED_MEDIA_THEME,
-      livePreviewPlugin,
-      // Live-preview embeds resolve to real media off the caret's line
-      // (ADR-034 part C); the reading-mode path re-feeds this inside
-      // the mode compartment.
-      resolveAssetFacet.of(config.resolveAsset),
-    ],
-    suggestions: [
-      SUGGESTIONS_THEME,
-      createSuggestionsPlugin(onFetchLinks, onFetchTags),
-    ],
-    links: [
-      clickableLinksPlugin(onOpenLink),
-      clickableTagsPlugin(config.onOpenTag),
-    ],
-    blockWidgets: [
-      ...frontmatterBlockWidgetGroup({
-        parseFrontmatter: config.parseFrontmatter,
-        editFrontmatter: config.editFrontmatter,
-        onFetchTags: onFetchTags,
-        onFetchLinks: onFetchLinks,
-      }),
-      ...commonBlockWidgetExtensions({
-        runQuery: config.runQuery,
-        runTasksQuery: config.runTasksQuery,
-        onOpenLink: config.onOpenLink,
-        onToggleTask: config.onToggleTask,
-        onEditTask: config.onEditTask,
-      }),
-    ],
-  };
-}
+export {
+  basaltMarkdownExtensions,
+  commonBlockWidgetExtensions,
+  createEditorExtensionGroups,
+  type EditorExtensionGroups,
+} from "./editor-groups";
 
 /**
  * The full production extension stack. Order here is behavior — groups are

@@ -25,17 +25,17 @@ import {
   setSessionCleanup,
   subscribe,
   swallowClickAfterDrag,
-} from "./lib/dragState";
-import { cancelPointerSession, doTargetDrop } from "./lib/dropExec";
-import { hitTestDropTarget } from "./lib/hitTest";
+} from "../lib/dnd/dragState";
+import { cancelPointerSession, doTargetDrop } from "../lib/dnd/dropExec";
+import { hitTestDropTarget } from "../lib/dnd/hitTest";
 
 export type {
   EdgeZone,
   EdgeSplit,
   DropTarget,
   PointerDragState,
-} from "./lib/dragState";
-export { edgeToSplit, resetTabDnDStateForTests } from "./lib/dragState";
+} from "../lib/dnd/dragState";
+export { edgeToSplit, resetTabDnDStateForTests } from "../lib/dnd/dragState";
 
 export function useTabDnD() {
   const isDraggingTab = useSyncExternalStore(subscribe, getSnapshot);

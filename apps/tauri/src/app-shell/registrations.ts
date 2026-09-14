@@ -1,5 +1,5 @@
 import { createElement, lazy, useLayoutEffect } from "react";
-import { ttiMark } from "../shared/tti";
+import { ttiMark } from "./tti";
 import {
   IconFileText,
   IconTable,
@@ -12,19 +12,19 @@ import {
 import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 import { IconCalendar } from "@tabler/icons-react";
 
-import { FileExplorerHeaderActions, FileExplorer } from "./views/FileExplorer";
+import { FileExplorerHeaderActions, FileExplorerView } from "./views/FileExplorer";
 
 // Right-dock views are not needed to render the initial workspace. Keep their
 // registries synchronous, but defer each implementation until its tab is
 // activated; this removes their feature graphs from the critical entry chunk.
 const Backlinks = lazy(() =>
-  import("./views/Backlinks").then((m) => ({ default: m.Backlinks })),
+  import("./views/Backlinks").then((m) => ({ default: m.BacklinksView })),
 );
 const Tags = lazy(() =>
-  import("./views/Tags").then((m) => ({ default: m.Tags })),
+  import("./views/Tags").then((m) => ({ default: m.TagsView })),
 );
 const CalendarView = lazy(() =>
-  import("./views/CalendarView").then((m) => ({ default: m.Calendar })),
+  import("./views/CalendarView").then((m) => ({ default: m.CalendarView })),
 );
 const AssetsView = lazy(() =>
   import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
@@ -58,7 +58,7 @@ const Drawing = lazy(() =>
 );
 // Kanban pulls in the board leaf UI — lazy-load like the other document
 // leaves; the marker route (`kanban-plugin:` frontmatter) is resolved by
-// `shared/leafType.ts`.
+// `shared/resolveLeafType.ts`.
 const Kanban = lazy(() =>
   import("../features/kanban").then((m) => ({ default: m.KanbanView })),
 );
@@ -76,7 +76,7 @@ viewRegistry.register({
   name: "Files",
   icon: IconFolder,
   side: "left",
-  component: FileExplorer,
+  component: FileExplorerView,
   headerActions: FileExplorerHeaderActions,
 });
 

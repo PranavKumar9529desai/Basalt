@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "@workspace/ui/components/ui/button";
-import { CORE_SPECS, specMatches } from "../specs";
+import { CORE_SPECS, specMatches } from "../lib/specs";
 import { useEnabledSections } from "../lib/registry";
 import { useSettingsModalStore } from "../store";
 import type { SettingsGroup } from "../types";

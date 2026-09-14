@@ -8,23 +8,23 @@ use common::print_result;
 
 fn vault_02() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/meeting-2024-01.md",
         "---\nstatus: active\npriority: 5\ndue: 2024-01-15\ncategory: meetings\n---\n# Meeting Jan\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/meeting-2024-03.md",
         "---\nstatus: active\npriority: 3\ndue: 2024-03-01\ncategory: meetings\n---\n# Meeting Mar\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/idea-rust.md",
         "---\nstatus: active\npriority: 7\ndue: 2024-02-10\ncategory: ideas\n---\n# Idea Rust\n\nTags: #personal\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/idea-css.md",
         "---\nstatus: archived\npriority: 2\ndue: 2024-05-20\ncategory: ideas\n---\n# Idea CSS\n\nTags: #personal\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/archive-old.md",
         "---\nstatus: archived\npriority: 1\ndue: 2024-01-05\ncategory: archive\n---\n# Archive Old\n\nTags: #work\n",
     );

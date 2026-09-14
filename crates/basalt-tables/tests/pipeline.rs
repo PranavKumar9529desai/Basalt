@@ -8,39 +8,39 @@ use common::print_result;
 
 fn vault_05() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/inbox/readme.md",
         "---\n---\n# Readme\n\nTags: #inbox\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/inbox/ideas.md",
         "---\nstatus: draft\npriority: 3\ndue: 2024-02-01\ntags_list: [rust, parser]\n---\n# Ideas\n\nTags: #inbox\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-alpha.md",
         "---\nstatus: active\npriority: 5\ndue: 2024-01-15\ntags_list: [rust, ui]\n---\n# Alpha\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-beta.md",
         "---\nstatus: active\npriority: 8\ndue: 2024-01-20\ntags_list: [rust, testing]\n---\n# Beta\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-gamma.md",
         "---\nstatus: done\npriority: 2\ndue: 2023-12-01\ntags_list: [python]\n---\n# Gamma\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-delta.md",
         "---\nstatus: active\npriority: 4\ndue: 2024-03-10\ntags_list: [rust]\n---\n# Delta\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/work/project-epsilon.md",
         "---\nstatus: done\npriority: 6\ndue: 2024-02-28\ntags_list: [rust, ui, testing]\n---\n# Epsilon\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/personal/journal-2024.md",
         "---\nstatus: active\npriority: 1\ndue: 2024-01-01\n---\n# Journal\n\nTags: #personal\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/personal/reading-list.md",
         "---\nstatus: draft\npriority: 3\ndue: 2024-04-15\ntags_list: [books]\n---\n# Reading\n\nTags: #personal\n",
     );

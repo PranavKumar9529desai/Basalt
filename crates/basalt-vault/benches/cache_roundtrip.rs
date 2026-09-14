@@ -39,7 +39,7 @@ fn bench_cache_roundtrip(c: &mut Criterion) {
         let mut vault = Vault::new();
         for i in 0..size {
             let content = generate_note_content(i, size);
-            vault.add_document(&format!("/vault/note-{:04}.md", i), &content);
+            vault.add_note(&format!("/vault/note-{:04}.md", i), &content);
         }
 
         let cache = VaultCache::build("/vault", vault);

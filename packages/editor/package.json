@@ -14,10 +14,10 @@
     "./table-mutations": "./src/input/table-mutations.ts",
     "./editor-benchmark": "./src/perf/benchmark.ts",
     "./watchdog": "./src/perf/watchdog.ts",
-    "./active-view": "./src/lib/active-view.ts",
     "./live-preview": "./src/preview/live-preview.ts",
     "./types": "./src/types.ts",
-    "./test-utils": "./src/test-utils.ts"
+    "./test-utils": "./src/test-utils.ts",
+    "./active-editor": "./src/lib/active-editor.ts"
   },
   "scripts": {
     "dev": "tsc --watch",

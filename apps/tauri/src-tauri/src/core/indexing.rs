@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_parser::extract_metadata;
-use basalt_types::{is_canvas_path, is_document_path, mtime_secs, stem_of, FileMetadata};
+use basalt_types::{is_canvas_path, is_note_path, mtime_secs, stem_of, FileMetadata};
 use basalt_vault::{indexer::incremental_reindex, VaultCache};
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -115,9 +115,9 @@ pub fn start_fused_indexing(
                 if let Ok(mut vault_guard) = vault_arc.write() {
                     for (path, meta, _title, _content, _tags) in &prepared_batch {
                         if let Some(m) = meta {
-                            vault_guard.add_document_metadata(path, m.clone());
+                            vault_guard.add_note_metadata(path, m.clone());
                         } else {
-                            vault_guard.add_document(path, "");
+                            vault_guard.add_note(path, "");
                         }
                     }
                 }
@@ -226,7 +226,7 @@ pub fn start_background_mtime_sync(
                 if entry.file_type().is_some_and(|ft| ft.is_file()) {
                     let path = entry.path();
                     if let Some(path_str) = path.to_str() {
-                        if is_document_path(path) {
+                        if is_note_path(path) {
                             let current_mtime = mtime_secs(path).unwrap_or(0);
                             let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
                             disk_mtimes.insert(path_str.to_string(), current_mtime);

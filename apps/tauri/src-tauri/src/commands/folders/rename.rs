@@ -190,10 +190,10 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             .write()
             .map_err(|_| "vault lock poisoned".to_string())?;
         for (old_d, _, _) in &contents {
-            vault.remove_document(old_d);
+            vault.remove_note(old_d);
         }
         for (_, new_d, content) in &contents {
-            vault.add_document(new_d, content);
+            vault.add_note(new_d, content);
         }
     }
 

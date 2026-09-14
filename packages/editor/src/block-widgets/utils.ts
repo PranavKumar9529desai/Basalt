@@ -15,7 +15,7 @@ export function escapeHtml(text: string): string {
  *
  * Safe to call multiple times — CM deduplicates via its measurement queue.
  */
-export function notifyViewOfSizeChange(
+export function notifyEditorOfSizeChange(
   _element: HTMLElement,
   view: EditorView,
 ): void {

@@ -155,10 +155,10 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
                 let abs_str = abs.to_string_lossy().to_string();
                 let to_remove: Vec<String> = vault.paths_under(&abs_str);
                 for path in to_remove {
-                    vault.remove_document(&path);
+                    vault.remove_note(&path);
                 }
             } else {
-                vault.remove_document(abs.to_str().unwrap_or_default());
+                vault.remove_note(abs.to_str().unwrap_or_default());
             }
         }
     }

@@ -236,6 +236,90 @@ const noRawButtonInApps = {
   },
 };
 
+
+/**
+ * 6. no-sidebar-vocabulary / no-strip-vocabulary — vocabulary enforcement
+ *    (CONVENTIONS §1.6 one-concept-one-word). "sidebar" and noun-"Strip"
+ *    are banned synonyms for dock/view primitives. Written to catch NEW
+ *    violations; existing identifiers were renamed during the v0.1.1
+ *    refactor. ADR-051's canonical `DockGroupStrip` is exempt.
+ */
+function reportBannedIdentifiers(context, patterns, exempt) {
+  const file = toPosix(context.filename);
+  if (file.includes("/node_modules/")) return {};
+  if (file.includes("/oxlint-plugins/")) return {};
+  const checkName = (node, name) => {
+    if (typeof name !== "string") return;
+    for (const pat of patterns) {
+      if (!pat.test(name)) continue;
+      if (exempt.some((e) => e.test(name))) continue;
+      context.report({
+        node,
+        message:
+          `Banned vocabulary in identifier '${name}': use the dock/view lexicon ` +
+          `(CONVENTIONS §1.6) — sidebar is a synonym for dock, strip for the ` +
+          `dock-group strip.`,
+      });
+      return;
+    }
+  };
+  const check = (node) => {
+    if (node.id) checkName(node.id, node.id.name);
+    if (node.name) checkName(node, node.name);
+  };
+  const isImport = (node) => {
+    const p = node.parent;
+    return (
+      p &&
+      (p.type === "ImportSpecifier" ||
+        p.type === "ImportDefaultSpecifier" ||
+        p.type === "ImportNamespaceSpecifier" ||
+        p.type === "ExportSpecifier")
+    );
+  };
+  return {
+    Identifier(node) { if (!isImport(node)) check(node); },
+    VariableDeclarator(node) {
+      if (node.id.type === "Identifier") checkName(node.id, node.id.name);
+    },
+    FunctionDeclaration(node) { checkName(node.id, node.id.name); },
+    ClassDeclaration(node) { checkName(node.id, node.id.name); },
+  };
+}
+
+// Data-compat exemption: `leftSidebarOpen`/`rightSidebarOpen` are LEGACY
+// persisted Tier-3 workspace keys that useTabPersistence still migrates
+// (ADR-051). They must keep their historical spellings to read old state;
+// new code must not introduce any other Sidebar identifier.
+const LEGACY_PERSISTED_SIDEBAR_KEYS = /^(left|right)SidebarOpen$/;
+
+// Third-party exemption: @tabler/icons-react ships `IconLayoutSidebar*` —
+// foreign identifiers that cannot be renamed; the app wraps them in its own
+// IconLayoutDock* aliases (see packages/commands/src/icons.ts).
+const TABLER_SIDEBAR_ICONS = /^Icon[A-Za-z]*[Ss]idebar[A-Za-z]*$/;
+
+const noSidebarVocabulary = {
+  meta: { type: "problem" },
+  create(context) {
+    return reportBannedIdentifiers(
+      context,
+      [/[Ss]idebar/],
+      [LEGACY_PERSISTED_SIDEBAR_KEYS, TABLER_SIDEBAR_ICONS],
+    );
+  },
+};
+
+const noStripVocabulary = {
+  meta: { type: "problem" },
+  create(context) {
+    return reportBannedIdentifiers(
+      context,
+      [/^[A-Z][A-Za-z]*Strip$/],
+      [/^DockGroupStrip$/],
+    );
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -244,5 +328,7 @@ export default {
     "packages-no-tauri": packagesNoTauri,
     "no-base-ui-imports-in-apps": noBaseUiImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
+    "no-sidebar-vocabulary": noSidebarVocabulary,
+    "no-strip-vocabulary": noStripVocabulary,
   },
 };

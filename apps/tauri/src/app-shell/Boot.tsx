@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { BootResult } from "../features/vault";
 import { initSettings } from "../features/settings";
 import { useTabPersistence } from "../features/tabs";
-import { ttiMark, writeTtiReport } from "../shared/tti";
+import { ttiMark, writeTtiReport } from "./tti";
 import { clipboardService } from "../shared/clipboardService";
 import { Shell } from "./Shell";
 

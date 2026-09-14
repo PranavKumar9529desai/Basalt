@@ -22,7 +22,7 @@ export function registerDockCommands(): void {
 
   commandService.register({
     id: "dock:toggle-left",
-    name: "Toggle left sidebar",
+    name: "Toggle left dock",
     category: "Workspace",
     callback: () => {
       const dock = store().docks.left;
@@ -32,7 +32,7 @@ export function registerDockCommands(): void {
 
   commandService.register({
     id: "dock:toggle-right",
-    name: "Toggle right sidebar",
+    name: "Toggle right dock",
     category: "Workspace",
     callback: () => {
       const dock = store().docks.right;

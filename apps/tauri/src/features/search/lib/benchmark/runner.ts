@@ -8,7 +8,7 @@
  *   - `commit` — React render + commit only (flushSync), no effects.
  *     The modal's own main-thread cost, comparable to the editor's dispatch.
  *   - `paint` — from state update until the next painted frame after passive
- *     effects drain. This captures the PreviewPane CM6 re-parse + decoration
+ *     effects drain. This captures the PreviewView CM6 re-parse + decoration
  *     work that `commit` cannot see (it runs in useEffect, post-commit).
  *
  * p95 of `paint` is the number to watch against the 16.67ms frame budget.

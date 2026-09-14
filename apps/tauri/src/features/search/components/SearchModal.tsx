@@ -7,7 +7,7 @@ import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
 
 import { useSearchStore } from "../store";
-import { PreviewPane } from "./PreviewPane";
+import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import type { FileMatch, LineMatch, PreviewDeps } from "../types";
 
@@ -288,7 +288,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             {selectedFile &&
             previewPath === selectedFile.path &&
             previewText !== null ? (
-              <PreviewPane
+              <PreviewView
                 text={previewText}
                 path={selectedFile.path}
                 matchLine={selected.lineNumber}

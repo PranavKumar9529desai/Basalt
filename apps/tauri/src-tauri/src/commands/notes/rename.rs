@@ -195,9 +195,9 @@ fn rename_note_impl(
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.remove_document(&old_path_str);
+        vault.remove_note(&old_path_str);
         for (p, content) in &rewritten {
-            vault.add_document(p, content);
+            vault.add_note(p, content);
         }
     }
 

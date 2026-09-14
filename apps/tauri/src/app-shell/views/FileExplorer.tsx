@@ -1,17 +1,17 @@
-import { SidebarActionButtons } from "@workspace/ui/components/sidebar";
+import { DockHeaderActions } from "@workspace/ui/components/dock";
 import { IconFilePlus, IconFolderPlus } from "@tabler/icons-react";
 import { useCallback } from "react";
-import { FileTree } from "../../features/vault/components/FileTree";
-import { copyPathsAs } from "../../features/vault/hooks/lib/copyActions";
+import { FileTree } from "../../features/vault";
+import { copyPathsAs } from "../../features/vault";
 import { useAppContext } from "../../shared";
-import { FileDragGhost, useFileDrag } from "../../shared/fileDnd";
+import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 
 /**
  * File explorer view — the left dock's registered view.
  * Self-contained: reads the workspace context instead of receiving
  * prop drills from the shell.
  */
-export function FileExplorer() {
+export function FileExplorerView() {
   const {
     visibleNodes,
     openFolders,
@@ -88,5 +88,5 @@ export function FileExplorerHeaderActions() {
     },
   ];
 
-  return <SidebarActionButtons actions={actions} />;
+  return <DockHeaderActions actions={actions} />;
 }

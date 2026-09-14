@@ -12,8 +12,16 @@ glossary (glossary only — no implementation detail).
 `viewRegistry` (`app-shell/registrations.ts`).
 _Avoid_: panel, sidebar tab
 
-**leaf**: The content type a tab renders. Registered in `leafRegistry`.
+**leaf**: The content type a tab renders. Registered in `leafRegistry`
+(`packages/views/src/leaf-registry.ts`); resolved from a note path by
+`shared/resolveLeafType.ts`.
 _Avoid_: editor type, content kind
+
+**View suffix**: A registered dock view component is named `<Thing>View`
+(FileExplorerView, BacklinksView, TagsView, CalendarView, PreviewView); leaf
+service bags that back them are extracted as `LeafServices`
+(packages/views/src/leaf-services.tsx) and consumed via
+`shared/usePreviewDeps.ts`.
 
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
 
@@ -22,7 +30,14 @@ _Avoid_: group, panel
 
 **ribbon**: The far-left quick-access bar (`Ribbon`, `RibbonItem`).
 
-**dock**: A collapsible side-panel host (`SideDock`); dock groups per ADR-051.
+**dock**: A collapsible side-panel host (`SideDock`). The canonical compound
+"DockPanel" (packages/ui dock barrel) is the dock's content surface — the one
+allowed `-Panel` spelling; all other Panel/Sidebar/Strip nouns are banned
+(machine-checked by `oxlint-plugins/basalt-architecture.mjs`).
+
+**dock group**: ADR-051's named cluster of views hosted by a dock
+("dock group" is the canonical compound — the only allowed `-Group` noun, an
+exception to the one-concept rule; `DockGroupStrip` is its tab strip).
 
 **header band**: The 40px top row of the workspace grid (`HeaderBandRule`).
 
@@ -31,7 +46,9 @@ _Avoid_: group, panel
 ## Command model
 
 **command**: A registered action in `CommandService` (packages/commands);
-has an id, title, and execute function.
+has an id, title, and execute function. Cross-feature command wiring lives in
+`shared/commands/workspaceCommands.ts`, imported as a side-effect from the
+shared barrel.
 
 **keybinding**: A hotkey bound to a command; resolves under `when`-clauses
 (packages/keybindings, `keybindings.json`).
@@ -39,7 +56,10 @@ has an id, title, and execute function.
 ## Note model
 
 **note**: A markdown file in the vault (distinct from canvas/drawing/board
-notes). _Avoid_: doc, file (generic).
+notes). Crate vocabulary follows: `is_note_path`, `Vault::add_note/
+remove_note`, `NoteGraph::add_note/remove_note` (basalt-types/basalt-vault/
+basalt-graph). The tanity index keeps its own `add_document/remove_document`
+— lucene *document* semantics, not a synonym. _Avoid_: doc, file (generic).
 
 **vault**: The root folder of notes; indexed by `basalt-vault`.
 

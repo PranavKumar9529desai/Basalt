@@ -29,10 +29,10 @@ export function setTaskContext(ctx: typeof taskContext): void {
   taskContext = ctx;
 }
 /**
- * Active markdown view: the focused editor if any, else the first visible
+ * Active markdown editor: the focused editor if any, else the first visible
  * one. Same DOM-level access as `features/templates/lib/commands.ts`.
  */
-function findActiveMarkdownView(): EditorView | null {
+function findActiveMarkdownEditor(): EditorView | null {
   const focused = EditorView.findFromDOM(document.activeElement as HTMLElement);
   if (focused) return focused;
   const els = document.querySelectorAll<HTMLElement>(".cm-editor");
@@ -115,7 +115,7 @@ function replaceMarkerAtCursor(
 
 export function registerTaskCommands() {
   commandService.registerCommand("tasks:toggle", () => {
-    const view = findActiveMarkdownView();
+    const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
@@ -125,7 +125,7 @@ export function registerTaskCommands() {
   });
 
   commandService.registerCommand("tasks:cycle-status", () => {
-    const view = findActiveMarkdownView();
+    const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
@@ -135,7 +135,7 @@ export function registerTaskCommands() {
 
   /** Open the modal in edit mode targeting the task line at the cursor. */
   const openEditAtCursor = () => {
-    const view = findActiveMarkdownView();
+    const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
@@ -165,7 +165,7 @@ export function registerTaskCommands() {
   });
 
   commandService.registerCommand("tasks:postpone", () => {
-    const view = findActiveMarkdownView();
+    const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;

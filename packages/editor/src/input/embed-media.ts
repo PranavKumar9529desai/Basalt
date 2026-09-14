@@ -7,7 +7,7 @@ import {
   type ViewUpdate,
   type PluginValue,
 } from "@codemirror/view";
-import { resolveAssetFacet } from "../types";
+import { resolveAssetFacet } from "../facets";
 import {
   classifyMediaExtension,
   extensionOf,
@@ -15,7 +15,7 @@ import {
 } from "./embed-utils";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
-import { notifyViewOfSizeChange } from "../block-widgets/utils";
+import { notifyEditorOfSizeChange } from "../block-widgets/utils";
 
 const EMBED_MEDIA_CLASS = "cm-embed-media";
 
@@ -134,7 +134,7 @@ export class EmbedMediaWidget extends WidgetType {
         el.src = this.url;
         el.alt = this.target;
         el.loading = "lazy";
-        el.onload = () => notifyViewOfSizeChange(wrapper, view);
+        el.onload = () => notifyEditorOfSizeChange(wrapper, view);
         wrapper.appendChild(el);
         break;
       }

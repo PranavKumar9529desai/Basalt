@@ -159,7 +159,7 @@ pub fn create_untitled_canvas(
                 .vault
                 .write()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault.add_document(&abs_path, &content);
+            vault.add_note(&abs_path, &content);
         }
         index_upsert(&state, &abs_path, &content);
 

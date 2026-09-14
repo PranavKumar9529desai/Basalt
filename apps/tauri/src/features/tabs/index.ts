@@ -9,8 +9,8 @@ export { useTabPersistence } from "./hooks/useTabPersistence";
 export {
   DockTabContextProvider,
   useDockTabContext,
-} from "./dockTabContext";
-export type { DockTabContextValue } from "./dockTabContext";
+} from "./lib/dockTabContext";
+export type { DockTabContextValue } from "./lib/dockTabContext";
 export { getTabByPath } from "./store/selectors";
 export type { CloseTabOptions, OpenTabOptions, TabsState } from "./store";
 export { useTabsStore } from "./store";

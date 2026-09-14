@@ -8,25 +8,25 @@ use common::print_result;
 
 fn vault_04() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/num-1.md",
         "---\npriority: 0\nscore: 0\n---\n# Num1\n\nTags: #test\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/num-2.md",
         "---\npriority: 3\nscore: 42\n---\n# Num2\n\nTags: #test\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/num-3.md",
         "---\npriority: 3\nscore: 100\n---\n# Num3\n\nTags: #test\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/str-1.md",
         "---\npriority: \"3\"\n---\n# Str1\n\nTags: #test\n",
     );
-    vault.add_document("notes/null-1.md", "---\n---\n# Null1\n\nTags: #test\n");
-    vault.add_document("notes/null-2.md", "---\n---\n# Null2\n\nTags: #test\n");
-    vault.add_document(
+    vault.add_note("notes/null-1.md", "---\n---\n# Null1\n\nTags: #test\n");
+    vault.add_note("notes/null-2.md", "---\n---\n# Null2\n\nTags: #test\n");
+    vault.add_note(
         "notes/single.md",
         "---\npriority: 99\nscore: 50\n---\n# Single\n\nTags: #test\n",
     );

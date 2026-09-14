@@ -8,19 +8,19 @@ use common::print_result;
 
 fn vault_03() -> Vault {
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/doc-a.md",
         "---\npriority: 5\nlabels: [rust, nom]\nscore: 85\n---\n# Doc A\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/doc-b.md",
         "---\npriority: 3\nlabels: [rust]\nscore: 92\n---\n# Doc B\n\nTags: #work\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/doc-c.md",
         "---\npriority: 7\nlabels: [python, data]\nscore: 78\n---\n# Doc C\n\nTags: #personal\n",
     );
-    vault.add_document(
+    vault.add_note(
         "notes/doc-d.md",
         "---\npriority: 2\nlabels: []\n---\n# Doc D\n\nTags: #work\n",
     );

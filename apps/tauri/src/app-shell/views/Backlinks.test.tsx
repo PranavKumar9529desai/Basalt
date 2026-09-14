@@ -5,22 +5,22 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
-import type { BacklinkEntry } from "../../features/vault/types";
+import type { BacklinkEntry } from "../../features/vault";
 import { DockTabContextProvider } from "../../features/tabs";
 import type { DockTabContextValue } from "../../features/tabs";
-import { Backlinks } from "./Backlinks";
+import { BacklinksView as BacklinksViewComponent } from "./Backlinks";
 import { useAppContext } from "../../shared";
 
-const { BacklinksSidebar } = vi.hoisted(() => ({
-  BacklinksSidebar: vi.fn(() => null),
+const { BacklinksView } = vi.hoisted(() => ({
+  BacklinksView: vi.fn(() => null),
 }));
 
 vi.mock("../../shared", () => ({
   useAppContext: vi.fn(),
 }));
 
-vi.mock("../../features/vault/components/BacklinksSidebar", () => ({
-  BacklinksSidebar,
+vi.mock("../../features/vault", () => ({
+  BacklinksView,
 }));
 
 function entries(paths: string[]): BacklinkEntry[] {
@@ -52,9 +52,9 @@ describe("Backlinks pin freeze", () => {
     } as never);
   }
 
-  /** Backlinks prop of the most recent BacklinksSidebar render. */
+  /** Backlinks prop of the most recent BacklinksView render. */
   function lastBacklinks(): BacklinkEntry[] {
-    const calls = BacklinksSidebar.mock.calls;
+    const calls = BacklinksView.mock.calls;
     const args = (calls[calls.length - 1] ?? []) as unknown as [
       { backlinks: BacklinkEntry[] },
     ];
@@ -65,14 +65,14 @@ describe("Backlinks pin freeze", () => {
     mockApp("/vault/A.md", entries(["a1", "a2"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(false)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
     mockApp("/vault/B.md", entries(["b1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
@@ -83,21 +83,21 @@ describe("Backlinks pin freeze", () => {
     mockApp("/vault/A.md", entries(["a1"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(false)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
     mockApp("/vault/B.md", entries(["b1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
     // Pin while still on B: freeze must capture B's backlinks.
     rerender(
       <DockTabContextProvider value={tabContext(true)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
     await waitFor(() => {
@@ -108,7 +108,7 @@ describe("Backlinks pin freeze", () => {
     mockApp("/vault/D.md", entries(["d1"]));
     rerender(
       <DockTabContextProvider value={tabContext(true)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
     await waitFor(() => {
@@ -120,7 +120,7 @@ describe("Backlinks pin freeze", () => {
     mockApp("/vault/A.md", entries(["a1"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(true)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
     await waitFor(() => {
@@ -130,7 +130,7 @@ describe("Backlinks pin freeze", () => {
     mockApp("/vault/Z.md", entries(["z1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
-        <Backlinks />
+        <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
     await waitFor(() => {

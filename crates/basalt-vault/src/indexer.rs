@@ -49,7 +49,7 @@ pub fn index_directory(path: &Path) -> Vault {
                     md_files.push(path_str.to_string());
                 } else if is_canvas_path(entry_path) {
                     // Canvas: track path in metadata cache (no markdown parsing)
-                    vault.add_document(path_str, "");
+                    vault.add_note(path_str, "");
                 } else if let Some(info) = build_asset_info(entry_path, path) {
                     // Other non-markdown: register in asset index
                     vault.asset_index.upsert(info);
@@ -71,7 +71,7 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 2: Sequential deterministic reduce into Vault arena & graph
     for (md_path, meta) in parsed {
-        vault.add_document_metadata(&md_path, meta);
+        vault.add_note_metadata(&md_path, meta);
     }
     vault.graph.prune_orphan_tags();
 
@@ -134,10 +134,10 @@ pub fn incremental_reindex(
 
     // Phase 2: Sequential deterministic reduce
     for (path_str, meta) in parsed {
-        vault.add_document_metadata(&path_str, meta);
+        vault.add_note_metadata(&path_str, meta);
     }
     for path_str in canvas_to_reindex {
-        vault.add_document(&path_str, "");
+        vault.add_note(&path_str, "");
     }
 
     // Remove documents that have been deleted since the cache was written.
@@ -145,7 +145,7 @@ pub fn incremental_reindex(
         if !new_mtimes.contains_key(cached_path) {
             let p = Path::new(cached_path);
             if is_md_path(p) || is_canvas_path(p) {
-                vault.remove_document(cached_path);
+                vault.remove_note(cached_path);
             } else {
                 vault.asset_index.remove(cached_path);
             }
@@ -162,7 +162,7 @@ pub fn incremental_reindex(
         .cloned()
         .collect();
     for path in stale_paths {
-        vault.remove_document(&path);
+        vault.remove_note(&path);
     }
 
     // Defensive cleanup: asset index entries not present on disk

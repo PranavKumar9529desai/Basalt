@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTabsStore } from "../store";
 import { useTabDnD, resetTabDnDStateForTests } from "./useTabDnD";
-import { dragEvent } from "./lib/testUtils";
+import { dragEvent } from "../lib/dnd/testUtils";
 
 vi.mock("@workspace/views", () => ({
   leafRegistry: { leafTypeForPath: () => "markdown" },

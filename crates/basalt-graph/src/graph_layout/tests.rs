@@ -19,7 +19,7 @@ fn synthetic_graph(n: usize, links_per_node: usize) -> crate::graph::NoteGraph {
         meta.links = (0..links_per_node)
             .map(|_| format!("note-{:05}.md", (rng() as usize) % n))
             .collect();
-        graph.add_document(&path, meta, &mut arena);
+        graph.add_note(&path, meta, &mut arena);
     }
     graph
 }
@@ -77,7 +77,7 @@ fn layout_graph_tags_marked_as_tag_nodes() {
         tags: vec!["area/sub".to_string()],
         ..FileMetadata::new()
     };
-    graph.add_document("note.md", meta, &mut arena);
+    graph.add_note("note.md", meta, &mut arena);
 
     let lg = LayoutGraph::from_note_graph(&graph);
     // note.md + #area + #area/sub = 3 nodes

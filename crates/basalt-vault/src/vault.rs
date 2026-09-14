@@ -22,20 +22,20 @@ impl Vault {
         }
     }
 
-    pub fn add_document_metadata(&mut self, path: &str, meta: FileMetadata) {
+    pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         self.asset_index.register_embeds(path, &meta.embeds);
         self.asset_index.register_links(path, &meta.links);
-        self.graph.add_document(path, meta, &mut self.arena);
+        self.graph.add_note(path, meta, &mut self.arena);
     }
 
-    pub fn add_document(&mut self, path: &str, content: &str) {
+    pub fn add_note(&mut self, path: &str, content: &str) {
         let meta = extract_metadata(content);
-        self.add_document_metadata(path, meta);
+        self.add_note_metadata(path, meta);
     }
 
-    pub fn remove_document(&mut self, path: &str) {
+    pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
-        self.graph.remove_document(path, &mut self.arena);
+        self.graph.remove_note(path, &mut self.arena);
     }
 
     /// All cached document paths — the real files parsed into the graph.
@@ -141,8 +141,8 @@ mod tests {
     fn test_vault_push_api() {
         let mut vault = Vault::new();
 
-        vault.add_document("a.md", "This is a link to [[b.md]]");
-        vault.add_document("b.md", "Links: [[a.md]], [[c.md]]");
+        vault.add_note("a.md", "This is a link to [[b.md]]");
+        vault.add_note("b.md", "Links: [[a.md]], [[c.md]]");
 
         let id_a = vault.arena.get_id("a.md").expect("a.md should be in arena");
         let id_b = vault.arena.get_id("b.md").expect("b.md should be in arena");
@@ -175,12 +175,12 @@ mod tests {
     fn link_suggestions_rank_by_backlink_count_then_name() {
         let mut vault = Vault::new();
         // `target.md` is linked by two notes; `other.md` by one; `unused.md` by none.
-        vault.add_document("target.md", "body");
-        vault.add_document("other.md", "body");
-        vault.add_document("unused.md", "body");
-        vault.add_document("alpha.md", "[[target.md]]");
-        vault.add_document("beta.md", "[[target.md]]");
-        vault.add_document("gamma.md", "[[other.md]]");
+        vault.add_note("target.md", "body");
+        vault.add_note("other.md", "body");
+        vault.add_note("unused.md", "body");
+        vault.add_note("alpha.md", "[[target.md]]");
+        vault.add_note("beta.md", "[[target.md]]");
+        vault.add_note("gamma.md", "[[other.md]]");
 
         // Prefix `t` matches only `target.md`.
         let suggestions = vault.link_suggestions("t");

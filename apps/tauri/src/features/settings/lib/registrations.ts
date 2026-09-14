@@ -23,7 +23,7 @@ import {
   GENERAL_SPECS,
   TASKS_SPECS,
   TEMPLATES_SPECS,
-} from "../specs";
+} from "../lib/specs";
 
 /**
  * Boot-time settings section registrations (ADR-037 §1 / spec §7.2).

@@ -1,9 +1,9 @@
-import { useActiveNoteStore } from "../features/editor/store/activeNote";
+import { useActiveNoteStore } from "../features/editor";
 import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
-import { findNoteByName, useVaultTree } from "../features/vault/hooks/useVaultTree";
-import type { FlatTreeNode } from "../features/vault/types";
+import { findNoteByName, useVaultTree } from "../features/vault";
+import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
-import { resolveLeafType } from "./leafType";
+import { resolveLeafType } from "./resolveLeafType";
 import { basename, isMarkdownPath } from "@workspace/ui";
 import {
   type ReactNode,

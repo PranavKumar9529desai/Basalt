@@ -7,7 +7,7 @@ function frame(): Promise<void> {
 }
 
 /**
- * Allow React's post-commit passive-effects drain (PreviewPane) plus a paint
+ * Allow React's post-commit passive-effects drain (PreviewView) plus a paint
  * to complete before the next measured step, without counting that time.
  */
 export function settle(): Promise<void> {
@@ -96,7 +96,7 @@ export function formatSearchBenchmarkReport(
     `- timestamp: ${new Date().toISOString()}`,
     `- ua: ${navigator.userAgent}`,
     "- frame budget: 16.67ms — p95 (paint) is the number to watch",
-    "- paint = state update until next painted frame, incl. PreviewPane CM6 re-parse (useEffect)",
+    "- paint = state update until next painted frame, incl. PreviewView CM6 re-parse (useEffect)",
     "- commitP50 = React render+commit only (flushSync), pre-effects",
     "",
     header,

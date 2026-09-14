@@ -16,6 +16,6 @@
  */
 export { LAZY_DOC_THRESHOLD, LAZY_DOC_HYSTERESIS } from "./constants";
 export { HR_THEME } from "./hr-widget";
-export { makeCollector } from "./collector";
+export { makeCollector } from "./range-collector";
 export type { PreviewState } from "./preview-state";
 export { buildPreviewState } from "./walk";

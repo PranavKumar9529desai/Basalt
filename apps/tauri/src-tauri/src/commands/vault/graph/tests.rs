@@ -28,12 +28,12 @@ fn build_graph_snapshot_connects_cotagged_notes_through_tags() {
     ma.tags = vec!["topic".to_string(), "project/alpha".to_string()];
     vault
         .graph
-        .add_document(a.to_str().unwrap(), ma, &mut vault.arena);
+        .add_note(a.to_str().unwrap(), ma, &mut vault.arena);
     let mut mb = FileMetadata::new();
     mb.tags = vec!["topic".to_string()];
     vault
         .graph
-        .add_document(b.to_str().unwrap(), mb, &mut vault.arena);
+        .add_note(b.to_str().unwrap(), mb, &mut vault.arena);
 
     let snap = build_graph_snapshot(&vault, &root).unwrap();
 
@@ -109,12 +109,12 @@ fn build_graph_snapshot_weights_shared_tags_and_links() {
     ma.tags = vec!["x".to_string(), "y".to_string()];
     vault
         .graph
-        .add_document(a.to_str().unwrap(), ma, &mut vault.arena);
+        .add_note(a.to_str().unwrap(), ma, &mut vault.arena);
     let mut mb = FileMetadata::new();
     mb.tags = vec!["x".to_string(), "y".to_string()];
     vault
         .graph
-        .add_document(b.to_str().unwrap(), mb, &mut vault.arena);
+        .add_note(b.to_str().unwrap(), mb, &mut vault.arena);
     // Force a direct link a -> b so we can assert link + shared-tag strength.
     let a_id = vault.arena.get_id(a.to_str().unwrap()).expect("a interned");
     let b_id = vault.arena.get_id(b.to_str().unwrap()).expect("b interned");
@@ -160,12 +160,12 @@ fn build_graph_snapshot_cluster_ids_separate_disconnected_notes() {
     ma.tags = vec!["p".to_string()];
     vault
         .graph
-        .add_document(a.to_str().unwrap(), ma, &mut vault.arena);
+        .add_note(a.to_str().unwrap(), ma, &mut vault.arena);
     let mut mb = FileMetadata::new();
     mb.tags = vec!["q".to_string()];
     vault
         .graph
-        .add_document(b.to_str().unwrap(), mb, &mut vault.arena);
+        .add_note(b.to_str().unwrap(), mb, &mut vault.arena);
     let snap = build_graph_snapshot(&vault, &root).unwrap();
     let a_idx = snap
         .nodes

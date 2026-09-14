@@ -12,13 +12,13 @@ fn vault_with_tasks(today: chrono::NaiveDate) -> Vault {
     let due_tomorrow = tomorrow.format("%Y-%m-%d").to_string();
 
     let mut vault = Vault::new();
-    vault.add_document(
+    vault.add_note(
         "notes/alpha.md",
         &format!(
             "# Alpha\n\n- [ ] Buy groceries 🔼 📅 {due_today}\n- [x] Ship report 🔺\n- [ ] Water plants 🔽\n"
         ),
     );
-    vault.add_document(
+    vault.add_note(
         "notes/beta.md",
         &format!(
             "# Beta\n\n- [ ] Call dentist 📅 {due_tomorrow}\n- [ ] Plan trip ⏫ 🔁 every week\n"
@@ -238,7 +238,7 @@ fn task_query_applies_limit() {
 #[test]
 fn task_query_no_tasks_returns_empty() {
     let mut vault = Vault::new();
-    vault.add_document("notes/empty.md", "# Empty\n\nNo tasks here.\n");
+    vault.add_note("notes/empty.md", "# Empty\n\nNo tasks here.\n");
     let result = execute_task_query(&vault, None).unwrap();
     assert_total(&result, 0);
     assert!(result.rows.is_empty());

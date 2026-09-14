@@ -22,7 +22,7 @@ import {
   tableRawModeField,
 } from "../../src";
 import { livePreviewField } from "../../src/preview/live-preview";
-import { resolveAssetFacet } from "../../src/types";
+import { resolveAssetFacet } from "../../src/facets";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 
 /** Grab the first TableBlockWidget instance's rendered DOM, or null. */

@@ -15,7 +15,7 @@ use super::common::{
 };
 use crate::app_state::AppState;
 use crate::core::drawing::is_drawing_content;
-use crate::core::fs::atomic_write_file;
+use basalt_drawing::atomic_write_file;
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -95,7 +95,7 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_document(&abs_str, &content);
+        vault.add_note(&abs_str, &content);
     }
     index_upsert(&state, &abs_str, &content);
 

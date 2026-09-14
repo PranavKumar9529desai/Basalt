@@ -3,7 +3,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
-import { resolveAssetFacet } from "../types";
+import { resolveAssetFacet } from "../facets";
 import { isTableInRawMode, tableRawModeField } from "./table-state";
 import {
   insertColumnRight,

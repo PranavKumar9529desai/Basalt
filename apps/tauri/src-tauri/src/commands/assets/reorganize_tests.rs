@@ -40,7 +40,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
         .vault
         .write()
         .unwrap()
-        .add_document(&a_str, &a_content);
+        .add_note(&a_str, &a_content);
 
     // Settings: organization=by_note, naming={original_name}
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();

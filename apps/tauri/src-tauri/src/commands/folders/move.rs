@@ -158,9 +158,9 @@ pub fn move_paths(
             .map_err(|_| AppError::LockPoisoned("vault"))?;
 
         for (source_str, destination_str, content) in &file_ops {
-            vault.remove_document(source_str);
+            vault.remove_note(source_str);
             if let Some(c) = content {
-                vault.add_document(destination_str, c);
+                vault.add_note(destination_str, c);
             }
         }
         moved_md = file_ops; // all file_ops entries are .md by construction

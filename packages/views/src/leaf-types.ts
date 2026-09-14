@@ -1,0 +1,61 @@
+import type { ComponentType } from "react";
+import type { ViewIconType } from "./types";
+
+/**
+ * Minimal tab info passed to leaf components. Structural — the tabs
+ * feature's TabModel is assignable to this.
+ */
+export interface LeafTabInfo {
+  id: string;
+  path: string;
+  title: string;
+  leafType?: string;
+  /** Presentation mode for Markdown leaves. */
+  viewMode?: "edit" | "reading";
+  /** Transient: line to reveal once on open (search jump-to-line). Not persisted. */
+  line?: number;
+  /** Transient: focus the note body once after opening. Not persisted. */
+  focusOnOpen?: boolean;
+  /** Transient: enter the leaf's title-rename flow once on first show.
+   * Set by note creation; cleared by the leaf after entering. Not persisted. */
+  renameOnOpen?: boolean;
+}
+
+export interface LeafProps {
+  tab: LeafTabInfo;
+  /** Id of the leaf's pane — lets leaves register per-pane singletons
+   * (e.g. an editor controller) against this pane's lifecycle. */
+  paneId: string;
+}
+
+/** Result of a leaf-initiated note rename (inline title commit). */
+export type RenameResult =
+  | { ok: true; path: string }
+  | { ok: false; error: string };
+
+/** An image read from the OS clipboard, for leaves whose native paste path
+ *  cannot source one (e.g. the drawing canvas on WebKitGTK, where the
+ *  paste event's dataTransfer frequently reports no image). `encoded` carries
+ *  real compressed bytes (PNG/JPEG/…) with their MIME; `rgba` carries planar
+ *  RGBA pixels plus dimensions and must be re-encoded (e.g. to PNG) by the
+ *  caller (ADR-049 keeps dimensions with the pixel data). */
+export type PastedImageData =
+  | { kind: "encoded"; mime: string; data: Uint8Array }
+  | { kind: "rgba"; mime: string; data: Uint8Array; width: number; height: number };
+
+/**
+ * A registrable leaf type (ADR-018 Phase 2) — the kind of content a tab
+ * renders ("markdown", later "html", "graph", ...). Tabs carry a
+ * `leafType` resolved at creation time from the file extension.
+ */
+export interface LeafDescriptor {
+  /** Stable unique id, e.g. "markdown". */
+  type: string;
+  /** Human-readable name. */
+  name: string;
+  /** Optional icon (tab switchers, future UI derived from the registry). */
+  icon?: ViewIconType;
+  /** File extensions this leaf type handles, e.g. [".md", ".markdown"]. */
+  extensions: string[];
+  component: ComponentType<LeafProps>;
+}

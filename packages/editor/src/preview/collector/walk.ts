@@ -13,7 +13,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { editorBenchmarkState } from "../../perf/benchmark";
-import { logWalkBenchmark } from "./benchmark";
+import { logWalkBenchmark } from "./walk-benchmark";
 import { renderModeFacet } from "../render-mode";
 import { makeDecorationContext } from "./context";
 import { handleCodeBlockNode } from "../code-blocks";
@@ -34,7 +34,7 @@ import {
   FULL_PARSE_BUDGET_MS,
   PARSE_BUDGET_MS,
 } from "./constants";
-import { makeCollector } from "./collector";
+import { makeCollector } from "./range-collector";
 import type { PreviewState } from "./preview-state";
 import { dispatchNodeCategory, type FrontmatterFlags } from "./dispatch";
 

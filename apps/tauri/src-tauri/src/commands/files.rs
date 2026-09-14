@@ -59,7 +59,7 @@ pub fn save_file(path: String, content: String, state: State<AppState>) -> AppRe
         .map_err(|_| AppError::LockPoisoned("vault"))?;
 
     if let Some(path_str) = abs.to_str() {
-        vault.add_document(path_str, &content);
+        vault.add_note(path_str, &content);
     }
 
     drop(vault);
@@ -122,7 +122,7 @@ pub fn save_files(files: Vec<SaveFileInput>, state: State<AppState>) -> AppResul
         .map_err(|_| AppError::LockPoisoned("vault"))?;
     for (file, abs) in files.iter().zip(&abs_paths) {
         if let Some(path_str) = abs.to_str() {
-            vault.add_document(path_str, &file.content);
+            vault.add_note(path_str, &file.content);
         }
     }
     drop(vault);

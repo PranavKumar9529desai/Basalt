@@ -5,7 +5,7 @@ import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { useEffect } from "react";
 import { useSettingsModalStore } from "../store";
 import { SettingsNav } from "./SettingsNav";
-import { SettingsPanel } from "./SettingsPanel";
+import { SettingsContent } from "./SettingsContent";
 
 export function SettingsModal() {
   const { isOpen, close } = useSettingsModalStore();
@@ -40,7 +40,7 @@ export function SettingsModal() {
         className="flex h-[85vh] w-[85vw] min-h-[480px] min-w-[720px] max-h-[85vh] max-w-[1100px] overflow-hidden rounded-xl bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-none"
       >
         <SettingsNav />
-        <SettingsPanel />
+        <SettingsContent />
         <Button
           variant="ghost"
           size="icon-sm"

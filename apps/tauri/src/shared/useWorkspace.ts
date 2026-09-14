@@ -18,15 +18,15 @@
  */
 import { useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { resolveLeafType } from "./leafType";
+import { resolveLeafType } from "./resolveLeafType";
 import type { RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import type { FlatTreeNode } from "../features/vault/types";
-import { useVaultController } from "../features/vault/hooks/useVaultController";
-import { useVaultMutations } from "../features/vault/hooks/useVaultMutations";
+import type { FlatTreeNode } from "../features/vault";
+import { useVaultController } from "../features/vault";
+import { useVaultMutations } from "../features/vault";
 import { isMarkdownPath, stemOf } from "@workspace/ui";
-import { useSetting } from "../features/settings/lib/settings-data";
+import { useSetting } from "../features/settings";
 
 interface NoteSelection {
   path: string;
@@ -187,7 +187,7 @@ export function useWorkspace({
   // rewrite vault-relative path links and move every nested document). After
   // the backend returns, refresh the tree, repoint any open tab tracking the
   // renamed path (`moved` covers every document that relocated), and open the
-  // freshly-named folder so the sidebar lands on the renamed item.
+  // freshly-named folder so the tree lands on the renamed item.
   const renameNode = useCallback(
     async (
       target: RenameNodeTarget,

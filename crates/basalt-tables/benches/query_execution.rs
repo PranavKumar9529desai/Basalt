@@ -17,7 +17,7 @@ fn populate_vault(size: usize) -> Vault {
             "---\npriority: {}\nlabels: [{}]\n---\n# Note {}\n\nTags: {}\n\nSome content.\n",
             priority, labels_yaml, i, tags
         );
-        vault.add_document(&path, &content);
+        vault.add_note(&path, &content);
     }
     vault
 }

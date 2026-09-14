@@ -1,0 +1,485 @@
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  type EditorExtensionGroups,
+  contextMenuExtension,
+  createEditorExtensionGroups,
+  readingModeExtras,
+  requestPreviewRebuild,
+} from "@workspace/editor";
+import { useKeybindingService } from "@workspace/keybindings";
+import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import { pruneClosedTabCaches, evictLruStates } from "../../lib/pruneCache";
+import { editFrontmatter, initFrontmatterWasm } from "../../lib/frontmatter";
+import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
+import { openExternalUrl, openLinkedNote } from "./linkFetch";
+import { createDocChangedListener } from "./viewEvents";
+import { showPasteAsPicker } from "../../lib/pasteAsPicker";
+import { taskStatusChar } from "./helpers";
+import type { NoteIO, EditorControllerOptions } from "./types";
+
+/**
+ * Single owner of the EditorView and the per-tab caching layer.
+ *
+ * Why caches, and why a class:
+ * - Tabs must survive switches with undo history, cursor, and scroll intact.
+ *   That state is deliberately kept OUT of React — the document lives in CM
+ *   and typing must never re-render the leaf (the 16ms latency budget).
+ * - The per-tab `EditorState` cache is a Map keyed by tab id. Dropping closed
+ *   tabs' entries prevents closed documents (full text + undo history) from
+ *   lingering until a remount; dirty ones are flush-saved first so a forced
+ *   close never loses edits.
+ * - Saves always read the cache's current state, never a stale snapshot, so
+ *   a save can't "succeed" while persisting pre-edit content.
+ *
+ * The extension list is built exactly once, here in the constructor. Every
+ * state the controller creates afterwards (initial, per-tab, conflict reload)
+ * MUST reuse these exact extensions — CM rethrows when a view's state was
+ * created with a different extension set, so this is an invariant, not a
+ * preference.
+ */
+export class EditorController {
+  /** Empty-doc state for Host's one-time mount. */
+  readonly initialState: EditorState;
+  readonly services: LeafServices;
+  readonly io: NoteIO;
+  readonly keybindingService: ReturnType<typeof useKeybindingService>;
+  readonly onTabChanged?: () => void;
+  readonly onDocumentReady?: () => void;
+
+  private view: EditorView | null = null;
+  private currentTab: LeafTabInfo | null;
+  private statesRef: Map<string, EditorState> = new Map();
+  private tabMetaRef = new Map<string, { path: string; name: string }>();
+  private scrollRef = new Map<string, number>();
+  private dirtyRef = new Set<string>();
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private modeCompartment = new Compartment();
+  private currentMode: "edit" | "reading" = "edit";
+  private extensions: Extension[];
+
+  constructor(options: EditorControllerOptions) {
+    this.io = options.io;
+    this.services = options.services;
+    this.keybindingService = options.keybindingService;
+    this.currentTab = options.currentTab;
+    this.onDocumentReady = options.onDocumentReady;
+
+    const updateListener = createDocChangedListener({
+      getCurrentTab: () => this.currentTab,
+      onEdit: (tabId, state) => {
+        // Sync the per-tab cache with the edited state. Saves read from the
+        // cache — without this they'd write against the pre-edit doc (save
+        // "succeeds" but persists stale content).
+        this.statesRef.set(tabId, state);
+        this.dirtyRef.add(tabId);
+        this.services.markTabDirty(tabId, true);
+        this.io.setSaveStatus("unsaved");
+        this.scheduleSave();
+      },
+    });
+    const groups = this.editGroups(options.onTableCursorChange);
+    // Shared extensions live outside the compartment — present in both modes.
+    // The compartment holds mode-specific extensions (edit or reading).
+    const sharedExtensions: Extension[] = [
+      ...groups.base,
+      ...groups.syntax,
+      ...groups.livePreview,
+    ];
+    const editExtensions: Extension[] = [
+      ...groups.input,
+      ...groups.suggestions,
+      ...groups.links,
+      ...groups.blockWidgets,
+      contextMenuExtension(options.setContextMenuState),
+    ];
+
+    this.extensions = [
+      ...sharedExtensions,
+      this.modeCompartment.of(editExtensions),
+      updateListener,
+    ];
+    this.initialState = EditorState.create({
+      doc: "",
+      extensions: this.extensions,
+    });
+  }
+
+  /** Edit-mode extension groups. The constructor wires two callback-only
+   * extras on top (context menu, table-cursor reporting); the reading →
+   * edit mode switch rebuilds the plain groups, so those extras are
+   * constructor- (and initial-mount-) only by design. */
+  private editGroups(
+    onTableCursorChange?: EditorControllerOptions["onTableCursorChange"],
+  ): EditorExtensionGroups {
+    return createEditorExtensionGroups({
+      onFetchLinks: this.io.onFetchLinks,
+      onFetchTags: this.io.onFetchTags,
+      onOpenLink: this.handleOpenLink,
+      onOpenTag: this.handleOpenTag,
+      onPasteImage: this.io.onPasteImage,
+      // Rich-paste policy (Files & links settings) applied at paste time via
+      // the shell-provided seam — the feature never imports settings. The
+      // extension owns the mode decision so an ambiguous paste can offer
+      // BOTH flavors through the Paste-As chooser.
+      onPasteHtml: this.io.onPasteHtml,
+      getPasteMode: () =>
+        this.services.getPastePolicy?.().defaultPasteMode ?? "smart",
+      onAmbiguousPaste: (request, resolve) =>
+        showPasteAsPicker(request, resolve),
+      onPasteFile: this.io.onPasteFile,
+      urlLinkFormatter: (url, selected) => {
+        const mode = this.services.getPastePolicy?.().pastedUrlMode ?? "smart";
+        const inner = selected.trim()
+          ? this.io.urlLinkFormatter?.(url, selected)
+          : null;
+        if (mode === "never") return null;
+        if (inner) return inner;
+        if (mode === "always") return `[${url}](${url})`;
+        return null;
+      },
+      parseFrontmatter: this.io.parseFrontmatter,
+      editFrontmatter,
+      runQuery: this.io.runQuery,
+      runTasksQuery: this.io.runTasksQuery,
+      onToggleTask: this.toggleTask,
+      onEditTask: this.services.onEditTask,
+      resolveAsset: this.services.resolveAsset,
+      onTableCursorChange,
+    });
+  }
+
+  handleOpenLink = (linkName: string) => {
+    openLinkedNote(linkName, this.services, (status) =>
+      this.io.setStatus(status),
+    );
+  };
+
+  /**
+   * Task rows can mutate a file directly through Rust, including a file that
+   * is already open in this controller. Reconcile the one checkbox character
+   * into every cached state for that path so a later autosave/tab switch
+   * cannot write the pre-toggle document back over the task mutation.
+   */
+  toggleTask = async (path: string, line: number) => {
+    const next = await this.services.onToggleTask?.(path, line);
+    if (!next) return next;
+
+    const statusChar = taskStatusChar(String(next));
+    for (const [tabId, state] of this.statesRef) {
+      const meta = this.tabMetaRef.get(tabId);
+      if (!meta || meta.path !== path || line < 1 || line > state.doc.lines) {
+        continue;
+      }
+      const target = state.doc.line(line);
+      const match = /^(\s*-\s*\[)([^\]])(\])/.exec(target.text);
+      if (!match) continue;
+      const statusOffset = target.from + match[1].length;
+      if (tabId === this.currentTab?.id && this.view) {
+        if (this.view.state.doc.line(line).from === target.from) {
+          this.view.dispatch({
+            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+          });
+        }
+      } else {
+        this.statesRef.set(
+          tabId,
+          state.update({
+            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+          }).state,
+        );
+      }
+    }
+    return next;
+  };
+
+  /** `#tag` pill click — open search with `tag:<tag>` (shell-provided
+   *  LeafServices seam; the tantivy `tag:` operator matches tag identity). */
+  handleOpenTag = (tag: string) => {
+    this.services.openSearch?.(`tag:${tag}`);
+  };
+  /** Open an external http(s) link in the system browser (Tauri opener plugin),
+   * injected into the reading-mode link handler — never `window.open` in the
+   * WebView. */
+  openExternalLink = (url: string) => {
+    openExternalUrl(url);
+  };
+
+  /** Set the live view (called once Host reports its EditorView). */
+  setView(view: EditorView) {
+    this.view = view;
+    if (this.currentTab) void this.showTab(this.currentTab);
+  }
+
+  /** The live EditorView, if the host has reported it yet. */
+  getView(): EditorView | null {
+    return this.view;
+  }
+
+  /** Switch between edit and reading mode by reconfiguring the mode compartment.
+   * Scroll position and undo history survive the switch (CM6 reuses the state). */
+  setMode(mode: "edit" | "reading", force = false) {
+    if (!force && mode === this.currentMode) return;
+    this.currentMode = mode;
+    const view = this.view;
+    if (!view) return;
+
+    if (mode === "reading") {
+      view.dispatch({
+        effects: [
+          this.modeCompartment.reconfigure(
+            readingModeExtras({
+              runQuery: this.io.runQuery,
+              runTasksQuery: this.io.runTasksQuery,
+              onOpenLink: this.handleOpenLink,
+              onOpenTag: this.handleOpenTag,
+              openExternalLink: this.openExternalLink,
+              resolveAsset: this.services.resolveAsset,
+              parseFrontmatter: this.io.parseFrontmatter,
+            }),
+          ),
+        ],
+      });
+      requestPreviewRebuild(view);
+    } else {
+      // Revert to edit mode — rebuild edit extensions from the groups.
+      const groups = this.editGroups();
+      view.dispatch({
+        effects: [
+          this.modeCompartment.reconfigure([
+            ...groups.input,
+            ...groups.suggestions,
+            ...groups.links,
+            ...groups.blockWidgets,
+          ]),
+        ],
+      });
+      requestPreviewRebuild(view);
+    }
+  }
+
+  /** Return focus to the note body after the title submits. */
+  focusBody = (anchor = 0) => {
+    const view = this.view;
+    if (!view) return;
+    requestAnimationFrame(() => {
+      view.dispatch({ selection: { anchor } });
+      view.focus();
+    });
+  };
+
+  /** Current active tab (normally passed by the component on changes). */
+  setCurrentTab(tab: LeafTabInfo | null) {
+    this.currentTab = tab;
+  }
+
+  activeTab(): LeafTabInfo | null {
+    return this.currentTab;
+  }
+
+  getDirtyIds(): Set<string> {
+    return this.dirtyRef;
+  }
+
+  isDirty(tabId: string): boolean {
+    return this.dirtyRef.has(tabId);
+  }
+
+  getCachedDocText(tabId: string): string {
+    return this.statesRef.get(tabId)?.doc.toString() ?? "";
+  }
+
+  /**
+   * Switch the active document. Displays the cached state when the tab was
+   * seen before (restoring its scroll offset); otherwise reads the file from
+   * disk and builds a fresh state. This is a swap via `view.setState()`,
+   * never a remount.
+   */
+  async showTab(t: LeafTabInfo) {
+    const view = this.view;
+    if (!view) return;
+    this.tabMetaRef.set(t.id, { path: t.path, name: t.title });
+
+    const cached = this.statesRef.get(t.id);
+    if (cached) {
+      // Re-insert to keep active tab at the end of the LRU map
+      this.statesRef.delete(t.id);
+      this.statesRef.set(t.id, cached);
+      view.setState(cached);
+      this.setMode(t.viewMode ?? "edit", true);
+      this.onDocumentReady?.();
+      view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
+      this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
+      if (t.line) this.revealLine(t.line);
+      if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
+      return;
+    }
+
+    this.io.setSaveStatus("saved");
+    try {
+      // Boot race: the parse runs synchronously inside EditorState.create
+      // (an empty doc parses to null). Awaiting the WASM load first means no
+      // frontmatter note ever renders in the dim fallback before its panel.
+      const [text] = await Promise.all([
+        this.io.readFile(t.path),
+        initFrontmatterWasm(),
+      ]);
+      // The user may have switched tabs while loading — only apply if this
+      // tab is still the active one.
+      if (this.currentTab?.id !== t.id) return;
+      const state = EditorState.create({
+        doc: text,
+        extensions: this.extensions,
+      });
+      this.statesRef.set(t.id, state);
+      view.setState(state);
+      this.setMode(t.viewMode ?? "edit", true);
+      this.onDocumentReady?.();
+      view.scrollDOM.scrollTop = 0;
+      if (t.line) this.revealLine(t.line);
+    } catch (err) {
+      console.error("[EditorView] open_file failed:", err);
+      this.io.setStatus(`Open error: ${String(err)}`);
+    }
+  }
+
+  /** Reveal a 1-based line in the active editor (search jump-to-line). */
+  revealLine(line: number) {
+    const view = this.view;
+    if (!view) return;
+    const total = view.state.doc.lines;
+    if (total === 0) return;
+    const target = view.state.doc.line(Math.max(1, Math.min(line, total)));
+    view.dispatch({
+      selection: { anchor: target.from },
+      effects: EditorView.scrollIntoView(target.from, { y: "center" }),
+    });
+  }
+
+  scheduleSave() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      const t = this.currentTab;
+      if (t) void this.saveTab(t.id);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  /**
+   * Persist one tab. The live tab is the source of truth for the path: a
+   * move can repoint a tab's path in place (stable id), and `tabMetaRef`
+   * may still hold the pre-move snapshot for background tabs.
+   */
+  async saveTab(tabId: string) {
+    const liveTab = this.currentTab;
+    const isActive = liveTab?.id === tabId;
+    const meta =
+      isActive && liveTab
+        ? { path: liveTab.path, name: liveTab.title }
+        : this.tabMetaRef.get(tabId);
+    if (!meta) return;
+
+    const state =
+      (isActive ? this.view?.state : undefined) ?? this.statesRef.get(tabId);
+    if (!state) return;
+    // Capture the live state NOW: a subsequent transaction must not let this
+    // save persist a newer doc than the one being written.
+    if (isActive) this.statesRef.set(tabId, this.view!.state);
+
+    if (isActive) this.io.setSaveStatus("saving");
+    try {
+      await this.io.saveFile(meta.path, state.doc.toString());
+      this.dirtyRef.delete(tabId);
+      this.services.markTabDirty(tabId, false);
+      if (isActive) {
+        this.io.setSaveStatus("saved");
+        void this.io.refreshBacklinks(meta.path);
+      }
+    } catch (err) {
+      console.error("[EditorView] save_file failed:", err);
+      this.io.setStatus(`Save error: ${String(err)}`);
+      if (isActive) this.io.setSaveStatus("unsaved");
+    }
+  }
+
+  /** Save the tab only if it has unsaved edits (blur/unmount guards). */
+  flushIfDirty(tabId: string) {
+    if (this.dirtyRef.has(tabId)) void this.saveTab(tabId);
+  }
+
+  /** Reset a fair-sleep timer so a manual save doesn't double-fire. */
+  cancelScheduledSave() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+  }
+
+  /**
+   * Reload the active tab from disk, discarding local edits ("Discard"
+   * conflict path). The event that triggered the banner read the file
+   * already, but we re-read here so the state always reflects the latest
+   * disk content, not a snapshot.
+   */
+  async reloadActiveFromDisk() {
+    const t = this.currentTab;
+    const view = this.view;
+    if (!t || !view) return;
+    try {
+      const text = await this.io.readFile(t.path);
+      const state = EditorState.create({
+        doc: text,
+        extensions: this.extensions,
+      });
+      this.statesRef.set(t.id, state);
+      view.setState(state);
+      this.onDocumentReady?.();
+      this.dirtyRef.delete(t.id);
+      this.services.markTabDirty(t.id, false);
+      this.io.setSaveStatus("saved");
+      this.io.setStatus(null);
+      this.cancelScheduledSave();
+    } catch (err) {
+      console.error("[EditorView] discardAndReload failed:", err);
+    }
+  }
+
+  /**
+   * Forget caches for tabs that are no longer open, flushing dirty ones
+   * first. Prune-on-close keeps closed tabs' full EditorStates from
+   * lingering; `pruneClosedTabCaches` carries the path-aware move safety.
+   */
+  prune() {
+    pruneClosedTabCaches<EditorState>(
+      {
+        states: this.statesRef,
+        scroll: this.scrollRef,
+        dirty: this.dirtyRef,
+        tabMeta: this.tabMetaRef,
+      },
+      {
+        getOpenTabIds: () => this.services.getOpenTabIds(),
+        getOpenTabPaths: () => this.services.getOpenTabPaths(),
+        getTabInfo: (id) => this.services.getTabInfo(id),
+      },
+      (id) => void this.saveTab(id),
+    );
+    evictLruStates(
+      {
+        states: this.statesRef,
+        scroll: this.scrollRef,
+        dirty: this.dirtyRef,
+        tabMeta: this.tabMetaRef,
+      },
+      this.currentTab?.id,
+      10,
+    );
+  }
+
+  /** Release the view and timers (unmount). */
+  destroy() {
+    this.cancelScheduledSave();
+    this.view?.destroy();
+    this.view = null;
+  }
+}

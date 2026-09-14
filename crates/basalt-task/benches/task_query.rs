@@ -44,7 +44,7 @@ fn populate_vault(notes: usize) -> Vault {
         };
         let content = format!("# Note {}\n\n- {} Review quarterly report {}", i, status, i);
         let content = format!("{}{}{}\n", content, priority, due);
-        vault.add_document(&path, &content);
+        vault.add_note(&path, &content);
     }
     vault
 }

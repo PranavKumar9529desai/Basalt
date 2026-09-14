@@ -21,7 +21,7 @@ import { GraphContextMenu } from "./GraphContextMenu";
 import {
   useGraphEngine,
   type GraphEngineControls,
-} from "../hooks/useGraphEngine";
+} from "../hooks/use-graph-engine";
 import { usePersistedGraphState } from "../lib/persistedState";
 import { basename } from "../lib/filters";
 

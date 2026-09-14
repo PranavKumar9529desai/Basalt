@@ -103,7 +103,7 @@ pub fn save_drawing(
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_document(&abs_str, &content);
+        vault.add_note(&abs_str, &content);
     }
     index_upsert(&state, &abs_str, &content);
 
@@ -186,7 +186,7 @@ pub fn create_untitled_drawing(
                 .vault
                 .write()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault.add_document(&abs_path, &content);
+            vault.add_note(&abs_path, &content);
         }
         index_upsert(&state, &abs_path, &content);
 

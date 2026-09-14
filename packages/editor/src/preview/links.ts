@@ -6,7 +6,7 @@ import {
   normalizeWikiLinkTarget,
   targetFromWikiLinkNode,
 } from "../syntax/wiki-links";
-import { openTagFacet, openExternalLinkFacet } from "../types";
+import { openTagFacet, openExternalLinkFacet } from "../facets";
 /**
  * ViewPlugin that intercepts clicks on wikilinks, markdown links, and
  * `.cm-table-link[data-name]` widgets in reading mode, navigating via

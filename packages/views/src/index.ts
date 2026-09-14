@@ -4,20 +4,16 @@
  *   import { viewRegistry } from "@workspace/views"
  */
 
-export {
-  LeafRegistry,
-  leafRegistry,
-  LeafServicesProvider,
-  useLeafServices,
-} from "./leaf";
+export { LeafRegistry, leafRegistry } from "./leaf-registry";
+export { LeafServicesProvider, useLeafServices } from "./leaf-services";
+export type { LeafServices } from "./leaf-services";
 export type {
   LeafDescriptor,
   LeafProps,
-  LeafServices,
   LeafTabInfo,
   PastedImageData,
   RenameResult,
-} from "./leaf";
+} from "./leaf-types";
 export { ViewRegistry, viewRegistry } from "./registry";
 export type {
   ViewDescriptor,

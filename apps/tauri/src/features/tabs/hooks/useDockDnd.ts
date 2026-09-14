@@ -6,7 +6,7 @@
  * pointer down on a strip tab starts a candidate drag, crossing a small
  * threshold activates it, the live pointer position resolves to a drop
  * target from measured DOM rects, and one reducer call commits at
- * pointerup. Pure geometry lives in hooks/lib/dockDrag; the portal
+ * pointerup. Pure geometry lives in lib/dnd/dockDrag; the portal
  * overlay is rendered by the caller (it owns the registry labels).
  */
 import {
@@ -20,8 +20,8 @@ import type { RefObject } from "react";
 import { useTabsStore } from "../store";
 import type { DockGroupId, DockTabId } from "../types";
 import type { ViewSide } from "@workspace/views";
-import { DRAG_THRESHOLD_PX } from "./lib/dragState";
-import { resolveDropTarget, type DockDropTarget } from "./lib/dockDrag";
+import { DRAG_THRESHOLD_PX } from "../lib/dnd/dragState";
+import { resolveDropTarget, type DockDropTarget } from "../lib/dnd/dockDrag";
 
 export const DOCK_EDGE_SIZE_PX = 20;
 

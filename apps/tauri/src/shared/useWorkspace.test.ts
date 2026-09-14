@@ -1,12 +1,12 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
-import type { FlatTreeNode } from "../features/vault/types";
+import type { FlatTreeNode } from "../features/vault";
 import type { TabModel } from "../features/tabs";
-import type { TabClickOpenBehavior } from "../features/settings/lib/settings-data";
-import type { UseVaultMutationsReturn } from "../features/vault/hooks/useVaultMutations";
-import type { UseVaultControllerReturn } from "../features/vault/hooks/useVaultController";
-import type { TabsState } from "../features/tabs/store/types";
+import type { TabClickOpenBehavior } from "../features/settings";
+import type { UseVaultMutationsReturn } from "../features/vault";
+import type { UseVaultControllerReturn } from "../features/vault";
+import type { TabsState } from "../features/tabs";
 
 import { useWorkspace } from "./useWorkspace";
 
@@ -26,9 +26,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
-import { useVaultMutations } from "../features/vault/hooks/useVaultMutations";
-import { useVaultController } from "../features/vault/hooks/useVaultController";
-import { useSetting } from "../features/settings/lib/settings-data";
+import { useVaultMutations } from "../features/vault";
+import { useVaultController } from "../features/vault";
+import { useSetting } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
 import { invoke } from "@tauri-apps/api/core";
 

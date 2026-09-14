@@ -4,7 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
-import { escapeHtml, notifyViewOfSizeChange } from "./utils";
+import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
 import { renderDqlResult } from "./dql-html";
 export type {
   TypedValue,
@@ -127,13 +127,13 @@ export class DqlResultWidget extends WidgetType {
           return;
         content.innerHTML = renderDqlResult(result);
         this.bindLinks(content.closest(".cm-dql-result") as HTMLElement | null ?? content);
-        notifyViewOfSizeChange(content, view);
+        notifyEditorOfSizeChange(content, view);
       })
       .catch((err) => {
         if (this.destroyed || !content.isConnected || this.queryText !== queryText)
           return;
         content.innerHTML = `<div class="cm-dql-error">Query error: ${escapeHtml(String(err))}</div>`;
-        notifyViewOfSizeChange(content, view);
+        notifyEditorOfSizeChange(content, view);
       });
   }
 
