@@ -1,0 +1,58 @@
+# Testing
+
+> Extracted from CONVENTIONS.md §14 (2026-09-14).
+
+
+Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Every suite
+runs from the repo root in one command (`bun run test` → root
+`vitest.config.ts` with one project per package); CI runs the same command, so
+a test outside `apps/tauri` can never go green on main unseen.
+
+### 14.1 Placement
+
+| Surface | Where tests live | Convention |
+| ------- | ---------------- | ---------- |
+| `apps/tauri/` features | **Colocated** `*.test.ts(x)` next to the module | covers hooks/stores/components with Tauri/IPC mocks |
+| `packages/` (editor, keybindings) | **Centralized** `tests/` dirs with `_helpers/` barrel | packages with real test infrastructure (CM6 states, collectors, fixtures) |
+| `packages/ui/` pure logic | Colocated `*.test.ts` next to the module | props-in/DOM-out primitives |
+| Rust domain crates | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout |
+
+### 14.2 Shared helpers
+
+- A helper used by 2+ test files in one package → `tests/_helpers/` (editor)
+  or a `testUtils.ts` beside the colocated tests (app features). Never inline
+  re-implement a helper that already exists (`makeCollector`,
+  `testMarkdownFixture`, `makeContext`).
+- A helper needed by 2+ packages → export it from the owning package's
+  test-utils entry (`@workspace/editor/test-utils`), not a private copy.
+- Diagnostic helpers that print trees/decorations for bug hunts
+  (`dump-tree.ts`, the browser repro harness) are deliberate debugging tools;
+  they are exempt from the "no unwired exports" rule (§6) and MUST NOT be
+  deleted as dead code.
+
+### 14.3 What tests may assert
+
+- **Behavior, boundaries, invariants, transitions, precedence, real errors.**
+  Never implementation (`vi.fn()` wiring, field copies, source text).
+- 🚫 **No timing assertions** (`performance.now()` deltas, `elapsed < 50`).
+  They flake under CI contention. If a code path must be fast, prove it with
+  the benchmark harness (`perf/benchmark.ts`, `dev:editor-benchmark`), never
+  in a unit test.
+- 🚫 **No benchmarks as tests.** A test that runs a workload and asserts
+  "it finished / numbers are positive" is noise: it neither gates performance
+  nor verifies behavior. Real gates live in the benchmark harness.
+- 🚫 **No `console.log` in tests** — the output is CI noise and hides real
+  failures. Assert, don't print.
+
+### 14.4 Custom assertions
+
+Extend vitest with `expect.extend` custom matchers so assertions compose with
+the runner (`expect(report).toHaveLineClass(...)`). Do not hand-roll a
+chainable assertion DSL (`assertDecorations(x).toHave...()`) — it bypasses
+vitest's reporting and cannot be prefixed with `not`/`resolves`.
+
+### 14.5 CI
+
+- Frontend: root `bun run test` (all projects).
+- Rust: `cargo test --workspace` + clippy (`-D warnings`).
+- Never weaken CI to ship a failing suite — fix the test, not the gate.

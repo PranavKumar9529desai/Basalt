@@ -1,0 +1,105 @@
+# Basalt Context
+
+Basalt is an Obsidian-class desktop Markdown workspace: Tauri (Rust) backend,
+React frontend. One concept = one word; the terms below are reserved — do not
+introduce synonyms. The machine-checked lexicon table lives in
+[`CONVENTIONS.md`](./CONVENTIONS.md) §1.6; this file is the full domain
+glossary (glossary only — no implementation detail).
+
+## Workspace model
+
+**view**: A side-dock panel (ADR-018 / VS Code sense). Registered in
+`viewRegistry` (`app-shell/registrations.ts`).
+_Avoid_: panel, sidebar tab
+
+**leaf**: The content type a tab renders. Registered in `leafRegistry`.
+_Avoid_: editor type, content kind
+
+**tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
+
+**pane**: A tab container in the split-layout tree (ADR-032).
+_Avoid_: group, panel
+
+**ribbon**: The far-left quick-access bar (`Ribbon`, `RibbonItem`).
+
+**dock**: A collapsible side-panel host (`SideDock`); dock groups per ADR-051.
+
+**header band**: The 40px top row of the workspace grid (`HeaderBandRule`).
+
+**active note**: The note open in the focused tab (`useActiveNoteStore`).
+
+## Command model
+
+**command**: A registered action in `CommandService` (packages/commands);
+has an id, title, and execute function.
+
+**keybinding**: A hotkey bound to a command; resolves under `when`-clauses
+(packages/keybindings, `keybindings.json`).
+
+## Note model
+
+**note**: A markdown file in the vault (distinct from canvas/drawing/board
+notes). _Avoid_: doc, file (generic).
+
+**vault**: The root folder of notes; indexed by `basalt-vault`.
+
+**frontmatter**: The YAML block at the top of a note; typed per ADR-022
+(`FrontmatterValue`).
+
+**wikilink**: A `[[note]]` link; the source of graph edges and backlinks.
+
+**embed**: `![[...]]` live rendering of media or another note (ADR-034).
+_Avoid_: attachment (that's a raw binary asset).
+
+**backlink**: An inbound wikilink to a note.
+
+**tag**: A `#tag`; indexed with the `tag:` search operator.
+
+**inline title**: The note title rendered from the first H1; the rename
+surface (ADR-023).
+
+## Task model
+
+**task**: A checkbox line with signifiers; parsed into `TaskData` by
+`basalt-task` (ADR-048).
+
+**signifier**: An emoji marker on a task line (priority, date, recurrence,
+ID, dependency). Emoji is the data format; UI uses SVG glyphs.
+
+**kanban board**: A note with `kanban-plugin: board` frontmatter; parsed and
+serialized by `basalt-kanban` (ADR-050).
+
+**daily note**: A dated note opened from the calendar or `daily` command
+(ADR-036).
+
+## Query model
+
+**DQL query**: A fenced ```dataview``` block executed by `basalt-tables`
+(ADR-027/028/045). _Avoid_: SQL (it is not SQL).
+
+**query value**: A typed column value (`TypedValue`, including `List` and
+three-valued logic).
+
+## Knowledge model
+
+**graph**: The note-link network; `basalt-graph` compute + WebGL2 renderer
+(ADR-021/044).
+
+**canvas**: A JSON-Canvas-1.0 spatial note (ADR-035); `basalt-canvas`.
+_Avoid_: viewport (retired primitive).
+
+**drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-047).
+
+**index**: The tantivy full-text + nucleo fuzzy search index (ADR-043).
+
+**warm boot**: The two-tier cache load path (`BSLT` bincode, ADR-042/046);
+cold boot scans, warm boot loads the cache.
+
+## Layer rules (seams agents must not cross)
+
+- features/ import only their own `index.ts` surfaces; cross-feature wiring
+  lives in shared/ (types-only exception via `types.ts`).
+- packages/ NEVER touch Tauri, IPC, or Zustand (ADR-003/007).
+- crates/ are pure compute — the Tauri command layer
+  (`apps/tauri/src-tauri/src/commands/`) is the only place that binds them to
+  the app.

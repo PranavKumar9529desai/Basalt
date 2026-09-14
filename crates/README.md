@@ -95,77 +95,10 @@ Run with: `cargo bench --bench <name> -p basalt-<crate>`
 
 ## Coding Rules
 
-These are the mandatory conventions for all code in `crates/`.
-Full rationale: [CONVENTIONS.md §12](../CONVENTIONS.md) · [ADR-030](../docs/adr/030-rust-crates-quality-refactor.md).
-
-### File & Function Budgets
-
-| Unit | Soft limit | Must split |
-|---|---|---|
-| File | ≤ 450 loc | 500+ loc |
-| Function | ≤ 40 loc | 90+ loc, deep nesting, 2+ abstraction levels |
-| `impl` block | one concern | mixed unrelated behavior |
-| Match arm | a few lines | mini-program inside each arm |
-
-Split when: nesting deepens, control flow is hard to scan, a function both
-decides policy and performs mechanics, or variable lifetimes get long.
-
-Module layout: prefer `foo.rs` + `foo/` over `mod.rs`.
-`lib.rs` is small — `pub mod` + `pub use` re-exports only.
-Use `pub(crate)` over bare `pub` for internal helpers.
-
-### Error Handling
-
-- **Never** return `Result<T, String>`.
-- Domain crates own a `thiserror` enum per fallible concern with
-  `#[error("...")]` Display and `#[from]`/`#[source]` for wrapped sources.
-- **No silent degradation**: ban `.unwrap_or_default()` / `.ok()` /
-  `let _ = result` that swallows a real failure. Return a typed error or
-  `tracing::warn!` at minimum.
-- **Panics are a bug or a provable invariant.** `expect("reason")`, never
-  bare `unwrap()`, never on user-controllable state.
-- Add `#[must_use]` on public fallible/`Result`/`Option` returns and key
-  value types.
-
-### Newtypes & Types
-
-- Important domain scalars are **newtypes** (`pub struct NodeId(u32)`),
-  not aliases (`pub type NodeId = u32`).
-- Encode invariants in types: validated `new()`/`try_new()` constructors so
-  empty/invalid states are unrepresentable.
-- Replace `String` closed-sets with serialized **enums** (e.g.
-  `QueryColumn.type_` is `Text|Number|Date|Checkbox|Link|List`).
-- Public enums that grow get `#[non_exhaustive]`.
-- **Borrow by default**: take `&str`/`&[T]`, return `&str`/`Cow<'_, str>`.
-  Reserve `String` for long-lived storage.
-
-### Macros
-
-Function/generic first, then `macro_rules!`, then (rarely) proc macros.
-Keep expansions small, Rust-shaped, and free of nonlocal control flow.
-
-### Performance
-
-- **Reuse / pre-size**: `with_capacity`, `.clear()` reuse, scratch buffers
-  as struct fields.
-- **Zero-copy / borrow** in hot paths: `&str`/`Cow`,
-  `eq_ignore_ascii_case` instead of `to_lowercase()`.
-- **Algorithmic before micro**: O(N)/O(log n) over quadratic.
-- **Measure, don't guess.** Criterion at 5k and 25k fixtures;
-  `cargo flamegraph` to confirm the target is hot.
-
-### DRY
-
-One source of truth per concept. `TypedValue` is the single cell-value type.
-One YAML converter, one date classifier, one `stem_from_path`, one wikilink
-scanner — shared helpers, never copy-paste.
-
-### Lint & Tooling
-
-- `cargo fmt --all` on every commit.
-- `clippy.toml` at workspace root with committed thresholds.
-- CI: `cargo clippy --workspace --all-targets -- -D warnings`.
-- `cargo test --workspace` must be green.
+Mandatory conventions for all `crates/` code live in
+[`docs/conventions/rust.md`](../docs/conventions/rust.md) (extracted from
+CONVENTIONS §11–§12) · full rationale:
+[ADR-030](../docs/adr/030-rust-crates-quality-refactor.md).
 
 ## Verification (every change)
 
