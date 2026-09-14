@@ -26,9 +26,14 @@ export class FrameRenderer {
   private hoverRing: [number, number, number] = [0.9, 0.93, 0.95];
 
   // GPU picking: offscreen RGBA8 FBO holding node-id colors; 1px readback.
+  // pickW/pickH track the FBO's device-pixel size so it is rebuilt on
+  // window resize or dpr change (readPixels against a stale-size FBO reads
+  // the wrong pixels — hover/drag silently break after a resize).
   private pickFbo: WebGLFramebuffer | null = null;
   private pickTex: WebGLTexture | null = null;
   private pickBuf: Uint8Array = new Uint8Array(16);
+  private pickW = 0;
+  private pickH = 0;
 
   constructor(
     ctx: ContextTracker,
@@ -46,6 +51,13 @@ export class FrameRenderer {
     this.cssW = cssW;
     this.cssH = cssH;
     this.dpr = dpr;
+    // Size the drawing buffer to the CSS box x DPR and match the viewport.
+    // Without this the canvas keeps its default 300x150 backing store, CSS-
+    // stretched to the panel: every node/edge misaligns and blurs. (Resizing
+    // the buffer also resets the viewport, keeping the pick pass consistent.)
+    const canvas = this.gl.canvas as HTMLCanvasElement;
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
   }
 
   setView(t: GraphTransform): void {
@@ -89,8 +101,12 @@ export class FrameRenderer {
     );
 
     // Allocate/reallocate the pick FBO at device size (dpr, resize).
-    if (!this.pickFbo || !this.pickTex) {
+    if (!this.pickFbo || !this.pickTex || this.pickW !== W || this.pickH !== H) {
+      if (this.pickFbo) gl.deleteFramebuffer(this.pickFbo);
+      if (this.pickTex) gl.deleteTexture(this.pickTex);
       this.pickFbo = this.createPickFbo(W, H, gl);
+      this.pickW = W;
+      this.pickH = H;
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFbo);
@@ -100,7 +116,10 @@ export class FrameRenderer {
 
     const v = this.view;
     gl.useProgram(this.progs.progPick);
-    gl.uniform2f(this.progs.uPickRes, W, H);
+    // CSS px, matching the scene pass (aPos*uScale+uOffset is CSS px; the
+    // viewport maps NDC onto the device-size FBO). Passing device px here
+    // mis-scales the pick render by dpr, so readPixels at cssX*dpr misses.
+    gl.uniform2f(this.progs.uPickRes, this.cssW, this.cssH);
     gl.uniform1f(this.progs.uPickScale, v.scale);
     gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uPickDpr, this.dpr);
@@ -224,5 +243,7 @@ export class FrameRenderer {
     if (this.pickTex) gl.deleteTexture(this.pickTex);
     this.pickFbo = null;
     this.pickTex = null;
+    this.pickW = 0;
+    this.pickH = 0;
   }
 }

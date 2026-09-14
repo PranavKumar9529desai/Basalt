@@ -51,9 +51,10 @@ uniform vec3 uRing;
 uniform sampler2D uSprite;
 out vec4 frag;
 void main() {
-  // Node glow from a pre-rendered radial-gradient sprite (Pixi/Obsidian
-  // technique): bilinear sampling gives the soft falloff Obsidian's nodes
-  // have at every size, instead of a hard-step circle.
+  // Node mask from the pre-rendered sprite (Pixi/Obsidian technique): a
+  // solid disc with a short AA ramp at the rim. A full gaussian sprite
+  // reads as a blurry star with lit quad corners; this stays a crisp circle
+  // down to the 2px point-size clamp.
   float mask = texture(uSprite, gl_PointCoord).r;
   float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
   float a = mask;
@@ -103,10 +104,19 @@ void main() {
   // length (cosmograph linkVisibilityDistanceRange approach). Edges at overview
   // zoom fade gracefully instead of spiky starburst.
   float edgeAlpha = smoothstep(0.5, 4.0, len);
+  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
+  // of a straddling edge to CULL_POS stretches the quad toward that corner
+  // (the "oversized edges flying to the top-right" artifact). Only when both
+  // endpoints sit outside the same hull side is the segment guaranteed
+  // invisible; anything that may cross the viewport emits real clip coords
+  // and the rasterizer clips the visible part.
   vec2 hull = 1.0 + 4.0 / uResolution;
+  vec2 cA = (sA / uResolution) * 2.0 - 1.0;
+  vec2 cB = (sB / uResolution) * 2.0 - 1.0;
   if (!hovered && edgeAlpha <= 0.0) {
     gl_Position = ${CULL_POS};
-  } else if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
+  } else if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
+             (cA.y < -hull.y && cB.y < -hull.y) || (cA.y > hull.y && cB.y > hull.y)) {
     gl_Position = ${CULL_POS};
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
@@ -157,10 +167,19 @@ void main() {
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
   float edgeAlpha = smoothstep(0.5, 4.0, len);
+  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
+  // of a straddling edge to CULL_POS stretches the quad toward that corner
+  // (the "oversized edges flying to the top-right" artifact). Only when both
+  // endpoints sit outside the same hull side is the segment guaranteed
+  // invisible; anything that may cross the viewport emits real clip coords
+  // and the rasterizer clips the visible part.
   vec2 hull = 1.0 + 4.0 / uResolution;
+  vec2 cA = (sA / uResolution) * 2.0 - 1.0;
+  vec2 cB = (sB / uResolution) * 2.0 - 1.0;
   if (!hovered && edgeAlpha <= 0.0) {
     gl_Position = ${CULL_POS};
-  } else if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
+  } else if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
+             (cA.y < -hull.y && cB.y < -hull.y) || (cA.y > hull.y && cB.y > hull.y)) {
     gl_Position = ${CULL_POS};
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
@@ -205,14 +224,10 @@ void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  // Arrowheads are ~10px at most; margin in clip units keeps a triangle
-  // that grazes the viewport fully visible.
-  vec2 hull = 1.0 + 12.0 / uResolution;
-  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
-    gl_Position = ${CULL_POS};
-  } else {
-    gl_Position = vec4(clip, 0.0, 1.0);
-  }
+  // Arrow triangles are ~10px; always emit real clip coords and let the
+  // rasterizer clip — per-vertex culling would stretch a straddling arrow
+  // toward the pushed corner.
+  gl_Position = vec4(clip, 0.0, 1.0);
 }`;
 
 export const FRAG_ARROW = `#version 300 es

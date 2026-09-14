@@ -14,8 +14,12 @@
 //   - CPU gather (fallback): per-frame gather of endpoint positions into a
 //     vec4 attribute (the driver rejected texelFetch in a vertex shader).
 
-// Pre-rendered node sprite: soft radial-gradient alpha (Pixi/Obsidian
-// technique). Generated once on the CPU, bilinear-filtered on the GPU.
+// Pre-rendered node sprite: solid disc with a short AA ramp at the rim
+// (Pixi/Obsidian technique). Generated once on the CPU, bilinear-filtered
+// on the GPU. A full-width gaussian (exp(-4d²)) left alpha ~0.14 at the
+// point-quad corners — every node read as a blurry star with lit diagonal
+// corners. A solid core + ~0.2-radius smoothstep rim reads as a crisp
+// circle that stays round at 2px minimum sizes.
 const SPRITE_SIZE = 64;
 
 function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
@@ -27,9 +31,12 @@ function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
       const dx = (x - c) / c;
       const dy = (y - c) / c;
       const d = Math.sqrt(dx * dx + dy * dy);
-      // gaussian-ish falloff: alpha = exp(-k*d²), tuned so the sprite reads
-      // as a soft-bordered disc, not a hard circle.
-      data[y * SPRITE_SIZE + x] = Math.round(255 * Math.exp(-4.0 * d * d));
+      // Solid core, smoothstep AA ramp across the outer 10% of radius
+      // (cosmograph: 1 - smoothstep(0.9, 1.0, r2); sigma: 2px border fade).
+      // Alpha is 1.0 across the whole disc — a crisp round node at every
+      // size, with the rim softening only the last texel.
+      const t = Math.min(1, Math.max(0, (d - 0.9) / 0.1));
+      data[y * SPRITE_SIZE + x] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
     }
   }
   gl.bindTexture(gl.TEXTURE_2D, tex);
