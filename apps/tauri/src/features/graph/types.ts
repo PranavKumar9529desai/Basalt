@@ -2,7 +2,7 @@
  * Graph feature domain types (ADR-021 / ADR-044). Shared vocabulary for the
  * full-graph data model, the wasm force-sim frames, and the persisted view
  * state. Module-local helper types stay in their modules; the public leaf
- * component `Graph` and `SpatialGrid` remain in the feature barrel.
+ * component `Graph` remains in the feature barrel.
  */
 
 /** Color mode for node/edge tinting — `GraphControls` offers the picker. */

@@ -4,7 +4,6 @@ import type { GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
-import { SpatialGrid } from "../../lib/spatialGrid";
 import type { GraphFrame } from "../../types";
 
 /** Live mirror of the leaf controls, written during render so the mount-only
@@ -93,7 +92,6 @@ export interface EngineContext {
   hoverEdgeFullRef: Ref<number>;
   sizesRef: Ref<Float32Array>;
   scaleInputsRef: Ref<Float32Array>;
-  gridRef: Ref<SpatialGrid>;
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
   lastArrowScaleRef: Ref<number>;
@@ -176,7 +174,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   // array (link degree / tag note-count) they are derived from.
   const sizesRef = useRef<Float32Array>(new Float32Array(0));
   const scaleInputsRef = useRef<Float32Array>(new Float32Array(0));
-  const gridRef = useRef(new SpatialGrid());
   const arrowOutRef = useRef(new Float32Array(0));
   const lastArrowFrameRef = useRef<GraphFrame | null>(null);
   const lastArrowScaleRef = useRef(1);
@@ -230,7 +227,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     hoverEdgeFullRef,
     sizesRef,
     scaleInputsRef,
-    gridRef,
     arrowOutRef,
     lastArrowFrameRef,
     lastArrowScaleRef,

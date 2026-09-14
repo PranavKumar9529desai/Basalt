@@ -1,16 +1,21 @@
 // WebGL2 renderer for the note-link graph.
 //
 // Framework-agnostic: given a canvas + typed-array scene buffers it draws
-// nodes (gl.POINTS), edges (instanced gl.TRIANGLES quads) and directional arrowheads (gl.TRIANGLES)
-// and is expected to sustain >=60fps at >=25k nodes. No React, no Tauri, no
-// business state — it renders purely from position buffers (the packages/
-// litmus). The simulation positions are uploaded every frame; colors/edges on
-// rebuild; flags on hover.
+// nodes (gl.POINTS), edges (instanced gl.TRIANGLES quads) and directional
+// arrowheads (cpu-built triangle fans) and is expected to sustain >=60fps at
+// >=25k nodes. No React, no Tauri, no business state — it renders purely from
+// position buffers (the packages/ litmus). The simulation positions are
+// uploaded every frame; colors/edges on rebuild; flags on hover.
 //
 // Coordinate convention matches the old Canvas2D proof: the camera is
 // { scale, ox, oy } where screen_px = world * scale + offset, with the offset in
 // CSS pixels. The clip-space transform divides by the CSS resolution, so DPR
 // only affects point size (device pixels).
+//
+// Hover hit-testing is GPU picking (sigma PICKING_MODE): nodes are drawn into
+// an offscreen FBO with their index encoded in the fragment color, and a 1px
+// readPixels under the cursor decodes the node — O(1) per query, no CPU
+// spatial structure to rebuild when the camera moves.
 
 import { ContextTracker } from "./context";
 import { ProgramSet } from "./setup";
@@ -29,14 +34,8 @@ export class GraphRenderer {
     this.ctx = new ContextTracker(canvas);
     const gl = this.ctx.gl;
     this.progs = new ProgramSet(gl);
-    this.buffers = new BufferSet(gl);
-    this.frame = new FrameRenderer(
-      this.ctx,
-      gl,
-      canvas,
-      this.progs,
-      this.buffers,
-    );
+    this.buffers = new BufferSet(gl, this.progs.edgeTexelFetch);
+    this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
   }
 
   needsResourceRebuild(): boolean {
@@ -48,7 +47,6 @@ export class GraphRenderer {
   }
 
   setPositions(positions: Float32Array): void {
-    if (this.ctx.lost) return;
     this.buffers.setPositions(positions);
   }
 
@@ -101,13 +99,19 @@ export class GraphRenderer {
     this.frame.setHoverColors(accent, ring);
   }
 
+  /** GPU pick: node index under (cssX, cssY) in CSS pixels, or -1. */
+  pickNode(cssX: number, cssY: number): number {
+    return this.frame.pickNode(cssX, cssY);
+  }
+
   render(): void {
     this.frame.render();
   }
 
   dispose(): void {
     this.ctx.dispose();
-    this.buffers.dispose();
+    this.frame.dispose();
     this.progs.dispose(this.ctx.gl);
+    this.buffers.dispose();
   }
 }

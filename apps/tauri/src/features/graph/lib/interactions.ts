@@ -7,7 +7,6 @@ import { noteExcerpt } from "./excerpt";
 import { zoomAt } from "./geometry";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer } from "@workspace/graph";
-import type { SpatialGrid } from "./spatialGrid";
 
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
 export interface Ref<T> {
@@ -52,10 +51,8 @@ export interface InteractionsContext {
   edgeFlags: Ref<Float32Array>;
   edgeFlagsDirty: Ref<boolean>;
   hoverEdgeFull: Ref<number>;
-  sizes: Ref<Float32Array>;
   isTag: Ref<boolean[]>;
   paths: Ref<string[]>;
-  grid: Ref<SpatialGrid>;
   renderer: Ref<GraphRenderer | null>;
   excerptCache: Ref<Map<string, string>>;
   hoverFetch: Ref<number>;
@@ -83,13 +80,7 @@ export interface GraphHandlers {
 
 export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const hitTest = (sx: number, sy: number): number =>
-    ctx.grid.current.query(
-      sx,
-      sy,
-      8,
-      ctx.sizes.current,
-      ctx.view.current.scale,
-    );
+    ctx.renderer.current?.pickNode(sx, sy) ?? -1;
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
