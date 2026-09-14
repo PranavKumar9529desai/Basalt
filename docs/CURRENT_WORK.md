@@ -50,15 +50,37 @@ Highlights (what a future agent should know):
    `graph_renderer.ts` re-export, `TabListFrame.tsx`, `useDockDnd.ts`
    duplicate, `drawing/obsidian/mod.rs` dead test re-export removed.
 
-## Deferred — Phase 2 crates (next session)
+## Completed — Phase 2 crates (2026-09-14, commit `1c22b6f`, tag `v0.1.2`)
 
-- `files.rs open_file/save_file → open_note/save_note` — Tauri IPC surface
-  (Rust fns + command names + TS invoke strings); needs user variance call:
-  multi-file variants serve canvases/drawings too, not just notes.
-- Drop `TaskSignifiers` wire mirror — `#[derive(Serialize)]` on
-  `basalt_task::Signifiers` and use the real type in the IPC struct.
-- `DqlError::Task` variant (task query errors currently wrap as
-  `Runtime(String)`).
-- Consolidate `path_utils`; move graph snapshot into `basalt-graph`;
-  unify fused indexing with `basalt-vault` indexer; rebuild asset rewrite on
-  `link_rewrite` primitive.
+All deferred crate-level items shipped. Gates green at tag time:
+`cargo test --workspace` (all crates), `bun run lint`, `bunx tsc --noEmit`.
+
+1. **open_file/save_file → open_note/save_note** — Rust fns, `#[tauri::command]`
+   names, and 4 TS invoke sites updated. `open_files`/`save_files` kept (they
+   serve canvases/drawings generically).
+2. **TaskSignifiers mirror dropped** — `basalt_task::OwnedSignifiers` (crate-owned
+   IPC projection, zero-alloc `Signifiers` untouched); apps task IPC uses
+   `parsed.signifiers.to_owned_signifiers()`.
+3. **DqlError::Task** — `#[error(transparent)] Task(#[from] TaskQueryError)`;
+   engine.no longer strings the task-query error.
+4. **path_utils consolidated** — `PathError` + `resolve_creation_path` moved to
+   `basalt-types` (leaf crate, CONVENTIONS §12.8); apps imports rewired;
+   basalt-vault `path_utils` module deleted.
+5. **Graph snapshot → `basalt-vault::snapshot`** (NOT basalt-graph — dependency
+   cycle). `build_graph_snapshot`, `encode_graph_snapshot_binary`, `cc_clusters`
+   + tests moved; apps `vault/graph.rs` + `cc.rs` + tests deleted; `get_graph`
+   calls crate directly.
+6. **Fused indexing unified** — `basalt_vault::prepare_note_batch` is the shared
+   parallel read+metadata+tags kernel for `index_directory`,
+   `incremental_reindex`, fused boot indexing, and mtime-sync re-indexing.
+   Apps' inline par_iter blocks + per-path re-reads deleted.
+7. **Asset rewrite on the primitive** — `AssetRename` +
+   `rewrite_wikilinks_asset` in `basalt-parser::link_rewrite` (splices via
+   `splice_wikilinks`); apps `assets/rewrite.rs` deleted, `reorganize.rs` +
+   tests rewired.
+8. **Dead code** — `build_page_rows` + `matches_source` wrappers deleted from
+   basalt-tables.
+
+## Next session — pick a new workstream
+
+(Phase 2 backlog is empty; no items remain blocked.)
