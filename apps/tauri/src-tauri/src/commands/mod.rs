@@ -44,10 +44,8 @@ pub use dailies::open_daily_note;
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
-pub use kanban::{
-    create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban,
-};
 pub use frontmatter::parse_frontmatter;
+pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
 pub use search::{search_content, search_files};
 pub use settings::{get_settings, get_workspace, set_setting, set_workspace_key};
 pub use tasks::{create_task, get_task_line, get_tasks, toggle_task, update_task};

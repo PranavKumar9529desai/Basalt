@@ -129,7 +129,9 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
         // None: preboot never ran (e.g. thread spawn failed) — fall through.
     }
     let mut result = perform_boot(state.inner(), &app)?;
-    result.timings.insert("process_to_invoke".into(), arrival_ms * 1000);
+    result
+        .timings
+        .insert("process_to_invoke".into(), arrival_ms * 1000);
     result.timings.insert(
         "invoke_wait_on_preboot_us".into(),
         lock_start.elapsed().as_micros() as u64,
@@ -220,13 +222,8 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // same cache twice just to validate it and then populate state.
     let cached = {
         let t = Instant::now();
-        let result = crate::cache::load_cached_vault_timed(
-            &vault_path,
-            state,
-            app,
-            Some(&mut timings),
-        )
-        .ok();
+        let result =
+            crate::cache::load_cached_vault_timed(&vault_path, state, app, Some(&mut timings)).ok();
         phase(&mut timings, "rust:vault_load_or_index", t);
         result
     };
@@ -384,9 +381,7 @@ pub fn set_vault(
 
     // Cache restore and tree enumeration do not depend on each other.
     let tree_path = vault_path.clone();
-    let tree_handle = std::thread::spawn(move || {
-        fast_scan_flat_tree(Path::new(&tree_path))
-    });
+    let tree_handle = std::thread::spawn(move || fast_scan_flat_tree(Path::new(&tree_path)));
 
     // ADR-046: Two-tier set_vault — branch on cache state.
     // The load itself validates the cache; avoid a second full bincode decode.

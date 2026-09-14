@@ -73,9 +73,7 @@ mod frontmatter_serde {
                 }
             }
             Yaml::String(s) => serde_json::Value::String(s.clone()),
-            Yaml::Sequence(seq) => {
-                serde_json::Value::Array(seq.iter().map(yaml_to_json).collect())
-            }
+            Yaml::Sequence(seq) => serde_json::Value::Array(seq.iter().map(yaml_to_json).collect()),
             Yaml::Mapping(map) => {
                 let mut obj = serde_json::Map::new();
                 for (k, val) in map {
@@ -101,9 +99,7 @@ mod frontmatter_serde {
                 .or_else(|| n.as_u64().map(Yaml::from))
                 .unwrap_or_else(|| Yaml::from(n.as_f64().unwrap_or(0.0))),
             serde_json::Value::String(s) => Yaml::String(s.clone()),
-            serde_json::Value::Array(a) => {
-                Yaml::Sequence(a.iter().map(json_to_yaml).collect())
-            }
+            serde_json::Value::Array(a) => Yaml::Sequence(a.iter().map(json_to_yaml).collect()),
             serde_json::Value::Object(o) => {
                 let mut m = serde_yaml_ng::Mapping::new();
                 for (k, val) in o {
@@ -114,26 +110,21 @@ mod frontmatter_serde {
         }
     }
 
-    pub fn serialize<S>(
-        val: &Option<Yaml>,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error>
+    pub fn serialize<S>(val: &Option<Yaml>, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
         match val {
             Some(v) => {
-                let json = serde_json::to_string(&yaml_to_json(v))
-                    .map_err(serde::ser::Error::custom)?;
+                let json =
+                    serde_json::to_string(&yaml_to_json(v)).map_err(serde::ser::Error::custom)?;
                 serializer.serialize_some(&json)
             }
             None => serializer.serialize_none(),
         }
     }
 
-    pub fn deserialize<'de, D>(
-        deserializer: D,
-    ) -> Result<Option<Yaml>, D::Error>
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<Yaml>, D::Error>
     where
         D: Deserializer<'de>,
     {

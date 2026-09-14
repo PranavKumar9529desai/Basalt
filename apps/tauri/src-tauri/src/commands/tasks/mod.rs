@@ -28,9 +28,7 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{
-    canonical_md_path, index_upsert_on, register_self_writes_on,
-};
+use super::common::{canonical_md_path, index_upsert_on, register_self_writes_on};
 
 // ---------------------------------------------------------------------------
 // Wire shapes (IPC contract — stays byte-identical for the frontend)
@@ -259,10 +257,7 @@ fn toggle_task_blocking(
 /// Create a new task by appending a checkbox line to a markdown file.
 /// Returns the line number (1-indexed) of the newly created task.
 #[tauri::command]
-pub async fn create_task(
-    input: CreateTaskInput,
-    state: State<'_, AppState>,
-) -> AppResult<usize> {
+pub async fn create_task(input: CreateTaskInput, state: State<'_, AppState>) -> AppResult<usize> {
     let st = TaskWriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || create_task_blocking(input, st))
         .await
@@ -315,10 +310,7 @@ fn create_task_blocking(input: CreateTaskInput, st: TaskWriteState) -> AppResult
 /// provided, and preserving the signifiers the modal does not edit
 /// (created/done/cancelled dates, id, dependencies, on-completion).
 #[tauri::command]
-pub async fn update_task(
-    input: UpdateTaskInput,
-    state: State<'_, AppState>,
-) -> AppResult<()> {
+pub async fn update_task(input: UpdateTaskInput, state: State<'_, AppState>) -> AppResult<()> {
     let st = TaskWriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || update_task_blocking(input, st))
         .await
@@ -393,10 +385,7 @@ fn update_task_blocking(input: UpdateTaskInput, st: TaskWriteState) -> AppResult
 
 /// Read a task line and return its parsed components.
 #[tauri::command]
-pub async fn get_task_line(
-    path: String,
-    line_number: usize,
-) -> AppResult<TaskLineResult> {
+pub async fn get_task_line(path: String, line_number: usize) -> AppResult<TaskLineResult> {
     tauri::async_runtime::spawn_blocking(move || get_task_line_blocking(path, line_number))
         .await
         .map_err(|e| AppError::Io(format!("task line read task failed: {e}")))?
@@ -537,12 +526,7 @@ fn clearable<'a>(input: Option<&'a str>, existing: Option<&'a str>) -> Option<&'
 }
 
 /// Write content to disk, update vault cache, and re-index.
-fn write_and_reindex(
-    abs: &Path,
-    content: &str,
-    path: &str,
-    st: &TaskWriteState,
-) -> AppResult<()> {
+fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &TaskWriteState) -> AppResult<()> {
     // Register self-write before touching disk.
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 

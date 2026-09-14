@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use tempfile::NamedTempFile;
 use std::io::Write;
+use tempfile::NamedTempFile;
 
 /// Atomically write content to disk via a temporary file in the same
 /// directory, preventing file corruption or partial writes.
