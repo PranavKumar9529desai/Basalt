@@ -1,5 +1,6 @@
-import "./tabCommands";
-import "./editorCommands";
+import "./commands/editorCommands";
+import "./commands/tableCommands";
+import "./commands/devBenchmarks";
 
 export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";
 export type { AppContextValue } from "./AppProvider";

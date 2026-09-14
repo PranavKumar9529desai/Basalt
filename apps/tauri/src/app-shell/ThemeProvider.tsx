@@ -6,7 +6,7 @@ import {
 } from "@workspace/theme/manifest";
 import type React from "react";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { setSetting, useSetting } from "../features/settings/lib/settings-data";
+import { setSetting, useSetting } from "../features/settings";
 
 type ThemeContextValue = {
   themeId: ThemeId;

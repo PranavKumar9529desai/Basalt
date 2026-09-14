@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl, ttiMark } from "../shared";
-import { Boot } from "../shared/Boot";
+import { Boot } from "../app-shell/Boot";
 import type { BootResult } from "../features/vault";
 
 interface LoaderData {
