@@ -1,5 +1,7 @@
 # ADR-040: Editor Typing Latency & Live-Preview Pipeline Optimization
 
+**Decision (TL;DR):** Typing-latency pipeline optimization: p95 ≤ 2 ms @ 100 KB target
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-019 (Editor Decoration Pipeline), ADR-020 (Desktop-Tier Performance), ADR-029 (Single Renderer)

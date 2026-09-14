@@ -1,5 +1,7 @@
 # ADR-030: Rust Crates Quality Refactor — Practices, Structure, and Plan
 
+**Decision (TL;DR):** Rust quality-hardening: typed errors, module splits, value-type unification
+
 > Status: **Accepted — implemented across phases 0–5** (with a short list of
 > remaining items tracked below). This ADR began as a grounded refactor plan;
 > the code now matches the target architecture described here. A follow-up

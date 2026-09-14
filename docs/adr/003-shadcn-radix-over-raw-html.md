@@ -1,5 +1,7 @@
 # ADR-003: shadcn/Radix Over Raw Tailwind Markup
 
+**Decision (TL;DR):** shadcn/Radix primitives over raw Tailwind markup; machine-checked by oxlint
+
 **Status:** Accepted  
 **Date:** 2026-04-04
 

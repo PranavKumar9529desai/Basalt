@@ -1,5 +1,7 @@
 # ADR-049: Clipboard Service Architecture — VS Code Model
 
+**Decision (TL;DR):** Clipboard service: VS Code model, typed session clipboard, rich paste
+
 **Status:** Accepted; Phases 1–6 implemented (2026-09-12)  
 **Date:** 2026-09-12  
 **Supersedes:** `docs/clipboard-plan.md`, `docs/clipboard-research.md` (removed — distilled here)

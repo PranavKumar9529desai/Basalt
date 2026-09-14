@@ -1,5 +1,7 @@
 # ADR-037: Settings System Architecture — Unified Registry, Declarative Schema, and Obsidian-Class UX
 
+**Decision (TL;DR):** Registry-driven settings modal with declarative per-section specs
+
 ## Status
 
 Accepted (2026-09-08)
@@ -21,7 +23,7 @@ Settings in an Obsidian-class desktop workspace are not an auxiliary dialog; the
 
 ### 1. The Gap: Basalt Today vs. Obsidian Reference
 
-A direct visual and architectural audit of Basalt’s initial settings implementation against Obsidian (v1.13.7) reveals four foundational gaps:
+A direct visual and architectural audit of Basalt's initial settings implementation against Obsidian (v1.13.7) reveals four foundational gaps:
 
 #### A. Left Navigation Hierarchy and Polish
 
@@ -105,41 +107,7 @@ We adopt a **Registry-Driven, Declarative + Component Hybrid Settings Architectu
 
 ### 1. Settings Tab Registry (`settingsRegistry`)
 
-To eliminate hardcoded section arrays and satisfy [ADR-018](018-registry-driven-workbench.md) and [ADR-036](036-core-plugin-architecture.md), settings tabs register dynamically.
-
-#### Type Contract (`features/settings/lib/registry.ts`)
-
-```typescript
-export type SettingsGroup = "options" | "core-plugins" | "community-plugins";
-
-export interface SettingSectionDef {
-  /** Unique section id, e.g. "general", "editor", "templates", "dailies" */
-  id: string;
-  /** Human-readable title displayed in the left nav */
-  label: string;
-  /** Navigation category */
-  group: SettingsGroup;
-  /** Tabler icon component rendered in the navigation row */
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  /** Ordering weight within the group (lower numbers sort first) */
-  order?: number;
-  /** Owning plugin ID if this section belongs to a core or community plugin */
-  pluginId?: string;
-  /** Dynamic predicate: if provided and returns false, section is hidden */
-  isEnabled?: () => boolean;
-  /**
-   * Custom React component for complex settings tabs (e.g. Hotkeys, Appearance, CorePlugins).
-   * Lazy-loaded via React.lazy().
-   */
-  component?:
-    React.LazyExoticComponent<React.ComponentType> | React.ComponentType;
-  /**
-   * Declarative item specifications. If component is omitted, SettingsPanel renders
-   * these items automatically using standard SettingItem rows.
-   */
-  specs?: SettingItemSpec[];
-}
-```
+To eliminate hardcoded section arrays and satisfy [ADR-018](018-registry-driven-workbench.md) and [ADR-036](036-core-plugin-architecture.md), settings tabs register dynamically. Each section declares an `id`, `label`, `group` (options / core-plugins / community-plugins), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections, and optional `specs: SettingItemSpec[]` for declarative rendering.
 
 #### Lifecycle Behavior:
 
@@ -150,181 +118,29 @@ export interface SettingSectionDef {
 
 ### 2. Declarative Schema System (`SettingItemSpec`)
 
-80% of settings screens are structured lists of standard controls. To prevent boilerplate across plugins and maintain strict visual uniformity, sections can declare their fields using `SettingItemSpec`:
-
-```typescript
-export type SettingControlType =
-  | "toggle" // Boolean switch
-  | "text" // Text input
-  | "number" // Number input
-  | "dropdown" // Select dropdown
-  | "slider" // Range slider
-  | "button" // Single button
-  | "button-group" // Multiple buttons (e.g. Log in + Sign up)
-  | "color"; // Accent color picker
-
-export interface SettingOption {
-  label: string;
-  value: string;
-}
-
-export interface SettingButtonSpec {
-  text: string;
-  variant?: "default" | "outline" | "secondary" | "destructive" | "ghost";
-  onClick: () => void | Promise<void>;
-  disabled?: boolean;
-}
-
-export interface SettingItemSpec {
-  /** Unique store key in SettingsStore (optional for stateless action buttons) */
-  key?: string;
-  /** Setting title */
-  name: string;
-  /** Setting description; supports ReactNode for rich text and documentation links */
-  description?: React.ReactNode;
-  /** If present, renders a SettingHeading sub-section divider above this item */
-  heading?: string;
-  /** Heading subtext if heading is specified */
-  headingDescription?: string;
-  /** Interactive control widget type */
-  type: SettingControlType;
-  /** Placeholder for text/number inputs */
-  placeholder?: string;
-  /** Options list for dropdown type */
-  options?: SettingOption[];
-  /** Min, max, step for slider / number types */
-  min?: number;
-  max?: number;
-  step?: number;
-  /** Button specification for "button" type */
-  button?: SettingButtonSpec;
-  /** Button array for "button-group" type */
-  buttons?: SettingButtonSpec[];
-  /** Keywords to assist search indexing */
-  keywords?: string[];
-  /** Disabled state or predicate */
-  disabled?: boolean | (() => boolean);
-  /** Custom change handler if intercepting or transforming values */
-  onChange?: (value: unknown) => void;
-}
-```
+80% of settings screens are structured lists of standard controls. To prevent boilerplate across plugins and maintain strict visual uniformity, sections can declare their fields using `SettingItemSpec`. Supported control types: `toggle`, `text`, `number`, `dropdown`, `slider`, `button`, `button-group`, `color`. Each spec declares a `key` (store binding), `name`, optional `description` (ReactNode), optional `heading` divider, control-specific options (dropdown items, slider min/max/step, button specs), `keywords` for search, and optional `disabled` / `onChange` handlers.
 
 ---
 
 ### 3. Visual Primitives & Obsidian Layout Parity
 
-To satisfy [ADR-003](003-shadcn-radix-over-raw-html.md) and [ADR-002](002-sat-css-theme-tokens.md), all UI elements are built from modular, stateless primitives styled via `--sat-*` tokens.
+All UI elements are built from modular, stateless primitives styled via `--sat-*` tokens, satisfying [ADR-003](003-shadcn-radix-over-raw-html.md) and [ADR-002](002-sat-css-theme-tokens.md):
 
-#### 3.1 Two-Column Setting Item (`SettingItem.tsx`)
-
-The structural building block of every settings page:
-
-```tsx
-export function SettingItem({
-  name,
-  description,
-  children,
-  className,
-}: SettingItemProps) {
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between py-3.5 border-b border-[var(--sat-layout-border)] last:border-b-0 gap-6",
-        className,
-      )}
-    >
-      {/* Left: Info */}
-      <div className="flex flex-col flex-1 min-w-0 pr-4">
-        <span className="text-sm font-medium text-[var(--sat-text-primary)] select-none">
-          {name}
-        </span>
-        {description && (
-          <div className="text-xs text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
-            {description}
-          </div>
-        )}
-      </div>
-
-      {/* Right: Control Widget */}
-      <div className="flex items-center justify-end flex-shrink-0 gap-2 min-w-0">
-        {children}
-      </div>
-    </div>
-  );
-}
-```
-
-#### 3.2 Sub-Section Heading (`SettingHeading.tsx`)
-
-Used to partition settings into distinct functional groups:
-
-```tsx
-export function SettingHeading({ title, description }: SettingHeadingProps) {
-  return (
-    <div className="mt-8 mb-3 pt-4 border-t border-[var(--sat-layout-border)] first:mt-0 first:pt-0 first:border-t-0">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-[var(--sat-text-secondary)]">
-        {title}
-      </h3>
-      {description && (
-        <p className="text-xs text-[var(--sat-text-muted)] mt-1">
-          {description}
-        </p>
-      )}
-    </div>
-  );
-}
-```
-
-#### 3.3 Control Widgets
-
-- **Switch / Toggle:** Accessible boolean toggle with `--sat-accent-primary` track background when checked and smooth thumb sliding.
-- **Select / Dropdown:** Styled custom dropdown or system select using `--sat-surface-2` and `--sat-layout-border`.
-- **Button / Button Group:** Standard `@workspace/ui/components/ui/button` components using `sm` sizing.
-- **Text / Number Input:** `@workspace/ui/components/ui/input` with max-width bounding (e.g. `max-w-[240px]`).
-- **Slider:** Range input with numeric readout beside the thumb.
+- **SettingItem:** Two-column horizontal row — left: name + description; right: control widget. Separated by `--sat-layout-border`.
+- **SettingHeading:** Sub-section divider with `h3` title and optional description.
+- **Control widgets:** Switch/Toggle, Select/Dropdown, Button/Button Group, Text/Number Input, Slider, Color Picker — all sourced from `@workspace/ui`.
 
 ---
 
-### 4. Navigation & Sidebar Architecture (`SettingsNav.tsx`)
+### 4. Navigation & Sidebar Architecture
 
-1. **Header Search Input:**
-   - Leading search icon (`IconSearch`).
-   - Placeholder: `"Search settings..."`.
-   - Real-time filtering with instant clearance (`Escape` or `X` button).
-2. **Section Group Rendering:**
-   - **Options:** General, Appearance, Interface, Editor, Files and links, Hotkeys, Core plugins, Community plugins.
-   - **Core plugins:** Only visible when core plugins are active and provide settings tabs.
-   - **Community plugins:** Only visible when community plugins are active.
-   - Empty state fallback text: _"No core plugin settings yet"_ / _"No community plugins installed"_.
-3. **Item Row Styling:**
-   - Distinct icon + title per row.
-   - Active state: pill highlight (`bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)] font-medium`).
-   - Hover state: subtle surface elevation (`hover:bg-[var(--sat-surface-2)]`).
+The sidebar groups sections into three categories (Options, Core plugins, Community plugins) with a leading search input for real-time deep filtering. Sections with matching items display count badges; non-matching sections are hidden during search. Active section is highlighted with accent tint.
 
 ---
 
 ### 5. Search & Deep-Filter Subsystem
 
-Users must be able to find any setting instantly without knowing which tab contains it.
-
-#### Indexing & Filtering Pipeline
-
-1. **Search Index:** A memoized flat index maps every setting item (from both declarative `specs` and registered sections) into searchable records:
-   ```typescript
-   interface SearchIndexEntry {
-     sectionId: string;
-     sectionLabel: string;
-     itemName: string;
-     itemDescription?: string;
-     keywords: string[];
-   }
-   ```
-2. **Sidebar Response:**
-   - Sections containing matching items remain visible and display a count badge (e.g., `General (2)`, `Editor (5)`).
-   - Non-matching sections are hidden during search.
-3. **Panel Response:**
-   - Inside the active section, items that do not match the query are filtered out.
-   - Matched substrings in item names and descriptions are highlighted.
+Users must be able to find any setting instantly without knowing which tab contains it. A memoized flat index maps every setting item (from both declarative `specs` and registered sections) into searchable records keyed by section ID, section label, item name, description, and keywords. Sidebar and panel both respond to the query in real time.
 
 ---
 
@@ -343,126 +159,6 @@ Settings are partitioned into three clean tiers of persistence:
 - Changes update the frontend Zustand store **optimistically** (0ms latency).
 - Updates are written to the Rust backend asynchronously in the background.
 - UI components subscribe to specific setting keys via `useSetting(key)`.
-
----
-
-### 7. Specifications for Core Sections
-
-#### A. General (`GeneralSection.tsx`)
-
-- App version display with `"Check for updates"` button.
-- Toggle: _Automatic updates_.
-- Toggle: _Receive early access versions_.
-- Dropdown: _Language_ (e.g. English).
-- Action: _Help_ ("Open" button to documentation/community).
-- Section `Account`: Account status display with _Log in_ and _Sign up_ buttons.
-- Section `Commercial license`: License status with _Activate_ and _Purchase_ buttons.
-
-#### B. Appearance (`AppearanceSection.tsx`)
-
-- Base color scheme: _Dark_ / _Light_ / _Adapt to system_ (radio/dropdown cards).
-- Accent color: Swatches for presets (Purple, Blue, Emerald, Amber, Rose) + custom hex input.
-- Typography:
-  - Font family override input.
-  - Font size slider (12px to 24px) with live preview.
-- UI Zoom level slider (80% to 150%).
-
-#### C. Editor (`EditorSection.tsx`)
-
-- Default view mode: _Live preview_ vs _Reading view_.
-- Toggles:
-  - _Readable line length_ (centers prose within comfortable line width).
-  - _Strict line breaks_ (CommonMark line break rules).
-  - _Line numbers_ (show line numbers in gutter).
-  - _Fold heading and indentation_.
-  - _Auto-pair brackets and quotes_.
-  - _Vim keybindings mode_.
-- Dropdown: _Tab size_ (2 spaces, 4 spaces, Tab).
-
-#### D. Files & Links (`FilesLinksSection.tsx`)
-
-- Default location for new notes: _Vault root_, _Same folder as current note_, _In specified folder_.
-- Text Input: _Default folder path_.
-- Dropdown: _New link format_ (_Wikilink [[note]]_ vs _Markdown [note](note.md)_).
-- Toggle: _Auto-update internal links on rename_.
-- Text Input: _Attachment folder path_ (default `_attachments`).
-- Dropdown: _Attachment organization_ (Flat, By note, By type, By date).
-
-#### E. Hotkeys (`HotkeysSection.tsx`)
-
-- Search filter input to filter commands by name or keybinding.
-- Table virtualized with `@tanstack/react-virtual`.
-- Interactive hotkey recorder:
-  - Click hotkey button → prompt _"Press desired shortcut"_.
-  - Listens for key events, normalizes modifiers (`Ctrl`/`Cmd`, `Alt`, `Shift`).
-  - Conflict detection alerting if keybinding collides with existing command.
-  - _Reset to default_ and _Unbind_ actions.
-
-#### F. Core Plugins Manager (`CorePluginsSection.tsx`)
-
-- Manager tab listed under "Options".
-- Renders cards/rows for each core plugin:
-  - Templates, Daily notes, Backlinks, Canvas, Graph view, Quick switcher, Command palette.
-  - Each item has: Icon, Name, Description, Settings Gear button (jumps directly to its tab), and master Toggle Switch.
-
----
-
-### 8. Modular Directory & File Architecture
-
-To keep the settings feature maintainable, extensible, and scalable as dozens of plugins and configuration pages are added, the filesystem is partitioned into strict, single-responsibility directories:
-
-```
-apps/tauri/src/features/settings/
-├── index.ts                      # Public barrel: SettingsModal, useSetting, setSetting, types
-├── types.ts                      # Domain types: SettingSectionDef, SettingItemSpec, SettingGroup
-├── store.ts                      # Modal state: isOpen, activeSection, searchQuery, activeTab
-├── lib/
-│   ├── settings-data.ts          # KV store: DEFAULTS, useSetting, setSetting, initSettings
-│   ├── registry.ts               # Dynamic registry: settingsRegistry (register/unregister/getAll)
-│   ├── registrations.ts          # Boot-time section registrations (side-effect import)
-│   └── appearance-effects.ts     # Applies accent/font/zoom to --sat-* tokens
-├── commands.ts                   # Palette command wiring: app:open-settings
-│
-├── specs/                        # Declarative specifications per domain
-│   ├── index.ts                  # Aggregated specs map & search indexer
-│   ├── general.ts                # General options specs
-│   ├── appearance.ts             # Appearance options specs
-│   ├── editor.ts                 # Editor options specs
-│   ├── filesLinks.ts             # Files & links options specs
-│   ├── templates.ts              # Templates core plugin specs
-│   └── dailies.ts                # Daily notes core plugin specs
-│
-└── components/                   # React UI components
-    ├── SettingsModal.tsx         # Root modal container & backdrop
-    ├── SettingsNav.tsx           # Left navigation bar with search input & categories
-    ├── SettingsPanel.tsx         # Right content panel
-    │
-    ├── layout/                   # Presentational layout primitives (Obsidian parity)
-    │   ├── SettingItem.tsx       # Standard 2-column setting row
-    │   ├── SettingHeading.tsx    # Sub-heading section divider
-    │   ├── SettingsFields.tsx    # Automatic spec form renderer
-    │   └── SettingsSearch.tsx    # Nav search input with icon & clear button
-    │
-    ├── controls/                 # Modular setting control widgets
-    │   ├── index.ts              # Barrel export for controls
-    │   ├── SettingToggle.tsx     # Boolean switch
-    │   ├── SettingDropdown.tsx   # Select dropdown
-    │   ├── SettingColor.tsx      # Accent color picker
-    │   ├── SettingInput.tsx      # Text/number input
-    │   ├── SettingButton.tsx     # Action button(s)
-    │   └── SettingSlider.tsx     # Range slider with value display
-    │
-    └── sections/                 # Custom component sections (declarative specs render the rest)
-        ├── HotkeysSection.tsx    # Virtualized command list with key recorder
-        ├── CorePluginsSection.tsx # Plugin manager with enable toggles
-        └── CommunityPluginsSection.tsx # Empty state (host not built)
-```
-
-#### File Budget & Responsibility Invariants:
-
-1. **Zero Monolithic Files:** No settings file exceeds 200 lines. Heavy forms use modular `specs/` files.
-2. **Strict Presentational Separation:** Components in `components/layout/` and `components/controls/` are stateless, receiving props and emitting callbacks.
-3. **No Direct Deep Cross-Imports:** Plugins and shell import only from `features/settings` (or `types.ts` for typings).
 
 ---
 

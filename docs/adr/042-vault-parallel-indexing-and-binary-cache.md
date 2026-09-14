@@ -1,5 +1,7 @@
 # ADR-042: Vault Parallel Indexing & Binary Cache Architecture
 
+**Decision (TL;DR):** Parallel indexing (Rayon) + `BSLT` bincode binary cache
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-017 (Benchmark Infrastructure), ADR-020 (Desktop-Tier Performance), ADR-030 (Rust Crates Quality Refactor)

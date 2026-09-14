@@ -1,5 +1,7 @@
 # ADR-019: Editor Decoration Pipeline — Single-Pass Architecture
 
+**Decision (TL;DR):** Editor decorations via single-pass pipeline (collector → deco)
+
 ## Status
 
 Accepted (2026-06-25)

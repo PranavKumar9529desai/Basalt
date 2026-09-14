@@ -1,5 +1,7 @@
 # ADR-025: Tab Lifecycle and Workspace Persistence
 
+**Decision (TL;DR):** Tab lifecycle + workspace persistence (session restore)
+
 **Status:** Accepted (2026-08-31)
 **Date:** 2026-08-31
 **Extends:** ADR-018 (registry-driven workbench), ADR-020 (desktop-tier performance)

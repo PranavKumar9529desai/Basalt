@@ -1,5 +1,7 @@
 # ADR-007: TypeScript vs Rust Responsibility Split
 
+**Decision (TL;DR):** Heavy compute (parse, search, index) → Rust; TS owns UI/orchestration
+
 **Status:** Accepted  
 **Date:** 2026-04-04
 

@@ -1,5 +1,7 @@
 # ADR-034: Embed Rendering — Real Media in Every Surface
 
+**Decision (TL;DR):** Embed rendering: real media (img/video/audio) in every surface
+
 **Status:** Accepted (2026-09-05)
 **Date:** 2026-09-05
 **Extends:** ADR-029 (single renderer), ADR-033 (syntax registry), ADR-020 (desktop-tier performance)

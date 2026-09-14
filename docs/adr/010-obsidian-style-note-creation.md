@@ -1,5 +1,7 @@
 # ADR-010: Obsidian-Style Instant Note Creation
 
+**Decision (TL;DR):** Obsidian-style instant note creation (no modal, no dialog)
+
 **Date:** 2026-04-05  
 **Status:** Accepted  
 **Superseded in part by:** [ADR-023](023-inline-title-rename.md) — the

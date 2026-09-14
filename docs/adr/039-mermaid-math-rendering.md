@@ -1,5 +1,7 @@
 # ADR-039: Mermaid Diagrams + KaTeX Math Rendering
 
+**Decision (TL;DR):** Mermaid diagrams + KaTeX math via widget registry, content-keyed caches
+
 **Status:** Accepted (2026-09-08)
 **Date:** 2026-09-08
 **Extends:** ADR-019 (editor decoration pipeline), ADR-029 (single renderer),

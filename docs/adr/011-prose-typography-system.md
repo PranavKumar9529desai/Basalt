@@ -1,5 +1,7 @@
 # ADR-011: Prose Typography System — Inter, Heading Scale, Editor Font Wiring
 
+**Decision (TL;DR):** Prose typography system: Inter, heading scale, editor font wiring
+
 **Date:** 2026-04-04  
 **Status:** Accepted
 

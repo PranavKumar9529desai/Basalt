@@ -1,5 +1,7 @@
 # ADR-035: Infinite Canvas — Spatial Note Layout
 
+**Decision (TL;DR):** Infinite canvas: spatial note layout, JSON Canvas 1.0 format
+
 **Status:** Accepted (Amended 2026-09-06: Architecture revised from custom WebGL2 to `@xyflow/react` + Rust compute) — **implemented**  
 **Date:** 2026-09-05  
 **Amended:** 2026-09-06  

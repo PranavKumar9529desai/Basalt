@@ -1,5 +1,7 @@
 # ADR-033: Syntax Registry — Single-Parser Grammar Manifests
 
+**Decision (TL;DR):** Syntax registry: single-parser grammar manifests across surfaces
+
 **Status:** Accepted (2026-09-05)
 **Date:** 2026-09-05
 **Extends:** ADR-019 (editor decoration pipeline), ADR-022 (frontmatter engine), ADR-029 (single renderer)

@@ -1,5 +1,7 @@
 # ADR-024: Editor Surface Typography and Spatial Rhythm
 
+**Decision (TL;DR):** Editor surface typography and spatial rhythm standards
+
 **Status:** Accepted (2026-08-30)
 **Date:** 2026-08-30
 **Extends:** ADR-011 (prose typography system), ADR-022 (frontmatter Properties widget), ADR-023 (inline note title)

@@ -1,5 +1,7 @@
 # ADR-031: PDF Export — Snapshot of Reading Mode
 
+**Decision (TL;DR):** PDF export: snapshot of reading mode through a print `@page` pipeline
+
 **Status:** Accepted (implemented)
 **Date:** 2026-09-04
 **Extends:** ADR-029 (single renderer), ADR-018 (registry-driven workbench), ADR-026 (HTML rendering in markdown)

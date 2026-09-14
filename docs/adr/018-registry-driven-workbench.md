@@ -1,5 +1,7 @@
 # ADR-018: Registry-Driven Workbench
 
+**Decision (TL;DR):** Registry-driven workbench: viewRegistry/leafRegistry/commandService; the architectural spine
+
 ## Status
 
 Accepted (2026-06-25)

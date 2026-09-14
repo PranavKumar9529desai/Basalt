@@ -1,5 +1,7 @@
 # ADR-026: HTML Rendering in Markdown
 
+**Decision (TL;DR):** HTML in markdown: sanitization + rendering pipeline
+
 **Status:** Accepted (2026-09-01)
 **Date:** 2026-09-01
 **Extends:** ADR-019 (editor decoration pipeline), ADR-020 (desktop-tier performance), ADR-024 (editor surface typography)
@@ -27,46 +29,11 @@ reading view handled them. A note containing
 — a functional regression versus Obsidian, which renders sanitized HTML in
 both reading mode and live preview.
 
-### Why HTML rendering matters
-
-| Use case             | Examples                                     | Frequency                                           |
-| -------------------- | -------------------------------------------- | --------------------------------------------------- |
-| Collapsible sections | `<details><summary>...</summary>`            | Very common — Obsidian community heavily uses these |
-| Styled content       | `<div style="...">`, `<span class="...">`    | Common — paste from web, cross-editor notes         |
-| Embedded media       | `<video>`, `<audio>`, `<img>` (non-markdown) | Occasional — vaults with media annotations          |
-| HTML tables          | `<table>` with colspan/rowspan               | Occasional — data-heavy notes                       |
-| Plugin output        | Dataview, Charts, Excalidraw HTML exports    | Common in Obsidian plugin ecosystem                 |
-| Callout variants     | `<div class="admonition note">`              | Common — legacy callout syntax                      |
-| CSS snippet styling  | `<div class="custom-class">` + CSS snippets  | Obsidian power-user workflow                        |
-
-### How Obsidian handles HTML
-
-Obsidian renders HTML in three modes:
-
-1. **Reading mode / live preview:** The CM6 grammar tokenizes HTML nodes.
-   `sanitizeHTMLToDom()` strips `<script>`, event handlers (`onclick`,
-   `onload`), `javascript:` URIs, and `<iframe>` in block context. The
-   sanitized DOM fragment renders inline. Obsidian explicitly does _not_
-   allow Markdown inside HTML blocks.
-
-2. **File embeds (`![[file.html]]`):** HTML files from the vault render in
-   sandboxed iframes. Community plugins (`html-embed`, `artifact-embed`)
-   extend this with custom protocol serving (`app://`), CSP headers, and
-   DOMPurify in multiple security tiers.
-
-3. **CSS snippets:** Users add classes via `<div class="my-class">` paired
-   with custom CSS — a major customization workflow.
-
 ### Performance constraints
 
 ADR-019 mandates: one keystroke = one transaction = one decoration pass.
 The live-preview engine costs p95 = 4ms @ 100KB (production, full stack).
-HTML rendering must not regress this budget. The key risks:
-
-- Sanitization on the keystroke path would add DOMPurify cost per rebuild.
-- Large HTML blocks (100+ lines) rendered as CM6 widgets on every rebuild
-  would dominate the decoration pass.
-- Rendering must not trigger cascading re-renders.
+HTML rendering must not regress this budget.
 
 ## Decision
 
@@ -158,177 +125,46 @@ only after DOMPurify. Graphic/backlink/search metadata is treated as opaque
 text and never rendered. There is no second "server-side" HTML render path in
 this desktop app.
 
-### Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│  Note content on disk                                            │
-│  open_files → read_to_string → RAW TEXT (never pre-sanitized)    │
-└─────────────┬──────────────────────────────────┬────────────────┘
-              │ raw file text                    │ raw file text
-              ▼                                  ▼
-┌───────────────────────────┐        ┌───────────────────────────────┐
-│ CM6 Live Preview           │        │ Reading mode (single CM6      │
-│ (raw buffer via Lezer)     │        │ view — ADR-029 readingExts)   │
-│                            │        │ same htmlBlock widget path    │
-│ HTMLBlock / HTMLTag nodes  │        │        │                     │
-│        │                   │        │        ▼                     │
-│        ▼                   │        │ shared htmlBlockSpec         │
-│ handleBlockWidgetsNode     │        │   parse: slice + DOMPurify   │
-│   → htmlBlockSpec          │        └───────────────────────────────┘
-│   parse: slice + DOMPurify │
-│   render: HtmlBlockWidget  │        ┌───────────────────────────────┐
-│                            │        │ Search PreviewPane (CM6)      │
-│ inline HTMLTag → raw       │        │ raw text → CM6 → DOMPurify    │
-│   source + cm-live-html-   │        └───────────────────────────────┘
-│   tag mark (deferred)      │
-└───────────────────────────┘
-        │  (search/backlinks/graph never render HTML —
-        │   extract_metadata pulls opaque link/tag strings only)
-```
-
-**Note:** The Rust `basalt-parser` AST is not shown because it never renders
-HTML. `basalt-vault` consumes the parser only through `extract_metadata`
-(wikilinks, tags, metadata as opaque strings for graph/backlinks/search).
-The `MarkdownNode::HtmlBlock` / `HtmlInline` variants keep the AST
-representative of the source, but their string is opaque downstream and never
-a sanitization or rendering boundary.
-
 ### Phase 1: Extend the AST (SHIPPED)
 
 #### 1a. Extend MarkdownNode
 
-`crates/basalt-types/src/node.rs`:
-
-```rust
-pub enum MarkdownNode {
-    // ... existing variants ...
-    HtmlBlock(String),    // raw HTML block (opaque downstream)
-    HtmlInline(String),   // raw inline HTML (opaque downstream)
-}
-```
-
-These variants make the AST representative of the source document. **No
-sanitization happens here**: the strings are opaque to graph/backlinks/search
-(which extract links/tags, never render). The frontend does not render from
-this AST at all — it renders from raw file text via Lezer.
+`MarkdownNode` gains `HtmlBlock(String)` and `HtmlInline(String)` variants
+holding raw HTML, opaque downstream. No sanitization happens here: the
+strings are opaque to graph/backlinks/search (which extract links/tags, never
+render). The frontend does not render from this AST at all — it renders from
+raw file text via Lezer.
 
 #### 1b. Handle HTML events in parse_markdown
 
-`crates/basalt-parser/src/parser.rs` preserves the raw HTML (no sanitizer)
-into `Event::Html` → `HtmlBlock` and `Event::InlineHtml` → `HtmlInline`. No
-`ammonia` dependency is added.
+`parse_markdown` preserves the raw HTML (no sanitizer): `Event::Html` →
+`HtmlBlock`, `Event::InlineHtml` → `HtmlInline`. No `ammonia` dependency is
+added.
 
-#### 1c. Frontend dependency: DOMPurify
-
-`dompurify` is a dependency of `packages/editor` (used by the CM6 widgets).
-`@types/dompurify` ships alongside for typing.
-
-#### 1d. DOMPurify configuration
+#### 1c. DOMPurify configuration
 
 A strict allow-list, consistent across all render surfaces, is the single
-source of truth in `packages/editor/src/preview/html-sanitize.ts`:
-
-```typescript
-export const HTML_SANITIZE_CONFIG = {
-  ALLOWED_TAGS: [
-    "div",
-    "span",
-    "p",
-    "br",
-    "hr",
-    "pre",
-    "code",
-    "details",
-    "summary",
-    "table",
-    "thead",
-    "tbody",
-    "tr",
-    "th",
-    "td",
-    "caption",
-    "figure",
-    "figcaption",
-    "strong",
-    "em",
-    "del",
-    "ins",
-    "mark",
-    "sub",
-    "sup",
-    "abbr",
-    "ul",
-    "ol",
-    "li",
-    "a",
-    "img",
-    "video",
-    "audio",
-    "source",
-    "track",
-  ],
-  ALLOWED_ATTR: [
-    "class",
-    "style",
-    "id",
-    "href",
-    "src",
-    "alt",
-    "title",
-    "width",
-    "height",
-    "colspan",
-    "rowspan",
-    "scope",
-    "controls",
-    "autoplay",
-    "loop",
-    "muted",
-    "poster",
-    "preload",
-  ],
-  ALLOW_DATA_ATTR: false,
-};
-
-export function sanitizeHtml(raw: string): string {
-  // INSERT as-is; never re-process the returned value.
-  return DOMPurify.sanitize(raw, HTML_SANITIZE_CONFIG);
-}
-```
+source of truth in `packages/editor/src/preview/html-sanitize.ts`. Allowed
+tags: block structure (`div`, `span`, `p`, `br`, `hr`, `pre`, `code`,
+`details`, `summary`, `figure`, `figcaption`), tables (`table`, `thead`,
+`tbody`, `tr`, `th`, `td`, `caption`), inline/markup (`strong`, `em`, `del`,
+`ins`, `mark`, `sub`, `sup`, `abbr`, `ul`, `ol`, `li`, `a`), and media
+(`img`, `video`, `audio`, `source`, `track`). Allowed attributes: `class`,
+`style`, `id`, `href`, `src`, `alt`, `title`, `width`, `height`, `colspan`,
+`rowspan`, `scope`, `controls`, `autoplay`, `loop`, `muted`, `poster`,
+`preload`. `data-*` attributes are not allowed.
 
 ### Phase 2: CM6 live-preview — HTML block widget (SHIPPED)
 
 #### 2a. `packages/editor/src/block-widgets/html-block.ts`
 
-Follows the `frontmatter.ts` block-widget pattern:
-
-| Field                  | Value                                                                                                                            |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                   | `"html-block"`                                                                                                                   |
-| `matches(node)`        | `node.type.name === "HTMLBlock"`                                                                                                 |
-| `parse(state, node)`   | Extract text via `state.doc.sliceString(node.from, node.to)`, sanitize with `sanitizeHtml()`, return `{ html: string }`          |
-| `render(model, state)` | `HtmlBlockWidget` — cursor-aware (`model.active`): raw source when the caret is inside the block, rendered `innerHTML` otherwise |
-| `span(model, state)`   | `{ from: node.from, to: node.to }`                                                                                               |
-| `theme`                | CSS for `.cm-live-html-block` / `.sat-html`                                                                                      |
-
-Larger/off-screen blocks need no explicit gate: CM6 constructs widgets lazily
-near the viewport, and the >48KB doc-size parse budget defers the block parse
-off the keystroke path. `render()` returns `null` only when the caret is
-inside the block (`model.active`, cursor-aware reveal).
-
-#### 2b. Registration in editor.ts
-
-The spec is registered through `commonBlockWidgetExtensions()` →
-`blockWidgetSpecsFacet.of(htmlBlockSpec)` plus `HTML_BLOCK_THEME`
-(`packages/editor/src/editor.ts`), inside the `blockWidgets` extension group
-consumed by both the live-preview and reading-mode extension sets.
-
-#### 2c. Theme tokens
-
-`.cm-live-html-block` sets border, radius, padding, background
-(`--sat-surface-2`), and `overflow-x: auto`; `.cm-live-html-block.cm-live-html-raw`
-and `.cm-live-html-source` present the raw source (mono via `--sat-font-mono`).
+Follows the `frontmatter.ts` block-widget pattern: matches `HTMLBlock` nodes,
+extracts text via `state.doc.sliceString`, sanitizes with `sanitizeHtml()`,
+and renders a cursor-aware `HtmlBlockWidget` — raw source when the caret is
+inside the block, rendered `innerHTML` otherwise. Larger/off-screen blocks
+need no explicit gate: CM6 constructs widgets lazily near the viewport, and
+the >48KB doc-size parse budget defers the block parse off the keystroke
+path.
 
 ### Phase 3: Inline HTML (DEFERRED)
 
@@ -382,12 +218,6 @@ HTML.
   per-keystroke cost (ADR-022 rule 8) and was measured flat with HTML blocks
   present.
 
-#### 5c. Verification
-
-Shipped block rendering passes: `cargo test --workspace` (new `MarkdownNode`
-variants), `bun run lint && bunx tsc --noEmit`, and the editor test suite
-(`tests/integration`, `block-widgets/html-block` coverage, sanitize tests).
-
 ### Boundaries
 
 - ADR-019 owns the single-pass decoration pipeline. HTML widgets must not add
@@ -424,7 +254,7 @@ variants), `bun run lint && bunx tsc --noEmit`, and the editor test suite
 - `dompurify` is added to the frontend bundle (~7KB gzipped). This is
   acceptable for the security guarantees it provides.
 - Inline HTML stays raw-with-mark (deferred); the reading-mode `<span
-style="color:red">text</span>` validation item below is not yet met.
+  style="color:red">text</span>` validation item below is not yet met.
 
 ## Validation
 

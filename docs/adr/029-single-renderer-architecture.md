@@ -1,5 +1,7 @@
 # ADR-029: Single-Renderer Architecture — Unify Edit and Reading Modes
 
+**Decision (TL;DR):** Single renderer: one CM6 view unifies edit and reading modes
+
 **Status:** Accepted
 **Date:** 2026-09-03
 **Last updated:** 2026-09-04

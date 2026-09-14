@@ -1,5 +1,7 @@
 # ADR-005: Zustand for Feature State Management
 
+**Decision (TL;DR):** Zustand for feature state; one store per feature, selector pattern
+
 **Status:** Accepted  
 **Date:** 2026-04-04
 

@@ -1,5 +1,7 @@
 # ADR-036: Core Plugin Architecture
 
+**Decision (TL;DR):** Core plugin architecture: self-contained first-party plugins (templates, dailies)
+
 ## Status
 
 Accepted (2026-09-07)

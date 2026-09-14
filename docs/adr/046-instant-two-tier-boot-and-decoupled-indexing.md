@@ -1,5 +1,7 @@
 # ADR-046: Instant Two-Tier Boot & Decoupled Indexing Architecture
 
+**Decision (TL;DR):** Instant two-tier boot: O(1) warm load + fused progressive indexing worker
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-020 (Desktop-Tier Performance Architecture), ADR-040 (Editor Typing Latency Optimization), ADR-042 (Vault Parallel Indexing & Binary Cache Architecture)

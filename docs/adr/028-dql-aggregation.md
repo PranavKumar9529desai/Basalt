@@ -1,5 +1,7 @@
 # ADR-028: DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions
 
+**Decision (TL;DR):** DQL aggregation: GROUP BY, FLATTEN, aggregate functions
+
 ## Status
 
 Accepted (2026-09-02) — implemented

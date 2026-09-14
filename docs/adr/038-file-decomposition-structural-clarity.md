@@ -1,5 +1,7 @@
 # ADR-038: File Decomposition — Whole-Stack Structural Clarity
 
+**Decision (TL;DR):** File decomposition for structural clarity; frozen import surfaces
+
 ## Status
 
 **Implemented (2026-09-08)** — all five phases executed on `feat/adr38-file-decomposition`,

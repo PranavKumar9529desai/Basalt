@@ -1,5 +1,7 @@
 # ADR-043: Full-Text & Fuzzy Search Engine Architecture
 
+**Decision (TL;DR):** Full-text + fuzzy search: MmapDirectory BM25, nucleo scoring, SIMD snippets
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-008 (Native Search Architecture), ADR-017 (Benchmark Infrastructure), ADR-020 (Desktop-Tier Performance), ADR-030 (Rust Crates Quality Refactor)

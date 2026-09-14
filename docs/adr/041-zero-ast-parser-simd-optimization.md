@@ -1,5 +1,7 @@
 # ADR-041: Markdown & Frontmatter Zero-AST Scanner + SIMD Optimization
 
+**Decision (TL;DR):** Zero-AST scanner + SIMD: memchr3, ASCII fast path, in-place dedup
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-017 (Benchmark Infrastructure), ADR-022 (Frontmatter Engine), ADR-030 (Rust Crates Quality Refactor)

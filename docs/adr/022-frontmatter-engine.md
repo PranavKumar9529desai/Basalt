@@ -1,5 +1,7 @@
 # ADR-022: Frontmatter Engine — Structured, Typed, First-Class Properties
 
+**Decision (TL;DR):** Frontmatter: structured, typed, first-class properties (`FrontmatterValue`)
+
 ## Status
 
 Accepted (2026-08-30); amended the same day with the Properties widget

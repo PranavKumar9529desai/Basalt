@@ -1,5 +1,7 @@
 # ADR-002: `--sat-*` CSS Custom Properties for All Colors
 
+**Decision (TL;DR):** All colors via `--sat-*` CSS custom properties; no raw hex/Tailwind colors
+
 **Status:** Accepted  
 **Date:** 2026-04-04
 

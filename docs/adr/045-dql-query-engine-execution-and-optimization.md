@@ -1,5 +1,7 @@
 # ADR-045: DQL Query Engine Execution & Optimization
 
+**Decision (TL;DR):** DQL execution: Schwartzian sort, streaming top-K, predicate push-down, 3VL
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-017 (Benchmark Infrastructure), ADR-020 (Desktop-Tier Performance), ADR-027 (DQL Query Engine Architecture), ADR-028 (DQL Aggregations), ADR-030 (Rust Quality Hardening)

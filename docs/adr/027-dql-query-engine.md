@@ -1,5 +1,7 @@
 # ADR-027: DQL Query Engine — basalt-tables Crate
 
+**Decision (TL;DR):** DQL query engine: `basalt-tables` crate (boolean FROM, WHERE/SORT/LIMIT)
+
 ## Status
 
 Accepted (2026-09-02) — implemented

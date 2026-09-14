@@ -1,5 +1,7 @@
 # ADR-044: Graph View Layout & WASM Force Simulation
 
+**Decision (TL;DR):** Graph WASM force sim: Barnes-Hut quadtree, C-ABI, WebGL2 double-buffering
+
 **Status:** Accepted (2026-09-09)  
 **Date:** 2026-09-09  
 **Extends:** ADR-017 (Benchmark Infrastructure), ADR-020 (Desktop-Tier Performance), ADR-021 (Graph View Architecture)

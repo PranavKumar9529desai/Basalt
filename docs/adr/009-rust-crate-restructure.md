@@ -1,5 +1,7 @@
 # ADR-009: Rust Crate Restructure — Hyphenated Names, Single Responsibility
 
+**Decision (TL;DR):** Rust crates restructured: hyphenated names, single responsibility each
+
 **Date:** 2026-04-04  
 **Status:** Accepted
 

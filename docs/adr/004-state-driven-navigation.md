@@ -1,5 +1,7 @@
 # ADR-004: State-Driven Navigation Within the Workspace
 
+**Decision (TL;DR):** Navigation is state-driven; one route `/`, tabs/panels never get URLs
+
 **Status:** Accepted  
 **Date:** 2026-04-04
 

@@ -1,5 +1,7 @@
 # ADR-032: Split Pane Layout Tree
 
+**Decision (TL;DR):** Split pane layout as serializable tree: VS Code grid + Obsidian flexibility
+
 **Status:** Accepted (2026-09-04) — **Implementation complete (2026-09-05)**
 **Date:** 2026-09-04
 **Extends:** ADR-018 (registry-driven workbench), ADR-025 (tab lifecycle and persistence)

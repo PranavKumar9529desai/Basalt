@@ -1,5 +1,7 @@
 # ADR-008: Native Search Architecture — Tantivy + Nucleo
 
+**Decision (TL;DR):** Native search: Tantivy full-text + Nucleo fuzzy, two-stage scoring
+
 **Status:** Accepted  
 **Date:** 2026-04-04  
 **Spec:** [docs/superpowers/specs/2026-04-04-native-search-design.md](../superpowers/specs/2026-04-04-native-search-design.md)

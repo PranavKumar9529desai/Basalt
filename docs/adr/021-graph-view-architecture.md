@@ -1,5 +1,7 @@
 # ADR-021: Graph View Architecture
 
+**Decision (TL;DR):** Graph view: Rust compute + WebGL2 renderer, WASM force sim
+
 **Status:** Accepted (2026-08-29)
 **Date:** 2026-08-29
 **Supersedes/extends:** ADR-018 (view registry), ADR-020 (moves 3–6), ADR-004 (navigation), ADR-007 (Rust responsibility)

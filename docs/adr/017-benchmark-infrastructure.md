@@ -1,5 +1,7 @@
 # ADR-017: Benchmark Infrastructure — Criterion for Performance Measurement
 
+**Decision (TL;DR):** Criterion benchmark infrastructure; gates at 5k and 25k vault scale
+
 **Status:** Accepted (implementation complete)
 **Date:** 2026-07-12
 

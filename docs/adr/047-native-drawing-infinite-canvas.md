@@ -1,5 +1,7 @@
 # ADR-047: Native Drawing and Infinite Whiteboard Integration
 
+**Decision (TL;DR):** Native drawing: Excalidraw format (`*.excalidraw.md`), marker-routed leaf
+
 **Status:** Accepted · Amended 2026-09-11 — drawing format decision revised (§4 + §9)
 **Date:** 2026-09-10  
 **Extends:** ADR-018 (registry-driven workbench), ADR-020 (desktop-tier performance), ADR-029 (single renderer), ADR-032 (split pane layout tree), ADR-034 (embed rendering), ADR-035 (infinite canvas), ADR-042 (vault parallel indexing and binary cache), ADR-043 (full-text and fuzzy search)

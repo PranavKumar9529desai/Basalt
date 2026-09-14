@@ -1,5 +1,7 @@
 # ADR-020: Desktop-Tier Performance Architecture
 
+**Decision (TL;DR):** Desktop-tier performance architecture: <16 ms input, <800 ms TTI
+
 **Status:** Accepted (moves 1, 2 & 4 implemented; 3, 5, 6 proposed)
 **Date:** 2026-08-24
 

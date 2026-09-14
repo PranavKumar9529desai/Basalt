@@ -1,5 +1,7 @@
 # ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core
 
+**Decision (TL;DR):** Native kanban: obsidian-kanban format compat with a Rust core (`basalt-kanban`)
+
 **Status:** Accepted (2026-09-12)
 **Date:** 2026-09-12
 **Extends:** ADR-018 (Registry-Driven Workbench — leaf registry), ADR-047 (Native Drawing — marker-authoritative leaf routing), ADR-007 (TypeScript vs Rust Responsibility Split), ADR-048 (Native Task Management — task model, `tasks:board-view` deferred)

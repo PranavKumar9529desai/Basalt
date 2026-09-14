@@ -1,5 +1,7 @@
 # ADR-023: Inline Note Title + Rename
 
+**Decision (TL;DR):** Inline note title rendered from first H1; scroller-injected, rename surface
+
 **Status:** Accepted (2026-08-30)
 **Date:** 2026-08-30
 **Supersedes/extends:** ADR-010 (completes creation → naming flow), ADR-022 (supplements the frontmatter `title` property), ADR-019 (decoration pipeline), ADR-018 (leaf registry)
