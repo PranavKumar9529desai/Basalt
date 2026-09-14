@@ -254,7 +254,7 @@ HTML.
 - `dompurify` is added to the frontend bundle (~7KB gzipped). This is
   acceptable for the security guarantees it provides.
 - Inline HTML stays raw-with-mark (deferred); the reading-mode `<span
-  style="color:red">text</span>` validation item below is not yet met.
+style="color:red">text</span>` validation item below is not yet met.
 
 ## Validation
 

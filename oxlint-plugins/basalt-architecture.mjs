@@ -236,7 +236,6 @@ const noRawButtonInApps = {
   },
 };
 
-
 /**
  * 6. no-sidebar-vocabulary / no-strip-vocabulary — vocabulary enforcement
  *    (CONVENTIONS §1.6 one-concept-one-word). "sidebar" and noun-"Strip"
@@ -278,12 +277,18 @@ function reportBannedIdentifiers(context, patterns, exempt) {
     );
   };
   return {
-    Identifier(node) { if (!isImport(node)) check(node); },
+    Identifier(node) {
+      if (!isImport(node)) check(node);
+    },
     VariableDeclarator(node) {
       if (node.id.type === "Identifier") checkName(node.id, node.id.name);
     },
-    FunctionDeclaration(node) { checkName(node.id, node.id.name); },
-    ClassDeclaration(node) { checkName(node.id, node.id.name); },
+    FunctionDeclaration(node) {
+      checkName(node.id, node.id.name);
+    },
+    ClassDeclaration(node) {
+      checkName(node.id, node.id.name);
+    },
   };
 }
 

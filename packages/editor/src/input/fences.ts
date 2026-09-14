@@ -32,7 +32,11 @@ function hasClosingFenceBelow(
   for (let n = fromLine + 1; n <= doc.lines; n++) {
     const run = /^[ \t]{0,3}(`{3,})/.exec(doc.line(n).text);
     // A closing fence has no info string after the backtick run.
-    if (run && run[1].length >= openCount && /^[ \t]*$/.test(doc.line(n).text.slice(run[0].length))) {
+    if (
+      run &&
+      run[1].length >= openCount &&
+      /^[ \t]*$/.test(doc.line(n).text.slice(run[0].length))
+    ) {
       return true;
     }
   }

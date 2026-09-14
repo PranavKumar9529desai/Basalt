@@ -47,7 +47,7 @@ run it top-to-bottom — it names the culprit instead of guessing.
    one frame). Report → `editor-benchmark.md`.
 3. **Attribute the cost with `dev:editor-benchmark-isolation`** — same run
    once per extension group, cumulatively: `base → +syntax → +input →
-   +live-preview → +suggestions → +links → +block-widgets → full`. The group
++live-preview → +suggestions → +links → +block-widgets → full`. The group
    that first explodes is your culprit. The task feature lives in
    `+live-preview` (checkbox/signifier decorations) and `+block-widgets`
    (the ```tasks query widget) — a task regression shows up there. → `editor-benchmark-isolation.md`.

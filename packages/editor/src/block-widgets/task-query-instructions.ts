@@ -4,7 +4,11 @@
 // lines survive untouched. Round-trips through parseTaskQuery exactly:
 // serializing a state then parsing it yields the same state.
 
-import type { TaskDisplayOptions, TaskSort, TaskView } from "./task-query-types";
+import type {
+  TaskDisplayOptions,
+  TaskSort,
+  TaskView,
+} from "./task-query-types";
 import { splitInstructionChunks } from "./task-query-parser";
 
 /** Display instructions the builder owns, keyed to TaskDisplayOptions flags. */
@@ -46,9 +50,7 @@ export function isOwnedInstructionLine(rawLine: string): boolean {
 }
 
 /** Serialize a display snapshot to instruction lines (parser round-trip). */
-export function serializeDisplayLines(
-  display: TaskDisplayOptions,
-): string[] {
+export function serializeDisplayLines(display: TaskDisplayOptions): string[] {
   const lines: string[] = [];
   if (display.view !== "table") lines.push(`view ${display.view}`);
   if (display.shortMode) lines.push("short mode");

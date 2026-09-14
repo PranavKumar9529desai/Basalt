@@ -12,7 +12,10 @@ import {
 import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 import { IconCalendar } from "@tabler/icons-react";
 
-import { FileExplorerHeaderActions, FileExplorerView } from "./views/FileExplorer";
+import {
+  FileExplorerHeaderActions,
+  FileExplorerView,
+} from "./views/FileExplorer";
 
 // Right-dock views are not needed to render the initial workspace. Keep their
 // registries synchronous, but defer each implementation until its tab is
@@ -110,7 +113,6 @@ viewRegistry.register({
   side: "right",
   component: AssetsView,
 });
-
 
 leafRegistry.register({
   type: "markdown",

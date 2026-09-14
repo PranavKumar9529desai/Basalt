@@ -10,7 +10,6 @@ import type {
 } from "../types";
 import type { Ref } from "./interactions";
 
-
 export function buildPersistedState(
   values: PersistenceValues,
   camera: ViewTransform,

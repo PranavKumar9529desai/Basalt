@@ -24,12 +24,10 @@ function resolveTailwindSources(): Plugin {
     },
     transform(code, id) {
       if (!/\.[cm]?css($|\?)/.test(id) || !code.includes("@source")) return;
-      return code.replace(
-        /@source\s+"([^"]+)"/g,
-        (match, p) =>
-          /\//.test(p) && !p.startsWith("/")
-            ? `@source "${path.resolve(root, p).split(path.sep).join("/")}"`
-            : match,
+      return code.replace(/@source\s+"([^"]+)"/g, (match, p) =>
+        /\//.test(p) && !p.startsWith("/")
+          ? `@source "${path.resolve(root, p).split(path.sep).join("/")}"`
+          : match,
       );
     },
   };

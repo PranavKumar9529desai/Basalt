@@ -14,11 +14,7 @@ import type {
   DockTabMenuEntry,
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
-import type {
-  DockGroupState,
-  DockState,
-  DockTabState,
-} from "../features/tabs";
+import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {

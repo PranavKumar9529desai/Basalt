@@ -2,7 +2,6 @@
 
 > Extracted from CONVENTIONS.md §9 (2026-09-14). Compact tree lives in AGENTS.md.
 
-
 ```
 apps/tauri/src/
 ├── app-shell/                     # Layout composition (thin glue, no orchestration)
@@ -124,4 +123,3 @@ packages/ui/src/components/
 Direction (view registry, leaf types, pane splits) is defined in
 [ADR-018](docs/adr/018-registry-driven-workbench.md) — update this section
 as phases land.
-

@@ -255,9 +255,7 @@ describe("parseTaskQuery — display options", () => {
   });
 
   it("full mode re-enables anchor columns", () => {
-    const { display } = parseTaskQuery(
-      "short mode\nfull mode",
-    );
+    const { display } = parseTaskQuery("short mode\nfull mode");
     expect(display.hideStart).toBe(false);
     expect(display.hideCreated).toBe(false);
     expect(display.hideRecurrence).toBe(false);
@@ -343,7 +341,10 @@ describe("parseTaskQuery — combined instructions on one line", () => {
   });
 
   it("parses a multi-word date op + limit on one line", () => {
-    const parsed = parseTaskQuery("happens on or after tomorrow limit 10", today);
+    const parsed = parseTaskQuery(
+      "happens on or after tomorrow limit 10",
+      today,
+    );
     expect(parsed.unsupported).toEqual([]);
     expect(parsed.query.filters).toEqual([
       { field: "happens", op: "on_or_after", value: "2026-09-11" },
@@ -390,9 +391,7 @@ describe("parseTaskQuery — combined instructions on one line", () => {
     );
     expect(parsed.unsupported).toEqual([]);
     expect(parsed.query.filters).toHaveLength(1);
-    expect(parsed.query.sorts).toEqual([
-      { field: "priority", reverse: true },
-    ]);
+    expect(parsed.query.sorts).toEqual([{ field: "priority", reverse: true }]);
     expect(parsed.query.limit).toBe(5);
   });
 

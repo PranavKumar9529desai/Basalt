@@ -41,7 +41,13 @@ export type RenameResult =
  *  caller (ADR-049 keeps dimensions with the pixel data). */
 export type PastedImageData =
   | { kind: "encoded"; mime: string; data: Uint8Array }
-  | { kind: "rgba"; mime: string; data: Uint8Array; width: number; height: number };
+  | {
+      kind: "rgba";
+      mime: string;
+      data: Uint8Array;
+      width: number;
+      height: number;
+    };
 
 /**
  * A registrable leaf type (ADR-018 Phase 2) — the kind of content a tab

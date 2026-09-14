@@ -43,8 +43,8 @@ Highlights (what a future agent should know):
    pub discipline (`mod expr`/`mod page_row`, test switched to
    `basalt_types::compare_typed`); **document→note rename** across crates +
    apps (`is_note_path`, `Vault::add_note/remove_note`, `NoteGraph::add_note/
-   remove_note`). Tantivy keeps its own `add_document/remove_document` —
-   lucene *document* semantics, deliberate.
+remove_note`). Tantivy keeps its own `add_document/remove_document` —
+   lucene _document_ semantics, deliberate.
 5. **Dead code** — `tabCommands` wired into shared barrel (11 commands were
    never registered; now `shared/commands/workspaceCommands.ts`), obsolete
    `graph_renderer.ts` re-export, `TabListFrame.tsx`, `useDockDnd.ts`
@@ -68,8 +68,8 @@ All deferred crate-level items shipped. Gates green at tag time:
    basalt-vault `path_utils` module deleted.
 5. **Graph snapshot → `basalt-vault::snapshot`** (NOT basalt-graph — dependency
    cycle). `build_graph_snapshot`, `encode_graph_snapshot_binary`, `cc_clusters`
-   + tests moved; apps `vault/graph.rs` + `cc.rs` + tests deleted; `get_graph`
-   calls crate directly.
+   - tests moved; apps `vault/graph.rs` + `cc.rs` + tests deleted; `get_graph`
+     calls crate directly.
 6. **Fused indexing unified** — `basalt_vault::prepare_note_batch` is the shared
    parallel read+metadata+tags kernel for `index_directory`,
    `incremental_reindex`, fused boot indexing, and mtime-sync re-indexing.

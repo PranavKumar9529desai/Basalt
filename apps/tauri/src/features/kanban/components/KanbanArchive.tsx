@@ -17,7 +17,11 @@ export interface KanbanArchiveProps {
   onDelete: (entryIndex: number) => void;
 }
 
-export function KanbanArchive({ archive, onRestore, onDelete }: KanbanArchiveProps) {
+export function KanbanArchive({
+  archive,
+  onRestore,
+  onDelete,
+}: KanbanArchiveProps) {
   const [open, setOpen] = useState(false);
   const count = cardCount(archive.entries);
 
@@ -36,7 +40,10 @@ export function KanbanArchive({ archive, onRestore, onDelete }: KanbanArchivePro
             {count}
           </span>
           <IconChevronDown
-            className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
+            className={cn(
+              "h-3.5 w-3.5 transition-transform",
+              open && "rotate-180",
+            )}
           />
         </span>
       </Button>
@@ -45,7 +52,11 @@ export function KanbanArchive({ archive, onRestore, onDelete }: KanbanArchivePro
         <div className="flex max-h-40 flex-col gap-1 overflow-y-auto border-t border-[var(--sat-layout-border)] px-2 py-2">
           {archive.entries.map((entry, entryIndex) =>
             typeof entry === "string" ? (
-              <div key={`raw-${entryIndex}`} className="h-1" aria-hidden="true" />
+              <div
+                key={`raw-${entryIndex}`}
+                className="h-1"
+                aria-hidden="true"
+              />
             ) : (
               <div
                 key={entryIndex}

@@ -43,7 +43,10 @@ export function FileExplorerView() {
   );
 
   return (
-    <div onKeyDownCapture={handleTreeKeyDown} className="flex h-full min-h-0 flex-col">
+    <div
+      onKeyDownCapture={handleTreeKeyDown}
+      className="flex h-full min-h-0 flex-col"
+    >
       <FileTree
         visibleNodes={visibleNodes}
         openFolders={openFolders}

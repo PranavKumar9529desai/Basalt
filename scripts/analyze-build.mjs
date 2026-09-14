@@ -20,7 +20,10 @@ config.plugins.push({
     const graph = {};
     for (const [name, chunk] of Object.entries(bundle)) {
       if (chunk.type !== "chunk") {
-        graph[name] = { asset: true, size: chunk.source?.length ?? chunk.originalFileName?.length ?? 0 };
+        graph[name] = {
+          asset: true,
+          size: chunk.source?.length ?? chunk.originalFileName?.length ?? 0,
+        };
         continue;
       }
       graph[name] = {

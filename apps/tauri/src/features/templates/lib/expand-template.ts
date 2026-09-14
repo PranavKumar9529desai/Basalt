@@ -5,7 +5,6 @@ import {
 } from "./date-format";
 import type { TemplateContext } from "../types";
 
-
 /** `{{var}}` / `{{var:format}}` with optional surrounding whitespace inside the braces. */
 const VARIABLE_RE = /\{\{\s*(date|time|title)(?::\s*([^}]+?))?\s*\}\}/g;
 

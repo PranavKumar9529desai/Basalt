@@ -53,9 +53,10 @@ export function renderTaskQueryResult(
       )
       .join("");
   } else {
-    body = parsed.display.view === "table"
-      ? `${renderTableHeader()}<ul class="cm-task-table">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`
-      : `<ul class="cm-task-list">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`;
+    body =
+      parsed.display.view === "table"
+        ? `${renderTableHeader()}<ul class="cm-task-table">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`
+        : `<ul class="cm-task-list">${groups.map((group) => group.rows.map((row) => render(row, interactive)).join("")).join("")}</ul>`;
   }
 
   let toolbar = "";
@@ -89,7 +90,9 @@ function renderRow(row: TaskRowView, interactive: boolean): string {
   const linkHtml = row.link
     ? `<a class="cm-task-backlink internal-link" href="#" data-name="${escapeHtml(row.link.name)}" data-path="${escapeHtml(row.link.path)}">${escapeHtml(row.link.name)}</a>`
     : "";
-  const fileHtml = row.link ? `<span class="cm-task-file">${linkHtml}</span>` : "";
+  const fileHtml = row.link
+    ? `<span class="cm-task-file">${linkHtml}</span>`
+    : "";
   const checkbox = interactive
     ? `<button type="button" class="cm-task-checkbox" data-tq-toggle data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></button>`
     : `<span class="cm-task-checkbox" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
@@ -106,12 +109,20 @@ function renderTable(row: TaskRowView, interactive: boolean): string {
   const checkbox = interactive
     ? `<button type="button" class="cm-task-checkbox" title="${statusTitle}" aria-label="${statusTitle}" data-tq-toggle data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></button>`
     : `<span class="cm-task-checkbox" title="${statusTitle}" aria-label="${statusTitle}" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
-  const priority = row.priority && row.priority !== "none"
-    ? `<span class="cm-task-chip ${priorityClass(row.priority)}">${escapeHtml(priorityLabel(row.priority))}</span>`
+  const priority =
+    row.priority && row.priority !== "none"
+      ? `<span class="cm-task-chip ${priorityClass(row.priority)}">${escapeHtml(priorityLabel(row.priority))}</span>`
+      : `<span class="cm-task-table-muted">—</span>`;
+  const due = row.due
+    ? `<span class="cm-task-chip cm-task-date--due">📅 ${escapeHtml(row.due)}</span>`
     : `<span class="cm-task-table-muted">—</span>`;
-  const due = row.due ? `<span class="cm-task-chip cm-task-date--due">📅 ${escapeHtml(row.due)}</span>` : `<span class="cm-task-table-muted">—</span>`;
   const tags = row.tags.length
-    ? row.tags.map((tag) => `<span class="cm-task-chip cm-task-tag">#${escapeHtml(tag)}</span>`).join("")
+    ? row.tags
+        .map(
+          (tag) =>
+            `<span class="cm-task-chip cm-task-tag">#${escapeHtml(tag)}</span>`,
+        )
+        .join("")
     : `<span class="cm-task-table-muted">—</span>`;
   const extraChips = row.chips
     .filter(

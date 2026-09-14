@@ -34,7 +34,6 @@ type GraphExports = {
 
 // --- Worker protocol types (imported by the engine with `import type`) ------
 
-
 export type GraphWorkerMessage =
   | GraphFrame
   | { action: "error"; message: string };

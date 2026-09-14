@@ -80,24 +80,24 @@ export function SideDock({ side, className }: SideDockProps) {
           />
         ))}
       </DockPanel>
-      {dockPosition && state.origin ? (
-        createPortal(
-          <div
-            className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] shadow-lg"
-            style={{ left: dockPosition.x + 10, top: dockPosition.y + 12 }}
-          >
-            {viewRegistry.get(
-              dock.tabs[state.origin.tabId]?.viewType ?? "",
-            ) ? (
-              <ViewIcon
-                viewType={dock.tabs[state.origin.tabId]?.viewType ?? ""}
-              />
-            ) : null}
-            <span className="truncate">{draggedLabel}</span>
-          </div>,
-          document.body,
-        )
-      ) : null}
+      {dockPosition && state.origin
+        ? createPortal(
+            <div
+              className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] shadow-lg"
+              style={{ left: dockPosition.x + 10, top: dockPosition.y + 12 }}
+            >
+              {viewRegistry.get(
+                dock.tabs[state.origin.tabId]?.viewType ?? "",
+              ) ? (
+                <ViewIcon
+                  viewType={dock.tabs[state.origin.tabId]?.viewType ?? ""}
+                />
+              ) : null}
+              <span className="truncate">{draggedLabel}</span>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

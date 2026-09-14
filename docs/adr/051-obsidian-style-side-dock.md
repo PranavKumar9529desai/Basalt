@@ -14,7 +14,7 @@
 
 ### 1.1 What Obsidian's right dock actually is
 
-Obsidian's sidebars are not a pile of panels. The workspace is a **tree**: a `Workspace` root with three special split nodes — *left*, *right* (both `WorkspaceSidedock`, a subclass of `WorkspaceSplit`), and *root*. The defining constraint of a side dock is that **its direct children must be tab-group items** — so a dock is a vertical stack of *tab groups*, and each group shows **one active view at a time**, switched by an **icon-only tab strip** (tooltips on hover, active icon highlighted).
+Obsidian's sidebars are not a pile of panels. The workspace is a **tree**: a `Workspace` root with three special split nodes — _left_, _right_ (both `WorkspaceSidedock`, a subclass of `WorkspaceSplit`), and _root_. The defining constraint of a side dock is that **its direct children must be tab-group items** — so a dock is a vertical stack of _tab groups_, and each group shows **one active view at a time**, switched by an **icon-only tab strip** (tooltips on hover, active icon highlighted).
 
 Observed UX properties (all from the official Help / dev docs):
 
@@ -28,14 +28,14 @@ Observed UX properties (all from the official Help / dev docs):
 8. **Collapse/expand** via a corner/edge control; width is drag-resizable; the whole composition **persists**.
 9. **Views are registry contributions**: plugins call `registerView(type, viewCreator)`; the shell knows no view internals. The default right dock (Backlinks, Outline) is just a couple of registered core views.
 
-The internal model is the source of the UX: a dock leaf = one container for a registered *view type*; the dock itself is generic.
+The internal model is the source of the UX: a dock leaf = one container for a registered _view type_; the dock itself is generic.
 
 ### 1.2 Basalt's current right dock — the three problems
 
 Today Basalt's right dock (ADR-018) renders every registered right-side view as a **stacked section** (`SideDock` "stacked mode", triggered by the `section: true` flag on each descriptor):
 
 1. **Everything, all at once.** Backlinks, Tags, Calendar, Assets, and TableControls all render simultaneously in one vertical column, each with its own collapsible drawer header. Obsidian shows **one** view per group; ours shows five. At Obsidian's bar this reads as clutter, and vertical space is permanently consumed by panels the user doesn't want visible.
-2. **Every icon is permanent chrome.** The dock header is a row of toggle buttons — one per registered view — with no close, reorder, pin, or auto-open. Registered ≠ wanted; there is no way to *not* see a view.
+2. **Every icon is permanent chrome.** The dock header is a row of toggle buttons — one per registered view — with no close, reorder, pin, or auto-open. Registered ≠ wanted; there is no way to _not_ see a view.
 3. **Contextual tooling is docked.** `table-controls` (insert row/column, delete, align, move) is a dock section that mutates the active editor cursor. These actions already exist inline in the table widget (`packages/editor/src/block-widgets/table-widget.ts` uses `insertColumnRight` etc.) and in `shared/commands/tableCommands`. Obsidian never docks table mutations — format tooling lives on the table surface, not in a sidebar.
 
 Collapsed, the right dock renders **nothing** (no edge strip, no rail); the only affordances are the header-band toggle and the ribbon Backlinks button.
@@ -50,10 +50,10 @@ Replace the stacked-sections dock with an Obsidian-style **dock-of-groups** mode
 
 ### 2.1 Vocabulary (CONVENTIONS §1.6 additions)
 
-| Term | Means | Canonical examples |
-| ---- | ----- | ------------------ |
-| **dock group** | One vertical stack level inside a dock: an icon tab strip + one active dock tab | `DockGroupState`, `DockGroupStrip` |
-| **dock tab** | An open instance of a registered view inside a dock group | `DockTabState`, `useDockTabContext` |
+| Term           | Means                                                                           | Canonical examples                  |
+| -------------- | ------------------------------------------------------------------------------- | ----------------------------------- |
+| **dock group** | One vertical stack level inside a dock: an icon tab strip + one active dock tab | `DockGroupState`, `DockGroupStrip`  |
+| **dock tab**   | An open instance of a registered view inside a dock group                       | `DockTabState`, `useDockTabContext` |
 
 Existing terms **view** and **dock** are unchanged. The `section` concept is **removed** — no synonyms, no leftover naming (`SidebarSection` is deleted).
 
@@ -120,7 +120,7 @@ Click → activate; hover → tooltip; right-click → ContextMenu (see §2.4); 
 
 ## 4. Deferred / roadmap
 
-- **Phase 4 — Notes in the dock (stretch):** `dockOpenPath(path)` — a pinned *note* dock tab (viewType `"markdown"` with path state) — Obsidian's "drag a note into the sidebar". Requires the lazy markdown leaf; only if no blocker surfaces.
+- **Phase 4 — Notes in the dock (stretch):** `dockOpenPath(path)` — a pinned _note_ dock tab (viewType `"markdown"` with path state) — Obsidian's "drag a note into the sidebar". Requires the lazy markdown leaf; only if no blocker surfaces.
 - **Phase 5 — Fold docks into the ADR-032 layout tree** (separate ADR if it grows): Make `LayoutNode` express the full workspace (left split / root / right split as one tree, Obsidian's shape) so dock↔root drag and linked-view groups are one mechanism. The dock state model is deliberately isomorphic so this is a serialization swap, not a redesign.
 
 ---
@@ -138,10 +138,11 @@ Reducer behavior/invariant tests (open/dedupe, close-with-neighbor, empty-group 
 ## 7. Non-goals
 
 - Plugin host (ADR-018 Phase 5) — the registry affordances are the plugin surface; no plugin runtime.
-- Pop-out windows; linked-view *groups* (`setGroup` parity) — deferred to Phase 5's tree union.
+- Pop-out windows; linked-view _groups_ (`setGroup` parity) — deferred to Phase 5's tree union.
 - Outlined "Outline" view itself — it becomes a five-line registration once the dock lands; the ADR only makes room for it.
 
 ## 8. Consequences
+
 - **Positive:** dock chrome is generic — close/reorder/pin/auto-open come free for every registered view; adding a view stays one registration (ADR-018 unchanged); contextual tooling is expelled from the dock by rule (§2.6); the collapsed dock is hidden, not demanding (Obsidian parity).
 - **Positive:** performance posture intact — no new IPC, one mounted view per group, keep-alive via CSS (no React remount churn), strips are O(tabs).
 - **Negative:** `SideDock` grows during Phase 2 — the ≤200-line shell budget is met by delegating strip/menu to `packages/ui` primitives; keep the rewire in `features/tabs` store actions.

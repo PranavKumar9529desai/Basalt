@@ -40,7 +40,10 @@ export const getTasksQueryFacet = Facet.define<
  * engine-reported row points at. The feature layer owns the mutation (IPC /
  * edit modal); this package only carries the reference.
  */
-export type TaskRowActionFn = (path: string, line: number) => void | Promise<unknown>;
+export type TaskRowActionFn = (
+  path: string,
+  line: number,
+) => void | Promise<unknown>;
 
 /** Dependency facet — toggle a task's checkbox at (path, line). */
 export const onToggleTaskFacet = Facet.define<
@@ -53,7 +56,6 @@ export const onEditTaskFacet = Facet.define<
   TaskRowActionFn | undefined,
   TaskRowActionFn | undefined
 >({ combine: (values) => values[0] });
-
 
 const taskCache = new Map<string, QueryResult>();
 
@@ -110,7 +112,6 @@ export class TaskQueryWidget extends WidgetType {
   /** True once CM destroys this widget — no further mounts may be scheduled. */
   private destroyed = false;
 
-
   constructor(
     private readonly body: string,
     private readonly runTasks: RunTasksQueryFn | undefined,
@@ -139,7 +140,6 @@ export class TaskQueryWidget extends WidgetType {
     );
   }
 
-
   /**
    * Re-fetch and re-render in place when vault data changed under a visible
    * block — the dynamic-widget update path. Rows live in OTHER files, so no
@@ -161,7 +161,6 @@ export class TaskQueryWidget extends WidgetType {
       div;
     this.fetchDomInto(content, div, view, cacheKey, parsed);
   }
-
 
   /** DOM-path fetch → innerHTML swap. Shared by first load and refresh(); the
    *  generation guard makes the newest fetch win over late resolves. */
@@ -231,7 +230,6 @@ export class TaskQueryWidget extends WidgetType {
     const cacheKey = `${todayKey()}::${this.body}`;
     const cached = taskCache.get(cacheKey);
 
-
     // One path for every surface: reading/search/PDF render static HTML,
     // live preview renders the interactive surface (toolbar + row menus +
     // button checkboxes) through the same emitter.
@@ -250,8 +248,6 @@ export class TaskQueryWidget extends WidgetType {
 
     return div;
   }
-
-
 
   /** Delegated click handler so backlinks open notes via onOpenLink.
    *  Returns the cleanup that detaches it. */

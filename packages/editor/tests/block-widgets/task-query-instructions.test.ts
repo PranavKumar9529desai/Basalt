@@ -90,22 +90,22 @@ describe("rewriteTaskQueryBody", () => {
   });
 });
 
-  it("splits a combined one-liner so the toolbar limit replaces it", () => {
-    const next = rewriteTaskQueryBody("not done limit 20\n", { limit: 10 });
-    expect(next).toBe("not done\nlimit 10\n");
-  });
+it("splits a combined one-liner so the toolbar limit replaces it", () => {
+  const next = rewriteTaskQueryBody("not done limit 20\n", { limit: 10 });
+  expect(next).toBe("not done\nlimit 10\n");
+});
 
-  it("clearing the limit removes it from a combined one-liner", () => {
-    const next = rewriteTaskQueryBody("tags include #work limit 20\n", {
-      limit: null,
-    });
-    expect(next).toBe("tags include #work\n");
+it("clearing the limit removes it from a combined one-liner", () => {
+  const next = rewriteTaskQueryBody("tags include #work limit 20\n", {
+    limit: null,
   });
+  expect(next).toBe("tags include #work\n");
+});
 
-  it("keeps an unknown combined line verbatim", () => {
-    const next = rewriteTaskQueryBody("bogus line limit 20\n", { limit: 10 });
-    expect(next).toBe("bogus line limit 20\nlimit 10\n");
-  });
+it("keeps an unknown combined line verbatim", () => {
+  const next = rewriteTaskQueryBody("bogus line limit 20\n", { limit: 10 });
+  expect(next).toBe("bogus line limit 20\nlimit 10\n");
+});
 
 describe("isOwnedInstructionLine", () => {
   it.each([

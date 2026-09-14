@@ -111,162 +111,162 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
         <div className="flex-1 px-5 py-4">
           <ScrollArea className="h-full">
             <div className="space-y-4">
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
-              Note
-            </span>
-            <p className="text-sm text-[var(--sat-text-primary)] truncate">
-              {noteName}
-            </p>
-          </div>
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                  Note
+                </span>
+                <p className="text-sm text-[var(--sat-text-primary)] truncate">
+                  {noteName}
+                </p>
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
-                Page Size
-              </span>
-              <Select.Root
-                value={options.pageSize}
-                onValueChange={(v) => {
-                  if (v !== null) setOptions({ pageSize: v as PageSize });
-                }}
-                items={PAGE_SIZES}
-              >
-                <Select.Trigger className="w-full">
-                  <Select.Value />
-                  <Select.Icon>
-                    <IconChevronDown size={12} />
-                  </Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Positioner sideOffset={4} align="start">
-                    <Select.Popup className="z-[60] min-w-[140px]">
-                      <Select.List>
-                        {PAGE_SIZES.map((size) => (
-                          <Select.Item key={size.value} value={size.value}>
-                            <Select.ItemText>{size.label}</Select.ItemText>
-                            <Select.ItemIndicator>
-                              <IconCheck size={12} className="shrink-0" />
-                            </Select.ItemIndicator>
-                          </Select.Item>
-                        ))}
-                      </Select.List>
-                    </Select.Popup>
-                  </Select.Positioner>
-                </Select.Portal>
-              </Select.Root>
-            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                    Page Size
+                  </span>
+                  <Select.Root
+                    value={options.pageSize}
+                    onValueChange={(v) => {
+                      if (v !== null) setOptions({ pageSize: v as PageSize });
+                    }}
+                    items={PAGE_SIZES}
+                  >
+                    <Select.Trigger className="w-full">
+                      <Select.Value />
+                      <Select.Icon>
+                        <IconChevronDown size={12} />
+                      </Select.Icon>
+                    </Select.Trigger>
+                    <Select.Portal>
+                      <Select.Positioner sideOffset={4} align="start">
+                        <Select.Popup className="z-[60] min-w-[140px]">
+                          <Select.List>
+                            {PAGE_SIZES.map((size) => (
+                              <Select.Item key={size.value} value={size.value}>
+                                <Select.ItemText>{size.label}</Select.ItemText>
+                                <Select.ItemIndicator>
+                                  <IconCheck size={12} className="shrink-0" />
+                                </Select.ItemIndicator>
+                              </Select.Item>
+                            ))}
+                          </Select.List>
+                        </Select.Popup>
+                      </Select.Positioner>
+                    </Select.Portal>
+                  </Select.Root>
+                </div>
 
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
-                Orientation
-              </span>
-              <Select.Root
-                value={options.orientation}
-                onValueChange={(v) => {
-                  if (v !== null)
-                    setOptions({ orientation: v as PageOrientation });
-                }}
-                items={ORIENTATIONS}
-              >
-                <Select.Trigger className="w-full">
-                  <Select.Value />
-                  <Select.Icon>
-                    <IconChevronDown size={12} />
-                  </Select.Icon>
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Positioner sideOffset={4} align="start">
-                    <Select.Popup className="z-[60] min-w-[140px]">
-                      <Select.List>
-                        {ORIENTATIONS.map((o) => (
-                          <Select.Item key={o.value} value={o.value}>
-                            <Select.ItemText>{o.label}</Select.ItemText>
-                            <Select.ItemIndicator>
-                              <IconCheck size={12} className="shrink-0" />
-                            </Select.ItemIndicator>
-                          </Select.Item>
-                        ))}
-                      </Select.List>
-                    </Select.Popup>
-                  </Select.Positioner>
-                </Select.Portal>
-              </Select.Root>
-            </div>
-          </div>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                    Orientation
+                  </span>
+                  <Select.Root
+                    value={options.orientation}
+                    onValueChange={(v) => {
+                      if (v !== null)
+                        setOptions({ orientation: v as PageOrientation });
+                    }}
+                    items={ORIENTATIONS}
+                  >
+                    <Select.Trigger className="w-full">
+                      <Select.Value />
+                      <Select.Icon>
+                        <IconChevronDown size={12} />
+                      </Select.Icon>
+                    </Select.Trigger>
+                    <Select.Portal>
+                      <Select.Positioner sideOffset={4} align="start">
+                        <Select.Popup className="z-[60] min-w-[140px]">
+                          <Select.List>
+                            {ORIENTATIONS.map((o) => (
+                              <Select.Item key={o.value} value={o.value}>
+                                <Select.ItemText>{o.label}</Select.ItemText>
+                                <Select.ItemIndicator>
+                                  <IconCheck size={12} className="shrink-0" />
+                                </Select.ItemIndicator>
+                              </Select.Item>
+                            ))}
+                          </Select.List>
+                        </Select.Popup>
+                      </Select.Positioner>
+                    </Select.Portal>
+                  </Select.Root>
+                </div>
+              </div>
 
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="export-font-size"
-              className="text-xs font-medium text-[var(--sat-text-secondary)]"
-            >
-              Font Size
-            </Label>
-            <div className="flex items-center gap-3">
-              <Slider.Root
-                id="export-font-size"
-                value={options.fontSize}
-                onValueChange={(v) => setOptions({ fontSize: v })}
-                min={10}
-                max={20}
-                step={1}
-                className="flex-1"
-              >
-                <Slider.Control>
-                  <Slider.Track>
-                    <Slider.Indicator />
-                  </Slider.Track>
-                  <Slider.Thumb />
-                </Slider.Control>
-              </Slider.Root>
-              <span className="text-xs tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
-                {options.fontSize}px
-              </span>
-            </div>
-          </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="export-font-size"
+                  className="text-xs font-medium text-[var(--sat-text-secondary)]"
+                >
+                  Font Size
+                </Label>
+                <div className="flex items-center gap-3">
+                  <Slider.Root
+                    id="export-font-size"
+                    value={options.fontSize}
+                    onValueChange={(v) => setOptions({ fontSize: v })}
+                    min={10}
+                    max={20}
+                    step={1}
+                    className="flex-1"
+                  >
+                    <Slider.Control>
+                      <Slider.Track>
+                        <Slider.Indicator />
+                      </Slider.Track>
+                      <Slider.Thumb />
+                    </Slider.Control>
+                  </Slider.Root>
+                  <span className="text-xs tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
+                    {options.fontSize}px
+                  </span>
+                </div>
+              </div>
 
-          <div className="space-y-2">
-            <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
-              Include
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              <SmartCheckbox
-                id="include-theme"
-                label="App color theme"
-                checked={options.includeTheme}
-                onChange={(v) => setOptions({ includeTheme: v })}
-                available
-              />
-              <SmartCheckbox
-                id="include-properties"
-                label="Frontmatter properties"
-                checked={options.includeProperties}
-                onChange={(v) => setOptions({ includeProperties: v })}
-                available={contentFeatures.hasFrontmatter}
-              />
-              <SmartCheckbox
-                id="include-images"
-                label="Images"
-                checked={options.includeImages}
-                onChange={(v) => setOptions({ includeImages: v })}
-                available={contentFeatures.hasImages}
-              />
-              <SmartCheckbox
-                id="include-tables"
-                label="Tables"
-                checked={options.includeTables}
-                onChange={(v) => setOptions({ includeTables: v })}
-                available={contentFeatures.hasTables}
-              />
-              <SmartCheckbox
-                id="include-code-blocks"
-                label="Code blocks"
-                checked={options.includeCodeBlocks}
-                onChange={(v) => setOptions({ includeCodeBlocks: v })}
-                available={contentFeatures.hasCodeBlocks}
-              />
-            </div>
-          </div>
+              <div className="space-y-2">
+                <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                  Include
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <SmartCheckbox
+                    id="include-theme"
+                    label="App color theme"
+                    checked={options.includeTheme}
+                    onChange={(v) => setOptions({ includeTheme: v })}
+                    available
+                  />
+                  <SmartCheckbox
+                    id="include-properties"
+                    label="Frontmatter properties"
+                    checked={options.includeProperties}
+                    onChange={(v) => setOptions({ includeProperties: v })}
+                    available={contentFeatures.hasFrontmatter}
+                  />
+                  <SmartCheckbox
+                    id="include-images"
+                    label="Images"
+                    checked={options.includeImages}
+                    onChange={(v) => setOptions({ includeImages: v })}
+                    available={contentFeatures.hasImages}
+                  />
+                  <SmartCheckbox
+                    id="include-tables"
+                    label="Tables"
+                    checked={options.includeTables}
+                    onChange={(v) => setOptions({ includeTables: v })}
+                    available={contentFeatures.hasTables}
+                  />
+                  <SmartCheckbox
+                    id="include-code-blocks"
+                    label="Code blocks"
+                    checked={options.includeCodeBlocks}
+                    onChange={(v) => setOptions({ includeCodeBlocks: v })}
+                    available={contentFeatures.hasCodeBlocks}
+                  />
+                </div>
+              </div>
             </div>
           </ScrollArea>
         </div>

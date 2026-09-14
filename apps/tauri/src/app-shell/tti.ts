@@ -69,7 +69,10 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     const deadline = performance.now() + 600;
     const { promise, resolve } = Promise.withResolvers<void>();
     const poll = setInterval(() => {
-      if (marks["editor_committed"] !== undefined || performance.now() > deadline) {
+      if (
+        marks["editor_committed"] !== undefined ||
+        performance.now() > deadline
+      ) {
         clearInterval(poll);
         resolve();
       }

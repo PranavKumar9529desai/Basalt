@@ -10,7 +10,6 @@
  */
 import type { SplitTemplate } from "../types";
 
-
 const LEADING_FRONTMATTER_RE = /^---\n[\s\S]*?\n---[ \t]*\n?/;
 
 export function splitTemplateFrontmatter(template: string): SplitTemplate {

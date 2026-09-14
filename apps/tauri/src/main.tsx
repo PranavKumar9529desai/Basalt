@@ -16,8 +16,7 @@ ttiMark("js_entry");
 // React paint — including bundle fetch+eval, which this log quantifies
 // (window.__basaltStart is stamped by an inline script in index.html, before
 // any module was fetched).
-const basaltStart =
-  window.__basaltStart ?? performance.now();
+const basaltStart = window.__basaltStart ?? performance.now();
 console.log(
   `[boot] bundle fetch+eval: ${(performance.now() - basaltStart).toFixed(1)} ms (splash visible since nav start)`,
 );

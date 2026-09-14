@@ -59,7 +59,8 @@ if (import.meta.env.DEV) {
     if (!view) return;
     void (async () => {
       try {
-        const { createEditorExtensionGroups } = await import("@workspace/editor");
+        const { createEditorExtensionGroups } =
+          await import("@workspace/editor");
         const controller = resolveActiveController();
         if (!controller) return;
         // Fresh groups per run — never share plugin instances with states

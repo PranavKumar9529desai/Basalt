@@ -25,12 +25,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  Suspense,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, Suspense } from "react";
 
 import {
   useTabsStore,

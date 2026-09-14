@@ -23,7 +23,6 @@ import { BufferSet } from "./buffers";
 import { FrameRenderer } from "./render";
 import type { GraphTransform } from "./types";
 
-
 export class GraphRenderer {
   private readonly ctx: ContextTracker;
   private readonly progs: ProgramSet;

@@ -2,7 +2,10 @@ import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 import { classifyMediaExtension } from "@workspace/editor/media";
-import { clearTaskQueryCache, refreshTaskQueryWidgets } from "@workspace/editor";
+import {
+  clearTaskQueryCache,
+  refreshTaskQueryWidgets,
+} from "@workspace/editor";
 import { extensionOf } from "@workspace/ui";
 
 import { resolveLeafType } from "./resolveLeafType";
@@ -97,9 +100,10 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       .split(",")
       .map((status) => status.trim())
       .filter(Boolean);
-    const statusSequence = configuredSequence.length > 0
-      ? configuredSequence
-      : ["in_progress", "done"];
+    const statusSequence =
+      configuredSequence.length > 0
+        ? configuredSequence
+        : ["in_progress", "done"];
     const next = await toggleTaskRow(path, line, statusSequence);
     if (next) {
       // Task writes are self-write suppressed at the vault event boundary.

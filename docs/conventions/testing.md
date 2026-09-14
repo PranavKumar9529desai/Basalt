@@ -2,7 +2,6 @@
 
 > Extracted from CONVENTIONS.md §14 (2026-09-14).
 
-
 Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Every suite
 runs from the repo root in one command (`bun run test` → root
 `vitest.config.ts` with one project per package); CI runs the same command, so
@@ -10,12 +9,12 @@ a test outside `apps/tauri` can never go green on main unseen.
 
 ### 14.1 Placement
 
-| Surface | Where tests live | Convention |
-| ------- | ---------------- | ---------- |
-| `apps/tauri/` features | **Colocated** `*.test.ts(x)` next to the module | covers hooks/stores/components with Tauri/IPC mocks |
-| `packages/` (editor, keybindings) | **Centralized** `tests/` dirs with `_helpers/` barrel | packages with real test infrastructure (CM6 states, collectors, fixtures) |
-| `packages/ui/` pure logic | Colocated `*.test.ts` next to the module | props-in/DOM-out primitives |
-| Rust domain crates | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout |
+| Surface                           | Where tests live                                             | Convention                                                                |
+| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `apps/tauri/` features            | **Colocated** `*.test.ts(x)` next to the module              | covers hooks/stores/components with Tauri/IPC mocks                       |
+| `packages/` (editor, keybindings) | **Centralized** `tests/` dirs with `_helpers/` barrel        | packages with real test infrastructure (CM6 states, collectors, fixtures) |
+| `packages/ui/` pure logic         | Colocated `*.test.ts` next to the module                     | props-in/DOM-out primitives                                               |
+| Rust domain crates                | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout                                                     |
 
 ### 14.2 Shared helpers
 

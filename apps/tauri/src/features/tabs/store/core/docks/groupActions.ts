@@ -35,15 +35,13 @@ export function createGroupActions(
         const dock = state.docks[side] ?? baseDockState(side);
         // Target: explicit group, else the group already hosting this view
         // (dedupe), else the first group.
-        const target =
-          (options?.groupId
-            ? dock.groups.find((g) => g.id === options.groupId)
-            : undefined) ??
+        const target = (options?.groupId
+          ? dock.groups.find((g) => g.id === options.groupId)
+          : undefined) ??
           dock.groups.find((g) =>
             g.tabIds.some((id) => dock.tabs[id]?.viewType === viewType),
           ) ??
-          dock.groups[0] ??
-          {
+          dock.groups[0] ?? {
             id: `dock-${side}-${Date.now().toString(36)}`,
             tabIds: [],
             activeTabId: null,
@@ -83,7 +81,10 @@ export function createGroupActions(
                   ? { ...g, tabIds: [...g.tabIds, id], activeTabId: id }
                   : g,
               ),
-              tabs: { ...dock.tabs, [id]: { id, viewType, pinned: options?.pin ?? false } },
+              tabs: {
+                ...dock.tabs,
+                [id]: { id, viewType, pinned: options?.pin ?? false },
+              },
             },
           },
           persistVersion: state.persistVersion,
@@ -98,9 +99,7 @@ export function createGroupActions(
         const tab = dock?.tabs[tabId];
         if (!dock || !tab) return state;
         if (viewRegistry.get(tab.viewType)?.closable === false) return state;
-        const groupIdx = dock.groups.findIndex((g) =>
-          g.tabIds.includes(tabId),
-        );
+        const groupIdx = dock.groups.findIndex((g) => g.tabIds.includes(tabId));
         if (groupIdx === -1) return state;
         const group = dock.groups[groupIdx];
         const nextTabIds = group.tabIds.filter((id) => id !== tabId);
@@ -139,8 +138,7 @@ export function createGroupActions(
         nextGroups[srcIdx] = {
           ...src,
           tabIds: src.tabIds.filter((id) => id !== tabId),
-          activeTabId:
-            src.activeTabId === tabId ? null : src.activeTabId,
+          activeTabId: src.activeTabId === tabId ? null : src.activeTabId,
         };
         const sourceEmpty = nextGroups[srcIdx].tabIds.length === 0;
         if (sourceEmpty) nextGroups.splice(srcIdx, 1);
@@ -172,10 +170,17 @@ export function createGroupActions(
         const src = dock.groups[srcIdx];
         const tgt = dock.groups[tgtIdx];
         const nextGroups = [...dock.groups];
-        const offset = Math.max(0, Math.min(insertIndex ?? tgt.tabIds.length, tgt.tabIds.length));
+        const offset = Math.max(
+          0,
+          Math.min(insertIndex ?? tgt.tabIds.length, tgt.tabIds.length),
+        );
         nextGroups[tgtIdx] = {
           ...tgt,
-          tabIds: [...tgt.tabIds.slice(0, offset), tabId, ...tgt.tabIds.slice(offset)],
+          tabIds: [
+            ...tgt.tabIds.slice(0, offset),
+            tabId,
+            ...tgt.tabIds.slice(offset),
+          ],
           activeTabId: tabId,
         };
         nextGroups[srcIdx] = {
@@ -186,7 +191,8 @@ export function createGroupActions(
               ? (src.tabIds[src.tabIds.length - 1] ?? null)
               : src.activeTabId,
         };
-        if (nextGroups[srcIdx].tabIds.length === 0) nextGroups.splice(srcIdx, 1);
+        if (nextGroups[srcIdx].tabIds.length === 0)
+          nextGroups.splice(srcIdx, 1);
         return bump({
           docks: {
             ...state.docks,

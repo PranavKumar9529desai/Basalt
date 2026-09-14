@@ -13,12 +13,12 @@
 Clipboard behavior was scattered and thin. Each surface hand-rolled its own
 clipboard access with no shared abstraction:
 
-| Surface                    | Before                                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------ |
-| **Editor image paste**     | `pasteImageExtension` handled images only; `editor:paste` command used `navigator.clipboard.readText()` — no file/HTML/URL support, not atomic |
-| **Canvas paste**           | `// TODO: paste from clipboard` stub                                                            |
-| **File tree cut/copy**     | `useVaultClipboard` React state — died on restart, no copy-as                                   |
-| **Settings**               | Missing paste mode, URL-paste, `same-folder`/`subfolder` attachment modes                        |
+| Surface                | Before                                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Editor image paste** | `pasteImageExtension` handled images only; `editor:paste` command used `navigator.clipboard.readText()` — no file/HTML/URL support, not atomic |
+| **Canvas paste**       | `// TODO: paste from clipboard` stub                                                                                                           |
+| **File tree cut/copy** | `useVaultClipboard` React state — died on restart, no copy-as                                                                                  |
+| **Settings**           | Missing paste mode, URL-paste, `same-folder`/`subfolder` attachment modes                                                                      |
 
 Product bar is Obsidian clipboard parity (image paste → embed, canvas node
 copy/paste across sheets, file-tree cut/copy with in-memory-only semantics).
@@ -40,9 +40,9 @@ Layer 3: Feature copy/paste handlers               features/vault, features/canv
 
 1. **Single `ClipboardService`** in `shared/` (cross-feature infrastructure,
    imported by vault, editor, canvas, shell — never duplicated per feature):
-   - *System clipboard* (`readText`/`writeText`, `readImage`/`writeImage`) via
+   - _System clipboard_ (`readText`/`writeText`, `readImage`/`writeImage`) via
      `@tauri-apps/plugin-clipboard-manager` — persists across restarts.
-   - *Typed session clipboard* (`writeTyped`/`readTyped`/`clearTyped`/
+   - _Typed session clipboard_ (`writeTyped`/`readTyped`/`clearTyped`/
      `clearAllTyped`) — in-memory, **session-only**, cleared on boot
      (`Boot.tsx` calls `clearAllTyped()` so stale cut/canvas state never
      survives a restart).

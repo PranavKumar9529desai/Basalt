@@ -97,9 +97,27 @@ describe("docks slice", () => {
 
   beforeEach(() => {
     viewMap.clear();
-    registerView({ type: "file-tree", name: "Files", icon: () => null, side: "left", component: () => null });
-    registerView({ type: "backlinks", name: "Backlinks", icon: () => null, side: "right", component: () => null });
-    registerView({ type: "tags", name: "Tags", icon: () => null, side: "right", component: () => null });
+    registerView({
+      type: "file-tree",
+      name: "Files",
+      icon: () => null,
+      side: "left",
+      component: () => null,
+    });
+    registerView({
+      type: "backlinks",
+      name: "Backlinks",
+      icon: () => null,
+      side: "right",
+      component: () => null,
+    });
+    registerView({
+      type: "tags",
+      name: "Tags",
+      icon: () => null,
+      side: "right",
+      component: () => null,
+    });
     store = createTestStore();
   });
 
@@ -128,7 +146,14 @@ describe("docks slice", () => {
     });
 
     it("skips views with defaultOpen: false", () => {
-      registerView({ type: "assets", name: "Assets", icon: () => null, side: "right", component: () => null, defaultOpen: false });
+      registerView({
+        type: "assets",
+        name: "Assets",
+        icon: () => null,
+        side: "right",
+        component: () => null,
+        defaultOpen: false,
+      });
       store.getState().dockBuildDefaults("right");
       expect(groupTabs(store, "dock-right")).toEqual([
         "dock-right:backlinks",
@@ -201,9 +226,7 @@ describe("docks slice", () => {
       const id = store.getState().dockOpenView("right", "assets", {
         groupId: second.id,
       })!;
-      const target = rightDock(store)!.groups.find(
-        (g) => g.id === second.id,
-      )!;
+      const target = rightDock(store)!.groups.find((g) => g.id === second.id)!;
       expect(id).toBe(`${second.id}:assets`);
       expect(target.tabIds).toContain(id);
       expect(target.activeTabId).toBe(id);
@@ -228,7 +251,14 @@ describe("docks slice", () => {
     });
 
     it("no-ops for closable: false views", () => {
-      registerView({ type: "fixed", name: "Fixed", icon: () => null, side: "right", component: () => null, closable: false });
+      registerView({
+        type: "fixed",
+        name: "Fixed",
+        icon: () => null,
+        side: "right",
+        component: () => null,
+        closable: false,
+      });
       store.getState().dockOpenView("right", "fixed");
       store.getState().dockCloseTab("right", "dock-right:fixed");
       expect(groupTabs(store, "dock-right")).toContain("dock-right:fixed");
@@ -264,7 +294,9 @@ describe("docks slice", () => {
       expect(dock.groups[1].tabIds).toEqual(["dock-right:tags"]);
       expect(dock.groups[1].activeTabId).toBe("dock-right:tags");
 
-      store.getState().dockSplitGroup("right", "dock-right:backlinks", "before");
+      store
+        .getState()
+        .dockSplitGroup("right", "dock-right:backlinks", "before");
       const dock2 = rightDock(store)!;
       expect(dock2.groups[0].tabIds).toEqual(["dock-right:backlinks"]);
       expect(dock2.groups[1].tabIds).toEqual(["dock-right:tags"]);
@@ -355,7 +387,9 @@ describe("docks slice", () => {
 
     it("drops tabs whose viewType is no longer registered on hydrate", () => {
       store.getState().dockBuildDefaults("right");
-      const snapshot = store.getState().toWorkspaceSnapshot() as TabsWorkspaceSnapshotV2;
+      const snapshot = store
+        .getState()
+        .toWorkspaceSnapshot() as TabsWorkspaceSnapshotV2;
       const docks = snapshot.docks!.right!;
       docks.tabs["dock-right:ghost"] = {
         id: "dock-right:ghost",

@@ -95,7 +95,9 @@ async function encodeRgbaToPngFile(
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) {
-    throw new Error("Canvas 2D context unavailable — cannot encode pasted image");
+    throw new Error(
+      "Canvas 2D context unavailable — cannot encode pasted image",
+    );
   }
   const imageData = context.createImageData(width, height);
   imageData.data.set(rgba);

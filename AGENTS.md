@@ -23,8 +23,8 @@ decisions.
 | [`docs/CURRENT_WORK.md`](./docs/CURRENT_WORK.md)                 | Starting a session — the active workstream handoff                       | ✅ every session    |
 | [`docs/RELEASE.md`](./docs/RELEASE.md)                           | Release / CI work — triggers, cost model, macOS-tag-only rule, checklist | ⚠️ on demand        |
 | [`docs/adr/018-*.md`](docs/adr/018-registry-driven-workbench.md) | Registry / shell / leaf / pane work (the architectural spine)            | ⚠️ on demand        |
-| [`CONTEXT.md`](./CONTEXT.md)                                     | Domain vocabulary — naming anything new                        | ⚠️ on demand        |
-| [`docs/README.md`](./docs/README.md)                             | Finding any doc                                                | ⚠️ on demand        |
+| [`CONTEXT.md`](./CONTEXT.md)                                     | Domain vocabulary — naming anything new                                  | ⚠️ on demand        |
+| [`docs/README.md`](./docs/README.md)                             | Finding any doc                                                          | ⚠️ on demand        |
 
 Rules for keeping this lean:
 
@@ -303,7 +303,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md) | ADR-047: Native Drawing and Infinite Whiteboard Integration |
 | [048-native-task-management-system](docs/adr/048-native-task-management-system.md) | ADR-048: Native Task Management System |
 | [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |
-| [050-native-kanban-board](docs/adr/050-native-kanban-board.md)                     | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
+| [050-native-kanban-board](docs/adr/050-native-kanban-board.md) | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
 | [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md) | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances |
 
 <!-- ADR_INDEX_END -->

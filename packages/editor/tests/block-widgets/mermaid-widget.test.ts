@@ -57,10 +57,7 @@ describe("mermaidBlockSpec", () => {
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
       });
 
-      const model = mermaidBlockSpec.parse!(
-        state,
-        mockNode("Mermaid", 0, 31),
-      );
+      const model = mermaidBlockSpec.parse!(state, mockNode("Mermaid", 0, 31));
       expect(model).not.toBeNull();
       expect(model?.diagramText).toBe("graph TD\n  A-->B");
       expect(model?.from).toBe(0);

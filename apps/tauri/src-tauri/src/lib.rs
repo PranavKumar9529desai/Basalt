@@ -47,6 +47,17 @@ use commands::copy_attachment_from_path;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+
+    // WebKitGTK's DMABUF renderer stalls ~20s at webview init against the
+    // NVIDIA proprietary driver on Wayland (measured: spawn→paint 23.3s →
+    // 2.8s with WEBKIT_DISABLE_DMABUF_RENDERER=1). Force the non-DMABUF path
+    // only when the proprietary driver is loaded — Intel/AMD keep hardware
+    // compositing. Must run before any WebKitWebView is created.
+    #[cfg(target_os = "linux")]
+    if std::path::Path::new("/proc/driver/nvidia").exists() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+
     let _ = PROCESS_START.set(std::time::Instant::now());
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())

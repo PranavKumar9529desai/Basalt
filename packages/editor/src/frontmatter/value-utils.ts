@@ -43,7 +43,10 @@ export function inferValue(text: string): FrontmatterValue {
  * Coerce edited text back into the property's existing type so a Date/Number/
  * Link field keeps its type across edits (only new properties infer a type).
  */
-export function coerce(text: string, original?: FrontmatterValue): FrontmatterValue {
+export function coerce(
+  text: string,
+  original?: FrontmatterValue,
+): FrontmatterValue {
   const t = text.trim();
   if (!original) return inferValue(t);
   if (hasType(original, "number")) {

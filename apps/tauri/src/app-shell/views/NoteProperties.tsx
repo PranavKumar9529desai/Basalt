@@ -25,7 +25,9 @@ export function NoteProperties() {
           />
           <PropertyRow
             label="Mode"
-            value={activeNoteTab?.viewMode === "reading" ? "Reading" : "Editing"}
+            value={
+              activeNoteTab?.viewMode === "reading" ? "Reading" : "Editing"
+            }
           />
         </div>
       )}

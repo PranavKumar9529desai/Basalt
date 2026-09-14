@@ -101,12 +101,8 @@ export {
   renderTaskQueryResult,
   type TaskQueryRenderOptions,
 } from "./block-widgets/task-query-html";
-export {
-  renderTaskToolbar,
-} from "./block-widgets/task-query-toolbar";
-export {
-  renderTaskRowMenu,
-} from "./block-widgets/task-query-row-menu";
+export { renderTaskToolbar } from "./block-widgets/task-query-toolbar";
+export { renderTaskRowMenu } from "./block-widgets/task-query-row-menu";
 export {
   bindTaskQueryInteractions,
   type TaskQueryInteractions,

@@ -43,8 +43,9 @@ export function isBasaltFencedBlockNode(name: string): boolean {
 
 /** True when `tag` is a fence info tag claiming a Basalt block language. */
 export function isBasaltFenceTag(tag: string): boolean {
-  return (
-    Object.prototype.hasOwnProperty.call(basaltFencedBlockTags, tag.trim().toLowerCase())
+  return Object.prototype.hasOwnProperty.call(
+    basaltFencedBlockTags,
+    tag.trim().toLowerCase(),
   );
 }
 

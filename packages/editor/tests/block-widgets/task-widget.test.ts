@@ -86,7 +86,7 @@ describe("renderTaskQueryResult", () => {
     expect(html).toContain('aria-label="In progress"');
     expect(html).toContain("cm-task-date--due");
     expect(html).toContain("cm-task-table-line");
-    expect(html).toContain("data-tq-menu=\"edit\"");
+    expect(html).toContain('data-tq-menu="edit"');
     expect(html).not.toContain("cm-task-list");
   });
 
@@ -114,7 +114,10 @@ describe("renderTaskQueryResult", () => {
   });
 
   it("renders start, created and recurrence chips when present", () => {
-    const html = renderTaskQueryResult(TASK_RESULT, parseTaskQuery("not done\nview list"));
+    const html = renderTaskQueryResult(
+      TASK_RESULT,
+      parseTaskQuery("not done\nview list"),
+    );
     expect(html).toContain("cm-task-date--start");
     expect(html).toContain("▶️ 2026-09-11");
     expect(html).toContain("cm-task-date--created");
@@ -210,7 +213,11 @@ describe("TaskQueryWidget layout + async result", () => {
     const requestMeasure = vi.fn();
     const view = { requestMeasure } as unknown as EditorView;
     const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
-    const widget = new TaskQueryWidget("not done\nview list", runTasks, undefined);
+    const widget = new TaskQueryWidget(
+      "not done\nview list",
+      runTasks,
+      undefined,
+    );
 
     const dom = widget.toDOM(view);
     document.body.appendChild(dom);
@@ -224,68 +231,70 @@ describe("TaskQueryWidget layout + async result", () => {
     expect(requestMeasure).toHaveBeenCalled();
   });
 
-
-
   describe("TaskQueryWidget pointer-event contract", () => {
-  it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
-    const widget = new TaskQueryWidget("not done\nview list", undefined, undefined);
-    expect(
-      widget.ignoreEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-      ),
-    ).toBe(true);
-    expect(widget.ignoreEvent(new Event("pointerdown"))).toBe(true);
-    expect(widget.ignoreEvent(new Event("click"))).toBe(true);
-  });
-
-  it("keeps the caret outside the ```tasks block when clicking inside the rendered widget", async () => {
-    const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
-    const parent = document.createElement("div");
-    document.body.appendChild(parent);
-
-    const view = new EditorView({
-      state: EditorState.create({
-        doc: "before\n```tasks\nnot done\nview list\n```\nafter",
-        extensions: createEditorExtensions({ runTasksQuery: runTasks }),
-      }),
-      parent,
+    it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
+      const widget = new TaskQueryWidget(
+        "not done\nview list",
+        undefined,
+        undefined,
+      );
+      expect(
+        widget.ignoreEvent(
+          new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+        ),
+      ).toBe(true);
+      expect(widget.ignoreEvent(new Event("pointerdown"))).toBe(true);
+      expect(widget.ignoreEvent(new Event("click"))).toBe(true);
     });
-    await Promise.resolve();
-    await Promise.resolve();
 
-    const widgetDom = parent.querySelector(".cm-task-result");
-    expect(widgetDom).not.toBeNull();
+    it("keeps the caret outside the ```tasks block when clicking inside the rendered widget", async () => {
+      const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
 
-    const headBefore = view.state.selection.main.head;
-    widgetDom!.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 0,
-        clientY: 0,
-      }),
-    );
-    widgetDom!.dispatchEvent(
-      new MouseEvent("mousedown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 0,
-        clientY: 0,
-      }),
-    );
-    await Promise.resolve();
+      const view = new EditorView({
+        state: EditorState.create({
+          doc: "before\n```tasks\nnot done\nview list\n```\nafter",
+          extensions: createEditorExtensions({ runTasksQuery: runTasks }),
+        }),
+        parent,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
 
-    // The caret must not land inside the ```tasks block (which would flip
-    // `inCursor` and collapse the decoration to raw source).
-    expect(view.state.selection.main.head).toBe(headBefore);
-    expect(
-      view.state.selection.main.head >= "before\n".length &&
-        view.state.selection.main.head <=
-          "before\n```tasks\nnot done\nview list\n```\n".length - 1,
-    ).toBe(false);
-    expect(parent.innerHTML).toContain("cm-task-item");
-    view.destroy();
-  });
+      const widgetDom = parent.querySelector(".cm-task-result");
+      expect(widgetDom).not.toBeNull();
+
+      const headBefore = view.state.selection.main.head;
+      widgetDom!.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 0,
+          clientY: 0,
+        }),
+      );
+      widgetDom!.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 0,
+          clientY: 0,
+        }),
+      );
+      await Promise.resolve();
+
+      // The caret must not land inside the ```tasks block (which would flip
+      // `inCursor` and collapse the decoration to raw source).
+      expect(view.state.selection.main.head).toBe(headBefore);
+      expect(
+        view.state.selection.main.head >= "before\n".length &&
+          view.state.selection.main.head <=
+            "before\n```tasks\nnot done\nview list\n```\n".length - 1,
+      ).toBe(false);
+      expect(parent.innerHTML).toContain("cm-task-item");
+      view.destroy();
+    });
   });
 
   it("renders cached results synchronously", () => {
@@ -301,7 +310,11 @@ describe("TaskQueryWidget layout + async result", () => {
     void dom; // async settles into cache via the promise chain
 
     return Promise.resolve().then(() => {
-      const second = new TaskQueryWidget("not done\nview list", undefined, undefined);
+      const second = new TaskQueryWidget(
+        "not done\nview list",
+        undefined,
+        undefined,
+      );
       const dom2 = second.toDOM(view);
       expect(dom2.innerHTML).toContain("cm-task-item");
       expect(dom2.querySelector(".cm-task-loading")).toBeNull();
@@ -310,7 +323,11 @@ describe("TaskQueryWidget layout + async result", () => {
 
   it("shows an error state when the engine rejects", async () => {
     const runTasks = vi.fn().mockRejectedValue(new Error("boom"));
-      const widget = new TaskQueryWidget("not done\nview list", runTasks, undefined);
+    const widget = new TaskQueryWidget(
+      "not done\nview list",
+      runTasks,
+      undefined,
+    );
     const dom = widget.toDOM({
       requestMeasure: vi.fn(),
     } as unknown as EditorView);
@@ -386,8 +403,9 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
 
     const toolbar = parent.querySelector<HTMLElement>(".cm-task-toolbar");
     expect(toolbar).not.toBeNull();
-    const summary =
-      toolbar!.querySelector<HTMLElement>(".cm-task-toolbar-popover > summary");
+    const summary = toolbar!.querySelector<HTMLElement>(
+      ".cm-task-toolbar-popover > summary",
+    );
     summary!.click();
     const chip = toolbar!.querySelector<HTMLElement>("[data-tq-limit='100']");
     expect(chip).not.toBeNull();

@@ -2,7 +2,6 @@
 
 > Extracted from CONVENTIONS.md §13 (2026-09-14).
 
-
 Pure, framework-agnostic helper functions that are required across multiple features or packages belong in `@workspace/ui` (`packages/ui/src/lib/`).
 
 ### 13.1 Canonical Path Utilities (`packages/ui/src/lib/paths.ts`)

@@ -83,7 +83,10 @@ export class FrameRenderer {
     const H = Math.max(1, Math.round(this.cssH * this.dpr));
     // (GL origin is bottom-left; the canvas overlay reports top-left.)
     const px = Math.min(W - 1, Math.max(0, Math.round(cssX * this.dpr)));
-    const py = Math.min(H - 1, Math.max(0, Math.round((this.cssH - cssY) * this.dpr)));
+    const py = Math.min(
+      H - 1,
+      Math.max(0, Math.round((this.cssH - cssY) * this.dpr)),
+    );
 
     // Allocate/reallocate the pick FBO at device size (dpr, resize).
     if (!this.pickFbo || !this.pickTex) {
@@ -117,15 +120,35 @@ export class FrameRenderer {
     return (r | (g << 8) | (b << 16)) >>> 0;
   }
 
-  private createPickFbo(W: number, H: number, gl: WebGL2RenderingContext): WebGLFramebuffer {
+  private createPickFbo(
+    W: number,
+    H: number,
+    gl: WebGL2RenderingContext,
+  ): WebGLFramebuffer {
     this.pickTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.pickTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      W,
+      H,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.pickTex, 0);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.pickTex,
+      0,
+    );
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return fbo;
   }

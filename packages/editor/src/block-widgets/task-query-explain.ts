@@ -1,7 +1,11 @@
 // Human-readable explanation of a parsed ```tasks block — what the toolbar's
 // "Explain" popover renders. Pure string derivation, reusable by any surface.
 
-import type { ParsedTaskQuery, TaskDisplayOptions, TaskFilter } from "./task-query-types";
+import type {
+  ParsedTaskQuery,
+  TaskDisplayOptions,
+  TaskFilter,
+} from "./task-query-types";
 import { serializeDisplayLines } from "./task-query-instructions";
 
 export interface TaskQueryExplain {
@@ -56,9 +60,7 @@ export function explainParsedTaskQuery(
   );
   const groups = parsed.query.groups.map((g) => `group by ${g}`);
   const limit =
-    parsed.query.limit === null
-      ? null
-      : `limit ${parsed.query.limit}`;
+    parsed.query.limit === null ? null : `limit ${parsed.query.limit}`;
   const display = explainDisplayLines(parsed.display);
   return {
     filters,

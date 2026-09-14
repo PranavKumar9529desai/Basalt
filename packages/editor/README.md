@@ -33,12 +33,12 @@ import { createBasaltGrammar } from "./syntax/registry";
 
 Registered syntaxes (in `basaltSyntaxManifests`): wikilinks **and `![[…]]`
 embeds**, YAML frontmatter, `==highlight==`, GFM tables, HTML blocks, the
-typed **Basalt fenced blocks** (```` ```dql/Dataview ```` → `DqlQuery`, ```` ```tasks/task ```` →
-`TasksQuery`, ```` ```mermaid ```` → `Mermaid`), `[x]`/`[/]`/`[-]` task-list
+typed **Basalt fenced blocks** (` ```dql/Dataview ` → `DqlQuery`, ` ```tasks/task ` →
+`TasksQuery`, ` ```mermaid ` → `Mermaid`), `[x]`/`[/]`/`[-]` task-list
 statuses, and math. **Built-in markdown stays built-in** — the base parser
 owns tables, HTML blocks, and plain `FencedCode`; the registry never renames
 those. The one exception is Basalt's own fenced block languages, which get
-*typed* nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — see
+_typed_ nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — see
 ["Basalt fenced blocks"](#basalt-fenced-blocks--typed-block-languages) below.
 
 `createEditorExtensions()` builds the markdown language with
@@ -65,23 +65,24 @@ own regex. Instead, one tagged-fence parser (`src/syntax/fenced-blocks.ts`)
 re-emits those fences as **typed nodes** with the same span and caret behavior
 as `FencedCode`:
 
-| Info tag            | Node         |
-| ------------------- | ------------ |
-| `tasks`, `task`     | `TasksQuery` |
-| `dql`, `dataview`   | `DqlQuery`   |
-| `mermaid`           | `Mermaid`    |
+| Info tag          | Node         |
+| ----------------- | ------------ |
+| `tasks`, `task`   | `TasksQuery` |
+| `dql`, `dataview` | `DqlQuery`   |
+| `mermaid`         | `Mermaid`    |
 
-Every other tag (```` ```js ````, ```` ```ts ````…) falls through to the base
+Every other tag (` ```js `, ` ```ts `…) falls through to the base
 `FencedCode` parser untouched. `src/syntax/fenced-blocks.ts` is the extension
 point, and `registry.ts` folds it in via one shared manifest grammar
 (deduplicated by identity across the dql/tasks/mermaid manifests).
 
 **Adding a new Basalt block language** (e.g. ` ```kanban ``, ADR-050) is:
+
 1. One row in `basaltFencedBlockTags` (`src/syntax/fenced-blocks.ts`) mapping
    the tag → node name — the parser is the single authority on the tag, no
    regex anywhere; and
 2. A widget `BlockWidgetSpec` whose `matches` checks `node.type.name ===
-   "KanbanBoard"` (see `block-widgets/task-query-widget.ts`), registered via
+"KanbanBoard"` (see `block-widgets/task-query-widget.ts`), registered via
    `registerBlockWidget`; plus a manifest entry so the coverage gate pins the
    node.
 
@@ -378,7 +379,7 @@ via CSS variables — it's not a design token system itself.
 
 ## Block-Widget Controls: React Host + DOM Fallback
 
-Block widgets (```dql, ```tasks, rich tables) must stay off the React/Codemirror
+Block widgets (`dql, `tasks, rich tables) must stay off the React/Codemirror
 typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
 **DOM-only** `buildPreviewState`. The rule, applied to the ```tasks widget:
 

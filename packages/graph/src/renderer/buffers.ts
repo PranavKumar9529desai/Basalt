@@ -33,7 +33,17 @@ function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
     }
   }
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, SPRITE_SIZE, SPRITE_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.R8,
+    SPRITE_SIZE,
+    SPRITE_SIZE,
+    0,
+    gl.RED,
+    gl.UNSIGNED_BYTE,
+    data,
+  );
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -163,7 +173,14 @@ export class BufferSet {
     // refreshed each frame).
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, this.edgeTexelFetch ? 2 : 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(
+      1,
+      this.edgeTexelFetch ? 2 : 4,
+      gl.FLOAT,
+      false,
+      0,
+      0,
+    );
     gl.vertexAttribDivisor(1, 1);
     // Per-instance connection weight (drives thickness + opacity).
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeWeightBuf);
@@ -200,7 +217,12 @@ export class BufferSet {
   setPositions(positions: Float32Array): void {
     const gl = this.gl;
     this.nodeCount = positions.length >> 1;
-    this.ensureCapacity(this.posBuf, positions.byteLength, () => this.posCap, (v) => (this.posCap = v));
+    this.ensureCapacity(
+      this.posBuf,
+      positions.byteLength,
+      () => this.posCap,
+      (v) => (this.posCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
     if (this.edgeTexelFetch) {
@@ -224,7 +246,9 @@ export class BufferSet {
       this.positionsTexNodes = n;
       this.positionsTexW = Math.ceil(Math.sqrt(n));
       this.positionsTexH = Math.ceil(n / this.positionsTexW);
-      this.positionsScratch = new Float32Array(this.positionsTexW * this.positionsTexH * 2);
+      this.positionsScratch = new Float32Array(
+        this.positionsTexW * this.positionsTexH * 2,
+      );
       gl.bindTexture(gl.TEXTURE_2D, this.positionsTex);
       gl.texImage2D(
         gl.TEXTURE_2D,
@@ -261,20 +285,35 @@ export class BufferSet {
 
   setFlags(flags: Float32Array): void {
     const gl = this.gl;
-    this.ensureCapacity(this.flagBuf, flags.byteLength, () => this.flagCap, (v) => (this.flagCap = v));
+    this.ensureCapacity(
+      this.flagBuf,
+      flags.byteLength,
+      () => this.flagCap,
+      (v) => (this.flagCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.flagBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
   }
   setEdgeFlags(flags: Float32Array): void {
     const gl = this.gl;
-    this.ensureCapacity(this.edgeFlagBuf, flags.byteLength, () => this.edgeFlagCap, (v) => (this.edgeFlagCap = v));
+    this.ensureCapacity(
+      this.edgeFlagBuf,
+      flags.byteLength,
+      () => this.edgeFlagCap,
+      (v) => (this.edgeFlagCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFlagBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
   }
 
   setSizes(sizes: Float32Array): void {
     const gl = this.gl;
-    this.ensureCapacity(this.sizeBuf, sizes.byteLength, () => this.sizeCap, (v) => (this.sizeCap = v));
+    this.ensureCapacity(
+      this.sizeBuf,
+      sizes.byteLength,
+      () => this.sizeCap,
+      (v) => (this.sizeCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sizeBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, sizes);
   }
@@ -293,7 +332,12 @@ export class BufferSet {
       }
       if (edgeCount > 0) {
         const gl = this.gl;
-        this.ensureCapacity(this.edgeEndpointsBuf, edgeCount * 8, () => this.edgeEndpointsCap, (v) => (this.edgeEndpointsCap = v));
+        this.ensureCapacity(
+          this.edgeEndpointsBuf,
+          edgeCount * 8,
+          () => this.edgeEndpointsCap,
+          (v) => (this.edgeEndpointsCap = v),
+        );
         gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.edgeNodes);
       }
@@ -325,7 +369,12 @@ export class BufferSet {
       buf[e * 4 + 3] = positions[v * 2 + 1];
     }
     const gl = this.gl;
-    this.ensureCapacity(this.edgeEndpointsBuf, n * 16, () => this.edgeEndpointsCap, (v) => (this.edgeEndpointsCap = v));
+    this.ensureCapacity(
+      this.edgeEndpointsBuf,
+      n * 16,
+      () => this.edgeEndpointsCap,
+      (v) => (this.edgeEndpointsCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, buf);
   }
@@ -333,7 +382,12 @@ export class BufferSet {
   setArrows(arrows: Float32Array): void {
     const gl = this.gl;
     this.arrowVertCount = arrows.length / 2;
-    this.ensureCapacity(this.arrowBuf, arrows.byteLength, () => this.arrowCap, (v) => (this.arrowCap = v));
+    this.ensureCapacity(
+      this.arrowBuf,
+      arrows.byteLength,
+      () => this.arrowCap,
+      (v) => (this.arrowCap = v),
+    );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, arrows);
   }

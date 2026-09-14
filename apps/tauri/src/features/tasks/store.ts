@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import type { TaskEditTarget } from "./types";
 
-
 interface TaskModalState {
   isOpen: boolean;
   mode: "create" | "edit";

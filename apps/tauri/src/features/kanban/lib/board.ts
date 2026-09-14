@@ -257,7 +257,11 @@ export function archiveCard(
     heading: "## Archive\n",
     entries: [],
   };
-  return { ...board, lanes, archive: { ...archive, entries: [...archive.entries, card] } };
+  return {
+    ...board,
+    lanes,
+    archive: { ...archive, entries: [...archive.entries, card] },
+  };
 }
 
 /** Remove an archived card (permanent — no restore path). */

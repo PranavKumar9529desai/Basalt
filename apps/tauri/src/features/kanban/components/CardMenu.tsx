@@ -39,7 +39,10 @@ export function CardMenu({ onArchive, onDelete }: CardMenuProps) {
           <IconArchive className="h-3.5 w-3.5" />
           Archive
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onDelete} className="text-[var(--sat-state-danger)]">
+        <DropdownMenuItem
+          onClick={onDelete}
+          className="text-[var(--sat-state-danger)]"
+        >
           <IconTrash className="h-3.5 w-3.5" />
           Delete
         </DropdownMenuItem>

@@ -5,7 +5,7 @@
 **Status:** Accepted (2026-09-12)
 **Date:** 2026-09-12
 **Extends:** ADR-018 (Registry-Driven Workbench — leaf registry), ADR-047 (Native Drawing — marker-authoritative leaf routing), ADR-007 (TypeScript vs Rust Responsibility Split), ADR-048 (Native Task Management — task model, `tasks:board-view` deferred)
-**Clarifies:** ADR-048 §8 — the task board is implemented as a *format-compatible board note leaf* first; the cross-vault task dock remains deferred (§2.8 here).
+**Clarifies:** ADR-048 §8 — the task board is implemented as a _format-compatible board note leaf_ first; the cross-vault task dock remains deferred (§2.8 here).
 
 ---
 
@@ -16,7 +16,7 @@ with files authored by the **Obsidian Kanban plugin**
 (community-plugin, ≈4.4k stars): notes whose frontmatter carries
 `kanban-plugin: board` and whose body is a specialized board grammar. Today
 Basalt renders those notes as plain markdown — the lanes show as `##` headings
-and cards as `- [ ]` list items, readable but not *usable* as a board (no lane
+and cards as `- [ ]` list items, readable but not _usable_ as a board (no lane
 semantics, no card moves, no drag-and-drop). Every migration is a small
 friction: users either lose their boards or keep a second tool around.
 
@@ -31,7 +31,7 @@ The surface concern — "format compatibility will slow us down" — does not
 hold, for three structural reasons:
 
 1. **A board note is one small per-file markdown document.** Parsing it is
-   `O(file size)` and costs microseconds. It is loaded on demand and is *not*
+   `O(file size)` and costs microseconds. It is loaded on demand and is _not_
    part of the 25k-note cold scan path (ADR-042), so it never taxes boot,
    search, or indexing budgets.
 2. **The parser runs in Rust, off the render thread** (§2.1, ADR-007), and the
@@ -46,30 +46,38 @@ hold, for three structural reasons:
 A `kanban-plugin: board` note has a well-defined grammar (source: the plugin's
 `src/parsers/`, verified against its docs):
 
-```markdown
+````markdown
 ---
 kanban-plugin: board        ← view-mode marker; may be `list` or `table`
 cssclass: some-class        ← passthrough frontmatter
 ---
 
-## To Do (5)                ← lane; `(5)` = WIP limit; may be followed by `**Complete**` marker
-- [ ] Buy milk  @2026-01-07  #errand  ^abc123   ← block id appended to FIRST line of the card
-- [/] multiline card        ← indented continuation lines
-      second line
+## To Do (5) ← lane; `(5)` = WIP limit; may be followed by `**Complete**` marker
+
+- [ ] Buy milk @2026-01-07 #errand ^abc123 ← block id appended to FIRST line of the card
+- [/] multiline card ← indented continuation lines
+  second line
+
 ## In Progress
+
 - [ ] Write ADR
 
-***                          ← thematic break precedes archive
+*** ← thematic break precedes archive
 
 ## Archive
+
 - [ ] old card
 
 %% kanban:settings
+
 ```json
 { "lane-width": 400, "show-checkboxes": true }
 ```
+````
+
 %%
-```
+
+`````
 
 Lossless round-trip requires: frontmatter passthrough (including the
 `kanban-plugin` value verbatim); `##` → lane with `(n)` WIP parse; checkbox
@@ -321,3 +329,4 @@ and every board edit rewrites its whole note).
 - ADR-035 — Infinite Canvas (`useCanvasPersistence` autosave pattern)
 - ADR-041/042 — fused scanner / parallel indexing + binary cache (`task_scan`)
 - Obsidian Kanban plugin docs: `publish.obsidian.md/kanban` · `github.com/obsidian-community/obsidian-kanban`
+`````

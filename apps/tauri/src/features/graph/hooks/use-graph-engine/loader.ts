@@ -4,7 +4,10 @@
 // bundles it.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { decodeBinaryGraphSnapshot, snapshotToGraphData } from "../../lib/graphData";
+import {
+  decodeBinaryGraphSnapshot,
+  snapshotToGraphData,
+} from "../../lib/graphData";
 import type { EngineContext } from "./context";
 
 export interface Loader {
@@ -36,10 +39,9 @@ export function initLoader(ctx: EngineContext): Loader {
     // position buffer to the worker's recycled pool so ticks stop allocating
     // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
     if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
-      worker.postMessage(
-        { action: "recycle", buffer: prev.positions.buffer },
-        [prev.positions.buffer],
-      );
+      worker.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
+        prev.positions.buffer,
+      ]);
     }
     ctx.frameRef.current = data;
     ctx.dirtyRef.current = true;

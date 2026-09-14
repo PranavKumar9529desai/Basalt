@@ -11,10 +11,10 @@
 
 Split-brain Tailwind versions:
 
-| Package | tailwindcss | Role |
-|---|---|---|
-| `apps/tauri` | `"3.4"` | **compiles the app CSS** (vite/postcss) |
-| `packages/ui` | `"^4.2.0"` | shadcn primitives, authored in **v4 syntax** |
+| Package       | tailwindcss | Role                                         |
+| ------------- | ----------- | -------------------------------------------- |
+| `apps/tauri`  | `"3.4"`     | **compiles the app CSS** (vite/postcss)      |
+| `packages/ui` | `"^4.2.0"`  | shadcn primitives, authored in **v4 syntax** |
 
 v4-only class syntax is **silently dropped** by the v3 compiler (no error, no
 rule emitted). Current breakage this causes:
@@ -53,12 +53,12 @@ one `[data-theme="…"]` block per theme + a shadcn bridge alias block
 
 The app bundles CSS from four files (`apps/tauri/src/main.tsx` + `features/drawing`):
 
-| File | Content | v4 impact |
-|---|---|---|
-| `src/App.css` | `@tailwind base/components/utilities` ×3 + tiny `:root`/`body` | rewritten (`@import "tailwindcss"` + `@theme inline` + `@source`) |
-| `ui/src/styles/globals.css` | vanilla vars (see 2.1) | none |
-| `ui/src/styles/editor.css` | plain `.cm-*` selectors with `var(--sat-*)` | none |
-| `features/drawing/drawing-chrome.css` | plain vanilla CSS | none |
+| File                                  | Content                                                        | v4 impact                                                         |
+| ------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `src/App.css`                         | `@tailwind base/components/utilities` ×3 + tiny `:root`/`body` | rewritten (`@import "tailwindcss"` + `@theme inline` + `@source`) |
+| `ui/src/styles/globals.css`           | vanilla vars (see 2.1)                                         | none                                                              |
+| `ui/src/styles/editor.css`            | plain `.cm-*` selectors with `var(--sat-*)`                    | none                                                              |
+| `features/drawing/drawing-chrome.css` | plain vanilla CSS                                              | none                                                              |
 
 **No `@apply` anywhere** in the bundle → no `@reference` directive needed.
 
@@ -67,11 +67,11 @@ The app bundles CSS from four files (`apps/tauri/src/main.tsx` + `features/drawi
 Tailwind v4 requires Safari 16.4+ / Chrome 111+ / Firefox 128+ (`@property`,
 `color-mix()`, native cascade layers). Tauri renders with the system engine:
 
-| Platform | Engine | Status |
-|---|---|---|
-| Linux | **webkit2gtk-4.1 2.52.6-1** (installed) | ✅ well above ~2.44 baseline |
-| Windows | WebView2 (evergreen) | assumed ✅ |
-| macOS | WKWebView ≥ Safari 16.4 | assumed ✅ (verify min OS) |
+| Platform | Engine                                  | Status                       |
+| -------- | --------------------------------------- | ---------------------------- |
+| Linux    | **webkit2gtk-4.1 2.52.6-1** (installed) | ✅ well above ~2.44 baseline |
+| Windows  | WebView2 (evergreen)                    | assumed ✅                   |
+| macOS    | WKWebView ≥ Safari 16.4                 | assumed ✅ (verify min OS)   |
 
 Do not ship this migration without confirming engine versions on every target
 machine/CI (same rule as any Tauri webview-dependent feature).
@@ -174,7 +174,7 @@ plugins: [
 
 /* after */
 @import "tailwindcss";
-@import "tw-animate-css";          /* tw-animate-css keyframes + utilities */
+@import "tw-animate-css"; /* tw-animate-css keyframes + utilities */
 ```
 
 Keep the existing `:root` / `body` rules below it (wired to `--sat-*` tokens).
@@ -229,15 +229,15 @@ function resolveTailwindSources(): Plugin {
   return {
     name: "resolve-tailwind-sources",
     enforce: "pre",
-    configResolved(config) { root = config.root; },
+    configResolved(config) {
+      root = config.root;
+    },
     transform(code, id) {
       if (!/\.[cm]?css($|\?)/.test(id) || !code.includes("@source")) return;
-      return code.replace(
-        /@source\s+"([^"]+)"/g,
-        (match, p) =>
-          /\//.test(p) && !p.startsWith("/")
-            ? `@source "${path.resolve(root, p).split(path.sep).join("/")}"`
-            : match,
+      return code.replace(/@source\s+"([^"]+)"/g, (match, p) =>
+        /\//.test(p) && !p.startsWith("/")
+          ? `@source "${path.resolve(root, p).split(path.sep).join("/")}"`
+          : match,
       );
     },
   };
@@ -270,12 +270,12 @@ Manifest deltas (both packages): drop `autoprefixer`/`postcss`
 concurrent WIP; the rename set is small enough to apply scoped. Executed
 token-boundary renames (class-string contexts only):
 
-| Pattern | Count | Notes |
-|---|---|---|
-| `outline-none` → `outline-hidden` | 36 | v4 `outline-none` = `outline-style:none` (a11y-unsafe); `outline-hidden` preserves v3 behavior |
-| `flex-shrink-0` → `shrink-0` | 11 | v4 dropped the `flex-` prefix |
-| `rounded-sm` → `rounded-xs` | 8 | v4 `rounded-sm` = 4px; `rounded-xs` = 2px = v3 `rounded-sm` |
-| `!w-3` → `w-3!` etc. (important prefix → trailing) | 56 | includes template-literal `className={\`…\${…}\`}` forms (`CardHandles.tsx` `!w-3.5`) |
+| Pattern                                            | Count | Notes                                                                                          |
+| -------------------------------------------------- | ----- | ---------------------------------------------------------------------------------------------- |
+| `outline-none` → `outline-hidden`                  | 36    | v4 `outline-none` = `outline-style:none` (a11y-unsafe); `outline-hidden` preserves v3 behavior |
+| `flex-shrink-0` → `shrink-0`                       | 11    | v4 dropped the `flex-` prefix                                                                  |
+| `rounded-sm` → `rounded-xs`                        | 8     | v4 `rounded-sm` = 4px; `rounded-xs` = 2px = v3 `rounded-sm`                                    |
+| `!w-3` → `w-3!` etc. (important prefix → trailing) | 56    | includes template-literal `className={\`…\${…}\`}` forms (`CardHandles.tsx` `!w-3.5`)          |
 
 Important-prefix rewriting must be **context-locked to quoted strings inside
 `className=` spans** — a naive `!` sweep converts logical-NOT operators
@@ -306,17 +306,17 @@ grep -c 'rounded-xs'  …   # 1
 
 ## 4. Post-migration visual audit
 
-| Check | What changed | Pass = |
-|---|---|---|
-| Calendar dock | cell size/rounding render again | grid symmetric, selected-day pill rounded |
-| Badge focus ring | `ring-3` compiles | focus shows 3px ring |
-| Popover/dropdown/tooltip/context-menu | `origin-*`, `max-h-*` compile | menus cap height, animate from correct origin |
-| Borders | default border color `gray-200` → `currentColor` | no borderless-input regressions (repo uses explicit `border-[var(--sat-*)]` — expected clean) |
-| Rings | default 3px → 1px, `blue-500` → `currentColor` | focus rings still visible (explicit `ring-[var(--sat-focus-ring)]` — expected clean) |
-| Preflight | placeholder = 50% text, `hidden` beats display, `dialog` margin reset, button `cursor: default` | no visible regressions |
-| `space-y-*` / `divide-y-*` | selector rework | Ribbon spacing unchanged |
-| Hover | gated to hover-capable devices | desktop unaffected |
-| Grid/object arbitrary values | commas → underscores | `grid-cols-[…]` with commas (none found) |
+| Check                                 | What changed                                                                                    | Pass =                                                                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Calendar dock                         | cell size/rounding render again                                                                 | grid symmetric, selected-day pill rounded                                                     |
+| Badge focus ring                      | `ring-3` compiles                                                                               | focus shows 3px ring                                                                          |
+| Popover/dropdown/tooltip/context-menu | `origin-*`, `max-h-*` compile                                                                   | menus cap height, animate from correct origin                                                 |
+| Borders                               | default border color `gray-200` → `currentColor`                                                | no borderless-input regressions (repo uses explicit `border-[var(--sat-*)]` — expected clean) |
+| Rings                                 | default 3px → 1px, `blue-500` → `currentColor`                                                  | focus rings still visible (explicit `ring-[var(--sat-focus-ring)]` — expected clean)          |
+| Preflight                             | placeholder = 50% text, `hidden` beats display, `dialog` margin reset, button `cursor: default` | no visible regressions                                                                        |
+| `space-y-*` / `divide-y-*`            | selector rework                                                                                 | Ribbon spacing unchanged                                                                      |
+| Hover                                 | gated to hover-capable devices                                                                  | desktop unaffected                                                                            |
+| Grid/object arbitrary values          | commas → underscores                                                                            | `grid-cols-[…]` with commas (none found)                                                      |
 
 ## 5. Rollback
 

@@ -73,9 +73,7 @@ export function OverflowMenu({
                         "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)]",
                     )}
                   >
-                    <span className="truncate flex-1 text-sm">
-                      {tab.title}
-                    </span>
+                    <span className="truncate flex-1 text-sm">{tab.title}</span>
                     {tab.isDirty && (
                       <span
                         aria-hidden="true"

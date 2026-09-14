@@ -36,7 +36,9 @@
         height: 100%;
         place-items: center;
         color: var(--sat-text-muted);
-        font: 13px system-ui, sans-serif;
+        font:
+          13px system-ui,
+          sans-serif;
       }
 
       #startup-splash::after {
@@ -46,7 +48,9 @@
   </head>
 
   <body>
-    <div id="root"><div id="startup-splash" aria-label="Loading Basalt"></div></div>
+    <div id="root">
+      <div id="startup-splash" aria-label="Loading Basalt"></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

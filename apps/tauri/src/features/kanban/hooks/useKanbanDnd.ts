@@ -67,7 +67,11 @@ export interface KanbanDnd {
   sensors: KanbanSensors;
   dndProps: Pick<
     DndContextProps,
-    "collisionDetection" | "onDragStart" | "onDragOver" | "onDragEnd" | "onDragCancel"
+    | "collisionDetection"
+    | "onDragStart"
+    | "onDragOver"
+    | "onDragEnd"
+    | "onDragCancel"
   >;
   /** Live layout consumed by the SortableContexts. */
   items: Items;
@@ -91,7 +95,9 @@ export function useKanbanDnd({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
 
   const commitItems = useCallback((next: Items) => {
@@ -123,12 +129,17 @@ export function useKanbanDnd({
       if (isLaneId(activeId)) {
         const origin = snapshot.lanes.get(activeId);
         if (origin) {
-          setActiveDrag({ kind: "lane", lane: origin.lane, laneIndex: origin.laneIndex });
+          setActiveDrag({
+            kind: "lane",
+            lane: origin.lane,
+            laneIndex: origin.laneIndex,
+          });
         }
       } else {
         const origin = snapshot.cards.get(activeId);
         if (origin) {
-          const entry = snapshot.board.lanes[origin.laneIndex]?.entries[origin.entryIndex];
+          const entry =
+            snapshot.board.lanes[origin.laneIndex]?.entries[origin.entryIndex];
           if (entry && typeof entry !== "string") {
             setActiveDrag({
               kind: "card",
@@ -195,8 +206,15 @@ export function useKanbanDnd({
         ...it,
         cards: {
           ...it.cards,
-          [activeLaneId]: it.cards[activeLaneId].filter((id) => id !== activeId),
-          [overLaneId]: insertCardInto(it.cards[overLaneId], activeId, overId, below),
+          [activeLaneId]: it.cards[activeLaneId].filter(
+            (id) => id !== activeId,
+          ),
+          [overLaneId]: insertCardInto(
+            it.cards[overLaneId],
+            activeId,
+            overId,
+            below,
+          ),
         },
       }));
     },

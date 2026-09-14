@@ -1,6 +1,6 @@
 # ADR-048: Native Task Management System
 
-**Decision (TL;DR):** Native tasks: Rust scanner + signifiers + ```tasks``` queries (Obsidian Tasks-parity)
+**Decision (TL;DR):** Native tasks: Rust scanner + signifiers + `tasks` queries (Obsidian Tasks-parity)
 
 **Status:** Accepted (2026-09-10)
 **Date:** 2026-09-10
@@ -169,18 +169,18 @@ The ` ```tasks ``` ` code block uses a **line-based declarative syntax** (not DQ
 
 ### 4.1 Filters (AND-combined)
 
-| Category        | Examples                                                                                |
-| --------------- | --------------------------------------------------------------------------------------- |
-| Status          | `not done`, `done`, `status is in progress`, `status.name includes "custom"`            |
-| Dates           | `due before tomorrow`, `due on 2024-01-07`, `due this week`, `happens before next week`, `no due date`, `due exists` |
-| Priority        | `priority above medium`, `priority below high`, `priority is highest`                   |
-| Text            | `description includes "buy"`, `description regex matches /buy\|shop/i`, `heading includes "Shopping"` |
-| Tags            | `tags include #work`                                                                    |
-| File scope      | `path includes Projects/`, `folder includes "Daily Notes"`, `filename includes "2024"`  |
-| Recurrence      | `is recurring`, `is not recurring`, `recurrence includes "weekly"`                      |
-| Dependencies    | `is blocked`, `is not blocked`, `is blocking`                                          |
-| Boolean         | `(not done) OR (done)`, `(path includes Projects) AND NOT (tags include #archive)`      |
-| Custom          | `filter by function task.description.includes("urgent")`                                |
+| Category     | Examples                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Status       | `not done`, `done`, `status is in progress`, `status.name includes "custom"`                                         |
+| Dates        | `due before tomorrow`, `due on 2024-01-07`, `due this week`, `happens before next week`, `no due date`, `due exists` |
+| Priority     | `priority above medium`, `priority below high`, `priority is highest`                                                |
+| Text         | `description includes "buy"`, `description regex matches /buy\|shop/i`, `heading includes "Shopping"`                |
+| Tags         | `tags include #work`                                                                                                 |
+| File scope   | `path includes Projects/`, `folder includes "Daily Notes"`, `filename includes "2024"`                               |
+| Recurrence   | `is recurring`, `is not recurring`, `recurrence includes "weekly"`                                                   |
+| Dependencies | `is blocked`, `is not blocked`, `is blocking`                                                                        |
+| Boolean      | `(not done) OR (done)`, `(path includes Projects) AND NOT (tags include #archive)`                                   |
+| Custom       | `filter by function task.description.includes("urgent")`                                                             |
 
 ### 4.2 Sort
 
@@ -218,33 +218,33 @@ Urgency is a composite score combining priority rank (0–25 points, highest = 2
 
 ### 9.1 Settings Keys
 
-| Key                                    | Default   | Description                                                                |
-| -------------------------------------- | --------- | -------------------------------------------------------------------------- |
-| `tasks.globalFilter`                   | `''`      | Only tasks whose line contains this tag/text appear in queries             |
-| `tasks.defaultPriority`                | `'none'`  | Default priority for new tasks: highest / high / medium / none / low / lowest |
-| `tasks.doneDateAutoAdd`               | `true`    | Auto-add ✅ when status → DONE                                             |
-| `tasks.cancelledDateAutoAdd`          | `true`    | Auto-add ❌ when status → CANCELLED                                        |
-| `tasks.createdDateAutoAdd`            | `false`   | Auto-add ➕ on new task creation                                           |
-| `tasks.statusSequence`                | `['/', 'x']` | Status cycle order when toggling                                         |
-| `tasks.newTaskPosition`               | `'above'` | Where to insert the next recurring task relative to the completed one      |
-| `tasks.removeScheduledOnRecurrence`   | `false`   | Remove ⏳ from the next recurrence occurrence                              |
-| `tasks.boardColumns`                  | `['todo', 'in_progress', 'on_hold', 'done']` | Board column status types and order     |
-| `tasks.iconRendering`                 | `'svg'`   | Renderer: `svg` (glyph widgets), `emoji` (raw), or `off`                  |
+| Key                                 | Default                                      | Description                                                                   |
+| ----------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `tasks.globalFilter`                | `''`                                         | Only tasks whose line contains this tag/text appear in queries                |
+| `tasks.defaultPriority`             | `'none'`                                     | Default priority for new tasks: highest / high / medium / none / low / lowest |
+| `tasks.doneDateAutoAdd`             | `true`                                       | Auto-add ✅ when status → DONE                                                |
+| `tasks.cancelledDateAutoAdd`        | `true`                                       | Auto-add ❌ when status → CANCELLED                                           |
+| `tasks.createdDateAutoAdd`          | `false`                                      | Auto-add ➕ on new task creation                                              |
+| `tasks.statusSequence`              | `['/', 'x']`                                 | Status cycle order when toggling                                              |
+| `tasks.newTaskPosition`             | `'above'`                                    | Where to insert the next recurring task relative to the completed one         |
+| `tasks.removeScheduledOnRecurrence` | `false`                                      | Remove ⏳ from the next recurrence occurrence                                 |
+| `tasks.boardColumns`                | `['todo', 'in_progress', 'on_hold', 'done']` | Board column status types and order                                           |
+| `tasks.iconRendering`               | `'svg'`                                      | Renderer: `svg` (glyph widgets), `emoji` (raw), or `off`                      |
 
 ---
 
 ## 10. Commands & Keybindings
 
-| Command ID            | Name                            | Category | Default Shortcut |
-| --------------------- | ------------------------------- | -------- | ---------------- |
-| `tasks:create`        | Tasks: Create or edit task      | Tasks    | —               |
-| `tasks:toggle`        | Tasks: Toggle done              | Tasks    | `Mod+Enter`     |
-| `tasks:cycle-status`  | Tasks: Cycle task status        | Tasks    | —               |
-| `tasks:set-priority`  | Tasks: Set priority             | Tasks    | —               |
-| `tasks:set-due-date`  | Tasks: Set due date             | Tasks    | —               |
-| `tasks:set-scheduled` | Tasks: Set scheduled date       | Tasks    | —               |
-| `tasks:board-view`    | Tasks: Open board view          | Tasks    | —               |
-| `tasks:postpone`      | Tasks: Postpone to tomorrow     | Tasks    | —               |
+| Command ID            | Name                        | Category | Default Shortcut |
+| --------------------- | --------------------------- | -------- | ---------------- |
+| `tasks:create`        | Tasks: Create or edit task  | Tasks    | —                |
+| `tasks:toggle`        | Tasks: Toggle done          | Tasks    | `Mod+Enter`      |
+| `tasks:cycle-status`  | Tasks: Cycle task status    | Tasks    | —                |
+| `tasks:set-priority`  | Tasks: Set priority         | Tasks    | —                |
+| `tasks:set-due-date`  | Tasks: Set due date         | Tasks    | —                |
+| `tasks:set-scheduled` | Tasks: Set scheduled date   | Tasks    | —                |
+| `tasks:board-view`    | Tasks: Open board view      | Tasks    | —                |
+| `tasks:postpone`      | Tasks: Postpone to tomorrow | Tasks    | —                |
 
 ---
 

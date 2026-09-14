@@ -200,7 +200,6 @@ export interface SerializedDockState {
 
 // --- End Serialized Side Docks ---
 
-
 /** Version 1: single pane (legacy). */
 export interface TabsWorkspaceSnapshotV1 {
   version: 1;

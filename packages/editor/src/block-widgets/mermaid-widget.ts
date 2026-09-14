@@ -186,8 +186,7 @@ interface MermaidModel {
   theme: string;
 }
 
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "Mermaid";
+const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Mermaid";
 
 const parse = (
   state: EditorState,

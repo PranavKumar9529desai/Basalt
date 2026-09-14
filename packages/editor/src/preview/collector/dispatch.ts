@@ -102,11 +102,7 @@ export function dispatchNodeCategory(
       const line = doc.lineAt(node.from);
       const onActiveLine = ctx.activeLine?.number === line.number;
       if (!onActiveLine) {
-        collector.addReplace(
-          line.from,
-          line.to,
-          new HorizontalRuleWidget(),
-        );
+        collector.addReplace(line.from, line.to, new HorizontalRuleWidget());
       }
       return false;
     }

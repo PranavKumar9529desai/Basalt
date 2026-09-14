@@ -25,10 +25,7 @@ class FakeClipboardEvent {
   readonly type: string;
   readonly clipboardData: FakeDataTransfer;
 
-  constructor(
-    type: string,
-    init: { clipboardData?: FakeDataTransfer } = {},
-  ) {
+  constructor(type: string, init: { clipboardData?: FakeDataTransfer } = {}) {
     this.type = type;
     this.clipboardData = init.clipboardData ?? new FakeDataTransfer();
   }

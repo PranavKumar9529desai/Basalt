@@ -59,7 +59,7 @@ shared barrel.
 notes). Crate vocabulary follows: `is_note_path`, `Vault::add_note/
 remove_note`, `NoteGraph::add_note/remove_note` (basalt-types/basalt-vault/
 basalt-graph). The tanity index keeps its own `add_document/remove_document`
-— lucene *document* semantics, not a synonym. _Avoid_: doc, file (generic).
+— lucene _document_ semantics, not a synonym. _Avoid_: doc, file (generic).
 
 **vault**: The root folder of notes; indexed by `basalt-vault`.
 
@@ -94,7 +94,7 @@ serialized by `basalt-kanban` (ADR-050).
 
 ## Query model
 
-**DQL query**: A fenced ```dataview``` block executed by `basalt-tables`
+**DQL query**: A fenced `dataview` block executed by `basalt-tables`
 (ADR-027/028/045). _Avoid_: SQL (it is not SQL).
 
 **query value**: A typed column value (`TypedValue`, including `List` and

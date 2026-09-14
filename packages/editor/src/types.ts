@@ -225,4 +225,3 @@ export interface EditorConfig {
     state: { inTable: boolean; row: number; col: number } | null,
   ) => void;
 }
-

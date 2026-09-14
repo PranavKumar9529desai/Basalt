@@ -35,7 +35,11 @@ function makeBoard(): KanbanBoard {
         should_mark_complete: false,
         collapsed: false,
         prelude: [],
-        entries: [createCard("Buy milk"), createCard("Fix leaky faucet"), createCard("Plan week")],
+        entries: [
+          createCard("Buy milk"),
+          createCard("Fix leaky faucet"),
+          createCard("Plan week"),
+        ],
       },
       {
         heading: "## In Progress (2)\n",
@@ -106,10 +110,16 @@ describe("updateCardTitle", () => {
     const withId = makeBoard();
     withId.lanes[0].entries = [
       ...withId.lanes[0].entries,
-      { ...createCard("Old title"), title_raw: "Old title ^abc123", block_id: "abc123" },
+      {
+        ...createCard("Old title"),
+        title_raw: "Old title ^abc123",
+        block_id: "abc123",
+      },
     ];
     const renamed = updateCardTitle(withId, 0, 3, "New title");
-    expect(cardAt(renamed.lanes[0].entries, 3)!.title_raw).toBe("New title ^abc123");
+    expect(cardAt(renamed.lanes[0].entries, 3)!.title_raw).toBe(
+      "New title ^abc123",
+    );
   });
 
   it("renames a plain card without a block id suffix", () => {
@@ -154,7 +164,9 @@ describe("removeCard", () => {
 describe("moveCard", () => {
   it("reorders within a lane (toEntry is a pre-removal index)", () => {
     const board = moveCard(makeBoard(), 0, 0, 0, 2);
-    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
     expect(display(cardAt(board.lanes[0].entries, 1)!)).toBe("Buy milk");
     expect(display(cardAt(board.lanes[0].entries, 2)!)).toBe("Plan week");
   });
@@ -215,13 +227,17 @@ describe("archiveCard", () => {
     expect(cardCount(board.lanes[0].entries)).toBe(2);
     expect(board.archive).not.toBeNull();
     expect(board.archive!.heading).toBe("## Archive\n");
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
   });
 
   it("appends to an existing archive", () => {
     const once = archiveCard(makeBoard(), 0, 1);
     const twice = archiveCard(once, 0, 0);
-    expect(display(cardAt(twice.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(twice.archive!.entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
     expect(display(cardAt(twice.archive!.entries, 1)!)).toBe("Buy milk");
     expect(cardCount(twice.lanes[0].entries)).toBe(1);
   });
@@ -240,13 +256,17 @@ describe("restoreArchivedCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = restoreArchivedCard(board, 0);
     expect(cardCount(board.archive!.entries)).toBe(0);
-    expect(display(cardAt(board.lanes[0].entries, 2)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.lanes[0].entries, 2)!)).toBe(
+      "Fix leaky faucet",
+    );
   });
 
   it("restores into the requested lane", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = restoreArchivedCard(board, 0, 2);
-    expect(display(cardAt(board.lanes[2].entries, 1)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.lanes[2].entries, 1)!)).toBe(
+      "Fix leaky faucet",
+    );
   });
 
   it("keeps other archived cards in order", () => {
@@ -271,7 +291,13 @@ describe("deleteArchivedCard", () => {
 
 describe("insertionEntryIndex", () => {
   it("points at the entry of the k-th card, preserving raw lines", () => {
-    const entries: LaneEntry[] = [createCard("A"), "", createCard("B"), "", createCard("C")];
+    const entries: LaneEntry[] = [
+      createCard("A"),
+      "",
+      createCard("B"),
+      "",
+      createCard("C"),
+    ];
     expect(insertionEntryIndex(entries, 0)).toBe(0);
     expect(insertionEntryIndex(entries, 1)).toBe(2); // after the raw line at 1
     expect(insertionEntryIndex(entries, 3)).toBe(5); // past the last card → append
@@ -279,7 +305,9 @@ describe("insertionEntryIndex", () => {
 
   it("appends at the very end when cardOrder reaches the card count", () => {
     expect(insertionEntryIndex([createCard("A")], 1)).toBe(1);
-    expect(insertionEntryIndex([createCard("A"), "", createCard("B")], 2)).toBe(3);
+    expect(insertionEntryIndex([createCard("A"), "", createCard("B")], 2)).toBe(
+      3,
+    );
   });
 
   it("returns entries.length for an empty (or raw-only) lane", () => {
@@ -289,7 +317,11 @@ describe("insertionEntryIndex", () => {
 
   it("skips the origin card for same-lane moves", () => {
     // [A, B, C] — moving B to card-order 0 lands before A (entry 0).
-    const entries: LaneEntry[] = [createCard("A"), createCard("B"), createCard("C")];
+    const entries: LaneEntry[] = [
+      createCard("A"),
+      createCard("B"),
+      createCard("C"),
+    ];
     expect(insertionEntryIndex(entries, 0, 1)).toBe(0);
     // Moving A (entry 0) to card-order 2 (after C) lands at the end (entry 3).
     expect(insertionEntryIndex(entries, 2, 0)).toBe(3);

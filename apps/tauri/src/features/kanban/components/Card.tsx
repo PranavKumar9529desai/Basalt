@@ -44,8 +44,15 @@ export function Card({
   onArchive,
   onDelete,
 }: CardProps) {
-  const { setNodeRef, transform, transition, isDragging, isOver, attributes, listeners } =
-    useSortable({ id, data: { type: "card" } });
+  const {
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+    isOver,
+    attributes,
+    listeners,
+  } = useSortable({ id, data: { type: "card" } });
 
   const done = card.check_char !== " ";
   const [editing, setEditing] = useState(false);

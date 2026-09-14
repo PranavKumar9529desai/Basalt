@@ -3,9 +3,7 @@
  * table) row/column operations. Registered separately with a table-specific
  * checkCallback (ADR-038 §3: split out of shared/editorCommands).
  */
-import {
-  tablePositionAtCursor,
-} from "@workspace/editor/table-navigation";
+import { tablePositionAtCursor } from "@workspace/editor/table-navigation";
 import {
   insertRowAbove,
   insertRowBelow,

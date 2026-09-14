@@ -8,7 +8,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
 import type { TaskLineResult } from "../types";
 
-
 export function useTaskActions() {
   /** Read a single task line's parsed components (for the edit modal). */
   const getTaskLine = useCallback(async (path: string, lineNumber: number) => {

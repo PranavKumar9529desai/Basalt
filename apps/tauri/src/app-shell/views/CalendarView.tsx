@@ -1,4 +1,7 @@
-import { CalendarView as CalendarGrid, resolveWeekStart } from "../../features/calendar";
+import {
+  CalendarView as CalendarGrid,
+  resolveWeekStart,
+} from "../../features/calendar";
 import { useWorkspaceActions, useCalendar } from "../../shared";
 import { useSetting } from "../../features/settings";
 

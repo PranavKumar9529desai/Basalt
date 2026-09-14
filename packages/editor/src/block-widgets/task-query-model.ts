@@ -98,9 +98,7 @@ export function mapTaskRowView(
   const line = cellText(row[COL.line]) || "0";
 
   const link =
-    file?.type === "link"
-      ? { name: file.name, path: file.path }
-      : undefined;
+    file?.type === "link" ? { name: file.name, path: file.path } : undefined;
 
   const chips: TaskRowChip[] = [];
 
@@ -112,31 +110,46 @@ export function mapTaskRowView(
   if (!display.hideDue) {
     const due = row[COL.due];
     if (due?.type === "date") {
-      chips.push({ text: `\u{1F4C5} ${due.value}`, className: "cm-task-date--due" });
+      chips.push({
+        text: `\u{1F4C5} ${due.value}`,
+        className: "cm-task-date--due",
+      });
     }
   }
   if (!display.hideScheduled) {
     const s = row[COL.scheduled];
     if (s?.type === "date") {
-      chips.push({ text: `\u{1F6EB} ${s.value}`, className: "cm-task-date--scheduled" });
+      chips.push({
+        text: `\u{1F6EB} ${s.value}`,
+        className: "cm-task-date--scheduled",
+      });
     }
   }
   if (!display.hideStart) {
     const s = row[COL.start];
     if (s?.type === "date") {
-      chips.push({ text: `\u25B6\uFE0F ${s.value}`, className: "cm-task-date--start" });
+      chips.push({
+        text: `\u25B6\uFE0F ${s.value}`,
+        className: "cm-task-date--start",
+      });
     }
   }
   if (!display.hideCreated) {
     const c = row[COL.created];
     if (c?.type === "date") {
-      chips.push({ text: `\u2795 ${c.value}`, className: "cm-task-date--created" });
+      chips.push({
+        text: `\u2795 ${c.value}`,
+        className: "cm-task-date--created",
+      });
     }
   }
   if (!display.hideRecurrence) {
     const r = row[COL.recurrence];
     if (r?.type === "text" && r.value) {
-      chips.push({ text: `\u{1F501} ${r.value}`, className: "cm-task-recurrence" });
+      chips.push({
+        text: `\u{1F501} ${r.value}`,
+        className: "cm-task-recurrence",
+      });
     }
   }
   if (!display.hideTags) {
@@ -156,7 +169,19 @@ export function mapTaskRowView(
     }
   }
 
-  return { desc, status, priority, due, scheduled, recurrence, tags, path, line, link, chips };
+  return {
+    desc,
+    status,
+    priority,
+    due,
+    scheduled,
+    recurrence,
+    tags,
+    path,
+    line,
+    link,
+    chips,
+  };
 }
 
 // ── helpers ──────────────────────────────────────────────────────────

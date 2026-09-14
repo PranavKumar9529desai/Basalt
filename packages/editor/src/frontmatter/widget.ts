@@ -10,7 +10,6 @@ import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { frontmatterValuesEqual, isNullValue } from "./utils";
 
-
 /**
  * Inline live frontmatter editor. Replaces the YAML frontmatter block in the
  * editor canvas (a CodeMirror replacement decoration) without altering the

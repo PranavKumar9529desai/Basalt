@@ -1,4 +1,8 @@
-import type { TaskDisplayOptions, TaskFilter, TaskSort } from "../task-query-types";
+import type {
+  TaskDisplayOptions,
+  TaskFilter,
+  TaskSort,
+} from "../task-query-types";
 
 export interface ParserState {
   filters: TaskFilter[];

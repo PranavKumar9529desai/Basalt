@@ -17,7 +17,8 @@ import { insertionEntryIndex, moveCard, moveLane } from "./board";
 export const LANE_PREFIX = "lane-";
 
 /** Lane id for a board lane index — the id ENCODES the index (`lane-2`). */
-export const laneId = (laneIndex: number): string => `${LANE_PREFIX}${laneIndex}`;
+export const laneId = (laneIndex: number): string =>
+  `${LANE_PREFIX}${laneIndex}`;
 
 /** Board lane index encoded in a lane id. */
 export function laneIndexFromId(id: string): number {
@@ -91,7 +92,11 @@ export function buildSnapshot(board: KanbanBoard | null): DragSnapshot | null {
     let cardOrder = 0;
     lane.entries.forEach((entry, ei) => {
       if (typeof entry === "string") return;
-      cards.set(cardId(entry, li, ei), { laneIndex: li, entryIndex: ei, cardOrder });
+      cards.set(cardId(entry, li, ei), {
+        laneIndex: li,
+        entryIndex: ei,
+        cardOrder,
+      });
       cardOrder += 1;
     });
   });

@@ -5,10 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import {
-  DockGroupStrip,
-  type DockGroupTabItem,
-} from "./DockGroupStrip";
+import { DockGroupStrip, type DockGroupTabItem } from "./DockGroupStrip";
 
 function tab(
   id: string,
@@ -75,9 +72,9 @@ describe("DockGroupStrip", () => {
     fireEvent.keyDown(closeItem, { key: "Escape" });
     fireEvent.contextMenu(screen.getByRole("button", { name: "b" }));
     expect(
-      screen.getByRole("menuitem", { name: "Close" }).getAttribute(
-        "data-disabled",
-      ),
+      screen
+        .getByRole("menuitem", { name: "Close" })
+        .getAttribute("data-disabled"),
     ).toBeNull();
   });
 
@@ -86,9 +83,7 @@ describe("DockGroupStrip", () => {
     render(
       <DockGroupStrip tabs={tabs} onActivateTab={() => {}} maxVisible={8} />,
     );
-    expect(
-      screen.getByRole("button", { name: "More dock tabs" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "More dock tabs" })).toBeTruthy();
     // 8 inline icons (t8/t9 live in the dropdown; trigger icon has no testid).
     expect(screen.getAllByTestId(/^icon-t/)).toHaveLength(8);
     expect(screen.queryByTestId("icon-t9")).toBeNull();

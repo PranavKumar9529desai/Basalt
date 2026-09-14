@@ -123,14 +123,24 @@ export class DqlResultWidget extends WidgetType {
     this.runQuery(queryText)
       .then((result) => {
         queryCache.set(queryText, result);
-        if (this.destroyed || !content.isConnected || this.queryText !== queryText)
+        if (
+          this.destroyed ||
+          !content.isConnected ||
+          this.queryText !== queryText
+        )
           return;
         content.innerHTML = renderDqlResult(result);
-        this.bindLinks(content.closest(".cm-dql-result") as HTMLElement | null ?? content);
+        this.bindLinks(
+          (content.closest(".cm-dql-result") as HTMLElement | null) ?? content,
+        );
         notifyEditorOfSizeChange(content, view);
       })
       .catch((err) => {
-        if (this.destroyed || !content.isConnected || this.queryText !== queryText)
+        if (
+          this.destroyed ||
+          !content.isConnected ||
+          this.queryText !== queryText
+        )
           return;
         content.innerHTML = `<div class="cm-dql-error">Query error: ${escapeHtml(String(err))}</div>`;
         notifyEditorOfSizeChange(content, view);
@@ -187,7 +197,6 @@ export class DqlResultWidget extends WidgetType {
     return div;
   }
 
-
   /**
    * Ignore all editor events inside the widget: a click must not move the
    * caret into the ```dql block (that collapses the decoration to raw source
@@ -207,8 +216,7 @@ export class DqlResultWidget extends WidgetType {
 // collapses out of CM's height measurement — prefer padding for spacing.
 
 // BlockWidgetSpec — registered in the live-preview walk.
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "DqlQuery";
+const matches = (node: SyntaxNodeRef): boolean => node.type.name === "DqlQuery";
 
 interface DqlBlockSpecModel extends DqlModel {
   inCursor: boolean;

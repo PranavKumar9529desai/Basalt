@@ -79,7 +79,6 @@ function chip(attrs: string, label: string, checked = false): string {
   return `<button type="button" class="cm-task-limit-chip${checked ? " cm-task-limit-chip--checked" : ""}" ${attrs}>${escapeHtml(label)}</button>`;
 }
 
-
 /** A `<details>` popover: ghost-button trigger + absolutely positioned card. */
 function popover(
   title: string,
@@ -179,7 +178,13 @@ export function renderTaskToolbar(
     parsed.query.limit !== null,
   )}${popover("View mode", `View: ${view === "table" ? "Table" : "List"}`, viewBody, view === "table")}${popover("Display options", "Display", displayBody, displayActive)}${
     sections.length > 0
-      ? popover("Explain this query", "?", sections.join(""), false, "cm-task-explain")
+      ? popover(
+          "Explain this query",
+          "?",
+          sections.join(""),
+          false,
+          "cm-task-explain",
+        )
       : ""
   }</div></div>`;
 }

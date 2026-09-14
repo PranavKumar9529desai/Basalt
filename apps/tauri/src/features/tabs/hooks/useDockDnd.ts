@@ -9,13 +9,7 @@
  * pointerup. Pure geometry lives in lib/dnd/dockDrag; the portal
  * overlay is rendered by the caller (it owns the registry labels).
  */
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useTabsStore } from "../store";
 import type { DockGroupId, DockTabId } from "../types";
@@ -96,9 +90,8 @@ export function useDockDnd(
       const strips = el.querySelectorAll<HTMLElement>("[data-dock-group-id]");
       const spans = Array.from(strips).map((strip) => {
         const rect = strip.getBoundingClientRect();
-        const buttons = strip.querySelectorAll<HTMLElement>(
-          "[data-dock-tab-id]",
-        );
+        const buttons =
+          strip.querySelectorAll<HTMLElement>("[data-dock-tab-id]");
         return {
           groupId: strip.dataset.dockGroupId as DockGroupId,
           top: rect.top,
@@ -147,9 +140,8 @@ export function useDockDnd(
       if (!button) return;
       const tabId = button.dataset.dockTabId as DockTabId;
       const strip = button.closest<HTMLElement>("[data-dock-group-id]");
-      const groupId = (strip?.dataset.dockGroupId ?? null) as
-        | DockGroupId
-        | null;
+      const groupId = (strip?.dataset.dockGroupId ??
+        null) as DockGroupId | null;
       if (!groupId) return;
       pending = { tabId, groupId, x: e.clientX, y: e.clientY };
       el.setPointerCapture(e.pointerId);

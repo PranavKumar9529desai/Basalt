@@ -242,7 +242,11 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
   });
 
   it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
-    const widget = new DqlResultWidget("TABLE FROM /", async () => TABLE_RESULT, undefined);
+    const widget = new DqlResultWidget(
+      "TABLE FROM /",
+      async () => TABLE_RESULT,
+      undefined,
+    );
     expect(
       widget.ignoreEvent(
         new MouseEvent("mousedown", { bubbles: true, cancelable: true }),

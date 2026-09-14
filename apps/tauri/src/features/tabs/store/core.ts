@@ -8,10 +8,7 @@ import {
   type PersistenceSyncSlice,
 } from "./core/persistenceSync";
 import { createDocksSlice, type DocksSlice } from "./core/docks";
-import {
-  createNavigationSlice,
-  type NavigationSlice,
-} from "./core/navigation";
+import { createNavigationSlice, type NavigationSlice } from "./core/navigation";
 
 /**
  * Core slice — all tab state mutations across one store, composed from the

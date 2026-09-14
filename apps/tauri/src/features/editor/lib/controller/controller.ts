@@ -178,14 +178,22 @@ export class EditorController {
       if (tabId === this.currentTab?.id && this.view) {
         if (this.view.state.doc.line(line).from === target.from) {
           this.view.dispatch({
-            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+            changes: {
+              from: statusOffset,
+              to: statusOffset + 1,
+              insert: statusChar,
+            },
           });
         }
       } else {
         this.statesRef.set(
           tabId,
           state.update({
-            changes: { from: statusOffset, to: statusOffset + 1, insert: statusChar },
+            changes: {
+              from: statusOffset,
+              to: statusOffset + 1,
+              insert: statusChar,
+            },
           }).state,
         );
       }

@@ -59,7 +59,9 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
       />
       <PopoverContent className="w-64" align="end">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">New cards</span>
+          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+            New cards
+          </span>
           <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
             {(["append", "prepend"] as NewCardPosition[]).map((pos) => (
               <Button
@@ -70,7 +72,8 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
                 onClick={() => setNewCardPosition(pos)}
                 className={cn(
                   "rounded-none",
-                  newCardPosition !== pos && "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
+                  newCardPosition !== pos &&
+                    "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
                 )}
               >
                 {pos === "append" ? "Bottom" : "Top"}
@@ -80,7 +83,9 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">Lane width</span>
+          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+            Lane width
+          </span>
           <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
             {LANE_WIDTHS.map(({ label, value }) => (
               <Button
@@ -91,7 +96,8 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
                 onClick={() => setLaneWidth(value)}
                 className={cn(
                   "rounded-none",
-                  laneWidth !== value && "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
+                  laneWidth !== value &&
+                    "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
                 )}
               >
                 {label}
@@ -101,14 +107,18 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">Hide dates</span>
+          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+            Hide dates
+          </span>
           <Switch.Root checked={hideDates} onCheckedChange={setHideDates}>
             <Switch.Thumb />
           </Switch.Root>
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">Hide tags</span>
+          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+            Hide tags
+          </span>
           <Switch.Root checked={hideTags} onCheckedChange={setHideTags}>
             <Switch.Thumb />
           </Switch.Root>

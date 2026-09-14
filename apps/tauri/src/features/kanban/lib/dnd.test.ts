@@ -75,9 +75,24 @@ describe("buildItems / buildSnapshot", () => {
 describe("insertCardInto", () => {
   it("inserts before the over card, after it when below, appends for a lane", () => {
     const cards = ["c1", "c2", "c3"];
-    expect(insertCardInto(cards, "x", "c2", false)).toEqual(["c1", "x", "c2", "c3"]);
-    expect(insertCardInto(cards, "x", "c2", true)).toEqual(["c1", "c2", "x", "c3"]);
-    expect(insertCardInto(cards, "x", "lane-0", false)).toEqual(["c1", "c2", "c3", "x"]);
+    expect(insertCardInto(cards, "x", "c2", false)).toEqual([
+      "c1",
+      "x",
+      "c2",
+      "c3",
+    ]);
+    expect(insertCardInto(cards, "x", "c2", true)).toEqual([
+      "c1",
+      "c2",
+      "x",
+      "c3",
+    ]);
+    expect(insertCardInto(cards, "x", "lane-0", false)).toEqual([
+      "c1",
+      "c2",
+      "c3",
+      "x",
+    ]);
   });
 });
 
@@ -95,7 +110,9 @@ describe("commitDrop", () => {
         "lane-1": insertCardInto(items.cards["lane-1"], active, over, false),
       },
     };
-    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) => mutate(board));
+    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) =>
+      mutate(board),
+    );
     commitDrop(snapshot, finalLayout, active, over, applyMutation);
 
     expect(applyMutation).toHaveBeenCalledTimes(1);
@@ -106,7 +123,9 @@ describe("commitDrop", () => {
     );
     expect(lane0Titles[0]).toContain("Plan week");
     expect(moved.lanes[1].entries).toHaveLength(2);
-    expect(moved.lanes[1].entries[0]).toMatchObject({ title_raw: expect.stringContaining("Buy milk") });
+    expect(moved.lanes[1].entries[0]).toMatchObject({
+      title_raw: expect.stringContaining("Buy milk"),
+    });
   });
 
   it("is a no-op when a card drops back onto its own slot", () => {
@@ -114,7 +133,13 @@ describe("commitDrop", () => {
     const snapshot = buildSnapshot(board)!;
     const items = buildItems(board);
     const applyMutation = vi.fn();
-    commitDrop(snapshot, items, items.cards["lane-0"][0], items.cards["lane-0"][1], applyMutation);
+    commitDrop(
+      snapshot,
+      items,
+      items.cards["lane-0"][0],
+      items.cards["lane-0"][1],
+      applyMutation,
+    );
     expect(applyMutation).not.toHaveBeenCalled();
   });
 
@@ -132,7 +157,9 @@ describe("commitDrop", () => {
         "lane-0": [items.cards["lane-0"][1], items.cards["lane-0"][0]],
       },
     };
-    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) => mutate(board));
+    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) =>
+      mutate(board),
+    );
     commitDrop(snapshot, finalLayout, a, "lane-0", applyMutation);
     expect(applyMutation).toHaveBeenCalledTimes(1);
     const reordered = applyMutation.mock.calls[0][0](board);
@@ -151,7 +178,9 @@ describe("commitDrop", () => {
       ...items,
       cards: { ...items.cards, "lane-0": [b, a] },
     };
-    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) => mutate(board));
+    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) =>
+      mutate(board),
+    );
     commitDrop(snapshot, finalLayout, a, b, applyMutation);
     expect(applyMutation).toHaveBeenCalledTimes(1);
     const reordered = applyMutation.mock.calls[0][0](board);
@@ -165,10 +194,15 @@ describe("commitDrop", () => {
     const snapshot = buildSnapshot(board)!;
     const items = buildItems(board);
     const finalLayout = { ...items, lanes: ["lane-1", "lane-0"] };
-    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) => mutate(board));
+    const applyMutation = vi.fn((mutate: (b: KanbanBoard) => KanbanBoard) =>
+      mutate(board),
+    );
     commitDrop(snapshot, finalLayout, "lane-0", "lane-1", applyMutation);
     expect(applyMutation).toHaveBeenCalledTimes(1);
     const reordered = applyMutation.mock.calls[0][0](board);
-    expect(reordered.lanes.map((lane) => lane.title)).toEqual(["Done", "To Do"]);
+    expect(reordered.lanes.map((lane) => lane.title)).toEqual([
+      "Done",
+      "To Do",
+    ]);
   });
 });

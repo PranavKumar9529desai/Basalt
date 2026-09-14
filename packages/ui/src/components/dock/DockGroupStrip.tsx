@@ -110,9 +110,7 @@ const DockTabButton = memo(function DockTabButton({
     </Button>
   );
 
-  const trigger = (
-    <TooltipTrigger render={button}>{item.icon}</TooltipTrigger>
-  );
+  const trigger = <TooltipTrigger render={button}>{item.icon}</TooltipTrigger>;
 
   const menu = item.menuItems;
   if (!menu?.length) {
@@ -247,10 +245,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         </DropdownMenu>
       ) : null}
       <div
-        className={cn(
-          "flex items-center",
-          actionsAlign === "end" && "ml-auto",
-        )}
+        className={cn("flex items-center", actionsAlign === "end" && "ml-auto")}
       >
         {actions}
       </div>

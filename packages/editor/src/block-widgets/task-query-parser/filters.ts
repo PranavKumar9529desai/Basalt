@@ -142,7 +142,10 @@ export function parseTextFilter(rest: string, state: ParserState): boolean {
   return false;
 }
 
-export function parseRecurrenceFilter(rest: string, state: ParserState): boolean {
+export function parseRecurrenceFilter(
+  rest: string,
+  state: ParserState,
+): boolean {
   if (/^is\s+recurring$/.test(rest)) {
     state.filters.push({ field: "recurrence", op: "exists", value: "" });
     return true;
@@ -163,7 +166,10 @@ export function parseRecurrenceFilter(rest: string, state: ParserState): boolean
   return false;
 }
 
-export function parseDependencyFilter(rest: string, state: ParserState): boolean {
+export function parseDependencyFilter(
+  rest: string,
+  state: ParserState,
+): boolean {
   if (/^is\s+blocked$/.test(rest)) {
     state.filters.push({ field: "depends_on", op: "exists", value: "" });
     return true;

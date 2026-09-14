@@ -95,7 +95,7 @@ export function bindTaskQueryInteractions(
       // ascending; "None" clears.
       const reverse =
         field !== "" && field === parsed.query.sorts[0]?.field
-          ? parsed.query.sorts[0]?.reverse ?? false
+          ? (parsed.query.sorts[0]?.reverse ?? false)
           : false;
       apply({ sorts: field ? [{ field, reverse }] : [] });
       sortItem.closest("details")?.removeAttribute("open");
@@ -107,7 +107,9 @@ export function bindTaskQueryInteractions(
       const field = parsed.query.sorts[0]?.field;
       if (field) {
         apply({
-          sorts: [{ field, reverse: sortReverse.dataset.tqSortReverse === "1" }],
+          sorts: [
+            { field, reverse: sortReverse.dataset.tqSortReverse === "1" },
+          ],
         });
         sortReverse.closest("details")?.removeAttribute("open");
       }
@@ -169,7 +171,6 @@ export function bindTaskQueryInteractions(
       target.closest("details")?.removeAttribute("open");
     }
   };
-
 
   /** Close any open popover when the user clicks elsewhere — shadcn menu
    *  semantics for the DOM popovers (also closes a row menu while opening a

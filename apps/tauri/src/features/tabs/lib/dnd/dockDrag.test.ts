@@ -9,10 +9,7 @@ import {
   type TabSpan,
 } from "./dockDrag";
 
-const tabs = (
-  ids: readonly string[],
-  lefts = [0, 40, 80],
-): TabSpan[] =>
+const tabs = (ids: readonly string[], lefts = [0, 40, 80]): TabSpan[] =>
   ids.map((id, i) => ({ id, left: lefts[i], right: lefts[i] + 30 }));
 
 describe("gapIndex", () => {
