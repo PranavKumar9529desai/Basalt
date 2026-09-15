@@ -12,112 +12,43 @@ import * as editor from "../../src/index";
 
 /** Runtime (value) exports MUST match this sorted list exactly. */
 const EXPECTED_VALUE_EXPORTS = [
-  "CODE_TOGGLE_BUTTON_THEME",
-  "DEFAULT_TASK_DISPLAY",
-  "DQL_WIDGET_THEME",
-  "FRONTMATTER_WIDGET_THEME",
-  "HTML_SANITIZE_CONFIG",
-  "HTML_TYPOGRAPHY_CSS",
-  "MATH_WIDGET_THEME",
-  "MERMAID_WIDGET_THEME",
-  "MathInlineWidget",
-  "TABLE_BLOCK_THEME",
-  "TASK_STATUS_CYCLE",
-  "TableBlockWidget",
-  "applyTableMutation",
+  "RGBA_PASTE_DIMS_TYPE",
   "attachScrollHeader",
-  "blockWidgetModeFacet",
-  "blockWidgetSpecsFacet",
   "buildTaskLine",
-  "buildTaskRowGroups",
-  "bindTaskQueryInteractions",
-  "classifyMediaExtension",
-  "clearMathCache",
-  "clearMermaidCache",
   "clearQueryCache",
   "clearTaskQueryCache",
   "contextMenuExtension",
-  "createCodeToggleButton",
   "createEditorExtensionGroups",
   "createEditorExtensions",
   "cycleStatus",
-  "defaultMermaidTheme",
   "deleteColumn",
   "deleteRow",
-  "dqlBlockSpec",
   "editorBenchmarkState",
-  "embedRawModeField",
-  "extensionOf",
-  "explainFilter",
-  "explainParsedTaskQuery",
   "findActiveMarkdownEditor",
   "formatBenchmarkReport",
   "formatWatchdogReport",
-  "frontmatterBlockWidgetGroup",
-  "frontmatterDimMode",
-  "generateMarkdownDoc",
   "getBlockWidgetModel",
-  "getTasksQueryFacet",
   "getWatchdogStats",
-  "handleInlineMathNode",
   "handleTagsInLine",
   "insertColumnLeft",
   "insertColumnRight",
   "insertRowAbove",
   "insertRowBelow",
-  "isEmbedInRawMode",
-  "isOwnedInstructionLine",
-  "isTableInRawMode",
-  "mapTaskRowView",
-  "mathBlockSpec",
-  "mathMarkdownExtension",
-  "mermaidBlockSpec",
-  "mermaidThemeFacet",
-  "moveRowDown",
-  "moveRowUp",
-  "notifyEditorOfSizeChange",
-  "onEditTaskFacet",
-  "onToggleTaskFacet",
-  "openExternalLinkFacet",
-  "openLinkFacet",
-  "openTagFacet",
   "parseTaskSignifiers",
-  "priorityToEmoji",
-  "previewExtensions",
-  "RGBA_PASTE_DIMS_TYPE",
   "readingExtensions",
   "readingModeExtras",
-  "registerBlockWidget",
   "refreshBlockWidgets",
-  "refreshDqlWidgets",
   "refreshTaskQueryWidgets",
-  "renderTaskQueryResult",
-  "renderTaskRowMenu",
-  "renderTaskToolbar",
-  "renderModeFacet",
   "renderModeReading",
   "requestPreviewRebuild",
-  "resolveAssetFacet",
-  "rewriteTaskQueryBody",
   "runIsolationBenchmark",
-  "runQueryFacet",
   "runTypingBenchmark",
   "sanitizeHtml",
-  "serializeDisplayLines",
-  "serializeSortLine",
-  "setAlignment",
-  "setEmbedRawMode",
-  "setTableRawMode",
   "startWatchdog",
-  "stopWatchdog",
   "statusFromCheckboxChar",
   "statusToCheckboxChar",
-  "tableBlockSpec",
-  "tableCursorExtension",
+  "stopWatchdog",
   "tablePositionAtCursor",
-  "tableRawModeField",
-  "tokenizeCode",
-  "updateCellText",
 ].sort();
 
 describe("@workspace/editor public API snapshot", () => {
@@ -129,21 +60,19 @@ describe("@workspace/editor public API snapshot", () => {
   it("exposes the critical extension entry points", () => {
     expect(editor.createEditorExtensions).toBeTypeOf("function");
     expect(editor.createEditorExtensionGroups).toBeTypeOf("function");
-    expect(editor.previewExtensions).toBeDefined();
     expect(editor.readingExtensions).toBeDefined();
     expect(editor.readingModeExtras).toBeDefined();
   });
 
-  it("exposes the widget registration/build API", () => {
-    expect(editor.registerBlockWidget).toBeTypeOf("function");
-    expect(editor.blockWidgetSpecsFacet).toBeDefined();
-    expect(editor.tableBlockSpec).toBeDefined();
-    expect(editor.dqlBlockSpec).toBeDefined();
+  it("exposes the live-preview and editor-surface entry points", () => {
     expect(editor.getBlockWidgetModel).toBeTypeOf("function");
+    expect(editor.attachScrollHeader).toBeTypeOf("function");
+    expect(editor.buildTaskLine).toBeTypeOf("function");
+    expect(editor.findActiveMarkdownEditor).toBeTypeOf("function");
   });
 
+
   it("exposes render-mode and preview utilities", () => {
-    expect(editor.renderModeFacet).toBeDefined();
     expect(editor.renderModeReading).toBeDefined();
     expect(editor.sanitizeHtml).toBeTypeOf("function");
     expect(editor.handleTagsInLine).toBeTypeOf("function");

@@ -5,8 +5,8 @@ import {
   setEmbedRawMode,
   embedRawModeField,
   isEmbedInRawMode,
-  createEditorExtensions,
-} from "../../src";
+} from "../../src/input/embed-state";
+import { createEditorExtensions } from "../../src";
 
 describe("Asset Embed Raw Mode & Toggle", () => {
   it("updates state field when setEmbedRawMode is dispatched", () => {

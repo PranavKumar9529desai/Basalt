@@ -7,7 +7,7 @@
  * a chip — the reading-mode media plugin owns that span.
  */
 import { describe, expect, it } from "vitest";
-import { resolveAssetFacet } from "../../src";
+import { resolveAssetFacet } from "../../src/facets";
 import { testMarkdownFixture } from "../_helpers";
 
 describe("embed chip reveal — live mode", () => {

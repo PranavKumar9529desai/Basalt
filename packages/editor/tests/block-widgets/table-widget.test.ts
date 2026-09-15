@@ -15,12 +15,12 @@
 import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, type DecorationSet } from "@codemirror/view";
+import { registerBlockWidget } from "../../src/block-widgets/registry";
+import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import {
-  registerBlockWidget,
-  tableBlockSpec,
   setTableRawMode,
   tableRawModeField,
-} from "../../src";
+} from "../../src/block-widgets/table-state";
 import { livePreviewField } from "../../src/preview/live-preview";
 import { resolveAssetFacet } from "../../src/facets";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
