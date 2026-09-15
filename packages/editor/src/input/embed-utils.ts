@@ -3,6 +3,12 @@ import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
 
+// Media classification is shared primitives — the authoritative copies live
+// in @workspace/ui (beside extensionOf, which they are always paired with).
+// The editor barrel re-exports these names as public API; the implementation
+// is single-sourced in ui.
+export { classifyMediaExtension, extensionOf } from "@workspace/ui";
+
 export interface EmbedScanResult {
   from: number;
   to: number;
@@ -56,20 +62,4 @@ export function scanEmbedWikiLinks(view: EditorView): EmbedScanResult[] {
   });
 
   return out;
-}
-
-export function classifyMediaExtension(
-  ext: string,
-): "image" | "audio" | "video" | "pdf" | "other" {
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"].includes(ext))
-    return "image";
-  if (["mp4", "mov", "avi", "webm", "mkv", "m4v"].includes(ext)) return "video";
-  if (["mp3", "wav", "flac", "ogg", "aac", "m4a", "opus"].includes(ext))
-    return "audio";
-  if (ext === "pdf") return "pdf";
-  return "other";
-}
-
-export function extensionOf(target: string): string {
-  return target.split(".").pop()?.toLowerCase() ?? "";
 }

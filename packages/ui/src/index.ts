@@ -16,5 +16,6 @@ export {
   segmentsOf,
   stemOf,
 } from "./lib/paths";
+export { classifyMediaExtension } from "./lib/media";
 
 export { useClickOutside, useMediaQuery, useResizeObserver } from "./hooks";

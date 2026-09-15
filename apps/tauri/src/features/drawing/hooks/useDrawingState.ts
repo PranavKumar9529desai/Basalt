@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useLeafServices, type LeafServices } from "@workspace/views";
+import { useDebouncedDocument, type LeafTabInfo } from "@workspace/views";
 import type {
   DrawingPayload,
   DrawingViewMode,
@@ -11,7 +11,7 @@ import type {
 import { CANVAS_BG, makeEmptySceneJson } from "../lib/scene";
 
 export interface UseDrawingStateOptions {
-  tab: { id: string; path: string };
+  tab: LeafTabInfo;
 }
 
 interface SceneState {
@@ -26,32 +26,66 @@ const EMPTY_SCENE: SceneState = {
   files: {},
 };
 
-export function useDrawingState({ tab }: UseDrawingStateOptions) {
-  let services: LeafServices | null = null;
-  try {
-    services = useLeafServices();
-  } catch {
-    // Tolerated for isolated unit tests without LeafServicesProvider
-  }
-  const servicesRef = useRef(services);
-  servicesRef.current = services;
+/** The hybrid save payload: raw-markdown mode writes text, canvas mode writes JSON. */
+interface DrawingSavePayload {
+  dataJson: string;
+  rawMarkdown: string | null;
+}
 
-  const [isLoaded, setIsLoaded] = useState(false);
+/**
+ * Drawing load + autosave — the `useCanvasPersistence` policy (ADR-035) in
+ * `useDebouncedDocument`; this hook supplies the drawing-shaped callbacks:
+ * the viewMode-conditional payload and the scene-aware load with fallback.
+ */
+export function useDrawingState({ tab }: UseDrawingStateOptions) {
   const [viewMode, setViewMode] = useState<DrawingViewMode>("canvas");
   const [initialData, setInitialData] =
     useState<Partial<ExcalidrawSceneData> | null>(null);
   const [rawMarkdown, setRawMarkdownState] = useState("");
 
   const sceneDataRef = useRef<SceneState>(EMPTY_SCENE);
-  const isLoadedRef = useRef(false);
-  const isDirtyRef = useRef(false);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Build the scene JSON payload for save/serialize calls. */
+  const buildSceneJson = useCallback((): string => {
+    const cleanElements = sceneDataRef.current.elements.filter(
+      (e) => !e.isDeleted,
+    );
+    return JSON.stringify({
+      type: "excalidraw",
+      version: 2,
+      source: "basalt",
+      elements: cleanElements,
+      appState: {
+        viewBackgroundColor: CANVAS_BG,
+        gridSize: sceneDataRef.current.appState.gridSize ?? 20,
+      },
+      files: sceneDataRef.current.files,
+    });
+  }, []);
+
+  const {
+    isLoaded,
+    markLoaded,
+    saveNow,
+    triggerSave,
+  } = useDebouncedDocument<DrawingSavePayload>({
+    tab,
+    debounceMs: 400,
+    serialize: () => ({
+      dataJson: viewMode === "raw" ? "" : buildSceneJson(),
+      rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
+    }),
+    persist: ({ dataJson, rawMarkdown: raw }) =>
+      invoke("save_drawing", {
+        path: tab.path,
+        dataJson,
+        rawMarkdown: raw,
+      }),
+  });
 
   /** Load drawing on mount or path change. */
   useEffect(() => {
     let isCancelled = false;
-    isLoadedRef.current = false;
-    setIsLoaded(false);
 
     async function load() {
       const fallback = (): Partial<ExcalidrawSceneData> => {
@@ -92,16 +126,14 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         };
         setInitialData(sceneDataRef.current);
         setRawMarkdownState(payload.raw_markdown);
-        isLoadedRef.current = true;
-        setIsLoaded(true);
+        markLoaded();
       } catch (err) {
         console.error("Failed to load drawing:", err);
         if (isCancelled) return;
         fallback();
         setInitialData(sceneDataRef.current);
         setRawMarkdownState("");
-        isLoadedRef.current = true;
-        setIsLoaded(true);
+        markLoaded();
       }
     }
 
@@ -109,69 +141,8 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
 
     return () => {
       isCancelled = true;
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
     };
-  }, [tab.path]);
-
-  /** Build the scene JSON payload for save/serialize calls. */
-  const buildSceneJson = useCallback((): string => {
-    const cleanElements = sceneDataRef.current.elements.filter(
-      (e) => !e.isDeleted,
-    );
-    return JSON.stringify({
-      type: "excalidraw",
-      version: 2,
-      source: "basalt",
-      elements: cleanElements,
-      appState: {
-        viewBackgroundColor: CANVAS_BG,
-        gridSize: sceneDataRef.current.appState.gridSize ?? 20,
-      },
-      files: sceneDataRef.current.files,
-    });
-  }, []);
-
-  /** Save current drawing immediately. */
-  const saveNow = useCallback(async () => {
-    if (!isLoadedRef.current) return;
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = null;
-    }
-
-    try {
-      await invoke("save_drawing", {
-        path: tab.path,
-        dataJson: viewMode === "raw" ? "" : buildSceneJson(),
-        rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
-      });
-
-      isDirtyRef.current = false;
-      servicesRef.current?.markTabDirty(tab.id, false);
-    } catch (err) {
-      console.error("Failed to save drawing:", err);
-    }
-  }, [tab.path, tab.id, viewMode, rawMarkdown, buildSceneJson]);
-
-  /** Debounced auto-save (400ms trailing). */
-  const scheduleSave = useCallback(() => {
-    if (!isLoadedRef.current) return;
-    if (!isDirtyRef.current) {
-      isDirtyRef.current = true;
-      servicesRef.current?.markTabDirty(tab.id, true);
-    }
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-
-    saveTimeoutRef.current = setTimeout(() => {
-      void saveNow();
-    }, 400);
-  }, [saveNow, tab.id]);
+  }, [tab.path, markLoaded]);
 
   /** Handle scene mutation from Excalidraw onChange. */
   const onSceneChange = useCallback(
@@ -180,24 +151,23 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       appState: Partial<ExcalidrawAppStateStub>,
       files?: Record<string, unknown>,
     ) => {
-      if (!isLoadedRef.current) return;
       sceneDataRef.current = {
         elements,
         appState,
         files: files || sceneDataRef.current.files,
       };
-      scheduleSave();
+      triggerSave();
     },
-    [scheduleSave],
+    [triggerSave],
   );
 
   /** Handle raw markdown edits. */
   const setRawMarkdown = useCallback(
     (newMarkdown: string) => {
       setRawMarkdownState(newMarkdown);
-      scheduleSave();
+      triggerSave();
     },
-    [scheduleSave],
+    [triggerSave],
   );
 
   /** Toggle between Canvas mode and Raw Markdown mode. */

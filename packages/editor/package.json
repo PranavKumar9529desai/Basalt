@@ -6,7 +6,6 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./media": "./src/media.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
     "./task-signifiers": "./src/input/task-signifiers.ts",
     "./task-line": "./src/lib/task-line.ts",
@@ -27,7 +26,7 @@
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.0",
-    "@codemirror/commands": "^6.8.0",
+    "@workspace/ui": "workspace:*",
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/language": "^6.10.8",
     "@codemirror/language-data": "^6.5.2",

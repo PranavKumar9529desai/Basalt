@@ -2,13 +2,15 @@
  * Kanban board load + autosave — the `useCanvasPersistence` pattern
  * (ADR-035, reused by ADR-050 §2.4): load via `read_kanban` on mount,
  * 450 ms debounced `save_kanban` on mutation, flush on unmount ONLY when
- * loaded AND dirty. Never saves before the first load resolves.
+ * loaded AND dirty. The load/dirty/debounce/flush policy lives in
+ * `useDebouncedDocument`; this hook supplies the board-shaped callbacks.
+ * Never saves before the first load resolves.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { LeafProps, LeafServices } from "@workspace/views";
-import { useLeafServices } from "@workspace/views";
+import type { LeafProps } from "@workspace/views";
+import { useDebouncedDocument } from "@workspace/views";
 import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
@@ -18,51 +20,20 @@ export interface UseKanbanBoardOptions {
 }
 
 export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
-  let services: LeafServices | null = null;
-  try {
-    services = useLeafServices();
-  } catch {
-    // Leaf services may be omitted in isolated unit tests
-  }
-  const servicesRef = useRef(services);
-  servicesRef.current = services;
-
   const [board, setBoard] = useState<KanbanBoard | null>(null);
-  const [isLoaded, setIsLoaded] = useState(false);
   const boardRef = useRef<KanbanBoard | null>(null);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isLoadedRef = useRef(false);
-  const isDirtyRef = useRef(false);
 
-  const saveBoardNow = useCallback(async () => {
-    // Guard 1: never save before the board finished loading
-    if (!isLoadedRef.current) return;
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = null;
-    }
-    try {
-      await invoke("save_kanban", { path: tab.path, board: boardRef.current });
-      isDirtyRef.current = false;
-      servicesRef.current?.markTabDirty(tab.id, false);
-    } catch (e) {
-      console.error("Failed to save kanban board", e);
-    }
-  }, [tab.path, tab.id]);
-
-  const triggerSave = useCallback(() => {
-    if (!isLoadedRef.current) return;
-    isDirtyRef.current = true;
-    servicesRef.current?.markTabDirty(tab.id, true);
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      saveTimeoutRef.current = null;
-      void saveBoardNow();
-    }, SAVE_DEBOUNCE_MS);
-  }, [saveBoardNow, tab.id]);
+  const {
+    isLoaded,
+    markLoaded,
+    saveNow: saveBoardNow,
+    triggerSave,
+  } = useDebouncedDocument<KanbanBoard>({
+    tab,
+    debounceMs: SAVE_DEBOUNCE_MS,
+    serialize: () => boardRef.current!,
+    persist: (b) => invoke("save_kanban", { path: tab.path, board: b }),
+  });
 
   /**
    * Commit a pure board mutation: render the new state immediately, then
@@ -88,37 +59,18 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
       });
       boardRef.current = loaded;
       setBoard(loaded);
-      isLoadedRef.current = true;
-      isDirtyRef.current = false;
-      setIsLoaded(true);
-      servicesRef.current?.markTabDirty(tab.id, false);
+      markLoaded();
     } catch (e) {
       console.error("Failed to load kanban board", e);
-      isLoadedRef.current = true;
-      setIsLoaded(true);
+      // Load failure still unblocks the UI (empty board) — a failed read
+      // must not leave the tab stuck on "isLoaded=false".
+      markLoaded();
     }
-  }, [tab.path, tab.id]);
+  }, [tab.path, markLoaded]);
 
   useEffect(() => {
     void loadBoard();
   }, [loadBoard]);
-
-  // Flush pending save on unmount / tab close ONLY if loaded AND dirty
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
-      if (isLoadedRef.current && isDirtyRef.current) {
-        invoke("save_kanban", {
-          path: tab.path,
-          board: boardRef.current,
-        }).catch(console.error);
-        servicesRef.current?.markTabDirty(tab.id, false);
-      }
-    };
-  }, [tab.path, tab.id]);
 
   return {
     board,

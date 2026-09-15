@@ -10,7 +10,7 @@ import {
   IconFileCode,
   IconAlertTriangle,
 } from "@tabler/icons-react";
-import { classifyMediaExtension, extensionOf } from "@workspace/editor";
+
 import { useLeafServices } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -24,7 +24,11 @@ import { resolveCanvasColor } from "../lib/colors";
 import { CardHandles } from "./CardHandles";
 import { useCanvas } from "../lib/CanvasContext";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
-import { stemOf } from "@workspace/ui";
+import {
+  classifyMediaExtension,
+  extensionOf,
+  stemOf,
+} from "@workspace/ui";
 
 function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const canvas = useCanvas();

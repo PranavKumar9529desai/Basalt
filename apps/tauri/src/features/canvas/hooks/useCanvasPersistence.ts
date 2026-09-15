@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
-import type { LeafProps, LeafServices } from "@workspace/views";
-import { useLeafServices } from "@workspace/views";
+import type { LeafProps } from "@workspace/views";
+import { useDebouncedDocument } from "@workspace/views";
 import {
   mapToCanvasDocument,
   mapToXYFlow,
@@ -15,59 +15,26 @@ export interface UseCanvasPersistenceOptions {
   reactFlowInstance: ReactFlowInstance;
 }
 
+/**
+ * Canvas load + autosave — the policy lives in `useDebouncedDocument`
+ * (ADR-035); this hook supplies only the canvas-shaped callbacks: how the
+ * scene is read from the xyflow refs and how it is persisted.
+ */
 export function useCanvasPersistence({
   tab,
   reactFlowInstance,
 }: UseCanvasPersistenceOptions) {
-  let services: LeafServices | null = null;
-  try {
-    services = useLeafServices();
-  } catch {
-    // Leaf services may be omitted in isolated unit tests
-  }
-  const servicesRef = useRef(services);
-  servicesRef.current = services;
-
   const nodesRef = useRef<CanvasXYNode[]>([]);
   const edgesRef = useRef<Edge[]>([]);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isLoadedRef = useRef(false);
-  const isDirtyRef = useRef(false);
 
-  const saveCanvasNow = useCallback(async () => {
-    // Guard 1: Never save if the canvas has not finished initial loading
-    if (!isLoadedRef.current) return;
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = null;
-    }
-    try {
-      const doc = mapToCanvasDocument(nodesRef.current, edgesRef.current);
-      await invoke("save_canvas", {
-        path: tab.path,
-        content: JSON.stringify(doc),
-      });
-      isDirtyRef.current = false;
-      servicesRef.current?.markTabDirty(tab.id, false);
-    } catch (e) {
-      console.error("Failed to save canvas", e);
-    }
-  }, [tab.path, tab.id]);
-
-  const triggerSave = useCallback(() => {
-    if (!isLoadedRef.current) return;
-    isDirtyRef.current = true;
-    servicesRef.current?.markTabDirty(tab.id, true);
-
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      saveTimeoutRef.current = null;
-      saveCanvasNow();
-    }, 500);
-  }, [saveCanvasNow, tab.id]);
+  const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
+    tab,
+    debounceMs: 500,
+    serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
+    persist: (doc) =>
+      invoke("save_canvas", { path: tab.path, content: JSON.stringify(doc) }),
+  });
+  const saveCanvasNow = saveNow;
 
   const loadCanvas = useCallback(async () => {
     if (!isCanvasPath(tab.path)) return;
@@ -77,9 +44,7 @@ export function useCanvasPersistence({
       const { nodes: xyNodes, edges: xyEdges } = mapToXYFlow(doc);
       nodesRef.current = xyNodes;
       edgesRef.current = xyEdges;
-      isLoadedRef.current = true;
-      isDirtyRef.current = false;
-      servicesRef.current?.markTabDirty(tab.id, false);
+      markLoaded();
 
       if (xyNodes.length > 0) {
         requestAnimationFrame(() => {
@@ -90,26 +55,7 @@ export function useCanvasPersistence({
     } catch (e) {
       console.error("Failed to load canvas", e);
     }
-  }, [tab.path, tab.id, reactFlowInstance]);
-
-  // Flush pending save on unmount / tab close ONLY if loaded AND dirty
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-      }
-      // Guard 2: Never flush on unmount unless canvas was loaded AND has unsaved edits
-      if (isLoadedRef.current && isDirtyRef.current) {
-        const doc = mapToCanvasDocument(nodesRef.current, edgesRef.current);
-        invoke("save_canvas", {
-          path: tab.path,
-          content: JSON.stringify(doc),
-        }).catch(console.error);
-        servicesRef.current?.markTabDirty(tab.id, false);
-      }
-    };
-  }, [tab.path, tab.id]);
+  }, [tab.path, reactFlowInstance, markLoaded]);
 
   return {
     saveCanvasNow,

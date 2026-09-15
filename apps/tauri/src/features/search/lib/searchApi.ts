@@ -3,25 +3,38 @@ import { basename, stemOf } from "@workspace/ui";
 
 import type { FileMatch, FileResult, SearchContentResult } from "../types";
 
-// Guards against out-of-order responses (a slower earlier query returning after a
-// newer one) overwriting fresher results — the classic search-as-you-type flicker.
-let latestSearchSeq = 0;
-let latestSwitcherSeq = 0;
-let latestPreviewSeq = 0;
+/** Per-slice sequence guard for stale async responses. */
+export interface SeqGuard {
+  /** Allocate the next sequence; pair with `isCurrent`. */
+  next: () => number;
+  /** True when `seq` is the newest allocation. */
+  isCurrent: (seq: number) => boolean;
+}
 
-/** Allocate the next search sequence; pair with `isSearchSeqCurrent`. */
-export const nextSearchSeq = (): number => ++latestSearchSeq;
-/** Allocate the next switcher sequence; pair with `isSwitcherSeqCurrent`. */
-export const nextSwitcherSeq = (): number => ++latestSwitcherSeq;
-/** Allocate the next preview sequence; pair with `isPreviewSeqCurrent`. */
-export const nextPreviewSeq = (): number => ++latestPreviewSeq;
+/**
+ * The search modal runs three independent async channels (search, switcher,
+ * preview) that must each drop out-of-order responses — a slower earlier
+ * query returning after a newer one would overwrite fresher results (the
+ * classic search-as-you-type flicker). Each channel gets its own guard.
+ */
+export function createSeqGuard(): SeqGuard {
+  let latest = 0;
+  return {
+    next: () => ++latest,
+    isCurrent: (seq) => seq === latest,
+  };
+}
 
-export const isSearchSeqCurrent = (seq: number): boolean =>
-  seq === latestSearchSeq;
-export const isSwitcherSeqCurrent = (seq: number): boolean =>
-  seq === latestSwitcherSeq;
-export const isPreviewSeqCurrent = (seq: number): boolean =>
-  seq === latestPreviewSeq;
+const searchGuard = createSeqGuard();
+const switcherGuard = createSeqGuard();
+const previewGuard = createSeqGuard();
+
+export const nextSearchSeq = searchGuard.next;
+export const isSearchSeqCurrent = searchGuard.isCurrent;
+export const nextSwitcherSeq = switcherGuard.next;
+export const isSwitcherSeqCurrent = switcherGuard.isCurrent;
+export const nextPreviewSeq = previewGuard.next;
+export const isPreviewSeqCurrent = previewGuard.isCurrent;
 
 /** Number of line matches in the bounded result window shown in the modal. */
 export const countMatches = (results: FileMatch[]): number =>

@@ -1,7 +1,12 @@
 import { useCallback, useMemo } from "react";
 import { create } from "zustand";
 import type { AssetFilter, AssetInfo, AuditReport } from "./types";
-import { useAssetsIPC } from "./hooks/useAssetsIPC";
+import {
+  cleanupAssets,
+  fetchAssetAudit,
+  fetchAssets,
+  reorganizeAssets,
+} from "./lib/assetIPC";
 
 interface AssetsStore {
   assets: AssetInfo[];
@@ -111,13 +116,12 @@ export function filterAssets(
  * Call from the AssetsBrowser component on mount / refresh.
  */
 export function useAssetsActions() {
-  const { fetchAssets, fetchAudit, cleanup, reorganize } = useAssetsIPC();
   const { setAssets, setAuditReport, setLoading } = useAssetsStore.getState();
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [assets, audit] = await Promise.all([fetchAssets(), fetchAudit()]);
+      const [assets, audit] = await Promise.all([fetchAssets(), fetchAssetAudit()]);
       setAssets(assets);
       setAuditReport(audit);
     } catch (err) {
@@ -125,27 +129,26 @@ export function useAssetsActions() {
     } finally {
       setLoading(false);
     }
-  }, [fetchAssets, fetchAudit, setAssets, setAuditReport, setLoading]);
+  }, [setAssets, setAuditReport, setLoading]);
 
   const runCleanup = useCallback(async () => {
     try {
-      await cleanup();
+      await cleanupAssets();
       // Refresh after cleanup to update the list.
       await refresh();
     } catch (err) {
       console.error("[assets] cleanup failed:", err);
     }
-  }, [cleanup, refresh]);
+  }, [refresh]);
 
   const runReorganize = useCallback(async () => {
     try {
-      await reorganize();
+      await reorganizeAssets();
       // Refresh after reorganize to update paths + embeds.
       await refresh();
     } catch (err) {
       console.error("[assets] reorganize failed:", err);
     }
-  }, [reorganize, refresh]);
-
+  }, [refresh]);
   return { refresh, runCleanup, runReorganize };
 }

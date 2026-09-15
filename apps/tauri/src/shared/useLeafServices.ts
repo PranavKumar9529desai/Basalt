@@ -1,12 +1,12 @@
 import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
-import { classifyMediaExtension } from "@workspace/editor/media";
+
 import {
   clearTaskQueryCache,
   refreshTaskQueryWidgets,
 } from "@workspace/editor";
-import { extensionOf } from "@workspace/ui";
+import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
 import { resolveLeafType } from "./resolveLeafType";
 import { useTabsStore } from "../features/tabs";

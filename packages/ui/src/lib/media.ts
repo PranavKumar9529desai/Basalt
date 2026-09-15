@@ -1,4 +1,10 @@
-/** Lightweight media helpers for shell-side asset resolution. */
+/**
+ * Media classification for file extensions (frontend parity with the embed
+ * pipeline). The single authoritative copy — the editor's embed widgets and
+ * every shell-side asset resolver import this rather than re-implementing.
+ */
+
+/** Classify an extension (lowercased, no dot) into a media kind. */
 export function classifyMediaExtension(
   ext: string,
 ): "image" | "audio" | "video" | "pdf" | "other" {

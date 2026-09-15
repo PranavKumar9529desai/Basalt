@@ -6,6 +6,8 @@
 
 export { LeafRegistry, leafRegistry } from "./leaf-registry";
 export { LeafServicesProvider, useLeafServices } from "./leaf-services";
+export { useDebouncedDocument } from "./useDebouncedDocument";
+export type { UseDebouncedDocumentOptions } from "./useDebouncedDocument";
 export type { LeafServices } from "./leaf-services";
 export type {
   LeafDescriptor,

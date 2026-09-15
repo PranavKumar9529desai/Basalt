@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
 
-import { useTaskActions } from "../../hooks/useTaskActions";
+import { getTaskLine } from "../../lib/rowActions";
 import { useTaskModalStore } from "../../store";
 import {
   DateField,
@@ -65,7 +65,6 @@ function insertTaskLineAtCursor(view: EditorView, lineText: string): void {
 
 export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
   const { isOpen, mode, editTarget, close } = useTaskModalStore();
-  const { getTaskLine } = useTaskActions();
 
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("todo");
@@ -114,7 +113,7 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
       // on disk yet, so `get_task_line` reads a stale/lacking line. Keep the
       // form at defaults — submit rewrites the open editor's line in place.
       .catch(() => {});
-  }, [isOpen, mode, editTarget, getTaskLine]);
+  }, [isOpen, mode, editTarget]);
 
   // Reset the form whenever the dialog opens in create mode.
   useEffect(() => {
