@@ -1,8 +1,8 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
+use crate::task_query::{execute_task_query, TaskQueryError};
 use basalt_parser::query::{DataCommand, QueryType, SortDirection};
-use basalt_task::{execute_task_query, TaskQueryError};
 use basalt_types::{QueryResult, TypedValue};
 use basalt_vault::Vault;
 

@@ -21,5 +21,9 @@ criterion = { version = "0.8", features = ["html_reports"] }
 name = "query_execution"
 harness = false
 
+[[bench]]
+name = "task_query"
+harness = false
+
 [[example]]
 name = "dql_runner"

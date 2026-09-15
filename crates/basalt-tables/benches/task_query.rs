@@ -4,9 +4,9 @@
 //!   - full task query < 50 ms   (ADR-048 §14.2)
 //!   - urgency sort < 10 ms      (ADR-048 §14.2)
 //!
-//! Run with: `cargo bench -p basalt-task`.
+//! Run with: `cargo bench -p basalt-tables`.
 
-use basalt_task::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
+use basalt_tables::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
 use basalt_vault::Vault;
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use std::hint::black_box;

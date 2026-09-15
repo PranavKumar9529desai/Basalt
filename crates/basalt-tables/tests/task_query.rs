@@ -1,7 +1,7 @@
 //! Integration tests for the task query engine (ADR-048).
 
 use basalt_tables::execute_query;
-use basalt_task::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
+use basalt_tables::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
 use basalt_types::{QueryResult, TypedValue};
 use basalt_vault::Vault;
 

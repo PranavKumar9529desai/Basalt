@@ -1,24 +1,22 @@
 //! Task management Tauri commands (ADR-048).
 //!
-//! Thin IPC wrappers over the `basalt-task` domain crate. Read-modify-write
-//! (file I/O, vault cache, reindex) stays here — it is `AppState`/
-//! `index_upsert` territory; the grammar (line parse/serialize, status
-//! cycle, priority maps) lives in `basalt-task`.
-//!
-//! The `get_tasks` (task query) command delegates to
-//! `basalt_task::execute_task_query`, which `basalt-tables` also calls for
-//! the DQL `TASK` branch — both surfaces share the wire shapes defined
-//! here.
+//! Thin IPC wrappers over the task domain. Read-modify-write (file I/O,
+//! vault cache, reindex) stays here — it is `AppState`/`index_upsert`
+//! territory; the grammar (line parse/serialize, status cycle, priority
+//! maps) lives in `basalt-task`; the query engine lives in `basalt-tables`
+//! (`task_query`). Both surfaces share the wire shapes defined here.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use basalt_search::SearchState;
+use basalt_tables::{
+    collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
+};
 use basalt_task::{
-    build_task_line, collect_matching_tasks, execute_collected_tasks_filtered, next_in_cycle,
-    parse_task_line, priority_from_name, status_from_name, status_symbol, OwnedSignifiers,
-    TaskFilter, TaskLineParts, TaskQuery, DEFAULT_STATUS_CYCLE,
+    build_task_line, next_in_cycle, parse_task_line, priority_from_name, status_from_name,
+    status_symbol, OwnedSignifiers, TaskLineParts, DEFAULT_STATUS_CYCLE,
 };
 use basalt_types::QueryResult;
 use basalt_vault::Vault;

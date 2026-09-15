@@ -351,7 +351,6 @@ fn is_iso_date(s: &str) -> bool {
     chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
 }
 
-
 /// Owned, IPC-ready projection of [`Signifiers`] — the wire shape used by
 /// the Tauri task command layer (single definition: field names and value
 /// forms live here, not mirrored in the app crate). All date/id/text fields
