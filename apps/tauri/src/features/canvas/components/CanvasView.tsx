@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -18,33 +18,14 @@ import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
 import { NotePickerModal } from "../components/NotePickerModal";
 import { AssetPickerModal } from "../components/AssetPickerModal";
 
-import { TextCardNode } from "../nodes/TextCardNode";
-import { FileNode } from "../nodes/FileNode";
-import { GroupNode } from "../nodes/GroupNode";
-import { LinkNode } from "../nodes/LinkNode";
-import { GhostCardNode } from "../nodes/GhostCardNode";
 import { CanvasEdge } from "../edges/CanvasEdge";
 import { GuidelineLines } from "../components/GuidelineLines";
 import { CanvasContext } from "../lib/CanvasContext";
-import { registerCanvasFileDrop } from "../lib/canvasDrop";
-import type { CanvasXYNode } from "../lib/mapper";
+import { assembleNodeTypes } from "../lib/nodeKinds";
 import { setActiveCanvas } from "../lib/commands";
-
-import { useCanvasState } from "../hooks/useCanvasState";
-import { useCanvasPersistence } from "../hooks/useCanvasPersistence";
-import { useCanvasGuidelines } from "../hooks/useCanvasGuidelines";
+import { useCanvasScene } from "../hooks/useCanvasScene";
 import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
-import { useCanvasSelection } from "../hooks/useCanvasSelection";
 import { useCanvasModals } from "../hooks/useCanvasModals";
-import { useCanvasClipboard } from "../hooks/useCanvasClipboard";
-
-const nodeTypes = {
-  canvasText: TextCardNode,
-  canvasFile: FileNode,
-  canvasGroup: GroupNode,
-  canvasLink: LinkNode,
-  canvasGhost: GhostCardNode,
-};
 
 const edgeTypes = {
   bezier: CanvasEdge,
@@ -52,70 +33,12 @@ const edgeTypes = {
 
 function CanvasFlow({ tab, paneId }: LeafProps) {
   const reactFlowInstance = useReactFlow();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const { saveCanvasNow, triggerSave, loadCanvas, nodesRef, edgesRef } =
-    useCanvasPersistence({ tab, reactFlowInstance });
-  const {
-    guidelines: guidelineState,
-    setGuidelines,
-    clearGuidelines,
-  } = useCanvasGuidelines();
-  const {
-    nodes,
-    edges,
-    setNodes,
-    setEdges,
-    dismissGhost,
-    updateText,
-    updateUrl,
-    onNodesChange,
-    onEdgesChange,
-    onConnect,
-    onConnectStart,
-    onConnectEnd,
-    onNodeDragStart,
-    onNodeDragStop,
-    onDragOver,
-    onDrop,
-    handleAddTextCard,
-    handleAddGroup,
-    handleAddLink,
-    handleDoubleClick,
-  } = useCanvasState({
-    reactFlowInstance,
-    nodesRef,
-    edgesRef,
-    saveCanvasNow,
-    triggerSave,
-    setGuidelines,
-    clearGuidelines,
-  });
-  useCanvasKeyboard({ saveCanvasNow });
-  const { handleDeleteSelection, handleGroupSelection, selectionCount } = useCanvasSelection({
-    setNodes,
-    setEdges,
-    nodesRef,
-    edgesRef,
-    saveCanvasNow,
-  });
-  useEffect(() => {
-    setActiveCanvas({
-      groupSelection: handleGroupSelection,
-      deleteSelection: handleDeleteSelection,
-      selectionCount,
-    });
-    return () => setActiveCanvas(null);
-  }, [handleDeleteSelection, handleGroupSelection, selectionCount]);
-  const { handlePasteNow } = useCanvasClipboard({
-    tab,
-    reactFlowInstance,
-    containerRef,
-    setNodes,
-    setEdges,
-    nodesRef,
-    edgesRef,
-    saveCanvasNow,
-  });
+  const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
+  useCanvasKeyboard({ scene, containerRef: scene.containerRef });
+  const [ctxMenu, setCtxMenu] = useState<{
+    target: ContextTarget;
+    anchor: { x: number; y: number };
+  } | null>(null);
   const {
     isNotePickerOpen,
     setIsNotePickerOpen,
@@ -123,50 +46,16 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
     setIsAssetPickerOpen,
     handleSelectNote,
     handleSelectAsset,
-  } = useCanvasModals({
-    reactFlowInstance,
-    setNodes,
-    nodesRef,
-    saveCanvasNow,
-  });
+  } = useCanvasModals({ scene });
 
-  // File-tree drags run on pointer events (WebKitGTK fires no HTML5
-  // dragstart), so the shared fileDnd layer routes drops here by pane.
   useEffect(() => {
-    const dom = containerRef.current;
-    if (!dom) return;
-    return registerCanvasFileDrop(paneId, dom, ({ x, y, filePath }) => {
-      const pos = reactFlowInstance.screenToFlowPosition({ x, y });
-      const newNode: CanvasXYNode = {
-        id: `file-${Date.now()}`,
-        type: "canvasFile",
-        position: { x: pos.x - 150, y: pos.y - 110 },
-        style: { width: 300, height: 220 },
-        data: { file: filePath },
-      };
-      setNodes((nds) => {
-        const next = [...nds, newNode];
-        nodesRef.current = next;
-        saveCanvasNow();
-        return next;
-      });
+    setActiveCanvas({
+      groupSelection: scene.groupSelection,
+      deleteSelection: scene.deleteSelection,
+      selectionCount: scene.selectionCount,
     });
-  }, [paneId, reactFlowInstance, setNodes, nodesRef, saveCanvasNow]);
-
-  const [ctxMenu, setCtxMenu] = useState<{
-    target: ContextTarget;
-    anchor: { x: number; y: number };
-  } | null>(null);
-
-  // Populate node/edge state once the canvas document has been loaded
-  useEffect(() => {
-    loadCanvas().then((loaded) => {
-      if (loaded) {
-        setNodes(loaded.nodes);
-        setEdges(loaded.edges);
-      }
-    });
-  }, [loadCanvas, setNodes, setEdges]);
+    return () => setActiveCanvas(null);
+  }, [scene]);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -185,30 +74,27 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
 
   return (
     <CanvasContext.Provider
-      value={{ updateText, updateUrl, saveNow: saveCanvasNow }}
+      value={{ updateNodeData: scene.updateNodeData, saveNow: scene.saveNow }}
     >
       <div
-        ref={containerRef}
+        ref={scene.containerRef}
         tabIndex={-1}
         className="relative h-full w-full bg-[var(--sat-surface-0)] outline-hidden"
         onContextMenu={handleContextMenu}
-        onDoubleClick={handleDoubleClick}
+        onDoubleClick={scene.creators.handleDoubleClick}
       >
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onConnectStart={onConnectStart}
-          onConnectEnd={onConnectEnd}
-          onNodeDragStart={onNodeDragStart}
-          onNodeDragStop={onNodeDragStop}
-          onPaneClick={() => {
-            dismissGhost();
-            clearGuidelines();
-          }}
-          nodeTypes={nodeTypes}
+          nodes={scene.nodes}
+          edges={scene.edges}
+          onNodesChange={scene.onNodesChange}
+          onEdgesChange={scene.onEdgesChange}
+          onConnect={scene.connect.onConnect}
+          onConnectStart={scene.connect.onConnectStart}
+          onConnectEnd={scene.connect.onConnectEnd}
+          onNodeDragStart={scene.creators.onNodeDragStart}
+          onNodeDragStop={scene.creators.onNodeDragStop}
+          onPaneClick={scene.clearGhost}
+          nodeTypes={assembleNodeTypes()}
           edgeTypes={edgeTypes}
           connectionMode={ConnectionMode.Loose}
           connectionLineType={ConnectionLineType.Bezier}
@@ -227,8 +113,11 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
               strokeWidth: 2,
             },
           }}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={scene.creators.onDrop}
           selectionMode={SelectionMode.Partial}
           selectionOnDrag={true}
           panOnDrag={[1, 2]}
@@ -242,20 +131,20 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} />
           <GuidelineLines
-            verticalLine={guidelineState.vertical}
-            horizontalLine={guidelineState.horizontal}
-            verticalLines={guidelineState.verticalLines}
-            horizontalLines={guidelineState.horizontalLines}
+            verticalLine={scene.guidelines.vertical}
+            horizontalLine={scene.guidelines.horizontal}
+            verticalLines={scene.guidelines.verticalLines}
+            horizontalLines={scene.guidelines.horizontalLines}
           />
         </ReactFlow>
 
         <div className="pointer-events-auto">
           <CanvasToolbar
-            onAddTextCard={() => handleAddTextCard()}
+            onAddTextCard={scene.creators.handleAddTextCard}
             onAddNote={() => setIsNotePickerOpen(true)}
             onAddMedia={() => setIsAssetPickerOpen(true)}
-            onAddLink={handleAddLink}
-            onAddGroup={handleAddGroup}
+            onAddLink={scene.creators.handleAddLink}
+            onAddGroup={scene.creators.handleAddGroup}
             onZoomToFit={() =>
               reactFlowInstance.fitView({ padding: 0.2, duration: 200 })
             }
@@ -264,10 +153,10 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
             target={ctxMenu?.target ?? null}
             anchor={ctxMenu?.anchor ?? null}
             onClose={() => setCtxMenu(null)}
-            onAddTextCard={(wx, wy) => handleAddTextCard(wx, wy)}
-            onDeleteSelection={handleDeleteSelection}
-            onGroupSelection={handleGroupSelection}
-            onPaste={() => void handlePasteNow()}
+            onAddTextCard={scene.creators.handleAddTextCard}
+            onDeleteSelection={scene.deleteSelection}
+            onGroupSelection={scene.groupSelection}
+            onPaste={() => void scene.clipboard.paste()}
           />
           <NotePickerModal
             isOpen={isNotePickerOpen}
@@ -284,6 +173,7 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
     </CanvasContext.Provider>
   );
 }
+
 export function CanvasView({ tab, paneId }: LeafProps) {
   return (
     <ReactFlowProvider>

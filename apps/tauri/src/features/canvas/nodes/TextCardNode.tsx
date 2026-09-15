@@ -24,7 +24,7 @@ function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   const handleCommit = useCallback(
     (newText: string) => {
       setIsEditing(false);
-      canvas.updateText(id, newText);
+      canvas.updateNodeData(id, { text: newText });
     },
     [id, canvas],
   );

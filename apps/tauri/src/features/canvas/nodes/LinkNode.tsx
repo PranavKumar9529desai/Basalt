@@ -63,7 +63,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
     setIsEditing(false);
     const normalized = normalizeUrl(inputUrl);
     if (normalized !== url) {
-      canvas.updateUrl(id, normalized);
+      canvas.updateNodeData(id, { url: normalized });
     }
   }, [id, inputUrl, url, canvas]);
 

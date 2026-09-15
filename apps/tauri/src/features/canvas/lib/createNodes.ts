@@ -1,13 +1,17 @@
-import type { Dispatch, DragEvent, RefObject, SetStateAction } from "react";
-import type { ReactFlowInstance } from "@xyflow/react";
+// Node-creation surface for the canvas: the toolbar adders (text card,
+// group, link), the drag-drag duplication, the native drop handler, and
+// the double-click adder. Factory over the scene core so identity is
+// stable via the caller's useMemo.
+
+import type { DragEvent } from "react";
 import type { CanvasXYNode } from "./mapper";
-import { isMarkdownPath } from "@workspace/ui";
+import { routeExternalContent, externalFromDragEvent } from "./clipboard";
+import type { SceneCore } from "./scene";
 
 export interface NodeCreatorsDeps {
-  reactFlowInstance: ReactFlowInstance;
-  setNodes: Dispatch<SetStateAction<CanvasXYNode[]>>;
-  nodesRef: RefObject<CanvasXYNode[]>;
-  saveCanvasNow: () => void;
+  scene: SceneCore;
+  /** Active canvas tab — its path anchors attachment organization. */
+  tab: { path: string };
 }
 
 export interface NodeCreators {
@@ -15,128 +19,91 @@ export interface NodeCreators {
   handleAddGroup: () => void;
   handleAddLink: () => void;
   onDrop: (event: DragEvent) => void;
+  onNodeDragStart: (event: MouseEvent | TouchEvent, node: CanvasXYNode) => void;
+  onNodeDragStop: () => void;
+  handleDoubleClick: (e: React.MouseEvent) => void;
 }
 
 /** Screen-space center of the viewport, converted to flow coordinates — the
- * default position for nodes added without an explicit pointer position. */
-function flowCenter(reactFlowInstance: ReactFlowInstance): {
-  x: number;
-  y: number;
-} {
-  return reactFlowInstance.screenToFlowPosition({
+ *  default position for nodes added without an explicit pointer position. */
+function flowCenter(scene: SceneCore): { x: number; y: number } {
+  return scene.reactFlowInstance.screenToFlowPosition({
     x: window.innerWidth / 2,
     y: window.innerHeight / 2,
   });
 }
 
-function appendNode(
-  setNodes: NodeCreatorsDeps["setNodes"],
-  nodesRef: NodeCreatorsDeps["nodesRef"],
-  saveCanvasNow: NodeCreatorsDeps["saveCanvasNow"],
-  node: CanvasXYNode,
-) {
-  setNodes((nds) => {
-    const next = [...nds, node];
-    nodesRef.current = next;
-    saveCanvasNow();
-    return next;
-  });
-}
-
-/**
- * Node-creation surface for the canvas: the toolbar adders (text card,
- * group, link) and native drop handling (URL → link card, path/text →
- * file card, OS file → file card). Factory over refs + setters so identity
- * is stable via the caller's useMemo.
- */
 export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
-  const { reactFlowInstance, setNodes, nodesRef, saveCanvasNow } = deps;
+  const { scene, tab } = deps;
 
   const handleAddTextCard = (wx?: number, wy?: number) => {
-    const center = flowCenter(reactFlowInstance);
-    const newNode: CanvasXYNode = {
-      id: `text-${Date.now()}`,
-      type: "canvasText",
-      position: { x: wx ?? center.x, y: wy ?? center.y },
-      style: { width: 250, height: 140 },
-      data: { text: "New Note" },
-    };
-    appendNode(setNodes, nodesRef, saveCanvasNow, newNode);
+    const center = flowCenter(scene);
+    scene.addNode("text", { x: wx ?? center.x, y: wy ?? center.y });
   };
 
   const handleAddGroup = () => {
-    const center = flowCenter(reactFlowInstance);
-    const newGroup: CanvasXYNode = {
-      id: `group-${Date.now()}`,
-      type: "canvasGroup",
-      position: { x: center.x, y: center.y },
-      style: { width: 400, height: 300, zIndex: -1 },
-      data: { label: "Group" },
-    };
-    appendNode(setNodes, nodesRef, saveCanvasNow, newGroup);
+    const center = flowCenter(scene);
+    scene.addNode("group", { x: center.x, y: center.y });
   };
 
   const handleAddLink = () => {
-    const center = flowCenter(reactFlowInstance);
-    const newLink: CanvasXYNode = {
-      id: `link-${Date.now()}`,
-      type: "canvasLink",
-      position: { x: center.x, y: center.y },
-      style: { width: 260, height: 100 },
-      data: { url: "https://" },
-    };
-    appendNode(setNodes, nodesRef, saveCanvasNow, newLink);
+    const center = flowCenter(scene);
+    scene.addNode("link", { x: center.x, y: center.y });
   };
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
-    const pos = reactFlowInstance.screenToFlowPosition({
+    const pos = scene.reactFlowInstance.screenToFlowPosition({
       x: event.clientX,
       y: event.clientY,
     });
+    void routeExternalContent(externalFromDragEvent(event), {
+      scene,
+      tab,
+      at: pos,
+    });
+  };
 
-    const droppedText = event.dataTransfer.getData("text/plain");
-    if (droppedText) {
-      if (
-        droppedText.startsWith("http://") ||
-        droppedText.startsWith("https://")
-      ) {
-        const newLink: CanvasXYNode = {
-          id: `link-${Date.now()}`,
-          type: "canvasLink",
-          position: { x: pos.x - 130, y: pos.y - 50 },
-          style: { width: 260, height: 100 },
-          data: { url: droppedText },
-        };
-        appendNode(setNodes, nodesRef, saveCanvasNow, newLink);
-        return;
-      } else if (isMarkdownPath(droppedText) || droppedText.includes("/")) {
-        const newFile: CanvasXYNode = {
-          id: `file-${Date.now()}`,
-          type: "canvasFile",
-          position: { x: pos.x - 150, y: pos.y - 110 },
-          style: { width: 300, height: 220 },
-          data: { file: droppedText },
-        };
-        appendNode(setNodes, nodesRef, saveCanvasNow, newFile);
-        return;
-      }
-    }
-
-    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
-      const file = event.dataTransfer.files[0];
-      const filePath = (file as any).path || file.name;
-      const isMedia = !isMarkdownPath(filePath);
-      const newFile: CanvasXYNode = {
-        id: `file-${Date.now()}`,
-        type: "canvasFile",
-        position: { x: pos.x - 150, y: pos.y - 110 },
-        style: { width: isMedia ? 320 : 300, height: isMedia ? 240 : 220 },
-        data: { file: filePath },
+  // Obsidian UX: Hold Alt/Option while dragging to duplicate
+  const onNodeDragStart = (
+    event: MouseEvent | TouchEvent,
+    node: CanvasXYNode,
+  ) => {
+    if ("altKey" in event && event.altKey) {
+      const cloneId = `${node.type?.replace("canvas", "").toLowerCase() || "card"}-${Date.now()}`;
+      const cloneNode: CanvasXYNode = {
+        ...node,
+        id: cloneId,
+        position: { ...node.position },
+        selected: false,
       };
-      appendNode(setNodes, nodesRef, saveCanvasNow, newFile);
+      scene.addNodes([cloneNode]);
     }
   };
 
-  return { handleAddTextCard, handleAddGroup, handleAddLink, onDrop };
+  const onNodeDragStop = () => {
+    scene.saveNow();
+  };
+
+  // Obsidian UX: Double-click empty canvas to create text card
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.classList.contains("react-flow__pane")) {
+      const pos = scene.reactFlowInstance.screenToFlowPosition({
+        x: e.clientX,
+        y: e.clientY,
+      });
+      handleAddTextCard(pos.x, pos.y);
+    }
+  };
+
+  return {
+    handleAddTextCard,
+    handleAddGroup,
+    handleAddLink,
+    onDrop,
+    onNodeDragStart,
+    onNodeDragStop,
+    handleDoubleClick,
+  };
 }

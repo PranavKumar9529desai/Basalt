@@ -1,15 +1,15 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { RefObject } from "react";
 import {
-  addEdge,
   MarkerType,
   type Connection,
   type Edge,
   type OnConnect,
   type OnConnectEnd,
   type OnConnectStart,
-  type ReactFlowInstance,
 } from "@xyflow/react";
 import type { CanvasXYNode } from "./mapper";
+import type { SceneCore } from "./scene";
+import { kindByDocumentType } from "./nodeKinds";
 
 const STROKE_COLOR = "var(--sat-accent-primary, #6366f1)";
 
@@ -26,17 +26,13 @@ export function makeConnectionEdge(connection: Connection): Edge {
 }
 
 export interface GhostHandlersDeps {
-  reactFlowInstance: ReactFlowInstance;
+  scene: SceneCore & {
+    reactFlowInstance: NonNullable<SceneCore["reactFlowInstance"]>;
+  };
   connectingNodeRef: RefObject<{
     nodeId: string;
     handleId: string | null;
   } | null>;
-  setNodes: Dispatch<SetStateAction<CanvasXYNode[]>>;
-  setEdges: Dispatch<SetStateAction<Edge[]>>;
-  nodesRef: RefObject<CanvasXYNode[]>;
-  edgesRef: RefObject<Edge[]>;
-  saveCanvasNow: () => void;
-  dismissGhost: () => void;
 }
 
 export interface GhostHandlers {
@@ -54,36 +50,20 @@ export interface GhostHandlers {
  * stable via the caller's useMemo.
  */
 export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
-  const {
-    reactFlowInstance,
-    connectingNodeRef,
-    setNodes,
-    setEdges,
-    nodesRef,
-    edgesRef,
-    saveCanvasNow,
-    dismissGhost,
-  } = deps;
+  const { scene, connectingNodeRef } = deps;
+  const { reactFlowInstance } = scene;
 
   const commitGhost = (
-    ghostNodeId: string,
     pos: { x: number; y: number },
     sourceId: string,
     sourceHandle?: string,
   ) => {
+    const textKind = kindByDocumentType("text");
+    if (!textKind) return;
     const realCardId = `text-${Date.now()}`;
-    const realEdgeId = `edge-${Date.now()}`;
-
-    const realCard: CanvasXYNode = {
-      id: realCardId,
-      type: "canvasText",
-      position: pos,
-      style: { width: 250, height: 140 },
-      data: { text: "" },
-    };
-
+    const realCard = textKind.create(pos);
     const realEdge: Edge = {
-      id: realEdgeId,
+      id: `edge-${Date.now()}`,
       source: sourceId,
       sourceHandle: sourceHandle ?? undefined,
       target: realCardId,
@@ -92,35 +72,13 @@ export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
       markerEnd: { type: MarkerType.ArrowClosed, color: STROKE_COLOR },
       style: { stroke: STROKE_COLOR, strokeWidth: 2 },
     };
-
-    setNodes((nds) => {
-      const filtered = nds.filter((n) => n.id !== ghostNodeId);
-      const nextNodes = [...filtered, realCard];
-      nodesRef.current = nextNodes;
-      return nextNodes;
-    });
-
-    setEdges((eds) => {
-      const filteredEdges = eds.filter((e) => !e.id.startsWith("ghost-"));
-      const nextEdges = [...filteredEdges, realEdge];
-      edgesRef.current = nextEdges;
-      saveCanvasNow();
-      return nextEdges;
-    });
+    scene.commitGhost({ nodes: [realCard], edges: [realEdge] });
   };
 
   const onConnect: OnConnect = (connection) => {
-    dismissGhost();
+    scene.clearGhost();
     connectingNodeRef.current = null;
-    setEdges((eds) => {
-      const nextEdges = addEdge(
-        makeConnectionEdge(connection),
-        eds.filter((e) => !e.id.startsWith("ghost-")),
-      );
-      edgesRef.current = nextEdges;
-      saveCanvasNow();
-      return nextEdges;
-    });
+    scene.addEdges([makeConnectionEdge(connection)]);
   };
 
   const onConnectStart: OnConnectStart = (_, { nodeId, handleId }) => {
@@ -151,18 +109,17 @@ export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
 
         const ghostNode: CanvasXYNode = {
           id: ghostNodeId,
-          type: "canvasGhost" as any,
+          type: "canvasGhost" as CanvasXYNode["type"],
           position: { x: pos.x - 110, y: pos.y - 50 },
           style: { width: 220, height: 100 },
           data: {
             onCommit: () =>
               commitGhost(
-                ghostNodeId,
                 { x: pos.x - 125, y: pos.y - 70 },
                 sourceId,
                 sourceHandle,
               ),
-            onDismiss: () => dismissGhost(),
+            onDismiss: () => scene.clearGhost(),
           },
         };
 
@@ -184,22 +141,7 @@ export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
           },
         };
 
-        setNodes((nds) => {
-          const next = [
-            ...nds.filter((n) => !n.id.startsWith("ghost-")),
-            ghostNode,
-          ];
-          nodesRef.current = next;
-          return next;
-        });
-        setEdges((eds) => {
-          const next = [
-            ...eds.filter((e) => !e.id.startsWith("ghost-")),
-            ghostEdge,
-          ];
-          edgesRef.current = next;
-          return next;
-        });
+        scene.addTransient([ghostNode], [ghostEdge]);
       }
     }
     connectingNodeRef.current = null;
