@@ -1,5 +1,18 @@
 import type { CanvasXYNode } from "./mapper";
 
+export interface GuidelinesState {
+  vertical: number | null;
+  horizontal: number | null;
+  verticalLines?: number[];
+  horizontalLines?: number[];
+}
+
+export const EMPTY_GUIDELINES: GuidelinesState = {
+  vertical: null,
+  horizontal: null,
+  verticalLines: [],
+  horizontalLines: [],
+};
 export interface AlignmentResult {
   x: number;
   y: number;

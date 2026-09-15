@@ -28,6 +28,7 @@ import { GuidelineLines } from "../components/GuidelineLines";
 import { CanvasContext } from "../lib/CanvasContext";
 import { registerCanvasFileDrop } from "../lib/canvasDrop";
 import type { CanvasXYNode } from "../lib/mapper";
+import { setActiveCanvas } from "../lib/commands";
 
 import { useCanvasState } from "../hooks/useCanvasState";
 import { useCanvasPersistence } from "../hooks/useCanvasPersistence";
@@ -90,13 +91,21 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
     clearGuidelines,
   });
   useCanvasKeyboard({ saveCanvasNow });
-  const { handleDeleteSelection, handleGroupSelection } = useCanvasSelection({
+  const { handleDeleteSelection, handleGroupSelection, selectionCount } = useCanvasSelection({
     setNodes,
     setEdges,
     nodesRef,
     edgesRef,
     saveCanvasNow,
   });
+  useEffect(() => {
+    setActiveCanvas({
+      groupSelection: handleGroupSelection,
+      deleteSelection: handleDeleteSelection,
+      selectionCount,
+    });
+    return () => setActiveCanvas(null);
+  }, [handleDeleteSelection, handleGroupSelection, selectionCount]);
   const { handlePasteNow } = useCanvasClipboard({
     tab,
     reactFlowInstance,

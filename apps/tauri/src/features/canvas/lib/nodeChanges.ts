@@ -1,7 +1,7 @@
 import type { NodeChange } from "@xyflow/react";
 import type { CanvasXYNode } from "./mapper";
-import type { GuidelinesState } from "../hooks/useCanvasGuidelines";
 import { getSmartGuidelines } from "./guidelines";
+import type { GuidelinesState } from "./guidelines";
 
 export interface SnapResult {
   nextChanges: NodeChange[];

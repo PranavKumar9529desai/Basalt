@@ -18,7 +18,7 @@ import {
   shouldTriggerSave,
   syncDimensions,
 } from "../lib/nodeChanges";
-import type { GuidelinesState } from "./useCanvasGuidelines";
+import type { GuidelinesState } from "../lib/guidelines";
 
 export interface UseCanvasStateOptions {
   reactFlowInstance: ReactFlowInstance;

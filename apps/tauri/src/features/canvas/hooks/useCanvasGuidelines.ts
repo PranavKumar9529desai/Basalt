@@ -1,27 +1,12 @@
 import { useCallback, useState } from "react";
-
-export interface GuidelinesState {
-  vertical: number | null;
-  horizontal: number | null;
-  verticalLines?: number[];
-  horizontalLines?: number[];
-}
+import { EMPTY_GUIDELINES } from "../lib/guidelines";
+import type { GuidelinesState } from "../lib/guidelines";
 
 export function useCanvasGuidelines() {
-  const [guidelines, setGuidelines] = useState<GuidelinesState>({
-    vertical: null,
-    horizontal: null,
-    verticalLines: [],
-    horizontalLines: [],
-  });
+  const [guidelines, setGuidelines] = useState<GuidelinesState>(EMPTY_GUIDELINES);
 
   const clearGuidelines = useCallback(() => {
-    setGuidelines({
-      vertical: null,
-      horizontal: null,
-      verticalLines: [],
-      horizontalLines: [],
-    });
+    setGuidelines(EMPTY_GUIDELINES);
   }, []);
 
   return { guidelines, setGuidelines, clearGuidelines };
