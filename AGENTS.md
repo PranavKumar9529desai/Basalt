@@ -51,6 +51,10 @@ which of your edits will fail. Conventions are **machine-checked** by oxlint
 plugins (`oxlint-plugins/basalt-architecture.mjs`); a `bun run lint` failure is
 a hard stop, not a suggestion. Fix the violation, do not ship around it.
 
+The rule-by-rule map (what each plugin rule catches, when it fires) is
+CONVENTIONS §2.6 — read it before touching imports, feature boundaries, or
+barrels.
+
 ---
 
 ## What We're Building

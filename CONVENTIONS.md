@@ -217,6 +217,33 @@ routes/            (TanStack Router routes)
 - 🚫 `packages/` MUST NEVER import from `apps/` (no Tauri API, no Zustand stores, no app-level logic).
 - Pure utilities that cut across features or packages belong in `@workspace/ui` (`packages/ui/src/lib/`), NEVER in `shared/`.
 
+### 2.6 Enforcement — architecture rules are machine-checked
+
+The rules in §2 are not prose advice: violations fail `bun run lint` (oxlint,
+`.oxlintrc.json`, rules implemented in `oxlint-plugins/basalt-architecture.mjs`).
+An agent that drifts from the structure gets a hard error at lint time, not a
+code-review comment. This is deliberate — the structure is load-bearing for
+future agents, so it is enforced, not recommended.
+
+| Rule | What it catches | When it fires |
+| ---- | --------------- | ------------- |
+| `basalt/no-cross-feature-imports` | `features/A` importing `features/B` internals | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt) |
+| `basalt/no-upward-layer-imports` | `features/` importing `shared/`, `app-shell/`, `routes/` | In any `features/<name>/` file whose relative import resolves upward |
+| `basalt/no-deep-feature-imports` | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt) |
+| `basalt/packages-no-tauri` | `packages/*` importing `@tauri-apps/*` | In any `packages/` file with a `@tauri-apps/*` import |
+| `basalt/no-base-ui-imports-in-apps` | Direct `@base-ui/react/*` in the app | In `apps/tauri/src/` |
+| `basalt/no-raw-button-in-apps` | Raw `<button>` where shadcn `Button` is required | In `apps/tauri/src/` (inline-disable comments for the documented exempt chrome) |
+| `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6) | Any identifier matching the banned patterns, minus data-compat exemptions |
+| `import/no-cycle` | Module cycle > 20 hops | Project module graph, multi-file |
+
+**Implication for agents:** never "fix" an architecture violation in code-only
+silence — the fix is to route the import/name through the canonical surface the
+rule names. If a rule is genuinely wrong for the codebase, that's a
+CONVENTIONS discussion, and the discussion must update the rule + `.oxlintrc.json`
+together, never bypass with `eslint-disable` without a comment explaining the
+exemption. New architecture rules are added **after a real violation exists**
+(bug → codify → lint rule), never speculatively.
+
 ---
 
 ## 3. State Management

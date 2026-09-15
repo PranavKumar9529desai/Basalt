@@ -142,6 +142,63 @@ const noUpwardLayerImports = {
   },
 };
 
+/**
+ * Rule: no-deep-feature-imports
+ *
+ * Consumers OUTSIDE a feature must import only from that feature's barrel
+ * (index.ts) — never from its internal directories (hooks/, lib/,
+ * components/, store/, …). The barrel is the single legal public surface
+ * (CONVENTIONS §1.5, AGENTS.md §3). The existing no-cross-feature-imports
+ * rule fires only from INSIDE features; this closes the mirror direction
+ * (shared/ → feature internals, routes/ → feature internals, …).
+ *
+ * Only the feature's types.ts (shared domain types) stays reachable for
+ * type-only imports — the same carve-out no-cross-feature-imports uses.
+ */
+const FEATURE_INTERNAL_DIRS =
+  /\/features\/[^/]+\/(?:hooks|lib|components|store|nodes|edges|state|canvas)\//;
+
+const noDeepFeatureImports = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const fromFeature = featureOf(file);
+
+    const check = (node, sourceValue) => {
+      if (typeof sourceValue !== "string" || !sourceValue.startsWith("."))
+        return;
+      const target = resolveRelative(sourceValue, file);
+      const toFeature = featureOf(target);
+      if (!FEATURE_INTERNAL_DIRS.test(target)) return;
+      // The importing file itself is inside the same feature: same-feature
+      // internals are fine (hooks call each other, tests target modules).
+      if (toFeature === fromFeature) return;
+      if (isTypesModuleOf(toFeature, target) && isTypeOnlyImport(node)) return;
+      context.report({
+        node,
+        message:
+          `Deep import into features/${toFeature} internals from outside the ` +
+          `feature. Import from features/${toFeature} (its index.ts barrel) ` +
+          `instead — the barrel is the only legal public surface ` +
+          `(CONVENTIONS §1.5). Type-only imports from its types.ts are the ` +
+          `only carve-out.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source.value);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source.value);
+      },
+    };
+  },
+};
+
 const packagesNoTauri = {
   meta: { type: "problem" },
   create(context) {
@@ -335,5 +392,6 @@ export default {
     "no-raw-button-in-apps": noRawButtonInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,
+    "no-deep-feature-imports": noDeepFeatureImports,
   },
 };

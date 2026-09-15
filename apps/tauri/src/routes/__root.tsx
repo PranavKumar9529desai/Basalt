@@ -1,7 +1,8 @@
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { KeybindingListener, KeybindingProvider } from "@workspace/keybindings";
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip";
-import { CommandPalette } from "../features/editor/components/CommandPalette";
+import { CommandPalette } from "../features/editor";
+
 
 export const Route = createRootRoute({
   component: () => (

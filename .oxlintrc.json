@@ -28,6 +28,9 @@
     // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.
     "basalt/no-sidebar-vocabulary": "error",
     "basalt/no-strip-vocabulary": "error",
+    // Feature barrel discipline — consumers outside a feature must import
+    // from its index.ts, never its internals (CONVENTIONS §1.5).
+    "basalt/no-deep-feature-imports": "error",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",
