@@ -16,6 +16,7 @@ import { initCamera } from "./camera";
 import { bindInteractions } from "./interactions";
 import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
+import { registerGraphBenchHandle } from "../../lib/benchState";
 
 export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   // Every ctx member is a stable ref/setter; the callbacks and effect below
@@ -38,12 +39,18 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     const scene = initScene(ctx);
     if (!scene) return;
     const loader = initLoader(ctx);
+    registerGraphBenchHandle({
+      canvas: ctx.glRef.current as HTMLCanvasElement,
+      view: () => ctx.viewRef.current,
+      frame: () => ctx.frameRef.current,
+    });
     initRebuild(ctx);
     initCamera(ctx);
     const interactions = bindInteractions(ctx);
     const draw = startDrawLoop(ctx);
 
     return () => {
+      registerGraphBenchHandle(null);
       scene.destroy();
       draw.destroy();
       loader.destroy();

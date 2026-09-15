@@ -63,7 +63,21 @@ registerBenchmark({
       },
     };
   },
+
 });
 
-// Graph, canvas, and drawing entries join here as each surface's
+registerBenchmark({
+  id: "graph",
+  name: "Graph",
+  kind: "view",
+  // The graph has no synthetic fixture — it measures the live vault, so no
+  // skip() latch: with no vault open, open-cold times out and the kernel
+  // surfaces an ERROR row instead of crashing `dev:bench:all`.
+  load: async () => {
+    const { graphBenchSpec } = await import("../../features/graph/lib/benchmark");
+    return graphBenchSpec;
+  },
+});
+
+// Canvas and drawing entries join here as each surface's
 // lib/benchmark spec lands (see docs/performance-baseline.md gaps).

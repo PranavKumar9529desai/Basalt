@@ -1,15 +1,14 @@
 // Loader: creates the worker, fetches the initial graph snapshot over binary
 // IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
-// bundles it.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   decodeBinaryGraphSnapshot,
   snapshotToGraphData,
 } from "../../lib/graphData";
+import { emitGraphFrame } from "../../lib/benchState";
 import type { EngineContext } from "./context";
-
 export interface Loader {
   destroy: () => void;
 }
@@ -44,6 +43,7 @@ export function initLoader(ctx: EngineContext): Loader {
       ]);
     }
     ctx.frameRef.current = data;
+    emitGraphFrame(data);
     ctx.dirtyRef.current = true;
   };
 
