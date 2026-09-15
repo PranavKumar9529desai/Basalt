@@ -1,8 +1,16 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState, type FC } from "react";
 import type { BacklinkEntry } from "../types";
+import { LinkIcon } from "@workspace/ui/components/icons";
+import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Separator } from "@workspace/ui/components/ui/separator";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@workspace/ui/components/ui/tooltip";
 
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
@@ -48,36 +56,21 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--sat-layout-border)] shrink-0">
-        {/* Link icon */}
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
+      <div className="flex items-center gap-2 px-3 py-1.5 shrink-0">
+        <LinkIcon
+          size={13}
           className="text-[var(--sat-text-muted)] shrink-0"
-        >
-          <path
-            d="M6.5 9.5a3.536 3.536 0 0 0 5 0l2-2a3.536 3.536 0 0 0-5-5L7.5 3.5"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M9.5 6.5a3.536 3.536 0 0 0-5 0l-2 2a3.536 3.536 0 0 0 5 5l1-1"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-        </svg>
+        />
         <span className="text-xs font-semibold text-[var(--sat-text-primary)] uppercase tracking-wide">
           Backlinks
         </span>
         {backlinks.length > 0 && (
-          <span className="ml-auto text-xs text-[var(--sat-text-muted)] tabular-nums">
+          <Badge
+            variant="outline"
+            className="ml-auto px-1.5 text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums"
+          >
             {backlinks.length}
-          </span>
+          </Badge>
         )}
         {backlinks.length > 1 && (
           <Input
@@ -96,6 +89,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
           />
         )}
       </div>
+      <Separator className="bg-[var(--sat-layout-border)]" />
 
       {/* List */}
       <div
@@ -105,29 +99,10 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       >
         {backlinks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
+            <LinkIcon
+              size={24}
               className="text-[var(--sat-text-muted)]"
-            >
-              <path
-                d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            />
             <p className="text-xs text-[var(--sat-text-muted)] text-center">
               No notes link here yet.
             </p>
@@ -158,19 +133,27 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                 >
                   <div className="px-3 pb-1.5">
                     {/* Note heading — opens the note itself */}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => onOpenNote(entry.path)}
-                      title={entry.path}
-                      className="w-full justify-start gap-2 py-0.5 text-sm text-[var(--sat-text-primary)] hover:text-[var(--sat-accent-primary)]"
-                    >
-                      <span className="truncate">{entry.name}</span>
-                      <span className="text-[10px] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
-                        {entry.mentions.length}
-                      </span>
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            onClick={() => onOpenNote(entry.path)}
+                            className="w-full justify-start gap-2 py-0.5 text-sm text-[var(--sat-text-primary)] hover:text-[var(--sat-accent-primary)]"
+                          >
+                            <span className="truncate">{entry.name}</span>
+                            <span className="text-[10px] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
+                              {entry.mentions.length}
+                            </span>
+                          </Button>
+                        }
+                      />
+                      <TooltipContent side="right">
+                        <span className="break-words">{entry.path}</span>
+                      </TooltipContent>
+                    </Tooltip>
 
                     {entry.mentions.length === 0 ? (
                       <p className="pl-1 text-[11px] italic text-[var(--sat-text-muted)] leading-5">
@@ -180,16 +163,24 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       <ul>
                         {entry.mentions.map((m) => (
                           <li key={m.line}>
-                            <Button
-                              type="button"
-                              variant="sat-ghost"
-                              size="xs"
-                              onClick={() => onOpenNote(entry.path, m.line)}
-                              title={`Line ${m.line}`}
-                              className="w-full justify-start truncate leading-6 px-1.5"
-                            >
-                              {m.excerpt}
-                            </Button>
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <Button
+                                    type="button"
+                                    variant="sat-ghost"
+                                    size="xs"
+                                    onClick={() => onOpenNote(entry.path, m.line)}
+                                    className="w-full justify-start truncate leading-6 px-1.5"
+                                  >
+                                    {m.excerpt}
+                                  </Button>
+                                }
+                              />
+                              <TooltipContent side="right">
+                                Line {m.line}
+                              </TooltipContent>
+                            </Tooltip>
                           </li>
                         ))}
                       </ul>
