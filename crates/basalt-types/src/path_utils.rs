@@ -42,34 +42,49 @@ pub fn mtime_secs(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
-/// True when the path has a `.md` extension (Markdown note).
+/// True when the path has a Markdown extension (`.md` or `.markdown`,
+/// case-insensitive) — the same set the frontend leaf registry accepts.
+///
+/// FE seam flag: `apps/tauri/src/shared/resolveLeafType.ts` routes
+/// non-markdown leaf types (drawing/canvas) by extension alone without
+/// consulting Rust content classification (`resolve_note_kind` in
+/// `commands/kanban.rs`). A plain-markdown file named `foo.excalidraw.md`
+/// opens as a drawing there while the vault indexes it as markdown — the
+/// remaining half of the classification alignment (Rust content markers
+/// should stay authoritative for all paths).
 #[inline]
 pub fn is_md_path(path: &Path) -> bool {
-    path.extension().and_then(|ext| ext.to_str()) == Some("md")
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
 }
 
 /// True when the path has a `.canvas` extension (JSON Canvas).
 #[inline]
 pub fn is_canvas_path(path: &Path) -> bool {
-    path.extension().and_then(|ext| ext.to_str()) == Some("canvas")
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("canvas"))
 }
 
 /// True when the path is a drawing document (`.excalidraw.md` or `.excalidraw`).
 #[inline]
 pub fn is_drawing_path(path: &Path) -> bool {
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-    name.ends_with(".excalidraw.md")
-        || path.extension().and_then(|e| e.to_str()) == Some("excalidraw")
+    name.get(name.len().saturating_sub(14)..)
+        .is_some_and(|s| s.eq_ignore_ascii_case(".excalidraw.md"))
+        || path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("excalidraw"))
 }
 
 /// True for document kinds the vault indexes and the tree shows:
-/// Markdown notes (`.md`), JSON Canvas files (`.canvas`), and standalone drawing files (`.excalidraw`).
+/// Markdown notes (`.md`/`.markdown`, case-insensitive), JSON Canvas files
+/// (`.canvas`), and standalone drawing files (`.excalidraw`).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    matches!(
-        path.extension().and_then(|e| e.to_str()),
-        Some("md" | "canvas" | "excalidraw")
-    )
+    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path)
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +229,14 @@ mod tests {
         assert!(is_drawing_path(Path::new("sketch.excalidraw.md")));
         assert!(is_drawing_path(Path::new("canvas.excalidraw")));
         assert!(!is_drawing_path(Path::new("note.md")));
+        // Case-insensitive + .markdown — aligned with the FE leaf registry;
+        // previously these indexed as assets, splitting note resolution.
+        assert!(is_md_path(Path::new("note.MARKDOWN")));
+        assert!(is_md_path(Path::new("Note.MD")));
+        assert!(is_canvas_path(Path::new("Board.CANVAS")));
+        assert!(is_drawing_path(Path::new("Sketch.EXCALIDRAW.md")));
+        assert!(is_note_path(Path::new("note.markdown")));
+        assert!(is_note_path(Path::new("Board.CANVAS")));
         assert!(!is_drawing_path(Path::new("board.canvas")));
     }
 
