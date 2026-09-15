@@ -18,10 +18,13 @@ _Avoid_: panel, sidebar tab
 _Avoid_: editor type, content kind
 
 **View suffix**: A registered dock view component is named `<Thing>View`
-(FileExplorerView, BacklinksView, TagsView, CalendarView, PreviewView); leaf
-service bags that back them are extracted as `LeafServices`
-(packages/views/src/leaf-services.tsx) and consumed via
-`shared/usePreviewDeps.ts`.
+(FileExplorerView, BacklinksView, TagsView, CalendarView, PreviewView);
+leaf service bags that back them are extracted as `LeafServices`
+(packages/views/src/leaf-services.tsx), provided via `LeafServicesProvider`,
+and consumed through `shared/useLeafServices.ts` (the shell builds the bag;
+leaves read it with `useLeafServices()` from @workspace/views). Distinct from
+the **preview deps** bag — `shared/usePreviewDeps.ts` composes the
+reading-mode dependencies for the search preview only.
 
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
 
