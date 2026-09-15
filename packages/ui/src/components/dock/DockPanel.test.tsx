@@ -1,0 +1,53 @@
+/**
+ * DockPanel collapse contract (ADR-051) — collapsing animates (stays
+ * mounted, width → 0, hidden, non-interactive) instead of unmounting, so
+ * the grid column can slide shut and re-expand without remount cost.
+ * This package has no RTL setup file, so cleanup is explicit.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { DockPanel } from "./DockPanel";
+
+describe("DockPanel", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("collapses in place: stays mounted at width 0, hidden, non-interactive", () => {
+    const { rerender, container } = render(
+      <DockPanel defaultWidth={240} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    const panel = container.firstChild as HTMLElement;
+    expect(panel.style.width).toBe("240px");
+
+    rerender(
+      <DockPanel defaultWidth={240} side="left" collapsed>
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect(panel.contains(container.querySelector("span"))).toBe(true);
+    expect(panel.style.width).toBe("0px");
+    expect(panel.style.opacity).toBe("0");
+    expect(panel.style.visibility).toBe("hidden");
+    expect(panel.style.pointerEvents).toBe("none");
+  });
+
+  it("expands back to the stored width and becomes visible", () => {
+    const { rerender, container } = render(
+      <DockPanel defaultWidth={240} side="left" collapsed>
+        <span>content</span>
+      </DockPanel>,
+    );
+    const panel = container.firstChild as HTMLElement;
+    expect(panel.style.width).toBe("0px");
+    rerender(
+      <DockPanel defaultWidth={240} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect(panel.style.width).toBe("240px");
+    expect(panel.style.visibility).toBe("visible");
+  });
+});

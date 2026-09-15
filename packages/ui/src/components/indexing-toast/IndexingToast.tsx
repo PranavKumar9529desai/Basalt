@@ -32,7 +32,7 @@ export function IndexingToast({
       className={cn(
         "fixed top-4 right-4 z-50 pointer-events-auto block",
         "w-80 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3.5 shadow-xl select-none",
-        "transition-opacity duration-300",
+        "animate-in fade-in slide-in-from-top-2 duration-300",
         className,
       )}
     >

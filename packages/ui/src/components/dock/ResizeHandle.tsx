@@ -18,8 +18,10 @@ export const ResizeHandle: FC<ResizeHandleProps> = ({
     <div
       onMouseDown={onMouseDown}
       className={cn(
-        "absolute top-0 bottom-0 w-[2px] cursor-col-resize z-10 pointer-events-auto transition-colors duration-150",
-        side === "right" ? "left-[-2px]" : "right-[-2px]",
+        "absolute top-0 bottom-0 w-1 cursor-col-resize z-10 pointer-events-auto transition-colors duration-150",
+        // Hit zone lives INSIDE the panel: overflow-hidden clips anything
+        // straddling the edge, which made the old -2px handle un-hittable.
+        side === "right" ? "left-0" : "right-0",
         isResizing
           ? "bg-[var(--sat-accent-primary)]"
           : "bg-transparent hover:bg-[var(--sat-accent-primary)]",

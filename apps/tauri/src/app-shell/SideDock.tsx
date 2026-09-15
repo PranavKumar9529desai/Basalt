@@ -43,9 +43,10 @@ export function SideDock({ side, className }: SideDockProps) {
     if (!dock) dockBuildDefaults(side);
   }, [dock, dockBuildDefaults, side]);
 
-  // Collapsed = hidden (Obsidian parity): the header-band toggle and ribbon
+  // Collapsed stays mounted (ADR-051 parity): DockPanel animates width → 0
+  // so the grid column slides shut; the header-band toggle and ribbon
   // commands (dock:open.*) expand + activate.
-  if (!dock || dock.collapsed) return null;
+  if (!dock) return null;
 
   return (
     <div ref={dockRef} className="relative flex h-full min-h-0">
@@ -65,6 +66,7 @@ export function SideDock({ side, className }: SideDockProps) {
         defaultWidth={dock.width}
         minWidth={160}
         maxWidth={440}
+        collapsed={dock.collapsed}
         onWidthChange={(width) => dockSetWidth(side, width)}
         className={className}
       >

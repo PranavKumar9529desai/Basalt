@@ -69,14 +69,39 @@ export const DockPanel: React.FC<DockPanelProps> = ({
     };
   }, [isResizing, minWidth, maxWidth, onWidthChange, side]);
 
-  if (collapsed) {
-    return null;
-  }
+  // Collapse slides width → 0 and fades instead of unmounting (ADR-051
+  // parity: Obsidian keeps the sidebar mounted, so re-expand is instant).
+  // The grid's auto column follows the animating width, so the pane grows
+  // and shrinks with it. visibility flips hidden only after the slide
+  // finishes (a11y/tab order) and back instantly on expand.
+  const collapseStyle: React.CSSProperties = collapsed
+    ? {
+        width: 0,
+        opacity: 0,
+        visibility: "hidden",
+        pointerEvents: "none",
+        transitionProperty: "width, opacity, visibility",
+        transitionDuration: "200ms, 200ms, 0ms",
+        transitionDelay: "0ms, 0ms, 200ms",
+        transitionTimingFunction: "ease-out",
+      }
+    : {
+        width: `${width}px`,
+        visibility: "visible",
+        // No transition while the user drags the handle — live tracking.
+        ...(isResizing
+          ? { transition: "none" }
+          : {
+              transitionProperty: "width, opacity",
+              transitionDuration: "200ms",
+              transitionTimingFunction: "ease-out",
+            }),
+      };
 
   return (
     <div
       ref={panelRef}
-      style={{ width: `${width}px` }}
+      style={collapseStyle}
       className={cn(
         "group relative flex flex-col shrink-0 h-full min-h-0 overflow-hidden bg-[var(--sat-surface-2)]",
         side === "right"
@@ -86,14 +111,16 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       )}
     >
       {children}
-      <ResizeHandle
-        side={side}
-        isResizing={isResizing}
-        onMouseDown={(e: React.MouseEvent) => {
-          e.preventDefault();
-          setIsResizing(true);
-        }}
-      />
+      {!collapsed && (
+        <ResizeHandle
+          side={side}
+          isResizing={isResizing}
+          onMouseDown={(e: React.MouseEvent) => {
+            e.preventDefault();
+            setIsResizing(true);
+          }}
+        />
+      )}
     </div>
   );
 };
