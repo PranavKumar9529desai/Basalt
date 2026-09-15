@@ -1,5 +1,5 @@
+import type { FrontmatterModel } from "@workspace/editor/types";
 import type {
-  FrontmatterModel,
   QueryResult,
   TaskQuery,
 } from "@workspace/editor";

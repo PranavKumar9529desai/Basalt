@@ -1,6 +1,6 @@
+import type { FrontmatterModel } from "@workspace/editor/types";
 import {
   type ContextMenuState,
-  type FrontmatterModel,
   type QueryResult,
   type TaskQuery,
 } from "@workspace/editor";

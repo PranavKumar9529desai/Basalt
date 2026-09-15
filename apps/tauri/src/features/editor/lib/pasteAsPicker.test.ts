@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AmbiguousPasteRequest } from "@workspace/editor";
+import type { AmbiguousPasteRequest } from "@workspace/editor/paste-extension";
 
 describe("pasteAsPicker store", () => {
   let mod: typeof import("./pasteAsPicker");

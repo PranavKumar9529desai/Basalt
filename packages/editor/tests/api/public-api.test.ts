@@ -20,14 +20,7 @@ import * as editor from "../../src/index";
 // and carry the types apps/tauri imports.
 import type { FrontmatterModel as TypesFrontmatter } from "@workspace/editor/types";
 import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste-extension";
-
-/**
- * Runtime (value) exports MUST match this sorted list exactly. Any external
- * consumer importing another name from `@workspace/editor` must add it here
- * (and its re-export to `src/index.ts`) — that is the contract.
- */
 const EXPECTED_VALUE_EXPORTS = [
-  "RGBA_PASTE_DIMS_TYPE",
   "attachScrollHeader",
   "buildTaskLine",
   "clearQueryCache",
@@ -35,35 +28,16 @@ const EXPECTED_VALUE_EXPORTS = [
   "contextMenuExtension",
   "createEditorExtensionGroups",
   "createEditorExtensions",
-  "cycleStatus",
-  "deleteColumn",
-  "deleteRow",
-  "editorBenchmarkState",
   "findActiveMarkdownEditor",
-  "formatBenchmarkReport",
-  "formatWatchdogReport",
-  "getBlockWidgetModel",
-  "getWatchdogStats",
   "handleTagsInLine",
-  "insertColumnLeft",
-  "insertColumnRight",
-  "insertRowAbove",
-  "insertRowBelow",
-  "parseTaskSignifiers",
   "readingExtensions",
   "readingModeExtras",
   "refreshBlockWidgets",
   "refreshTaskQueryWidgets",
   "renderModeReading",
   "requestPreviewRebuild",
-  "runIsolationBenchmark",
-  "runTypingBenchmark",
   "sanitizeHtml",
-  "startWatchdog",
   "statusFromCheckboxChar",
-  "statusToCheckboxChar",
-  "stopWatchdog",
-  "tablePositionAtCursor",
 ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {
@@ -80,10 +54,10 @@ describe("@workspace/editor barrel — consumer contract", () => {
   });
 
   it("exposes the live-preview and editor-surface entry points", () => {
-    expect(editor.getBlockWidgetModel).toBeTypeOf("function");
     expect(editor.attachScrollHeader).toBeTypeOf("function");
     expect(editor.buildTaskLine).toBeTypeOf("function");
     expect(editor.findActiveMarkdownEditor).toBeTypeOf("function");
+    expect(editor.requestPreviewRebuild).toBeTypeOf("function");
   });
 
   it("exposes render-mode and preview utilities", () => {
@@ -92,11 +66,6 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expect(editor.handleTagsInLine).toBeTypeOf("function");
   });
 
-  it("exposes the watchdog and search helpers", () => {
-    expect(editor.startWatchdog).toBeTypeOf("function");
-    expect(editor.stopWatchdog).toBeTypeOf("function");
-    expect(editor.getWatchdogStats).toBeTypeOf("function");
-  });
 
   it("keeps consumer-facing type exports (compile-time)", () => {
     // apps/tauri imports these types from the barrel — a rename or drop
@@ -107,10 +76,6 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expectTypeOf<editor.TaskQuery>().toBeObject();
     expectTypeOf<editor.QueryResult>().toBeObject();
     expectTypeOf<editor.TaskRowActionFn>().toBeFunction();
-    expectTypeOf<editor.PasteRichChoice>().toEqualTypeOf<
-      "keep-formatting" | "plain-text"
-    >();
-    expectTypeOf<editor.AmbiguousPasteRequest>().toBeObject();
   });
 
   it("keeps the exact signatures of widely-mocked re-exports (compile-time)", () => {

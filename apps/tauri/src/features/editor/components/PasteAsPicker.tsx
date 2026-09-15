@@ -5,7 +5,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
-import type { PasteRichChoice } from "@workspace/editor";
+import type { PasteRichChoice } from "@workspace/editor/paste-extension";
 import {
   choosePasteAs,
   dismissPasteAsPicker,

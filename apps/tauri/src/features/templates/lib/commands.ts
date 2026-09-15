@@ -1,4 +1,4 @@
-import { findActiveMarkdownEditor } from "@workspace/editor/active-editor";
+import { findActiveMarkdownEditor } from "@workspace/editor";
 import { invoke } from "@tauri-apps/api/core";
 import { commandService } from "@workspace/commands";
 
