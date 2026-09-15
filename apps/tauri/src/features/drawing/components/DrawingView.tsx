@@ -1,9 +1,10 @@
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import type { LeafProps } from "@workspace/views";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { ExcalidrawWrapper } from "./ExcalidrawWrapper";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
+import { setActiveDrawing } from "../lib/activeDrawing";
 import {
   downloadBlob,
   exportSceneToBlob,
@@ -26,8 +27,13 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
 
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
 
+  // StrictMode double-mount: each mount replaces the latch; cleanup nulls
+  // it so a stale api from a torn-down leaf can't satisfy a bench poll.
+  useEffect(() => () => setActiveDrawing(null), []);
+
   const handleApiReady = useCallback((api: ExcalidrawImperativeAPI) => {
     apiRef.current = api;
+    setActiveDrawing(api);
   }, []);
 
   const handleExportSvg = useCallback(async () => {

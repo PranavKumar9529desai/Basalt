@@ -89,4 +89,13 @@ registerBenchmark({
   },
 });
 
-// Drawing's entry joins here as its lib/benchmark spec lands.
+
+registerBenchmark({
+  id: "drawing",
+  name: "Drawing",
+  kind: "note",
+  load: async () => {
+    const { drawingBenchSpec } = await import("../../features/drawing/lib/benchmark");
+    return drawingBenchSpec;
+  },
+});
