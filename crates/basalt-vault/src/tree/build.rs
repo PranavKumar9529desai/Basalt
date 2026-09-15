@@ -48,13 +48,11 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
 
     let mut root = DirEntry::new_folder(root_name);
 
-    // Source of truth for "real files" is metadata_cache, not the arena, which
+    // Source of truth for "real files" is the vault cache, not the arena, which
     // may hold unresolved link targets or historical interned paths.
     let mut paths: Vec<String> = vault
-        .graph
-        .metadata_cache
-        .keys()
-        .filter_map(|id| vault.arena.get_string(*id).cloned())
+        .note_paths()
+        .into_iter()
         .filter(|p| is_note_path(Path::new(p)) && Path::new(p).exists())
         .collect();
     paths.sort_unstable();

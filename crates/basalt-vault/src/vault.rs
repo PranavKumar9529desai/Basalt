@@ -51,13 +51,13 @@ impl Vault {
     /// together; every `metadata_cache` key is interned by `add_note`, so
     /// the path lookup cannot miss.
     pub fn notes(&self) -> impl Iterator<Item = (NodeId, &str, &FileMetadata)> {
-        self.graph.metadata_cache.iter().map(|(id, meta)| {
+        self.graph.iter_notes().map(|(id, meta)| {
             let path = self
                 .arena
-                .get_string(*id)
+                .get_string(id)
                 .map(String::as_str)
                 .expect("every cached note path is interned");
-            (*id, path, meta)
+            (id, path, meta)
         })
     }
 
@@ -76,9 +76,8 @@ impl Vault {
     /// never land here, so this is the authoritative "which notes exist" list.
     pub fn note_paths(&self) -> Vec<String> {
         self.graph
-            .metadata_cache
-            .keys()
-            .filter_map(|id| self.arena.get_string(*id).cloned())
+            .iter_notes()
+            .filter_map(|(id, _)| self.arena.get_string(id).cloned())
             .collect()
     }
 
@@ -93,18 +92,15 @@ impl Vault {
             .collect()
     }
 
-    /// Number of cached documents.
     pub fn note_count(&self) -> usize {
-        self.graph.metadata_cache.len()
+        self.graph.note_count()
     }
 
-    /// All distinct frontmatter/in-body tags across the vault, sorted.
     pub fn all_tags(&self) -> Vec<String> {
         let mut tags: Vec<String> = self
             .graph
-            .metadata_cache
-            .values()
-            .flat_map(|meta| meta.tags.iter().cloned())
+            .iter_notes()
+            .flat_map(|(_, meta)| meta.tags.iter().cloned())
             .collect();
         tags.sort();
         tags.dedup();
@@ -114,7 +110,7 @@ impl Vault {
     /// descending then name — feeds the Tags pane.
     pub fn tag_counts(&self) -> Vec<(String, u64)> {
         let mut counts: std::collections::HashMap<&str, u64> = std::collections::HashMap::new();
-        for meta in self.graph.metadata_cache.values() {
+        for (_, meta) in self.graph.iter_notes() {
             for tag in &meta.tags {
                 *counts.entry(tag.as_str()).or_insert(0) += 1;
             }
@@ -127,10 +123,9 @@ impl Vault {
         out
     }
 
-    /// Metadata for the document at `path`, if it is cached.
     pub fn metadata(&self, path: &str) -> Option<&FileMetadata> {
         let id = self.arena.get_id(path)?;
-        self.graph.metadata_cache.get(&id)
+        self.graph.get_metadata(id)
     }
 
     /// Note names + paths whose filename starts with `prefix`, ranked by usage

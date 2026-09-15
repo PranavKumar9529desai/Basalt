@@ -26,10 +26,9 @@ impl LayoutGraph {
     /// the forward links.
     pub fn from_note_graph(g: &NoteGraph) -> Self {
         let mut ids: Vec<NodeId> = g
-            .forward_links
-            .keys()
-            .chain(g.back_links.keys())
-            .copied()
+            .iter_forward_links()
+            .map(|(id, _)| id)
+            .chain(g.iter_back_links().map(|(id, _)| id))
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -42,8 +41,8 @@ impl LayoutGraph {
 
         let mut degree = vec![0u32; ids.len()];
         let mut edges = Vec::new();
-        for (src, targets) in &g.forward_links {
-            let u = remap[src];
+        for (src, targets) in g.iter_forward_links() {
+            let u = remap[&src];
             for t in targets {
                 if let Some(&v) = remap.get(t) {
                     edges.push((u, v));
@@ -55,7 +54,7 @@ impl LayoutGraph {
 
         let node_types = ids
             .iter()
-            .map(|id| if g.tag_nodes.contains(id) { 1 } else { 0 })
+            .map(|id| if g.is_tag_node(*id) { 1 } else { 0 })
             .collect::<Vec<_>>();
 
         Self {

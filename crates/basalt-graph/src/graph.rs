@@ -25,13 +25,15 @@ fn remove_sorted(vec: &mut SmallVec<[NodeId; 8]>, id: NodeId) {
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct NoteGraph {
-    pub forward_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
-    pub back_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
-    pub metadata_cache: HashMap<NodeId, FileMetadata>,
+    /// Note → sorted link/embed/tag targets.
+    forward_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
+    /// Target → sorted sources (inverse of `forward_links`).
+    back_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
+    metadata_cache: HashMap<NodeId, FileMetadata>,
     /// Every tag node currently present in the graph (parent and leaf nodes of
     /// the tag tree). Used to type nodes and to anchor pruning.
     #[serde(default)]
-    pub tag_nodes: HashSet<NodeId>,
+    tag_nodes: HashSet<NodeId>,
 }
 
 impl NoteGraph {
@@ -226,6 +228,37 @@ impl NoteGraph {
 
     pub fn get_metadata(&self, id: NodeId) -> Option<&FileMetadata> {
         self.metadata_cache.get(&id)
+    }
+
+    /// Iterate every forward-link edge as `(source, targets)`. Zero-copy;
+    /// the `SmallVec` storage stays internal.
+    pub fn iter_forward_links(&self) -> impl Iterator<Item = (NodeId, &[NodeId])> {
+        self.forward_links.iter().map(|(&k, v)| (k, v.as_slice()))
+    }
+
+    /// Iterate every back-link edge as `(target, sources)`. Zero-copy.
+    pub fn iter_back_links(&self) -> impl Iterator<Item = (NodeId, &[NodeId])> {
+        self.back_links.iter().map(|(&k, v)| (k, v.as_slice()))
+    }
+
+    /// Iterate every note with its metadata. Zero-copy.
+    pub fn iter_notes(&self) -> impl Iterator<Item = (NodeId, &FileMetadata)> {
+        self.metadata_cache.iter().map(|(k, v)| (*k, v))
+    }
+
+    /// Number of cached notes.
+    pub fn note_count(&self) -> usize {
+        self.metadata_cache.len()
+    }
+
+    /// Whether `id` is a tag node (vs a note/asset node).
+    pub fn is_tag_node(&self, id: NodeId) -> bool {
+        self.tag_nodes.contains(&id)
+    }
+
+    /// Iterate every tag node id.
+    pub fn iter_tag_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.tag_nodes.iter().copied()
     }
 }
 
