@@ -61,6 +61,10 @@ export interface CanvasNodeKind<
 
 const kinds: CanvasNodeKind[] = [];
 
+/** Built once and invalidated on registration; returns a stable object so
+ *  ReactFlow prop identity never churns per render. */
+let nodeTypesCache: NodeTypes | null = null;
+
 export function registerCanvasNodeKind<
   DNode extends CanvasNode,
   XNode extends CanvasXYNode,
@@ -77,6 +81,7 @@ export function registerCanvasNodeKind<
   }
   // The registry erases per-kind generics on purpose; lookups re-narrow.
   kinds.push(kind as unknown as CanvasNodeKind);
+  nodeTypesCache = null;
 }
 
 export function kindByDocumentType(
@@ -97,13 +102,17 @@ export function kindForContent(
   return kinds.find((k) => k.accepts?.(content));
 }
 
-/** `<ReactFlow nodeTypes>` map: every registered kind + the ghost card. */
+/** `<ReactFlow nodeTypes>` map: every registered kind + the ghost card.
+ *  Memoized — registrations are a module-load-time affair in practice, but
+ *  `registerCanvasNodeKind` invalidates the cache if one lands later. */
 export function assembleNodeTypes(): NodeTypes {
+  if (nodeTypesCache) return nodeTypesCache;
   const map: NodeTypes = {
     canvasGhost: GhostCardNode,
     canvasUnknown: UnknownCardNode,
   };
   for (const k of kinds) map[k.nodeType] = k.component;
+  nodeTypesCache = map;
   return map;
 }
 
@@ -231,7 +240,9 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "text" }>, CanvasXYNode>({
     };
   },
   create: (at, opts) => makeTextNode(at, (opts?.text as string) ?? "New Note"),
-  accepts: (content) => content.kind === "text",
+  // Text claim excludes URLs — the link kind (registered after) owns them.
+  accepts: (content) =>
+    content.kind === "text" && !/^https?:\/\//i.test(content.text),
   createFromPayload: async (content, ctx) => {
     if (content.kind !== "text") return [];
     return [makeTextNode(centeredAt(ctx, TEXT_SIZE), content.text)];

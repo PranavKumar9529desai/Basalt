@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import type { Edge } from "@xyflow/react";
 import { mapToXYFlow, mapToCanvasDocument } from "./mapper";
 import type { CanvasDocument } from "../types";
+import type { CanvasXYNode } from "./mapper";
 
 describe("canvas mapper", () => {
   it("converts JSON Canvas document to XYFlow nodes and edges", () => {
@@ -55,24 +57,24 @@ describe("canvas mapper", () => {
   });
 
   it("converts XYFlow nodes and edges back to JSON Canvas document", () => {
-    const xyNodes: any[] = [
+    const xyNodes = [
       {
         id: "text-1",
-        type: "canvasText",
+        type: "canvasText" as const,
         position: { x: 120, y: 180 },
         style: { width: 280, height: 160 },
         data: { text: "Updated Note" },
       },
       {
         id: "ghost-1",
-        type: "canvasGhost",
+        type: "canvasGhost" as const,
         position: { x: 500, y: 500 },
         style: { width: 220, height: 100 },
         data: {},
       },
-    ];
+    ] as CanvasXYNode[];
 
-    const xyEdges: any[] = [
+    const xyEdges = [
       {
         id: "edge-1",
         source: "text-1",
@@ -85,7 +87,7 @@ describe("canvas mapper", () => {
         source: "text-1",
         target: "ghost-1",
       },
-    ];
+    ] as Edge[];
 
     const doc = mapToCanvasDocument(xyNodes, xyEdges);
 
@@ -103,5 +105,30 @@ describe("canvas mapper", () => {
       height: 160,
       color: undefined,
     });
+  });
+
+  it("preserves unknown document node types verbatim (no crash, no empty text)", () => {
+    // External JSON fixture — shape intentionally outside the closed
+    // CanvasNode union (this is what an Obsidian canvas exports).
+    const unknown = {
+      id: "obs-1",
+      type: "obsidian-group",
+      x: 5,
+      y: 6,
+      width: 100,
+      height: 80,
+      label: "My Group",
+    };
+    const doc = { nodes: [unknown] } as unknown as CanvasDocument;
+
+    const { nodes } = mapToXYFlow(doc);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].type).toBe("canvasUnknown");
+    expect(nodes[0].data.raw).toEqual(unknown);
+
+    // Round-trip: drawing the canvasUnknown back to a document yields the
+    // original unknown node verbatim — nothing dropped, nothing coerced.
+    const back = mapToCanvasDocument(nodes, []);
+    expect(back.nodes).toEqual([unknown]);
   });
 });
