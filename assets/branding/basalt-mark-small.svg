@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Basalt Emblem (flat)">
+  <!-- Flat variant for icons <= 48px: single-tone columns, solid connectors.
+       The full mark's facet shading, gradients, and glow collapse to noise
+       below 48px; this reads clean at menu/launcher sizes. -->
+
+  <!-- Solid magma connectors -->
+  <line x1="100" y1="45" x2="155" y2="85" stroke="#ff7700" stroke-width="8" stroke-linecap="round" />
+  <line x1="155" y1="85" x2="120" y2="140" stroke="#ff7700" stroke-width="8" stroke-linecap="round" />
+
+  <!-- Solid graphite connectors -->
+  <line x1="100" y1="45" x2="62" y2="100" stroke="#232530" stroke-width="7" stroke-linecap="round" />
+  <line x1="62" y1="100" x2="120" y2="140" stroke="#232530" stroke-width="7" stroke-linecap="round" />
+
+  <!-- 1. Top Hexagonal Basalt Column -->
+  <g transform="translate(100, 45)">
+    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#2e313d" />
+  </g>
+
+  <!-- 2. Left Large Basalt Column -->
+  <g transform="translate(62, 100) scale(1.4)">
+    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#2e313d" />
+  </g>
+
+  <!-- 3. Right Basalt Column -->
+  <g transform="translate(155, 85)">
+    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#2e313d" />
+  </g>
+
+  <!-- 4. Bottom Basalt Column -->
+  <g transform="translate(120, 140)">
+    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#2e313d" />
+  </g>
+</svg>
