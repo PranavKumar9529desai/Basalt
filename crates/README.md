@@ -6,16 +6,23 @@ business state. Each crate owns one concern; dependencies flow downward only.
 ## Crate Map
 
 ```
-basalt-types              (leaf — shared domain types, no basalt deps)
+basalt-types        (leaf — shared domain types, no basalt deps)
   ^
-  |--- basalt-parser      (markdown parsing, frontmatter, link rewriting)
-  |--- basalt-graph       (note-link graph, arena, force layout)
-         ^         ^         ^
-         |         |         |
-    basalt-vault   |         |
-      ^    ^       |         |
-      |    |       |         |
-  basalt-search  basalt-tables
+  |--- basalt-parser     (markdown parsing, frontmatter, link rewriting)
+  |--- basalt-graph      (note-link graph, arena, force layout)
+  |--- basalt-task       (task grammar — pure compute, no vault)
+  |--- basalt-canvas     (JSON Canvas 1.0 format; standalone)
+  |--- basalt-drawing    (Excalidraw format; standalone)
+  |--- basalt-kanban     (Kanban board format; standalone)
+         ^         ^
+         |         |
+    basalt-vault   |
+      ^    ^       |
+      |    |       |
+  basalt-search  basalt-tables (DQL + task queries)
+                   ^
+                   |
+               basalt-task (grammar only)
 
 frontmatter-wasm ──> basalt-parser, basalt-types    (wasm bridge)
 graph-wasm ──> basalt-graph                          (wasm bridge)
@@ -26,6 +33,10 @@ graph-wasm ──> basalt-graph                          (wasm bridge)
 | `basalt-types` | Foundational data model: `MarkdownNode` AST, `Document`, `FileMetadata`, `TypedValue`, search result types |
 | `basalt-parser` | Markdown → AST, metadata extraction, typed YAML frontmatter, wikilink rewriting |
 | `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force layout |
+| `basalt-task` | Task grammar: checkbox status, signifier parsing/serialization, urgency scoring (pure compute) |
+| `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files) |
+| `basalt-drawing` | Excalidraw format: Obsidian shell + raw JSON parse/serialize |
+| `basalt-kanban` | Obsidian Kanban plugin board format — round-trip parse/serialize |
 | `basalt-vault` | In-memory vault, disk indexing, persistent cache, file watcher, tree flattening |
 | `basalt-tables` | DQL query execution: FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates |
 | `basalt-search` | Full-text (Tantivy) + fuzzy (Nucleo) search with lazy-commit indexing |
@@ -87,7 +98,7 @@ Live in `benches/` at the crate root. Named after what they measure
 | `basalt-search` | `search_query`, `search_reindex`, `index_docs` (3) |
 | `basalt-vault` | `index_walk`, `cache_roundtrip` (2) |
 | `basalt-parser` | `parse_metadata` (1) |
-| `basalt-tables` | `query_execution` (1) |
+| `basalt-tables` | `query_execution`, `task_query` (2) |
 | `basalt-types` | — (shared types, no hot paths) |
 | `basalt-wasm/*` | — (thin shims) |
 
