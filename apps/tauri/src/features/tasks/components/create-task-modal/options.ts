@@ -8,7 +8,7 @@ export interface SelectOption {
 }
 
 /** Checkbox char → status name — single source in `@workspace/editor`. */
-export { statusFromCheckboxChar as statusFromChar } from "@workspace/editor";
+export { statusFromCheckboxChar as statusFromChar } from "@workspace/editor/task-signifiers";
 
 export const PRIORITIES: readonly SelectOption[] = [
   { value: "", label: "None" },

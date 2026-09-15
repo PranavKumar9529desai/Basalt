@@ -37,7 +37,6 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
-  "statusFromCheckboxChar",
 ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {
@@ -123,6 +122,7 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(signifiers.parseTaskSignifiers).toBeTypeOf("function");
     expect(signifiers.cycleStatus).toBeTypeOf("function");
     expect(signifiers.statusToCheckboxChar).toBeTypeOf("function");
+    expect(signifiers.statusFromCheckboxChar).toBeTypeOf("function");
 
     // Paste extension (apps/tauri PasteAsPicker + controller types).
     const paste = await import("@workspace/editor/paste-extension");

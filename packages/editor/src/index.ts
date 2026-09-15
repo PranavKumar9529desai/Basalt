@@ -36,7 +36,6 @@ export type { TaskQuery, TaskRowActionFn } from "./block-widgets/task-query-widg
 
 export { requestPreviewRebuild } from "./preview/live-preview";
 
-export { statusFromCheckboxChar } from "./input/task-signifiers";
 
 export { buildTaskLine } from "./lib/task-line";
 
