@@ -2,6 +2,13 @@
  * @workspace/editor — public API barrel. External consumers should only
  * import from here:
  *   import { createEditorExtensions } from "@workspace/editor"
+ *
+ * Surface rule — every name in this file is imported by an external
+ * consumer (apps/tauri or packages/views); zero-consumer internals live in
+ * their home modules and are reachable only via relative imports or a
+ * documented subpath (see package.json exports). `public-api.test.ts`
+ * pins this list — a new external import must update both. Each name has
+ * exactly one legal path: the barrel OR its subpath, never both.
  */
 
 export type {
