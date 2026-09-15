@@ -2,6 +2,7 @@ import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Input } from "@workspace/ui/components/ui/input";
 import { Label } from "@workspace/ui/components/ui/label";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Select } from "@workspace/ui/components/ui/select";
@@ -62,8 +63,10 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
     isOpen,
     noteContent,
     noteName,
+    fileName,
     close,
     setOptions,
+    setFileName,
     options,
     contentFeatures,
   } = useExportStore();
@@ -73,13 +76,13 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
     if (!noteContent || !noteName) return;
     setIsExporting(true);
     try {
-      await renderAndPrint(noteContent, noteName, options, previewDeps);
+      await renderAndPrint(noteContent, fileName, options, previewDeps);
     } catch (err) {
       console.error("[export] PDF export failed:", err);
     } finally {
       setIsExporting(false);
     }
-  }, [noteContent, noteName, options, previewDeps]);
+  }, [noteContent, noteName, fileName, options, previewDeps]);
 
   return (
     <Dialog
@@ -118,6 +121,21 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                 <p className="text-sm text-[var(--sat-text-primary)] truncate">
                   {noteName}
                 </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="export-file-name"
+                  className="text-xs font-medium text-[var(--sat-text-secondary)]"
+                >
+                  File name
+                </Label>
+                <Input
+                  id="export-file-name"
+                  value={fileName}
+                  onChange={(e) => setFileName(e.target.value)}
+                  placeholder={noteName ?? "Untitled"}
+                  className="h-8 rounded-md border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-sm text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

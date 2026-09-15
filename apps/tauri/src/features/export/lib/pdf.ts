@@ -93,7 +93,7 @@ function buildPrintStyles(options: ExportOptions): string {
 
 export async function renderAndPrint(
   markdown: string,
-  noteName: string,
+  fileName: string,
   options: ExportOptions,
   deps: PreviewDeps,
 ): Promise<void> {
@@ -104,6 +104,7 @@ export async function renderAndPrint(
   style.textContent = buildPrintStyles(options);
   document.head.appendChild(style);
   document.body.appendChild(container);
+  const prevTitle = document.title;
 
   try {
     const state = EditorState.create({
@@ -129,11 +130,18 @@ export async function renderAndPrint(
     // Wait for block widgets (DQL, embeds, etc.) to render
     await new Promise((r) => setTimeout(r, 500));
 
-    document.title = noteName;
+    document.title = sanitizeFileName(fileName);
     window.print();
     view.destroy();
   } finally {
+    document.title = prevTitle;
     container.remove();
     style.remove();
   }
+}
+
+/** Strip characters illegal in filenames; never let a blank name reach the print dialog. */
+function sanitizeFileName(name: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>|]/g, "").trim();
+  return cleaned || "Untitled";
 }

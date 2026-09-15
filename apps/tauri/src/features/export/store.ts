@@ -6,17 +6,20 @@ interface ExportStore {
   isOpen: boolean;
   noteContent: string | null;
   noteName: string | null;
+  fileName: string;
   options: ExportOptions;
   contentFeatures: ContentFeatures;
   open: (content: string, name: string) => void;
   close: () => void;
   setOptions: (opts: Partial<ExportOptions>) => void;
+  setFileName: (name: string) => void;
 }
 
 export const useExportStore = create<ExportStore>()((set) => ({
   isOpen: false,
   noteContent: null,
   noteName: null,
+  fileName: "",
   options: DEFAULT_EXPORT_OPTIONS,
   contentFeatures: EMPTY_CONTENT_FEATURES,
 
@@ -26,6 +29,7 @@ export const useExportStore = create<ExportStore>()((set) => ({
       isOpen: true,
       noteContent: content,
       noteName: name,
+      fileName: name,
       contentFeatures,
     });
   },
@@ -34,16 +38,19 @@ export const useExportStore = create<ExportStore>()((set) => ({
       isOpen: false,
       noteContent: null,
       noteName: null,
+      fileName: "",
       contentFeatures: EMPTY_CONTENT_FEATURES,
     }),
   setOptions: (opts) => set((s) => ({ options: { ...s.options, ...opts } })),
+  setFileName: (name) => set({ fileName: name }),
 }));
 
 function detectFeatures(content: string): ContentFeatures {
   return {
     hasFrontmatter: /^---\n[\s\S]*?\n---/.test(content),
-    hasImages: /!\[[^\]]*\]\([^)]+\)/.test(content),
-    hasTables: /^\|.+\|$/m.test(content),
-    hasCodeBlocks: /^```/m.test(content),
+    // Markdown image syntax + Obsidian ![[embed]] (ADR-034 real media).
+    hasImages: /!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\]\]/.test(content),
+    hasTables: /^\s*\|.+\|\s*$/m.test(content),
+    hasCodeBlocks: /^(```|~~~)/m.test(content),
   };
 }
