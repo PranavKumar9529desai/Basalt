@@ -1,55 +1,42 @@
 import { type Node, type Edge, MarkerType } from "@xyflow/react";
 import type { CanvasDocument, CanvasNode, CanvasEdge, Side } from "../types";
 import { resolveCanvasColor } from "./colors";
+import { kindByDocumentType, kindByNodeType } from "./nodeKinds";
 
 export type CanvasXYNode = Node<
   Record<string, any>,
-  "canvasText" | "canvasFile" | "canvasLink" | "canvasGroup"
+  | "canvasText"
+  | "canvasFile"
+  | "canvasLink"
+  | "canvasGroup"
+  | "canvasGhost"
+  | "canvasUnknown"
 >;
 
+/** JSON Canvas document → XYFlow nodes/edges. Node conversion delegates to
+ *  the kind registry (lib/nodeKinds) — one registration point instead of the
+ *  former duplicated switch. Unknown document types are preserved verbatim as
+ *  `canvasUnknown` nodes (data.raw round-trips on save) — never thrown or
+ *  silently mapped to empty text. */
 export function mapToXYFlow(doc: CanvasDocument): {
   nodes: CanvasXYNode[];
   edges: Edge[];
 } {
   const xyNodes: CanvasXYNode[] = (doc.nodes ?? []).map((node) => {
-    const { id, x, y, width, height, color } = node;
-    const baseNode: Partial<CanvasXYNode> = {
-      id,
-      position: { x, y },
-      style: { width, height, zIndex: node.type === "group" ? -1 : 1 },
-    };
-
-    switch (node.type) {
-      case "text":
-        return {
-          ...baseNode,
-          type: "canvasText",
-          data: { text: node.text, color },
-        } as CanvasXYNode;
-      case "file":
-        return {
-          ...baseNode,
-          type: "canvasFile",
-          data: { file: node.file, subpath: node.subpath, color },
-        } as CanvasXYNode;
-      case "link":
-        return {
-          ...baseNode,
-          type: "canvasLink",
-          data: { url: node.url, color },
-        } as CanvasXYNode;
-      case "group":
-        return {
-          ...baseNode,
-          type: "canvasGroup",
-          data: {
-            label: node.label,
-            background: node.background,
-            backgroundStyle: node.backgroundStyle,
-            color,
-          },
-        } as CanvasXYNode;
+    const kind = kindByDocumentType(node.type);
+    if (!kind) {
+      console.warn(
+        `Canvas: unknown node type "${node.type}" — preserved verbatim`,
+      );
+      return {
+        id: node.id,
+        type: "canvasUnknown",
+        position: { x: node.x, y: node.y },
+        style: { width: node.width, height: node.height, zIndex: 1 },
+        data: { raw: node },
+      };
     }
+    return kind.toXYFlow(node);
   });
 
   const xyEdges: Edge[] = (doc.edges ?? []).map((edge) => {
@@ -81,12 +68,16 @@ export function mapToXYFlow(doc: CanvasDocument): {
   return { nodes: xyNodes, edges: xyEdges };
 }
 
+/** XYFlow nodes/edges → JSON Canvas document. Ghost nodes and ghost edges are
+ *  stripped (transient gesture state, never persisted). Known node types
+ *  delegate to their kind's toDocument arm; `canvasUnknown` nodes round-trip
+ *  their original document node verbatim. */
 export function mapToCanvasDocument(
   nodes: CanvasXYNode[],
   edges: Edge[],
 ): CanvasDocument {
   const realNodes = nodes.filter(
-    (n) => n.type !== ("canvasGhost" as any) && !n.id.startsWith("ghost-"),
+    (n) => n.type !== "canvasGhost" && !n.id.startsWith("ghost-"),
   );
   const realEdges = edges.filter(
     (e) =>
@@ -96,65 +87,20 @@ export function mapToCanvasDocument(
   );
 
   const canvasNodes: CanvasNode[] = realNodes.map((n) => {
-    const { id, position, style, data } = n;
-    const measured = (n as any).measured;
-    const rawW =
-      typeof style?.width === "number"
-        ? style.width
-        : parseInt(style?.width as string);
-    const rawH =
-      typeof style?.height === "number"
-        ? style.height
-        : parseInt(style?.height as string);
-    const width = Math.round(
-      rawW ||
-        (typeof measured?.width === "number" ? measured.width : undefined) ||
-        (typeof (n as any).width === "number" ? (n as any).width : undefined) ||
-        250,
-    );
-    const height = Math.round(
-      rawH ||
-        (typeof measured?.height === "number" ? measured.height : undefined) ||
-        (typeof (n as any).height === "number"
-          ? (n as any).height
-          : undefined) ||
-        140,
-    );
-    const color = data.color as string | undefined;
-
-    const base = {
-      id,
-      x: Math.round(position.x),
-      y: Math.round(position.y),
-      width,
-      height,
-      color,
-    };
-
-    switch (n.type) {
-      case "canvasText":
-        return { ...base, type: "text", text: (data.text as string) || "" };
-      case "canvasFile":
-        return {
-          ...base,
-          type: "file",
-          file: (data.file as string) || "",
-          subpath: data.subpath as string | undefined,
-        };
-      case "canvasLink":
-        return { ...base, type: "link", url: (data.url as string) || "" };
-      case "canvasGroup":
-        return {
-          ...base,
-          type: "group",
-          label: data.label as string | undefined,
-          background: data.background as string | undefined,
-          backgroundStyle: data.backgroundStyle as any,
-        };
-      default:
-        // Fallback for unknown node types if any sneak in
-        return { ...base, type: "text", text: "" };
-    }
+    const kind = kindByNodeType(n.type);
+    if (kind) return kind.toDocument(n);
+    // Unknown-kind slot: `data.raw` holds the original document node.
+    const raw = n.data?.raw;
+    if (raw && typeof raw === "object") return raw as CanvasNode;
+    // Defensive tail — unreachable for registered kinds + canvasUnknown.
+    return {
+      id: n.id,
+      x: Math.round(n.position.x),
+      y: Math.round(n.position.y),
+      color: undefined,
+      type: "text",
+      text: "",
+    } as CanvasNode;
   });
 
   const canvasEdges: CanvasEdge[] = realEdges.map((e) => {

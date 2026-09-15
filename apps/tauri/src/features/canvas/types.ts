@@ -32,6 +32,7 @@ export interface GroupNode extends NodeBase {
   backgroundStyle?: "cover" | "ratio" | "repeat";
 }
 
+
 export type CanvasNode = TextNode | FileNode | LinkNode | GroupNode;
 
 export type Side = "top" | "right" | "bottom" | "left";

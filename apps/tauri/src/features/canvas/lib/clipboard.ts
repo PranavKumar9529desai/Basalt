@@ -5,11 +5,16 @@
 // 2. The OS clipboard (text/plain, image, text/uri-list) so copies land in
 //    notes and other apps, and pastes pull real files/images into the canvas.
 
-import type { Edge } from "@xyflow/react";
+import type { Edge, ReactFlowInstance, XYPosition } from "@xyflow/react";
 import type { CanvasDocument, CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
-import { mapToCanvasDocument } from "./mapper";
+import { mapToCanvasDocument, mapToXYFlow } from "./mapper";
 import { normalizePath } from "@workspace/ui";
+import { kindForContent, classifyFileType, fileUriToPath } from "./nodeKinds";
+import type { CanvasScene } from "./scene";
+import { writeText as osWriteText } from "@tauri-apps/plugin-clipboard-manager";
+import type { MutableRefObject } from "react";
+export { classifyFileType, fileUriToPath };
 
 /** Key for canvas node snapshots in the feature-local typed store. */
 export const CANVAS_NODES_KEY = "canvas:nodes" as const;
@@ -116,22 +121,6 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** `file:///home/u/a.png` → `/home/u/a.png`; plain paths pass through. */
-export function fileUriToPath(uri: string): string {
-  if (!uri.startsWith("file://")) return uri;
-  return decodeURIComponent(uri.slice("file://".length));
-}
-
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|svg|webp|bmp|tiff?)$/i;
-const AUDIO_EXT_RE = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i;
-
-/** Broad media classification for node sizing — the FileNode card renders
- *  audio and images at content-appropriate dimensions. */
-export function classifyFileType(relPath: string): "image" | "audio" | "file" {
-  if (IMAGE_EXT_RE.test(relPath)) return "image";
-  if (AUDIO_EXT_RE.test(relPath)) return "audio";
-  return "file";
-}
 
 export interface PastePayload {
   /** First image on the clipboard (raw encoded bytes). */
@@ -236,4 +225,138 @@ export async function readPastePayload(
     uris: await os.readUriList(),
     text: await os.readText(),
   };
+}
+
+// ---------- Content intake (drop + paste) ----------
+
+/** Normalized external content — the shape both drop and paste feed the
+ *  intake router. Sources (DragEvent, paste payload, file-tree drop) are
+ *  each reduced to these kinds; the router then claims them by node kind
+ *  registration order. */
+export type ExternalContent =
+  | { kind: "text"; text: string }
+  | { kind: "uri"; uris: string[] }
+  | { kind: "image"; name: string; bytes: Uint8Array }
+  | { kind: "path"; path: string };
+
+/** Where pasted/dropped content lands: the scene (append target + flow
+ *  position resolution) and the active tab (attachment organization). */
+export interface IntakeContext {
+  scene: Pick<CanvasScene, "addNodes" | "reactFlowInstance">;
+  tab: { path: string };
+  /** Flow-coordinate insertion point (defaults to pane center). */
+  at?: XYPosition;
+}
+
+/** DragEvent → external content. File drops become paths; text drops stay
+ *  text (URL/link classification belongs to the router). */
+export function externalFromDragEvent(e: {
+  dataTransfer: DataTransfer | null;
+}): ExternalContent[] {
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  if (files.length > 0) {
+    return files.map((f) => ({
+      kind: "path" as const,
+      path: (f as { path?: string }).path || f.name,
+    }));
+  }
+  const text = e.dataTransfer?.getData("text/plain")?.trim();
+  return text ? [{ kind: "text", text }] : [];
+}
+
+/** Paste payload → external content, in routing order (image, uris, text). */
+export function externalFromPastePayload(p: PastePayload): ExternalContent[] {
+  const items: ExternalContent[] = [];
+  if (p.image) {
+    items.push({ kind: "image", name: p.image.name, bytes: p.image.bytes });
+  }
+  if (p.uris.length > 0) items.push({ kind: "uri", uris: p.uris });
+  const text = p.text.trim();
+  if (text) items.push({ kind: "text", text });
+  return items;
+}
+
+/** Insertion point for intake without an explicit position: the pane center
+ *  in flow coordinates. */
+export function flowCenterOf(instance: ReactFlowInstance): XYPosition {
+  return instance.screenToFlowPosition({
+    x: window.innerWidth / 2,
+    y: window.innerHeight / 2,
+  });
+}
+
+/** Route external content to canvas nodes: for each item, the first node
+ *  kind whose claim accepts it materializes nodes (createFromPayload) which
+ *  are appended to the scene. Unclaimed content is a no-op. */
+export async function routeExternalContent(
+  items: ExternalContent[],
+  ctx: IntakeContext,
+): Promise<void> {
+  for (const item of items) {
+    const kind = kindForContent(item);
+    if (!kind?.createFromPayload) continue;
+    const at = ctx.at ?? flowCenterOf(ctx.scene.reactFlowInstance);
+    const nodes = await kind.createFromPayload(item, { ...ctx, at });
+    if (nodes.length > 0) ctx.scene.addNodes(nodes);
+  }
+}
+
+// ---------- OS text writer seam ----------
+
+/** How the feature writes plain text to the OS clipboard. Overridable via
+ *  setOsTextWriter for tests (mirror of PasteOsReader). */
+export type OsTextWriter = (text: string) => Promise<void>;
+
+let osTextWriter: OsTextWriter = (text) => osWriteText(text);
+
+export function setOsTextWriter(writer: OsTextWriter): void {
+  osTextWriter = writer;
+}
+
+export function writeCanvasPlainText(text: string): Promise<void> {
+  return osTextWriter(text);
+}
+
+// ---------- Clipboard orchestration (scene-facing) ----------
+
+/** Copy/paste against a live scene. Reads the render-fresh nodes/edges via
+ *  sceneRef; appends via the scene funnel (saves). */
+export interface CanvasClipboard {
+  copy(): void;
+  paste(): Promise<void>;
+}
+
+export function createCanvasClipboard(opts: {
+  sceneRef: MutableRefObject<CanvasScene | null>;
+  tab: { path: string };
+}): CanvasClipboard {
+  const { sceneRef, tab } = opts;
+
+  const copy = (): void => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const snapshot = buildCanvasSnapshot(scene.nodes, scene.edges);
+    if (!snapshot) return;
+    writeCanvasTyped(CANVAS_NODES_KEY, snapshot);
+    void writeCanvasPlainText(plainTextOfDocument(snapshot.doc)).catch(() => {});
+  };
+
+  const paste = async (): Promise<void> => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const snapshot = readCanvasTyped<CanvasClipboardSnapshot>(CANVAS_NODES_KEY);
+    if (snapshot && snapshot.v === 1 && snapshot.doc.nodes?.length) {
+      const doc = remapSnapshotForPaste(snapshot);
+      const xy = mapToXYFlow(doc);
+      scene.addNodes(
+        xy.nodes.map((n) => ({ ...n, selected: true })),
+        xy.edges,
+      );
+      return;
+    }
+    const payload = await readPastePayload(null);
+    await routeExternalContent(externalFromPastePayload(payload), { scene, tab });
+  };
+
+  return { copy, paste };
 }
