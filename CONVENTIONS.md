@@ -72,6 +72,18 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **dock**        | Collapsible side panel host                 | `SideDock`                                          |
 | **header band** | The 40px top row of the workspace grid      | `HeaderBandRule`                                    |
 | **active note** | The note open in the focused tab            | `useActiveNoteStore`                                |
+| **benchmark entry** | A measurable leaf surface registered for the bench kernel | `registerBenchmark({ id: "graph", … })` |
+| **surface**    | A leaf surface the bench kernel measures (modal/view/note/direct) | `SurfaceSpec`, `SurfaceKind`     |
+| **spec**       | A surface's declarative benchmark definition | `searchBenchSpec`, `graphBenchSpec`           |
+| **driver**     | The kernel's execution of one entry (rep pacing, gating, cleanup) | `runSurface`, `runEntry`          |
+| **kind**       | Surface restoration class (modal/view/note/direct) | `kind: "view"` in a registration        |
+| **tier**       | One fixture scale a surface runs (one run each) | `tiers: [{ id: "vault", … }]`              |
+| **fixture**    | The input a tier builds (real vault, synthetic doc, direct fn) | `build: async () => ({ size: 2000 })` |
+| **phase**      | One measured step of a spec (mount + interactions) | `{ id: "drag", run(ctx) }`                |
+| **mount phase** | The spec's first phase: open the leaf, resolve when interactive | `{ kind: "mount", id: "open-cold" }` |
+| **rep**        | One measured iteration of a phase (warmup + reps per phase) | `reps?: number`, `ctx.i` parity          |
+| **step**       | One kernel-measured commit/paint (sync or async) | `step(fn)`, `stepAsync(fn)`              |
+| **stat row**   | Per-phase statistics (n, commitP50/mean/p50/p95/max) | `StatRow`, `formatBenchmarkReport`       |
 
 Rules for every new component, hook, store, and file:
 

@@ -135,6 +135,46 @@ guideline primitive.
 **warm boot**: The two-tier cache load path (`BSLT` bincode, ADR-042/046);
 cold boot scans, warm boot loads the cache.
 
+## Benchmark model (ADR-053)
+
+**benchmark entry**: A measurable leaf surface registered for the bench
+kernel (`registerBenchmark` in `shared/benchmarks/registrations.ts`); one
+`dev:bench:<id>` command each.
+
+**surface**: A leaf surface the kernel measures; `SurfaceKind` =
+`modal | view | note | direct`.
+
+**spec**: A surface's declarative definition (`SurfaceSpec`:
+`mount`/`unmount` seams, `tiers`, `phases`, `reps`). Feature-owned, in
+`<feature>/lib/benchmark.ts`.
+
+**driver**: The kernel's execution of one entry — rep pacing, paint gating,
+stats, kind-derived restoration staircase (`runSurface`).
+
+**kind**: The restoration class: `modal` (no platform cleanup), `view`
+(close tab), `note` (delete fixture + close tab), `direct` (run a function).
+
+**tier**: One fixture scale a surface runs, exactly one run per tier.
+
+**fixture**: The tier's input — the real vault (graph), a JSON Canvas /
+`.excalidraw` doc (canvas/drawing), a synthetic result set (search).
+
+**phase**: One measured step of a spec: the mount phase (open the leaf,
+resolve when interactive) then interaction phases (`{ id, run(ctx), note }`).
+
+**rep**: One measured iteration of a phase; the kernel runs warmup (1) then
+`reps` (default 3); `ctx.i` ranges across both for deterministic input parity.
+
+**step**: The kernel's measured unit — `step(fn)` (flushSync commit + paint)
+or `stepAsync(fn)` (dispatch → post-frame promise → frame guard). Sync rows
+carry commit + paint stats; async rows are paint-only.
+
+**stat row**: Per-phase numbers (`StatRow`: n, commitP50/mean/p50/p95/max);
+the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
+
+**benchServices**: The only Tauri-touching seam in the framework
+(`shared/benchmarks/services.ts`); kernel + specs stay pure.
+
 ## Layer rules (seams agents must not cross)
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring

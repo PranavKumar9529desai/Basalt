@@ -310,6 +310,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [050-native-kanban-board](docs/adr/050-native-kanban-board.md) | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
 | [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md) | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances |
 | [052-leaf-kind-resolution](docs/adr/052-leaf-kind-resolution.md) | ADR-052: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization |
+| [053-benchmark-framework](docs/adr/053-benchmark-framework.md) | ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel |
 
 <!-- ADR_INDEX_END -->
 
