@@ -83,7 +83,9 @@ export const DockPanel: React.FC<DockPanelProps> = ({
         transitionProperty: "width, opacity, visibility",
         transitionDuration: "200ms, 200ms, 0ms",
         transitionDelay: "0ms, 0ms, 200ms",
-        transitionTimingFunction: "ease-out",
+        // cubic-bezier(0.16,1,0.3,1) — fast start, hard settle: lands
+        // quickly at the end instead of lingering like ease-out.
+        transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
       }
     : {
         width: `${width}px`,
@@ -94,7 +96,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
           : {
               transitionProperty: "width, opacity",
               transitionDuration: "200ms",
-              transitionTimingFunction: "ease-out",
+              transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
             }),
       };
 
