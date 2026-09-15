@@ -90,7 +90,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
 
         // ── Heading (lane or archive) ─────────────────────────────────────
         if let Some(heading_text) = heading_text(&trimmed) {
-            let mut prelude: Vec<String> = raw_pending.drain(..).collect();
+            let mut prelude: Vec<String> = std::mem::take(&mut raw_pending);
 
             if board.archive.is_some() {
                 return Err(KanbanError::ContentAfterArchive);
@@ -225,7 +225,7 @@ fn flush_raw_to_tail(board: &mut KanbanBoard, raw: &mut Vec<String>) {
     if raw.is_empty() {
         return;
     }
-    let flushed: Vec<String> = raw.drain(..).collect();
+    let flushed: Vec<String> = std::mem::take(raw);
     if let Some(archive) = &mut board.archive {
         archive
             .entries
