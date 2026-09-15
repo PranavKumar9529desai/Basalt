@@ -12,6 +12,11 @@
  *    registry.ts — lazy BenchmarkEntry registration (ADR-018 pattern)
  */
 export {
+  validateSpec,
+  runSurface,
+  stepAsync,
+} from "./kernel";
+export {
   frame,
   settle,
   step,
@@ -19,12 +24,6 @@ export {
   type StatRow,
   type StepResult,
 } from "./harness";
-export {
-  validateSpec,
-  runSurface,
-  stepAsync,
-  BenchTimeoutError,
-} from "./kernel";
 export {
   formatBenchmarkReport,
   formatBenchmarkSummary,

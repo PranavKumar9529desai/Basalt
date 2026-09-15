@@ -90,7 +90,7 @@ export async function runSurface(
     }
   }
   const loaded = await entry.load();
-  if (loaded.kind === "direct") {
+  if ("run" in loaded) {
     try {
       const { rows, notes } = await loaded.run();
       return { id: entry.id, name: entry.name, rows, notes: notes ?? [], failed: false };

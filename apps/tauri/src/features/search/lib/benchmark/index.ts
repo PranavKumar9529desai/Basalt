@@ -1,3 +1,2 @@
-export { runSearchBenchmark } from "./runner";
-export { formatSearchBenchmarkReport } from "./timing";
-export type { SearchBenchmarkOptions, SearchBenchmarkSample } from "./timing";
+export { searchBenchSpec } from "./spec";
+export type { SearchFixture } from "./spec";

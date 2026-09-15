@@ -7,9 +7,18 @@
  * shared/editorCommands.
  */
 import { invoke } from "@tauri-apps/api/core";
+import {
+  formatBenchmarkReport as formatBenchDriverReport,
+  formatBenchmarkSummary,
+  getBenchmarks,
+  runSurface,
+  type BenchmarkEntry,
+  type BenchmarkSection,
+} from "@workspace/benchmarks";
+import { benchServices } from "../benchmarks/services";
 import { commandService } from "@workspace/commands";
 import {
-  formatBenchmarkReport,
+  formatBenchmarkReport as formatEditorBenchmarkReport,
   runIsolationBenchmark,
   runTypingBenchmark,
   type BenchmarkReportRow,
@@ -23,15 +32,16 @@ import {
 import { resolveActiveController } from "../activeEditor";
 import { getActiveView } from "./editorCommands";
 
+let watchdogActive = false;
 if (import.meta.env.DEV || __VITE_BENCH__) {
-  let watchdogActive = false;
+
   const report = async (
     fileName: string,
     title: string,
     rows: BenchmarkReportRow[],
   ) => {
     console.table(rows);
-    const md = formatBenchmarkReport(title, rows);
+    const md = formatEditorBenchmarkReport(title, rows);
     try {
       const path = await invoke<string>("write_dev_report", {
         fileName,
@@ -142,5 +152,71 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         "Watchdog report failed (see console)",
       );
     }
+  });
+  // Registry-driven surface benchmarks: `dev:bench:<id>` per entry +
+  // `dev:bench:all`. Entries are registered in ../benchmarks/registrations;
+  // each runs through the kernel (packages/benchmarks), which owns the
+  // restoration staircase and error containment.
+  const writeBenchReport = async (fileName: string, md: string) => {
+    const path = await invoke<string>("write_dev_report", {
+      fileName,
+      contents: md,
+    });
+    resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
+  };
+
+  const runEntry = async (
+    e: BenchmarkEntry,
+    writeFile: boolean,
+  ): Promise<BenchmarkSection> => {
+    try {
+      const run = await runSurface(e, benchServices);
+      if (writeFile) {
+        await writeBenchReport(
+          `bench-${e.id}.md`,
+          formatBenchDriverReport(e.name, run.rows, run.notes),
+        );
+      }
+      return { id: e.id, name: e.name, rows: run.rows, notes: run.notes };
+    } catch (err) {
+      // runSurface catches phase/tier failures; this is the top-level
+      // escape hatch (load/validate/catastrophic).
+      console.error(`[benchmarks] ${e.id} run failed:`, err);
+      return {
+        id: e.id,
+        name: e.name,
+        rows: [
+          {
+            phase: "ERROR",
+            n: 0,
+            meanMs: 0,
+            p50Ms: 0,
+            p95Ms: 0,
+            maxMs: 0,
+            note: err instanceof Error ? err.message : String(err),
+          },
+        ],
+        notes: [],
+      };
+    }
+  };
+
+  for (const e of getBenchmarks()) {
+    commandService.registerCommand(`dev:bench:${e.id}`, () => {
+      void runEntry(e, true);
+    });
+  }
+
+  commandService.registerCommand("dev:bench:all", () => {
+    void (async () => {
+      const sections: BenchmarkSection[] = [];
+      for (const e of getBenchmarks()) {
+        sections.push(await runEntry(e, true));
+      }
+      await writeBenchReport(
+        "benchmarks-summary.md",
+        formatBenchmarkSummary(sections),
+      );
+    })();
   });
 }
