@@ -28,26 +28,6 @@ pub struct TantivyIndex {
 }
 
 impl TantivyIndex {
-    pub fn new(
-        index: Index,
-        writer: IndexWriter,
-        reader: tantivy::IndexReader,
-        path_field: tantivy::schema::Field,
-        title_field: tantivy::schema::Field,
-        body_field: tantivy::schema::Field,
-        tags_field: tantivy::schema::Field,
-    ) -> Self {
-        Self {
-            index,
-            writer,
-            reader,
-            path_field,
-            title_field,
-            body_field,
-            tags_field,
-        }
-    }
-
     /// Open existing index at `dir` or create a fresh one.
     ///
     /// Implements ADR-043 self-healing segment file corruption handling:

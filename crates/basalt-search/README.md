@@ -4,8 +4,8 @@ Native full-text + fuzzy search. Combines a **persisted Tantivy BM25** index
 with a **Nucleo** in-memory fuzzy file-name scorer, plus a lazy/batched commit
 policy so indexing never blocks the UI thread.
 
-Depends on `basalt-types`, `basalt-graph`, and `basalt-vault` (native
-indexing). Native Rust only — uses the filesystem, no wasm.
+Depends on `basalt-types` and `basalt-vault` (native indexing). Native Rust
+only — uses the filesystem, no wasm.
 
 ## Modules
 

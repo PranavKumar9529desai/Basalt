@@ -25,7 +25,7 @@ graph-wasm ──> basalt-graph                          (wasm bridge)
 |---|---|
 | `basalt-types` | Foundational data model: `MarkdownNode` AST, `Document`, `FileMetadata`, `TypedValue`, search result types |
 | `basalt-parser` | Markdown → AST, metadata extraction, typed YAML frontmatter, wikilink rewriting |
-| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), fuzzy matching, Barnes-Hut force layout |
+| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force layout |
 | `basalt-vault` | In-memory vault, disk indexing, persistent cache, file watcher, tree flattening |
 | `basalt-tables` | DQL query execution: FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates |
 | `basalt-search` | Full-text (Tantivy) + fuzzy (Nucleo) search with lazy-commit indexing |
@@ -56,7 +56,7 @@ crates/basalt-<name>/
 
 | Pattern | When to use | Examples |
 |---|---|---|
-| Flat `foo.rs` | Single concern, ≤ 450 loc | `arena.rs`, `fuzzy.rs`, `page_row.rs` |
+| Flat `foo.rs` | Single concern, ≤ 450 loc | `arena.rs`, `page_row.rs`, `line.rs` |
 | `foo.rs` + `foo/` | God-module split (was ≥ 500 loc) | `query/`, `graph_layout/`, `asset_index/`, `tantivy/` |
 | `tests/` dir | Integration tests that import the public API | `basalt-tables/tests/` |
 

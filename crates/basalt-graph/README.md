@@ -1,9 +1,9 @@
 # basalt-graph — Note Graph & Force Layout
 
 The note-link graph domain. Represent the wiki-link/tag graph (`NoteGraph`),
-intern strings (`StringArena`), fuzzy-match command search, and a Barnes-Hut
-force-directed physics simulation (`ForceGraph` / `LayoutGraph`) that remaps
-the sparse graph to flat `f32` position arrays for zero-copy rendering.
+intern strings (`StringArena`), and a Barnes-Hut force-directed physics
+simulation (`ForceGraph` / `LayoutGraph`) that remaps the sparse graph to
+flat `f32` position arrays for zero-copy rendering.
 
 Depends on `basalt-types`. Pure native logic (no wasm on its own) — it is
 compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
@@ -15,7 +15,6 @@ compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
 | --------------- | -------------------------------------------------------------------------- |
 | `arena`         | `StringArena`, `NodeId` — string interner                                   |
 | `graph`         | `NoteGraph` — forward/backlinks + tag tree; auto-prunes orphan tags         |
-| `fuzzy`         | `fuzzy_match(query, text)`, `search_commands(...)`, `SearchResult`          |
 | `graph_layout`  | `ForceGraph`, `LayoutGraph`, `GraphParams` — Barnes-Hut physics             |
 
 ## Public API
@@ -23,8 +22,6 @@ compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
 - **`NoteGraph`** — `add_document` / `remove_document` / `get_forward_links` /
   `get_back_links` / `get_metadata`. The canonical backlinks source.
 - **`StringArena`** — interns strings to `NodeId`s, reducing graph memory.
-- **`fuzzy_match` / `search_commands`** — fuzzy scoring used by the command
-  palette / quick switcher.
 - **`LayoutGraph`** — static graph structure (`from_note_graph`), with
   `node_count` / `edges` accessors.
 - **`ForceGraph`** — the mutable simulation: `step()`, `positions()`,
