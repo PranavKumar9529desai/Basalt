@@ -6,21 +6,21 @@
 //! cycle, priority maps) lives in `basalt-task`.
 //!
 //! The `get_tasks` (task query) command delegates to
-//! `basalt_task::query::execute_task_query`, which `basalt-tables`
-//! re-exports for the DQL `TASK` branch — both surfaces share the wire
-//! shapes defined here.
+//! `basalt_task::execute_task_query`, which `basalt-tables` also calls for
+//! the DQL `TASK` branch — both surfaces share the wire shapes defined
+//! here.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use basalt_search::SearchState;
-use basalt_tables::{QueryResult, TaskQuery};
 use basalt_task::{
     build_task_line, collect_matching_tasks, execute_collected_tasks_filtered, next_in_cycle,
     parse_task_line, priority_from_name, status_from_name, status_symbol, OwnedSignifiers,
-    TaskLineParts, DEFAULT_STATUS_CYCLE,
+    TaskFilter, TaskLineParts, TaskQuery, DEFAULT_STATUS_CYCLE,
 };
+use basalt_types::QueryResult;
 use basalt_vault::Vault;
 use serde::Deserialize;
 use tauri::State;
@@ -131,8 +131,7 @@ pub async fn get_tasks(
         // against borrowed tasks under the lock; only matching tasks are
         // cloned. The clone is dropped before sorting, so background
         // indexing never stalls for the query duration.
-        let filters: &[basalt_tables::TaskFilter] =
-            query.as_ref().map(|q| q.filters.as_slice()).unwrap_or(&[]);
+        let filters: &[TaskFilter] = query.as_ref().map(|q| q.filters.as_slice()).unwrap_or(&[]);
         let tasks = collect_matching_tasks(&guard, filters);
         drop(guard);
         execute_collected_tasks_filtered(tasks, query.as_ref())

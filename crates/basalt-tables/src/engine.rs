@@ -2,11 +2,10 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use basalt_parser::query::{DataCommand, QueryType, SortDirection};
-use basalt_task::TaskQueryError;
+use basalt_task::{execute_task_query, TaskQueryError};
 use basalt_types::{QueryResult, TypedValue};
 use basalt_vault::Vault;
 
-use crate::execute_task_query;
 use crate::expr::{
     collect_query_projection, compare_typed, eval_expr, eval_to_typed, field_value, EvalCtx,
 };

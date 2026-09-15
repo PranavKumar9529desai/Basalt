@@ -150,4 +150,3 @@ pub fn matches_source_raw(
         SourceFilter::Not(a) => !matches_source_raw(folder, tags, links, a),
     }
 }
-

@@ -1,7 +1,8 @@
 use std::cmp::Ordering;
 
+use basalt_tables::{execute_query, DqlError};
 use basalt_types::compare_typed;
-use basalt_tables::{execute_query, DqlError, TypedValue};
+use basalt_types::TypedValue;
 use basalt_vault::Vault;
 
 #[test]
