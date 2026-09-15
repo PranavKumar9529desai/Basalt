@@ -1,0 +1,293 @@
+/**
+ * Kernel contract tests — the restoration staircase, mount-phase
+ * choreography, error containment, timing modes. Pure fakes, zero Tauri.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { frame, type BenchServices, type StatRow } from "../src";
+import { runSurface, validateSpec, type SurfaceSpec } from "../src";
+
+const services: BenchServices = {
+  openFixtureTab: vi.fn(async (_name: string, _content: string) => "fixture.md"),
+  deleteFixtureTab: vi.fn(async () => {}),
+  openViewTab: vi.fn(async (_leafType: string, _title: string) => "tab:view://x"),
+  closeTab: vi.fn(async () => {}),
+};
+
+function entry(spec: SurfaceSpec<unknown, unknown>, skip?: () => string | null) {
+  return {
+    id: "test",
+    name: "Test",
+    kind: "view" as const,
+    load: async () => spec,
+    skip,
+  };
+}
+
+function spec(overrides: Partial<SurfaceSpec<unknown, unknown>> = {}): SurfaceSpec<unknown, unknown> {
+  return {
+    mount: vi.fn(async () => {
+      await frame();
+      return { mounted: true };
+    }),
+    unmount: vi.fn(async () => {}),
+    tiers: [{ id: "t1", build: async () => ({ n: 10 }) }],
+    phases: [{ kind: "mount", id: "open-cold" }],
+    ...overrides,
+  };
+}
+
+describe("runSurface — mount phase", () => {
+  it("runs warmup + measured reps and reports paint stats", async () => {
+    const s = spec();
+    const run = await runSurface(entry(s), services, { warmup: 2, reps: 5 });
+    expect(run.failed).toBe(false);
+    expect(vi.mocked(s.mount).mock.calls).toHaveLength(7);
+    const row = run.rows[0];
+    expect(row).toMatchObject({ tier: "t1", phase: "open-cold", n: 5 });
+    expect(row.meanMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("unmounts between reps and leaves the leaf mounted after the last rep", async () => {
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        { id: "poke", run: () => {} },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    expect(run.failed).toBe(false);
+    // 3 mounts (1 warmup + 2 reps); unmount between = 2, +1 final restore
+    expect(vi.mocked(s.unmount).mock.calls).toHaveLength(3);
+    expect(run.rows.map((r) => r.phase)).toEqual(["open-cold", "poke"]);
+  });
+});
+
+describe("runSurface — restoration staircase", () => {
+  it("unmount + deleteFixtureTab + closeTab always run, even after a phase throws", async () => {
+    const s = spec({
+      mount: vi.fn(async (h: import("../src").MountHook, _fixture: unknown) => {
+        await h.openFixtureTab("fixture.md", "content");
+        await h.openViewTab("graph", "Graph");
+        await frame();
+        return { open: true };
+      }),
+      unmount: vi.fn(async () => {}),
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "explode",
+          run: () => {
+            throw new Error("boom");
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    expect(run.failed).toBe(true);
+    expect(run.error).toContain("boom");
+    const errRow = run.rows[run.rows.length - 1];
+    expect(errRow.note).toContain("ERROR: boom");
+    // staircase ran: leaf unmounted, fixture deleted, view tab closed
+    expect(s.unmount).toHaveBeenCalled();
+    expect(services.deleteFixtureTab).toHaveBeenCalledWith("fixture.md");
+    expect(services.closeTab).toHaveBeenCalledWith("tab:view://x");
+  });
+
+  it("unmount failures accumulate to notes without masking the run", async () => {
+    const s = spec({
+      unmount: vi.fn(async () => {
+        throw new Error("unmount failure");
+      }),
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 1 });
+    expect(run.failed).toBe(false); // unmount is not a measured path
+    expect(run.notes.some((n) => n.includes("unmount failure"))).toBe(true);
+  });
+
+  it("fail-fast: a tier failure skips remaining tiers", async () => {
+    const s = spec({
+      tiers: [
+        { id: "t1", build: async () => 1 },
+        { id: "t2", build: async () => 2 },
+      ],
+      phases: [
+        {
+          id: "explode",
+          run: () => {
+            throw new Error("boom");
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 1 });
+    expect(run.rows.map((r) => r.tier)).toEqual(["t1"]);
+    expect(run.failed).toBe(true);
+  });
+
+  it("a throwing mount also runs the staircase (unmount skipped, files closed)", async () => {
+    const s = spec({
+      mount: vi.fn(async (h: import("../src").MountHook, _fixture: unknown) => {
+        await h.openFixtureTab("fixture.md", "content");
+        await h.openViewTab("graph", "Graph");
+        throw new Error("mount failed");
+      }),
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 1 });
+    expect(run.failed).toBe(true);
+    expect(run.rows[0].note).toContain("ERROR: mount failed");
+    expect(services.deleteFixtureTab).toHaveBeenCalledWith("fixture.md");
+  });
+});
+
+describe("runSurface — interaction timing", () => {
+  it("sync phases get commit+paint rows", async () => {
+    let calls = 0;
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "sync",
+          run: () => {
+            calls += 1;
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 3 });
+    const row = run.rows[1];
+    expect(row.commitP50Ms).toBeTypeOf("number");
+    expect(row.n).toBe(3);
+    expect(calls).toBe(4); // 1 warmup + 3 reps
+  });
+
+  it("async phases get paint-only rows and await the effect frame", async () => {
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "async",
+          run: async () => {
+            await frame();
+            await frame();
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 3 });
+    const row = run.rows[1];
+    expect(row.commitP50Ms).toBeUndefined();
+    expect(row.meanMs).toBeGreaterThanOrEqual(0);
+    expect(row.n).toBe(3);
+  });
+
+  it("rep index is deterministic across warmup+reps", async () => {
+    const idx: number[] = [];
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "snap",
+          run: (ctx) => {
+            idx.push(ctx.i);
+          },
+        },
+      ],
+    });
+    await runSurface(entry(s), services, { warmup: 3, reps: 2 });
+    expect(idx).toEqual([0, 1, 2, 3, 4]);
+  });
+});
+
+describe("runSurface — skip + direct", () => {
+  it("skip short-circuits before load, with a visible note", async () => {
+    const load = vi.fn(async () => spec());
+    const run = await runSurface(
+      { id: "t", name: "T", kind: "view", load, skip: () => "no vault" },
+      services,
+    );
+    expect(load).not.toHaveBeenCalled();
+    expect(run.rows).toEqual([]);
+    expect(run.notes).toEqual(["skipped: no vault"]);
+    expect(run.failed).toBe(false);
+  });
+
+  it("direct entries fold procedural rows into a run", async () => {
+    const run = await runSurface(
+      {
+        id: "editor",
+        name: "Editor",
+        kind: "direct",
+        load: async () => ({
+          kind: "direct" as const,
+          run: async () => ({
+            rows: [{ phase: "keystroke", n: 5, meanMs: 1, p50Ms: 1, p95Ms: 2, maxMs: 3 }],
+            notes: ["typed 100 chars"],
+          }),
+        }),
+      },
+      services,
+    );
+    expect(run.failed).toBe(false);
+    expect(run.rows[0].phase).toBe("keystroke");
+    expect(run.notes).toEqual(["typed 100 chars"]);
+  });
+});
+
+describe("validateSpec", () => {
+  const base: SurfaceSpec<unknown, unknown> = {
+    mount: async () => ({}),
+    unmount: async () => {},
+    tiers: [{ id: "t1", build: async () => ({}) }],
+    phases: [{ id: "poke", run: () => {} }],
+  };
+
+  it("rejects interaction before mount", () => {
+    expect(() =>
+      validateSpec({
+        ...base,
+        phases: [{ id: "poke", run: () => {} }, { kind: "mount", id: "open" }],
+      }),
+    ).toThrow(/must precede/);
+  });
+
+  it("rejects duplicate phase ids", () => {
+    expect(() =>
+      validateSpec({
+        ...base,
+        phases: [{ id: "poke", run: () => {} }, { id: "poke", run: () => {} }],
+      }),
+    ).toThrow(/unique/);
+  });
+
+  it("rejects duplicate tier ids and empty tiers", () => {
+    expect(() =>
+      validateSpec({
+        ...base,
+        tiers: [
+          { id: "t1", build: async () => ({}) },
+          { id: "t1", build: async () => ({}) },
+        ],
+      }),
+    ).toThrow(/unique/);
+    expect(() => validateSpec({ ...base, tiers: [] })).toThrow(/at least one tier/);
+  });
+
+  it("accepts a mount-only spec", () => {
+    expect(() =>
+      validateSpec({ ...base, phases: [{ kind: "mount", id: "open-cold" }] }),
+    ).not.toThrow();
+  });
+});
+
+describe("stepAsync rows stay within StatRow shape", () => {
+  it("error rows carry ERROR in note and zero stats", async () => {
+    const s = spec({
+      tiers: [{ id: "t1", build: async () => { throw new Error("build fail"); } }],
+    });
+    const run = await runSurface(entry(s), services);
+    const row: StatRow = run.rows[0];
+    expect(row.tier).toBe("t1");
+    expect(row.phase).toBe("build");
+    expect(row.note).toContain("ERROR: build fail");
+  });
+});

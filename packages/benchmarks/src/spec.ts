@@ -1,0 +1,148 @@
+/**
+ * Benchmark surface spec — the ONE thing a surface contributor writes.
+ *
+ * (ADR-053) Declarative: `mount`/`unmount` are the only imperative residue
+ * (the two leaf-specific actions that cannot be declared); the kernel owns
+ * tier/phase iteration, warmup/reps, timing physics, restoration, and
+ * report conformance. A driver author cannot forget restoration, cannot
+ * write a non-conformant report, and never touches a clock.
+ */
+import type { StatRow } from "./harness";
+
+/** Platform verbs a mount may need. Implemented once in the app layer
+ *  (Tauri IPC + useTabsStore), faked in headless tests. The kernel wraps
+ *  these to track every resource a tier opens, so cleanup is guaranteed. */
+export interface MountHook {
+  /** Vault instant-create + write content + open the tab. Returns the path. */
+  openFixtureTab(name: string, content: string): Promise<string>;
+  /** Open a workbench view tab (openView). Returns the tab id. */
+  openViewTab(leafType: string, title: string): Promise<string>;
+  /** Close a tab by id (force). */
+  closeTab(tabId: string): Promise<void>;
+}
+
+export type BenchServices = MountHook & {
+  /** Close the fixture tab then delete the vault file. */
+  deleteFixtureTab(path: string): Promise<void>;
+};
+
+/** The surface's resource + open-mechanism axis (the only thing that
+ *  genuinely varies across surfaces). Determines which platform cleanup the
+ *  kernel applies after a tier. */
+export type SurfaceKind = "modal" | "view" | "note" | "direct";
+
+export interface TierDef<Fixture> {
+  /** Report's tier column ("5k", "25k", "100KB", "vault"). Unique per spec. */
+  id: string;
+  /** Deterministic synthetic data for this tier; PURE (no hook). */
+  build(): Fixture | Promise<Fixture>;
+}
+export interface Tier<Fixture> extends TierDef<Fixture> {}
+
+/** What one measured interaction receives. */
+export interface PhaseCtx<Leaf, Fixture> {
+  /** Opaque handle from the most recent mount; the kernel never inspects it
+   *  (undefined for specs without a mount phase). */
+  leaf: Leaf | undefined;
+  /** This tier's built fixture. */
+  fixture: Fixture;
+  /** Rep index across warmup+reps for this phase+tier, 0-based — drivers
+   *  alternate inputs on parity (`i % k`). */
+  i: number;
+}
+
+/** A measured interaction kind. The kernel times the dispatch. */
+export interface InteractionPhase<Leaf, Fixture> {
+  id: string;
+  kind?: "interaction";
+  /**
+   * The dispatch. May be:
+   *  - sync (`void`) — timed with `step()`: flushSync commit + painted frame
+   *    → full commit+paint row. Use for store mutations / synchronous
+   *    imperative calls that render on the main thread.
+   *  - async (`Promise<void>`) — timed as dispatch → promise resolution →
+   *    next painted frame (paint-only row). CONTRACT: the promise MUST
+   *    resolve after the frame showing the interaction's effect; off-thread
+   *    surfaces (graph worker round-trip) must resolve on scene-painted,
+   *    not dispatch-ack, or the measurement lies.
+   */
+  run(ctx: PhaseCtx<Leaf, Fixture>): void | Promise<void>;
+  /** Row annotation. */
+  note?: string;
+  /** Per-phase measured reps override. */
+  reps?: number;
+}
+
+/** Cold-open phase: the kernel remounts per rep (unmount → settle → timed
+ *  mount → settle), so worker boot / file load / first paint land inside the
+ *  measured window. After the final rep the leaf stays mounted for the
+ *  interaction phases. MUST precede all interaction phases. */
+export interface MountPhase {
+  id: string;
+  kind: "mount";
+  note?: string;
+  reps?: number;
+}
+
+export type PhaseDef<Leaf, Fixture> =
+  | InteractionPhase<Leaf, Fixture>
+  | MountPhase;
+
+export interface SurfaceSpec<Leaf = unknown, Fixture = unknown> {
+  /** Open the live leaf + install the fixture; resolve only when the leaf
+   *  is interactive (worker handshake done, file loaded, first frame
+   *  ready). Accepts the MountHook for platform verbs. */
+  mount(h: MountHook, fixture: Fixture): Promise<Leaf>;
+  /** Restore the app — invoked unconditionally after every successful
+   *  mount (platform cleanup — fixture deletion, tab close — is the
+   *  kernel's, not the driver's). */
+  unmount(leaf: Leaf): void | Promise<void>;
+  tiers: TierDef<Fixture>[];
+  phases: PhaseDef<Leaf, Fixture>[];
+  /** Default measured reps per phase (run option overrides; per-phase
+   *  reps override this). */
+  reps?: number;
+}
+
+/** Procedural escape hatch for benches that don't drive a leaf — the editor
+ *  typing bench. The driver owns timing; the framework owns folding/
+ *  reporting. */
+export interface DirectSpec {
+  kind: "direct";
+  run(): Promise<{ rows: StatRow[]; notes?: string[] }>;
+}
+
+/** The static registration stub — tiny, gated by DEV || __VITE_BENCH__ in
+ *  the app layer; `load()` dynamically imports the heavy spec so feature
+ *  code never enters plain prod bundles. */
+export interface BenchmarkEntry {
+  id: string;
+  name: string;
+  kind: SurfaceKind;
+  load(): Promise<SurfaceSpec | DirectSpec>;
+  /** App-layer env predicate, evaluated BEFORE load: a string skips the run
+   *  and becomes a visible "skipped:" note in file + summary. */
+  skip?(): string | null | Promise<string | null>;
+}
+
+export interface RunOptions {
+  /** Default 6. */
+  warmup?: number;
+  /** Default 20. */
+  reps?: number;
+}
+
+export interface SurfaceRun {
+  id: string;
+  name: string;
+  rows: StatRow[];
+  notes: string[];
+  failed: boolean;
+  error?: string;
+}
+
+export function isMountPhase<Leaf, Fixture>(
+  p: PhaseDef<Leaf, Fixture>,
+): p is MountPhase {
+  return p.kind === "mount";
+}

@@ -1,0 +1,317 @@
+/**
+ * The benchmark kernel — one implementation behind every surface.
+ *
+ * (ADR-053) The deep module: tier×phase iteration, warmup/reps, timing
+ * physics (sync step / async stepAsync), per-phase error containment, and
+ * the restoration staircase — all guaranteed, none of it visible to the
+ * surface author, all of it unit-tested against fake specs and services.
+ *
+ * Restoration staircase invariant (every run, every tier):
+ *   skip → load → validate → run (latch: exactly one run at a time)
+ *   per tier:
+ *     mount phase: reps of { unmount → settle → TIMED mount → settle }
+ *     interaction phases: warmup reps then TIMED reps (sync `step` commit
+ *       + paint; async `stepAsync` paint-only)
+ *     ─ TIER finally: unmount(leaf) → deleteFixtureTab(each opened path)
+ *       → closeTab(each opened tab) — guarded, errors accumulate to notes,
+ *       never mask the measurement
+ * Every resource a mount opens is tracked by the wrapped MountHook, so a
+ * throwing phase cannot strand a fixture tab or a vault file.
+ */
+import { collectStats, frame, settle, step, type StatRow } from "./harness";
+import {
+  isMountPhase,
+  type BenchServices,
+  type BenchmarkEntry,
+  type MountHook,
+  type PhaseCtx,
+  type RunOptions,
+  type SurfaceRun,
+  type SurfaceSpec,
+} from "./spec";
+
+const DEFAULT_WARMUP = 6;
+const DEFAULT_REPS = 20;
+
+/** Validate the spec once, before any side effect. */
+export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
+  if (typeof spec.mount !== "function" || typeof spec.unmount !== "function") {
+    throw new Error("[benchmarks] spec must declare mount() and unmount()");
+  }
+  if (spec.tiers.length === 0 || spec.phases.length === 0) {
+    throw new Error("[benchmarks] spec must declare at least one tier and phase");
+  }
+  const tierIds = new Set<string>();
+  for (const t of spec.tiers) {
+    if (!t.id || tierIds.has(t.id)) {
+      throw new Error(`[benchmarks] tier ids must be unique, non-empty; got "${t.id}"`);
+    }
+    tierIds.add(t.id);
+  }
+  const seen = new Set<string>();
+  let interactionSeen = false;
+  for (const p of spec.phases) {
+    if (!p.id || seen.has(p.id)) {
+      throw new Error(`[benchmarks] phase ids must be unique, non-empty; got "${p.id}"`);
+    }
+    seen.add(p.id);
+    if (p.reps !== undefined && p.reps < 1) {
+      throw new Error(`[benchmarks] phase "${p.id}" reps must be ≥ 1`);
+    }
+    if (isMountPhase(p)) {
+      if (interactionSeen) {
+        throw new Error(`[benchmarks] mount phase "${p.id}" must precede all interaction phases`);
+      }
+    } else {
+      interactionSeen = true;
+      if (typeof p.run !== "function") {
+        throw new Error(`[benchmarks] phase "${p.id}" must declare run()`);
+      }
+    }
+  }
+}
+
+/** Run one entry through the kernel — the app-layer command's sole handoff. */
+export async function runSurface(
+  entry: BenchmarkEntry,
+  services: BenchServices,
+  opts: RunOptions = {},
+): Promise<SurfaceRun> {
+  if (entry.skip) {
+    const reason = await entry.skip();
+    if (reason) {
+      return {
+        id: entry.id,
+        name: entry.name,
+        rows: [],
+        notes: [`skipped: ${reason}`],
+        failed: false,
+      };
+    }
+  }
+  const loaded = await entry.load();
+  if (loaded.kind === "direct") {
+    try {
+      const { rows, notes } = await loaded.run();
+      return { id: entry.id, name: entry.name, rows, notes: notes ?? [], failed: false };
+    } catch (err) {
+      return {
+        id: entry.id,
+        name: entry.name,
+        rows: [],
+        notes: [],
+        failed: true,
+        error: message(err),
+      };
+    }
+  }
+  return runSurfaceSpec(entry, loaded, opts, services);
+}
+
+async function runSurfaceSpec(
+  entry: BenchmarkEntry,
+  spec: SurfaceSpec<unknown, unknown>,
+  opts: RunOptions,
+  services: BenchServices,
+): Promise<SurfaceRun> {
+  validateSpec(spec);
+  const warmup = opts.warmup ?? DEFAULT_WARMUP;
+  const reps = opts.reps ?? DEFAULT_REPS;
+  const rows: StatRow[] = [];
+  const notes: string[] = [];
+  let failed = false;
+  let failure: string | undefined;
+  let leaf: unknown;
+
+  for (const tier of spec.tiers) {
+    let fixture: unknown;
+    try {
+      fixture = await tier.build();
+    } catch (err) {
+      failed = true;
+      failure = message(err);
+      rows.push(errorRow(tier.id, "build", message(err)));
+      break;
+    }
+
+    const opened = { paths: [] as string[], tabIds: [] as string[] };
+    const hook: MountHook = {
+      openFixtureTab: async (name, content) => {
+        const path = await services.openFixtureTab(name, content);
+        opened.paths.push(path);
+        return path;
+      },
+      openViewTab: async (leafType, title) => {
+        const tabId = await services.openViewTab(leafType, title);
+        opened.tabIds.push(tabId);
+        return tabId;
+      },
+      closeTab: (tabId) => services.closeTab(tabId),
+    };
+    const ctx: PhaseCtx<unknown, unknown> = { leaf: undefined, fixture, i: 0 };
+
+    try {
+      for (const phase of spec.phases) {
+        const phaseReps = phase.reps ?? reps;
+        try {
+          if (isMountPhase(phase)) {
+            const outcome = await runMountPhase(spec, phase, tier, ctx, hook, warmup, phaseReps, notes);
+            leaf = outcome.leaf;
+            rows.push(outcome.row);
+          } else {
+            rows.push(await runInteractionPhase(phase, tier, ctx, warmup, phaseReps));
+          }
+        } catch (err) {
+          failed = true;
+          failure = message(err);
+          rows.push(errorRow(tier.id, phase.id, message(err)));
+          break; // fail-fast: remaining phases AND tiers skipped
+        }
+      }
+    } finally {
+      // Tier restoration staircase — guarded; errors accumulate, never mask.
+      if (leaf !== undefined) {
+        try {
+          await spec.unmount(leaf);
+        } catch (err) {
+          notes.push(`unmount (tier "${tier.id}"): ${message(err)}`);
+        }
+        leaf = undefined;
+      }
+      for (const path of opened.paths) {
+        try {
+          await services.deleteFixtureTab(path);
+        } catch (err) {
+          notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+        }
+      }
+      for (const tabId of opened.tabIds) {
+        try {
+          await services.closeTab(tabId);
+        } catch (err) {
+          notes.push(`closeTab "${tabId}": ${message(err)}`);
+        }
+      }
+    }
+    if (failed) break;
+  }
+
+  return { id: entry.id, name: entry.name, rows, notes, failed, error: failure };
+}
+
+interface MountOutcome {
+  leaf: unknown;
+  row: StatRow;
+}
+
+async function runMountPhase(
+  spec: SurfaceSpec<unknown, unknown>,
+  phase: { id: string; reps?: number },
+  tier: { id: string },
+  ctx: PhaseCtx<unknown, unknown>,
+  hook: MountHook,
+  warmup: number,
+  reps: number,
+  notes: string[],
+): Promise<MountOutcome> {
+  let leaf: unknown;
+  const paints: number[] = [];
+  for (let i = 0; i < warmup + reps; i += 1) {
+    if (leaf !== undefined) {
+      try {
+        await spec.unmount(leaf);
+      } catch (err) {
+        notes.push(`unmount (mount phase rep ${i}): ${message(err)}`);
+      }
+      leaf = undefined;
+    }
+    await settle();
+    const t0 = performance.now();
+    leaf = await spec.mount(hook, ctx.fixture); // resolves when interactive
+    await frame(); // first visible frame lands inside the measured window
+    const paint = performance.now() - t0;
+    if (i >= warmup) paints.push(paint);
+  }
+  ctx.leaf = leaf;
+  ctx.i = 0;
+  const stats = collectStats([], paints);
+  return {
+    leaf,
+    row: {
+      tier: tier.id,
+      phase: phase.id,
+      n: reps,
+      meanMs: stats.meanMs,
+      p50Ms: stats.p50Ms,
+      p95Ms: stats.p95Ms,
+      maxMs: stats.maxMs,
+    },
+  };
+}
+
+async function runInteractionPhase(
+  phase: { id: string; run(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>; note?: string; reps?: number },
+  tier: { id: string },
+  ctx: PhaseCtx<unknown, unknown>,
+  warmup: number,
+  reps: number,
+): Promise<StatRow> {
+  const commits: number[] = [];
+  const paints: number[] = [];
+  for (let i = 0; i < warmup + reps; i += 1) {
+    ctx.i = i;
+    const r = phase.run(ctx);
+    if (r instanceof Promise) {
+      const t = await stepAsync(() => r);
+      paints.push(t.paint); // async phases have no commit decomposition
+    } else {
+      const t = await step(() => void r);
+      commits.push(t.commit);
+      paints.push(t.paint);
+    }
+  }
+  const stats = collectStats(commits, paints);
+  return {
+    tier: tier.id,
+    phase: phase.id,
+    n: reps,
+    commitP50Ms: stats.commitP50Ms,
+    meanMs: stats.meanMs,
+    p50Ms: stats.p50Ms,
+    p95Ms: stats.p95Ms,
+    maxMs: stats.maxMs,
+    note: phase.note,
+  };
+}
+
+/** Async-interaction timing: dispatch → await effect promise → painted
+ *  frame. Paint-only (no commit decomposition; the work is off-thread).
+ *  CONTRACT: `fn`'s promise resolves AFTER the frame showing the
+ *  interaction's effect (graph: scene painted, not worker ack). */
+export async function stepAsync(
+  fn: () => Promise<void>,
+): Promise<{ commit: number; paint: number }> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await frame();
+  const t0 = performance.now();
+  await fn(); // contract: resolves after the effect's visible frame
+  await frame(); // guard against late paints
+  return { commit: 0, paint: performance.now() - t0 };
+}
+
+function errorRow(tier: string, phase: string, msg: string): StatRow {
+  return {
+    tier,
+    phase,
+    n: 0,
+    meanMs: 0,
+    p50Ms: 0,
+    p95Ms: 0,
+    maxMs: 0,
+    note: `ERROR: ${msg}`,
+  };
+}
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
