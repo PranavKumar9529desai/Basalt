@@ -108,12 +108,6 @@
     "icon": "IconGauge"
   },
   {
-    "id": "dev:search-benchmark",
-    "name": "Run Search Modal Benchmark",
-    "category": "App",
-    "icon": "IconGauge"
-  },
-  {
     "id": "dev:watchdog",
     "name": "Toggle Main-Thread Watchdog",
     "category": "App",
@@ -122,6 +116,42 @@
   {
     "id": "dev:watchdog-report",
     "name": "Write Watchdog Report",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:bench:search",
+    "name": "Run Search Modal Benchmark",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:bench:editor-typing",
+    "name": "Run Editor Typing Benchmark",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:bench:graph",
+    "name": "Run Graph Benchmark",
+    "category": "App",
+    "icon": "IconSitemap"
+  },
+  {
+    "id": "dev:bench:canvas",
+    "name": "Run Canvas Benchmark",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:bench:drawing",
+    "name": "Run Drawing Benchmark",
+    "category": "App",
+    "icon": "IconPencil"
+  },
+  {
+    "id": "dev:bench:all",
+    "name": "Run All Surface Benchmarks",
     "category": "App",
     "icon": "IconGauge"
   },
