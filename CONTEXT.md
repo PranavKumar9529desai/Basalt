@@ -111,6 +111,23 @@ three-valued logic).
 **canvas**: A JSON-Canvas-1.0 spatial note (ADR-035); `basalt-canvas`.
 _Avoid_: viewport (retired primitive).
 
+**node**: A canvas note — the persisted JSON Canvas entity (text, file,
+link, or group). Distinct from **card**, which is the rendered panel.
+Registry vocabulary: `CanvasNodeType` (document kinds), node kinds register
+`toXYFlow`/`toDocument` mapping arms (`lib/nodeKinds.ts`).
+
+**card**: The rendered XYFlow panel for a canvas **node**. Ghost cards are
+the uncommitted preview during a connect gesture; unknown node types render
+as muted unsupported cards.
+
+**scene**: The full canvas runtime surface — `useCanvasScene` owns state,
+refs, the save funnel (`apply`), and verbs; `SceneCore` is the stable verb
+subset factories drive (`lib/scene.ts`).
+
+**guideline**: The snapped alignment line shown while dragging a card near
+other cards (from `applySnapChanges`); walls off the literal viewport
+guideline primitive.
+
 **drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-047).
 
 **index**: The tantivy full-text + nucleo fuzzy search index (ADR-043).
