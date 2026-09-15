@@ -79,5 +79,14 @@ registerBenchmark({
   },
 });
 
-// Canvas and drawing entries join here as each surface's
-// lib/benchmark spec lands (see docs/performance-baseline.md gaps).
+registerBenchmark({
+  id: "canvas",
+  name: "Canvas",
+  kind: "note",
+  load: async () => {
+    const { canvasBenchSpec } = await import("../../features/canvas/lib/benchmark");
+    return canvasBenchSpec;
+  },
+});
+
+// Drawing's entry joins here as its lib/benchmark spec lands.

@@ -1,0 +1,147 @@
+/**
+ * Canvas benchmark spec (ADR-053) — drives the live scene through its real
+ * verbs on a tier-scaled JSON Canvas fixture (the load path is
+ * `open_canvas` IPC → mapToXYFlow → loaded gate → fitView, exactly what a
+ * user opening a `.canvas` file feels):
+ *   - open-cold: fixture open + parse + map + first painted frame (per rep
+ *     the kernel remounts, so every rep is a cold open of a fresh file);
+ *   - install: structural commit + save-now (serialize + IPC dispatch are
+ *     inside the commit, so the honest save cost is measured);
+ *   - drag: onNodesChange position change → smart-guideline snap scan
+ *     (O(nodes)) + full ReactFlow re-render;
+ *   - pan/zoom: viewport camera change → full re-raster.
+ *
+ * ReactFlow has no virtualization — the re-render cost at the large tier is
+ * the finding. Tiers: 200 cards (typical) / 2000 cards (pathological;
+ * bigger canvases are rare in the wild, so 25k-card tiers would be noise).
+ */
+import type { SurfaceSpec } from "@workspace/benchmarks";
+import type { CanvasXYNode } from "./mapper";
+import type { CanvasScene } from "./scene";
+import { getActiveCanvas } from "./commands";
+
+export interface CanvasFixture {
+  size: number;
+}
+
+const nextPaint = (): Promise<void> => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  requestAnimationFrame(() => resolve());
+  return promise;
+};
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** JSON Canvas doc (text cards on a 50-col grid) sized to the tier. */
+export function makeCanvasDoc(size: number): {
+  nodes: Array<{
+    id: string;
+    type: "text";
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    text: string;
+  }>;
+  edges: never[];
+} {
+  const nodes = Array.from({ length: size }, (_, i) => ({
+    id: `n${i}`,
+    type: "text" as const,
+    x: (i % 50) * 300,
+    y: Math.floor(i / 50) * 180,
+    width: 250,
+    height: 140,
+    text: "",
+  }));
+  return { nodes, edges: [] };
+}
+
+export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
+  mount: async (h, fixture) => {
+    const content = JSON.stringify(makeCanvasDoc(fixture.size));
+    await h.openFixtureTab(`bench-canvas-${fixture.size}.canvas`, content);
+    // Poll the registered handle until the load gate opens and the fixture
+    // nodes are mounted; then one paint.
+    const deadline = performance.now() + 15_000;
+    while (performance.now() < deadline) {
+      const c = getActiveCanvas();
+      if (c && c.scene.nodes.length === fixture.size) {
+        await nextPaint();
+        return c.scene;
+      }
+      await sleep(50);
+    }
+    throw new Error("canvas scene did not load in time");
+  },
+
+  unmount: async () => {
+    // Kernel closes the fixture tab and deletes the file; no graph-style
+    // persisted state to reset.
+  },
+
+  tiers: [
+    { id: "small-200", build: async () => ({ size: 200 }) },
+    { id: "large-2000", build: async () => ({ size: 2000 }) },
+  ],
+
+  phases: [
+    {
+      kind: "mount",
+      id: "open-cold",
+      note: "open_canvas parse + mapToXYFlow + fitView",
+    },
+    {
+      id: "install",
+      run: (ctx) => {
+        const scene = ctx.leaf!;
+        const nodes: CanvasXYNode[] = Array.from(
+          { length: ctx.fixture.size },
+          (_, i) => ({
+            id: `install-${i}`,
+            type: "canvasText",
+            position: { x: (i % 50) * 320 + 10, y: Math.floor(i / 50) * 190 + 10 },
+            data: { text: "" },
+          }),
+        );
+        scene.addNodes(nodes);
+        return nextPaint();
+      },
+      note: "addNodes + save-now serialize",
+    },
+    {
+      id: "drag",
+      run: (ctx) => {
+        const scene = ctx.leaf!;
+        const n = scene.nodes[0];
+        if (n) {
+          scene.onNodesChange([
+            {
+              type: "position",
+              id: n.id,
+              position: { x: n.position.x + 80, y: n.position.y + 40 },
+              dragging: true,
+            },
+          ]);
+        }
+        return nextPaint();
+      },
+      note: "onNodesChange position + snap scan",
+    },
+    {
+      id: "pan-zoom",
+      run: (ctx) => {
+        const scene = ctx.leaf!;
+        const vp = scene.reactFlowInstance.getViewport();
+        scene.reactFlowInstance.setViewport({
+          x: vp.x - 40,
+          y: vp.y - 30,
+          zoom: vp.zoom * 1.3,
+        });
+        return nextPaint();
+      },
+      note: "viewport pan + zoom re-raster",
+    },
+  ],
+};

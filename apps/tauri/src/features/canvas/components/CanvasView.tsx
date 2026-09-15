@@ -53,6 +53,7 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
       groupSelection: scene.groupSelection,
       deleteSelection: scene.deleteSelection,
       selectionCount: scene.selectionCount,
+      scene,
     });
     return () => setActiveCanvas(null);
   }, [scene]);

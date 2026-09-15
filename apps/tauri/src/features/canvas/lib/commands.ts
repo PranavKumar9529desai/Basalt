@@ -3,17 +3,24 @@
 // mount; commands no-op when no canvas is active.
 
 import { commandService } from "@workspace/commands";
+import type { CanvasScene } from "./scene";
 
 export interface CanvasCommandHandle {
   groupSelection: () => void;
   deleteSelection: () => void;
   selectionCount: () => number;
+  /** The live scene — drives palette commands and the benchmark spec. */
+  scene: CanvasScene;
 }
 
 let active: CanvasCommandHandle | null = null;
 
 export function setActiveCanvas(h: CanvasCommandHandle | null): void {
   active = h;
+}
+
+export function getActiveCanvas(): CanvasCommandHandle | null {
+  return active;
 }
 
 commandService.registerCommand(
