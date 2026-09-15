@@ -141,7 +141,7 @@ pub fn start_fused_indexing(
             if generation_arc.load(Ordering::Relaxed) == generation {
                 let vault_clone = {
                     if let Ok(mut vault_guard) = vault_arc.write() {
-                        vault_guard.graph.prune_orphan_tags();
+                        vault_guard.prune_orphan_tags();
                         Some(vault_guard.clone())
                     } else {
                         None

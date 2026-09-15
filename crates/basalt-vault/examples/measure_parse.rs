@@ -75,6 +75,6 @@ fn main() {
     println!(
         "index_directory (full vault parse): {} ms  ({} notes)",
         t.elapsed().as_millis(),
-        vault.graph.metadata_cache.len()
+        vault.note_count()
     );
 }

@@ -65,7 +65,7 @@ fn main() {
     let t = Instant::now();
     let vault = index_directory(p);
     let index_time = t.elapsed();
-    let note_count = vault.graph.metadata_cache.len();
+    let note_count = vault.note_count();
     let throughput = (note_count as f64) / index_time.as_secs_f64();
     println!(
         "  Full vault parse (Rayon): {:>6.2} ms  ({note_count} notes, {:.0} notes/sec)",

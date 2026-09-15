@@ -99,14 +99,12 @@ type DescHeapNode = HeapNode<true>;
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
     let plan = basalt_parser::parse_query(dql)?;
 
-    let arena = &vault.arena;
-    let graph = &vault.graph;
+
 
     // 1. Column projection analysis & predicate push-down
     let (projected_keys, needs_tags, needs_links) = collect_query_projection(&plan);
     let mut rows: Vec<WorkRow> = build_page_rows_projected(
-        arena,
-        graph,
+        vault,
         plan.from.as_ref(),
         projected_keys.as_ref(),
         needs_tags,

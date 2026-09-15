@@ -14,12 +14,7 @@ use super::types::{TaskFilter, TaskQuery, TaskQueryError};
 /// not hold `AppState` locks or block the WebView main thread).
 pub fn collect_tasks(vault: &Vault) -> Vec<(String, TaskData)> {
     let mut tasks = Vec::new();
-    for (node_id, meta) in &vault.graph.metadata_cache {
-        let path = vault
-            .arena
-            .get_string(*node_id)
-            .map(|s| s.as_str())
-            .unwrap_or("");
+    for (_node_id, path, meta) in vault.notes() {
         for task in &meta.tasks {
             tasks.push((path.to_string(), task.clone()));
         }
@@ -126,12 +121,7 @@ pub fn collect_matching_tasks(vault: &Vault, filters: &[TaskFilter]) -> Vec<(Str
     }
     let prepared: Vec<PreparedFilter<'_>> = filters.iter().map(prepare_filter).collect();
     let mut tasks = Vec::new();
-    for (node_id, meta) in &vault.graph.metadata_cache {
-        let path = vault
-            .arena
-            .get_string(*node_id)
-            .map(|s| s.as_str())
-            .unwrap_or("");
+    for (_node_id, path, meta) in vault.notes() {
         for task in &meta.tasks {
             if prepared.iter().all(|pf| matches_prepared(path, task, pf)) {
                 tasks.push((path.to_string(), task.clone()));

@@ -69,25 +69,14 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
 
     // Vault cache: old paths dropped, new paths present with rewritten links.
     let vault = state.vault.read().unwrap();
-    let cached: Vec<String> = vault
-        .graph
-        .metadata_cache
-        .keys()
-        .filter_map(|id| vault.arena.get_string(*id).cloned())
-        .collect();
+    let cached = vault.note_paths();
     assert!(
         !cached.iter().any(|p| p.contains("/Project/")),
         "old paths dropped"
     );
-    let a_id = vault
-        .arena
-        .get_id(root.join("Docs/a.md").to_string_lossy().as_ref())
-        .unwrap();
     assert!(
         vault
-            .graph
-            .metadata_cache
-            .get(&a_id)
+            .metadata(root.join("Docs/a.md").to_string_lossy().as_ref())
             .unwrap()
             .links
             .contains(&"Docs/a.md".to_string()),

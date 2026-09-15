@@ -62,7 +62,7 @@ pub(crate) fn load_cached_vault_timed(
             );
         }
         let t = std::time::Instant::now();
-        let note_count = cache.vault.graph.metadata_cache.len();
+        let note_count = cache.vault.note_count();
         let mtimes = cache.file_mtimes.clone();
         *state
             .vault
@@ -97,7 +97,7 @@ pub fn load_or_index_vault(
         // Restore vault from cache then patch only the files that changed.
         let mut vault = cache.vault;
         let _new_mtimes = incremental_reindex(Path::new(vault_path), &mut vault, &old_mtimes);
-        let note_count = vault.graph.metadata_cache.len();
+        let note_count = vault.note_count();
 
         // Persist updated cache (rebuild to keep fresh file mtimes).
         let real_cache = VaultCache::build(vault_path, vault);
@@ -114,7 +114,7 @@ pub fn load_or_index_vault(
 
     // No valid cache — full index.
     let vault = index_directory(Path::new(vault_path));
-    let note_count = vault.graph.metadata_cache.len();
+    let note_count = vault.note_count();
 
     let cache = VaultCache::build(vault_path, vault);
     if let Err(e) = cache.save(&cache_file) {
@@ -139,7 +139,7 @@ pub fn index_and_persist(
     app: &tauri::AppHandle,
 ) -> Result<usize, String> {
     let vault = index_directory(Path::new(vault_path));
-    let note_count = vault.graph.metadata_cache.len();
+    let note_count = vault.note_count();
 
     let cache = VaultCache::build(vault_path, vault);
     let cache_file = cache_path(app, vault_path);

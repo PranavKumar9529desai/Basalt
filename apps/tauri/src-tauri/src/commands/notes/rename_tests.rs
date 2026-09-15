@@ -54,22 +54,11 @@ fn rename_rewrites_links_in_other_notes_and_graph() {
 
     // Graph: old node gone, new node present with rewritten links.
     let vault = state.vault.read().unwrap();
-    let has_old = vault
-        .graph
-        .metadata_cache
-        .keys()
-        .filter_map(|id| vault.arena.get_string(*id))
-        .any(|p| p == &b_str);
-    let has_new = vault
-        .graph
-        .metadata_cache
-        .keys()
-        .filter_map(|id| vault.arena.get_string(*id))
-        .any(|p| p == &res.path);
+    let has_old = vault.note_paths().iter().any(|p| p == &b_str);
+    let has_new = vault.note_paths().iter().any(|p| p == &res.path);
     assert!(!has_old, "old path dropped from cache");
     assert!(has_new, "new path indexed in cache");
-    let a_id = vault.arena.get_id(&a_str).unwrap();
-    let a_meta = vault.graph.metadata_cache.get(&a_id).unwrap();
+    let a_meta = vault.metadata(&a_str).unwrap();
     assert!(
         a_meta.links.contains(&"renamedB".to_string()),
         "a.md's cached links point at the new stem"

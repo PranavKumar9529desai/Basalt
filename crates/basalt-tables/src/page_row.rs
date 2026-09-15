@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 
-use basalt_graph::NoteGraph;
-use basalt_graph::StringArena;
 use basalt_parser::query::SourceFilter;
 use basalt_types::{yaml_to_typed, TypedValue};
+use basalt_vault::Vault;
 
 #[derive(Clone)]
 pub struct PageRow {
@@ -67,21 +66,19 @@ pub fn extract_projected_frontmatter(
 /// Only notes matching `source` (if given) have rows materialized.
 /// Frontmatter, tags, and links are only cloned/extracted if requested.
 pub fn build_page_rows_projected(
-    arena: &StringArena,
-    graph: &NoteGraph,
+    vault: &Vault,
     source: Option<&SourceFilter>,
     projected_frontmatter: Option<&HashSet<String>>,
     needs_tags: bool,
     needs_links: bool,
 ) -> Vec<PageRow> {
     let capacity = if source.is_none() {
-        graph.metadata_cache.len()
+        vault.note_count()
     } else {
         64
     };
     let mut pages = Vec::with_capacity(capacity);
-    for (node_id, meta) in &graph.metadata_cache {
-        let path_str = arena.get_string(*node_id).map(|s| s.as_str()).unwrap_or("");
+    for (_node_id, path_str, meta) in vault.notes() {
         let folder_str = path_str.rfind('/').map(|i| &path_str[..i]).unwrap_or("");
 
         // Predicate push-down: evaluate FROM filter before constructing row or parsing frontmatter

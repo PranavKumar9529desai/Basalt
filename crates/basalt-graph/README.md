@@ -19,7 +19,7 @@ compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
 
 ## Public API
 
-- **`NoteGraph`** — `add_document` / `remove_document` / `get_forward_links` /
+- **`NoteGraph`** — `add_note` / `remove_note` / `get_forward_links` /
   `get_back_links` / `get_metadata`. The canonical backlinks source.
 - **`StringArena`** — interns strings to `NodeId`s, reducing graph memory.
 - **`LayoutGraph`** — static graph structure (`from_note_graph`), with

@@ -238,12 +238,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
                 .vault
                 .read()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault
-                .arena
-                .all_strings()
-                .filter(|p| p.ends_with(".md") || p.ends_with(".canvas"))
-                .cloned()
-                .collect()
+            vault.note_paths()
         };
 
         let search_state = match basalt_search::SearchState::open_fast(&index_dir, paths.clone()) {
@@ -405,12 +400,7 @@ pub fn set_vault(
                     .vault
                     .read()
                     .map_err(|_| AppError::LockPoisoned("vault"))?;
-                vault
-                    .arena
-                    .all_strings()
-                    .filter(|p| p.ends_with(".md") || p.ends_with(".canvas"))
-                    .cloned()
-                    .collect()
+                vault.note_paths()
             };
 
             let search_state = match SearchState::open_fast(&index_dir, paths.clone()) {

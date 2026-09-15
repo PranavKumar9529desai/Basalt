@@ -30,13 +30,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
     if let Err(e) = cache.save(&cache_file) {
         eprintln!("[cache] reindex save failed: {e}");
     }
-    let paths: Vec<String> = cache
-        .vault
-        .arena
-        .all_strings()
-        .filter(|p| p.ends_with(".md") || p.ends_with(".canvas"))
-        .cloned()
-        .collect();
+    let paths: Vec<String> = cache.vault.note_paths();
 
     let index_dir = crate::cache::search_index_dir(&app, &vault_path);
     if let Ok(mut search_guard) = state.search.write() {

@@ -1,4 +1,5 @@
 use crate::asset_index::AssetIndex;
+use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
 use basalt_parser::extract_metadata;
@@ -8,8 +9,15 @@ use std::path::Path;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Vault {
-    pub arena: StringArena,
-    pub graph: NoteGraph,
+    /// Note internment + link/tag graph. `pub(crate)`: consumers must go
+    /// through the note-query accessors (`notes`, `note_path`, `metadata`,
+    /// `get_forward_links`) so the graph representation can evolve without
+    /// breaking basalt-tables or the command layer.
+    pub(crate) arena: StringArena,
+    pub(crate) graph: NoteGraph,
+    /// Asset index — already a self-contained module with its own surface
+    /// (`AssetIndex::{upsert, remove, get, all, audit}`), so the field stays
+    /// public; no internals leak through it.
     pub asset_index: AssetIndex,
 }
 
@@ -36,6 +44,31 @@ impl Vault {
     pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
         self.graph.remove_note(path, &mut self.arena);
+    }
+
+    /// (id, path, metadata) for every indexed note — zero-copy borrowed
+    /// iterator. The single place the arena + graph cache are walked
+    /// together; every `metadata_cache` key is interned by `add_note`, so
+    /// the path lookup cannot miss.
+    pub fn notes(&self) -> impl Iterator<Item = (NodeId, &str, &FileMetadata)> {
+        self.graph.metadata_cache.iter().map(|(id, meta)| {
+            let path = self
+                .arena
+                .get_string(*id)
+                .map(String::as_str)
+                .expect("every cached note path is interned");
+            (*id, path, meta)
+        })
+    }
+
+    /// Path for an interned note id, if any.
+    pub fn note_path(&self, id: NodeId) -> Option<&str> {
+        self.arena.get_string(id).map(String::as_str)
+    }
+
+    /// Drop tag nodes no note references anymore (indexing bookkeeping).
+    pub fn prune_orphan_tags(&mut self) {
+        self.graph.prune_orphan_tags();
     }
 
     /// All cached document paths — the real files parsed into the graph.
