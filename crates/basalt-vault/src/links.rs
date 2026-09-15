@@ -14,6 +14,7 @@ use std::path::Path;
 
 use basalt_graph::NodeId;
 use basalt_parser::{normalize_target, scan_wikilinks};
+use basalt_types::stem_lower;
 use serde::Serialize;
 
 use crate::vault::Vault;
@@ -208,9 +209,6 @@ fn next_char_boundary(s: &str, mut i: usize) -> usize {
         i += 1;
     }
     i
-}
-fn stem_lower(path: &str) -> Option<String> {
-    basalt_types::stem_lower(path)
 }
 
 #[cfg(test)]

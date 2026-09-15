@@ -4,7 +4,6 @@ pub mod metadata;
 pub mod query;
 pub mod task_scan;
 pub mod utf16;
-pub mod wikilink;
 
 pub use frontmatter::parse_frontmatter;
 pub use link_rewrite::{
@@ -14,4 +13,3 @@ pub use link_rewrite::{
 pub use metadata::extract_metadata;
 pub use query::{parse_query, ParseError};
 pub use utf16::{SpanCursor, TextDocument};
-pub use wikilink::wikilink_target;

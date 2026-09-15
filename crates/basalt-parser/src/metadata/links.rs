@@ -3,8 +3,7 @@
 //! other token kinds; the parent module runs the dispatch loop.
 
 use crate::utf16::SpanCursor;
-use crate::wikilink::wikilink_target;
-use basalt_types::{FileMetadata, Span};
+use basalt_types::{wikilink_target, FileMetadata, Span};
 
 #[inline]
 pub(crate) fn find_closing_brackets(bytes: &[u8], from: usize) -> Option<usize> {

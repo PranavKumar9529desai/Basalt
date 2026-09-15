@@ -3,11 +3,13 @@ use std::collections::BinaryHeap;
 
 use crate::task_query::{execute_task_query, TaskQueryError};
 use basalt_parser::query::{DataCommand, QueryType, SortDirection};
-use basalt_types::{QueryResult, TypedValue};
+use basalt_types::{compare_typed, TypedValue};
 use basalt_vault::Vault;
 
+use crate::query::QueryResult;
+
 use crate::expr::{
-    collect_query_projection, compare_typed, eval_expr, eval_to_typed, field_value, EvalCtx,
+    collect_query_projection, eval_expr, eval_to_typed, field_value, EvalCtx,
 };
 use crate::grouping::group_rows;
 use crate::output::{execute_list_query, execute_table_query, expr_text};

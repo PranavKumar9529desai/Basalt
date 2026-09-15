@@ -1,5 +1,7 @@
 use basalt_parser::query::{CompareOp, Expr, Literal, QueryPlan};
-use basalt_types::{QueryColumn, QueryColumnType, QueryResult, TypedValue};
+use basalt_types::TypedValue;
+
+use crate::query::{QueryColumn, QueryColumnType, QueryResult};
 
 use crate::engine::{DqlError, WorkRow};
 use crate::expr::eval_to_typed;

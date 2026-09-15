@@ -2,8 +2,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use basalt_parser::query::{CompareOp, Expr, FieldRef, Literal, QueryPlan};
-pub use basalt_types::compare_typed;
-use basalt_types::TypedValue;
+use basalt_types::{compare_typed, TypedValue};
 
 use crate::page_row::PageRow;
 

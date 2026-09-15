@@ -2,7 +2,8 @@
 
 use basalt_tables::execute_query;
 use basalt_tables::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
-use basalt_types::{QueryResult, TypedValue};
+use basalt_tables::QueryResult;
+use basalt_types::TypedValue;
 use basalt_vault::Vault;
 
 /// Build a vault whose due dates are anchored to *today* so urgency scores

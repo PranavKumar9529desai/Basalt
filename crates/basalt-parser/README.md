@@ -11,13 +11,12 @@ consumed by `basalt-vault` and `frontmatter-wasm`.
 
 | Module         | Provides                                                                    |
 | -------------- | --------------------------------------------------------------------------- |
-| `parser`       | `process_markdown(input) -> ProcessedMarkdown` (HTML render)                 |
 | `metadata`     | `extract_metadata(input) -> FileMetadata` — a zero-AST extractor             |
 | `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter (ADR-022) |
-| `inline`       | `parse_inline_text(input) -> Vec<MarkdownNode>`                              |
 | `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `NoteRename`, `PathRename`    |
+| `task_scan`    | Task-line scanning (`is_task_line`, `parse_task_header`)                     |
 | `utf16`        | `TextDocument` — byte↔UTF-16 offset converter                                 |
-| `query`        | DQL grammar — `parse_query`, `QueryPlan`, `Expr`, `DataCommand`, `CompareOp` (ADR-027) |
+| `query`        | DQL grammar
 
 ## Public API
 

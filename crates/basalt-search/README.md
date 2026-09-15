@@ -46,9 +46,6 @@ always current. A background flusher thread (started from boot in src-tauri) dra
 changes. This is deliberate — a Tantivy commit + fsync per autosave would stall
 typing.
 
-Search result types (`SearchContentResult`, `FileResult`, highlights, etc.)
-are re-exported from `basalt-types`.
-
 ## Documentation
 
 - ADR-008: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/008-native-search-architecture.md)

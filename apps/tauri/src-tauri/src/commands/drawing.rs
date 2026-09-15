@@ -5,7 +5,7 @@ use tauri::State;
 
 use super::common::{ensure_inside_vault, index_upsert, register_self_writes, resolve_vault_path};
 use crate::app_state::AppState;
-use crate::core::drawing::{
+use basalt_drawing::{
     atomic_write_file, create_drawing_file, is_drawing_content, parse_drawing_content,
     serialize_drawing_content, DrawingPayload, EMPTY_DRAWING_JSON,
 };

@@ -8,13 +8,7 @@ Depends on `basalt-types`, `basalt-parser`, `basalt-vault`.
 
 ## Public API
 
-- `collect_tasks(vault, …) -> TaskCollection` — scan all task lines with
-  O(1) amortized line-number access
-- `execute_task_query(vault, query) -> Result<QueryResult, TaskQueryError>` —
-  full filter / sort / group / limit pipeline
-- `execute_collected_tasks{,_filtered}(…)` — run a query against an already
-  collected set (panel reuse)
-- `collect_matching_tasks` — single-flight collector used by the task dock
+- `collect_tasks` — collect all task lines (O(1) amortized line-number access); full query execution lives in `basalt-tables` (`task_query`)
 - `parse_task_line`, `TaskLineRef`, `TaskFilter`, `TaskQuery`, `TaskSort`
 - `Signifiers` (`is_signifier_token`, `next_in_cycle`, `parse_signifiers`,
   `priority_from_name`, `status_from_name`, …) — `- [ ]`/`- [x]`/`> [!todo]`

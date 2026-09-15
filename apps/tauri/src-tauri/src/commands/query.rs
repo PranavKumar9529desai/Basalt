@@ -1,4 +1,4 @@
-use basalt_types::QueryResult;
+use basalt_tables::QueryResult;
 use tauri::State;
 
 use crate::app_state::AppState;

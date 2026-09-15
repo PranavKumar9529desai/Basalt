@@ -15,7 +15,8 @@ Depends on `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`.
 | Module      | Provides                                                                 |
 | ----------- | ------------------------------------------------------------------------ |
 | `engine`    | `execute_query` — FROM / WHERE / SORT / LIMIT / GROUP BY / FLATTEN + TABLE/LIST/TASK |
-| `expr`      | `eval_expr`, `eval_to_typed`, `field_value`, `eval_aggregate`, `compare_typed`      |
+| `query`     | `QueryColumn`, `QueryColumnType`, `QueryResult` — wire-result types for the frontend |
+| `expr`      | `eval_expr`, `eval_to_typed`, `field_value`, `eval_aggregate`                     |
 | `page_row`  | `PageRow`, `build_page_rows`, `matches_source`                                      |
 
 ## Documentation

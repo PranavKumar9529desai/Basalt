@@ -1,6 +1,8 @@
 use chrono::NaiveDate;
 
-use basalt_types::{QueryColumn, QueryColumnType, TaskData, TypedValue};
+use basalt_types::{TaskData, TypedValue};
+
+use crate::query::{QueryColumn, QueryColumnType};
 
 use basalt_task::calculate_urgency;
 

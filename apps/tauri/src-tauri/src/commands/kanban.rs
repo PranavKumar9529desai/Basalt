@@ -14,8 +14,7 @@ use super::common::{
     index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
 };
 use crate::app_state::AppState;
-use crate::core::drawing::is_drawing_content;
-use basalt_drawing::atomic_write_file;
+use basalt_drawing::{atomic_write_file, is_drawing_content};
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]

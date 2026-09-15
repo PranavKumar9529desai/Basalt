@@ -1,4 +1,5 @@
-use basalt_types::{QueryResult, TypedValue};
+use basalt_tables::QueryResult;
+use basalt_types::TypedValue;
 
 pub fn row_str(v: &TypedValue) -> String {
     match v {

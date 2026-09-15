@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::value::TypedValue;
+use basalt_types::TypedValue;
 
 /// Column metadata for a query result.
 #[derive(Debug, Clone, Serialize, Deserialize)]
