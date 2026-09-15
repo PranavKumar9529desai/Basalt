@@ -1,6 +1,14 @@
 //! Task query execution over vault metadata (ADR-048 §4, roadmap §3).
 //!
-//! Migrated from `basalt-tables/src/output.rs` + `urgency.rs` with bug
+//! Home of the task query engine — moved here from `basalt-task` (which keeps
+//! the pure task *grammar*: checkbox/status parsing, signifier
+//! serialization, urgency scoring). Query execution reads the vault and
+//! builds `QueryResult` wire rows, so it belongs in the query-execution
+//! crate alongside the DQL engine. `basalt-tables` re-exports the entry
+//! points so the DQL `TASK` branch and the `get_tasks` IPC wire shape are
+//! untouched.
+//!
+//! Relocated from `basalt-tables/src/output.rs` + `urgency.rs` with bug
 //! fixes applied in the same move (roadmap §2.2):
 //!
 //! - **Status matching by enum name.** `TaskStatus::name()` returns the
@@ -12,9 +20,6 @@
 //!   `is_todo()` instead of a `not_equals done` name comparison.
 //! - **`sort by happens` keeps undated tasks last** in both directions
 //!   (`date_field_cmp`), consistent with the other date sorts.
-//!
-//! `basalt-tables` re-exports these types and the entry point so the DQL
-//! `TASK` branch and the `get_tasks` IPC wire shape are untouched.
 
 mod exec;
 mod filter;

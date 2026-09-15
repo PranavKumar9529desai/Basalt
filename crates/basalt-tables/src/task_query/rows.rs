@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 
 use basalt_types::{QueryColumn, QueryColumnType, TaskData, TypedValue};
 
-use crate::urgency::calculate_urgency;
+use basalt_task::calculate_urgency;
 
 // ---------------------------------------------------------------------------
 // Output columns

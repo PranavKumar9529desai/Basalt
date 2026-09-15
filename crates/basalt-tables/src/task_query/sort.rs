@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 
 use basalt_types::TaskData;
 
-use crate::urgency::calculate_urgency;
+use basalt_task::calculate_urgency;
 
 use super::types::TaskSort;
 
