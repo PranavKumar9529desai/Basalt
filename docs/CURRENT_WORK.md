@@ -81,6 +81,35 @@ All deferred crate-level items shipped. Gates green at tag time:
 8. **Dead code** — `build_page_rows` + `matches_source` wrappers deleted from
    basalt-tables.
 
+## Completed — Canvas deep-module pass (2026-09-15, 3 commits)
+
+**Flexible scene + node-kind registry + content intake router** over the
+canvas leaf (ADR-035). Gates green at each commit: `bun run lint`,
+`bunx tsc --noEmit`, canvas vitest (35 tests).
+
+1. **Scene-core modules (commit `37fec49`)** — `lib/scene.ts` (SceneCore verbs +
+   CanvasScene store type), `lib/nodeKinds.ts` (CanvasNodeKind registry:
+   per-kind geometry/create/accepts/createFromPayload, built-ins
+   text/file/link/group, duplicate-throw, `assembleNodeTypes` memoized +
+   invalidated on registration), `UnknownCardNode` (unknown document node
+   types round-trip verbatim, no data loss), `lib/mapper.ts` registry-driven
+   (kanban-style passthrough), `lib/clipboard.ts` intake router
+   (`routeExternalContent` over explicit `ExternalContent` union; DragEvent
+   + paste extractors).
+2. **Hook collapse (commit `b1a0eaf`)** — five state hooks
+   (useCanvasState/Persistence/Guidelines/Selection/Clipboard) funneled into
+   one `useCanvasScene`; players re-keyed to SceneCore; `CanvasContext`
+   slimmed to `{ updateNodeData, saveNow }`.
+3. **Tests + regression fix (commit `ef4dafc`)** — nodeKinds/intake/
+   connections suites + mapper unknown-passthrough rewrite; **URL routing
+   regression fixed** (text kind's `accepts` swallowed URLs, link kind's
+   claim was unreachable — now text excludes `^https?://`); 35 canvas tests.
+
+Also `c5c9f63`: canvas node/card/scene/guideline vocabulary added to
+CONTEXT.md.
+
 ## Next session — pick a new workstream
 
-(Phase 2 backlog is empty; no items remain blocked.)
+(Phase 2 backlog is empty; no items remain blocked. Candidate flagged in
+STATUS: 25k-scale graph perf re-check; plugin host (ADR-018 Phase 5) not
+started by design.)
