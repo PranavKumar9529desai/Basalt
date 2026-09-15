@@ -11,7 +11,7 @@ pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
 
 /// Current cache format version. Bump this whenever the serialized layout
 /// changes in a breaking way so old caches are automatically discarded.
-pub const CACHE_VERSION: u32 = 2;
+pub const CACHE_VERSION: u32 = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {

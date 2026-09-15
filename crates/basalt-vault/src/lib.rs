@@ -1,12 +1,13 @@
 pub mod asset_index;
 pub mod cache;
 pub mod indexer;
+pub mod leaf;
+pub use leaf::classify_leaf;
 pub mod snapshot;
 pub mod links;
 pub mod tree;
 pub mod vault;
 pub mod watcher;
-
 pub use asset_index::{AssetAuditReport, AssetIndex, AssetInfo, FileType};
 pub use cache::{VaultCache, CACHE_VERSION};
 pub use indexer::{incremental_reindex, prepare_note_batch, PreparedNote};

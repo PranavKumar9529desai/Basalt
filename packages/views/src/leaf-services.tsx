@@ -48,11 +48,12 @@ export interface LeafServices {
   /** Open search with a pre-filled query (tag pills, future operators).
    * Optional — leaves must tolerate absent search. */
   openSearch?: (query: string) => void;
-  /** Marker-authoritative leaf type for a path: extension fast path, with
-   * the Excalidraw frontmatter marker as the judge for plain `.md` files
+  /** Leaf type for a path (ADR-052): consumes the indexed `leafKind` payload
+   * when provided (zero IO), otherwise the extension fast path for
+   * non-`.md` files, with backend resolution as the judge for `.md` paths
    * (a drawing renamed to `carfleet.md` routes to the drawing leaf).
    * Always resolves; falls back to `"markdown"`. */
-  resolveLeafType: (path: string) => Promise<string>;
+  resolveLeafType: (path: string, leafKind?: string | null) => Promise<string>;
   /** Paste policy read at paste time (Files & links settings): how rich
    * content is inserted and when pasted URLs become links. Provided by the
    * shell so leaves honor user settings without importing the settings

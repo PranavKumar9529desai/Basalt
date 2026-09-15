@@ -74,6 +74,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     labelRef: ctx.labelRef,
     wrapRef: ctx.wrapRef,
     pathsRef: ctx.pathsRef,
+    leafKindsRef: ctx.leafKindsRef,
     viewRef: ctx.viewRef,
     hover: ctx.hover,
     preview: ctx.preview,

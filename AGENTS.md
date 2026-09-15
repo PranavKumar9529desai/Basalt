@@ -309,6 +309,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |
 | [050-native-kanban-board](docs/adr/050-native-kanban-board.md) | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
 | [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md) | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances |
+| [052-leaf-kind-resolution](docs/adr/052-leaf-kind-resolution.md) | ADR-052: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization |
 
 <!-- ADR_INDEX_END -->
 

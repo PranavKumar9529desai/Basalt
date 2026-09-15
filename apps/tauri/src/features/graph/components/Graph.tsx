@@ -72,6 +72,7 @@ export function Graph({ tab }: LeafProps) {
     labelRef,
     wrapRef,
     pathsRef,
+    leafKindsRef,
     viewRef,
     hover,
     preview,
@@ -148,7 +149,7 @@ export function Graph({ tab }: LeafProps) {
     const path = pathsRef.current[full];
     if (!path) return;
     services
-      .resolveLeafType(path)
+      .resolveLeafType(path, leafKindsRef.current[full])
       .then((leafType) =>
         services.openPinned({ path, title: basename(path), leafType }),
       );

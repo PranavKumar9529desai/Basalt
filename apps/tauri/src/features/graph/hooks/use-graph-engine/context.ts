@@ -30,6 +30,7 @@ export interface GraphEngine {
   labelRef: Ref<HTMLCanvasElement | null>;
   wrapRef: Ref<HTMLDivElement | null>;
   pathsRef: Ref<string[]>;
+  leafKindsRef: Ref<(string | null)[]>;
   viewRef: Ref<ViewTransform & { fitted: boolean }>;
   hover: HoverState | null;
   preview: { excerpt: string } | null;
@@ -61,6 +62,7 @@ export interface EngineContext {
   tagsRef: Ref<string[][]>;
   attachRef: Ref<boolean[]>;
   isTagRef: Ref<boolean[]>;
+  leafKindsRef: Ref<(string | null)[]>;
   edgesRef: Ref<Uint32Array>;
   edgeWeightsRef: Ref<Float32Array>;
   clusterRef: Ref<Uint32Array>;
@@ -135,6 +137,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const tagsRef = useRef<string[][]>([]);
   const attachRef = useRef<boolean[]>([]);
   const isTagRef = useRef<boolean[]>([]);
+  const leafKindsRef = useRef<(string | null)[]>([]);
   const edgesRef = useRef<Uint32Array>(new Uint32Array(0));
   const edgeWeightsRef = useRef<Float32Array>(new Float32Array(0));
   const clusterRef = useRef<Uint32Array>(new Uint32Array(0));
@@ -199,6 +202,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     tagsRef,
     attachRef,
     isTagRef,
+    leafKindsRef,
     edgesRef,
     edgeWeightsRef,
     clusterRef,

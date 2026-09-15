@@ -49,6 +49,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [049](049-clipboard-service-architecture.md)               | Clipboard service: VS Code model, typed session clipboard, rich paste                        |
 | [050](050-native-kanban-board.md)                          | Native kanban: obsidian-kanban format compat with a Rust core (`basalt-kanban`)              |
 | [051](051-obsidian-style-side-dock.md)                     | Obsidian-style side docks: dock groups, icon strips, view affordances                        |
+| [052](052-leaf-kind-resolution.md)                          | Leaf-kind resolution: single Rust authority materialized at index time (markdown/drawing/canvas/kanban) |
 
 **Note:** the missing numbers (001, 006, 012–016) never existed or were
 superseded before this index was maintained.

@@ -44,11 +44,28 @@ describe("resolveLeafType", () => {
     mockedInvoke.mockReset();
   });
 
-  it("uses the extension fast path without any IPC", async () => {
+  it("uses the extension fast path without any IPC — non-markdown paths only", async () => {
     mockedInvoke.mockResolvedValue("markdown");
-    expect(await resolveLeafType("diagram.excalidraw.md")).toBe("drawing");
+    // `.excalidraw` / `.canvas` are unambiguous: extension decides.
     expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
     expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  it("never short-circuits on an md-suffixed path, even a drawing-looking one", async () => {
+    // `.excalidraw.md` is plain markdown storage (ADR-052): the back-end
+    // decides from content — a stale `.md` rename must not be a drawing.
+    mockedInvoke.mockResolvedValue("markdown");
+    expect(await resolveLeafType("diagram.excalidraw.md")).toBe("markdown");
+    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
+      path: "diagram.excalidraw.md",
+    });
+  });
+
+  it("consumes the indexed leaf-kind payload without any IPC", async () => {
+    mockedInvoke.mockResolvedValue("drawing");
+    expect(await resolveLeafType("carfleet.md", "drawing")).toBe("drawing");
+    expect(await resolveLeafType("board.md", "kanban")).toBe("kanban");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
@@ -76,5 +93,13 @@ describe("resolveLeafType", () => {
   it("falls back to markdown when classification errors", async () => {
     mockedInvoke.mockRejectedValue(new Error("io"));
     expect(await resolveLeafType("gone.md")).toBe("markdown");
+  });
+
+  it("ignores a null payload and asks the backend", async () => {
+    mockedInvoke.mockResolvedValue("drawing");
+    expect(await resolveLeafType("carfleet.md", null)).toBe("drawing");
+    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
+      path: "carfleet.md",
+    });
   });
 });

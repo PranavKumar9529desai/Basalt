@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use basalt_graph::NodeId;
+use basalt_types::LeafKind;
 use serde::Serialize;
 
 use crate::Vault;
@@ -38,6 +39,12 @@ pub struct GraphNodeMeta {
     /// Connected-component id (union-find over the snapshot graph); lets the
     /// frontend auto-color clusters without re-deriving topology on the client.
     pub cluster: u32,
+    /// Indexed leaf kind (ADR-052): `"markdown" | "drawing" | "canvas" |
+    /// "kanban"`. Absent for tag nodes and unclassified paths — the frontend
+    /// resolves those through the backend instead of guessing. Skipped when
+    /// `None` so the 25k-node JSON stays compact.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leaf_kind: Option<LeafKind>,
 }
 
 #[derive(Serialize)]
@@ -99,12 +106,14 @@ pub fn build_graph_snapshot(
             .metadata(p)
             .map(|m| m.tags.clone())
             .unwrap_or_default();
+        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind);
         nodes.push(GraphNodeMeta {
             path: p.clone(),
             tags,
             is_attachment: !p.ends_with(".md"),
             is_tag: false,
             cluster: 0,
+            leaf_kind,
         });
         dense.insert(id, i as u32);
     }
@@ -121,6 +130,7 @@ pub fn build_graph_snapshot(
                 is_attachment: false,
                 is_tag: true,
                 cluster: 0,
+                leaf_kind: None,
             });
         }
     }
@@ -500,6 +510,7 @@ mod tests {
                     is_attachment: false,
                     is_tag: false,
                     cluster: 1,
+                    leaf_kind: Some(LeafKind::Markdown),
                 },
                 GraphNodeMeta {
                     path: "b.md".to_string(),
@@ -507,6 +518,7 @@ mod tests {
                     is_attachment: false,
                     is_tag: false,
                     cluster: 1,
+                    leaf_kind: Some(LeafKind::Markdown),
                 },
             ],
             edges: vec![0, 1],

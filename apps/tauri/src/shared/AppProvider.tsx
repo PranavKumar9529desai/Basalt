@@ -69,7 +69,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     (path: string, line?: number) => {
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
       const name = node?.name ?? basename(path);
-      resolveLeafType(path).then((leafType) => {
+      resolveLeafType(path, node?.leafKind).then((leafType) => {
         const tabId = openInPreview({
           path,
           title: name,

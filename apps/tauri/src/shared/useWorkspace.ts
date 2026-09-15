@@ -127,7 +127,7 @@ export function useWorkspace({
     (node: FlatTreeNode, mode: "preview" | "pinned") => {
       const effectiveMode =
         tabClickOpenBehavior === "vscode" ? mode : tabClickOpenBehavior;
-      return resolveLeafType(node.path).then((leafType) => {
+      return resolveLeafType(node.path, node.leafKind).then((leafType) => {
         // Tab label = base name without the storage extension
         // (`.md` / `.excalidraw.md` / `.excalidraw` / `.canvas`).
         const displayName = stemOf(node.name) || node.name;

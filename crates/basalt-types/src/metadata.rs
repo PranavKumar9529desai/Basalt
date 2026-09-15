@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::leaf_kind::LeafKind;
 use crate::task::TaskData;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -30,9 +31,16 @@ pub struct FileMetadata {
 
     /// Tasks extracted from markdown checkbox lines during the same scan pass.
     /// `#[serde(default)]` keeps old bincode caches (written before this
-    /// field existed) deserializing to an empty Vec — no cache invalidation.
+    /// field existed) deserializable.
     #[serde(default)]
     pub tasks: Vec<TaskData>,
+
+    /// Leaf kind (markdown/drawing/canvas/kanban) — materialized at index
+    /// time by `basalt-vault::classify_leaf` (ADR-052). `None` for notes
+    /// whose classification has not been computed yet (old caches, or a file
+    /// created after indexing) — consumers fall back to backend resolution.
+    #[serde(default)]
+    pub leaf_kind: Option<LeafKind>,
 }
 
 impl FileMetadata {

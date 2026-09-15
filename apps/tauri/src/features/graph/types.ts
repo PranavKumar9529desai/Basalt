@@ -22,6 +22,8 @@ export interface GraphNodeMeta {
   is_attachment: boolean;
   is_tag: boolean;
   cluster: number;
+  /** Indexed leaf kind, snake_case from Rust (ADR-052). */
+  leaf_kind?: string | null;
 }
 
 /** Full-graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
@@ -47,6 +49,8 @@ export interface GraphData {
   tags: string[][];
   attach: boolean[];
   isTag: boolean[];
+  /** Indexed leaf kind per node (`null` = unclassified, resolve at open). */
+  leafKinds: (string | null)[];
   edges: Uint32Array;
   edgeWeights: Float32Array;
   cluster: Uint32Array;

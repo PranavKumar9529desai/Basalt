@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::is_note_path;
+use basalt_types::{is_md_path, is_note_path, LeafKind};
 use ignore::WalkBuilder;
 
+use crate::leaf::classify_leaf;
 use crate::Vault;
 
 use super::types::{FlatTreeNode, NodeKind};
@@ -13,6 +14,8 @@ use super::types::{FlatTreeNode, NodeKind};
 struct DirEntry {
     name: String,
     is_file: bool,
+    /// Leaf kind for file nodes (ADR-052); `None` for folders.
+    leaf_kind: Option<LeafKind>,
     children: BTreeMap<String, DirEntry>,
 }
 
@@ -21,6 +24,7 @@ impl DirEntry {
         Self {
             name: name.into(),
             is_file: false,
+            leaf_kind: None,
             children: BTreeMap::new(),
         }
     }
@@ -68,7 +72,8 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
         }
 
         let parts: Vec<&str> = rel.split('/').collect();
-        insert_path(&mut root, &parts);
+        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind);
+        insert_path(&mut root, &parts, leaf_kind);
     }
 
     // Include on-disk directories too, so empty folders are visible.
@@ -87,13 +92,11 @@ const MAX_SCAN_DEPTH: usize = 64;
 
 /// Walk the vault on disk and emit the flat tree directly — no `Vault` and no
 /// graph state required (ADR-046 Tier 1 / `get_vault_tree`).
-///
 /// Semantics mirror `build_flat_tree` so the tree is identical whether it is
 /// sourced from the index or from the filesystem:
-///   - `.md` and `.canvas` files become file nodes;
+///   - `.md`/`.markdown`, `.canvas`, and `.excalidraw*` files become file
+///     nodes (the same set `index_directory` ingests);
 ///   - every on-disk directory (including empty ones) becomes a folder node;
-///   - hidden entries (`.git`, `.obsidian`, `.basalt`, …) and `node_modules`
-///     are skipped — the same file set `index_directory` ingests;
 ///   - symlinks are not followed (`follow_links: false`) and depth is capped
 ///     at `MAX_SCAN_DEPTH` (ADR-046 edge-case table);
 ///   - folders before files, alphabetical within each group.
@@ -143,7 +146,16 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         };
         if ft.is_file() && is_note_path(path) {
             let parts: Vec<&str> = rel_str.split('/').collect();
-            insert_path(&mut root, &parts);
+            // Fast scan reads no content: emit the deterministic kind for
+            // non-`.md` paths, and NOTHING for `.md` — a content marker
+            // (renamed board/drawing) can override the extension, so the
+            // frontend must resolve those through the backend.
+            let leaf_kind = if is_md_path(path) {
+                None
+            } else {
+                Some(classify_leaf(path, None))
+            };
+            insert_path(&mut root, &parts, leaf_kind);
         }
     }
 
@@ -157,9 +169,10 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     flatten_children(&root, "", &root_prefix, 0, &mut out);
     out
 }
-
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
-fn insert_path(node: &mut DirEntry, parts: &[&str]) {
+/// `leaf_kind` lands on the file node this path terminates at (ADR-052);
+/// intermediate folders always stay `None`.
+fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>) {
     if parts.is_empty() {
         return;
     }
@@ -173,11 +186,12 @@ fn insert_path(node: &mut DirEntry, parts: &[&str]) {
         .or_insert_with(|| DirEntry {
             name: name.to_string(),
             is_file: is_last,
+            leaf_kind: if is_last { leaf_kind } else { None },
             children: BTreeMap::new(),
         });
 
     if !is_last {
-        insert_path(entry, &parts[1..]);
+        insert_path(entry, &parts[1..], leaf_kind);
     }
 }
 
@@ -208,6 +222,7 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
             .or_insert_with(|| DirEntry {
                 name: name_str.to_string(),
                 is_file: false,
+                leaf_kind: None,
                 children: BTreeMap::new(),
             });
 
@@ -243,6 +258,7 @@ fn flatten_children(
             kind: NodeKind::Folder,
             depth,
             child_count: folder.children.len() as u32,
+            leaf_kind: None,
         });
         flatten_children(folder, &rel_path, root_prefix, depth + 1, out);
     }
@@ -262,6 +278,7 @@ fn flatten_children(
             kind: NodeKind::File,
             depth,
             child_count: 0,
+            leaf_kind: file.leaf_kind,
         });
     }
 }
@@ -373,9 +390,21 @@ mod tests {
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
 
+        // Fast scan intentionally omits `leaf_kind` on `.md` files (content
+        // markers like renamed boards can override the extension), while the
+        // indexed tree resolves it fully. Compare structure only.
+        let strip_kind = |tree: Vec<FlatTreeNode>| -> Vec<FlatTreeNode> {
+            tree.into_iter()
+                .map(|mut n| {
+                    n.leaf_kind = None;
+                    n
+                })
+                .collect()
+        };
         assert_eq!(
-            via_vault, via_disk,
-            "fast scan must emit the same tree as the vault index"
+            strip_kind(via_vault),
+            strip_kind(via_disk),
+            "fast scan must emit the same tree structure as the vault index"
         );
     }
 

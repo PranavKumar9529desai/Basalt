@@ -1,4 +1,5 @@
 pub mod frontmatter;
+pub mod leaf_kind;
 pub mod metadata;
 pub mod search;
 pub mod task;
@@ -7,6 +8,7 @@ pub use frontmatter::{
     FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
     FrontmatterValue, PropertyType,
 };
+pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
 pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult};
 pub use task::{TaskData, TaskPriority, TaskStatus};

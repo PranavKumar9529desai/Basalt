@@ -1,24 +1,30 @@
 /**
- * Marker-authoritative leaf-type resolution.
+ * Leaf-type resolution (ADR-052).
  *
- * The leaf registry routes by extension (fast path, zero IO). But drawings
- * and kanban boards renamed to plain names (`carfleet.md`, `board.md`) still
- * carry their markers in frontmatter — extension routing would open them as
- * markdown and show the raw payload as prose. For ambiguous `.md` files we
- * ask Rust (one head read) for the note kind.
+ * Resolution order:
+ *   1. Indexed truth — the `leafKind`/`leaf_kind` payload materialized at
+ *      index time by Rust (tree rows, graph snapshot). Zero IO, always
+ *      authorative (covers renamed `.md` boards and drawings).
+ *   2. Extension fast path — deterministic for non-`.md` files only;
+ *      `.md`-suffixed paths NEVER short-circuit on extension, because
+ *      frontmatter markers (drawing/kanban) and content markers can
+ *      override the extension.
+ *   3. Backend resolution — `resolve_note_kind` reads the indexed
+ *      classification or falls back to a live content read.
+ * Falls back to `"markdown"` on any classification error.
  */
 
 import { invoke } from "@tauri-apps/api/core";
 import { leafRegistry } from "@workspace/views";
+import { isMarkdownPath } from "@workspace/ui";
 
-/**
- * Resolve the leaf type for a path: sync extension fast path first; for plain
- * `.md` files the frontmatter marker is the judge. Falls back to `"markdown"`
- * on any classification error (unreadable file, vanished path).
- */
-export async function resolveLeafType(path: string): Promise<string> {
+export async function resolveLeafType(
+  path: string,
+  leafKind?: string | null,
+): Promise<string> {
+  if (leafKind) return leafKind;
   const base = leafRegistry.leafTypeForPath(path) ?? "markdown";
-  if (base !== "markdown") return base;
+  if (base !== "markdown" && !isMarkdownPath(path)) return base;
   try {
     return await invoke<string>("resolve_note_kind", { path });
   } catch {

@@ -62,6 +62,7 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.tagsRef.current = d.tags;
       ctx.attachRef.current = d.attach;
       ctx.isTagRef.current = d.isTag;
+      ctx.leafKindsRef.current = d.leafKinds;
       ctx.edgesRef.current = d.edges;
       ctx.edgeWeightsRef.current = d.edgeWeights;
       ctx.clusterRef.current = d.cluster;
@@ -79,7 +80,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.pathsRef.current = [];
       ctx.tagsRef.current = [];
       ctx.attachRef.current = [];
-      ctx.edgesRef.current = new Uint32Array(0);
+      ctx.isTagRef.current = [];
+      ctx.leafKindsRef.current = [];
       ctx.edgeWeightsRef.current = new Float32Array(0);
       ctx.adjRef.current = [];
       ctx.scaleInputsRef.current = new Float32Array(0);

@@ -1,7 +1,7 @@
 //! Kanban board commands (ADR-050 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::State;
@@ -14,7 +14,7 @@ use super::common::{
     index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
 };
 use crate::app_state::AppState;
-use basalt_drawing::{atomic_write_file, is_drawing_content};
+use basalt_drawing::atomic_write_file;
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -24,26 +24,29 @@ pub struct CreateKanbanResult {
     pub name: String,
 }
 
-/// Marker-authoritative note-kind resolution for the leaf router. The
-/// frontend routes plain `.md` files here: drawing and kanban markers live in
-/// frontmatter, so an extension can never decide. Reads only the one file;
-/// any error (unreadable, vanished) soft-fails to `"markdown"`.
+/// Leaf-kind resolution for the leaf router (ADR-052). The indexed
+/// materialization in `FileMetadata::leaf_kind` is the primary source of
+/// truth; only a file created after the last index pass falls back to a live
+/// content read via `basalt_vault::classify_leaf`. Any error (unreadable,
+/// vanished) soft-fails to `"markdown"`.
 #[tauri::command]
 pub fn resolve_note_kind(path: String, state: State<AppState>) -> String {
     let Ok(abs) = resolve_vault_path(&path, &state) else {
         return "markdown".to_string();
     };
+    let indexed = state.vault.read().ok().and_then(|v| {
+        v.metadata(abs.to_str().unwrap_or_default())
+            .and_then(|m| m.leaf_kind)
+    });
+    if let Some(kind) = indexed {
+        return kind.as_str().to_string();
+    }
     let Ok(content) = std::fs::read_to_string(&abs) else {
         return "markdown".to_string();
     };
-    if is_drawing_content(&content) {
-        "drawing"
-    } else if is_kanban_content(&content) {
-        "kanban"
-    } else {
-        "markdown"
-    }
-    .to_string()
+    basalt_vault::classify_leaf(Path::new(&abs), Some(&content))
+        .as_str()
+        .to_string()
 }
 
 /// Read a board file from disk as the structured model. Classification is

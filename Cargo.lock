@@ -377,7 +377,9 @@ dependencies = [
 name = "basalt-vault"
 version = "0.1.0"
 dependencies = [
+ "basalt-drawing",
  "basalt-graph",
+ "basalt-kanban",
  "basalt-parser",
  "basalt-types",
  "bincode",

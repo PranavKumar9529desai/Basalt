@@ -32,6 +32,13 @@ export interface FlatTreeNode {
 
   /** Number of immediate children. Always 0 for files. */
   childCount: number;
+
+  /**
+   * Indexed leaf kind (`"markdown" | "drawing" | "canvas" | "kanban"`,
+   * ADR-052). `null`/undefined on folders and on `.md` files from a fast
+   * scan — those resolve through the backend, never through the extension.
+   */
+  leafKind?: string | null;
 }
 
 /** Payload carried by a file-tree drag (drop into editor/canvas/other). */

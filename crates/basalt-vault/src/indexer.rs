@@ -3,11 +3,16 @@
 use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
 use crate::vault::Vault;
 use basalt_parser::extract_metadata;
-use basalt_types::{is_canvas_path, is_md_path, mtime_secs, stem_of, FileMetadata};
+use basalt_types::{
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, mtime_secs, stem_of, FileMetadata,
+    LeafKind,
+};
 use ignore::WalkBuilder;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
+
+use crate::leaf::classify_leaf;
 
 /// Build an `AssetInfo` from a filesystem entry without synchronous content hashing.
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
@@ -36,18 +41,23 @@ fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
 }
 
 /// One prepared note from a batch: parallel disk-read content + zero-AST
-/// metadata extraction, ready for vault/search ingestion. Canvas files carry
-/// `meta: None` (no markdown parsing; empty content/tags).
+/// metadata extraction, ready for vault/search ingestion. Canvas and drawing
+/// files carry `meta: None` (no markdown parsing; empty content/tags) and a
+/// deterministic leaf kind; markdown files carry their content-classified
+/// kind (ADR-052).
 pub struct PreparedNote {
     pub path: String,
     pub meta: Option<FileMetadata>,
     pub title: String,
     pub content: String,
     pub tags: String,
+    /// Leaf kind decided at index time — `classify_leaf` over content for
+    /// `.md`, extension truth for canvas/drawing.
+    pub leaf_kind: LeafKind,
 }
 
 /// Parallel disk-read + metadata/tag extraction for a batch of note paths
-/// (markdown and canvas). The shared kernel for full indexing,
+/// (markdown, canvas, and drawing). The shared kernel for full indexing,
 /// [`index_directory`], [`incremental_reindex`], and the app's fused boot
 /// indexing and mtime-sync re-indexing. Unreadable paths are skipped.
 pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
@@ -55,17 +65,31 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
         .par_iter()
         .filter_map(|path| {
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-            if is_canvas_path(Path::new(path)) {
+            let path_ref = Path::new(path);
+            if is_canvas_path(path_ref) {
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
                     title,
                     content: String::new(),
                     tags: String::new(),
+                    leaf_kind: LeafKind::Canvas,
+                })
+            } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
+                // Standalone `.excalidraw` — tracked as a note (tree/graph),
+                // extension-truth kind, no markdown parsing.
+                Some(PreparedNote {
+                    path: path.clone(),
+                    meta: None,
+                    title,
+                    content: String::new(),
+                    tags: String::new(),
+                    leaf_kind: LeafKind::Drawing,
                 })
             } else {
                 let content = std::fs::read_to_string(path).ok()?;
-                let meta = extract_metadata(&content);
+                let mut meta = extract_metadata(&content);
+                meta.leaf_kind = Some(classify_leaf(path_ref, Some(&content)));
                 let tags = if !meta.tags.is_empty() {
                     meta.tags.join(" ")
                 } else {
@@ -82,44 +106,43 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     title,
                     content,
                     tags,
+                    leaf_kind: LeafKind::Markdown,
                 })
             }
         })
         .collect()
 }
-
 pub fn index_directory(path: &Path) -> Vault {
     let mut vault = Vault::new();
 
     let walker = WalkBuilder::new(path).build();
-    let mut md_files: Vec<String> = Vec::new();
+    let mut note_files: Vec<String> = Vec::new();
 
     for entry in walker.flatten() {
         if entry.file_type().is_some_and(|ft| ft.is_file()) {
             let entry_path = entry.path();
             if let Some(path_str) = entry_path.to_str() {
-                if is_md_path(entry_path) {
-                    md_files.push(path_str.to_string());
-                } else if is_canvas_path(entry_path) {
-                    // Canvas: track path in metadata cache (no markdown parsing)
-                    vault.add_note(path_str, "");
+                if is_note_path(entry_path) {
+                    note_files.push(path_str.to_string());
                 } else if let Some(info) = build_asset_info(entry_path, path) {
-                    // Other non-markdown: register in asset index
+                    // Every other file: register in the asset index.
                     vault.asset_index.upsert(info);
                 }
             }
         }
     }
 
-    // Phase 1: Parallel map (Rayon) across pre-sorted markdown files
-    md_files.sort_unstable();
-    let prepared = prepare_note_batch(&md_files);
+    // Phase 1: Parallel map (Rayon) across pre-sorted note paths.
+    note_files.sort_unstable();
+    let prepared = prepare_note_batch(&note_files);
 
-    // Phase 2: Sequential deterministic reduce into Vault arena & graph
+    // Phase 2: Sequential deterministic reduce into vault arena & graph —
+    // the leaf kind rides the metadata; canvas/drawing get an empty meta
+    // plus their extension-truth kind (ADR-052).
     for note in prepared {
-        if let Some(meta) = note.meta {
-            vault.add_note_metadata(&note.path, meta);
-        }
+        let mut meta = note.meta.unwrap_or_default();
+        meta.leaf_kind = Some(note.leaf_kind);
+        vault.add_note_metadata(&note.path, meta);
     }
     vault.graph.prune_orphan_tags();
 
@@ -136,8 +159,7 @@ pub fn incremental_reindex(
 ) -> HashMap<String, u64> {
     let mut new_mtimes: HashMap<String, u64> = HashMap::new();
 
-    let mut md_to_reindex: Vec<String> = Vec::new();
-    let mut canvas_to_reindex: Vec<String> = Vec::new();
+    let mut notes_to_reindex: Vec<String> = Vec::new();
     let walker = WalkBuilder::new(vault_path).build();
     for entry in walker.flatten() {
         if !entry.file_type().is_some_and(|ft| ft.is_file()) {
@@ -153,41 +175,35 @@ pub fn incremental_reindex(
         let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
         new_mtimes.insert(path_str.clone(), current_mtime);
 
-        if is_md_path(path) {
+        if is_note_path(path) {
             if current_mtime > cached_mtime {
-                md_to_reindex.push(path_str);
-            }
-        } else if is_canvas_path(path) {
-            if current_mtime > cached_mtime {
-                canvas_to_reindex.push(path_str);
+                notes_to_reindex.push(path_str);
             }
         } else if current_mtime > cached_mtime {
-            // Non-markdown/non-canvas: register/update in asset index if modified
+            // Non-note: register/update in asset index if modified.
             if let Some(info) = build_asset_info(path, vault_path) {
                 vault.asset_index.upsert(info);
             }
         }
     }
 
-    // Phase 1: Parallel map for modified markdown files
-    md_to_reindex.sort_unstable();
-    let prepared = prepare_note_batch(&md_to_reindex);
+    // Phase 1: Parallel map for modified notes (md, canvas, drawing).
+    notes_to_reindex.sort_unstable();
+    let prepared = prepare_note_batch(&notes_to_reindex);
 
-    // Phase 2: Sequential deterministic reduce
+    // Phase 2: Sequential deterministic reduce — leaf kind rides the
+    // metadata (ADR-052).
     for note in prepared {
-        if let Some(meta) = note.meta {
-            vault.add_note_metadata(&note.path, meta);
-        }
-    }
-    for path_str in canvas_to_reindex {
-        vault.add_note(&path_str, "");
+        let mut meta = note.meta.unwrap_or_default();
+        meta.leaf_kind = Some(note.leaf_kind);
+        vault.add_note_metadata(&note.path, meta);
     }
 
     // Remove documents that have been deleted since the cache was written.
     for cached_path in cached_mtimes.keys() {
         if !new_mtimes.contains_key(cached_path) {
             let p = Path::new(cached_path);
-            if is_md_path(p) || is_canvas_path(p) {
+            if is_note_path(p) {
                 vault.remove_note(cached_path);
             } else {
                 vault.asset_index.remove(cached_path);
@@ -200,7 +216,7 @@ pub fn incremental_reindex(
     let stale_paths: Vec<String> = vault
         .arena
         .all_strings()
-        .filter(|p| p.ends_with(".md") || p.ends_with(".canvas"))
+        .filter(|p| is_note_path(Path::new(p)))
         .filter(|p| !new_mtimes.contains_key(*p))
         .cloned()
         .collect();
