@@ -1,7 +1,9 @@
 /**
  * devBenchmarks — typing-latency benchmarks + main-thread watchdog
- * (ADR-019/020 gate). Registered only in dev builds — they are measurement
- * infrastructure, not product features. ADR-038 §3: split out of
+ * (ADR-019/020 gate). Registered in dev builds AND in production builds
+ * made with `VITE_BENCH=1` (the "prod-benchmark bin" — benchmarks must be
+ * measurable on the real release binary, where dev-mode numbers are
+ * inflated by Vite HMR + unminified React). ADR-038 §3: split out of
  * shared/editorCommands.
  */
 import { invoke } from "@tauri-apps/api/core";
@@ -21,15 +23,18 @@ import {
 import { resolveActiveController } from "../activeEditor";
 import { getActiveView } from "./editorCommands";
 
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV || __VITE_BENCH__) {
   let watchdogActive = false;
-
-  const report = async (title: string, rows: BenchmarkReportRow[]) => {
+  const report = async (
+    fileName: string,
+    title: string,
+    rows: BenchmarkReportRow[],
+  ) => {
     console.table(rows);
     const md = formatBenchmarkReport(title, rows);
     try {
       const path = await invoke<string>("write_dev_report", {
-        fileName: "editor-benchmark.md",
+        fileName,
         contents: md,
       });
       resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
@@ -46,6 +51,7 @@ if (import.meta.env.DEV) {
     if (!view) return;
     try {
       void report(
+        "editor-benchmark.md",
         "Editor typing benchmark — full extension stack",
         runTypingBenchmark(view),
       );
@@ -94,7 +100,11 @@ if (import.meta.env.DEV) {
           },
           { name: "full", extensions: full },
         ]);
-        void report("Editor typing benchmark — extension isolation", results);
+        void report(
+          "editor-benchmark-isolation.md",
+          "Editor typing benchmark — extension isolation",
+          results,
+        );
       } catch (err) {
         console.error("[editorCommands] isolation benchmark failed:", err);
       }

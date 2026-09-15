@@ -20,7 +20,7 @@
     "build:wasm:frontmatter": "bash scripts/build-frontmatter-wasm.sh",
     "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs",
     "build:app": "bun run --cwd apps/tauri tauri build --no-bundle",
-    "install:local": "bash scripts/install-local.sh"
+    "build:bench": "VITE_BENCH=1 bun run build:app"
   },
   "devDependencies": {
     "bun-types": "latest",

@@ -5,3 +5,8 @@ declare module "*.wasm?init" {
   const init: (input?: unknown) => Promise<Record<string, unknown>>;
   export default init;
 }
+
+// Prod-benchmark flag (vite.config.ts `define`): literal `true`/`false` at
+// build time so plain prod builds prune benchmark registrations entirely.
+declare const __VITE_BENCH__: boolean;
+

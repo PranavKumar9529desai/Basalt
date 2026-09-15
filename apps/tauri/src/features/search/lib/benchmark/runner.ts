@@ -122,10 +122,14 @@ export async function runSearchBenchmark(
         useSearchStore.setState({ searchSelectedIndex: gi });
       });
 
+      // Real typing path: setSearchQuery also resets searchSelectedIndex to 0,
+      // which re-selects the first result and reloads its preview. The
+      // earlier direct setState skipped that reset, under-measuring every
+      // keystroke against the real input handler.
       await run("keystroke", tier.name, (i) => () => {
-        useSearchStore.setState({
-          searchQuery: TYPE_PREFIXES[i % TYPE_PREFIXES.length],
-        });
+        useSearchStore.getState().setSearchQuery(
+          TYPE_PREFIXES[i % TYPE_PREFIXES.length],
+        );
       });
     }
   } finally {

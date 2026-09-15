@@ -23,11 +23,22 @@ measurements). Files: `tti-report.md`, `editor-benchmark.md`,
 
 Criterion HTML + JSON land in `target/criterion/` (`estimates.json` per bench; `--save-baseline`/`--baseline` for before/after comparison).
 
-> **⚠️ Dev-only gap.** Surfaces 3–5 are registered inside `if (import.meta.env.DEV)`
-> in `apps/tauri/src/shared/commands/devBenchmarks.ts` — they are **stripped from
-> prod builds**. To get prod typing/watchdog numbers you must either (a) measure in
-> dev (isolation benchmark is still valid as differential attribution) or (b) relax
-> the gate to an env flag (`import.meta.env.DEV || VITE_BENCH`).
+> **⚠️ Dev-only gap — closed by the prod-benchmark bin.** Surfaces 3–5 are
+> registered inside `if (import.meta.env.DEV || __VITE_BENCH__)` in
+> `apps/tauri/src/shared/commands/devBenchmarks.ts`. To measure on the real
+> release binary (dev numbers are inflated by Vite HMR + unminified React +
+> debug Rust), build the bench bin:
+>
+> ```
+> bun run build:bench        # = VITE_BENCH=1 bun run build:app (release Rust + bench-enabled frontend)
+> ```
+>
+> The flag is baked into `vite.config.ts` `define` as a literal boolean, so
+> the registration blocks tree-shake out of plain prod builds entirely
+> (verified: zero `dev:*` code in a normal `bun run build:app` bundle).
+> `dev:search-benchmark` follows the same rule (also previously
+> unconditional). Reports go to the same `<tempdir>/basalt-reports/` files;
+> `write_dev_report` and `writeTtiReport` are unconditional on the Rust side.
 
 ## Debug flow — finding a bottleneck (save this recipe)
 

@@ -218,8 +218,10 @@ export interface IsolationVariant {
   extensions: Extension[];
 }
 
-export interface IsolationBenchmarkSample extends TypingBenchmarkSample {
+export interface IsolationBenchmarkSample extends Partial<TypingBenchmarkSample> {
   variant: string;
+  /** Set when this variant's run threw — timing fields are absent. */
+  error?: string;
 }
 
 /**
@@ -227,6 +229,11 @@ export interface IsolationBenchmarkSample extends TypingBenchmarkSample {
  * with the variant name. The live state is restored after every variant
  * (and again at the end). Compare variants against `base` / `full` to name
  * the per-keystroke culprit instead of guessing.
+ *
+ * One variant throwing (e.g. an extension that cannot survive
+ * `view.setState` on the live app view) must never kill the whole run: the
+ * failure is recorded as an error row and the remaining variants still
+ * measure.
  */
 export function runIsolationBenchmark(
   view: EditorView,
@@ -236,24 +243,42 @@ export function runIsolationBenchmark(
   const originalState = view.state;
   const results: IsolationBenchmarkSample[] = [];
   for (const variant of variants) {
-    for (const r of runTypingBenchmark(view, {
-      ...opts,
-      extensions: variant.extensions,
-    })) {
-      results.push({ ...r, variant: variant.name });
+    try {
+      for (const r of runTypingBenchmark(view, {
+        ...opts,
+        extensions: variant.extensions,
+      })) {
+        results.push({ ...r, variant: variant.name });
+      }
+    } catch (err) {
+      results.push({
+        variant: variant.name,
+        error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+      });
+      try {
+        view.setState(originalState);
+      } catch {
+        // View may be unusable; later variants surface their own errors.
+      }
     }
   }
-  view.setState(originalState); // no-op safety net
+  try {
+    view.setState(originalState); // no-op safety net
+  } catch {
+    // Best-effort final restoration.
+  }
   return results;
 }
 
-export type BenchmarkReportRow = TypingBenchmarkSample & {
+export type BenchmarkReportRow = Partial<TypingBenchmarkSample> & {
   variant?: string;
+  error?: string;
 };
 
 /**
  * Format benchmark rows as a markdown table with run metadata — written to
  * a temp file via `write_dev_report` so prod runs need no devtools open.
+ * Error rows (a variant that threw) render as a single ERROR cell.
  */
 export function formatBenchmarkReport(
   title: string,
@@ -266,11 +291,13 @@ export function formatBenchmarkReport(
   const rule = hasVariants
     ? "|---|---|---|---|---|---|---|---|"
     : "|---|---|---|---|---|---|---|";
-  const lines = rows.map((r) =>
-    hasVariants
-      ? `| ${r.variant} | ${(r.sizeBytes / 1024).toFixed(0)} | ${r.setDocMs.toFixed(1)} | ${r.meanMs.toFixed(2)} | ${r.p50Ms.toFixed(2)} | ${r.p95Ms.toFixed(2)} | ${r.maxMs.toFixed(2)} | ${r.samples} |`
-      : `| ${(r.sizeBytes / 1024).toFixed(0)} | ${r.setDocMs.toFixed(1)} | ${r.meanMs.toFixed(2)} | ${r.p50Ms.toFixed(2)} | ${r.p95Ms.toFixed(2)} | ${r.maxMs.toFixed(2)} | ${r.samples} |`,
-  );
+  const lines = rows.map((r) => {
+    if (r.error)
+      return `| ${r.variant ?? "?"} | **ERROR: ${r.error}** |`;
+    return hasVariants
+      ? `| ${r.variant} | ${(r.sizeBytes! / 1024).toFixed(0)} | ${r.setDocMs!.toFixed(1)} | ${r.meanMs!.toFixed(2)} | ${r.p50Ms!.toFixed(2)} | ${r.p95Ms!.toFixed(2)} | ${r.maxMs!.toFixed(2)} | ${r.samples} |`
+      : `| ${(r.sizeBytes! / 1024).toFixed(0)} | ${r.setDocMs!.toFixed(1)} | ${r.meanMs!.toFixed(2)} | ${r.p50Ms!.toFixed(2)} | ${r.p95Ms!.toFixed(2)} | ${r.maxMs!.toFixed(2)} | ${r.samples} |`;
+  });
   return [
     `# ${title}`,
     "",

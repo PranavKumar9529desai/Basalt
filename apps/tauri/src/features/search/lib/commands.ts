@@ -12,23 +12,25 @@ commandService.registerCommand(
   useSearchStore.getState().openSwitcher,
 );
 
-// Dev: search modal benchmark (frontend counterpart of the basalt-search
-// criterion benches). Results go to a temp file via write_dev_report so prod
-// runs need NO devtools open (devtools inflate measurements).
-commandService.registerCommand("dev:search-benchmark", () => {
-  void (async () => {
-    try {
-      console.time("search-benchmark");
-      const rows = await runSearchBenchmark();
-      console.timeEnd("search-benchmark");
-      console.table(rows);
-      const path = await invoke<string>("write_dev_report", {
-        fileName: "search-benchmark.md",
-        contents: formatSearchBenchmarkReport(rows),
-      });
-      console.log(`[search] benchmark report written to ${path}`);
-    } catch (err) {
-      console.error("[search] search benchmark failed:", err);
-    }
-  })();
-});
+// Benchmark command: registered in dev and in `VITE_BENCH=1` prod builds
+// (prod-benchmark bin) — same rule as shared/commands/devBenchmarks.ts.
+// Results go to a temp file via write_dev_report so runs need NO devtools
+if (import.meta.env.DEV || __VITE_BENCH__) {
+  commandService.registerCommand("dev:search-benchmark", () => {
+    void (async () => {
+      try {
+        console.time("search-benchmark");
+        const rows = await runSearchBenchmark();
+        console.timeEnd("search-benchmark");
+        console.table(rows);
+        const path = await invoke<string>("write_dev_report", {
+          fileName: "search-benchmark.md",
+          contents: formatSearchBenchmarkReport(rows),
+        });
+        console.log(`[search] benchmark report written to ${path}`);
+      } catch (err) {
+        console.error("[search] search benchmark failed:", err);
+      }
+    })();
+  });
+}

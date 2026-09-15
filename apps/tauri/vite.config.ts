@@ -59,9 +59,18 @@ export default defineConfig(async () => ({
     wasm(),
   ],
   worker: { format: "es" },
-
   esbuild: {
     drop: process.env.NODE_ENV === "production" ? ["console", "debugger"] : [],
+  },
+
+  // The prod-benchmark flag: `VITE_BENCH=1` bakes benchmark commands
+  // (dev:watchdog, dev:editor-benchmark, …) into a release binary. Defined
+  // as a literal boolean so plain prod builds fold the registration blocks
+  // to dead code and tree-shake them entirely (a bare
+  // `import.meta.env.VITE_BENCH === "1"` check survives minification as
+  // dead-but-shipped code).
+  define: {
+    __VITE_BENCH__: JSON.stringify(process.env.VITE_BENCH === "1"),
   },
 
   build: {
