@@ -25,6 +25,7 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 - (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054. This closed the map's core question — the way is clear to the remaining open tickets below.
 - (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds (decoration/keymap/state-field/view-plugin), sub-ms construction, compartment-compatible. Schema: `{ pluginId, extensions: ExtensionSpec[] }`. Prototype in `packages/editor/src/prototypes/plugin-bridge.ts`.
 - (2026-09-16, T6 resolved) Guest SDK proven end-to-end: 48-line Rust sample + `wit-bindgen::generate!` + `cargo build --target wasm32-wasip2` → 80.7 KB real component; wasmtime-48 host drives init/handle-command/deinit with full dispatch-counter assertions. Toolchain needs no cargo-component. Corrected WIT preserved at `docs/research/plugin-systems/wit/plugin.wit` (reserved-keyword fix, `handle-command` export, cross-interface `use`). Host findings recorded in T6; Phase 0 SDK shape = wit-bindgen + helpers.
+- (2026-09-16, T5 resolved) wasmtime 48 microbenchmarks: warm 10-plugin load 14 ms (fits < 20 ms warm TTI; load stays off hot path), cold 470 ms one-time, host-call round trip 1.38 µs, epoch interruption free. AOT **recommended, not required** for Phase 0 (2.7× faster load, version-stamped artifacts). Report: `docs/research/plugin-systems/plugin-host-benchmark.md`.
 
 ## Tickets
 
@@ -33,11 +34,10 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 | [T1 - Inter-plugin communication](tickets/T1-inter-plugin-communication.md) | grilling | — | open |
 | [T2 - JS plugin authoring path](tickets/T2-js-plugin-authoring.md) | grilling | T5 | open |
 | [T3 - Plugin marketplace scope](tickets/T3-plugin-marketplace-scope.md) | grilling | — | open |
-| [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
-| [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | open |
+| [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | **closed** |
 | [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
 
-**Frontier**: T1, T3, T5 (open, unblocked). Suggested order: T1/T3 grilling + T5 benchmark in any order; then Phase 0 implementation.
+**Frontier**: T1, T3 (open, unblocked). Suggested order: T1/T3 grilling in any order; then Phase 0 implementation.
 
 ## Not yet specified
 
