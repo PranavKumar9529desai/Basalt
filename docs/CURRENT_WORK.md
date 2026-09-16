@@ -108,8 +108,31 @@ canvas leaf (ADR-035). Gates green at each commit: `bun run lint`,
 Also `c5c9f63`: canvas node/card/scene/guideline vocabulary added to
 CONTEXT.md.
 
-## Next session — pick a new workstream
+## Active — unified benchmark framework fixes + 25k baseline (2026-09-16)
 
-(Phase 2 backlog is empty; no items remain blocked. Candidate flagged in
-STATUS: 25k-scale graph perf re-check; plugin host (ADR-018 Phase 5) not
-started by design.)
+ADR-053 unified benchmark framework (`packages/benchmarks` kernel + declarative
+specs) is committed for search / graph / canvas / drawing / editor. The first
+live `dev:bench:all` run found three failures; all root causes are fixed in
+this workstream, one live re-run remains:
+
+1. **Canvas/drawing open-cold (`save_note` missing `path`)** — `create_note`
+   returns `{ path: ABSOLUTE, name }`; `openFixtureTab` destructured
+   `rel_path` (undefined). Fixed in `shared/benchmarks/services.ts`; `.canvas`
+   fixtures now bypass `save_note` (`create_untitled_canvas` + `save_canvas`).
+2. **Graph 30s frame timeout** — worker error posts / snapshot-load failures
+   set the error state but never reached the bench: `nextGraphFrame` hung.
+   Added `emitGraphError` + error-latch to `features/graph/lib/benchState.ts`,
+   wired into both loader error paths (`use-graph-engine/loader.ts`); bench
+   now rejects immediately with the REAL engine message.
+3. **Search preview "no such file or directory"** — fixture rows referenced
+   files that never existed (`bench-000.md`, relative). Search mount now
+   materializes each tier's files once via `writeFixtureFile` (new tier-
+   lifetime kernel verb) and rewrites rows to ABSOLUTE paths.
+4. **Latent kernel bug** — mount-phase reps never deleted the previous rep's
+   fixture: rep 2+ of canvas/drawing would hit `create_note` "already exists".
+   `runMountPhase` now restores cold state between reps (delete file + close
+   tab), keeping the last rep's leaf mounted for interaction phases.
+
+**Next:** restart `tauri-dev`, re-run `dev:bench:all` on the 25k vault, record
+the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
+inflation: a `VITE_BENCH=1` prod bin is the representative pass).

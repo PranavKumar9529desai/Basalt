@@ -14,18 +14,48 @@ import { resolveLeafType } from "../resolveLeafType";
 
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
-    const created = await invoke<{ rel_path: string; name: string }>(
+    // Canvas files are NOT notes: create_note forces the `.md` shell and
+    // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
+    // an untitled `.canvas` (returns the absolute path) and save_canvas writes
+    // the fixture payload (validated as JSON Canvas).
+    if (name.endsWith(".canvas")) {
+      const created = await invoke<{ path: string; name: string }>(
+        "create_untitled_canvas",
+        { parent: null },
+      );
+      await invoke("save_canvas", { path: created.path, content });
+      const leafType = await resolveLeafType(created.path);
+      useTabsStore.getState().openPinned({
+        path: created.path,
+        title: created.name,
+        leafType,
+      });
+      return created.path;
+    }
+    // Notes (incl. `.excalidraw.md` drawing shells): create_note returns the
+    // ABSOLUTE path; save_note canonicalizes markdown/drawing paths only.
+    const created = await invoke<{ path: string; name: string }>(
       "create_note",
       { name, parent: null },
     );
-    await invoke("save_note", { path: created.rel_path, content });
-    const leafType = await resolveLeafType(created.rel_path);
+    await invoke("save_note", { path: created.path, content });
+    const leafType = await resolveLeafType(created.path);
     useTabsStore.getState().openPinned({
-      path: created.rel_path,
+      path: created.path,
       title: created.name,
       leafType,
     });
-    return created.rel_path;
+    return created.path;
+  },
+
+  /** Tier-lifetime fixture file (no tab — search-preview backing store). */
+  async writeFixtureFile(name, content) {
+    const created = await invoke<{ path: string; name: string }>(
+      "create_note",
+      { name, parent: null },
+    );
+    await invoke("save_note", { path: created.path, content });
+    return created.path;
   },
 
   async deleteFixtureTab(path) {

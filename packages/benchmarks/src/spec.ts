@@ -19,6 +19,9 @@ export interface MountHook {
   openViewTab(leafType: string, title: string): Promise<string>;
   /** Close a tab by id (force). */
   closeTab(tabId: string): Promise<void>;
+  /** Create a fixture FILE without opening a tab (e.g. search-preview backing
+   *  files). Tier-lifetime: the kernel deletes it once per tier, not per rep. */
+  writeFixtureFile(name: string, content: string): Promise<string>;
 }
 
 export type BenchServices = MountHook & {

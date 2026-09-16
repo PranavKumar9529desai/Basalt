@@ -134,7 +134,11 @@ async function runSurfaceSpec(
       break;
     }
 
-    const opened = { paths: [] as string[], tabIds: [] as string[] };
+    const opened = {
+      paths: [] as string[],
+      tabIds: [] as string[],
+      files: [] as string[],
+    };
     const hook: MountHook = {
       openFixtureTab: async (name, content) => {
         const path = await services.openFixtureTab(name, content);
@@ -147,6 +151,11 @@ async function runSurfaceSpec(
         return tabId;
       },
       closeTab: (tabId) => services.closeTab(tabId),
+      writeFixtureFile: async (name, content) => {
+        const path = await services.writeFixtureFile(name, content);
+        opened.files.push(path);
+        return path;
+      },
     };
     const ctx: PhaseCtx<unknown, unknown> = { leaf: undefined, fixture, i: 0 };
 
@@ -155,7 +164,18 @@ async function runSurfaceSpec(
         const phaseReps = phase.reps ?? reps;
         try {
           if (isMountPhase(phase)) {
-            const outcome = await runMountPhase(spec, phase, tier, ctx, hook, warmup, phaseReps, notes);
+            const outcome = await runMountPhase(
+              spec,
+              phase,
+              tier,
+              ctx,
+              hook,
+              opened,
+              services,
+              warmup,
+              phaseReps,
+              notes,
+            );
             leaf = outcome.leaf;
             rows.push(outcome.row);
           } else {
@@ -179,6 +199,13 @@ async function runSurfaceSpec(
         leaf = undefined;
       }
       for (const path of opened.paths) {
+        try {
+          await services.deleteFixtureTab(path);
+        } catch (err) {
+          notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+        }
+      }
+      for (const path of opened.files) {
         try {
           await services.deleteFixtureTab(path);
         } catch (err) {
@@ -210,6 +237,8 @@ async function runMountPhase(
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   hook: MountHook,
+  opened: { paths: string[]; tabIds: string[]; files: string[] },
+  services: BenchServices,
   warmup: number,
   reps: number,
   notes: string[],
@@ -226,11 +255,37 @@ async function runMountPhase(
       leaf = undefined;
     }
     await settle();
+    // Snapshot per-rep opened resources: every rep must be a genuine cold
+    // open, so each rep's fixture is deleted before the next mount
+    // (create_note rejects an existing name, and the spec docstring's
+    // "fresh file" promise depends on it).
+    const pathsBefore = opened.paths.length;
+    const tabsBefore = opened.tabIds.length;
     const t0 = performance.now();
     leaf = await spec.mount(hook, ctx.fixture); // resolves when interactive
     await frame(); // first visible frame lands inside the measured window
     const paint = performance.now() - t0;
     if (i >= warmup) paints.push(paint);
+    // Restore cold state for the next rep (keep the LAST rep's leaf open —
+    // interaction phases run against it, and the tier finally cleans it).
+    if (i < warmup + reps - 1) {
+      const openedPaths = opened.paths.splice(pathsBefore);
+      const openedTabs = opened.tabIds.splice(tabsBefore);
+      for (const path of openedPaths) {
+        try {
+          await services.deleteFixtureTab(path);
+        } catch (err) {
+          notes.push(`deleteFixtureTab "${path}" (mount rep ${i}): ${message(err)}`);
+        }
+      }
+      for (const tabId of openedTabs) {
+        try {
+          await services.closeTab(tabId);
+        } catch (err) {
+          notes.push(`closeTab "${tabId}" (mount rep ${i}): ${message(err)}`);
+        }
+      }
+    }
   }
   ctx.leaf = leaf;
   ctx.i = 0;

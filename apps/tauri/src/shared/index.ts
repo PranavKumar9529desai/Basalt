@@ -1,3 +1,5 @@
+import "./benchmarks/registrations";
+
 import "./commands/editorCommands";
 import "./commands/tableCommands";
 import "./commands/devBenchmarks";

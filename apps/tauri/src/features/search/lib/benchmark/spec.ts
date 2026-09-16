@@ -19,9 +19,17 @@ import { buildResults, DEFAULT_TIERS } from "./fixtures";
 import { QUERY, TYPE_PREFIXES } from "./scenarios";
 
 export interface SearchFixture {
-  files: FileMatch[];
+  files: Array<FileMatch & { content: string }>;
   totalHits: number;
 }
+
+/** Tiers whose fixture files have been materialized on disk this session
+ *  (keyed by files[0].title + totalHits — space in the fixture is everything
+ *  the preview read needs; the kernel deletes the files per tier). The mount
+ *  runs per rep, but each tier's build() is the SAME fixture object — the
+ *  latch prevents re-creating (create_note rejects existing names) and keeps
+ *  the cold-open window free of file writes. */
+const preparedTiers = new Set<string>();
 
 const CLOSED = {
   isSearchOpen: false,
@@ -32,7 +40,21 @@ const CLOSED = {
   isSearchLoading: false,
 };
 export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
-  mount: async (_h, fixture) => {
+  mount: async (h, fixture) => {
+    // Materialize the preview backing files once per tier: the fixture rows
+    // reference bench-000.md etc. which must EXIST for the modal's preview
+    // pane (open_note IPC). writeFixtureFile is tier-lifetime (the kernel
+    // deletes them at tier end, never between reps) and we rewrite the
+    // fixture paths to the ABSOLUTE paths create_note returned — the preview
+    // opens by path, and relative paths resolve against the process CWD, not
+    // the vault root. Files on disk = the synthetic result set is real.
+    const tierKey = `${fixture.files[0].title}:${fixture.totalHits}`;
+    if (!preparedTiers.has(tierKey)) {
+      for (const f of fixture.files) {
+        f.path = await h.writeFixtureFile(f.path, f.content);
+      }
+      preparedTiers.add(tierKey);
+    }
     useSearchStore.setState({
       isSearchOpen: true,
       searchQuery: QUERY,
@@ -43,7 +65,6 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     });
     return {};
   },
-
   unmount: async () => {
     useSearchStore.setState(CLOSED);
   },

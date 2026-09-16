@@ -4,13 +4,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { frame, type BenchServices, type StatRow } from "../src";
-import { runSurface, validateSpec, type SurfaceSpec } from "../src";
+import { runSurface, validateSpec, type MountHook, type SurfaceSpec } from "../src";
 
 const services: BenchServices = {
   openFixtureTab: vi.fn(async (_name: string, _content: string) => "fixture.md"),
   deleteFixtureTab: vi.fn(async () => {}),
   openViewTab: vi.fn(async (_leafType: string, _title: string) => "tab:view://x"),
   closeTab: vi.fn(async () => {}),
+  writeFixtureFile: vi.fn(async (_name: string, _content: string) => "fixture.md"),
 };
 
 function entry(spec: SurfaceSpec<unknown, unknown>, skip?: () => string | null) {
@@ -65,7 +66,7 @@ describe("runSurface — mount phase", () => {
 describe("runSurface — restoration staircase", () => {
   it("unmount + deleteFixtureTab + closeTab always run, even after a phase throws", async () => {
     const s = spec({
-      mount: vi.fn(async (h: import("../src").MountHook, _fixture: unknown) => {
+      mount: vi.fn(async (h: MountHook, _fixture: unknown) => {
         await h.openFixtureTab("fixture.md", "content");
         await h.openViewTab("graph", "Graph");
         await frame();
@@ -87,12 +88,42 @@ describe("runSurface — restoration staircase", () => {
     expect(run.error).toContain("boom");
     const errRow = run.rows[run.rows.length - 1];
     expect(errRow.note).toContain("ERROR: boom");
-    // staircase ran: leaf unmounted, fixture deleted, view tab closed
+    // staircase ran: leaf unmounted, fixture deleted, view tab closed —
+    // per-rep cleanup (2 reps' worth) + the final tier restore
     expect(s.unmount).toHaveBeenCalled();
     expect(services.deleteFixtureTab).toHaveBeenCalledWith("fixture.md");
     expect(services.closeTab).toHaveBeenCalledWith("tab:view://x");
   });
 
+  it("deletes each mount rep's fixture between reps (fresh cold open)", async () => {
+    services.deleteFixtureTab.mockClear();
+    const s = spec({
+      mount: vi.fn(async (h: MountHook) => {
+        await h.openFixtureTab("fixture.md", "content");
+        await frame();
+        return { open: true };
+      }),
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    // 3 mounts → 2 per-rep deletes + 1 final tier restore = 3
+    expect(run.failed).toBe(false);
+    expect(vi.mocked(services.deleteFixtureTab)).toHaveBeenCalledTimes(3);
+    // writeFixtureFile resources are tier-lifetime: NOT deleted between reps,
+    // only at tier restore.
+    services.writeFixtureFile.mockClear();
+    services.deleteFixtureTab.mockClear();
+    const s2 = spec({
+      mount: vi.fn(async (h: MountHook) => {
+        await h.writeFixtureFile("fixture.md", "content");
+        await frame();
+        return { open: true };
+      }),
+    });
+    const run2 = await runSurface(entry(s2), services, { warmup: 1, reps: 2 });
+    expect(run2.failed).toBe(false);
+    expect(services.writeFixtureFile).toHaveBeenCalledTimes(3);
+    expect(services.deleteFixtureTab).toHaveBeenCalledTimes(3); // tier end only — no between-rep deletes (that would be 5)
+  });
   it("unmount failures accumulate to notes without masking the run", async () => {
     const s = spec({
       unmount: vi.fn(async () => {

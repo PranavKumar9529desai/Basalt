@@ -7,7 +7,7 @@ import {
   decodeBinaryGraphSnapshot,
   snapshotToGraphData,
 } from "../../lib/graphData";
-import { emitGraphFrame } from "../../lib/benchState";
+import { emitGraphError, emitGraphFrame } from "../../lib/benchState";
 import type { EngineContext } from "./context";
 export interface Loader {
   destroy: () => void;
@@ -31,6 +31,7 @@ export function initLoader(ctx: EngineContext): Loader {
     if ("action" in data) {
       // The only union member with `action` is the error message.
       ctx.setError(data.message);
+      emitGraphError(data.message);
       return;
     }
     const prev = ctx.frameRef.current;
@@ -90,8 +91,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.activeEdgesRef.current = new Uint32Array(0);
       ctx.activeEdgeWeightsRef.current = new Float32Array(0);
       ctx.activeAdjRef.current = [];
-      ctx.frameRef.current = null;
       ctx.setError(err instanceof Error ? err.message : String(err));
+      emitGraphError(err instanceof Error ? err.message : String(err));
     }
     ctx.setLoaded(true);
   };
