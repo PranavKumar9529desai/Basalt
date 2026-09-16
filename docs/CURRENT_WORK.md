@@ -150,16 +150,16 @@ implementation drawn. Landing:
   module, capability security, CM6 declarative bridge, registry integration
   (resolves ADR-018 Phase 5).
 - **Map**: `docs/wayfinder/plugin-system-map.md` (+ `tickets/T1..T6`).
-  Open frontier: T1 (inter-plugin comm), T3 (marketplace) — both grilling.
-  T4/T5/T6 **closed**:
-  - T4: CM6 bridge prototype. T6: guest SDK verified end-to-end (80.7 KB
-    component, wasmtime-48 host, dispatch counters asserted).
-  - T5: host benchmark report at `docs/research/plugin-systems/plugin-host-benchmark.md`
-    — warm 10-plugin load 14 ms (fits < 20 ms warm TTI, load stays off hot path),
-    cold 470 ms one-time, call round trip 1.38 µs, epoch free; AOT recommended,
-    not required. T2 no longer blocked by T5 (numbers in hand) — still open.
+  T1..T6 all **closed** — last frontier ticket closed 2026-09-16 (T1, T3 grilling):
+  - T1: event bus (in-memory, live-only, JSON payloads), core plugins emit too,
+    host-enforced `domain:`/`plugin-id:` namespacing, host-side cleanup.
+  - T3: local ZIP install v1 + registry designed-not-shipped, automated sandbox
+    scan only, capability summary + network badge, background check + manual apply.
+  - T4: CM6 bridge prototype. T6: guest SDK verified end-to-end (80.7 KB component).
+  - T5: benchmark report at `docs/research/plugin-systems/plugin-host-benchmark.md`
+    — AOT recommended, not required.
+  **Awaiting: T2** (JS plugin authoring path) — final ticket, open, unblocked.
 - **Research**: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM
   runtimes, competitors, Tauri, + architecture design doc + benchmark report).
 
-**Not started:** Phase 0 implementation (`crates/basalt-plugin-host/`). Await the
-open tickets before writing code — nothing is blocked on implementation yet.
+**Not started:** Phase 0 implementation (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`). Awaiting T2 (JS authoring path) resolution — the last open ticket — before writing code.
