@@ -140,30 +140,28 @@ this workstream, one live re-run remains:
 the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
 inflation: a `VITE_BENCH=1` prod bin is the representative pass).
 
+## In progress — WASM plugin system, Phase 0 slice 1 (2026-09-16)
+
+**SDK + canonical WIT + showcase plugin, building to a real WASM component.**
+Host crate (`crates/basalt-plugin-host/`) is the next slice.
+
+Shipped in working tree:
+
+- **Canonical WIT**: `crates/basalt-plugin-sdk/wit/plugin.wit` (single source of
+  truth — all T1/T6 corrections applied).
+- **SDK crate**: `crates/basalt-plugin-sdk/` — build.rs embeds the canonical WIT
+  into `generate_plugin!()`; plugin crates call it once. Requires a direct
+  `wit-bindgen = "0.62"` dep (generated bindings reference `wit_bindgen::` as a
+  bare crate path — verified via a minimal repro, this is ecosystem-standard).
+- **Showcase plugin**: `crates/basalt-plugin-pomodoro/` — commands
+  (start/stop/reset), storage-persisted state, event subscribe + emit, status
+  bar + notices. `manifest.json` declares `ui:register`, `storage:kv`,
+  `vault:read`.
+- **Verified**: `cargo build --target wasm32-wasip2 -p basalt-plugin-pomodoro
+  --release` → 57 KB real WASM component (wasm-tools validate OK; component WIT
+  shows only used imports + `basalt:plugin/plugin@0.1.0` export).
+
+**Next:** host crate (`crates/basalt-plugin-host/`) — wasmtime engine, discovery,
+lifecycle, registry adapter (ADR-054 §7).
+
 ## Charted — WASM plugin system (planning, wayfinder map)
-
-The plugin system is **charted, not implemented** — decisions locked, route to
-implementation drawn. Landing:
-
-- **ADR-054** (`docs/adr/054-wasm-plugin-host.md`) — accepted 2026-09-16:
-  wasmtime Component Model, WIT world `basalt:plugin@0.1.0`, deep `PluginHost`
-  module, capability security, CM6 declarative bridge, registry integration
-  (resolves ADR-018 Phase 5).
-- **Map**: `docs/wayfinder/plugin-system-map.md` (+ `tickets/T1..T6`).
-  T1..T6 all **closed** (2026-09-16) — planning complete:
-  - T1: event bus (in-memory, live-only, JSON payloads), core plugins emit too,
-    host-enforced `domain:`/`plugin-id:` namespacing, host-side cleanup.
-  - T2: **WASM-only plugins** — no JS authoring path (Javy/QuickJS rejected:
-    core modules ≠ components, void-void exports, one-shot invocation). Any
-    `wasm32-wasip2` language works; Rust recommended.
-  - T3: local ZIP install v1 + registry designed-not-shipped, automated sandbox
-    scan only, capability summary + network badge, background check + manual apply.
-  - T4: CM6 bridge prototype. T6: guest SDK verified end-to-end (80.7 KB component).
-  - T5: benchmark report at `docs/research/plugin-systems/plugin-host-benchmark.md`
-    — AOT recommended, not required.
-- **Research**: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM
-  runtimes, competitors, Tauri, + architecture design doc + benchmark report).
-
-**Next: Phase 0 implementation** (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`,
-corrected WIT from `docs/research/plugin-systems/wit/plugin.wit`). All six tickets
-closed; nothing blocks writing code.

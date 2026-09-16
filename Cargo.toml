@@ -11,6 +11,8 @@ members = [
   "crates/basalt-canvas",
   "crates/basalt-drawing",
   "crates/basalt-kanban",
+  "crates/basalt-plugin-sdk",
+  "crates/basalt-plugin-pomodoro",
   "apps/tauri/src-tauri",
 ]
 

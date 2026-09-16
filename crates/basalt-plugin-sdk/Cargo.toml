@@ -1,0 +1,12 @@
+[package]
+name = "basalt-plugin-sdk"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wit-bindgen = "0.62"
+
+[lib]
+# rlib only: the SDK is a library consumed by plugin crates. Plugin crates
+# themselves are cdylib with `crate-type = ["cdylib"]` (T6-proven shape).

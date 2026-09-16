@@ -40,7 +40,12 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 | [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
 | [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | **closed** |
 | [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
-**Frontier**: none — all six tickets closed. **Phase 0 implementation starts** (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`, corrected WIT from `docs/research/plugin-systems/wit/plugin.wit`).
+**Frontier**: none — all six tickets closed. **Phase 0 slice 1 shipped** (2026-09-16):
+canonical WIT now lives at `crates/basalt-plugin-sdk/wit/plugin.wit` (single source
+of truth), SDK crate `crates/basalt-plugin-sdk/` with `generate_plugin!()`, showcase
+`crates/basalt-plugin-pomodoro/` building to a verified 57 KB WASM component.
+**Next:** host crate `crates/basalt-plugin-host/` (ADR-054 §7).
+
 ## Not yet specified
 - Plugin installer UX (browse/search/install flow) — **resolved by T3**: local install v1, registry designed-not-shipped; browse/install UI lands with the registry phase.
 - Plugin signing / safety scorecard — **resolved by T3**: automated sandbox scan + in-app capability summary + network badge; no signing in v1.

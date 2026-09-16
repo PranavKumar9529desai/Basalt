@@ -1,0 +1,167 @@
+// plugin.wit — Basalt Plugin API v0.1.0 (CANONICAL)
+//
+// Source of truth for the plugin contract. Phase 0 WIT, derived from:
+//   - ADR-054 §7 (docs/adr/054-wasm-plugin-host.md) — accepted world
+//   - T6 prototype corrections (docs/research/plugin-systems/wit/plugin.wit):
+//     reserved-keyword fix (`from-path`/`to-path`), cross-interface `use`
+//     declarations, `types` before consumers, `handle-command` export
+//   - T1 decision (docs/wayfinder/plugin-system-map.md): event bus —
+//     `events::emit` import + `handle-event` export, host-enforced
+//     namespacing, host-side subscription lifecycle
+//
+// Toolchain contract (proven T6): wit-bindgen 0.62, crate-type cdylib,
+// `cargo build --target wasm32-wasip2 --release`.
+
+package basalt:plugin@0.1.0;
+
+/// Plugin exports — what the host calls on the plugin.
+interface plugin {
+    /// Initialize the plugin. Called once after instantiation.
+    init: func();
+
+    /// Called when the plugin is disabled or the app shuts down.
+    deinit: func();
+
+    /// Dispatch a command the plugin registered via `ui::register-command`.
+    /// The host routes command ids it does not own back to the plugin that
+    /// registered them (T6 finding: plugins must be able to run their own
+    /// command logic). command-id identifies the registered command.
+    handle-command: func(command-id: string);
+
+    /// Deliver an event the plugin subscribed to via `events::on`.
+    /// name: the event name; payload: opaque JSON string agreed per event.
+    /// Host never delivers after deinit; subscriptions are dropped with the
+    /// plugin's lifecycle record (T1).
+    handle-event: func(name: string, payload: string);
+}
+
+/// Host-provided vault access. Capability-gated: `vault:read`, `vault:write`.
+/// String paths, not resource handles — host resolves on each call (ADR-054 §7).
+interface vault {
+    /// Read a note's raw markdown. Errors: missing file, not a note.
+    read-note: func(path: string) -> result<string, string>;
+    /// List notes under dir (null = whole vault). Recursive.
+    list-notes: func(dir: option<string>) -> list<string>;
+    path-exists: func(path: string) -> bool;
+    write-note: func(path: string, content: string) -> result<_, string>;
+    create-note: func(path: string, content: string) -> result<_, string>;
+    delete-note: func(path: string) -> result<_, string>;
+    // `from-path`/`to-path` — `from` is a reserved WIT keyword (T6 finding).
+    rename-note: func(from-path: string, to-path: string) -> result<_, string>;
+}
+
+/// Host-provided metadata. Capability-gated: `metadata:read`.
+interface metadata {
+    frontmatter: func(path: string) -> result<map<string, string>, string>;
+    all-tags: func() -> list<string>;
+    backlinks: func(path: string) -> list<string>;
+    outgoing-links: func(path: string) -> list<string>;
+}
+
+/// Shared records. Declared before consumers (T6 finding).
+interface types {
+    /// Declarative CM6 extension spec (ADR-054 §9). The host reconstructs
+    /// real CodeMirror 6 Extension objects; plugins never ship editor code.
+    record extension-spec {
+        kind: string,
+        json-payload: string,
+    }
+
+    record http-response {
+        status: u16,
+        headers: map<string, string>,
+        body: string,
+    }
+
+    record search-result {
+        path: string,
+        score: f64,
+        snippet: option<string>,
+    }
+}
+
+interface editor {
+    use types.{extension-spec};
+
+    /// Register a CM6 extension from a declarative spec. Capability: `editor:cm6`.
+    register-extension: func(spec: extension-spec);
+}
+
+interface ui {
+    /// Register a dock view (ADR-018 registry). Capability: `ui:register`.
+    register-view: func(view-id: string, title: string, icon: string);
+    /// Register a command (ADR-018 command registry).
+    register-command: func(command-id: string, title: string);
+    /// Execute a core or any other command.
+    execute-command: func(command-id: string);
+    add-ribbon-icon: func(icon: string, tooltip: string, command-id: string);
+    add-status-bar: func(text: string, tooltip: string);
+    show-notice: func(message: string, timeout-ms: option<u32>);
+    show-modal: func(title: string, body: string);
+}
+
+/// Host-mediated event bus (T1). In-memory, live-only, JSON payloads.
+/// Namespacing rule enforced by the HOST, not the plugin:
+///   - core namespaces owned by first-party features: `vault:`, `workspace:`,
+///     `tabs:`, `settings:` — plugins may subscribe, never emit under them;
+///   - plugin events MUST use the emitting plugin's own id prefix
+///     (`com.example.zotero:item-imported`); emit under any other prefix is
+///     rejected with an error.
+/// Subscriptions live in the plugin's lifecycle record; the host drops them
+/// on deinit (late events are never delivered). No persistence, no replay.
+interface events {
+    /// Emit an event. Returns error when the name violates the namespacing
+    /// rule (wrong prefix for this plugin). payload is a JSON string.
+    emit: func(name: string, payload: string) -> result<_, string>;
+    /// Subscribe to a delivered-to-this-plugin event name (exact match).
+    /// Duplicate subscribe is a no-op. Errors: invalid event name syntax.
+    on: func(name: string) -> result<_, string>;
+}
+
+interface net {
+    use types.{http-response};
+
+    /// Capability-gated: `net:http`. http-request blocks the plugin's thread;
+    /// hosts SHOULD run it off the UI thread.
+    http-request: func(url: string, method: string, body: option<string>,
+                       headers: option<map<string, string>>)
+                       -> result<http-response, string>;
+}
+
+/// Per-plugin key-value store. Capability: `storage:kv`. Namespaced by the
+/// host under the plugin id — two plugins never collide.
+interface storage {
+    get: func(key: string) -> option<string>;
+    set: func(key: string, value: string);
+    delete: func(key: string);
+    keys: func() -> list<string>;
+}
+
+interface search {
+    use types.{search-result};
+
+    /// Capability-gated: `search:query`. Synchronous; limits to `limit` hits.
+    query: func(text: string, limit: option<u32>) -> list<search-result>;
+}
+
+interface logging {
+    log-info: func(message: string);
+    log-warn: func(message: string);
+    log-error: func(message: string);
+}
+
+/// The world: host imports (plugin -> host calls) + plugin exports (host -> plugin).
+world basalt-plugin {
+    import vault;
+    import metadata;
+    import editor;
+    import ui;
+    import events;
+    import net;
+    import storage;
+    import search;
+    import logging;
+    import types;
+
+    export plugin;
+}
