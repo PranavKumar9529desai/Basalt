@@ -1,29 +1,61 @@
 # basalt-types — Shared Domain Types
 
-The foundational data model for Basalt's Rust crates. Defines the
-derivable/serializable types for the markdown AST, file metadata, typed
-frontmatter, and search results. Everything else in `crates/` depends on this
-crate; it depends only on `serde` and `serde_yaml_ng`.
+The foundational typed data model for Basalt's Rust crates: note metadata,
+typed frontmatter, the unified `TypedValue`, task data, leaf-kind
+classification, search result shapes, and shared path/wikilink utilities.
 
-Native Rust library (no wasm).
+This is a **data-model crate only** — no scanning, no parsing, no AST. The
+markdown/query AST (`MarkdownNode`, `Document`, `Expr`, …) lives in
+`basalt-parser` (`src/query/ast.rs`); scanning and parsing are its job (ADR-041).
+`basalt-types` defines only the serializable types those crates produce and
+consume across the Tauri ↔ frontend wire.
+
+Dependencies: `serde` (derive), `thiserror`, `serde_yaml_ng`, `serde_json`,
+`chrono` (serde/std only). Pure native Rust (no wasm). This is the leaf
+crate — it depends on no other `crates/` crate, and is consumed by
+`basalt-parser`, `basalt-vault`, `basalt-search`, `basalt-tables`,
+`basalt-task`, and `basalt-graph`.
 
 ## Modules
 
-| Module          | Provides                                                                 |
-| --------------- | ------------------------------------------------------------------------ |
-| `metadata`      | `FileMetadata` — tags/links/aliases + UTF-16 `Span`s (headings, tags, links, block IDs) |
-| `frontmatter`   | `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-030) |
-| `value`        | `TypedValue`, `compare_typed`, `parse_date_ts`, `yaml_to_typed` (ADR-030) |
-| `search`        | `Highlight`, `ContextLine`, `LineMatch`, `FileMatch`, `SearchContentResult`, `FileResult` |
-| `path_utils`    | `stem_of`, `stem_lower`, `is_md_path`, `is_canvas_path`, `is_note_path`, `mtime_secs` |
-| `wikilink`      | `wikilink_target`, `wikilink_target_owned` |
+| Module       | Provides                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `metadata`   | `FileMetadata` + `Span` — tags/links/embeds/aliases, UTF-16 `Span`s (headings, tags, links, block IDs), extracted `tasks`, and the `leaf_kind` wire field |
+| `frontmatter`| `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-030) |
+| `leaf_kind`  | `LeafKind` — the single wire type for leaf-kind classification: `Markdown` / `Drawing` / `Canvas` / `Kanban` (ADR-052) |
+| `task`       | `TaskData`, `TaskStatus`, `TaskPriority` — checkbox task lines with signifiers (ADR-048 Phase 1)          |
+| `value`      | `TypedValue`, `compare_typed`, `type_tier`, `parse_date_ts`, `parse_datetime_ts`, `yaml_to_typed`, `yaml_to_typed_pairs` (ADR-030) |
+| `search`     | `Highlight`, `ContextLine`, `LineMatch`, `FileMatch`, `SearchContentResult`, `FileResult`                 |
+| `path_utils` | `stem_of`, `stem_lower`, `is_md_path`, `is_canvas_path`, `is_drawing_path`, `is_note_path`, `mtime_secs`, `resolve_creation_path`, `PathError` |
+| `wikilink`   | `wikilink_target`, `wikilink_target_owned` — canonical wikilink target extraction                        |
 
-- **`TypedValue`** — the single internally-tagged value type (ADR-030 Phase 2); `FrontmatterValue` is a type alias for it
-- **`Search result types`** — snippets/highlights; see `basalt-tables` for `QueryResult`
+## Notes
+
+- **`TypedValue`** — the single internally-tagged value type (ADR-030 Phase 2),
+  shared by the frontmatter engine and DQL. `FrontmatterValue` is a type alias
+  for it. `yaml_to_typed` classifies strings as wikilink (`Link`), ISO date
+  (`Date`), ISO date-time (`DateTime`), or `Text`; `compare_typed`/`type_tier`
+  give a canonical total ordering across all types (incl. Date ↔ DateTime
+  temporal interop).
+- **`Span`** — UTF-16 code-unit offsets (CodeMirror), used for all editor-facing
+  locations in `FileMetadata`, `FrontmatterEntry`, and diagnostics.
+- **`FileMetadata`** — embeds (`![[image]]`) are separate from links (`[[Note]]`);
+  `tasks` and `leaf_kind` are `#[serde(default)]` so old binary caches stay
+  deserializable. `leaf_kind` is materialized by `basalt-vault::classify_leaf`
+  (ADR-052); `None` means classification not computed yet.
+- **`LeafKind`** — the one Rust authority for the frontend `leafType` union
+  (`"markdown" | "drawing" | "canvas" | "kanban"`, serde-lowercase +
+  `as_str()`); the frontend consumes it and never derives it.
+- **`TaskData`** — parsed by `basalt-parser::task_scan` during the ADR-041
+  metadata scan; stored in `FileMetadata.tasks`.
+- **Search result types** — snippets/highlights; see `basalt-tables` for
+  `QueryResult`.
 
 ## Documentation
 
 - ADR-022: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/022-frontmatter-engine.md)
 - ADR-030: [Rust Crates Quality Refactor](../../docs/adr/030-rust-crates-quality-refactor.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
+- ADR-052: [Leaf Kind Resolution](../../docs/adr/052-leaf-kind-resolution.md) — `LeafKind` wire type, `classify_leaf`
+- ADR-048: [Native Task Management](../../docs/adr/048-native-task-management-system.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
+- ADR-041: [Zero-AST Scanner + SIMD](../../docs/adr/041-zero-ast-parser-simd-optimization.md) — data model consumed by the metadata scan
 - ADR-008: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/008-native-search-architecture.md)
-

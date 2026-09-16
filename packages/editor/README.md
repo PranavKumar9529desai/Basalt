@@ -1,426 +1,381 @@
-# @workspace/editor — CodeMirror Markdown Editor
+# `@workspace/editor`
 
-The editor is Basalt's most important feature package. It wraps CodeMirror 6
-with a curated set of extensions for markdown editing: live preview, wiki-links
-and embeds, task lists, autocomplete, and custom syntax highlighting.
+CodeMirror 6 markdown editing surface for Basalt: live preview, reading
+mode, read-only preview panes, and block widgets, all driven by **one
+registry-assembled Lezer grammar**. The package is pure CM6 primitives —
+**no React, no Tauri IPC, no business state** (ADR-007 layer rule; no source
+file imports React). Two deliberate guarantees shape everything below:
 
-## Responsibility
+1. **Block widgets render DOM-only** — one HTML emitter per widget, no React
+   host, no portal anchors (see [Block widgets](#block-widgets--dom-only-renderer)).
+2. **Syntax is registry-driven** — every Basalt syntax is one manifest folded
+   into a single parser; there is no second grammar list (ADR-033).
 
-Pure CodeMirror editor primitives — **zero** business state, zero Tauri IPC,
-zero feature-level logic.
+~120 TS modules across `syntax/`, `preview/`, `input/`, `block-widgets/`,
+`frontmatter/`, `styling/`, `perf/`, `lib/` (see [Architecture](#architecture)).
 
-## Markdown Syntax Registry (ADR-033)
+Exported surface: a barrel (`src/index.ts`, pinned exactly by
+`tests/api/public-api.test.ts`) plus documented subpaths (`package.json`
+`exports`). External consumers import only from these two surfaces.
 
-All Basalt markdown syntax is **one Lezer grammar**, assembled declaratively
-from registered `SyntaxManifest`s — never hand-listed per file. The single
-source of truth is `src/syntax/registry.ts`:
-
-```ts
-// Every Basalt syntax boxes itself in a manifest:
-interface SyntaxManifest {
-  id: string; // e.g. "wikilink", "frontmatter", "dql"
-  description: string; // why a custom node is/isn't needed
-  nodeNames: string[]; // Lezer nodes this syntax addresses in the ONE parser
-  grammar?: MarkdownConfig[]; // custom Lezer configs, ONLY for parser collisions
-  hiddenMarks?: string[]; // delimiter nodes live-preview hides/mutes
-  fixtures: string[]; // real docs — the mandatory coverage-test gate
-}
-
-// Internal: `createBasaltGrammar()` in src/syntax/registry.ts folds the
-// manifests into the one MarkdownConfig[] consumed by the editor:
-import { createBasaltGrammar } from "./syntax/registry";
-```
-
-Registered syntaxes (in `basaltSyntaxManifests`): wikilinks **and `![[…]]`
-embeds**, YAML frontmatter, `==highlight==`, GFM tables, HTML blocks, the
-typed **Basalt fenced blocks** (` ```dql/Dataview ` → `DqlQuery`, ` ```tasks/task ` →
-`TasksQuery`, ` ```mermaid ` → `Mermaid`), `[x]`/`[/]`/`[-]` task-list
-statuses, and math. **Built-in markdown stays built-in** — the base parser
-owns tables, HTML blocks, and plain `FencedCode`; the registry never renames
-those. The one exception is Basalt's own fenced block languages, which get
-_typed_ nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — see
-["Basalt fenced blocks"](#basalt-fenced-blocks--typed-block-languages) below.
-
-`createEditorExtensions()` builds the markdown language with
-`createBasaltGrammar()`, so `syntax/registry.ts` is the **only** place the
-grammar list lives. Inline-parser precedence is declared per parser (the embed
-parser runs `before: "Image"` — see ADR-033) rather than by list order. See the
-[ADR-033 decision section](../../../docs/adr/033-syntax-registry.md).
-
-### Adding a custom grammar
-
-The default rule: **add a custom `MarkdownConfig` only when the base parser
-collides** (frontmatter `---` vs `HorizontalRule`, highlight `==` vs
-`Emphasis`, wikilink `[[` vs `Link`, embed `![[` vs `Image`). If the base
-parser already emits a usable node (tables, HTML blocks), declare its built-in
-name with no `grammar` and stop. Never rename built-in nodes.
-
-### Basalt fenced blocks — typed block languages
-
-The one rule exception: Basalt's own fenced block languages. Obsidian users
-write them as plain ` ``` ` fences — ` ```tasks ``, ` ```dql ``, ` ```mermaid ``
-— so the source syntax must stay CommonMark. But riding the generic
-`FencedCode` node forced every consumer to re-derive the language tag with its
-own regex. Instead, one tagged-fence parser (`src/syntax/fenced-blocks.ts`)
-re-emits those fences as **typed nodes** with the same span and caret behavior
-as `FencedCode`:
-
-| Info tag          | Node         |
-| ----------------- | ------------ |
-| `tasks`, `task`   | `TasksQuery` |
-| `dql`, `dataview` | `DqlQuery`   |
-| `mermaid`         | `Mermaid`    |
-
-Every other tag (` ```js `, ` ```ts `…) falls through to the base
-`FencedCode` parser untouched. `src/syntax/fenced-blocks.ts` is the extension
-point, and `registry.ts` folds it in via one shared manifest grammar
-(deduplicated by identity across the dql/tasks/mermaid manifests).
-
-**Adding a new Basalt block language** (e.g. ` ```kanban ``, ADR-050) is:
-
-1. One row in `basaltFencedBlockTags` (`src/syntax/fenced-blocks.ts`) mapping
-   the tag → node name — the parser is the single authority on the tag, no
-   regex anywhere; and
-2. A widget `BlockWidgetSpec` whose `matches` checks `node.type.name ===
-"KanbanBoard"` (see `block-widgets/task-query-widget.ts`), registered via
-   `registerBlockWidget`; plus a manifest entry so the coverage gate pins the
-   node.
-
-`isBasaltFencedBlockNode()` / `isBasaltFenceTag()` (`fenced-blocks.ts`) are the
-shared predicates the live-preview walker (`preview/code-blocks.ts`,
-`preview/collector.ts`) uses to treat these nodes as code blocks when no
-widget is active — never re-derive the tag list in the walker.
-
-Worked example — a `@@mention@@` inline syntax:
-
-```ts
-// 1) src/syntax/mention.ts — the Lezer MarkdownConfig (mirror highlight.ts)
-import { tags as t } from "@lezer/highlight";
-import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
-
-export const mentionExtension: MarkdownConfig = {
-  defineNodes: [
-    { name: "Mention", style: t.special(t.variableName) },
-    { name: "MentionMark", style: t.processingInstruction },
-  ],
-  parseInline: [
-    {
-      name: "Mention",
-      parse(cx: InlineContext, next: number, pos: number): number {
-        if (next !== 64 || cx.char(pos + 1) !== 64) return -1; // "@@"
-        for (let i = pos + 2; i < cx.end - 1; i++) {
-          if (cx.char(i) === 64 && cx.char(i + 1) === 64)
-            return cx.addElement(
-              cx.elt("Mention", pos, i + 2, [
-                cx.elt("MentionMark", pos, pos + 2),
-                cx.elt("MentionMark", i, i + 2),
-              ]),
-            );
-          if (cx.char(i) === 10) break; // single-line only
-        }
-        return -1; // not a mention — hand back to the next parser
-      },
-      // `before` is only needed when a base parser can steal your opener
-      // (e.g. "Emphasis" for ==, "Image" for ![). `@@` has no collision, so
-      // the default parser order is fine — omit `before`.
-    },
-  ],
-};
-```
-
-Precedence note: inline parsers run in order, and a parser may declare
-`before`/`after` to force a position relative to a base parser. Use `before`
-only when the base parser would otherwise swallow your opener (the highlight
-and embed parsers both set `before` — `"Emphasis"` and `"Image"` respectively);
-otherwise the default order is fine. `addElement` with `cx.elt(...)` is how you
-emit nodes with child marks; returning `-1` declines the match and lets later
-parsers try.
-
-```ts
-// 2) src/syntax/registry.ts — register it
-export const basaltSyntaxManifests: SyntaxManifest[] = [
-  // … existing manifests …
-  {
-    id: "mention",
-    description:
-      "@@mention@@ — custom inline node because it needs its own parser + marks.",
-    nodeNames: ["Mention", "MentionMark"],
-    grammar: [mentionExtension],
-    hiddenMarks: ["MentionMark"],
-    fixtures: ["Hey @@alice@@, review this"],
-  },
-];
-```
-
-That's the whole wiring. Everything else is automatic:
-
-- **Grammar** — `createBasaltGrammar()` folds `grammar` into the one list the
-  editor and the test helper consume.
-- **Coverage test** — `registry.test.ts` parses every `fixture` and asserts
-  each declared `nodeNames` entry appears. This is the mandatory
-  coverage contract; it's what caught the `![[` vs `![` Image collision. Add a
-  fixture for every collision-relevant form (opener, edge case, mixed).
-- **Live preview** — listing the delimiter in `hiddenMarks` folds it into the
-  shared `HIDE_MARKS` set in `preview/mark-hiding.ts` automatically.
-- **Lint/typecheck** — the editor package (`bunx tsc --noEmit`) and vitest suite
-  must stay green, then run `bun run lint`.
-
-Consumers address parsed nodes by the names you declare — e.g. the embed chip
-renderer walks `WikiLink`/`EmbedMark` nodes from the same parser. Give syntaxes
-readable names and keep them in `nodeNames` so preview/input features can rely
-on the registry as their schema.
-
-## Single Renderer (ADR-029)
-
-The editor uses **one CodeMirror 6 view** for both live and reading modes.
-There is no separate reading-mode component; both modes share the same CM6
-grammar, live-preview StateField, and view — only the mode-compartment
-extensions differ.
-
-Mode switching is controlled by `renderModeFacet` (`preview/render-mode.ts`),
-a `Facet<RenderMode>` where `RenderMode` is `"live" | "reading" | "source"`.
-The facet carries the current surface mode so every cursor-gating decoration
-and block-widget layer can opt into "always fully rendered" without
-re-deriving the mode per-element. The pre-built extension
-`renderModeReading` sets the facet to `"reading"`.
-
-`readingExtensions(config)` (`editor.ts`) builds the full reading-mode
-extension stack: the shared markdown grammar + live-preview plugins (same as
-live mode), plus reading-mode extras — `EMBED_MEDIA_THEME`, `embedMediaPlugin`,
-link handler, `EditorView.lineWrapping`. `readingModeExtras(config)` returns
-just the reading-specific extensions for use inside a CM6 Compartment.
-
-`EditorController.setMode("live" | "reading")` swaps the compartment
-extensions without recreating the view. Both modes share the same
-`livePreviewField` StateField — in reading mode, `handleEmbedNode` in
-`preview/embeds.ts` returns early (no cursor gating needed), deferring media
-rendering to `embedMediaPlugin`.
-
-See [ADR-029](../../../docs/adr/029-single-renderer-architecture.md).
-
-## Embed Rendering (ADR-034)
-
-Media embeds (`![[…]]`) are rendered by three cooperating pieces:
-
-**Shared widget** — `EmbedMediaWidget` (`input/embed-media.ts`) is the
-CM6 `WidgetType` for resolved media. `buildEmbedWidget(url, target)` creates
-an instance; it is called from both the live-preview walk and the
-reading-mode plugin.
-
-**Live preview** — `handleEmbedNode()` (`preview/embeds.ts`) walks
-`WikiLink`/`EmbedMark` syntax nodes, resolves the target via
-`resolveAssetFacet`, and emits an `EmbedMediaWidget` decoration via
-`buildEmbedWidget`.
-
-**Reading mode** — `embedMediaPlugin` (`input/embed-media.ts`) is a
-`ViewPlugin` that scans the syntax tree for `![[…]]` via
-`scanEmbedWikiLinks` and creates `Decoration.replace` widgets backed by
-`EmbedMediaWidget`. This plugin runs independently of the live-preview walk.
-
-**Table cells** — `renderInlineCell()` (`block-widgets/table-html.ts`)
-handles `![[…]]` inside rich table cells, using `classifyMediaExtension`
-from `input/embed-utils.ts` to route to `embedMediaHtml`.
-
-`resolveAssetFacet` (`types.ts`) provides the URL resolver; it is injected
-from the app-shell layer. `EMBED_MEDIA_THEME` (`input/embed-media.ts`)
-provides base styles for media elements (`img`, `video`, `audio`, `iframe`,
-fallback).
-
-See [ADR-034](../../../docs/adr/034-embed-rendering.md).
+---
 
 ## Public API
 
+### Barrel — value exports (exact list)
+
 ```ts
 import {
-  createEditorExtensions, // Full extension stack (ADR-029 live mode)
-  createEditorExtensionGroups, // Extensions partitioned by concern
-  previewExtensions, // Read-only preview pane (search results, etc.)
-  readingExtensions, // Full reading-mode stack (ADR-029)
-  readingModeExtras, // Reading-specific extras for the mode compartment
-  contextMenuExtension, // Right-click state capture
+  attachScrollHeader,        // ADR-023 title slot into .cm-scroller
+  buildTaskLine,             // canonical "- [x] …" line (Rust serializer mirror)
+  clearQueryCache,           // drop cached DQL results (vault reindex)
+  clearTaskQueryCache,       // drop cached ```tasks results
+  contextMenuExtension,      // right-click state capture, no UI
+  createEditorExtensionGroups, // extensions partitioned for isolation benchmark
+  createEditorExtensions,    // the full production stack
+  findActiveMarkdownEditor,  // focused (else first visible) EditorView
+  handleTagsInLine,          // #tag marks for one line, skips code blocks
+  readingExtensions,         // full reading-mode stack (ADR-029)
+  readingModeExtras,         // reading-only pieces for the mode compartment
+  refreshBlockWidgets,       // refresh live tasks + DQL widgets in place
+  refreshTaskQueryWidgets,   // refresh live ```tasks widgets in place
+  renderModeReading,         // extension: force full render ("reading" facet)
+  requestPreviewRebuild,     // one synchronous preview rebuild (WASM boot race)
+  sanitizeHtml,              // DOMPurify strict allow-list (the XSS boundary)
 } from "@workspace/editor";
-import type {
-  EditorConfig,
-  EditorExtensionGroups,
-  FetchLinksFn,
-  FetchTagsFn,
-  RenderMode,
-  ContextMenuState,
-} from "@workspace/editor";
-
-// Facet for live/reading/source mode — used to gate cursor-based decorations
-import { renderModeFacet, renderModeReading } from "@workspace/editor";
 ```
 
-### `createEditorExtensions(config: EditorConfig): Extension[]`
+Type exports: `EditorConfig`, `EditorExtensionGroups`, `ContextMenuState`,
+`TaskQuery`, `QueryResult`, `TaskRowActionFn` (compile-time-pinned in
+`public-api.test.ts`).
 
-Builds the full stack of CM6 extensions:
+**Not in the barrel** (reachable only via relative import or their home
+module, or the `./types` subpath): `previewExtensions()` and `renderModeFacet`
+/ `RenderMode` live in `editor.ts` / `preview/render-mode.ts`;
+`FetchLinksFn`/`FetchTagsFn` live in `types.ts`. The barrel is a consumer
+contract — new external imports must update both `src/index.ts` and the test.
 
-- **Syntax**: markdown language via the syntax registry (frontmatter,
-  `==highlight==`, `[[WikiLinks]]` + `![[embeds]]`, tables, HTML blocks,
-  typed Basalt fenced blocks → widget nodes — `TasksQuery`/`DqlQuery`/`Mermaid`)
-- **Styling**: custom editor theme (via `EditorView.theme()` + `HighlightStyle`)
-- **Live preview**: decorations for headings, blockquotes, code blocks, callouts,
-  tables, lists, inline marks (bold/italic/code/wiki-link/highlight/strikethrough),
-  embeds (ADR-034), tag highlighting, mark hiding
-- **Task lists**: clickable `- [ ]` / `- [x]` checkboxes
-- **Autocomplete**: `[[link` and `#tag` suggestions via callbacks
-- **Editable**: close brackets, line wrapping, backtick keymap
+### Signature notes
 
-### `contextMenuExtension(onContextMenu): Extension`
+- `createEditorExtensions(config: EditorConfig): Extension[]` — the full
+  production stack. Group composition order (behavior, not accident):
+  `base → syntax → input → livePreview → suggestions → links → blockWidgets`
+  (`editor.ts:39`).
+- `createEditorExtensionGroups(config): EditorExtensionGroups` — the same
+  stack partitioned into seven named groups (`base`, `syntax`, `input`,
+  `livePreview`, `suggestions`, `links`, `blockWidgets`) so the typing
+  benchmark can attribute per-keystroke cost (ADR-019/040). The union of all
+  groups equals the full stack.
+- `readingExtensions(config)` / `readingModeExtras(config)` — both take the
+  same **inline** config shape (there is no `ReadingConfig` type):
+  `{ runQuery?, runTasksQuery?, onOpenLink?, onOpenTag?, openExternalLink?,
+  resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
+  [Single renderer](#single-renderer-adr-029).
+- `contextMenuExtension(onContextMenu: (state: ContextMenuState) => void)` —
+  captures right-click position + selection (`{ from, to, text, isWord }`)
+  and `inTable`; on a rendered table widget it first moves the caret into the
+  table source so the table submenu appears. Pure state capture.
+- `attachScrollHeader(view, slot): () => void` — slots a full-width header
+  block as the first child of `.cm-scroller` and sets the `data-basalt-title`
+  layout flag; returns a cleanup. The caller owns the React root (ADR-023).
+- `buildTaskLine(parts: TaskLineParts): string` — TS mirror of the canonical
+  serializer in `crates/basalt-task/src/serializer.rs` (signifier layout
+  `- [x] desc 🔺 ➕… 📅… 🆔… #tags`). Tasks are text; the editor is the only
+  file writer (ADR-048).
+- `handleTagsInLine(lineFrom, lineText, codeBlockRanges, collector)` — scans
+  one line for `#tags`, adds `cm-live-tag` marks, skipping code-block ranges.
+- `sanitizeHtml(raw): string` — the one XSS boundary: DOMPurify under the
+  browser's own HTML5 parser (closes the mXSS class server-side sanitizers
+  can't). Strict allow-list shared by every HTML render surface; insert the
+  result verbatim into HTML sinks (`preview/html-sanitize.ts`).
+- Cache/refresh trio: `clearQueryCache`, `clearTaskQueryCache` (vault
+  reindex), `refreshTaskQueryWidgets`/`refreshBlockWidgets` (in-place refresh
+  of mounted, viewport-visible widgets).
 
-A CM6 DOM event handler that captures right-click events and provides
-cursor position + selection text. Pure state capture — no UI.
+### Subpaths (`package.json` `exports`)
 
-### `createEditorExtensionGroups(config: EditorConfig): EditorExtensionGroups`
+| Subpath | Surface (pinned by `public-api.test.ts`) |
+| ------- | ---------------------------------------- |
+| `/table-mutations` | `insertRowAbove/insertRowBelow/deleteRow/insertColumnLeft/insertColumnRight/deleteColumn` |
+| `/table-navigation` | `tablePositionAtCursor` |
+| `/task-signifiers` | `parseTaskSignifiers`, `cycleStatus`, `statusToCheckboxChar`, `statusFromCheckboxChar` |
+| `/task-line` | `buildTaskLine`, `TaskLineParts` |
+| `/paste-extension` | `RGBA_PASTE_DIMS_TYPE`, `PasteRichChoice` |
+| `/live-preview` | `livePreviewField`, `getBlockWidgetModel` |
+| `/types` | `EditorConfig`, `FrontmatterModel`, `FetchLinksFn`, `FetchTagsFn`, paste/frontmatter types |
+| `/active-editor` | `findActiveMarkdownEditor` |
+| `/editor-benchmark` | `editorBenchmarkState`, `runTypingBenchmark`, `runIsolationBenchmark`, `formatBenchmarkReport` |
+| `/watchdog` | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport` |
+| `/test-utils` | `makeCollector` (preview-walk test collector) |
 
-Partitions extensions by concern (syntax, preview, styling, input, etc.) into
-named groups. Used by the benchmark harness to isolate per-group extension
-cost. The full stack is the union of all groups.
+---
 
-### `previewExtensions(): Extension[]`
+## Markdown Syntax Registry (ADR-033)
 
-A small set of markdown extensions for a read-only preview pane (e.g. search
-results). Grammar + syntax highlighting only — no interaction, no widgets.
+All Basalt markdown syntax is **one Lezer grammar**, assembled from
+registered `SyntaxManifest`s (`src/syntax/registry.ts`) — never hand-listed
+per file. `createBasaltGrammar()` folds each manifest's `grammar` into the
+single `MarkdownConfig[]` (identity-deduped, in manifest order) consumed by
+every `markdown({ extensions })` call across edit, reading, and preview
+surfaces (`editor-groups.ts:72`, `editor.ts`).
 
-### `readingExtensions(config: ReadingConfig): Extension[]`
+```ts
+interface SyntaxManifest {
+  id: string;          // e.g. "wikilink", "frontmatter", "dql"
+  description: string; // why a custom node is/isn't needed
+  nodeNames: string[]; // Lezer nodes this syntax addresses in the ONE parser
+  grammar?: MarkdownConfig[]; // custom configs, ONLY for parser collisions
+  hiddenMarks?: string[]; // delimiter nodes live-preview hides/mutes
+  fixtures: string[];  // real docs — the mandatory coverage-test gate
+}
+```
 
-Full extension stack for reading mode (ADR-029). Includes the shared
-markdown grammar + live-preview plugins (same as live mode) plus
-reading-mode extras: `EMBED_MEDIA_THEME`, `embedMediaPlugin`,
-`readingLinkHandler`, `EditorView.lineWrapping`. The config supplies only
-the optional callbacks needed by reading mode (`runQuery`, `onOpenLink`,
-`openExternalLink`, `resolveAsset`, `parseFrontmatter`).
+Registered syntaxes (`basaltSyntaxManifests`): `[[wiki-links]]` **and
+`![[…]]` embeds**, YAML frontmatter, `==highlight==`, GFM tables, HTML
+blocks, `$…$`/`$$…$$` math, `[x]/[/]/[-]` task-list statuses, and the typed
+**Basalt fenced blocks** (` ```tasks/task ` → `TasksQuery`,
+` ```dql/dataview ` → `DqlQuery`, ` ```mermaid ` → `Mermaid`).
 
-### `readingModeExtras(config: ReadingConfig): Extension[]`
+**Built-in markdown stays built-in.** Tables and HTML blocks declare their
+base-parser node names (`Table`, `HTMLBlock`) with no custom `grammar`; the
+registry never renames built-in nodes. The one exception: Basalt's own fenced
+languages. The base parser emits plain `FencedCode`, which would force every
+consumer to re-derive the info tag with its own regex — so a single
+tagged-fence parser (`syntax/fenced-blocks.ts`, `before: "FencedCode"`)
+re-emits those three tags as **typed nodes** with the same span and caret
+behavior; every other tag falls through to the base parser untouched.
+Adding a block language = one row in `basaltFencedBlockTags` + a
+`BlockWidgetSpec` via `registerBlockWidget` + a manifest entry.
 
-Reading-specific extensions only — block widgets, embed media plugin,
-link handler, `renderModeReading`, `readOnly`, non-editable. Used inside
-the mode compartment; the shared grammar + live-preview live outside it.
+**Precedence is declared per parser, not by list order:**
 
-### `renderModeFacet` / `renderModeReading`
+| Syntax | Precedence | Why |
+| ------ | ---------- | --- |
+| `==highlight==` | `after: "Emphasis"` | base emphasis wins the opener at the same position (`highlight.ts:50`) |
+| `$…$` inline math | `after: "Emphasis"` | `_$x$_` → Emphasis wraps InlineMath (`math.ts:59`) |
+| `![[…]]` embed | `before: "Image"` | `Image` would swallow `![` (`wiki-links.ts:62`) |
+| `[[…]]` wikilink | `before: "Link"` | base link parser would steal `[[` (`wiki-links.ts:56`) |
+| frontmatter `---` | `before: "HorizontalRule"` | HR parser would steal the opener (`frontmatter.ts:20`) |
+| tagged fences | `before: "FencedCode"` | re-emit fences before the base block parser (`fenced-blocks.ts:80`) |
+| `$$…$$` block math | `before: "FencedCode"` | idem (`math.ts:118`) |
+| task statuses | `after: "SetextHeading"`, `before: "TaskList"` | one parser for all six statuses (`task-status.ts:49`) |
 
-`renderModeFacet` is the `Facet<RenderMode>` that carries the current
-surface mode (`"live" | "reading" | "source"`). `renderModeReading` is
-a pre-built extension that sets the facet to `"reading"`. Both are
-exported from `@workspace/editor` for consumers that need to gate
-behavior on the active render mode.
+**Coverage gate:** `registry.test.ts` parses every `fixture` and asserts each
+declared `nodeNames` entry appears — the mandatory contract that caught the
+`![[` vs `![` Image collision. Fixtures must cover every collision-relevant
+form. `hiddenMarks` entries fold into the shared `HIDE_MARKS` set
+(`preview/mark-hiding.ts` via `syntaxHiddenMarks()`), so live preview
+automatically hides the delimiters the manifest names.
+
+Consumers address parsed nodes by the declared names — e.g. the embed chip
+walks `WikiLink`/`EmbedMark` from the same parser. The registry is the schema
+preview/input features rely on.
+
+---
+
+## Single renderer (ADR-029)
+
+The editor uses **one CodeMirror 6 view** for live preview and reading mode:
+same grammar, same `livePreviewField` StateField, same view — only the
+mode-compartment extensions differ.
+
+`renderModeFacet` (`preview/render-mode.ts`) is the single
+`Facet<RenderMode>` carrying the surface mode — `"live" | "reading" |
+"source"` (default `"live"`; `"source"` reserved). Every cursor-gating
+decoration and block-widget layer reads it instead of re-deriving the mode:
+in live mode, raw syntax is revealed on the caret line; in reading mode
+everything renders fully. The pre-built extension `renderModeReading` sets
+the facet to `"reading"`.
+
+The package ships the two reading pieces the app composes:
+
+- `readingExtensions(config)` — the full reading-mode stack: shared markdown
+  grammar + code highlighting + live-preview plugins (same as live mode),
+  plus task chrome (`TASK_CHECKBOX_THEME`, `taskListPlugin`), all block
+  widgets rendered rich, embed media plugin, `readingLinkHandler()`, and
+  `EditorView.lineWrapping`, with the `resolveAsset` / `openTag` /
+  `openExternalLink` facets injected from the config.
+- `readingModeExtras(config)` — only the reading-specific compartment pieces:
+  task chrome, block widgets, embed media, link handler, `renderModeReading`,
+  `EditorState.readOnly.of(true)`, `EditorView.editable.of(false)`. The
+  shared grammar + live-preview stay **outside** the compartment.
+
+The package itself owns no controller: the app's
+`EditorController.setMode("edit" | "reading")` swaps the compartment without
+recreating the view. In reading mode `handleEmbedNode`
+(`preview/embeds.ts:124`) returns early — the caret-reveal never applies and
+media rendering is deferred to `embedMediaPlugin` (ADR-034). Task checkboxes
+stay clickable on readOnly states (they dispatch a doc change; Obsidian
+parity, ADR-048 §17.1).
+
+Read-only preview panes (search results) use `previewExtensions()`
+(`editor.ts:57`): grammar + highlighting + live preview + **dim-mode
+frontmatter** (tinted YAML, no parser/panel) + the HTML/table/mermaid/math
+widgets + `renderModeReading` + line wrapping — no DQL/tasks, no
+interaction.
+
+---
+
+## Block widgets — DOM-only renderer, no React host
+
+Historical note: the widget layer used to mount React islands
+(`TaskQueryBlock.tsx` + a `taskQueryRendererFacet`); that host is gone.
+Block widgets are **DOM-only** end to end — the package kept its purity rule
+(ADR-007) and shaved a React reconciler off every keystroke (ADR-019).
+
+For ```tasks, one emitter serves every surface
+(`block-widgets/task-query-html.ts`):
+
+```
+renderTaskQueryResult(result, parsed, { interactive })
+```
+
+- `interactive: false` (reading, search preview, PDF export): static rows,
+  `span` checkboxes, no chrome.
+- `interactive: true` (live preview): the **same** structure plus the native
+  toolbar and per-row action menus, with `button` checkboxes. One stylesheet
+  (`TASK_WIDGET_THEME`) for every surface.
+
+Interactivity is bound by `bindTaskQueryInteractions(div, view, from, to,
+parsed, deps)` (`task-query-interactions.ts`): one **delegated** listener set
+per subtree on the shell div (survives `innerHTML` swaps; re-bound after each
+swap so handlers never stack), toolbar edits rewrite the block body through
+an undoable `view.dispatch`.
+
+The live gate is the render-mode facet — no other mode flag exists
+(`task-query-widget.ts:360`):
+
+```ts
+const isLive = state.facet(renderModeFacet) === "live";
+```
+
+`inCursor` (raw-source reveal under the caret) is live-mode-only
+(`parse` at `task-query-widget.ts:334`); `ignoreEvent` returns `true` so a
+click inside the block never moves the caret into it (only the code-toggle
+reveals raw text). Content stays cached per query text; the refresh functions
+re-render mounted, viewport-visible widgets in place (ADR-040
+widget-detachment rule: `toDOM` verifies attachment before painting).
+
+Widget roster (registered via `blockWidgetSpecsFacet` /
+`registerBlockWidget` in `block-widgets/registry.ts`, dispatched from the
+live-preview walk):
+
+| Widget | Node | Module |
+| ------ | ---- | ------ |
+| Frontmatter properties | `YAMLFrontMatter` | `block-widgets/frontmatter-block.ts` (+ `frontmatter/` widget domain) |
+| Sanitized HTML blocks | `HTMLBlock` | `block-widgets/html-block.ts` |
+| Rich tables | `Table` | `block-widgets/table-widget.ts` (+ `table-*.ts`) |
+| Mermaid diagrams | `Mermaid` | `block-widgets/mermaid-widget.ts` |
+| Math / KaTeX | `BlockMath` | `block-widgets/math-widget.ts` |
+| DQL results | `DqlQuery` | `block-widgets/dql-widget.ts` |
+| Task queries | `TasksQuery` | `block-widgets/task-query-widget.ts` |
+
+`commonBlockWidgetExtensions(config?)` (`editor-groups.ts:104`) registers the
+HTML/table/mermaid/math widgets plus themes unconditionally, and adds DQL
+(needs `runQuery`/`onOpenLink`) and tasks (needs `runTasksQuery`, plus
+`onToggleTask`/`onEditTask` for the row-action seams) when their callbacks
+are supplied. The frontmatter widget is a separate group
+(`frontmatterBlockWidgetGroup`) gated on a configured parser, with
+`frontmatterDimMode` for read-only panes.
+
+---
+
+## Embeds (ADR-034)
+
+`![[…]]` media embeds render through three cooperating pieces:
+
+- **Facet seam** — `resolveAssetFacet` (`facets.ts`, not `types.ts`) injects
+  the target→URL resolver from the feature layer; `packages/editor` stays
+  pure.
+- **Shared widget** — `EmbedMediaWidget` / `buildEmbedWidget(url, target)`
+  (`input/embed-media.ts`), the `WidgetType` for resolved media, used by both
+  pathways.
+- **Two emitters** — live preview: `handleEmbedNode`
+  (`preview/embeds.ts`) walks `WikiLink`/`EmbedMark` nodes and emits a compact
+  embed chip (raw source under the caret); reading mode: `embedMediaPlugin`
+  (`input/embed-media.ts`) scans `![[…]]` via `scanEmbedWikiLinks` and
+  replaces with the full media widget. Rich table cells route embeds through
+  `renderInlineCell` + `classifyMediaExtension` (`block-widgets/table-html.ts`,
+  `input/embed-utils.ts`).
+
+`EMBED_MEDIA_THEME` styles `img`/`video`/`audio`/`iframe` and the fallback.
+
+---
+
+## Live-preview engine (ADR-019 / ADR-040)
+
+`preview/live-preview.ts` owns one `livePreviewField` StateField fed by a
+**single fused pre-order walk** (`preview/collector/`) — every decoration
+(headings, blockquotes, callouts, code blocks, lists, inline marks, tables,
+mark hiding, tags, block widgets, HR) is collected in one pass into a
+viewport-independent field, so scrolling triggers zero rebuilds. Typing takes
+the `O(Δ)` position-map path past `LAZY_DOC_THRESHOLD` (48 KB, with
+hysteresis); a `previewScheduler` defers idle rebuilds. `requestPreviewRebuild`
+is the one sanctioned synchronous catch-up for the boot-time WASM parse race.
+The `EditorExtensionGroups` decomposition feeds the isolation benchmark
+(`perf/benchmark.ts`): the ADR-019 gate is p95 ≤ 4 ms @ 100 KB full stack;
+ADR-040 targets p95 ≤ 2 ms. `perf/watchdog.ts` is the dev main-thread
+watchdog.
+
+---
 
 ## Architecture
 
-The editor is organized by conceptual function, NOT by file type:
+Organized by conceptual function, not file type:
 
 ```
 src/
-├── syntax/              # Language syntax extensions (Lezer MarkdownConfig)
-│   ├── frontmatter.ts     # YAML frontmatter parser
-│   ├── fenced-blocks.ts   # Typed Basalt fenced blocks → TasksQuery/DqlQuery/Mermaid (tag table)
-│   ├── highlight.ts       # ==highlight== syntax extension
-│   ├── wiki-links.ts    # [[WikiLink]] + ![[embed]] parser + click handler
-│   ├── registry.ts      # SyntaxManifest registry → createBasaltGrammar() (ADR-033)
-│   └── index.ts
-├── preview/             # Live preview visual decoration system
-│   ├── live-preview.ts  # Orchestrator: StateField + ViewPlugin
-│   ├── links.ts         # Reading-mode link click handler
-│   ├── callout-data.ts  # Callout alias/icon/color lookup tables
-│   ├── blockquotes.ts / callouts.ts / code-blocks.ts / embeds.ts
-│   ├── frontmatter.ts / headings.ts / inline-marks.ts / lists.ts
-│   ├── mark-hiding.ts / tables.ts / render-mode.ts / types.ts
-├── input/               # User interaction & input handling
-│   ├── table-source.ts       # Table model + parse/serialize (pure)
-│   ├── table-mutations.ts    # Row/cell table mutations
-│   ├── table-columns.ts      # Column table mutations
-│   ├── table-navigation.ts   # tableNavigationKeymap
-│   ├── backticks.ts / context-menu.ts / suggestions.ts / task-list.ts
-│   ├── embed-media.ts   # EmbedMediaWidget + reading-mode plugin (ADR-034)
-│   ├── embed-utils.ts / paste-extension.ts
-│   └── index.ts
-├── styling/             # CodeMirror editor visual theme (NOT SAT tokens)
-│   ├── base.ts          # EditorView.theme() + HighlightStyle
-│   ├── highlight-override.ts
-│   └── index.ts
-├── block-widgets/       # Decoration/block widget collection
-│   ├── frontmatter-block.ts  # YAML frontmatter block widget + facets
-│   ├── table-widget.ts       # Rich table widget — lifecycle + BlockWidgetSpec
-│   ├── table-render.ts       # Table DOM builder + cell events
-│   ├── table-chrome.ts       # Table interactive chrome (ghost col/row, zones)
-│   ├── table-{parse,html,theme,state}.ts  # Table model, HTML, theme, raw mode
-│   ├── dql-widget.ts    # DQL query block
-│   ├── html-block.ts    # HTML block widget
-│   ├── utils.ts         # Block-widget helpers
-│   └── registry.ts
-├── frontmatter/         # Frontmatter Properties widget domain
-│   ├── widget.ts        # FrontmatterWidget (CM6 WidgetType) + value editing
-│   ├── utils.ts         # Value-type helpers
-│   └── icons.ts         # Field-type icons
-├── perf/                # Performance observability
-│   ├── benchmark.ts     # runTypingBenchmark() — editor perf harness
-│   └── watchdog.ts      # Main-thread watchdog (dev)
-├── syntax/code-highlight-style.ts  # Per-language code highlight overrides
-├── scroll-header.ts     # Adapter that slots a React title into .cm-scroller (ADR-023)
-├── editor.ts            # createEditorExtensions() — the main factory
-├── types.ts             # EditorConfig, FetchLinksFn, FetchTagsFn
-└── index.ts             # Public API barrel
+├── syntax/         # Lezer MarkdownConfigs + the SyntaxManifest registry (ADR-033)
+├── preview/        # Single-pass live-preview engine: live-preview.ts, collector/, scheduler/
+├── input/          # Interaction: fences.ts (Enter fence seal), table-*, suggestions,
+│                   #   task-list, task-signifiers, context-menu, paste-extension,
+│                   #   embed-media / embed-utils / embed-state
+├── block-widgets/  # DOM-only widget collection: registry.ts kernel +
+│                   #   frontmatter/table/dql/tasks/html/mermaid/math (+ task-query-parser/,
+│                   #   task-query-theme/ subdomains)
+├── frontmatter/    # FrontmatterWidget CM6 domain: widget, value-utils, icons
+├── styling/        # CM6 EditorView.baseTheme/theme + HighlightStyle (NOT SAT tokens)
+├── perf/           # typing benchmark harness + dev watchdog
+├── lib/            # task-line (Rust serializer mirror), active-editor
+├── test-utils/     # makeCollector test harness
+├── facets.ts       # the injection seams (resolveAsset, openExternalLink, openTag)
+├── editor.ts       # createEditorExtensions / previewExtensions / reading* factories
+└── index.ts        # the barrel (pinned by public-api.test.ts)
 ```
 
-## Why this structure?
+`styling/` is named over `themes/` to avoid confusion with
+`@workspace/theme` (the SAT design-token system): the editor "theme" is a
+CodeMirror `EditorView.theme()` referencing SAT tokens via CSS variables.
 
-| Directory  | Contains                                                     | Not to be confused with               |
-| ---------- | ------------------------------------------------------------ | ------------------------------------- |
-| `syntax/`  | Lezer parser extensions that add/change markdown syntax      | —                                     |
-| `preview/` | Visual decoration plugins that change how the editor _looks_ | —                                     |
-| `input/`   | User interaction: keyboard, mouse, autocomplete              | —                                     |
-| `styling/` | CM6 `EditorView.theme()` + `HighlightStyle`                  | `packages/theme/` (SAT design tokens) |
+---
 
-The name `styling/` was chosen over `themes/` to avoid confusion with
-`@workspace/theme` (the SAT CSS token system). The editor "theme" is a
-CodeMirror `EditorView.theme()` configuration that references SAT tokens
-via CSS variables — it's not a design token system itself.
+## Feature-layer integration
 
-## Block-Widget Controls: React Host + DOM Fallback
+The package is pure; the app injects behavior through facets
+(`src/facets.ts` + per-widget facet modules): `resolveAssetFacet`,
+`openExternalLinkFacet`, `openTagFacet`, `runQueryFacet`/`openLinkFacet`
+(DQL), `getTasksQueryFacet`/`onToggleTaskFacet`/`onEditTaskFacet` (tasks),
+`frontmatterParserFacet`/`frontmatterEditFacet`/`frontmatterFetchFacet`
+(frontmatter) — all wired from `EditorConfig` callbacks.
 
-Block widgets (`dql, `tasks, rich tables) must stay off the React/Codemirror
-typing path — the ADR-019 gate (typing p95 ≤ 4 ms) measures an unchanged,
-**DOM-only** `buildPreviewState`. The rule, applied to the ```tasks widget:
+App-side consumers of the package surfaces: the `<Host>` wrapper with
+`onViewReady` (`apps/tauri/src/features/editor/components/Host.tsx`), the
+`useEditorCommands` command-palette hook
+(`apps/tauri/src/shared/commands/editorCommands.tsx`), the
+`EditorController.setMode("edit" | "reading")` compartment swap, and Vault
+reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
-- **The walk stays DOM-only.** The decoration walk emits only the widget
-  container (`.cm-task-result`) and a content slide-in slot
-  (`[data-slot="cm-task-content"]`); mounting is deferred with
-  `queueMicrotask` so the synchronous walk never runs React (ADR-019).
-- **One React tree per container.** When the host facet is present (live
-  preview in the app), the host mounts a single full **shadcn component tree**
-  — `TaskQueryBlock` (toolbar, grouped rows, row menus, footer) — into the
-  slot via one `createRoot`. Rows render in React from the same pure
-  view-model (`block-widgets/task-query-model.ts`) the DOM path uses; nothing
-  is built as HTML strings or portaled into anchors. Row toggles/edits drive
-  the seams directly (`features/tasks/components/query-block/TaskQueryBlock.tsx`).
-- **DOM fallback for facet-less surfaces.** Reading mode, search preview, and
-  PDF export have no host facet and no React — the widget renders the same
-  view-model as a DOM-only shell (`block-widgets/task-query-html.ts`), and
-  `packages/editor` never imports React (ADR-007 / layer rule). The host
-  (`taskQueryRendererFacet`) double-gates on `ctx.isLive`, so read-only
-  surfaces keep the plain shell even when the facet is present.
-- **Facet-injected seams.** `onToggleTaskFacet` / `onEditTaskFacet` inject the
-  row-action seams and `openLinkFacet` the backlink handler, mirroring how the
-  renderer host is injected — all from `block-widgets/task-query-widget.ts`.
-- **Lifecycle contract.** `MountTaskQueryIslandsFn(container, ctx) => cleanup`
-  returns a teardown that unmounts what that call mounted. `TaskQueryWidget`
-  runs the previous cleanup before re-mounting (content swaps rebuild the
-  container), and `WidgetType.destroy()` runs the latest cleanup via
-  `queueMicrotask` so a render never races an unmount.
-- **Speed contract:** each container has exactly one React root, torn down on
-  remount/destroy (a 663-row block costs one reconciler, not 663
-  `createRoot()` cycles). Controls render only in live mode; the DOM shell is
-  identical across live, reading, search-preview, and PDF-export surfaces.
+---
 
-The host lives in the feature layer
-(`mountTaskQueryIslands` in `features/tasks/components/query-block/`), keeping
-this package free of React and Tauri.
+## ADRs
 
-## External conventions (for feature-layer consumers)
-
-The React `<Host>` wrapper with `onViewReady` lives in
-`apps/tauri/src/features/editor/components/Host.tsx`.
-
-The `useEditorCommands` hook (registers bold/italic/etc. in the global command
-palette) lives in `apps/tauri/src/shared/commands/editorCommands.tsx`.
+- ADR-033 Syntax Registry — one grammar, manifest-driven (`docs/adr/033-syntax-registry.md`)
+- ADR-029 Single Renderer — one CM6 view for live + reading (`docs/adr/029-single-renderer-architecture.md`)
+- ADR-034 Embed Rendering (`docs/adr/034-embed-rendering.md`)
+- ADR-019 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/019-editor-decoration-pipeline.md`)
+- ADR-040 Typing Latency — p95 ≤ 2 ms target, 48 KB lazy-map (`docs/adr/040-editor-typing-latency-optimization.md`)
+- ADR-022 Frontmatter Engine — widget + facet purity rules (`docs/adr/022-frontmatter-engine.md`)
+- ADR-023 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/023-inline-title-rename.md`)
+- ADR-048 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/048-native-task-management-system.md`)
+- ADR-031 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/031-pdf-export-snapshot-reading-mode.md`)
+- ADR-007 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/007-typescript-rust-responsibilities.md`)

@@ -122,7 +122,7 @@ TTI instrumentation (ADR-017) is spread across two sides:
 | Active note + stats           | `features/editor/store.ts`                             | `useActiveNoteStore` — **stats only, never content**                               |
 | Search + switcher             | `features/search/store.ts`                             | Seq guards against out-of-order IPC                                                |
 | Settings                      | `features/settings/`                                   | `useSetting(key)` selector + settings-section registry                             |
-| Command/keybinding registries | `packages/commands`, `packages/keybindings`            | `CommandProvider`/`KeybindingProvider` at root                                     |
+| Command/keybinding registries | `packages/commands`, `packages/keybindings`            | `KeybindingProvider` + `KeybindingListener`; `commandService` read by `CommandPalette` |
 
 ---
 
@@ -171,8 +171,8 @@ commands/
 | Registry            | Package file                     | Entries                                     | Rendered by                                   |
 | ------------------- | -------------------------------- | ------------------------------------------- | --------------------------------------------- |
 | `viewRegistry`      | `packages/views/src/registry.ts` | `file-explorer` (left), `backlinks` (right) | `app-shell/SideDock.tsx` (generic)            |
-| `leafRegistry`      | `packages/views/src/leaf.tsx`    | `markdown`, `graph` (lazy)                  | tab content resolution in `Shell`             |
-| `commandService`    | `packages/commands`              | editor/search/settings/tab commands         | `CommandProvider` + Ctrl+P UI                 |
+| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | `markdown`, `graph` (lazy)                  | tab content resolution in `Shell`             |
+| `commandService`    | `packages/commands`              | editor/search/settings/tab commands         | `CommandPalette` (reads `commandService` directly) |
 | `keybindingService` | `packages/keybindings`           | `keybindings.json` rules + `when` clauses   | `KeybindingListener` (single window listener) |
 | Settings sections   | `features/settings/store.ts`     | `registerSection` (plugin seam)             | `SettingsModal`                               |
 

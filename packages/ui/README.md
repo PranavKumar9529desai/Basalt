@@ -21,46 +21,110 @@ They MAY contain:
 - Internal UI state (hover, open/close, scroll position)
 - Refs for DOM measurement
 - Event handlers that call prop callbacks
-- Layout/styling using Tailwind + `--sat-*` CSS variables
+- Layout/styling using Tailwind + `--sat-*` CSS variables (see `@workspace/theme`)
 
-## Component Organization
+## Package Layout
+
+`package.json` exposes deep import paths — every module is importable on its
+own for tree-shaking. The root barrel (`src/index.ts`) re-exports **only
+utilities and hooks**; components are never imported from `@workspace/ui`
+itself.
 
 ```
-src/components/
-├── ui/                  # Atomic shadcn/Base UI primitives (do not manually edit)
-│   ├── button.tsx
-│   ├── command.tsx
-│   ├── context-menu.tsx
-│   ├── dialog.tsx
-│   ├── dialog-frame.tsx
-│   ├── input.tsx
-│   ├── scroll-area.tsx
-│   ├── separator.tsx
-│   ├── textarea.tsx
-│   └── tooltip.tsx
-├── command-palette/     # Feature-group panels — each a folder with an index barrel
-├── confirm-dialog/
-├── file-tree/
-├── header-band/          # HeaderBandRule — the unified header band cut-through
-├── input-dialog/
-├── palette-shell/
-├── ribbon/               # Ribbon + RibbonItem (far-left quick-access bar)
-├── sidebar/              # ResizeHandle, SidebarHeader, SidebarPanel
-└── tabs/                 # TabsBar, TabItem, TabListFrame, types, useTabChrome
+src/
+├── components/
+│   ├── ui/             # Flat shadcn/Base UI primitives (do not manually edit)
+│   └── <feature>/      # Feature-group components — folder with an index.ts barrel
+├── lib/                # cn, path utils, media classification
+├── hooks/              # useClickOutside, useMediaQuery, useResizeObserver
+└── styles/             # globals.css + editor.css (theme tokens, editor chrome)
+        ── imported once by apps/tauri/src/main.tsx; do not import per-component
 ```
 
 ### Convention: Folder vs Flat
 
 | Rule                             | When to use                                                |
 | -------------------------------- | ---------------------------------------------------------- |
-| **Folder** (`tabs/`, `sidebar/`) | Multi-file components (types, subcomponents, index barrel) |
-| **File** (`component.tsx`)       | NOT used anymore — all components now use folders          |
+| **Folder** (`dock/`, `tabs/`)    | Multi-file components (types, subcomponents, index barrel) |
+| **File** (`ui/button.tsx`)       | Atomic shadcn/Base UI primitives                            |
 
 Every feature folder MUST have an `index.ts` barrel that re-exports the public API.
 
-> **Lexicon:** the far-left quick-access bar is the **Ribbon** (Obsidian
-> lexicon) — it was renamed from `ActivityBar`. See
-> `apps/tauri/src/app-shell/Ribbon.tsx` for the shell-side wiring.
+## Components
+
+### `components/ui/` — primitives (20 files)
+
+Atomic shadcn/Base UI wrappers generated per [ADR-003](#footnotes). Do not
+hand-edit; regenerate from shadcn when a primitive needs updating.
+
+| File | Exports |
+| --- | --- |
+| `badge.tsx` | `Badge`, `badgeVariants` |
+| `button.tsx` | `Button`, `buttonVariants` |
+| `calendar.tsx` | `Calendar`, `CalendarDayButton` |
+| `checkbox.tsx` | `Checkbox`, `CheckboxRoot`, `CheckboxIndicator` |
+| `command.tsx` | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`, `commandInputClassName` |
+| `context-menu.tsx` | `ContextMenu` + trigger/content/item/checkbox-item/radio-item/label/separator/shortcut/group/portal/sub/sub-content/sub-trigger/radio-group |
+| `dialog.tsx` | `Dialog` + close/content/description/footer/header/overlay/portal/title/trigger |
+| `dialog-frame.tsx` | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog` |
+| `dropdown-menu.tsx` | `DropdownMenu` + trigger/portal/content/group/label/item/checkbox-item/radio-group/radio-item/separator/sub/sub-trigger/sub-content/shortcut |
+| `input.tsx` | `Input` |
+| `label.tsx` | `Label` |
+| `popover.tsx` | `Popover` + trigger/content/description/header/title |
+| `scroll-area.tsx` | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar` |
+| `select.tsx` | `Select`, `SelectRoot`, `SelectTrigger`, `SelectValue`, `SelectIcon`, `SelectPortal`, `SelectPositioner`, `SelectPopup`, `SelectList`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
+| `separator.tsx` | `Separator` |
+| `slider.tsx` | `Slider`, `SliderRoot`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb` |
+| `switch.tsx` | `Switch`, `SwitchRoot`, `SwitchThumb` |
+| `tabs.tsx` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants` |
+| `textarea.tsx` | `Textarea` |
+| `tooltip.tsx` | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` |
+
+### Feature components (folders with barrels)
+
+| Folder | Public API |
+| --- | --- |
+| `dock/` | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockHeader` (+ `DockAction`, `DockHeaderActions`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-051. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
+| `file-tree/` | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes** |
+| `ribbon/` | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`) |
+| `tabs/` | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabChrome`, `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support |
+| `header-band/` | `HeaderBandRule` (+ `HeaderBandRuleProps`) — the 40px unified header band cut-through |
+| `icons/` | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives |
+| `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps` exported as `CommandItem`) — search palette built on `cmdk` |
+| `confirm-dialog/` | `ConfirmDialog` (+ `ConfirmDialogProps`) |
+| `input-dialog/` | `InputDialog` (+ `InputDialogProps`) |
+| `palette-shell/` | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`, `PaletteShellFooterHint`), `PaletteCloseButton`, `HighlightedText` (+ props types) — the floating command-palette frame |
+| `indexing-toast/` | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast |
+| `brand/` | `BasaltMark`, `BasaltLogo`, `BasaltWordmark` (+ props/size/variant types) |
+
+## Utilities & Hooks (`@workspace/ui` root barrel)
+
+```ts
+// src/index.ts — the only root-barrel exports
+cn(...inputs)                                    // clsx + tailwind-merge
+```
+
+Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
+
+- `basename(path)` — final path component (filename or leaf directory)
+- `stemOf(path)` — filename without trailing extension
+- `extensionOf(path)` — extension without dot, lowercased (`""` when none)
+- `segmentsOf(path)` — components with empty segments removed
+- `isMarkdownPath(path)` — `.md`, case-insensitive
+- `isCanvasPath(path)` — `.canvas`, case-insensitive
+- `isDrawingPath(path)` — `.excalidraw.md` or `.excalidraw`
+- `isDocumentPath(path)` — Markdown, Canvas, or Drawing
+- `normalizePath(path)` — forward slashes, stripped of leading/trailing slashes
+
+Media (`lib/media.ts`):
+
+- `classifyMediaExtension(ext)` → `"image" | "audio" | "video" | "pdf" | "other"` — the single authoritative copy; embed widgets and asset resolvers import this rather than re-implement
+
+Hooks (`hooks/`):
+
+- `useClickOutside(ref, handler)` — `mousedown`/`touchstart` outside `ref`
+- `useMediaQuery(query)` — boolean `matchMedia` tracker
+- `useResizeObserver(ref)` — `DOMRectReadOnly | null` content rect
 
 ## Usage
 
@@ -72,10 +136,16 @@ import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 // Import feature-group components from their barrel:
 import { FileTree } from "@workspace/ui/components/file-tree";
 import { TabsBar } from "@workspace/ui/components/tabs";
+import { DockPanel } from "@workspace/ui/components/dock";
 
-// Import utilities:
-import { cn } from "@workspace/ui/lib/utils";
+// Import utilities and hooks from the root barrel:
+import { cn, basename, classifyMediaExtension } from "@workspace/ui";
+import { useMediaQuery } from "@workspace/ui/hooks/useMediaQuery";
 ```
+
+Don't import `@workspace/ui`-internal modules by relative path from outside
+this package — use the exports map above (`./components/*`, `./lib/*`,
+`./hooks/*`, and the folder barrels).
 
 ## Styling Rules
 
@@ -83,3 +153,28 @@ import { cn } from "@workspace/ui/lib/utils";
 - ✅ Use Tailwind for layout/spacing only (`flex`, `gap-2`, `p-4`, `w-full`)
 - ❌ Never use hardcoded color values (hex, tailwind color classes, etc.)
 - ❌ Never use `@apply` directives
+- ✅ Prefer shadcn/Radix primitives over raw Tailwind markup for anything
+  interactive — keyboard nav, ARIA, focus trapping come for free
+  ([ADR-003](#footnotes)); raw Tailwind only where no primitive covers the
+  need (graph canvas, virtualized lists, layout wrappers)
+
+## Vocabulary
+
+| Term | At the UI layer |
+| --- | --- |
+| **view** | A side-dock panel hosted by the shell (`viewRegistry`) — `DockPanel` is the generic container |
+| **leaf** | The content type a tab renders — belongs to shell registrations, never to this package |
+| **tab** | An open item in the tab strip — `TabItemData`, `TabsBar` |
+| **pane** | A tab container — only leaks in as `dataPaneId` on tab pills |
+| **dock** | The collapsible side panel host — `components/dock/`, **not** `sidebar/` |
+| **ribbon** | Far-left quick-access bar — `Ribbon`, `RibbonItem` |
+| **header band** | The 40px top row — `HeaderBandRule` |
+
+This package ships the *chrome* for these concepts; the registries and state
+(`viewRegistry`, `leafRegistry`, tab stores) live in the shell
+(`apps/tauri`).
+
+## Footnotes
+
+[ADR-003](docs/adr/003-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
+[ADR-051](docs/adr/051-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock

@@ -1,18 +1,40 @@
 # Basalt Packages
 
-Shared libraries for the Basalt workspace app.
+Shared TypeScript libraries for the Basalt workspace app. This is the
+primitives layer — no Tauri IPC, no business state.
 
 ## Package Overview
 
-| Package                                   | Responsibility                                         | Tauri? |
-| ----------------------------------------- | ------------------------------------------------------ | ------ |
-| [`@workspace/ui`](./ui)                   | Visual components. Props in, DOM out.                  | Never  |
-| [`@workspace/editor`](./editor)           | CodeMirror markdown editor extensions & theme          | Never  |
-| [`@workspace/views`](./views)             | View/leaf registries + leaf services context (ADR-018) | Never  |
-| [`@workspace/commands`](./commands)       | CommandService — global command registry               | Never  |
-| [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey resolution + when clauses   | Never  |
-| [`@workspace/theme`](./theme)             | SAT CSS token system & themes                          | Never  |
-| [`@workspace/graph`](./graph)             | WebGL2 graph renderer (ADR-021), no React/Tauri        | Never  |
+| Package                                   | Responsibility                                                                  | Tauri? |
+| ----------------------------------------- | ------------------------------------------------------------------------------- | ------ |
+| [`@workspace/ui`](./ui)                   | Visual components. Props in, DOM out.                                           | Never  |
+| [`@workspace/editor`](./editor)           | CodeMirror 6 markdown surface — live preview, reading mode, block widgets (one Lezer grammar, ADR-033) | Never |
+| [`@workspace/views`](./views)             | View/leaf registries + LeafServices, the app-object seam for leaves (ADR-018)   | Never  |
+| [`@workspace/commands`](./commands)       | CommandService — global command registry (commands.json metadata + runtime callbacks) | Never |
+| [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey rules, when-clause evaluation, dispatch to command or action | Never |
+| [`@workspace/theme`](./theme)             | SAT token pipeline — tokens/ → `--sat-*` CSS vars + theme registry (`./manifest` only) | Never |
+| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/Tauri (ADR-021, ADR-044) | Never |
+| [`@workspace/benchmarks`](./benchmarks)   | Frontend benchmark framework — SurfaceSpec contract + restoration kernel (ADR-053) | Never |
+
+## Dependency Map
+
+Runtime `dependencies` only (per `package.json`); arrows flow downward:
+
+```
+@workspace/theme     (leaf — token pipeline, no workspace deps)
+  ^
+  |--- @workspace/ui (visual primitives)
+        ^
+        |--- @workspace/editor (markdown editing surface)
+
+@workspace/commands  (leaf — command registry, no workspace deps)
+  ^
+  |--- @workspace/keybindings (hotkey resolution)
+
+@workspace/views      (registries — editor dep is dev-only)
+@workspace/graph      (leaf — WebGL2 renderer, zero deps)
+@workspace/benchmarks (leaf — bench kernel, zero deps)
+```
 
 ## Architecture
 
@@ -29,9 +51,14 @@ apps/tauri/src/
 ### Package Conventions
 
 - Each package has a single responsibility
-- Each package has a clean `src/index.ts` barrel with a minimal public API
-- Exports use deep import paths for tree-shaking: `@workspace/ui/components/ui/button`
-- Dependencies are explicitly listed in `package.json`
+- Each package keeps a minimal public API, pinned by API tests where
+  practical — `editor`'s barrel is pinned by `tests/api/public-api.test.ts`.
+  Alternate structures are allowed: `theme` exports only the generated
+  `./manifest` subpath and has no `src/index.ts`
+- High-value exports use deep import paths for tree-shaking:
+  `@workspace/ui/components/ui/button`
+- Dependencies are explicitly listed in `package.json`; arrows flow downward
+  only (see Dependency Map)
 
 ### When to Create a New Package
 
@@ -49,5 +76,6 @@ Do NOT create a package for:
 ## Naming
 
 - Package names: `@workspace/<name>` (e.g., `@workspace/editor`)
-- Directory names: lowercase, single word (`ui`, `editor`, `commands`, `keybindings`, `theme`)
+- Directory names: lowercase, single word (`ui`, `editor`, `views`, `commands`,
+  `keybindings`, `theme`, `graph`, `benchmarks`)
 - Command IDs: `feature:action-name` (e.g., `editor:bold`, `tabs:close-active`)

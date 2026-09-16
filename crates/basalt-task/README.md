@@ -1,38 +1,57 @@
-# basalt-task — Native Task Management & Query Engine
+# basalt-task — Task Line Grammar
 
-Scans `- [ ]` task lines inside notes and executes ` ```tasks ` block queries
-against them (ADR-048). Parser lives in `basalt-parser`, note data lives in
-`basalt-vault`.
+The task *grammar* layer (ADR-048, roadmap §3): checkbox-char ↔ status,
+priority emoji ↔ level, the status cycle, signifier parsing, lossless line
+serialization, and urgency scoring. Pure compute — depends only on
+`basalt-types` and never touches the vault.
 
-Depends on `basalt-types`, `basalt-parser`, `basalt-vault`.
+Query execution over vault metadata does **not** live here — it is in
+`basalt-tables/src/task_query`, which depends on this crate for the grammar.
+Dependency chain: `basalt-tables → basalt-task → basalt-types` (no cycles).
 
-## Public API
-
-- `collect_tasks` — collect all task lines (O(1) amortized line-number access); full query execution lives in `basalt-tables` (`task_query`)
-- `parse_task_line`, `TaskLineRef`, `TaskFilter`, `TaskQuery`, `TaskSort`
-- `Signifiers` (`is_signifier_token`, `next_in_cycle`, `parse_signifiers`,
-  `priority_from_name`, `status_from_name`, …) — `- [ ]`/`- [x]`/`> [!todo]`
-  signifier vocabulary
-- `calculate_urgency` — due-date + priority urgency scoring
-- `build_task_line`, `TaskLineParts` — serializer for editor edits
+Dependencies: `basalt-types`, `chrono`, `serde`, `thiserror`.
 
 ## Modules
 
-| Module | Provides |
-| ------ | -------- |
-| `line` | `parse_task_line` — AST-free scan of a single task line |
-| `query` | Query execution. Folder split by pipeline stage: `types` (`TaskQuery`/`TaskFilter`/`TaskSort`/`TaskQueryError`), `rows` (row projection), `filter` (prepared predicates + 3VL), `sort` (Schwartzian key build + permutation), `exec` (collect + top-K heap + fused push-down), `tests` |
-| `serializer` | `build_task_line` — canonical task-line writer |
-| `signifiers` | Status/priority token vocabulary + cycles |
-| `urgency` | `calculate_urgency` — urgency scoring |
+| Module       | Provides                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `line`       | `parse_task_line(line) -> Option<TaskLineRef>` — strict AST-free parse of one checkbox line: optional indent with `>` quote prefixes, then `- [` / `* [` / `N. [` marker, one status char, content. Inline `foo - [x] bar` is NOT a task; `[x]` without a marker is not. Mirrors `basalt-parser::task_scan::is_task_checkbox` |
+| `serializer` | `build_task_line(&TaskLineParts) -> String` — canonical lossless writer; signifier order is the serializer's own and the parser is order-agnostic, so round-trips stay lossless |
+| `signifiers` | Status/priority token vocabulary + cycles                                                                      |
+| `urgency`    | `calculate_urgency` — composite score                                                                           |
+
+## Public API
+
+- `parse_task_line`, `TaskLineRef` — `indent` (whitespace + `>` quote
+  prefixes), `status`, `description` (signifiers stripped,
+  whitespace-collapsed), `signifiers`
+- `build_task_line`, `TaskLineParts` — canonical layout
+  `marker, description, priority, created, due, scheduled, start, done,
+  cancelled, recurrence, tags` using the `➕📅⏳🛫✅❌` date emojis
+- `Signifiers` (`parse_signifiers`, `is_signifier_token`, `OwnedSignifiers`) —
+  first-wins parsing accepting both glued (`📅2024-01-07`) and separated
+  (`📅 2024-01-07`) value forms; priority emojis `🔺⏫🔼🔽⏬`; tags stored
+  without the leading `#` (scanner/query convention)
+- `status_from_symbol` / `status_symbol` / `status_from_name` — checkbox char
+  ↔ `TaskStatus`; unknown symbols map to `Todo`
+- `next_in_cycle`, `DEFAULT_STATUS_CYCLE` — circular cycle `[Todo] ++ cycle`
+  (default `[ ] → [/] → [x] → [ ]`)
+- `priority_from_emoji` / `priority_emoji` / `priority_from_name` — emoji ↔
+  `TaskPriority`; `None` for the default level
+- `calculate_urgency(task: &TaskData, today: NaiveDate) -> i32` — priority
+  (0–25) + due-date proximity (overdue 20–50, today 15, within 3d 10, within
+  7d 5) + scheduled ≤ today (+5) + recurring (+2)
+
+## Query execution
+
+`collect_tasks`, `execute_task_query`, `TaskQuery` / `TaskFilter` / `TaskSort`
+(and `TaskQueryError`) live in `crates/basalt-tables/src/task_query`
+(ADR-045), with entry points re-exported from `basalt-tables`. Its benches
+(`collect_all` / `status_filter` / `panel_query`) are in
+`crates/basalt-tables/benches/task_query.rs` — there are no benches in this
+crate.
 
 ## Documentation
+
 - ADR-048: [Native Task Management System](../../docs/adr/048-native-task-management-system.md)
-- ADR-045: [DQL Query Engine Execution & Optimization](../../docs/adr/045-dql-query-engine-execution-and-optimization.md)
 - ADR-041: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/041-zero-ast-parser-simd-optimization.md)
-
-## Running Benchmarks
-
-```sh
-cargo bench -p basalt-task   # task_query: collect_all / status_filter / panel_query
-```

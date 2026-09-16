@@ -1,215 +1,261 @@
-# `@workspace/graph`
+# @workspace/graph — WebGL2 graph renderer (ADR-021, ADR-044)
 
 Framework-agnostic **WebGL2** renderer for the Basalt note-link graph. It is
-the lowest layer of the graph stack: given a canvas and a set of typed-array
-scene buffers it draws nodes, edges, and directional arrowheads. It contains
-**no React, no Tauri, no business state** — it renders purely from position
-buffers (the `packages/` litmus from `AGENTS.md`). The simulation, label
-overlay, hit-testing, and dirty-gating that feed it live one layer up, in
-`apps/tauri/src/features/graph/` (see [Relationship to the feature layer](#relationship-to-the-feature-layer)).
+the lowest layer of the graph stack: given a canvas and flat typed-array scene
+buffers it draws nodes, edges, and directional arrowheads. It contains **no
+React, no Tauri, no business state** — it renders purely from position buffers
+(the `packages/` litmus from `AGENTS.md`). The simulation, label overlay,
+hover state, and dirty-gating that feed it live one layer up, in
+`apps/tauri/src/features/graph/`.
 
 Exported surface: `GraphRenderer` and the `GraphTransform` type
-(`src/index.ts`).
+(`src/index.ts`). Source is split into small modules per ADR-038 (`context.ts`,
+`setup.ts`, `buffers.ts`, `render.ts`, `shaders.ts`, `programs.ts`).
 
----
-
-## Architecture decision: WebGL2 geometry + Canvas2D text (ADR-021)
-
-The graph is drawn as **two stacked, transparent canvases plus a DOM tooltip**:
+## Architecture & input contract
 
 ```
-┌─────────────────────────────────────────────┐
-│ DOM tooltip / context menu (top, pointer)   │
-├─────────────────────────────────────────────┤
-│ Canvas2D  — node text labels (transparent)  │  ← only when zoomed in
-├─────────────────────────────────────────────┤
-│ WebGL2    — points + lines + arrowheads      │  ← pure geometry, clears transparent
-└─────────────────────────────────────────────┘
-        app theme background shows through both
+crates/basalt-graph            force sim (Rust, native + WASM)
+  │  graph-wasm C-ABI          (graph_step, graph_positions_ptr, …)
+apps/tauri/src/features/graph/lib/graphWorker.ts
+  │                            Web Worker ticks the sim; posts a Float32Array
+  │                            of flat [x0,y0,x1,y1,…] positions per frame
+  │                            (double-buffered transferables, zero-alloc)
+packages/graph                 THIS package: draws from typed-array buffers
+apps/tauri/src/features/graph  React leaf: scene setup, camera, hover, filters
 ```
 
-**Why not draw labels in WebGL?** Text in GL is painful: you must rasterize
-glyphs to a texture atlas, manage SDFs or quad per glyph, and re-layout on
-zoom. For a graph where labels are a _secondary_ cue (shown only past
-`LABEL_SCALE` and below `LABEL_CAP` nodes), that cost is unjustified. Drawing
-text on a transparent Canvas2D overlay is the canonical pattern used by
-sigma.js, deck.gl, and Mapbox — geometry on the GPU, text on the 2D layer.
-Because labels are **culled** (`v.scale > LABEL_SCALE && count < LABEL_CAP`),
-the 2D canvas cost is `O(visible_labels)`, not `O(nodes)`.
+The renderer's input contract is a set of flat typed arrays, each fed by a
+setter and uploaded at its own cadence:
 
-**Why not Canvas2D for everything?** A 25k-node graph is ~25k point draws and
-tens of thousands of line draws per frame — Canvas2D cannot sustain that at
-60fps. WebGL batches the whole graph into **three draw calls** regardless of
-node count.
+| Buffer                    | Setter                     | Cadence                        |
+| ------------------------- | -------------------------- | ------------------------------ |
+| Node positions (vec2)     | `setPositions(Float32Array)` | every sim frame               |
+| Node sizes (float)        | `setSizes(Float32Array)`   | on subset rebuild              |
+| Node flags (float)        | `setFlags(Float32Array)`   | on hover change (dirty-gated)  |
+| Node colors (vec3)        | `setColors(Float32Array)`  | on rebuild / theme change      |
+| Edge index pairs (u32)    | `setEdges(Uint32Array, n)` | on rebuild                     |
+| Edge weights (float)      | `setEdgeWeights(Float32Array)` | on rebuild                 |
+| Edge flags (float)        | `setEdgeFlags(Float32Array)` | on hover change (dirty-gated) |
+| Arrowhead verts (vec2)    | `setArrows(Float32Array)`  | on new frame or zoom change    |
 
----
+The WebGL canvas sits under a transparent Canvas2D label overlay (drawn by the
+feature's `lib/labels.ts`, only when zoomed past `LABEL_SCALE` or a node is
+hovered, capped at `LABEL_CAP` nodes) and a DOM tooltip — geometry on the GPU,
+text on the 2D layer, the app theme showing through both. Labels are culled to
+`O(visible_labels)`, never `O(nodes)`.
 
-## Scene model
+## Programs & primitives
 
-Three GL primitives, three programs (the two "scene" programs share one vertex
-shader; attribute locations 0/1/2 are identical so the VAOs are interchangeable):
+Nine GLSL sources in `src/shaders.ts` (`VERT_SCENE`, `FRAG_POINTS`,
+`VERT_EDGE`, `VERT_EDGE_TEX`, `FRAG_EDGE`, `VERT_ARROW`, `FRAG_ARROW`,
+`VERT_PICK`, `FRAG_PICK`) link into **four programs**; one context always
+links exactly four:
 
-| Primitive  | Program          | Buffer                            | Call                       |
-| ---------- | ---------------- | --------------------------------- | -------------------------- |
-| Nodes      | `progScene`      | `posBuf` / `colorBuf` / `flagBuf` | `drawArrays(POINTS, …)`    |
-| Edges      | `progSceneLines` | same + `edgeIdxBuf` (indices)     | `drawElements(LINES, …)`   |
-| Arrowheads | `progArrows`     | `arrowBuf`                        | `drawArrays(TRIANGLES, …)` |
+| Primitive  | Program                                    | Draw call                                             |
+| ---------- | ------------------------------------------ | ----------------------------------------------------- |
+| Edges      | `progEdge` (drawn first, under nodes)      | `drawArraysInstanced(TRIANGLES, 0, 6, edgeCount)`     |
+| Nodes      | `progScene` (also serves picking)          | `drawArrays(POINTS, 0, nodeCount)`                    |
+| Arrowheads | `progArrows`                               | `drawArrays(TRIANGLES, 0, arrowVertCount)`            |
+| Picking    | `progPick` (offscreen FBO pass, `pickNode`) | `drawArrays(POINTS, 0, nodeCount)` + 1px `readPixels` |
 
-- **Nodes** are `gl.POINTS` with a circular mask (`discard` outside the point's
-  inscribed circle in the fragment shader). `gl_PointSize` scales with zoom and
-  DPR, clamped to `[2, 14]` device px.
-- **Edges** are `gl.LINES` drawn from an `ELEMENT_ARRAY_BUFFER` of `UNSIGNED_INT`
-  index pairs — so a node's position is uploaded **once** and referenced by many
-  edges (no duplicated vertex data).
-- **Arrowheads** are one triangle per edge end, generated on the main-thread
-  side (see [Relationship](#relationship-to-the-feature-layer)) and uploaded as
-  a flat `Float32Array` of `(x, y)` verts.
-
-Vertex attribute layout (shared by all scene VAOs):
-
-```
-location 0  aPos    vec2   world position
-location 1  aColor  vec3   linear RGB
-location 2  aFlag   float  0 = normal, 1 = hovered, 2 = neighbor
-```
-
----
-
-## Coordinate convention
-
-The camera is `{ scale, ox, oy }` and matches the old Canvas2D proof:
+**Edges are instanced quads, not `gl.LINES`.** Each edge is two triangles
+(six vertices) forming a variable-width quad: a static per-vertex `aCorner`
+unit quad (shared, `STATIC_DRAW`) times a per-instance `aWeight`-scaled width
+(`clamp(1.0 + 0.35·w, 1.0, 2.2) · uDpr`, ×1.7 while hovered) extruded
+perpendicular to the edge direction. Three per-instance attributes
+(`vertexAttribDivisor(1, 1)`):
 
 ```
-screen_px = world * scale + offset        // offset in CSS pixels
-clip      = (screen / resolution) * 2 - 1 // resolution in CSS px
-clip.y    = -clip.y                        // GL y is up; screen y is down
+edge VAO:  loc0 aCorner   vec2  per-vertex, corner of unit quad
+           loc1 aEdgeNodes  vec2  (nodeA, nodeB) indices — texelFetch path
+             or aEndpoints  vec4  world endpoints, CPU-gathered — fallback path
+           loc2 aWeight   float  connection weight → thickness + opacity
+           loc3 aEdgeFlag float  >0.5 when the edge touches the hovered node
 ```
 
-`uDpr` is supplied so `gl_PointSize` is in **device** pixels
-(`pointSize * uScale * uDpr`), keeping glyphs crisp on HiDPI while the rest of
-the transform stays in CSS space.
+Node and arrow VAOs stay simple:
 
----
-
-## Buffer upload strategy: orphaning, not `bufferSubData`
-
-Per-frame dynamic buffers (`setPositions`, `setFlags`, `setArrows`) use:
-
-```ts
-gl.bufferData(target, data, gl.DYNAMIC_DRAW);
+```
+scene VAO: loc0 aPos vec2 · loc1 aColor vec3 · loc2 aFlag float · loc3 aSize float
+arrow VAO: loc0 aPos vec2
 ```
 
-This is **buffer orphaning**: each frame the driver discards the previous
-backing store and allocates fresh storage, so the upload never blocks on a
-buffer the GPU is still consuming.
+The pick program reuses the scene VAO (it reads `aPos` and `aSize` only).
 
-**We deliberately avoided `bufferSubData` here.** A WebGL dev-list report
-(documents a ~50% drop in _final_ render performance from per-frame
-`bufferSubData` due to pipeline stalls when writing into a GPU-in-use buffer).
-Orphaning sidesteps the stall at the cost of re-allocating GPU storage each
-frame — cheap, and the recommended streaming pattern for data that changes
-every frame.
+**Edge endpoint path — GPU probe at init.** The edge program is compiled from
+one of two vertex shaders, chosen once by a driver probe
+(`ProgramSet`, `setup.ts`):
 
-Static buffers (`setColors`, `setEdges`) use `STATIC_DRAW` and are uploaded
-once on rebuild.
+- **texelFetch (default):** edges carry static `(nodeA, nodeB)` index pairs;
+  the vertex shader fetches endpoint positions from an **RG32F positions
+  texture** (`texelFetch`, core GLSL ES 3.00 — unlike
+  `EXT_texture_buffer`, which the WebKitGL compiler rejects). This removes the
+  O(E) per-frame CPU endpoint gather and its ~400KB/frame upload: the index
+  buffer is static, and the only per-frame change is the positions texture,
+  uploaded from the same array the node path already sends.
+- **CPU gather (fallback):** if the driver's compiler rejects `texelFetch` in
+  a vertex shader, the renderer falls back to gathering endpoint positions
+  into a per-edge `vec4` attribute every frame.
 
-> **Diagnostic probe:** the constructor logs a WebGL2 capability probe
-> (`[graph] WebGL2 context probe`) before linking. A `webgl2` context can be
-> returned even when the underlying driver only accepts GLSL ES 1.00, which
-> makes `#version 300 es` fail to compile with a _null_ info log. The probe
-> surfaces the truth (version / shading-language / renderer / vendor /
-> context-lost) so a silent shader failure is diagnosable instead of a blank
-> canvas.
+The decision is baked for the context's lifetime (`edgeTexelFetch` flag, read
+by the VAO width, the upload path, and the texture binding).
 
----
+## Buffer upload strategy: `bufferSubData`, not orphaning
 
-## Premultiplied-alpha compositing
+Per-frame buffers are uploaded with **`bufferSubData` into grow-only
+allocations** — deliberately the opposite of orphaning. `ensureCapacity`
+allocates with 1.5× headroom; `gl.bufferData(DYNAMIC_DRAW)` runs only when
+the graph outgrows the buffer, so steady-state frames never hit the GPU
+allocator (`buffers.ts`). This applies to positions, flags, edge flags, sizes,
+arrows, and gather-path edge endpoints.
 
-The renderer clears to **transparent** `(0, 0, 0, 0)` and enables:
+Static data is `bufferData(STATIC_DRAW)` on rebuild only: colors, edge
+weights, the corner quad, and (texelFetch path) the edge index pairs, which
+are uploaded once at `setEdges` and never refreshed.
 
-```ts
-gl.enable(gl.BLEND);
-gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+On the texelFetch path, `setPositions` also refreshes the **RG32F positions
+texture** via `texSubImage2D` each frame. The texture layout is padded to a
+square-ish width (`w = ⌈√n⌉`, node *i* at texel `(i % w, i / w)`) so every
+vault scale fits below `MAX_TEXTURE_SIZE`; a scratch array padded to texture
+dims avoids a per-frame realloc.
+
+## Node rendering & masking
+
+Nodes are `gl.POINTS` masked by a **pre-rendered 64×64 R8 sprite texture**
+(solid disc with a smoothstep AA ramp across the outer 10% of radius — the
+Pixi/Obsidian technique), sampled at `gl_PointCoord` in both the scene and
+pick fragment shaders. A full-width gaussian sprite reads as a blurry star
+with lit quad corners; the solid-core sprite stays a crisp circle down to the
+2px point-size clamp. No `discard`-based circle math in the scene shader.
+
+Point size is per-node: `gl_PointSize = clamp(aSize · uScale, 2.0, 22.0) ·
+uDpr` (device px; sizes supplied by the feature via `lib/nodeScale.ts`,
+degree/tag-count based). The pick pass adds +5px hit padding and **discards
+sprite texels with alpha < 0.5**, so only the visible disc grabs hover.
+
+The renderer clears to transparent `(0, 0, 0, 0)` and composites with
+premultiplied alpha (`blendFunc(ONE, ONE_MINUS_SRC_ALPHA)`); every fragment
+shader outputs `vec4(rgb·a, a)`, so dimmed hover states blend without a dark
+halo and the workspace theme shows through the canvas.
+
+## Camera & culling
+
+The camera is `GraphTransform { scale, ox, oy }`; offsets are in CSS pixels:
+
+```
+screen_px = world · scale + offset     // CSS px (uResolution passed in CSS px)
+clip      = (screen / resolution) · 2 − 1,  then clip.y = −clip.y
 ```
 
-Every fragment shader outputs **premultiplied** alpha — `frag = vec4(rgb * a, a)`
-for points/edges, and `vec4(uArrowColor.rgb * uArrowColor.a, uArrowColor.a)` for
-arrows. With `blendFunc(ONE, ONE_MINUS_SRC_ALPHA)` this composites correctly
-over the app theme behind the canvas **and** lets dimmed hover edges
-(`a = 0.06`) blend without the dark "halo" you get from straight-alpha
-blending. The transparent clear is what makes the WebGL2 layer show the
-workspace theme through the graph.
+`uDpr` affects only `gl_PointSize` (device px), keeping the transform in CSS
+space on HiDPI. `resize(cssW, cssH, dpr)` sizes the canvas backing store to
+`css·dpr` (which resets the viewport); the pick pass sets its own viewport to
+the device-size FBO.
 
----
+**Clip-space frustum culling lives in the vertex shaders** (`shaders.ts`):
+vertices whose center projects outside ±(1 + margin) are pushed to a fixed
+off-screen position (`CULL_POS = vec4(2, 2, 0, 1)`) so the rasterizer clips
+the whole primitive — one vertex-shader invocation, zero fragment work for
+off-screen geometry. Nodes cull with a 22px glyph margin; **edges trivial-
+reject the whole edge** (both endpoints outside the same hull side), never
+single vertices — pushing one vertex of a straddling edge would stretch the
+quad toward the pushed corner ("oversized edges flying to the top-right").
+Edges also fade smoothly on sub-pixel screen length
+(`smoothstep(0.5, 4.0, len)`). Arrow triangles are ~10px and always emit real
+clip coords; the rasterizer clips them.
 
 ## Hover / highlight model
 
-Highlighting is data-driven, not a second draw pass:
+Highlighting is data-driven, gated by the `uHasHover` uniform — not a second
+draw pass:
 
-- `aFlag` per node: `1` = hovered, `2` = neighbor of hovered, `0` = other.
-- `uHasHover` uniform gates the dimming math in the shaders.
-- Points: non-hovered nodes drop to `a = 0.22` when something is hovered.
-- Edges: the endpoint nearer the hovered node flares to `0.6`, the far end
-  fades to `0.06`, giving a directional "flare" along each incident edge.
+- **Node flag** (scene fragment shader): with `uHasHover` set, flag `< 0.5`
+  (unrelated nodes) recedes to `a = 0.08`; flag `> 1.5` (the shader's
+  "hovered" branch) renders an **accent fill plus a bright ring** hugging the
+  node edge (`r > 0.84`); anything between keeps its base color and full
+  alpha.
+- **Edge flag**: incident edges (flag `> 0.5`) flare to
+  `a = clamp(0.3 + 0.15·w, 0.3, 0.6)`, mix 55% toward the accent color, and
+  render 1.7× thicker; non-incident edges dim to `a = 0.08`; base edges use
+  `a = clamp(0.14 + 0.07·w, 0.14, 0.38)`. There is no per-endpoint directional
+  gradient — the whole edge is treated uniformly.
 
-Flags are uploaded via `setFlags` only when they change (`flagsDirtyRef` on the
-feature side), not every frame.
+> **Gotcha (feature wiring):** `apps/tauri/src/features/graph/lib/interactions.ts`
+> currently uploads flags as `hovered = 1, neighbor = 2` (comment at
+> `interactions.ts:147`). The scene shader's accent+ring branch triggers at
+> `flag > 1.5`, so as wired today the accent+ring visually lands on the
+> **neighbor** set while the hovered node keeps its base color. The renderer
+> contract is shader-side (`shaders.ts` FRAG_POINTS); flag numbering is set by
+> the feature layer.
 
----
+## Hit-testing: GPU picking
+
+Hover hit-testing is **GPU picking** (sigma PICKING_MODE), not a CPU spatial
+structure: `pickNode(cssX, cssY)` renders the nodes into an offscreen RGBA8
+FBO with the node index (`gl_VertexID`, the draw index) encoded in the
+fragment color (index → R/G/B bytes), then `readPixels` a single pixel under
+the cursor and decodes it (`render.ts`). O(1) per query, nothing to rebuild
+when the camera moves. Details:
+
+- Cleared FBO readback `(0, 0, 0)` → `−1` (miss).
+- The pick FBO is recreated when the device-size changes (resize/DPR) —
+  reading a stale-size FBO returns wrong pixels after a resize.
+- Coordinates are CSS px with the GL bottom-left origin flipped
+  (`py = (cssH − cssY) · dpr`).
+- Off-screen nodes are culled the same way as the scene pass; sprite
+  alpha `< 0.5` is discarded so hover matches the visible disc; +5px padding
+  makes small nodes forgiving.
 
 ## API (`GraphRenderer`)
 
-| Method                                      | When to call                                          |
-| ------------------------------------------- | ----------------------------------------------------- |
-| `constructor(canvas)`                       | once; throws if WebGL2 unavailable                    |
-| `resize(cssW, cssH, dpr)`                   | on layout change; sets `gl.viewport`                  |
-| `setPositions(Float32Array)`                | every frame (orphaned `DYNAMIC_DRAW`)                 |
-| `setColors(Float32Array)`                   | on rebuild (`STATIC_DRAW`)                            |
-| `setFlags(Float32Array)`                    | on hover change (`DYNAMIC_DRAW`)                      |
-| `setEdges(Uint32Array, count)`              | on rebuild (`STATIC_DRAW`)                            |
-| `setArrows(Float32Array)`                   | throttled (see feature layer)                         |
-| `setView({ scale, ox, oy })`                | every frame                                           |
-| `setHasHover(bool)` / `setShowArrows(bool)` | on hover / toggle                                     |
-| `render()`                                  | every dirty frame                                     |
-| `dispose()`                                 | on unmount; deletes GL objects (**no** `loseContext`) |
+| Method                                          | When to call                                        |
+| ----------------------------------------------- | --------------------------------------------------- |
+| `constructor(canvas)`                           | once; throws if WebGL2 unavailable (`context.ts`)   |
+| `needsResourceRebuild()`                        | each frame — true after GL context restore         |
+| `resize(cssW, cssH, dpr)`                       | on layout change; sizes the drawing buffer         |
+| `setPositions(Float32Array)`                    | every sim frame (`bufferSubData` + texture refresh)|
+| `setSizes(Float32Array)`                        | on subset rebuild                                  |
+| `setFlags(Float32Array)`                        | on hover change (dirty-gated)                      |
+| `setEdgeFlags(Float32Array)`                    | on hover change (dirty-gated)                      |
+| `setColors(Float32Array)`                       | on rebuild / theme change (`STATIC_DRAW`)          |
+| `setEdges(Uint32Array, edgeCount)`              | on rebuild (index pairs once; unique per edge)     |
+| `setEdgeWeights(Float32Array)`                  | on rebuild (`STATIC_DRAW`)                         |
+| `setArrows(Float32Array)`                       | on new sim frame or zoom change                    |
+| `setView(GraphTransform)`                       | every frame                                        |
+| `setHasHover(bool)` / `setShowArrows(bool)`     | on hover / toggle                                  |
+| `setEdgeColor([r,g,b])` / `setHoverColors(accent, ring)` | theme changes (feature `scene.ts`)     |
+| `pickNode(cssX, cssY)`                          | on pointer move/down — GPU pick, returns index or −1 |
+| `render()`                                      | every dirty frame; bails when context lost         |
+| `dispose()`                                     | on unmount; deletes GL objects (**no** `loseContext`) |
 
-`render()` issues exactly three draws (points, then lines if any edges, then
-triangles if arrows are shown) and early-returns when `nodeCount === 0`.
+`render()` issues exactly three draws (instanced edges, then points, then
+arrow triangles) and early-returns when `nodeCount === 0`. Context loss is
+tracked via canvas `webglcontextlost`/`webglcontextrestored` events
+(`ContextTracker`): while lost, `render()` bails; on restore,
+`needsResourceRebuild()` turns true and the owning layer must dispose and
+recreate the renderer (the feature's draw loop does this in `reinitRenderer`).
+The constructor logs a diagnostic GL probe (`[graph] WebGL2 context probe`) —
+a `webgl2` context can be returned even when the driver only accepts GLSL ES
+1.00, which makes `#version 300 es` fail with a null info log; the probe
+surfaces the truth.
 
----
+## Performance target
 
-## Relationship to the feature layer
+Designed for **≥60fps at ≥25k nodes** (ADR-021 acceptance bar; ADR-044
+verifies `graph_step` at 13.70ms per tick @25k, within the 16.6ms frame
+budget). Geometry cost is three draw calls regardless of node count, and
+clip-space culling stops fragment work off-screen (the zoomed-in 25k case
+stops shading everything). Per-frame uploads are `bufferSubData` into reused
+allocations — no GPU allocator churn, no orphaning. On the feature side the
+rAF loop is dirty-gated: positions upload only when a new sim frame arrived
+(identity-compared), flags only when dirty, arrows only when the frame or
+zoom scale changed; a settled graph (sim cooled, worker stopped ticking) costs
+zero GPU/CPU work.
 
-This package is the dumb drawing surface. Everything that decides _what_ to
-draw lives in `apps/tauri/src/features/graph/`:
+## Footnotes
 
-- **`lib/graphWorker.ts`** — a **Web Worker** running the WASM force simulation;
-  posts `Float32Array` positions to the main thread. The expensive node physics
-  is already off the UI thread.
-- **`components/Graph.tsx`** — renders the graph leaf; the engine
-  (`lib/useGraphEngine.ts`) owns the sim worker, the Canvas2D label overlay,
-  and the per-frame orchestration: it calls `setPositions` / `setView` /
-  `setFlags` / `setArrows` then `render()`; interaction/rebuild logic lives in
-  `lib/` (`interactions.ts`, `geometry.ts`, `localGraph.ts`, `filters.ts`).
-- **`spatialGrid.ts`** — `SpatialGrid`, a screen-space uniform grid used for
-  **O(local) hover hit-testing** (replacing an O(node-count) scan per
-  `mousemove`). Built each render, reused while idle.
-- **Render-on-dirty** — the rAF loop redraws only when something changed (new
-  sim frame, camera move, hover, resize, rebuild). Once the sim cools the worker
-  stops posting frames, so an idle graph costs zero GPU/CPU work.
-- **Arrow throttling** — arrowheads depend on positions _and_ zoom, so they are
-  rebuilt only when a new frame arrives or zoom changes meaningfully, written
-  into a reused `Float32Array`.
-
-These decisions are documented there; this README covers _why the renderer
-itself_ is shaped the way it is.
-
----
-
-## Performance target & verification
-
-Designed for **≥25k nodes at ≥60fps** (the `AGENTS.md` power-user scale; see
-ADR-020). The cost is `O(draw calls + visible_labels)`, independent of node
-count for geometry. Verified statically via `tsc`/`oxlint`; interactive feel
-(hover/click/pan at full vault scale, idle GPU idle) is confirmed manually with
-`bun run dev`.
+- ADR-021 — [graph view architecture](docs/adr/021-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
+- ADR-044 — [graph layout & wasm simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
+- ADR-038 — [file decomposition](docs/adr/038-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
+- ADR-020 — [desktop-tier performance](docs/adr/020-desktop-tier-performance.md): the 25k-node power-user scale.

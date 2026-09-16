@@ -6,51 +6,54 @@ business state. Each crate owns one concern; dependencies flow downward only.
 ## Crate Map
 
 ```
-basalt-types        (leaf — shared domain types, no basalt deps)
-  ^
-  |--- basalt-parser     (markdown parsing, frontmatter, link rewriting)
-  |--- basalt-graph      (note-link graph, arena, force layout)
-  |--- basalt-task       (task grammar — pure compute, no vault)
-  |--- basalt-canvas     (JSON Canvas 1.0 format; standalone)
-  |--- basalt-drawing    (Excalidraw format; standalone)
-  |--- basalt-kanban     (Kanban board format; standalone)
-         ^         ^
-         |         |
-    basalt-vault   |
-      ^    ^       |
-      |    |       |
-  basalt-search  basalt-tables (DQL + task queries)
-                   ^
-                   |
-               basalt-task (grammar only)
+basalt-types ─────────────────── leaf: shared domain types, no basalt deps
+  ▲         ▲          ▲
+  │         │          └─────────────────── basalt-task      (grammar only, pure compute)
+  │         └────────────────────────────── basalt-parser
+  └─────────────────────────────────────── basalt-graph
+                     basalt-canvas          (standalone — no basalt deps)
+                     basalt-drawing         (standalone — no basalt deps)
+                     basalt-kanban          (standalone — no basalt deps)
 
-frontmatter-wasm ──> basalt-parser, basalt-types    (wasm bridge)
-graph-wasm ──> basalt-graph                          (wasm bridge)
+  basalt-vault ◀── basalt-parser · basalt-graph · basalt-drawing · basalt-kanban · basalt-types
+  basalt-tables ◀── basalt-task · basalt-parser · basalt-graph · basalt-vault · basalt-types
+  basalt-search ◀── basalt-vault · basalt-types
+
+  wasm bridges (standalone workspaces — not workspace members):
+    frontmatter-wasm ──▶ basalt-parser · basalt-types
+    graph-wasm ──▶ basalt-graph
 ```
+
+### Workspace membership
+
+The 10 `basalt-*` crates live in the root `[workspace]`. `crates/basalt-wasm/` is
+a **standalone directory** containing two bridge crates, each with its own
+`[workspace]` — `cargo build --target wasm32-unknown-unknown` inside a bridge
+does not pull the host workspace (ADR-009).
 
 | Crate | Purpose |
 |---|---|
-| `basalt-types` | Foundational data model: `MarkdownNode` AST, `Document`, `FileMetadata`, `TypedValue`, search result types |
-| `basalt-parser` | Markdown → AST, metadata extraction, typed YAML frontmatter, wikilink rewriting |
-| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force layout |
-| `basalt-task` | Task grammar: checkbox status, signifier parsing/serialization, urgency scoring (pure compute) |
-| `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files) |
-| `basalt-drawing` | Excalidraw format: Obsidian shell + raw JSON parse/serialize |
-| `basalt-kanban` | Obsidian Kanban plugin board format — round-trip parse/serialize |
-| `basalt-vault` | In-memory vault, disk indexing, persistent cache, file watcher, tree flattening |
-| `basalt-tables` | DQL query execution: FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates |
-| `basalt-search` | Full-text (Tantivy) + fuzzy (Nucleo) search with lazy-commit indexing |
-| `basalt-wasm/` | Wasm bridges: `frontmatter-wasm` and `graph-wasm` |
+| `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `LeafKind`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-022, 030, 041, 048, 052) |
+| `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-041, 022, 023, 027, 028) |
+| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-021) |
+| `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-048 Phase 1) |
+| `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-035) |
+| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support. Standalone — no basalt deps (ADR-047) |
+| `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-050) |
+| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 3`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
+| `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-027, 028, 045, 048) |
+| `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-008) |
+| `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-009, 020, 021, 022, 044) |
 
 ## File Structure
 
-Every crate follows this layout:
+Most workspace crates follow this layout:
 
 ```
 crates/basalt-<name>/
 ├── Cargo.toml          ← crate metadata, dependencies, [dev-dependencies]
 ├── README.md           ← crate-specific API docs (points back here for rules)
-├── benches/            ← Criterion benchmarks (named after what they measure)
+├── benches/            ← Criterion benchmarks (optional — not all crates have hot paths)
 │   └── <name>.rs
 ├── src/
 │   ├── lib.rs          ← small: pub mod + pub use re-exports only
@@ -59,17 +62,21 @@ crates/basalt-<name>/
 │       ├── mod.rs      ← entry point + re-exports
 │       ├── <piece>.rs  ← decomposed responsibilities
 │       └── tests.rs    ← dedicated test file (loaded via #[cfg(test)] mod tests;)
-└── tests/              ← integration tests (optional, only basalt-tables uses this)
+└── tests/              ← integration tests (basalt-tables, basalt-kanban, basalt-drawing)
     └── <name>.rs
 ```
+
+**Variances by crate:**
+- No `benches/`: `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-task` (has an empty `benches/` dir), `basalt-wasm/*`
+- Has `tests/`: `basalt-tables` (full integration suite), `basalt-kanban` (fixture round-trip), `basalt-drawing` (Excalidraw round-trip harness)
 
 ### Module patterns
 
 | Pattern | When to use | Examples |
 |---|---|---|
 | Flat `foo.rs` | Single concern, ≤ 450 loc | `arena.rs`, `page_row.rs`, `line.rs` |
-| `foo.rs` + `foo/` | God-module split (was ≥ 500 loc) | `query/`, `graph_layout/`, `asset_index/`, `tantivy/` |
-| `tests/` dir | Integration tests that import the public API | `basalt-tables/tests/` |
+| `foo.rs` + `foo/` | God-module split (was ≥ 500 loc) | `query/`, `graph_layout/`, `asset_index/`, `tantivy/`, `value/`, `tree/`, `obsidian/`, `parse/` |
+| `tests/` dir | Integration tests that exercise the public API surface | `basalt-tables/tests/`, `basalt-kanban/tests/`, `basalt-drawing/tests/` |
 
 Subdirectories always use `mod.rs` as the entry point. `mod.rs` owns
 `pub use` re-exports so `lib.rs`'s `pub mod` stays unchanged.
@@ -79,8 +86,9 @@ Subdirectories always use `mod.rs` as the entry point. `mod.rs` owns
 | Strategy | Where | Used by |
 |---|---|---|
 | Inline `#[cfg(test)] mod tests` | Same file, bottom | Most crates (quick unit tests) |
-| Dedicated `tests.rs` in submodule | `module/tests.rs`, loaded via `mod tests;` under `#[cfg(test)]` | `basalt-parser/query/`, `basalt-graph/graph_layout/`, `basalt-vault/asset_index/` |
-| Integration `tests/` dir | `crates/<name>/tests/` | `basalt-tables` (all 81 tests here, zero inline) |
+| Dedicated `tests.rs` in submodule | `module/tests.rs`, loaded via `mod tests;` under `#[cfg(test)]` | `basalt-parser` (metadata/, task_scan/, link_rewrite/), `basalt-graph/graph_layout/`, `basalt-vault/asset_index/`, `basalt-tables/task_query/`, `basalt-kanban/parse/`, `basalt-drawing/obsidian/` |
+| Dedicated `tests/` dir in submodule | `module/tests/` with multiple files | `basalt-parser/query/tests/` |
+| Integration `tests/` dir | `crates/<name>/tests/` | `basalt-tables`, `basalt-kanban`, `basalt-drawing` |
 
 New code should prefer **inline `#[cfg(test)]`** for unit tests (colocated
 with the code they test). Use a dedicated `tests.rs` when the test block
@@ -97,9 +105,13 @@ Live in `benches/` at the crate root. Named after what they measure
 | `basalt-graph` | `graph_step`, `arena_growth`, `graph_query`, `graph_insert` (4) |
 | `basalt-search` | `search_query`, `search_reindex`, `index_docs` (3) |
 | `basalt-vault` | `index_walk`, `cache_roundtrip` (2) |
-| `basalt-parser` | `parse_metadata` (1) |
 | `basalt-tables` | `query_execution`, `task_query` (2) |
+| `basalt-parser` | `parse_metadata` (1) |
+| `basalt-task` | — (grammar only; no hot paths, no `[[bench]]`) |
 | `basalt-types` | — (shared types, no hot paths) |
+| `basalt-canvas` | — |
+| `basalt-drawing` | — |
+| `basalt-kanban` | — |
 | `basalt-wasm/*` | — (thin shims) |
 
 Run with: `cargo bench --bench <name> -p basalt-<crate>`
