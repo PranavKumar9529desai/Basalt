@@ -3,7 +3,7 @@ id: T2
 type: grilling
 status: open
 assignee:
-blocked_by: T5
+blocked_by:
 created: 2026-09-16
 map: ../plugin-system-map.md
 ---
