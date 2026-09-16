@@ -31,6 +31,10 @@ reading-mode dependencies for the search preview only.
 **pane**: A tab container in the split-layout tree (ADR-032).
 _Avoid_: group, panel
 
+**bench pane**: The dedicated split pane benchmark runs mount their fixture
+leaves in — created on first use, torn down + focus restored at run end
+(keeps bench churn out of the user's panes).
+
 **ribbon**: The far-left quick-access bar (`Ribbon`, `RibbonItem`).
 
 **dock**: A collapsible side-panel host (`SideDock`). The canonical compound
@@ -116,9 +120,11 @@ link, or group). Distinct from **card**, which is the rendered panel.
 Registry vocabulary: `CanvasNodeType` (document kinds), node kinds register
 `toXYFlow`/`toDocument` mapping arms (`lib/nodeKinds.ts`).
 
-**card**: The rendered XYFlow panel for a canvas **node**. Ghost cards are
-the uncommitted preview during a connect gesture; unknown node types render
-as muted unsupported cards.
+**card**: The rendered XYFlow panel for a canvas **node**; unknown node
+types render as muted unsupported cards.
+
+**ghost**: The uncommitted preview during a canvas connect gesture — drawn
+while dragging a link; also used for table-widget dragging.
 
 **scene**: The full canvas runtime surface — `useCanvasScene` owns state,
 refs, the save funnel (`apply`), and verbs; `SceneCore` is the stable verb
@@ -127,6 +133,10 @@ subset factories drive (`lib/scene.ts`).
 **guideline**: The snapped alignment line shown while dragging a card near
 other cards (from `applySnapChanges`); walls off the literal viewport
 guideline primitive.
+
+**snap**: The settled position adjustment + guideline trigger during a
+canvas drag — a card snaps to the grid or a guideline (`applySnapChanges`/
+`useCanvasScene`).
 
 **drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-047).
 
@@ -174,6 +184,38 @@ the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 
 **benchServices**: The only Tauri-touching seam in the framework
 (`shared/benchmarks/services.ts`); kernel + specs stay pure.
+
+## Plugin model (ADR-054)
+
+**plugin**: A WASM component compiled against the versioned WIT world
+(`basalt:plugin@0.1.0`); discovered from `.basalt/plugins/<id>/` directories.
+Plugins contribute to the same registries as first-party features; the shell
+imports no plugin code. Avoid: extension (use plugin), addon, add-on.
+
+**plugin host**: The deep Rust module (`PluginHost` in `crates/basalt-plugin-host/`)
+that discovers, hosts, and unloads plugins. Four public methods:
+`boot` / `shutdown` / `enable` / `disable`. Runs plugin WASM on tokio blocking
+tasks; never on the webview or Rust main thread.
+
+**WIT world**: The versioned typed contract (`basalt:plugin@0.x.y`) that defines
+what a plugin can import (vault, metadata, editor, ui, net, storage, search)
+and export (`plugin::init` / `plugin::deinit`). The source of truth for both
+host-side and guest-side generated bindings. Avoid: contract, interface (too
+general), SDK.
+
+**capability**: A named permission declared in `manifest.json`
+(`"capabilities": ["vault:read", "editor:cm6", ...]`) and enforced by the host
+via a per-plugin `CapabilityGranter`. Denies WIT calls whose capability is
+not granted.
+
+**guest SDK**: The `basalt-plugin-sdk` crate that re-exports WIT-generated
+guest bindings + author helpers; the plugin-author-facing surface. Avoid:
+plugin API (that is the WIT world; the SDK is the Rust crate on top).
+
+**CM6 extension bridge**: The path from a plugin's declarative JSON spec
+(exported via `editor::register_extension`) to a real CM6 `Extension` object
+constructed on the webview side. Plugins never inject arbitrary JavaScript
+into the editor.
 
 ## Layer rules (seams agents must not cross)
 

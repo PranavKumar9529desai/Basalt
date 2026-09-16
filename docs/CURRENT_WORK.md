@@ -132,7 +132,30 @@ this workstream, one live re-run remains:
    fixture: rep 2+ of canvas/drawing would hit `create_note` "already exists".
    `runMountPhase` now restores cold state between reps (delete file + close
    tab), keeping the last rep's leaf mounted for interaction phases.
+5. **Bench churn in user panes** — fixture leaves now mount in a dedicated
+   bench pane (created on first use, torn down + focus restored at run end)
+   so bench runs never touch the user's panes.
 
 **Next:** restart `tauri-dev`, re-run `dev:bench:all` on the 25k vault, record
 the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
 inflation: a `VITE_BENCH=1` prod bin is the representative pass).
+
+## Charted — WASM plugin system (planning, wayfinder map)
+
+The plugin system is **charted, not implemented** — decisions locked, route to
+implementation drawn. Landing:
+
+- **ADR-054** (`docs/adr/054-wasm-plugin-host.md`) — accepted 2026-09-16:
+  wasmtime Component Model, WIT world `basalt:plugin@0.1.0`, deep `PluginHost`
+  module, capability security, CM6 declarative bridge, registry integration
+  (resolves ADR-018 Phase 5).
+- **Map**: `docs/wayfinder/plugin-system-map.md` (+ `tickets/T1..T6`).
+  Frontier: T1 (inter-plugin comm), T3 (marketplace), T4 (CM6 bridge prototype),
+  T5 (wasmtime benchmark — research subagent fired 2026-09-16, deliverable lands
+  in `docs/research/plugin-systems/plugin-host-benchmark.md`). T6 blocked by T4,
+  T2 blocked by T5.
+- **Research**: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM
+  runtimes, competitors, Tauri, + architecture design doc).
+
+**Not started:** Phase 0 implementation (`crates/basalt-plugin-host/`). Await the
+open tickets before writing code — nothing is blocked on implementation yet.

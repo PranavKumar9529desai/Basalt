@@ -13,3 +13,9 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 /Excalidraw/
 /local/
 
+
+# Throwaway wasmtime plugin-host bench (T5)
+/tmp-bench/
+
+# Throwaway plugin prototyping (T6)
+/tmp-plugin-sdk/

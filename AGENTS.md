@@ -311,6 +311,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md) | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances |
 | [052-leaf-kind-resolution](docs/adr/052-leaf-kind-resolution.md) | ADR-052: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization |
 | [053-benchmark-framework](docs/adr/053-benchmark-framework.md) | ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel |
+| [054-wasm-plugin-host](docs/adr/054-wasm-plugin-host.md) | ADR-054: WASM Plugin Host — Wasmtime Component Model, WIT Contract, Registry Integration |
 
 <!-- ADR_INDEX_END -->
 
@@ -325,17 +326,16 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add tab/pane business logic           | `apps/tauri/src/features/tabs/`            |
 | Add editor business logic             | `apps/tauri/src/features/editor/`          |
 | Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`           |
-| Add vault/sidebar business logic      | `apps/tauri/src/features/vault/`           |
+| Add vault/file-tree business logic    | `apps/tauri/src/features/vault/`           |
 | Add search business logic             | `apps/tauri/src/features/search/`          |
-| Wire sidebar + tabs + editor together | `apps/tauri/src/shared/`                   |
+| Wire views + tabs + editor together   | `apps/tauri/src/shared/`                   |
 | Register a global keyboard shortcut   | `packages/keybindings/` (keybindings.json) |
 | Add a Tauri command handler           | `apps/tauri/src-tauri/src/lib.rs`          |
 | Add markdown parsing logic            | `crates/basalt-parser/`                    |
 | Add vault/filesystem operations       | `crates/basalt-vault/`                     |
 | Add shared Rust domain types          | `crates/basalt-types/`                     |
 | Add graph/backlinks compute           | `crates/basalt-graph/`                     |
-| Add canvas/viewport business logic    | `apps/tauri/src/features/canvas/`          |
-| Add canvas viewport primitive         | `packages/canvas/`                         |
+| Add canvas business logic / rendering | `apps/tauri/src/features/canvas/`          |
 | Add canvas compute (Rust)             | `crates/basalt-canvas/`                    |
 | Add search/indexing compute           | `crates/basalt-search/`                    |
 
@@ -359,4 +359,4 @@ Five canonical roles with default label strings: `needs-triage`, `needs-info`, `
 
 ### Domain docs
 
-Multi-context layout: a root `CONTEXT-MAP.md` points at per-context `CONTEXT.md` files; `docs/adr/` holds system-wide decisions, context-scoped ADRs live beside their context. See `docs/agents/domain.md`.
+Single-context layout: the root `CONTEXT.md` is the full domain glossary (there is no `CONTEXT-MAP.md`); `docs/adr/` holds system-wide decisions. See `docs/agents/domain.md`.

@@ -1,0 +1,135 @@
+// basalt-plugin.wit — T6 throwaway prototype WIT
+//
+// Copy of the accepted world from ADR-054 / plugin-host-architecture.md §7,
+// with ONE throwaway addition for the authoring prototype:
+//
+//   export plugin::handle-command      ← T6 FINDING (see below)
+//
+// T6 finding: the accepted WIT registers commands (`ui::register-command`)
+// but has NO export through which the host can invoke plugin logic when the
+// user triggers one of ITS OWN commands. `execute-command` is plugin→host
+// only. A plugin command that runs plugin code (e.g. "count notes") is
+// impossible in the accepted world.
+//
+// Resolution options for the real WIT (Phase 0):
+//   (a) add `handle-command: func(command-id: string)` to the exported
+//       plugin interface — Zed-style: host routes unknown command ids back
+//       to the owning plugin;
+//   (b) commands are shell-side glue only, plugin logic runs in event
+//       handlers the plugin registered at init — richer, needs an events
+//       export (T1's decision);
+//   (c) v0.1: no plugin commands with logic — command = static UI entry
+//       that the host maps to a capability-denied stub.
+// The sample below implements (a) to make the authoring experience real.
+
+package basalt:plugin@0.1.0;
+
+interface plugin {
+    /// Initialize the plugin. Called once after instantiation.
+    init: func();
+
+    /// Called when the plugin is disabled.
+    deinit: func();
+
+    /// T6 PROTOTYPE ONLY — dispatch a command the plugin registered.
+    /// The host routes command ids the core doesn't own back to the plugin
+    /// that registered them.
+    handle-command: func(command-id: string);
+}
+
+interface vault {
+    read-note: func(path: string) -> result<string, string>;
+    list-notes: func(dir: option<string>) -> list<string>;
+    path-exists: func(path: string) -> bool;
+    write-note: func(path: string, content: string) -> result<_, string>;
+    create-note: func(path: string, content: string) -> result<_, string>;
+    delete-note: func(path: string) -> result<_, string>;
+    // NOTE: `from-path`/`to-path` — `from` is a reserved WIT keyword.
+    // The architecture-doc WIT says `func(from: string, ...)` which does not
+    // parse; the real plugin.wit MUST use these names (T6 finding).
+    rename-note: func(from-path: string, to-path: string) -> result<_, string>;
+}
+
+
+interface metadata {
+    frontmatter: func(path: string) -> result<map<string, string>, string>;
+    all-tags: func() -> list<string>;
+    backlinks: func(path: string) -> list<string>;
+    outgoing-links: func(path: string) -> list<string>;
+}
+
+interface types {
+    record extension-spec {
+        kind: string,
+        json-payload: string,
+    }
+
+    record http-response {
+        status: u16,
+        headers: map<string, string>,
+        body: string,
+    }
+
+    record search-result {
+        path: string,
+        score: f64,
+        snippet: option<string>,
+    }
+}
+
+interface editor {
+    use types.{extension-spec};
+
+    register-extension: func(spec: extension-spec);
+}
+
+interface ui {
+    register-view: func(view-id: string, title: string, icon: string);
+    register-command: func(command-id: string, title: string);
+    execute-command: func(command-id: string);
+    add-ribbon-icon: func(icon: string, tooltip: string, command-id: string);
+    add-status-bar: func(text: string, tooltip: string);
+    show-notice: func(message: string, timeout-ms: option<u32>);
+    show-modal: func(title: string, body: string);
+}
+
+interface net {
+    use types.{http-response};
+
+    http-request: func(url: string, method: string, body: option<string>,
+                       headers: option<map<string, string>>)
+                       -> result<http-response, string>;
+}
+
+interface storage {
+    get: func(key: string) -> option<string>;
+    set: func(key: string, value: string);
+    delete: func(key: string);
+    keys: func() -> list<string>;
+}
+
+interface search {
+    use types.{search-result};
+
+    query: func(text: string, limit: option<u32>) -> list<search-result>;
+}
+
+interface logging {
+    log-info: func(message: string);
+    log-warn: func(message: string);
+    log-error: func(message: string);
+}
+
+world basalt-plugin {
+    import vault;
+    import metadata;
+    import editor;
+    import ui;
+    import net;
+    import storage;
+    import search;
+    import logging;
+    import types;
+
+    export plugin;
+}

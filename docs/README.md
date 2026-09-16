@@ -12,6 +12,8 @@ Quick index over `docs/`. For the domain vocabulary, read [`CONTEXT.md`](../CONT
 | How do I measure performance?              | `performance-baseline.md`                                            |
 | Tailwind v4 migration details              | `tailwind-v4-migration.md`                                           |
 | Benchmark vault fixtures                   | `vault-fixtures/README.md`                                           |
+| Planning map — WASM plugin system      | `wayfinder/plugin-system-map.md` (tickets in `wayfinder/tickets/`)     |
+| Plugin-system research                 | `research/plugin-systems/`                                              |
 | Agent skills docs (issues, triage, domain) | `agents/`                                                            |
 
 Rule of thumb: one screen of index, then lazy-load the detail. If you are

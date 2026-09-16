@@ -1,0 +1,54 @@
+# Wayfinder Map: WASM Plugin System — Route to Implementation
+
+> Canonical planning artifact. Tickets live in `tickets/`.
+> Frontier query: open tickets (status: open) with no unresolved `Blocked by` entries, in filename order.
+> Resolving: write the answer into the ticket's **Resolution** section, flip `status: closed`, append a gist line to **Decisions so far** below.
+
+## Destination
+
+A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime Component Model, versioned WIT contract (`basalt:plugin@0.1.0`), deep `PluginHost` module (`boot`/`shutdown`/`enable`/`disable`/`plugins`), capability-gated security, CM6 declarative extension bridge, registry integration through ADR-018 (ADR-018 Phase 5 resolved). Reaching the end of this map = every decision still open around that baseline is resolved and Phase 0 implementation can start with no open architectural questions.
+
+## Notes
+
+- Domain: plugin architecture for a Tauri (Rust) + React desktop Markdown workspace. Solo effort — no shared tracker needed.
+- Skills to consult: grilling, domain-modeling, codebase-design (deep modules; interface = everything a caller must know; seam/adapter/leverage vocabulary). For benchmark work: ADR-053 kernel + super-large-vault rule (AGENTS.md §6, ≥25k notes).
+- **Standing decisions — do NOT re-open** (ADR-054 + architecture doc):
+  - `docs/adr/054-wasm-plugin-host.md` — accepted baseline.
+  - `docs/research/plugin-systems/plugin-host-architecture.md` — full design (module decomposition, WIT detail, threading flows, risks).
+  - Threading: plugin WASM on tokio blocking tasks, message-passing to Rust main + webview; never on hot paths.
+  - Security: capability manifest + WASM mechanical sandbox; no process isolation (ruled out).
+  - Editor: declarative JSON specs; host reconstructs CM6 Extensions; no arbitrary CM6 code in v0.1.0.
+  - Research reports: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM runtimes, competitors, Tauri).
+
+## Decisions so far
+
+- (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054. This closed the map's core question — the way is clear to the remaining open tickets below.
+- (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds (decoration/keymap/state-field/view-plugin), sub-ms construction, compartment-compatible. Schema: `{ pluginId, extensions: ExtensionSpec[] }`. Prototype in `packages/editor/src/prototypes/plugin-bridge.ts`.
+
+## Tickets
+
+| Ticket | Type | Blocked by | Status |
+|---|---|---|---|
+| [T1 - Inter-plugin communication](tickets/T1-inter-plugin-communication.md) | grilling | — | open |
+| [T2 - JS plugin authoring path](tickets/T2-js-plugin-authoring.md) | grilling | T5 | open |
+| [T3 - Plugin marketplace scope](tickets/T3-plugin-marketplace-scope.md) | grilling | — | open |
+| [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
+| [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | open |
+| [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | open |
+
+**Frontier**: T1, T3, T5 (open, unblocked). T6 now unblocked (T4 resolved). Suggested order: T6 next (unlocks SDK authoring, the last prototype before grilling), then T1/T3/T5 in any order.
+
+## Not yet specified
+
+- Plugin installer UX (browse/search/install flow) — hangs on T3.
+- Plugin signing / safety scorecard — hangs on T3.
+- WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen after Phase 0 when the first world bump is real.
+- WASM AOT precompilation during build (`wasmtime compile`, headless) — decide when T5 reports.
+
+## Out of scope
+
+- Obsidian plugin compatibility layer (ADR-054 non-goal; returns only if the destination is redrawn).
+- Process-isolated extension host, VS Code model (ADR-054 non-goal).
+- Mobile plugin support (ADR-054 non-goal; desktop only).
+- Auto-updates (ADR-054 non-goal; user-initiated by design).
+- Plugin-to-plugin direct calls (`app.plugins.plugins[id]` pattern; interop via vault/storage/events only — the events mechanism is T1's decision).
