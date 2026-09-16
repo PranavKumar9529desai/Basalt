@@ -122,16 +122,35 @@ export function buildPreviewState(
         return;
       }
 
-      // 2. Code blocks: record ranges, line classes, header/footer widgets
-      if (
-        name === "FencedCode" ||
-        name === "CodeBlock" ||
-        isBasaltFencedBlockNode(name)
-      ) {
+      // 2a. Plain fenced code: plugin widget specs get the first shot at an
+      // unclaimed fence (a spec matching "FencedCode" + a tag check). Only
+      // when nothing claims it does the code-block chrome own it.
+      if (name === "FencedCode") {
+        const handled = handleBlockWidgetsNode(
+          node,
+          ctx,
+          collector,
+          models,
+          specs,
+        );
+        if (handled.found) {
+          if (handled.widgeted) frontmatter.widgeted = true;
+          frontmatter.found = true;
+          return false;
+        }
         if (handleCodeBlockNode(node, 0, doc.length, ctx, collector)) {
           return false;
         }
-        // DQL / mermaid code blocks returned false: let registered block widgets handle them
+        ctx.codeBlockRanges.push({ from: node.from, to: node.to });
+        return false;
+      }
+
+      // 2b. Typed block nodes (TasksQuery/DqlQuery/Mermaid/plugin nodes) +
+      // indented code blocks: line classes first, then the widget dispatch.
+      if (name === "CodeBlock" || isBasaltFencedBlockNode(name)) {
+        if (handleCodeBlockNode(node, 0, doc.length, ctx, collector)) {
+          return false;
+        }
         const handled = handleBlockWidgetsNode(
           node,
           ctx,

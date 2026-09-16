@@ -107,6 +107,9 @@ contract — new external imports must update both `src/index.ts` and the test.
 | `/editor-benchmark` | `editorBenchmarkState`, `runTypingBenchmark`, `runIsolationBenchmark`, `formatBenchmarkReport` |
 | `/watchdog` | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport` |
 | `/test-utils` | `makeCollector` (preview-walk test collector) |
+| `/block-widgets` | `registerBlockWidget`, `blockWidgetSpecsFacet`, `blockWidgetModeFacet`, `BlockWidgetSpec` (plugin widget surface) |
+| `/syntax` | `registerSyntaxManifest`/`unregisterSyntaxManifest`, `registerFencedBlockTag`/`unregisterFencedBlockTag`, `createBasaltGrammar`, `basaltSyntaxManifests` (plugin syntax surface) |
+| `/facets` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` (host-injected behaviour) |
 
 ---
 
@@ -144,8 +147,32 @@ consumer to re-derive the info tag with its own regex — so a single
 tagged-fence parser (`syntax/fenced-blocks.ts`, `before: "FencedCode"`)
 re-emits those three tags as **typed nodes** with the same span and caret
 behavior; every other tag falls through to the base parser untouched.
-Adding a block language = one row in `basaltFencedBlockTags` + a
-`BlockWidgetSpec` via `registerBlockWidget` + a manifest entry.
+
+**Adding a block language** (built-in or plugin) = one entry in
+`basaltFencedBlockTags` (source) — or, for plugins, a runtime
+`registerFencedBlockTag(tag, nodeName)` call — plus a `BlockWidgetSpec`
+registered via `registerBlockWidget` matching the typed node, plus a manifest
+entry (`registerSyntaxManifest` at runtime). The merged tag map builds the ONE
+tagged-fence parser inside `createBasaltGrammar()`, so no grammar row or new
+regex is needed. See the plugin seams section below.
+
+**Plugin ecosystem seams** (pinned by `public-api.test.ts`, exercised by
+`tests/api/plugin-seams.test.ts`) — the runtime registration surface:
+
+| Subpath | Register / read | What it opens |
+| ------- | --------------- | ------------- |
+| `@workspace/editor/block-widgets` | `registerBlockWidget(spec)` | render any node as an interactive/`dim` widget via the single live-preview walk |
+| `@workspace/editor/syntax` | `registerSyntaxManifest(manifest)` | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
+| `@workspace/editor/syntax` | `registerFencedBlockTag(tag, nodeName)` | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050) |
+| `@workspace/editor/facets` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour |
+
+The live-preview walk routes plugin contributions on every surface: unknown
+node types get a block-widget pass in `dispatchNodeCategory`'s default arm,
+plain `FencedCode` gets a widget pass before the code-block chrome claims it,
+and typed plugin nodes ride the same path as `TasksQuery`/`DqlQuery`/`Mermaid`.
+All registries are module-global — plugin `enable()` registers at boot, before
+editors are created. Unregister counterparts (`unregisterFencedBlockTag`,
+`unregisterSyntaxManifest`) exist for test cleanup and plugin disable.
 
 **Precedence is declared per parser, not by list order:**
 

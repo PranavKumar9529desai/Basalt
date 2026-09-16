@@ -6,9 +6,12 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./paste-extension": "./src/input/paste-extension.ts",
+
     "./task-signifiers": "./src/input/task-signifiers.ts",
-    "./task-line": "./src/lib/task-line.ts",
+    "./block-widgets": "./src/block-widgets/registry.ts",
+    "./syntax": "./src/syntax/index.ts",
+    "./facets": "./src/facets.ts",
+    "./paste-extension": "./src/input/paste-extension.ts",
     "./table-navigation": "./src/input/table-navigation.ts",
     "./table-mutations": "./src/input/table-mutations.ts",
     "./editor-benchmark": "./src/perf/benchmark.ts",

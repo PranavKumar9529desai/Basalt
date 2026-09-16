@@ -20,10 +20,10 @@ import {
   resolveAssetFacet,
 } from "./facets";
 import {
-  basaltMarkdownExtensions,
   commonBlockWidgetExtensions,
   createEditorExtensionGroups,
 } from "./editor-groups";
+import { createBasaltGrammar } from "./syntax/registry";
 
 export {
   basaltMarkdownExtensions,
@@ -59,7 +59,7 @@ export function previewExtensions(): Extension[] {
     markdown({
       base: markdownLanguage,
       codeLanguages: languages,
-      extensions: basaltMarkdownExtensions,
+      extensions: createBasaltGrammar(),
     }),
     codeSyntaxHighlightingExtension(),
     ...LIVE_PREVIEW_THEME,
@@ -104,7 +104,7 @@ export function readingExtensions(config: {
     markdown({
       base: markdownLanguage,
       codeLanguages: languages,
-      extensions: basaltMarkdownExtensions,
+      extensions: createBasaltGrammar(),
     }),
     codeSyntaxHighlightingExtension(),
     ...LIVE_PREVIEW_THEME,

@@ -1,7 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { syntaxHiddenMarks } from "../syntax/registry";
+import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
 import type { DecorationCollector, DecorationContext } from "./types";
 
 /** Count trailing spaces after a position on the same line (no sliceString calls). */
@@ -59,7 +59,9 @@ export function handleMarkHidingNode(
   collector: DecorationCollector,
 ): boolean {
   const name = node.type.name;
-  if (!HIDE_MARKS.has(name)) return false;
+  // HIDE_MARKS is the module-load snapshot (base syntaxes); plugin manifests
+  // register after load, so consult the live registry too.
+  if (!HIDE_MARKS.has(name) && !isSyntaxHiddenMark(name)) return false;
 
   // Check if this node is on the active (focused) line
   const onActiveLine = ctx.activeLine

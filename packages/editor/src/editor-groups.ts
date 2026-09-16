@@ -67,8 +67,11 @@ import {
 import type { EditorConfig } from "./types";
 import { resolveAssetFacet } from "./facets";
 
-/** The ONE grammar list for the editor (ADR-033) — folded from the syntax
- * registry's manifests. Consumed by edit, reading, and preview surfaces. */
+/** The ONE grammar list for the editor (ADR-033) — base snapshot, folded from
+ * the syntax registry's manifests at module load. Editor builders call
+ * `createBasaltGrammar()` afresh per creation instead, so plugin manifests and
+ * fence tags registered at runtime are included. This snapshot is kept for
+ * consumers that need the built-in-only list. */
 export const basaltMarkdownExtensions = createBasaltGrammar();
 
 /**
@@ -176,7 +179,7 @@ export function createEditorExtensionGroups(
       markdown({
         base: markdownLanguage,
         codeLanguages: languages,
-        extensions: basaltMarkdownExtensions,
+        extensions: createBasaltGrammar(),
       }),
       ...themeStack,
       EditorView.lineWrapping,

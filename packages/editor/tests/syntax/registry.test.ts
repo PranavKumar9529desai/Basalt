@@ -16,8 +16,8 @@ import {
   basaltSyntaxManifests,
   createBasaltGrammar,
   syntaxHiddenMarks,
-  type SyntaxManifest,
 } from "../../src/syntax/registry";
+import { allFencedBlockTags } from "../../src/syntax/fenced-blocks";
 
 function nodeNames(
   tree: ReturnType<typeof parseMarkdown>["tree"],
@@ -73,18 +73,26 @@ describe("syntax registry — coverage contract", () => {
 });
 
 describe("createBasaltGrammar", () => {
-  it("folds every manifest grammar exactly once, in declaration order", () => {
+  it("folds every manifest grammar exactly once, plus the merged fenced-block parser", () => {
     const grammar = createBasaltGrammar();
-    // Manifests may share a grammar object by identity (dql/tasks/mermaid all
-    // reference taggedFencedBlocksExtension) — the fold dedupes, so the result
-    // equals the unique-ified manifest grammar list in declaration order.
-    const expectedGrammar: SyntaxManifest["grammar"] = [
+    // Manifests' grammars fold unique-ified in declaration order; the
+    // tagged-fence parser for the block languages (declared via the tag map,
+    // not per-manifest grammar rows) is appended once as the tail.
+    const manifestGrammars = [
       ...new Set(basaltSyntaxManifests.flatMap((m) => m.grammar ?? [])),
     ];
-    expect(grammar).toHaveLength(expectedGrammar?.length ?? 0);
+    expect(grammar).toHaveLength(manifestGrammars.length + 1);
     expect(new Set(grammar).size).toBe(grammar.length);
     // Order preserved: the first grammar entries match the manifest order.
-    expect(grammar[0]).toBe(expectedGrammar?.[0]);
+    expect(grammar[0]).toBe(manifestGrammars[0]);
+    // The tail declares every tagged-fence node name from the full tag map
+    // (deep-equal on the config object, not the parser closure).
+    expect(grammar[grammar.length - 1].defineNodes).toEqual(
+      [...new Set(Object.values(allFencedBlockTags()))].map((name) => ({
+        name,
+        block: true,
+      })),
+    );
   });
 
   it("is consumed by parseMarkdown (single source of truth)", () => {

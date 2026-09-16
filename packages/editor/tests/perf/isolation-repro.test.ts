@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EditorView } from "@codemirror/view";
-import { StateField } from "@codemirror/state";
+import { StateField, type Extension } from "@codemirror/state";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 import { runIsolationBenchmark } from "../../src/perf/benchmark";
 
@@ -56,12 +56,12 @@ function makeView(): EditorView {
 
 function makeConfig() {
   return {
-    onFetchLinks: () => [],
-    onFetchTags: () => [],
+    onFetchLinks: () => Promise.resolve([]),
+    onFetchTags: () => Promise.resolve([]),
     onOpenLink: () => {},
-    parseFrontmatter: () => ({ props: [] }),
-    runQuery: () => Promise.resolve({ rows: [], columns: [] }),
-    runTasksQuery: () => Promise.resolve({ rows: [] }),
+    parseFrontmatter: () => ({ entries: [], diagnostics: [], blockSpan: null }),
+    runQuery: () => Promise.resolve({ rows: [], columns: [], total: 0 }),
+    runTasksQuery: () => Promise.resolve({ rows: [], columns: [], total: 0 }),
     onToggleTask: () => {},
     onEditTask: () => {},
     resolveAsset: () => null,

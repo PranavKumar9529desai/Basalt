@@ -4,7 +4,10 @@ import { yamlFrontmatterExtension } from "./frontmatter";
 import { highlightExtension } from "./highlight";
 import { EMBED_MARK, wikiLinkExtension } from "./wiki-links";
 import { taskStatusExtension } from "./task-status";
-import { taggedFencedBlocksExtension } from "./fenced-blocks";
+import {
+  allFencedBlockTags,
+  createFencedBlocksExtension,
+} from "./fenced-blocks";
 
 /**
  * Basalt Markdown Syntax Registry (ADR-033) — the single source of truth for
@@ -21,14 +24,20 @@ import { taggedFencedBlocksExtension } from "./fenced-blocks";
  * correctly (tables, HTML blocks) declare their built-in node names with no
  * grammar. We do not rename built-in nodes.
  *
- * Exception — Basalt's own fenced block languages (```` ```tasks ````, ```` ```dql ````,
- * ```` ```mermaid ````): the base parser already parses them as `FencedCode`, but
- * that leaves the info tag's semantics to be re-derived by regex in every
- * consumer. A single tagged-fence parser (`fenced-blocks.ts`) re-emits them as
- * typed nodes (`TasksQuery`/`DqlQuery`/`Mermaid`) — same span, same fence
- * behavior — while every other tag falls through to the base `FencedCode`.
- * Adding a new Basalt block syntax = one row in `basaltFencedBlockTags`. This
- * is the ONE case where a built-in node gets a typed alias.
+ * Adding a new Basalt block syntax = one row in `basaltFencedBlockTags` (or a
+ * runtime `registerFencedBlockTag` call for plugins) + a widget manifest that
+ * matches its typed node. This is the ONE case where a built-in node gets a
+ * typed alias.
+ *
+ * Plugins contribute manifests at runtime via `registerSyntaxManifest` — a
+ * manifest with `grammar` (new MarkdownConfigs) and/or `hiddenMarks` — and
+ * fence tags via `registerFencedBlockTag`. Both fold into the single grammar
+ * on every `createBasaltGrammar()` call (which editors invoke at creation
+ * time, so later registrations are picked up without touching the builders).
+ * `grammar` on the fenced block languages (dql/tasks/mermaid) is omitted
+ * here: their typed nodes come from the tag map, assembled once by
+ * `createFencedBlocksExtension(allFencedBlockTags())` inside
+ * `createBasaltGrammar()`.
  *
  * `createBasaltGrammar()` folds the manifests into the one `MarkdownConfig[]`
  * used by every `markdown({ extensions })` call in `editor.ts` and the test
@@ -106,7 +115,6 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```dql / ```dataview query blocks — typed DqlQuery node via the tagged-fenced parser (other fence tags ride FencedCode).",
     nodeNames: ["DqlQuery"],
-    grammar: [taggedFencedBlocksExtension],
     fixtures: ['```dql\nTABLE FROM "docs"\n```'],
   },
   {
@@ -135,7 +143,6 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```tasks / ```task query blocks — typed TasksQuery node via the tagged-fenced parser.",
     nodeNames: ["TasksQuery"],
-    grammar: [taggedFencedBlocksExtension],
     fixtures: [
       "```tasks\nnot done\ndue before: tomorrow\n```",
       "```task\ndone\nsort by due\n```",
@@ -146,35 +153,76 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```mermaid diagram blocks — typed Mermaid node via the tagged-fenced parser.",
     nodeNames: ["Mermaid"],
-    grammar: [taggedFencedBlocksExtension],
     fixtures: ["```mermaid\ngraph TD\n  A-->B\n```"],
   },
 ];
 
 /**
+ * Plugin-contributed syntax manifests, registered at runtime via
+ * `registerSyntaxManifest`. Folded into the one grammar by
+ * `createBasaltGrammar()` and the hidden-mark set by `isSyntaxHiddenMark`.
+ * Module-global registry (same pattern as `registerFencedBlockTag`): plugins
+ * register at boot, before editors are created.
+ * ponytail: global registry, not per-editor facets — fine while registration
+ * happens at app boot; per-editor isolation is the upgrade path.
+ */
+const registeredManifests: SyntaxManifest[] = [];
+
+/** Register (or replace, by id) a plugin syntax manifest. */
+export function registerSyntaxManifest(manifest: SyntaxManifest): void {
+  const index = registeredManifests.findIndex((m) => m.id === manifest.id);
+  if (index >= 0) registeredManifests[index] = manifest;
+  else registeredManifests.push(manifest);
+}
+
+/** Remove a plugin syntax manifest by id (test cleanup / plugin disable). */
+export function unregisterSyntaxManifest(id: string): void {
+  const index = registeredManifests.findIndex((m) => m.id === id);
+  if (index >= 0) registeredManifests.splice(index, 1);
+}
+
+/** Every manifest (built-ins then plugin contributions, in registration order). */
+export function syntaxManifests(): SyntaxManifest[] {
+  return [...basaltSyntaxManifests, ...registeredManifests];
+}
+
+/**
  * Fold every manifest's grammar into the ONE grammar list consumed by the
  * editor. Identity-deduped and ordered by manifest declaration so precedence
- * (`before`/`after`) is deterministic and collision-free.
+ * (`before`/`after`) is deterministic and collision-free. The tagged-fence
+ * parser for the block languages is appended last, built from the full
+ * (built-in + plugin) tag map — its `before: "FencedCode"` precedence is
+ * declared per parser, so list position does not affect parsing.
+ * Called at editor-creation time, so runtime registrations are picked up.
  */
 export function createBasaltGrammar(): MarkdownConfig[] {
   const seen = new Set<MarkdownConfig>();
   const out: MarkdownConfig[] = [];
-  for (const manifest of basaltSyntaxManifests) {
+  for (const manifest of syntaxManifests()) {
     for (const grammar of manifest.grammar ?? []) {
       if (seen.has(grammar)) continue;
       seen.add(grammar);
       out.push(grammar);
     }
   }
+  out.push(createFencedBlocksExtension(allFencedBlockTags()));
   return out;
 }
 
-/** Every hidden delimiter mark declared by the manifests. preview/mark-hiding.ts
- * merges these with the base mark set (HeaderMark, EmphasisMark, …). */
+/** All hidden delimiter marks the manifests declare (built-ins + plugins). */
 export function syntaxHiddenMarks(): string[] {
   const marks: string[] = [];
-  for (const manifest of basaltSyntaxManifests) {
+  for (const manifest of syntaxManifests()) {
     marks.push(...(manifest.hiddenMarks ?? []));
   }
   return marks;
+}
+
+/** Live mark-hiding membership — `preview/mark-hiding.ts` consults this so
+ * plugin manifests' hiddenMarks participate without a module-load snapshot. */
+export function isSyntaxHiddenMark(name: string): boolean {
+  for (const manifest of syntaxManifests()) {
+    if (manifest.hiddenMarks?.includes(name)) return true;
+  }
+  return false;
 }

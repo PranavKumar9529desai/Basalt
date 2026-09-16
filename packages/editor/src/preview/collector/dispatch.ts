@@ -159,8 +159,24 @@ export function dispatchNodeCategory(
       handleMarkHidingNode(node, ctx, collector);
       return false;
 
-    default:
+    default: {
+      // Plugin seam: unknown node types get a block-widget pass before the
+      // mark-hiding fallback — a plugin spec can claim any node (links,
+      // custom inline/container nodes) and render it via the one walk.
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        models,
+        specs,
+      );
+      if (handled.found) {
+        if (handled.widgeted) frontmatter.widgeted = true;
+        frontmatter.found = true;
+        return true;
+      }
       handleMarkHidingNode(node, ctx, collector);
       return false;
-  }
+    }
+}
 }

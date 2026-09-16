@@ -9,13 +9,18 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * not code: riding the generic `FencedCode` node forced every consumer to
  * re-regex the info string (the DQL / mermaid / tasks widgets each carried
  * their own language table). This config makes the parser the single
- * authority: a fence whose info tag is one of `basaltFencedBlockTags` parses
- * into a typed block node — `TasksQuery`, `DqlQuery`, `Mermaid` — with the
- * SAME span, shape, and in-editor behavior as the base `FencedCode` node.
+ * authority: a fence whose info tag is one of the registered block-language
+ * tags parses into a typed block node — `TasksQuery`, `DqlQuery`, `Mermaid`,
+ * or a plugin's node — with the SAME span, shape, and in-editor behavior as
+ * the base `FencedCode` node.
  *
- * The mapping is the extension point: adding a new Basalt block syntax (e.g.
- * ```` ```kanban ````, ADR-050) is one row here plus a widget manifest that
- * matches its typed node — no new regex anywhere.
+ * The mapping is the extension point. Built-in tags live in
+ * `basaltFencedBlockTags` (source rows); plugins add tags at runtime via
+ * `registerFencedBlockTag(tag, nodeName)` — the merged map builds the ONE
+ * tagged-fence parser via `createFencedBlocksExtension(allFencedBlockTags())`
+ * inside `createBasaltGrammar()`, so a new block language needs no new regex
+ * anywhere (```` ```kanban ````, ADR-050, is one register call + a widget
+ * manifest that matches its typed node).
  *
  * Any tag outside the mapping falls through to the base `FencedCode` parser
  * (backtick AND tilde) untouched, so ```` ```js ```` keeps its built-in node.
@@ -23,6 +28,7 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * never mapped to a Basalt widget even before this change, and keeping that
  * behavior means zero surprises for documents using `~~~`.
  */
+/** Built-in fence info tags → typed node names (source rows, ADR-033). */
 export const basaltFencedBlockTags: Readonly<Record<string, string>> = {
   tasks: "TasksQuery",
   task: "TasksQuery",
@@ -31,21 +37,69 @@ export const basaltFencedBlockTags: Readonly<Record<string, string>> = {
   mermaid: "Mermaid",
 };
 
-/** Every typed node name emitted by the tagged-fenced parser. */
+/**
+ * Plugin-contributed fence tags → typed node names, registered at runtime via
+ * `registerFencedBlockTag`. Module-global registry: the single grammar is
+ * built per editor creation (`createBasaltGrammar()`), so plugins register
+ * before creating editors (Obsidian `enable()` lifecycle).
+ * ponytail: global registry, not per-editor facets — fine while plugin
+ * registration happens at app boot; per-editor isolation is the upgrade path
+ * if tests ever need it.
+ */
+const contributedTags = new Map<string, string>();
+/** Refcounted node names (two tags may share one node name, as tasks/task do). */
+const contributedNodeNames = new Map<string, number>();
+
+function addNodeName(name: string): void {
+  contributedNodeNames.set(name, (contributedNodeNames.get(name) ?? 0) + 1);
+}
+
+function removeNodeName(name: string): void {
+  const count = (contributedNodeNames.get(name) ?? 0) - 1;
+  if (count <= 0) contributedNodeNames.delete(name);
+  else contributedNodeNames.set(name, count);
+}
+
+/** Register a plugin block language: fence info `tag` parses to typed `nodeName`. */
+export function registerFencedBlockTag(tag: string, nodeName: string): void {
+  const key = tag.trim().toLowerCase();
+  const existing = contributedTags.get(key);
+  if (existing === nodeName) return;
+  if (existing !== undefined) removeNodeName(existing);
+  contributedTags.set(key, nodeName);
+  addNodeName(nodeName);
+}
+
+/** Remove a plugin block language (test cleanup / plugin disable). */
+export function unregisterFencedBlockTag(tag: string): void {
+  const key = tag.trim().toLowerCase();
+  const name = contributedTags.get(key);
+  if (name === undefined) return;
+  contributedTags.delete(key);
+  removeNodeName(name);
+}
+
+/** The full tag → node map (built-ins + plugin contributions). */
+export function allFencedBlockTags(): Record<string, string> {
+  return { ...basaltFencedBlockTags, ...Object.fromEntries(contributedTags) };
+}
+
+/** Every typed node name the parser can emit (built-ins + contributions). */
 export const BASALT_FENCED_BLOCK_NODES: ReadonlySet<string> = new Set(
   Object.values(basaltFencedBlockTags),
 );
 
-/** True for the typed node names (`TasksQuery`, `DqlQuery`, `Mermaid`). */
+/** True for the typed node names (`TasksQuery`, `DqlQuery`, `Mermaid`, …). */
 export function isBasaltFencedBlockNode(name: string): boolean {
-  return BASALT_FENCED_BLOCK_NODES.has(name);
+  return BASALT_FENCED_BLOCK_NODES.has(name) || contributedNodeNames.has(name);
 }
 
-/** True when `tag` is a fence info tag claiming a Basalt block language. */
+/** True when `tag` is a fence info tag claiming a (built-in or plugin) block language. */
 export function isBasaltFenceTag(tag: string): boolean {
-  return Object.prototype.hasOwnProperty.call(
-    basaltFencedBlockTags,
-    tag.trim().toLowerCase(),
+  const key = tag.trim().toLowerCase();
+  return (
+    Object.prototype.hasOwnProperty.call(basaltFencedBlockTags, key) ||
+    contributedTags.has(key)
   );
 }
 
@@ -75,60 +129,67 @@ function skipSpaceBack(text: string, i: number, to: number): number {
  *  the base `FencedCode` continuation condition. */
 type FenceLine = Line & { depth: number };
 
-const taggedFencedBlockParser = {
-  name: "BasaltTaggedFencedBlock",
-  before: "FencedCode",
-  // Mirrors the base FencedCode eager block parser, but finishes the block
-  // with the typed node name instead of FencedCode when the info tag is a
-  // Basalt block language. Returns false (fall through to FencedCode) for
-  // any fence this parser must not claim.
-  parse(cx: BlockContext, line: Line): boolean {
-    const ch = line.next;
-    if (ch !== 96) return false; // only backtick fences become Basalt blocks
-    const fenceEnd = fenceEndAt(line.text, line.pos, ch);
-    if (fenceEnd < 0) return false;
-
-    const infoFrom = line.skipSpace(fenceEnd);
-    const infoTo = skipSpaceBack(line.text, line.text.length, infoFrom);
-    const tag =
-      infoFrom < infoTo ? line.text.slice(infoFrom, infoTo).toLowerCase() : "";
-    const nodeName = basaltFencedBlockTags[tag];
-    if (!nodeName) return false;
-
-    const from = cx.lineStart + line.pos;
-    const fenceLen = fenceEnd - line.pos;
-    const fl = line as FenceLine;
-
-    // Consume body lines to the closing fence (or EOF) — same loop as the
-    // base FencedCode parser, minus the CodeMark/CodeText collection (the
-    // widget replaces the whole block; raw mode shows the plain doc text).
-    for (cx.nextLine(); fl.depth >= cx.depth; cx.nextLine()) {
-      let i = fl.pos;
-      if (fl.indent - fl.baseIndent < 4) {
-        while (i < fl.text.length && fl.text.charCodeAt(i) === ch) i++;
-      }
-      if (i - fl.pos >= fenceLen && fl.skipSpace(i) === fl.text.length) {
-        cx.nextLine(); // advance past the closing fence
-        break;
-      }
-    }
-
-    cx.addElement(cx.elt(nodeName, from, cx.prevLineEnd()));
-    return true;
-  },
-};
-
 /**
- * The MarkdownConfig declaring the typed Basalt block nodes + the tagged-fence
- * parser. Folded into the one grammar by `createBasaltGrammar()`. Same file is
- * the source of the node-name/tag helper predicates above, so consumers never
- * re-derive language tags.
+ * Build the ONE tagged-fence MarkdownConfig from a tag → nodeName map.
+ * `createBasaltGrammar()` calls this with the merged (built-in + plugin) map,
+ * so plugin node names are declared (`defineNodes`) and plugin tags are parsed
+ * with the same parser body — no new grammar per plugin.
  */
-export const taggedFencedBlocksExtension: MarkdownConfig = {
-  defineNodes: [
-    { name: "TasksQuery", block: true },
-    { name: "DqlQuery", block: true },
-    { name: "Mermaid", block: true },
-  ],
-  parseBlock: [taggedFencedBlockParser],
-};
+export function createFencedBlocksExtension(
+  tags: Readonly<Record<string, string>>,
+): MarkdownConfig {
+  const parser = {
+    name: "BasaltTaggedFencedBlock",
+    before: "FencedCode",
+    // Mirrors the base FencedCode eager block parser, but finishes the block
+    // with the typed node name instead of FencedCode when the info tag is a
+    // block language. Returns false (fall through to FencedCode) for
+    // any fence this parser must not claim.
+    parse(cx: BlockContext, line: Line): boolean {
+      const ch = line.next;
+      if (ch !== 96) return false; // only backtick fences become Basalt blocks
+      const fenceEnd = fenceEndAt(line.text, line.pos, ch);
+      if (fenceEnd < 0) return false;
+
+      const infoFrom = line.skipSpace(fenceEnd);
+      const infoTo = skipSpaceBack(line.text, line.text.length, infoFrom);
+      const tag =
+        infoFrom < infoTo ? line.text.slice(infoFrom, infoTo).toLowerCase() : "";
+      const nodeName = tags[tag];
+      if (!nodeName) return false;
+
+      const from = cx.lineStart + line.pos;
+      const fenceLen = fenceEnd - line.pos;
+      const fl = line as FenceLine;
+
+      // Consume body lines to the closing fence (or EOF) — same loop as the
+      // base FencedCode parser, minus the CodeMark/CodeText collection (the
+      // widget replaces the whole block; raw mode shows the plain doc text).
+      for (cx.nextLine(); fl.depth >= cx.depth; cx.nextLine()) {
+        let i = fl.pos;
+        if (fl.indent - fl.baseIndent < 4) {
+          while (i < fl.text.length && fl.text.charCodeAt(i) === ch) i++;
+        }
+        if (i - fl.pos >= fenceLen && fl.skipSpace(i) === fl.text.length) {
+          cx.nextLine(); // advance past the closing fence
+          break;
+        }
+      }
+
+      cx.addElement(cx.elt(nodeName, from, cx.prevLineEnd()));
+      return true;
+    },
+  };
+  return {
+    defineNodes: [...new Set(Object.values(tags))].map((name) => ({
+      name,
+      block: true,
+    })),
+    parseBlock: [parser],
+  };
+}
+
+/** Base-tags instance (built-ins only) — kept for compatibility; the grammar
+ * builder folds the full map via `createFencedBlocksExtension(allFencedBlockTags())`. */
+export const taggedFencedBlocksExtension: MarkdownConfig =
+  createFencedBlocksExtension(basaltFencedBlockTags);

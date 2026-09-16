@@ -135,11 +135,26 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const active = await import("@workspace/editor/active-editor");
     expect(active.findActiveMarkdownEditor).toBeTypeOf("function");
 
-    // Types used by the frontmatter engine + task-line spec.
-    const taskLine = await import("@workspace/editor/task-line");
-    expect(taskLine.buildTaskLine).toBeTypeOf("function");
-
     const testUtils = await import("@workspace/editor/test-utils");
     expect(testUtils.makeCollector).toBeTypeOf("function");
-  });
-});
+
+    // Plugin seams — the runtime registration surface for block widgets,
+    // syntax manifests, fence tags, and host-injected facets.
+    const blockWidgets = await import("@workspace/editor/block-widgets");
+    expect(blockWidgets.registerBlockWidget).toBeTypeOf("function");
+    expect(blockWidgets.blockWidgetSpecsFacet).toBeDefined();
+
+    const syntax = await import("@workspace/editor/syntax");
+    expect(syntax.registerSyntaxManifest).toBeTypeOf("function");
+    expect(syntax.unregisterSyntaxManifest).toBeTypeOf("function");
+    expect(syntax.registerFencedBlockTag).toBeTypeOf("function");
+    expect(syntax.unregisterFencedBlockTag).toBeTypeOf("function");
+    expect(syntax.createBasaltGrammar).toBeTypeOf("function");
+    expect(syntax.basaltSyntaxManifests).toBeDefined();
+
+    const facets = await import("@workspace/editor/facets");
+    expect(facets.resolveAssetFacet).toBeDefined();
+    expect(facets.openExternalLinkFacet).toBeDefined();
+    expect(facets.openTagFacet).toBeDefined();
+   });
+ });
