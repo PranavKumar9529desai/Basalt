@@ -28,19 +28,19 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 - (2026-09-16, T5 resolved) wasmtime 48 microbenchmarks: warm 10-plugin load 14 ms (fits < 20 ms warm TTI; load stays off hot path), cold 470 ms one-time, host-call round trip 1.38 µs, epoch interruption free. AOT **recommended, not required** for Phase 0 (2.7× faster load, version-stamped artifacts). Report: `docs/research/plugin-systems/plugin-host-benchmark.md`.
 - (2026-09-16, T1 resolved) Plugin↔plugin + plugin↔core communication: **event bus** (`host.events.emit/on`), in-memory, live-only, JSON payloads. Core plugins emit on the same bus (v1 catalog: vault:* file events, workspace:file-open/close, settings:changed). Host-enforced namespacing — core `domain:event`, plugins must use own `plugin-id:event` prefix (prevents spoofing). Host-side subscription cleanup on deinit. No declared API surfaces in v1.
 - (2026-09-16, T3 resolved) Marketplace: **local ZIP install v1 + registry designed-but-not-shipped** (no hosted marketplace). Automated sandbox scan only (no human gate — WASM sandbox + capability manifest do the security work). In-app capability summary + network badge. Background check + manual apply (ADR-054 user-initiated). Manifest: `id`/`name`/`version`/`author`/`description`/`homepage`/`fundingUrl?`/`min-basalt-version`/`caps`.
+- (2026-09-16, T2 resolved) Plugin authoring: **WASM-only** — authors target `wasm32-wasip2` + `basalt:plugin` WIT world (Rust recommended; any wasm32-wasip2 language works). **No JS authoring path** — Javy/QuickJS rejected (core modules not components, void-void exports, one-shot invocation ≠ stateful lifecycle). AI-assisted Rust authoring makes JS unnecessary. All T1–T6 tickets **closed**.
 
 ## Tickets
 
 | Ticket | Type | Blocked by | Status |
 |---|---|---|---|
 | [T1 - Inter-plugin communication](tickets/T1-inter-plugin-communication.md) | grilling | — | **closed** |
-| [T2 - JS plugin authoring path](tickets/T2-js-plugin-authoring.md) | grilling | — | open |
+| [T2 - JS plugin authoring path](tickets/T2-js-plugin-authoring.md) | grilling | — | **closed** |
 | [T3 - Plugin marketplace scope](tickets/T3-plugin-marketplace-scope.md) | grilling | — | **closed** |
 | [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
 | [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | **closed** |
 | [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
-
-**Frontier**: T2 (JS plugin authoring path — the final open grilling ticket; no longer blocked by T5). Once T2 resolves, Phase 0 implementation starts.
+**Frontier**: none — all six tickets closed. **Phase 0 implementation starts** (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`, corrected WIT from `docs/research/plugin-systems/wit/plugin.wit`).
 ## Not yet specified
 - Plugin installer UX (browse/search/install flow) — **resolved by T3**: local install v1, registry designed-not-shipped; browse/install UI lands with the registry phase.
 - Plugin signing / safety scorecard — **resolved by T3**: automated sandbox scan + in-app capability summary + network badge; no signing in v1.

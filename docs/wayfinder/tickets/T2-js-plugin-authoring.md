@@ -1,7 +1,7 @@
 ---
 id: T2
 type: grilling
-status: open
+status: closed
 assignee:
 blocked_by:
 created: 2026-09-16
@@ -22,10 +22,12 @@ Timing sub-question: ship alongside Phase 0 (grows the author pool immediately) 
 
 **Resolve:** pipeline choice, timing, and what the guest toolchain looks like.
 
-## Resolution
+**Resolved 2026-09-16 (user decision, no grilling needed).**
 
-*(filled when worked — grilling session with the user)*
+- **No JS authoring path.** WASM-only plugins: authors target `wasm32-wasip2` and implement the `basalt:plugin` WIT world (v0.1.0+). Recommended language: Rust. Any language targeting `wasm32-wasip2` (Zig, AssemblyScript, C via componentize-py orwit-bindgen bindings) is supported — no per-language adapters maintained by the host.
+- **Rationale:** core plugins already cover the long tail of mainstream needs (built by Basalt maintainers in Rust). AI-assisted Rust authoring lowers the barrier to community contributions. Uniformity — one host, one WIT contract, one lifecycle model — eliminates an entire class of adapter bugs and "works in Rust, broken in JS" divergence.
+- **Javy / QuickJS path explicitly rejected.** Javy produces core modules (not components), exported functions cannot accept arguments or return values, and its one-shot stdin/stdout invocation model is incompatible with Basalt's stateful plugin lifecycle (`init` → event subscriptions → `deinit`). Embedding QuickJS inside a Rust wrapper was considered but adds a second toolchain and maintenance surface for a hypothetical author pool; not justified given AI-assisted Rust accessibility.
 
 ## Context pointer
 
-*(one-line gist appended to map Decisions so far upon close)*
+* 2026-09-16: T2 closed — WASM-only plugins (any `wasm32-wasip2` language, Rust recommended); no JS authoring path. Javy/QuickJS rejected: core-module output, void-void exports, one-shot invocation incompatible with stateful plugin lifecycle. AI-assisted Rust authoring makes the JS path unnecessary.

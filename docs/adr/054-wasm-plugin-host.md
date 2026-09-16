@@ -99,7 +99,7 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 - **Phase 1 (editor)** — `editor::register_extension`; CM6 bridge; `decoration` + `keymap` kinds.
 - **Phase 2 (full UI)** — `ui::register_view` (dock panels), ribbon, status bar; `state-field` + `view-plugin` kinds.
 - **Phase 3 (network + search)** — `net::http_request`, `search::query`, capability gating.
-- **Phase 4 (JS authors)** — Javy-style JS→WASM pipeline; same WIT world, different compilation target.
+- ~~**Phase 4 (JS authors)** — Javy-style JS→WASM pipeline; same WIT world, different compilation target.~~ **Dropped 2026-09-16 by T2 decision** (wayfinder ticket): WASM-only plugins, no JS authoring path. Core plugins already cover the common feature set, AI-assisted Rust authoring lowers the bar for community plugins, and Javy's output (core modules, void-void exports, one-shot invocation) is incompatible with the component-model world and stateful plugin lifecycle. Any `wasm32-wasip2`-targeting language works with the same WIT world.
 - **Phase 5 (marketplace)** — GitHub-based registry, in-app discovery/install/update (Obsidian model).
 
 ## Non-goals

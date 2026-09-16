@@ -150,16 +150,20 @@ implementation drawn. Landing:
   module, capability security, CM6 declarative bridge, registry integration
   (resolves ADR-018 Phase 5).
 - **Map**: `docs/wayfinder/plugin-system-map.md` (+ `tickets/T1..T6`).
-  T1..T6 all **closed** — last frontier ticket closed 2026-09-16 (T1, T3 grilling):
+  T1..T6 all **closed** (2026-09-16) — planning complete:
   - T1: event bus (in-memory, live-only, JSON payloads), core plugins emit too,
     host-enforced `domain:`/`plugin-id:` namespacing, host-side cleanup.
+  - T2: **WASM-only plugins** — no JS authoring path (Javy/QuickJS rejected:
+    core modules ≠ components, void-void exports, one-shot invocation). Any
+    `wasm32-wasip2` language works; Rust recommended.
   - T3: local ZIP install v1 + registry designed-not-shipped, automated sandbox
     scan only, capability summary + network badge, background check + manual apply.
   - T4: CM6 bridge prototype. T6: guest SDK verified end-to-end (80.7 KB component).
   - T5: benchmark report at `docs/research/plugin-systems/plugin-host-benchmark.md`
     — AOT recommended, not required.
-  **Awaiting: T2** (JS plugin authoring path) — final ticket, open, unblocked.
 - **Research**: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM
   runtimes, competitors, Tauri, + architecture design doc + benchmark report).
 
-**Not started:** Phase 0 implementation (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`). Awaiting T2 (JS authoring path) resolution — the last open ticket — before writing code.
+**Next: Phase 0 implementation** (`crates/basalt-plugin-host/` + `crates/basalt-plugin-sdk/`,
+corrected WIT from `docs/research/plugin-systems/wit/plugin.wit`). All six tickets
+closed; nothing blocks writing code.
