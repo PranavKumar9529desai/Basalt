@@ -96,10 +96,14 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
       id: "install",
       run: (ctx) => {
         const scene = ctx.leaf!;
+        // Interaction reps repeat on the SAME leaf (kernel mounts once), so
+        // ids must base on the live count or rep 2+ duplicates every id and
+        // save_canvas rejects ("node id ... is not unique").
+        const base = scene.nodes.length;
         const nodes: CanvasXYNode[] = Array.from(
           { length: ctx.fixture.size },
           (_, i) => ({
-            id: `install-${i}`,
+            id: `install-${base + i}`,
             type: "canvasText",
             position: { x: (i % 50) * 320 + 10, y: Math.floor(i / 50) * 190 + 10 },
             data: { text: "" },
