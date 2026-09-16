@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs};
-use basalt_vault::{indexer::incremental_reindex, VaultCache};
+use basalt_vault::{indexer::incremental_reindex, prepare_note_batch, PreparedNote, VaultCache};
 use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -13,9 +13,21 @@ use tauri::{AppHandle, Emitter};
 use crate::app_state::AppState;
 use crate::cache::cache_path;
 
-const BATCH_SIZE: usize = 250;
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
+/// Index batch size derived from the machine's parallelism: 32 files per
+/// available core, folded into [64, 1024]. Weak machines get smaller batches
+/// (bounded peak memory, more frequent IPC slots); big machines amortize
+/// per-batch lock/emit overhead. It is a lock-hold-time budget in disguise,
+/// not a throughput formula — per-file insert cost under the write locks is
+/// what bounds reader stalls.
+pub(crate) fn index_batch_size() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .saturating_mul(32)
+        .clamp(64, 1024)
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct IndexingProgressPayload {
@@ -76,46 +88,61 @@ pub fn start_fused_indexing(
             let mut indexed = 0;
             let mut docs_since_commit = 0;
 
-            for chunk in paths.chunks(BATCH_SIZE) {
+            // Double-buffer: parse batch N+1 on the pool while batch N is
+            // inserted; depth 2 preserves the bounded pipeline.
+            let mut chunks = paths.chunks(index_batch_size());
+            let mut pending: Option<Vec<PreparedNote>> =
+                chunks.next().map(prepare_note_batch);
+
+            while let Some(prepared_batch) = pending.take() {
                 if generation_arc.load(Ordering::Relaxed) != generation {
                     return;
                 }
 
-                // Phase 1: Parallel disk read + zero-AST metadata extraction
-                // (no locks held) — shared kernel from basalt-vault.
-                let prepared_batch = basalt_vault::prepare_note_batch(chunk);
+                let batch_start = Instant::now();
+                let next_chunk = chunks.next();
 
-                // Phase 2: Progressive write to state.vault (short lock duration)
-                if let Ok(mut vault_guard) = vault_arc.write() {
-                    for note in &prepared_batch {
-                        if let Some(m) = &note.meta {
-                            vault_guard.add_note_metadata(&note.path, m.clone());
-                        } else {
-                            vault_guard.add_note(&note.path, "");
+                let next_parsed = rayon::join(
+                    // Phase 1 (next batch): parallel disk read + zero-AST
+                    // metadata extraction, no locks held — shared kernel from
+                    // basalt-vault.
+                    || next_chunk.map(prepare_note_batch),
+                    // Phases 2+3 (current batch): serial writes under short
+                    // locks, overlapping the next batch's parse on the pool.
+                    || {
+                        if let Ok(mut vault_guard) = vault_arc.write() {
+                            for note in &prepared_batch {
+                                if let Some(m) = &note.meta {
+                                    vault_guard.add_note_metadata(&note.path, m.clone());
+                                } else {
+                                    vault_guard.add_note(&note.path, "");
+                                }
+                            }
                         }
-                    }
-                }
 
-                // Phase 3: Update Tantivy search index
-                if let Ok(mut search_guard) = search_arc.write() {
-                    if let Some(ref mut search) = *search_guard {
-                        for note in &prepared_batch {
-                            let _ = search.update_document_tantivy_only(
-                                &note.path,
-                                &note.title,
-                                &note.content,
-                                &note.tags,
-                            );
+                        if let Ok(mut search_guard) = search_arc.write() {
+                            if let Some(search) = &mut *search_guard {
+                                for note in &prepared_batch {
+                                    let _ = search.update_document_tantivy_only(
+                                        &note.path,
+                                        &note.title,
+                                        &note.content,
+                                        &note.tags,
+                                    );
+                                }
+                                docs_since_commit += prepared_batch.len();
+                                if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                                    let _ = search.commit();
+                                    docs_since_commit = 0;
+                                }
+                            }
                         }
-                        docs_since_commit += chunk.len();
-                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                            let _ = search.commit();
-                            docs_since_commit = 0;
-                        }
-                    }
-                }
+                    },
+                )
+                .0;
+                pending = next_parsed;
 
-                indexed += chunk.len();
+                indexed += prepared_batch.len();
                 let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
                 let _ = app_handle.emit(
                     "vault://indexing-progress",
@@ -127,12 +154,20 @@ pub fn start_fused_indexing(
                     },
                 );
 
-                std::thread::sleep(Duration::from_millis(YIELD_SLEEP_MS));
+                // Adaptive yield: keep batch iterations bounded at ~1 per 5ms
+                // so concurrent IPC/UI reads always get a slot, but never sleep
+                // longer than the work already took — slow machines waste
+                // nothing on top of real work.
+                let elapsed = batch_start.elapsed();
+                let floor = Duration::from_millis(YIELD_SLEEP_MS);
+                if elapsed < floor {
+                    std::thread::sleep(floor - elapsed);
+                }
             }
 
             // Final search commit
             if let Ok(mut search_guard) = search_arc.write() {
-                if let Some(ref mut search) = *search_guard {
+                if let Some(search) = &mut *search_guard {
                     let _ = search.commit();
                 }
             }

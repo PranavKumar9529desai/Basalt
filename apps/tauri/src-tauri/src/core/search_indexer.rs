@@ -1,16 +1,14 @@
-use std::collections::HashMap;
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use basalt_vault::{prepare_note_batch, PreparedNote};
 
 use crate::app_state::AppState;
+use crate::core::indexing::index_batch_size;
 
-const BATCH_SIZE: usize = 250;
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
 
@@ -70,70 +68,47 @@ pub fn start_background_indexing(state: &AppState, app: &AppHandle, stale_paths:
             let mut indexed = 0;
             let mut docs_since_commit = 0;
 
-            for chunk in stale_paths.chunks(BATCH_SIZE) {
+            // Double-buffer: parse batch N+1 on the Rayon pool while batch N's
+            // docs are written to Tantivy (bounded pipeline, depth 2).
+            let mut chunks = stale_paths.chunks(index_batch_size());
+            let mut pending: Option<Vec<PreparedNote>> = chunks.next().map(prepare_note_batch);
+
+            while let Some(prepared_docs) = pending.take() {
                 // If a new indexing run was triggered (e.g. vault switched), abort immediately.
                 if generation_arc.load(Ordering::Relaxed) != generation {
                     return;
                 }
 
-                // 1. Brief read lock (<0.1ms) to snapshot tags from vault metadata if available
-                let tags_map: HashMap<String, String> = {
-                    if let Ok(vault) = vault_arc.read() {
-                        chunk
-                            .iter()
-                            .filter_map(|p| {
-                                vault.metadata(p).map(|m| (p.clone(), m.tags.join(" ")))
-                            })
-                            .collect()
-                    } else {
-                        HashMap::new()
-                    }
-                };
+                let batch_start = Instant::now();
+                let next_chunk = chunks.next();
 
-                // 2. Parallel disk reading & parsing with Rayon (no locks held)
-                let prepared_docs: Vec<(String, String, String, String)> = chunk
-                    .par_iter()
-                    .filter_map(|path| {
-                        let title = Path::new(path)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or(path.as_str())
-                            .to_string();
-
-                        if path.ends_with(".canvas") {
-                            Some((path.clone(), title, String::new(), String::new()))
-                        } else if let Ok(content) = std::fs::read_to_string(path) {
-                            let tags = tags_map.get(path).cloned().unwrap_or_else(|| {
-                                content
-                                    .split_whitespace()
-                                    .filter(|w| w.starts_with('#') && w.len() > 1)
-                                    .map(|w| w.trim_start_matches('#'))
-                                    .collect::<Vec<_>>()
-                                    .join(" ")
-                            });
-                            Some((path.clone(), title, content, tags))
-                        } else {
-                            None
+                let next_parsed = rayon::join(
+                    || next_chunk.map(prepare_note_batch),
+                    // 3. Brief search write lock to feed tantivy writer
+                    || {
+                        if let Ok(mut search_guard) = search_arc.write() {
+                            if let Some(search) = &mut *search_guard {
+                                for note in &prepared_docs {
+                                    let _ = search.update_document_tantivy_only(
+                                        &note.path,
+                                        &note.title,
+                                        &note.content,
+                                        &note.tags,
+                                    );
+                                }
+                                docs_since_commit += prepared_docs.len();
+                                if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                                    let _ = search.commit();
+                                    docs_since_commit = 0;
+                                }
+                            }
                         }
-                    })
-                    .collect();
+                    },
+                )
+                .0;
+                pending = next_parsed;
 
-                // 3. Brief search write lock to feed tantivy writer
-                if let Ok(mut search_guard) = search_arc.write() {
-                    if let Some(ref mut search) = *search_guard {
-                        for (path, title, content, tags) in prepared_docs {
-                            let _ =
-                                search.update_document_tantivy_only(&path, &title, &content, &tags);
-                        }
-                        docs_since_commit += chunk.len();
-                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                            let _ = search.commit();
-                            docs_since_commit = 0;
-                        }
-                    }
-                }
-
-                indexed += chunk.len();
+                indexed += prepared_docs.len();
                 let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
                 let _ = app_handle.emit(
                     "vault://indexing-progress",
@@ -145,13 +120,19 @@ pub fn start_background_indexing(state: &AppState, app: &AppHandle, stale_paths:
                     },
                 );
 
-                // Yield to allow concurrent UI and command threads full CPU/lock access
-                std::thread::sleep(Duration::from_millis(YIELD_SLEEP_MS));
+                // Adaptive yield: bound batch iterations at ~1 per 5ms so
+                // concurrent UI queries get a slot; never sleep longer than
+                // the work already took.
+                let elapsed = batch_start.elapsed();
+                let floor = Duration::from_millis(YIELD_SLEEP_MS);
+                if elapsed < floor {
+                    std::thread::sleep(floor - elapsed);
+                }
             }
 
             // Final commit to ensure all remaining documents are searchable
             if let Ok(mut search_guard) = search_arc.write() {
-                if let Some(ref mut search) = *search_guard {
+                if let Some(search) = &mut *search_guard {
                     let _ = search.commit();
                 }
             }
