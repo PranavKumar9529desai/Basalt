@@ -90,9 +90,9 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       `bench-drawing-${fixture.size}.excalidraw`,
       makeDrawingScene(fixture.size),
     );
-    // Poll the latch until Excalidraw's bootstrap normalizes the fixture's
-    // elements into the scene; then one paint.
-    const deadline = performance.now() + 15_000;
+    // small open-cold ≈1-2s; the 2000-element tier is ~10× the payload —
+    // Excalidraw bootstrap normalizes each element — so scale the window.
+    const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
     while (performance.now() < deadline) {
       const api = getActiveDrawing();
       if (api && api.getSceneElements().length >= fixture.size) {

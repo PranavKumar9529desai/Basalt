@@ -62,9 +62,9 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   mount: async (h, fixture) => {
     const content = JSON.stringify(makeCanvasDoc(fixture.size));
     await h.openFixtureTab(`bench-canvas-${fixture.size}.canvas`, content);
-    // Poll the registered handle until the load gate opens and the fixture
-    // nodes are mounted; then one paint.
-    const deadline = performance.now() + 15_000;
+    // small open-cold ≈2.5s p95; the 2000-node tier is ~10× the payload, so
+    // scale the load window with size instead of a fixed 15s.
+    const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
     while (performance.now() < deadline) {
       const c = getActiveCanvas();
       if (c && c.scene.nodes.length === fixture.size) {

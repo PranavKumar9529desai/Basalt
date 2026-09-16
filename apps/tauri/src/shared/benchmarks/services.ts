@@ -12,8 +12,20 @@ import type { BenchServices } from "@workspace/benchmarks";
 import { useTabsStore } from "../../features/tabs";
 import { resolveLeafType } from "../resolveLeafType";
 
+/** Delete a fixture file leaked by a crashed prior run — create_note rejects
+ *  existing names, so a stale `bench-*.md` would block the next run. */
+async function removeStaleFixture(name: string): Promise<void> {
+  const onDisk = name.endsWith(".md") ? name : `${name}.md`;
+  try {
+    const abs = await invoke<string>("resolve_path", { path: onDisk });
+    await invoke("delete_paths", { paths: [abs] });
+  } catch {
+    // not present (or not a note) — nothing to clean
+  }
+}
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
+    await removeStaleFixture(name);
     // Canvas files are NOT notes: create_note forces the `.md` shell and
     // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
     // an untitled `.canvas` (returns the absolute path) and save_canvas writes
@@ -50,6 +62,7 @@ export const benchServices: BenchServices = {
 
   /** Tier-lifetime fixture file (no tab — search-preview backing store). */
   async writeFixtureFile(name, content) {
+    await removeStaleFixture(name);
     const created = await invoke<{ path: string; name: string }>(
       "create_note",
       { name, parent: null },

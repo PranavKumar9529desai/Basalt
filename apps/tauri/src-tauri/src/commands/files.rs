@@ -14,6 +14,13 @@ use crate::error::{AppError, AppResult};
 
 use super::common::{canonical_md_path, index_upsert, register_self_writes};
 
+/// Resolve a vault-relative path to its canonical absolute form (the
+/// frontend can't — it only holds the vault root inside React context).
+#[tauri::command]
+pub fn resolve_path(path: String, state: State<AppState>) -> AppResult<String> {
+    let abs = super::common::resolve_vault_path(&path, &state)?;
+    Ok(abs.to_string_lossy().into_owned())
+}
 /// Read a markdown file from disk.
 #[tauri::command]
 pub fn open_note(path: String) -> AppResult<String> {

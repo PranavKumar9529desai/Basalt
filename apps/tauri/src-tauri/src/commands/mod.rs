@@ -23,8 +23,7 @@ pub use boot::{boot, set_vault};
 pub use dev::write_dev_report;
 pub use query::run_query;
 
-pub use files::{open_files, open_note, save_files, save_note};
-
+pub use files::{open_files, open_note, resolve_path, save_files, save_note};
 pub use notes::{
     autocomplete_links, autocomplete_tags, create_note, create_untitled_note, get_backlinks,
     get_tag_counts, rename_note,

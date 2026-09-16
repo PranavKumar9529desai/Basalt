@@ -53,14 +53,23 @@ function dispatchMouse(
   );
 }
 
-/** Wait until the sim converges (alpha ≤ target); frames stream from the
- *  last drag/reheat until the worker goes silent. */
-async function waitForAlpha(target: number, timeoutMs: number): Promise<void> {
+/** Wait until the sim converges (alpha ≤ target). Reads the LAST frame from
+ *  the handle on a sleep cadence instead of waiting for a NEW frame: the
+ *  worker goes silent once converged, so nextGraphFrame would hang to the
+ *  timeout on a healthy settle. */
+async function waitForAlpha(
+  leaf: GraphBenchHandle,
+  target: number,
+  timeoutMs: number,
+): Promise<void> {
   const deadline = performance.now() + timeoutMs;
   for (;;) {
-    const remaining = Math.max(1_000, deadline - performance.now());
-    const f = await nextGraphFrame(remaining);
-    if (f.alpha <= target) return;
+    const f = leaf.frame();
+    if (f && f.alpha <= target) return;
+    if (performance.now() >= deadline) {
+      throw new Error(`graph frame timeout after ${timeoutMs}ms`);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 100));
   }
 }
 
@@ -174,10 +183,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // graph takes to stop "boiling" at 25k.
     {
       id: "layout-settle",
-      run: async () => {
-        await waitForAlpha(SETTLE_ALPHA, 60_000);
+      run: async (ctx) => {
+        await waitForAlpha(ctx.leaf!, SETTLE_ALPHA, 60_000);
       },
-      note: "alpha → ≤ 0.03 (sim convergence)",
     },
   ],
 };
