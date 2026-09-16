@@ -122,6 +122,19 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
     },
     {
       id: "install",
+      // Every rep must add to the same baseline: restore the fixture
+      // elements so rep N+1 measures the same updateScene work as rep 0
+      // (without this the scene grows 200 → 4200 elements across reps and
+      // one row folds wildly heterogeneous samples).
+      reset: (ctx) => {
+        const leaf = ctx.leaf!;
+        leaf.api.updateScene({
+          elements: Array.from(
+            { length: leaf.size },
+            (_, i) => rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
+          ) as unknown as readonly ExcalidrawElement[],
+        });
+      },
       run: (ctx) => {
         const leaf = ctx.leaf!;
         // updateScene REPLACES the element list — merge existing + batch so

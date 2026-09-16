@@ -1,5 +1,45 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+/// Canonical task-signifier emoji (ADR-048 §2.1) — the single Rust source
+/// of truth. The fused scanner (`basalt-parser::task_scan`) and the
+/// line-level grammar (`basalt-task`) both import these instead of
+/// re-declaring them; the (unshareable) TS mirror lives in
+/// `packages/editor/src/input/task-signifiers.ts`.
+pub const PRIORITY_HIGHEST: &str = "🔺";
+pub const PRIORITY_HIGH: &str = "⏫";
+pub const PRIORITY_MEDIUM: &str = "🔼";
+pub const PRIORITY_LOW: &str = "🔽";
+pub const PRIORITY_LOWEST: &str = "⏬";
+pub const DATE_START: &str = "🛫";
+pub const DATE_DUE: &str = "📅";
+pub const DATE_SCHEDULED: &str = "⏳";
+pub const DATE_CREATED: &str = "➕";
+pub const DATE_DONE: &str = "✅";
+pub const DATE_CANCELLED: &str = "❌";
+pub const RECURRENCE: &str = "🔁";
+pub const TASK_ID: &str = "🆔";
+pub const DEPENDS_ON: &str = "⛔";
+pub const ON_COMPLETION: &str = "🏁";
+
+/// All 15 signifiers in one array — the iteration surface for
+/// "which signifier is at this position" checks.
+pub const SIGNIFIER_EMOJIS: &[&str] = &[
+    PRIORITY_HIGHEST,
+    PRIORITY_HIGH,
+    PRIORITY_MEDIUM,
+    PRIORITY_LOW,
+    PRIORITY_LOWEST,
+    DATE_START,
+    DATE_DUE,
+    DATE_SCHEDULED,
+    DATE_CREATED,
+    DATE_DONE,
+    DATE_CANCELLED,
+    RECURRENCE,
+    TASK_ID,
+    DEPENDS_ON,
+    ON_COMPLETION,
+];
 
 /// Checkbox status type of a task line (ADR-048 §2.2), derived from the
 /// character between `[` and `]`.
@@ -78,11 +118,11 @@ impl TaskPriority {
     #[must_use]
     pub fn from_emoji(emoji: &str) -> Option<Self> {
         match emoji {
-            "🔺" => Some(Self::Highest),
-            "⏫" => Some(Self::High),
-            "🔼" => Some(Self::Medium),
-            "🔽" => Some(Self::Low),
-            "⏬" => Some(Self::Lowest),
+            PRIORITY_HIGHEST => Some(Self::Highest),
+            PRIORITY_HIGH => Some(Self::High),
+            PRIORITY_MEDIUM => Some(Self::Medium),
+            PRIORITY_LOW => Some(Self::Low),
+            PRIORITY_LOWEST => Some(Self::Lowest),
             _ => None,
         }
     }

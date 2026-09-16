@@ -1,5 +1,5 @@
 export type TabId = string;
-export type TabPaneId = string;
+export type LegacyFlatPaneId = string;
 export type PaneId = string;
 export type TabGroupId = string;
 export type NoteViewMode = "edit" | "reading";
@@ -58,8 +58,8 @@ export interface TabModel {
   renameOnOpen?: boolean;
 }
 
-export interface TabPane {
-  id: TabPaneId;
+export interface LegacyFlatPane {
+  id: LegacyFlatPaneId;
   tabIds: TabId[];
   activeTabId: TabId | null;
   previewTabId: TabId | null;
@@ -112,8 +112,8 @@ export interface SerializedTab {
   historyIndex?: number;
 }
 
-export interface SerializedTabPane {
-  id: TabPaneId;
+export interface SerializedLegacyFlatPane {
+  id: LegacyFlatPaneId;
   tabIds: TabId[];
   activeTabId: TabId | null;
   previewTabId: TabId | null;
@@ -203,10 +203,10 @@ export interface SerializedDockState {
 /** Version 1: single pane (legacy). */
 export interface TabsWorkspaceSnapshotV1 {
   version: 1;
-  panes?: SerializedTabPane[];
+  panes?: SerializedLegacyFlatPane[];
   tabs: SerializedTab[];
   /** Legacy — ignored on hydrate. */
-  groups?: SerializedTabPane[];
+  groups?: SerializedLegacyFlatPane[];
   /** Legacy — ignored on hydrate. */
   focusedGroupId?: string;
   /** Legacy — ignored on hydrate. */

@@ -113,18 +113,13 @@ Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
 - `isMarkdownPath(path)` — `.md`, case-insensitive
 - `isCanvasPath(path)` — `.canvas`, case-insensitive
 - `isDrawingPath(path)` — `.excalidraw.md` or `.excalidraw`
-- `isDocumentPath(path)` — Markdown, Canvas, or Drawing
+
 - `normalizePath(path)` — forward slashes, stripped of leading/trailing slashes
 
 Media (`lib/media.ts`):
 
 - `classifyMediaExtension(ext)` → `"image" | "audio" | "video" | "pdf" | "other"` — the single authoritative copy; embed widgets and asset resolvers import this rather than re-implement
 
-Hooks (`hooks/`):
-
-- `useClickOutside(ref, handler)` — `mousedown`/`touchstart` outside `ref`
-- `useMediaQuery(query)` — boolean `matchMedia` tracker
-- `useResizeObserver(ref)` — `DOMRectReadOnly | null` content rect
 
 ## Usage
 
@@ -138,14 +133,15 @@ import { FileTree } from "@workspace/ui/components/file-tree";
 import { TabsBar } from "@workspace/ui/components/tabs";
 import { DockPanel } from "@workspace/ui/components/dock";
 
-// Import utilities and hooks from the root barrel:
 import { cn, basename, classifyMediaExtension } from "@workspace/ui";
-import { useMediaQuery } from "@workspace/ui/hooks/useMediaQuery";
 ```
 
+The `./hooks` subpath was removed — the root barrel is the only hook surface.
+
+
 Don't import `@workspace/ui`-internal modules by relative path from outside
-this package — use the exports map above (`./components/*`, `./lib/*`,
-`./hooks/*`, and the folder barrels).
+this package — use the exports map above (`./components/*`, `./lib/*`, and
+the folder barrels).
 
 ## Styling Rules
 

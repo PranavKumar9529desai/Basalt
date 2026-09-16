@@ -8,9 +8,6 @@
     ".": "./src/index.ts",
 
     "./task-signifiers": "./src/input/task-signifiers.ts",
-    "./block-widgets": "./src/block-widgets/registry.ts",
-    "./syntax": "./src/syntax/index.ts",
-    "./facets": "./src/facets.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
     "./table-navigation": "./src/input/table-navigation.ts",
     "./table-mutations": "./src/input/table-mutations.ts",

@@ -3,7 +3,10 @@ use std::path::Path;
 use serde::Serialize;
 use tauri::State;
 
-use super::common::{ensure_inside_vault, index_upsert, register_self_writes, resolve_vault_path};
+use super::common::{
+    ensure_inside_vault, first_available_untitled_name, index_upsert, register_self_writes,
+    resolve_vault_path,
+};
 use crate::app_state::AppState;
 use basalt_drawing::{
     atomic_write_file, create_drawing_file, is_drawing_content, parse_drawing_content,
@@ -148,57 +151,46 @@ pub fn create_untitled_drawing(
         _ => vault_root.clone(),
     };
 
-    for i in 0u32..=99 {
-        let name = if i == 0 {
-            "Untitled".to_string()
-        } else {
-            format!("Untitled {i}")
-        };
+    let name = first_available_untitled_name(&parent_dir, |dir, name| {
+        Ok(dir.join(format!("{name}.excalidraw.md")).exists())
+    })?;
 
-        let file_path = parent_dir.join(format!("{name}.excalidraw.md"));
-        if file_path.exists() {
-            continue;
-        }
+    let file_path = parent_dir.join(format!("{name}.excalidraw.md"));
 
-        if !parent_dir.exists() {
-            std::fs::create_dir_all(&parent_dir)
-                .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-        }
-
-        let content = create_drawing_file(EMPTY_DRAWING_JSON);
-
-        register_self_writes(&state, std::slice::from_ref(&file_path));
-        if let Err(e) = atomic_write_file(&file_path, &content) {
-            if let Ok(mut guard) = state.self_writes.lock() {
-                guard.remove(&file_path);
-            }
-            return Err(AppError::Io(format!("failed to write file: {e}")));
-        }
-
-        let abs_path = file_path
-            .canonicalize()
-            .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-            .to_string_lossy()
-            .to_string();
-
-        {
-            let mut vault = state
-                .vault
-                .write()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault.add_note(&abs_path, &content);
-        }
-        index_upsert(&state, &abs_path, &content);
-
-        return Ok(CreateDrawingResult {
-            path: abs_path,
-            name,
-        });
+    if !parent_dir.exists() {
+        std::fs::create_dir_all(&parent_dir)
+            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
     }
 
-    Err(AppError::Other(
-        "too many untitled drawings (all 100 slots taken)".to_string(),
-    ))
+    let content = create_drawing_file(EMPTY_DRAWING_JSON);
+
+    register_self_writes(&state, std::slice::from_ref(&file_path));
+    if let Err(e) = atomic_write_file(&file_path, &content) {
+        if let Ok(mut guard) = state.self_writes.lock() {
+            guard.remove(&file_path);
+        }
+        return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
+
+    let abs_path = file_path
+        .canonicalize()
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
+        .to_string_lossy()
+        .to_string();
+
+    {
+        let mut vault = state
+            .vault
+            .write()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault.add_note(&abs_path, &content);
+    }
+    index_upsert(&state, &abs_path, &content);
+
+    Ok(CreateDrawingResult {
+        path: abs_path,
+        name,
+    })
 }
 
 #[cfg(test)]

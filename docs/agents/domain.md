@@ -38,7 +38,7 @@ Multi-context repo (presence of `CONTEXT-MAP.md` at the root):
         └── docs/adr/
 ```
 
-For Basalt (multi-context), candidate contexts are the app layer (`apps/tauri/`), the primitive packages (`packages/*`), and the Rust domain crates (`crates/*`).
+Basalt is single-context: the root `CONTEXT.md` is the full domain glossary and there is no `CONTEXT-MAP.md` at the root.
 
 ## Use the glossary's vocabulary
 

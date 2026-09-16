@@ -371,4 +371,3 @@ export const taskQueryBlockSpec: BlockWidgetSpec<TaskBlockSpecModel> = {
   render: renderWidget,
 };
 
-export type { ParsedTaskQuery as TaskParsedQuery }; // compatibility alias

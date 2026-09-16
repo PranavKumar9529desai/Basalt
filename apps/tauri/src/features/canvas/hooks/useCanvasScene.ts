@@ -202,6 +202,12 @@ export function useCanvasScene({
     },
     [apply],
   );
+  const resetNodes = useCallback(
+    (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
+      apply(() => xyNodes, () => xyEdges ?? [], "none");
+    },
+    [apply],
+  );
 
   const addEdges = useCallback(
     (newEdges: Edge[]) => {
@@ -357,6 +363,7 @@ export function useCanvasScene({
       reactFlowInstance,
       addNode,
       addNodes,
+      resetNodes,
       addEdges,
       removeNodes,
       addTransient,
@@ -369,8 +376,9 @@ export function useCanvasScene({
     }),
     [
       reactFlowInstance,
-      addNode,
       addNodes,
+      addNode,
+      resetNodes,
       addEdges,
       removeNodes,
       addTransient,
@@ -421,6 +429,7 @@ export function useCanvasScene({
     reactFlowInstance,
     addNode,
     addNodes,
+    resetNodes,
     addEdges,
     removeNodes,
     addTransient,

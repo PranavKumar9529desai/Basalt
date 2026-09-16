@@ -18,7 +18,7 @@ export interface TabSpan {
   right: number;
 }
 
-export interface StripSpan {
+export interface DockGroupStripSpan {
   groupId: DockGroupId;
   top: number;
   bottom: number;
@@ -49,17 +49,17 @@ export function gapIndex(tabs: TabSpan[], x: number): number {
 export function resolveDropTarget(
   dock: Bounds,
   edgeSize: number,
-  strips: StripSpan[],
+  dockGroupStripSpans: DockGroupStripSpan[],
   originGroupId: DockGroupId,
   x: number,
   y: number,
 ): DockDropTarget | null {
-  for (const strip of strips) {
-    if (y >= strip.top && y <= strip.bottom) {
-      const index = gapIndex(strip.tabs, x);
-      return strip.groupId === originGroupId
-        ? { kind: "reorder", groupId: strip.groupId, index }
-        : { kind: "merge", groupId: strip.groupId, index };
+  for (const span of dockGroupStripSpans) {
+    if (y >= span.top && y <= span.bottom) {
+      const index = gapIndex(span.tabs, x);
+      return span.groupId === originGroupId
+        ? { kind: "reorder", groupId: span.groupId, index }
+        : { kind: "merge", groupId: span.groupId, index };
     }
   }
   if (y >= dock.top && y < dock.top + edgeSize) {

@@ -67,7 +67,7 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **view**        | A side-dock panel (ADR-018 / VS Code sense) | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
 | **leaf**        | The content type a tab renders              | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
 | **tab**         | An open item in the tab strip               | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
-| **pane**        | A tab container (currently exactly one)     | `TabPane`, `ROOT_PANE_ID`                           |
+| **pane**        | A tab container in the split-layout tree (ADR-032) | `PaneId`, `LayoutNode`, `ROOT_PANE_ID` |
 | **ribbon**      | Far-left quick-access bar                   | `Ribbon`, `RibbonItem`                              |
 | **dock**        | Collapsible side panel host                 | `SideDock`                                          |
 | **header band** | The 40px top row of the workspace grid      | `HeaderBandRule`                                    |
@@ -207,6 +207,13 @@ Exception: a feature may import **types only** from another feature's `types.ts`
 | Lines per component      | 200 | Beyond that, extract sub-components                               |
 | Lines per hook           | 150 | Beyond that, split concerns                                       |
 | Lines per package module | 300 | Beyond that, split by role (`table-widget` → `-render`/`-chrome`) |
+
+**These are smell signals, not hard limits.** A file over budget with ONE
+responsibility, read top-to-bottom (a dense buffer manager, a wire-type
+module) stays whole — splitting it adds seams without clarity. A file at
+budget that interleaves N responsibilities (state + policy + verbs, or N
+copy-paste callbacks) splits. The test is cohesion, not line count: does size
+track growing complexity in one place (keep), or mixed jobs (split)?
 
 ### 2.5 Downward-Only Layer Direction
 

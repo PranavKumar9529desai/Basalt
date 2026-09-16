@@ -183,17 +183,14 @@ export function setSetting<K extends SettingsKey>(
   });
 }
 
-/** String-keyed read — used by declarative SettingsFields (keys are string literals). */
+/** String-keyed read — delegates to the typed getter with an unsafe cast. */
 export function readSetting(key: string): unknown {
-  return useSettingsStore.getState().values[key];
+  return getSetting(key as SettingsKey);
 }
 
-/** String-keyed write — persists like `setSetting`, used by SettingsFields. */
+/** String-keyed write — delegates to the typed setter with unsafe casts. */
 export function writeSetting(key: string, value: unknown) {
-  useSettingsStore.getState().set(key, value);
-  invoke("set_setting", { key, value }).catch((err) => {
-    console.error(`Failed to persist setting "${key}":`, err);
-  });
+  setSetting(key as SettingsKey, value as never);
 }
 
 /** Settings whose value is a plain string — the only kind the settings UI edits. */

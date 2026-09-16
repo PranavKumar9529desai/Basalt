@@ -35,12 +35,19 @@ Spec anatomy, bottom-up:
     (resolve-when-interactive) → first painted frame`, so worker boot / file
     load / first paint land inside the measured window. After the last rep the
     leaf stays mounted for the interaction phases.
-  - **interaction phase** (`{ id, run(ctx), note?, reps? }`) — one measured
-    interaction. A sync `run` (`void`) is timed with `step()` → commit+paint
-    **stat row**; an async `run` (`Promise<void>`) with `stepAsync()` →
-    paint-only row. CONTRACT: an async promise MUST resolve after the frame
-    showing the interaction's effect (graph: scene painted, not worker ack),
-    or the measurement lies.
+  - **interaction phase** (`{ id, run(ctx), note?, reps?, reset?, settleMs? }`)
+    — one measured interaction. A sync `run` (`void`) is timed with `step()`
+    → commit+paint **stat row**; an async `run` (`Promise<void>`) with
+    `stepAsync()` → paint-only row. CONTRACT: an async promise MUST resolve
+    after the frame showing the interaction's effect (graph: scene painted,
+    not worker ack), or the measurement lies.
+    - **`reset?(ctx)`** — restore the leaf to its post-mount baseline before
+      EVERY measured rep (the kernel settles before AND after; never timed).
+      Required for any phase whose `run` mutates the leaf — otherwise reps
+      accumulate (canvas install grew 200→5200 nodes across one phase and
+      stale state reads collided on node ids).
+    - **`settleMs?`** — real-world gap BETWEEN reps (human typing cadence,
+      debounce windows, async preview loads). Never timed.
 - **rep** — one measured iteration; per phase the kernel runs 6 warmup reps
   then 20 measured ones (run option overridable; a per-phase `reps` overrides
   both). `ctx.i` ranges `[0, warmup + reps)` so drivers cycle deterministic
@@ -101,10 +108,9 @@ Every run, every tier[^2]:
 
 ```
 skip → load → validate → run (latch: exactly one run at a time)
-per tier:
-  mount phase: reps of { unmount → settle → TIMED mount · frame }
-  interaction phases: warmup reps then TIMED reps (sync step / async stepAsync)
-  TIER finally: unmount(leaf) → deleteFixtureTab(each opened path)
+  interaction phases: per rep { settleMs gap → reset (if declared) →
+    settle → TIMED run → frame } — warmup reps then TIMED reps (sync `step`
+    commit+paint; async `stepAsync` paint-only)
                 → closeTab(each opened tab) — guarded; errors accumulate
                 to notes, never mask the measurement
 ```
@@ -154,6 +160,10 @@ effect — covered by the package's unit tests against pure fakes.
 - Per-rep platform cleanup is the kernel's, not the driver's — a driver must
   never delete its own fixtures (the mount phase deletes between reps to
   guarantee a genuine cold open).
+- Never time your own resets: the kernel moves `reset` + the settle gaps
+  OUTSIDE the measured window; put only the interaction dispatch in `run`.
+- A phase whose `run` mutates the leaf and declares no `reset` will fold
+  heterogeneous samples into one row — the kernel cannot detect it for you.
 
 [^1]: No workspace dependencies; only `react`/`react-dom` as peers
     (`flushSync` for commit timing).

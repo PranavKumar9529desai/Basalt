@@ -3,7 +3,6 @@ import {
   basename,
   extensionOf,
   isCanvasPath,
-  isDocumentPath,
   isDrawingPath,
   isMarkdownPath,
   normalizePath,
@@ -82,13 +81,6 @@ describe("paths utility", () => {
       expect(isDrawingPath("")).toBe(false);
     });
 
-    it("identifies document paths", () => {
-      expect(isDocumentPath("note.md")).toBe(true);
-      expect(isDocumentPath("board.canvas")).toBe(true);
-      expect(isDocumentPath("diagram.excalidraw.md")).toBe(true);
-      expect(isDocumentPath("scene.excalidraw")).toBe(true);
-      expect(isDocumentPath("image.png")).toBe(false);
-    });
   });
 
   describe("normalizePath", () => {

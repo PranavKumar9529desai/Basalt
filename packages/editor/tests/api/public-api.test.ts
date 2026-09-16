@@ -21,6 +21,7 @@ import * as editor from "../../src/index";
 import type { FrontmatterModel as TypesFrontmatter } from "@workspace/editor/types";
 import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste-extension";
 const EXPECTED_VALUE_EXPORTS = [
+  "activeNoteTitle",
   "attachScrollHeader",
   "buildTaskLine",
   "clearQueryCache",
@@ -138,23 +139,5 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const testUtils = await import("@workspace/editor/test-utils");
     expect(testUtils.makeCollector).toBeTypeOf("function");
 
-    // Plugin seams — the runtime registration surface for block widgets,
-    // syntax manifests, fence tags, and host-injected facets.
-    const blockWidgets = await import("@workspace/editor/block-widgets");
-    expect(blockWidgets.registerBlockWidget).toBeTypeOf("function");
-    expect(blockWidgets.blockWidgetSpecsFacet).toBeDefined();
-
-    const syntax = await import("@workspace/editor/syntax");
-    expect(syntax.registerSyntaxManifest).toBeTypeOf("function");
-    expect(syntax.unregisterSyntaxManifest).toBeTypeOf("function");
-    expect(syntax.registerFencedBlockTag).toBeTypeOf("function");
-    expect(syntax.unregisterFencedBlockTag).toBeTypeOf("function");
-    expect(syntax.createBasaltGrammar).toBeTypeOf("function");
-    expect(syntax.basaltSyntaxManifests).toBeDefined();
-
-    const facets = await import("@workspace/editor/facets");
-    expect(facets.resolveAssetFacet).toBeDefined();
-    expect(facets.openExternalLinkFacet).toBeDefined();
-    expect(facets.openTagFacet).toBeDefined();
    });
  });

@@ -218,6 +218,27 @@ pub(super) fn resolve_parent_dir(vault_root: &Path, parent: Option<&str>) -> App
         _ => Ok(vault_root.to_path_buf()),
     }
 }
+/// First free `Untitled` / `Untitled {i}` name (`0..=99`) in `parent_dir`.
+/// `is_taken` decides whether a candidate name collides with an existing
+/// file; errors propagate (e.g. path resolution failure).
+pub(super) fn first_available_untitled_name(
+    parent_dir: &Path,
+    is_taken: impl Fn(&Path, &str) -> AppResult<bool>,
+) -> AppResult<String> {
+    for i in 0u32..=99 {
+        let name = if i == 0 {
+            "Untitled".to_string()
+        } else {
+            format!("Untitled {i}")
+        };
+        if !is_taken(parent_dir, &name)? {
+            return Ok(name);
+        }
+    }
+    Err(AppError::Other(
+        "too many untitled files (Untitled through Untitled 99 all exist)".to_string(),
+    ))
+}
 
 /// Write a new Markdown file and update every index (self-write marker, vault
 /// cache, search) in the canonical order all creation commands use.

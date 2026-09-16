@@ -11,7 +11,11 @@ pub use frontmatter::{
 pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
 pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult};
-pub use task::{TaskData, TaskPriority, TaskStatus};
+pub use task::{
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
+    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID, TaskData, TaskPriority, TaskStatus,
+};
 pub mod path_utils;
 pub mod value;
 pub mod wikilink;

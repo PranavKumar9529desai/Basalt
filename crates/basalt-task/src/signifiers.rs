@@ -17,7 +17,11 @@
 //! - Priority/dates are **first-wins**, matching the scanner
 //!   (`set_priority_if_none` / `set_date_if_none`).
 
-use basalt_types::{TaskPriority, TaskStatus};
+use basalt_types::task::{
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
+    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID, TaskPriority, TaskStatus,
+};
 
 // ---------------------------------------------------------------------------
 // Checkbox character ↔ status
@@ -93,28 +97,22 @@ pub fn next_in_cycle(status: TaskStatus, cycle: &[TaskStatus]) -> TaskStatus {
 // Priority emoji ↔ level
 // ---------------------------------------------------------------------------
 
-/// Priority emoji → level. Canonical set only (ADR-048 §2.3).
+/// Priority emoji → level. Canonical set only (ADR-048 §2.3). Delegates to
+/// the enum's own mapping (`basalt-types`) so one lookup serves both crates.
 #[must_use]
 pub fn priority_from_emoji(emoji: &str) -> Option<TaskPriority> {
-    match emoji {
-        "🔺" => Some(TaskPriority::Highest),
-        "⏫" => Some(TaskPriority::High),
-        "🔼" => Some(TaskPriority::Medium),
-        "🔽" => Some(TaskPriority::Low),
-        "⏬" => Some(TaskPriority::Lowest),
-        _ => None,
-    }
+    TaskPriority::from_emoji(emoji)
 }
 
 /// Level → canonical priority emoji (`None` for the default level).
 #[must_use]
 pub fn priority_emoji(priority: TaskPriority) -> Option<&'static str> {
     match priority {
-        TaskPriority::Highest => Some("🔺"),
-        TaskPriority::High => Some("⏫"),
-        TaskPriority::Medium => Some("🔼"),
-        TaskPriority::Low => Some("🔽"),
-        TaskPriority::Lowest => Some("⏬"),
+        TaskPriority::Highest => Some(PRIORITY_HIGHEST),
+        TaskPriority::High => Some(PRIORITY_HIGH),
+        TaskPriority::Medium => Some(PRIORITY_MEDIUM),
+        TaskPriority::Low => Some(PRIORITY_LOW),
+        TaskPriority::Lowest => Some(PRIORITY_LOWEST),
         TaskPriority::None => None,
     }
 }
@@ -163,25 +161,8 @@ pub struct Signifiers<'a> {
 /// rule; "#tag" after it does not).
 #[must_use]
 pub fn is_signifier_token(t: &str) -> bool {
-    t.starts_with("📅")
-        || t.starts_with("🛫")
-        || t.starts_with("⏳")
-        || t.starts_with("➕")
-        || t.starts_with("✅")
-        || t.starts_with("❌")
-        || t.starts_with("🔁")
-        || t.starts_with("🆔")
-        || t.starts_with("⛔")
-        || t.starts_with("🏁")
-        || t.starts_with("🔺")
-        || t.starts_with("⏫")
-        || t.starts_with("🔼")
-        || t.starts_with("🔽")
-        || t.starts_with("⏬")
-        || t.starts_with('#')
+    signifier_emoji(t).is_some()
 }
-
-/// Parse signifiers from the post-checkbox line content. Priority is
 /// first-wins and only the first date per kind survives — matching the
 /// fused scanner in `basalt-parser::task_scan`. Both glued (`📅2024-01-07`)
 /// and separated (`📅 2024-01-07`) value forms are accepted.
@@ -213,12 +194,12 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                 };
                 if !value.is_empty() {
                     let slot: &mut Option<&str> = match emoji {
-                        "➕" => &mut out.created,
-                        "📅" => &mut out.due,
-                        "⏳" => &mut out.scheduled,
-                        "🛫" => &mut out.start,
-                        "✅" => &mut out.done,
-                        "❌" => &mut out.cancelled,
+                        DATE_CREATED => &mut out.created,
+                        DATE_DUE => &mut out.due,
+                        DATE_SCHEDULED => &mut out.scheduled,
+                        DATE_START => &mut out.start,
+                        DATE_DONE => &mut out.done,
+                        DATE_CANCELLED => &mut out.cancelled,
                         _ => unreachable!("date emoji checked by caller"),
                     };
                     if slot.is_none() {
@@ -296,55 +277,39 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
 /// The signifier a token starts with, at a word boundary. Returns the
 /// emoji text (`"#"` for tags) or `None` for plain words.
 fn signifier_emoji(token: &str) -> Option<&'static str> {
+    SIGNIFIER_EMOJIS
+        .iter()
+        .copied()
+        .find(|emoji| token.starts_with(emoji))
+        .or_else(|| token.starts_with('#').then_some(TAG))
+}
+
+const TAG: &str = "#";
+
+fn is_priority_emoji(emoji: &str) -> bool {
     [
         PRIORITY_HIGHEST,
         PRIORITY_HIGH,
         PRIORITY_MEDIUM,
         PRIORITY_LOW,
         PRIORITY_LOWEST,
+    ]
+    .contains(&emoji)
+}
+
+fn is_date_emoji(emoji: &str) -> bool {
+    [
         DATE_CREATED,
         DATE_DUE,
         DATE_SCHEDULED,
         DATE_START,
         DATE_DONE,
         DATE_CANCELLED,
-        RECURRENCE,
-        TASK_ID,
-        DEPENDS_ON,
-        ON_COMPLETION,
     ]
-    .into_iter()
-    .find(|emoji| token.starts_with(*emoji))
-    .or_else(|| token.starts_with('#').then_some(TAG))
+    .contains(&emoji)
 }
 
-const TAG: &str = "#";
 
-const RECURRENCE: &str = "🔁";
-const TASK_ID: &str = "🆔";
-const DEPENDS_ON: &str = "⛔";
-const ON_COMPLETION: &str = "🏁";
-
-const PRIORITY_HIGHEST: &str = "🔺";
-const PRIORITY_HIGH: &str = "⏫";
-const PRIORITY_MEDIUM: &str = "🔼";
-const PRIORITY_LOW: &str = "🔽";
-const PRIORITY_LOWEST: &str = "⏬";
-
-const DATE_CREATED: &str = "➕";
-const DATE_DUE: &str = "📅";
-const DATE_SCHEDULED: &str = "⏳";
-const DATE_START: &str = "🛫";
-const DATE_DONE: &str = "✅";
-const DATE_CANCELLED: &str = "❌";
-
-fn is_priority_emoji(emoji: &str) -> bool {
-    matches!(emoji, "🔺" | "⏫" | "🔼" | "🔽" | "⏬")
-}
-
-fn is_date_emoji(emoji: &str) -> bool {
-    matches!(emoji, "➕" | "📅" | "⏳" | "🛫" | "✅" | "❌")
-}
 
 /// `YYYY-MM-DD` (strict, calendar-valid).
 fn is_iso_date(s: &str) -> bool {

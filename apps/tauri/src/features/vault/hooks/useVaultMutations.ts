@@ -189,75 +189,28 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     [],
   );
 
-  const createUntitledNote = useCallback(
-    async (parent?: string): Promise<CreateNoteResult | null> => {
-      setError(null);
-      setIsLoading(true);
-      try {
-        return await invoke<CreateNoteResult>("create_untitled_note", {
-          parent: parent ?? null,
-        });
-      } catch (err) {
-        setError(String(err));
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
+  const createUntitled = useCallback(
+    (command: string) =>
+      async (parent?: string): Promise<CreateNoteResult | null> => {
+        setError(null);
+        setIsLoading(true);
+        try {
+          return await invoke<CreateNoteResult>(command, {
+            parent: parent ?? null,
+          });
+        } catch (err) {
+          setError(String(err));
+          return null;
+        } finally {
+          setIsLoading(false);
+        }
+      },
     [],
   );
-  const createUntitledCanvas = useCallback(
-    async (parent?: string): Promise<CreateNoteResult | null> => {
-      setError(null);
-      setIsLoading(true);
-      try {
-        return await invoke<CreateNoteResult>("create_untitled_canvas", {
-          parent: parent ?? null,
-        });
-      } catch (err) {
-        setError(String(err));
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [],
-  );
-
-  const createUntitledDrawing = useCallback(
-    async (parent?: string): Promise<CreateNoteResult | null> => {
-      setError(null);
-      setIsLoading(true);
-      try {
-        return await invoke<CreateNoteResult>("create_untitled_drawing", {
-          parent: parent ?? null,
-        });
-      } catch (err) {
-        setError(String(err));
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [],
-  );
-  const createUntitledKanban = useCallback(
-    async (parent?: string): Promise<CreateNoteResult | null> => {
-      setError(null);
-      setIsLoading(true);
-      try {
-        return await invoke<CreateNoteResult>("create_untitled_kanban", {
-          parent: parent ?? null,
-        });
-      } catch (err) {
-        setError(String(err));
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [],
-  );
+  const createUntitledNote = createUntitled("create_untitled_note");
+  const createUntitledCanvas = createUntitled("create_untitled_canvas");
+  const createUntitledDrawing = createUntitled("create_untitled_drawing");
+  const createUntitledKanban = createUntitled("create_untitled_kanban");
 
   const createFolder = useCallback(
     async (name: string, parent?: string): Promise<string | null> => {

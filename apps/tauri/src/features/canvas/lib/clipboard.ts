@@ -9,7 +9,7 @@ import type { Edge, ReactFlowInstance, XYPosition } from "@xyflow/react";
 import type { CanvasDocument, CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
 import { mapToCanvasDocument, mapToXYFlow } from "./mapper";
-import { normalizePath } from "@workspace/ui";
+import { pathWithoutExt } from "@workspace/ui";
 import { kindForContent, classifyFileType, fileUriToPath } from "./nodeKinds";
 import type { CanvasScene } from "./scene";
 import { writeText as osWriteText } from "@tauri-apps/plugin-clipboard-manager";
@@ -53,15 +53,7 @@ export function buildCanvasSnapshot(
   return { v: 1, doc: mapToCanvasDocument(selected, edges) };
 }
 
-/** Vault-relative path minus its trailing extension, directory segments kept
- *  (`"notes/My note.md"` → `"notes/My note"`). Unlike `stemOf` (basename
- *  only) this keeps folders — wikilinks reference the full note path. */
-function pathWithoutExt(path: string): string {
-  const normalized = normalizePath(path);
-  const dotIndex = normalized.lastIndexOf(".");
-  if (dotIndex <= 0) return normalized;
-  return normalized.slice(0, dotIndex);
-}
+
 
 /** Plain-text form of a snapshot: file nodes as `[[wikilink]]` (extension
  *  removed), links as URLs, text nodes as their content. Pasting a canvas

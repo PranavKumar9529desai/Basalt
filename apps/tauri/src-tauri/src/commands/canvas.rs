@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::State;
 
-use super::common::{ensure_inside_vault, index_upsert, register_self_writes};
+use super::common::{
+    ensure_inside_vault, first_available_untitled_name, index_upsert, register_self_writes,
+};
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_canvas::CanvasDocument;
@@ -121,73 +123,45 @@ pub fn create_untitled_canvas(
         _ => vault_root.clone(),
     };
 
-    for i in 0u32..=99 {
-        let name = if i == 0 {
-            "Untitled".to_string()
-        } else {
-            format!("Untitled {i}")
-        };
+    let name = first_available_untitled_name(&parent_dir, |dir, name| {
+        Ok(dir.join(format!("{name}.canvas")).exists())
+    })?;
 
-        let file_path = parent_dir.join(format!("{name}.canvas"));
-        if file_path.exists() {
-            continue;
-        }
+    let file_path = parent_dir.join(format!("{name}.canvas"));
 
-        if !parent_dir.exists() {
-            std::fs::create_dir_all(&parent_dir)
-                .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
-        }
-
-        let content = "{}".to_string();
-
-        register_self_writes(&state, std::slice::from_ref(&file_path));
-        if let Err(e) = std::fs::write(&file_path, &content) {
-            if let Ok(mut guard) = state.self_writes.lock() {
-                guard.remove(&file_path);
-            }
-            return Err(AppError::Io(format!("failed to write file: {e}")));
-        }
-
-        let abs_path = file_path
-            .canonicalize()
-            .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-            .to_string_lossy()
-            .to_string();
-
-        {
-            let mut vault = state
-                .vault
-                .write()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault.add_note(&abs_path, &content);
-        }
-        index_upsert(&state, &abs_path, &content);
-
-        return Ok(CreateCanvasResult {
-            path: abs_path,
-            name,
-        });
+    if !parent_dir.exists() {
+        std::fs::create_dir_all(&parent_dir)
+            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
     }
 
-    Err(AppError::Other(
-        "too many untitled canvases (all 100 slots taken)".to_string(),
-    ))
-}
+    let content = "{}".to_string();
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn test_untitled_canvas_name_sequence() {
-        let name_for = |i: u32| -> String {
-            if i == 0 {
-                "Untitled".to_string()
-            } else {
-                format!("Untitled {i}")
-            }
-        };
-
-        assert_eq!(name_for(0), "Untitled");
-        assert_eq!(name_for(1), "Untitled 1");
-        assert_eq!(name_for(99), "Untitled 99");
+    register_self_writes(&state, std::slice::from_ref(&file_path));
+    if let Err(e) = std::fs::write(&file_path, &content) {
+        if let Ok(mut guard) = state.self_writes.lock() {
+            guard.remove(&file_path);
+        }
+        return Err(AppError::Io(format!("failed to write file: {e}")));
     }
+
+    let abs_path = file_path
+        .canonicalize()
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
+        .to_string_lossy()
+        .to_string();
+
+    {
+        let mut vault = state
+            .vault
+            .write()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault.add_note(&abs_path, &content);
+    }
+    index_upsert(&state, &abs_path, &content);
+
+    Ok(CreateCanvasResult {
+        path: abs_path,
+        name,
+    })
 }
+

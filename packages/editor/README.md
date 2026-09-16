@@ -156,15 +156,17 @@ entry (`registerSyntaxManifest` at runtime). The merged tag map builds the ONE
 tagged-fence parser inside `createBasaltGrammar()`, so no grammar row or new
 regex is needed. See the plugin seams section below.
 
-**Plugin ecosystem seams** (pinned by `public-api.test.ts`, exercised by
-`tests/api/plugin-seams.test.ts`) — the runtime registration surface:
+**Plugin ecosystem seams** (exercised by `tests/api/plugin-seams.test.ts`) —
+the runtime registration surface. The registries are internal modules
+(relative imports within this package); the public surface is the `@workspace/editor`
+barrel only:
 
-| Subpath | Register / read | What it opens |
+| Module (internal) | Register / read | What it opens |
 | ------- | --------------- | ------------- |
-| `@workspace/editor/block-widgets` | `registerBlockWidget(spec)` | render any node as an interactive/`dim` widget via the single live-preview walk |
-| `@workspace/editor/syntax` | `registerSyntaxManifest(manifest)` | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
-| `@workspace/editor/syntax` | `registerFencedBlockTag(tag, nodeName)` | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050) |
-| `@workspace/editor/facets` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour |
+| `src/block-widgets/registry.ts` | `registerBlockWidget(spec)` | render any node as an interactive/`dim` widget via the single live-preview walk |
+| `src/syntax/registry.ts` | `registerSyntaxManifest(manifest)` | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
+| `src/syntax/registry.ts` | `registerFencedBlockTag(tag, nodeName)` | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050) |
+| `src/facets.ts` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour |
 
 The live-preview walk routes plugin contributions on every surface: unknown
 node types get a block-widget pass in `dispatchNodeCategory`'s default arm,

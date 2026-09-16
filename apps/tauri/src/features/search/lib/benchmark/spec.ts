@@ -83,6 +83,7 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // Full result-set swap (typing a query that replaces everything).
     {
       id: "install",
+      settleMs: 50,
       run: (ctx) => {
         const { files } = ctx.fixture;
         useSearchStore.setState({
@@ -95,6 +96,7 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // already mounted — no preview reload).
     {
       id: "nav-same-file",
+      settleMs: 50,
       run: (ctx) => {
         const gi = ctx.i % 2 === 0 ? 3 : ctx.fixture.files.length - 5;
         useSearchStore.setState({ searchSelectedIndex: gi });
@@ -105,6 +107,9 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // reload of the new result).
     {
       id: "nav-cross-file",
+      // Cross-file nav reloads the preview via real IPC — a rep gap above
+      // the preview load lets each sample start from a settled modal.
+      settleMs: 250,
       run: (ctx) => {
         const gi =
           ctx.i % 2 === 0
@@ -119,6 +124,11 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // keystroke cost through the real input handler.
     {
       id: "keystroke",
+      // Human typing cadence: >= the modal's 200ms debounce so each rep is
+      // a discrete keystroke into a settled modal, not a machine-gun burst.
+      // (runSearch itself is intentionally bypassed — synthetic results —
+      // so this measures input → list/preview response, not Rust search.)
+      settleMs: 220,
       run: (ctx) => {
         useSearchStore.getState().setSearchQuery(
           TYPE_PREFIXES[ctx.i % TYPE_PREFIXES.length],

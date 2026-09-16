@@ -14,8 +14,10 @@ import {
   runSurface,
   type BenchmarkEntry,
   type BenchmarkSection,
+  type ProgressUpdate,
+  type StatRow,
 } from "@workspace/benchmarks";
-import { benchServices } from "../benchmarks/services";
+import { benchServices, disposeBenchPane } from "../benchmarks/services";
 import { commandService } from "@workspace/commands";
 import {
   formatBenchmarkReport as formatEditorBenchmarkReport,
@@ -169,35 +171,72 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     e: BenchmarkEntry,
     writeFile: boolean,
   ): Promise<BenchmarkSection> => {
-    try {
-      const run = await runSurface(e, benchServices);
-      if (writeFile) {
-        await writeBenchReport(
-          `bench-${e.id}.md`,
-          formatBenchDriverReport(e.name, run.rows, run.notes),
+    // Partial reports: each completed phase's rows land on disk immediately
+    // (serialized through one chain so a late partial can never overwrite a
+    // newer final write). A hung or crashed run still leaves the phases it
+    // finished; a REJECTING run writes an ERROR report in the catch below.
+    const partialRows: StatRow[] = [];
+    let reportChain: Promise<void> = Promise.resolve();
+    const enqueueReport = (rows: StatRow[], notes: string[]) => {
+      reportChain = reportChain
+        .then(() =>
+          writeBenchReport(
+            `bench-${e.id}.md`,
+            formatBenchDriverReport(e.name, rows, notes),
+          ),
+        )
+        .catch((err) =>
+          console.error(`[benchmarks] ${e.id} report write failed:`, err),
         );
+    };
+    const emit = (u: ProgressUpdate) => {
+      if (u.event === "tier-start") {
+        console.log(`[bench:${e.id}] tier ${u.tier} starting`);
+        resolveActiveController()?.io.setStatus(
+          `Bench ${e.name}: tier ${u.tier}…`,
+        );
+      } else if (u.event === "rep") {
+        console.log(
+          `[bench:${e.id}] ${u.tier} · ${u.phase} · rep ${u.rep}/${u.reps}`,
+        );
+      } else if (u.event === "phase-end" && u.row) {
+        partialRows.push(u.row);
+        console.log(
+          `[bench:${e.id}] ${u.tier} · ${u.phase} done — p95 ${u.row.p95Ms.toFixed(1)}ms`,
+        );
+        if (writeFile) enqueueReport(partialRows, []);
+      }
+    };
+    try {
+      const run = await runSurface(e, benchServices, { onProgress: emit });
+      if (writeFile) {
+        enqueueReport(run.rows, run.notes);
+        await reportChain;
       }
       return { id: e.id, name: e.name, rows: run.rows, notes: run.notes };
     } catch (err) {
       // runSurface catches phase/tier failures; this is the top-level
-      // escape hatch (load/validate/catastrophic).
+      // escape hatch (load/validate/catastrophic). ALWAYS leave a report
+      // behind so a failed run is never silent.
       console.error(`[benchmarks] ${e.id} run failed:`, err);
-      return {
-        id: e.id,
-        name: e.name,
-        rows: [
-          {
-            phase: "ERROR",
-            n: 0,
-            meanMs: 0,
-            p50Ms: 0,
-            p95Ms: 0,
-            maxMs: 0,
-            note: err instanceof Error ? err.message : String(err),
-          },
-        ],
-        notes: [],
-      };
+      const rows: StatRow[] = [
+        {
+          phase: "ERROR",
+          n: 0,
+          meanMs: 0,
+          p50Ms: 0,
+          p95Ms: 0,
+          maxMs: 0,
+          note: err instanceof Error ? err.message : String(err),
+        },
+      ];
+      if (writeFile) {
+        enqueueReport(rows, []);
+        await reportChain;
+      }
+      return { id: e.id, name: e.name, rows, notes: [] };
+    } finally {
+      disposeBenchPane();
     }
   };
 

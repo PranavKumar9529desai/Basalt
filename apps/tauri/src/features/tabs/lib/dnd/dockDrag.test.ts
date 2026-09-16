@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   gapIndex,
   resolveDropTarget,
-  type StripSpan,
+  type DockGroupStripSpan,
   type TabSpan,
 } from "./dockDrag";
 
@@ -31,33 +31,33 @@ describe("gapIndex", () => {
 describe("resolveDropTarget", () => {
   const dock = { top: 0, bottom: 400 };
   // Strips sit clear of the dock's 20px edge bands so split zones exist.
-  const strips: StripSpan[] = [
+  const dockGroupStripSpans: DockGroupStripSpan[] = [
     { groupId: "g1", top: 40, bottom: 80, tabs: tabs(["t1", "t2", "t3"]) },
     { groupId: "g2", top: 240, bottom: 280, tabs: tabs(["t4", "t5"]) },
   ];
 
   it("reorders inside the origin group's strip", () => {
-    const target = resolveDropTarget(dock, 20, strips, "g1", 40, 60);
+    const target = resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 40, 60);
     expect(target).toEqual({ kind: "reorder", groupId: "g1", index: 1 });
   });
 
   it("merges onto another group's strip with a gap index", () => {
-    const target = resolveDropTarget(dock, 20, strips, "g1", 100, 260);
+    const target = resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 100, 260);
     expect(target).toEqual({ kind: "merge", groupId: "g2", index: 2 });
   });
 
   it("splits before/after in the dock's edge bands", () => {
-    expect(resolveDropTarget(dock, 20, strips, "g1", 10, 5)).toEqual({
+    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 5)).toEqual({
       kind: "split",
       position: "before",
     });
-    expect(resolveDropTarget(dock, 20, strips, "g1", 10, 395)).toEqual({
+    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 395)).toEqual({
       kind: "split",
       position: "after",
     });
   });
 
   it("resolves to null in the unowned gap between groups", () => {
-    expect(resolveDropTarget(dock, 20, strips, "g1", 10, 120)).toBeNull();
+    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 120)).toBeNull();
   });
 });

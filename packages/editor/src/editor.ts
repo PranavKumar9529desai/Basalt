@@ -9,7 +9,6 @@ import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import {
   frontmatterBlockWidgetGroup,
-  frontmatterDimMode,
 } from "./block-widgets/frontmatter-block";
 import { readingLinkHandler } from "./preview/links";
 import { renderModeReading } from "./preview/render-mode";
@@ -46,32 +45,6 @@ export function createEditorExtensions(config: EditorConfig): Extension[] {
     ...g.suggestions,
     ...g.links,
     ...g.blockWidgets,
-  ];
-}
-/**
- * Markdown extensions for a read-only preview pane (search results, etc.).
- * Mirrors the `base` group's grammar without the interactive editor extras.
- * Registers the frontmatter block widget in read-only "dim" mode, so previews
- * keep the tinted-YAML presentation without a parser or an interactive panel.
- */
-export function previewExtensions(): Extension[] {
-  return [
-    markdown({
-      base: markdownLanguage,
-      codeLanguages: languages,
-      extensions: createBasaltGrammar(),
-    }),
-    codeSyntaxHighlightingExtension(),
-    ...LIVE_PREVIEW_THEME,
-    ...livePreviewPlugin,
-    // Dim-mode frontmatter only: no parser, no interactive panel.
-    ...frontmatterBlockWidgetGroup({}),
-    frontmatterDimMode,
-    // HTML + table widgets render in read-only previews too (no DQL).
-    ...commonBlockWidgetExtensions(),
-    // Read-only preview panes always fully render (no cursor-based reveal).
-    renderModeReading,
-    EditorView.lineWrapping,
   ];
 }
 

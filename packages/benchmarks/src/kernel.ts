@@ -25,11 +25,14 @@ import {
   type BenchmarkEntry,
   type MountHook,
   type PhaseCtx,
+  type ProgressUpdate,
   type RunOptions,
   type SurfaceRun,
   type SurfaceSpec,
 } from "./spec";
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 const DEFAULT_WARMUP = 6;
 const DEFAULT_REPS = 20;
 
@@ -114,7 +117,9 @@ async function runSurfaceSpec(
   opts: RunOptions,
   services: BenchServices,
 ): Promise<SurfaceRun> {
-  validateSpec(spec);
+  const emit = opts.onProgress
+    ? (u: ProgressUpdate) => opts.onProgress?.(u)
+    : () => {};
   const warmup = opts.warmup ?? DEFAULT_WARMUP;
   const reps = opts.reps ?? DEFAULT_REPS;
   const rows: StatRow[] = [];
@@ -124,6 +129,7 @@ async function runSurfaceSpec(
   let leaf: unknown;
 
   for (const tier of spec.tiers) {
+    emit({ event: "tier-start", tier: tier.id });
     let fixture: unknown;
     try {
       fixture = await tier.build();
@@ -161,8 +167,9 @@ async function runSurfaceSpec(
 
     try {
       for (const phase of spec.phases) {
-        const phaseReps = phase.reps ?? reps;
+        emit({ event: "phase-start", tier: tier.id, phase: phase.id });
         try {
+          const phaseReps = phase.reps ?? reps;
           if (isMountPhase(phase)) {
             const outcome = await runMountPhase(
               spec,
@@ -175,11 +182,14 @@ async function runSurfaceSpec(
               warmup,
               phaseReps,
               notes,
+              emit,
             );
             leaf = outcome.leaf;
             rows.push(outcome.row);
           } else {
-            rows.push(await runInteractionPhase(phase, tier, ctx, warmup, phaseReps));
+            rows.push(
+              await runInteractionPhase(phase, tier, ctx, warmup, phaseReps, emit),
+            );
           }
         } catch (err) {
           failed = true;
@@ -220,6 +230,7 @@ async function runSurfaceSpec(
         }
       }
     }
+    emit({ event: "tier-end", tier: tier.id });
     if (failed) break;
   }
 
@@ -242,6 +253,7 @@ async function runMountPhase(
   warmup: number,
   reps: number,
   notes: string[],
+  progress?: (u: ProgressUpdate) => void,
 ): Promise<MountOutcome> {
   let leaf: unknown;
   const paints: number[] = [];
@@ -261,6 +273,13 @@ async function runMountPhase(
     // "fresh file" promise depends on it).
     const pathsBefore = opened.paths.length;
     const tabsBefore = opened.tabIds.length;
+    progress?.({
+      event: "rep",
+      tier: tier.id,
+      phase: phase.id,
+      rep: i + 1,
+      reps: warmup + reps,
+    });
     const t0 = performance.now();
     leaf = await spec.mount(hook, ctx.fixture); // resolves when interactive
     await frame(); // first visible frame lands inside the measured window
@@ -290,31 +309,56 @@ async function runMountPhase(
   ctx.leaf = leaf;
   ctx.i = 0;
   const stats = collectStats([], paints);
-  return {
-    leaf,
-    row: {
-      tier: tier.id,
-      phase: phase.id,
-      n: reps,
-      meanMs: stats.meanMs,
-      p50Ms: stats.p50Ms,
-      p95Ms: stats.p95Ms,
-      maxMs: stats.maxMs,
-    },
+  const row: StatRow = {
+    tier: tier.id,
+    phase: phase.id,
+    n: reps,
+    meanMs: stats.meanMs,
+    p50Ms: stats.p50Ms,
+    p95Ms: stats.p95Ms,
+    maxMs: stats.maxMs,
   };
+  progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
+  return { leaf, row };
 }
 
 async function runInteractionPhase(
-  phase: { id: string; run(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>; note?: string; reps?: number },
+  phase: {
+    id: string;
+    reset?(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>;
+    settleMs?: number;
+    run(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>;
+    note?: string;
+    reps?: number;
+  },
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   warmup: number,
   reps: number,
+  progress?: (u: ProgressUpdate) => void,
 ): Promise<StatRow> {
   const commits: number[] = [];
   const paints: number[] = [];
   for (let i = 0; i < warmup + reps; i += 1) {
     ctx.i = i;
+    // Real-world gap between reps (typing cadence, debounce windows, async
+    // preview loads) — NOT timed.
+    if (phase.settleMs) await sleep(phase.settleMs);
+    // Restore the leaf to its post-mount baseline before every rep so each
+    // measured sample does the SAME work (mutating the same leaf cumulatively
+    // folds heterogeneous samples into one row). NOT timed.
+    if (phase.reset) {
+      await settle();
+      await phase.reset(ctx);
+      await settle();
+    }
+    progress?.({
+      event: "rep",
+      tier: tier.id,
+      phase: phase.id,
+      rep: i + 1,
+      reps: warmup + reps,
+    });
     const r = phase.run(ctx);
     if (r instanceof Promise) {
       const t = await stepAsync(() => r);
@@ -326,7 +370,7 @@ async function runInteractionPhase(
     }
   }
   const stats = collectStats(commits, paints);
-  return {
+  const row: StatRow = {
     tier: tier.id,
     phase: phase.id,
     n: reps,
@@ -337,6 +381,8 @@ async function runInteractionPhase(
     maxMs: stats.maxMs,
     note: phase.note,
   };
+  progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
+  return row;
 }
 
 /** Async-interaction timing: dispatch → await effect promise → painted

@@ -9,7 +9,9 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{canonical_md_path, resolve_parent_dir, write_markdown_note};
+use super::common::{
+    canonical_md_path, first_available_untitled_name, resolve_parent_dir, write_markdown_note,
+};
 use basalt_types::path_utils::resolve_creation_path;
 use basalt_vault::BacklinkContext;
 mod rename;
@@ -164,28 +166,15 @@ pub fn create_untitled_note(
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
-    for i in 0u32..=99 {
-        let name = if i == 0 {
-            "Untitled".to_string()
-        } else {
-            format!("Untitled {i}")
-        };
+    let name = first_available_untitled_name(&parent_dir, |dir, name| {
+        Ok(resolve_creation_path(dir, None, name, false)?.1.exists())
+    })?;
 
-        let (_, file_path, _) = resolve_creation_path(&parent_dir, None, &name, false)?;
-        if file_path.exists() {
-            continue;
-        }
-
-        let (abs_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
-        return Ok(CreateNoteResult {
-            path: abs_path.to_string_lossy().to_string(),
-            name: clean_name,
-        });
-    }
-
-    Err(AppError::Other(
-        "too many untitled notes (Untitled through Untitled 99 all exist)".to_string(),
-    ))
+    let (abs_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
+    Ok(CreateNoteResult {
+        path: abs_path.to_string_lossy().to_string(),
+        name: clean_name,
+    })
 }
 
 #[cfg(test)]

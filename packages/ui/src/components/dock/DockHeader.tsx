@@ -11,37 +11,6 @@ export interface DockAction {
   disabled?: boolean;
 }
 
-export interface DockHeaderProps {
-  /** View name shown at the left edge (e.g. "Files"). */
-  title?: string;
-  actions: DockAction[];
-  /** Optional element pinned to the far-right of the header (e.g. collapse). */
-  trailing?: ReactNode;
-}
-
-/**
- * Header strip rendered at the top of a sidebar panel. Sized to match the
- * tab bar (h-9). The bottom hairline is NOT drawn here — the shell's
- * <HeaderBandRule> owns the single continuous line across all header
- * sections, so they read as one unified band (the Obsidian look).
- */
-export const DockHeader: FC<DockHeaderProps> = memo(
-  ({ title, actions, trailing }) => {
-    const actionButtons = <DockHeaderActions actions={actions} />;
-    return (
-      <div className="relative flex shrink-0 items-center h-9 bg-[var(--sat-surface-2)] px-2 gap-0.5">
-        {title ? (
-          <span className="mr-auto truncate text-xs font-semibold uppercase tracking-wide text-[var(--sat-text-secondary)] select-none">
-            {title}
-          </span>
-        ) : null}
-        {title ? actionButtons : <div className="mx-auto">{actionButtons}</div>}
-        {trailing ? <div className="shrink-0 ml-1">{trailing}</div> : null}
-      </div>
-    );
-  },
-);
-
 /** Just the action buttons — reused by dock headers for view header actions. */
 export const DockHeaderActions: FC<{ actions: DockAction[] }> = memo(
   ({ actions }) => (

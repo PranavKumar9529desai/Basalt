@@ -229,6 +229,88 @@ describe("runSurface — interaction timing", () => {
   });
 });
 
+describe("runSurface — per-rep reset, settle gaps, progress", () => {
+  it("resets the leaf to its baseline before every interaction rep (untimed)", async () => {
+    const resets: number[] = [];
+    let runs = 0;
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "install",
+          run: () => {
+            runs += 1;
+          },
+          reset: (ctx) => {
+            resets.push(ctx.i);
+          },
+        },
+      ],
+    });
+    await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    // One reset per rep, in rep order — every measured sample starts from
+    // the same baseline (no cumulative leaf mutation across reps).
+    expect(resets).toEqual([0, 1, 2]);
+    expect(runs).toBe(3);
+  });
+
+  it("settleMs paces reps without being measured", async () => {
+    const startedAt: number[] = [];
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "keystroke",
+          settleMs: 30,
+          run: () => {
+            startedAt.push(performance.now());
+          },
+        },
+      ],
+    });
+    await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    const gaps = startedAt.slice(1).map((t, i) => t - startedAt[i]);
+    expect(gaps.every((g) => g >= 25)).toBe(true);
+  });
+
+  it("emits progress events: tier/phase starts, per rep, phase-end with row", async () => {
+    const events: Array<{
+      event: string;
+      tier: string;
+      phase?: string;
+      rep?: number;
+      row?: boolean;
+    }> = [];
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        { id: "poke", run: () => {} },
+      ],
+    });
+    await runSurface(entry(s), services, {
+      warmup: 1,
+      reps: 2,
+      onProgress: (u) =>
+        events.push({
+          event: u.event,
+          tier: u.tier,
+          phase: u.phase,
+          rep: u.rep,
+          row: u.row !== undefined,
+        }),
+    });
+    const kinds = events.map((e) => e.event);
+    expect(kinds[0]).toBe("tier-start");
+    expect(kinds).toContain("phase-start");
+    expect(kinds.filter((k) => k === "rep")).toHaveLength(6); // 3 reps × 2 phases
+    const phaseEnds = events.filter((e) => e.event === "phase-end");
+    expect(phaseEnds).toHaveLength(2);
+    expect(phaseEnds[1].phase).toBe("poke");
+    expect(phaseEnds[1].row).toBe(true);
+    expect(events[events.length - 1].event).toBe("tier-end");
+  });
+});
+
 describe("runSurface — skip + direct", () => {
   it("skip short-circuits before load, with a visible note", async () => {
     const load = vi.fn(async () => spec());

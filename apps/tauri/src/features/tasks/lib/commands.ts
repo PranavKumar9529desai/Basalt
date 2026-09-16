@@ -11,6 +11,7 @@
  */
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
+import { findActiveMarkdownEditor } from "@workspace/editor";
 import { commandService } from "@workspace/commands";
 import {
   parseTaskSignifiers,
@@ -28,20 +29,7 @@ let taskContext: { getActivePath: () => string | null } = {
 export function setTaskContext(ctx: typeof taskContext): void {
   taskContext = ctx;
 }
-/**
- * Active markdown editor: the focused editor if any, else the first visible
- * one. Same DOM-level access as `features/templates/lib/commands.ts`.
- */
-function findActiveMarkdownEditor(): EditorView | null {
-  const focused = EditorView.findFromDOM(document.activeElement as HTMLElement);
-  if (focused) return focused;
-  const els = document.querySelectorAll<HTMLElement>(".cm-editor");
-  for (const el of els) {
-    const view = EditorView.findFromDOM(el);
-    if (view) return view;
-  }
-  return null;
-}
+
 
 /** Local-time ISO date (YYYY-MM-DD) for tomorrow. */
 function isoTomorrow(): string {

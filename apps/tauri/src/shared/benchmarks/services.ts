@@ -6,11 +6,52 @@
  * The ONLY Tauri-touching seam in the benchmark framework; the kernel
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
- */
+*/
 import { invoke } from "@tauri-apps/api/core";
 import type { BenchServices } from "@workspace/benchmarks";
-import { useTabsStore } from "../../features/tabs";
+import { collectLeaves, useTabsStore } from "../../features/tabs";
 import { resolveLeafType } from "../resolveLeafType";
+
+// ---- bench pane (Option A driver fix) ------------------------------------
+// Bench leaves need a REAL mounted, active tab (LeafPane renders only the
+// group's active tab), but opening/clearing tabs in the user's own panes
+// steals focus and churns their workspace. Fixture mounts instead happen in
+// ONE dedicated bench pane, created on first use and torn down (focus
+// restored) when the run finishes.
+let benchPaneId: string | null = null;
+let originalPane: string | null = null;
+
+function benchPaneAlive(id: string | null): boolean {
+  return (
+    id !== null &&
+    collectLeaves(useTabsStore.getState().root).some((l) => l.id === id)
+  );
+}
+
+/** Open (or re-activate) the dedicated bench pane. */
+function ensureBenchPane(): void {
+  const store = useTabsStore.getState();
+  if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
+    store.activatePane(benchPaneId);
+    return;
+  }
+  originalPane = store.activePaneId;
+  store.splitActivePane("vertical");
+  benchPaneId = store.activePaneId;
+}
+
+/** Tear down the bench pane and restore the user's pre-run focus. */
+export function disposeBenchPane(): void {
+  const store = useTabsStore.getState();
+  if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
+    store.closePane(benchPaneId);
+  }
+  if (originalPane !== null) {
+    store.activatePane(originalPane);
+  }
+  benchPaneId = null;
+  originalPane = null;
+}
 
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
  *  existing names, so a stale `bench-*.md` would block the next run. */
@@ -25,6 +66,7 @@ async function removeStaleFixture(name: string): Promise<void> {
 }
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
+    ensureBenchPane();
     await removeStaleFixture(name);
     // Canvas files are NOT notes: create_note forces the `.md` shell and
     // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
@@ -39,7 +81,7 @@ export const benchServices: BenchServices = {
       const leafType = await resolveLeafType(created.path);
       useTabsStore.getState().openPinned({
         path: created.path,
-        title: created.name,
+        title: name, // fixture name in the tab strip, not "Untitled-N"
         leafType,
       });
       return created.path;
@@ -54,7 +96,7 @@ export const benchServices: BenchServices = {
     const leafType = await resolveLeafType(created.path);
     useTabsStore.getState().openPinned({
       path: created.path,
-      title: created.name,
+      title: name,
       leafType,
     });
     return created.path;
@@ -82,6 +124,7 @@ export const benchServices: BenchServices = {
   },
 
   async openViewTab(leafType, title) {
+    ensureBenchPane();
     return useTabsStore.getState().openView(leafType, { title });
   },
 

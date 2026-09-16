@@ -1,4 +1,5 @@
 import { Button } from "@workspace/ui/components/ui/button";
+import { formatSize } from "@workspace/ui";
 import {
   Tooltip,
   TooltipTrigger,
@@ -6,11 +7,6 @@ import {
 } from "@workspace/ui/components/ui/tooltip";
 import type { AssetInfo } from "../types";
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 const TYPE_ICONS: Record<string, string> = {
   image: "🖼",

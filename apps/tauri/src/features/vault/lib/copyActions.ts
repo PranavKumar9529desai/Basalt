@@ -1,4 +1,4 @@
-import { basename, normalizePath } from "@workspace/ui";
+import { basename, pathWithoutExt } from "@workspace/ui";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { CopyAsFormat } from "@workspace/ui/components/file-tree";
 
@@ -12,15 +12,7 @@ export interface CopyNode {
   name: string;
 }
 
-/** Path minus its trailing extension, directory segments kept
- *  (`"notes/My note.md"` → `"notes/My note"`). Unlike `stemOf` this keeps
- *  folders — wikilinks and obsidian:// URLs reference the full note path. */
-function pathWithoutExt(path: string): string {
-  const normalized = normalizePath(path);
-  const dotIndex = normalized.lastIndexOf(".");
-  if (dotIndex <= 0) return normalized;
-  return normalized.slice(0, dotIndex);
-}
+
 
 /**
  * Build the clipboard text for a Copy As format. Vault-name-dependent formats

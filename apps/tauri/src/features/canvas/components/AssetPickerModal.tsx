@@ -11,15 +11,10 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import type { AssetInfo } from "../../assets/types";
+import { formatSize } from "@workspace/ui";
 
-export interface AssetInfo {
-  rel_path: string;
-  abs_path: string;
-  file_name: string;
-  file_type: "image" | "video" | "audio" | "document" | "other";
-  mime_type: string;
-  size_bytes: number;
-}
+
 
 export interface AssetPickerModalProps {
   isOpen: boolean;
@@ -27,11 +22,7 @@ export interface AssetPickerModalProps {
   onSelect: (asset: AssetInfo) => void;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+
 
 const FILTER_TYPES = ["all", "image", "video", "audio", "document"] as const;
 
@@ -240,7 +231,7 @@ export function AssetPickerModal({
                         : "text-[var(--sat-text-muted)]"
                     }`}
                   >
-                    {formatFileSize(asset.size_bytes)}
+                    {formatSize(asset.size_bytes)}
                   </span>
                 </Button>
               );

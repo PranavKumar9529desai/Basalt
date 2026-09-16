@@ -9,13 +9,14 @@ Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md) and
 
 ```
 packages/              ← Primitives (no Tauri, no business state, no IPC)
-├── canvas/             ← Legacy canvas viewport primitive (deprecated — ADR-035)
+├── ui/                 ← Visual component primitives + shadcn components (ADR-003)
 ├── editor/            ← CodeMirror 6 markdown editor extensions & theme
 ├── views/             ← View & leaf registries + leaf services (ADR-018)
 ├── commands/          ← CommandService — global command registry
 ├── keybindings/       ← KeybindingService — hotkey resolution + when clauses
 ├── theme/             ← --sat-* CSS token system & themes
-└── graph/             ← WebGL2 graph renderer (ADR-021)
+├── graph/             ← WebGL2 graph renderer (ADR-021)
+└── benchmarks/        ← Unified benchmark kernel + declarative specs (ADR-053)
 
 apps/tauri/src/
 ├── features/          ← Business logic (vault, tabs, editor, search, settings, graph)

@@ -1,4 +1,4 @@
-import { findActiveMarkdownEditor } from "@workspace/editor";
+import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { invoke } from "@tauri-apps/api/core";
 import { commandService } from "@workspace/commands";
 
@@ -6,14 +6,7 @@ import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
 import { useTemplatePickerStore } from "../store";
 
-/** Derive the note title from the first H1 (matching the inline-title model). */
-function getActiveNoteTitle(): string {
-  const view = findActiveMarkdownEditor();
-  if (!view || view.state.doc.lines === 0) return "Untitled";
-  const firstLine = view.state.doc.line(1).text;
-  const heading = firstLine.match(/^#\s+(.+)/);
-  return heading?.[1] ?? "Untitled";
-}
+
 
 /**
  * Read a template and insert its expanded content into the active editor.
@@ -31,7 +24,7 @@ export async function insertTemplate(name: string): Promise<void> {
 
   const raw = await invoke<string>("read_template", { name });
   const expanded = expandTemplate(raw, {
-    title: getActiveNoteTitle(),
+    title: activeNoteTitle(findActiveMarkdownEditor()),
     now: new Date(),
   });
   const { frontmatter, body } = splitTemplateFrontmatter(expanded);

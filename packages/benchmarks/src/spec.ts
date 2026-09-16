@@ -74,6 +74,16 @@ export interface InteractionPhase<Leaf, Fixture> {
   note?: string;
   /** Per-phase measured reps override. */
   reps?: number;
+  /** Restore the leaf to its post-mount baseline before each measured rep
+   *  (NOT timed — the kernel settles before AND after). Interaction reps
+   *  otherwise mutate the same leaf cumulatively, which folds heterogeneous
+   *  work into one stat row (canvas install grew 200→5200 nodes across
+   *  reps, and stale mid-rep state reads could collide on ids). Required
+   *  for any phase whose run mutates the leaf. */
+  reset?(ctx: PhaseCtx<Leaf, Fixture>): void | Promise<void>;
+  /** Real-world gap BETWEEN reps (human keystroke cadence, debounce
+   *  windows, async preview loads). NOT timed. */
+  settleMs?: number;
 }
 
 /** Cold-open phase: the kernel remounts per rep (unmount → settle → timed
@@ -128,11 +138,26 @@ export interface BenchmarkEntry {
   skip?(): string | null | Promise<string | null>;
 }
 
+/** Progress events emitted by the kernel during a run. */
+export interface ProgressUpdate {
+  event: "tier-start" | "phase-start" | "rep" | "phase-end" | "tier-end";
+  tier: string;
+  phase?: string;
+  /** 1-based, warmup + measured combined. */
+  rep?: number;
+  reps?: number;
+  /** The completed phase's stats (on "phase-end"). */
+  row?: StatRow;
+}
+
 export interface RunOptions {
   /** Default 6. */
   warmup?: number;
   /** Default 20. */
   reps?: number;
+  /** Per-rep progress callback — makes long bench runs visible in the
+   *  live app and lets the app layer write partial reports. */
+  onProgress?: (update: ProgressUpdate) => void;
 }
 
 export interface SurfaceRun {

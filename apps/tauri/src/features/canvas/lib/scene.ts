@@ -42,6 +42,10 @@ export interface SceneCore {
     opts?: Record<string, unknown>,
   ): void;
   addNodes(nodes: CanvasXYNode[], edges?: Edge[]): void;
+  /** Replace the whole scene in memory. NO save — benchmark-only reset
+   *  verb: interaction reps restore the fixture baseline before each
+   *  measured rep so samples never accumulate. */
+  resetNodes(nodes: CanvasXYNode[], edges?: Edge[]): void;
   addEdges(edges: Edge[]): void;
   removeNodes(ids: Iterable<string>): void;
   /** Insert transient gesture state (ghost card + ghost edge). No save. */

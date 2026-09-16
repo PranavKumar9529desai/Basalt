@@ -30,3 +30,57 @@ pub fn temp_vault() -> (std::path::PathBuf, AppState) {
     *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
     (root, state)
 }
+#[cfg(test)]
+mod untitled_name_tests {
+    use super::super::first_available_untitled_name;
+
+    fn test_dir(label: &str) -> std::path::PathBuf {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("basalt-untitled-{label}-{n}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn untitled_sequence_start() {
+        let dir = test_dir("empty");
+        let name = first_available_untitled_name(&dir, |d, n| {
+            Ok(d.join(format!("{n}.md")).exists())
+        })
+        .unwrap();
+        assert_eq!(name, "Untitled");
+    }
+
+    #[test]
+    fn untitled_skips_existing() {
+        let dir = test_dir("skip");
+        std::fs::write(dir.join("Untitled.md"), "").unwrap();
+        std::fs::write(dir.join("Untitled 1.md"), "").unwrap();
+        let name = first_available_untitled_name(&dir, |d, n| {
+            Ok(d.join(format!("{n}.md")).exists())
+        })
+        .unwrap();
+        assert_eq!(name, "Untitled 2");
+    }
+
+    #[test]
+    fn untitled_errors_when_full() {
+        let dir = test_dir("full");
+        for i in 0..100u32 {
+            let n = if i == 0 {
+                "Untitled".into()
+            } else {
+                format!("Untitled {i}")
+            };
+            std::fs::write(dir.join(format!("{n}.md")), "").unwrap();
+        }
+        let result = first_available_untitled_name(&dir, |d, n| {
+            Ok(d.join(format!("{n}.md")).exists())
+        });
+        assert!(result.is_err());
+    }
+}

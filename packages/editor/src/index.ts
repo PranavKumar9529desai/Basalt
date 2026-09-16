@@ -39,7 +39,7 @@ export { requestPreviewRebuild } from "./preview/live-preview";
 
 export { buildTaskLine } from "./lib/task-line";
 
-export { findActiveMarkdownEditor } from "./lib/active-editor";
+export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";
 
 export { attachScrollHeader } from "./scroll-header";
 

@@ -45,6 +45,7 @@ export type {
   PhaseCtx,
   DirectSpec,
   BenchmarkEntry,
+  ProgressUpdate,
   RunOptions,
   SurfaceRun,
 } from "./spec";

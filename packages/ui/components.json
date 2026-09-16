@@ -13,9 +13,7 @@
   "aliases": {
     "components": "@workspace/ui/components",
     "utils": "@workspace/ui/lib/utils",
-    "ui": "@workspace/ui/components/ui",
-    "lib": "@workspace/ui/lib",
-    "hooks": "@workspace/ui/hooks"
+    "lib": "@workspace/ui/lib"
   },
   "iconLibrary": "tabler"
 }

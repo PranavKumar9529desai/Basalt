@@ -16,7 +16,7 @@
  * bigger canvases are rare in the wild, so 25k-card tiers would be noise).
  */
 import type { SurfaceSpec } from "@workspace/benchmarks";
-import type { CanvasXYNode } from "./mapper";
+import { mapToXYFlow, type CanvasXYNode } from "./mapper";
 import type { CanvasScene } from "./scene";
 import { getActiveCanvas } from "./commands";
 
@@ -94,12 +94,19 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     },
     {
       id: "install",
+      // Every rep must measure the same addNodes work: restore the loaded
+      // fixture baseline (in-memory, NO save) before each rep so rep N+1
+      // starts from the same 200/2000-node scene as rep 0. Without this the
+      // scene accumulates fixture.size nodes per rep (→ 5.2k-node tail reps
+      // folding into one row) and stale React state reads could reuse ids
+      // ("install-<n> is not unique").
+      reset: (ctx) => {
+        const xy = mapToXYFlow(makeCanvasDoc(ctx.fixture.size));
+        ctx.leaf!.resetNodes(xy.nodes, xy.edges);
+      },
       run: (ctx) => {
         const scene = ctx.leaf!;
-        // Interaction reps repeat on the SAME leaf (kernel mounts once), so
-        // ids must base on the live count or rep 2+ duplicates every id and
-        // save_canvas rejects ("node id ... is not unique").
-        const base = scene.nodes.length;
+        const base = scene.nodes.length; // post-reset: exactly fixture.size
         const nodes: CanvasXYNode[] = Array.from(
           { length: ctx.fixture.size },
           (_, i) => ({

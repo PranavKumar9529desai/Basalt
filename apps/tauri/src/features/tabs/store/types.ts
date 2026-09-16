@@ -1,6 +1,6 @@
 import type {
   OpenableTabInput,
-  TabPaneId,
+  LegacyFlatPaneId,
   TabId,
   TabModel,
   TabsWorkspaceSnapshot,
@@ -12,7 +12,7 @@ import type {
 } from "../types";
 import type { ViewSide } from "@workspace/views";
 
-export type { TabPaneId };
+export type { LegacyFlatPaneId };
 export type { PaneId };
 export type { LayoutNode };
 

@@ -2,25 +2,15 @@
 //! dependencies, and on-completion actions, scanned in one byte-level pass
 //! over a task line.
 
+use basalt_types::task::{
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
+    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
+};
 use basalt_types::{TaskData, TaskPriority};
 use chrono::NaiveDate;
 
-// Signifier emoji UTF-8 sequences (ADR-048 §2.1).
-const PRIORITY_HIGHEST: &str = "🔺";
-const PRIORITY_HIGH: &str = "⏫";
-const PRIORITY_MEDIUM: &str = "🔼";
-const PRIORITY_LOW: &str = "🔽";
-const PRIORITY_LOWEST: &str = "⏬";
-const DATE_START: &str = "🛫";
-const DATE_DUE: &str = "📅";
-const DATE_SCHEDULED: &str = "⏳";
-const DATE_CREATED: &str = "➕";
-const DATE_DONE: &str = "✅";
-const DATE_CANCELLED: &str = "❌";
-const RECURRENCE: &str = "🔁";
-const TASK_ID: &str = "🆔";
-const DEPENDS_ON: &str = "⛔";
-const ON_COMPLETION: &str = "🏁";
+
 
 pub(crate) fn scan_signifiers(
     input: &str,
@@ -266,7 +256,6 @@ pub(crate) fn scan_tag(bytes: &[u8], mut j: usize, end: usize) -> usize {
     }
     j
 }
-
 pub(crate) fn has_at(bytes: &[u8], j: usize, end: usize, pat: &str) -> bool {
     let p = pat.as_bytes();
     j + p.len() <= end && bytes[j..j + p.len()] == *p
@@ -274,25 +263,9 @@ pub(crate) fn has_at(bytes: &[u8], j: usize, end: usize, pat: &str) -> bool {
 
 /// Whether any signifier emoji starts at `p` (boundary verified by caller).
 pub(crate) fn is_signifier_at(bytes: &[u8], p: usize, end: usize) -> bool {
-    [
-        PRIORITY_HIGHEST,
-        PRIORITY_HIGH,
-        PRIORITY_MEDIUM,
-        PRIORITY_LOW,
-        PRIORITY_LOWEST,
-        DATE_START,
-        DATE_DUE,
-        DATE_SCHEDULED,
-        DATE_CREATED,
-        DATE_DONE,
-        DATE_CANCELLED,
-        RECURRENCE,
-        TASK_ID,
-        DEPENDS_ON,
-        ON_COMPLETION,
-    ]
-    .iter()
-    .any(|s| has_at(bytes, p, end, s))
+    SIGNIFIER_EMOJIS
+        .iter()
+        .any(|s| has_at(bytes, p, end, s))
 }
 
 #[inline]

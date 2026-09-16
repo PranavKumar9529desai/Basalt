@@ -1,8 +1,8 @@
 import type { StateCreator } from "zustand";
 import { ROOT_PANE_ID } from "../lib/constants";
 import type {
-  TabPaneId,
-  TabPane,
+  LegacyFlatPaneId,
+  LegacyFlatPane,
   TabId,
   TabModel,
   PaneId,
@@ -223,8 +223,8 @@ export const createPersistenceSlice: StateCreator<
     const tabIds = (firstPane?.tabIds ?? []).filter((tabId) =>
       Boolean(tabs[tabId]),
     );
-    const pane: TabPane = {
-      id: (firstPane?.id as TabPaneId) ?? (ROOT_PANE_ID as TabPaneId),
+    const pane: LegacyFlatPane = {
+      id: (firstPane?.id as LegacyFlatPaneId) ?? (ROOT_PANE_ID as LegacyFlatPaneId),
       tabIds,
       activeTabId:
         firstPane?.activeTabId && tabs[firstPane.activeTabId]

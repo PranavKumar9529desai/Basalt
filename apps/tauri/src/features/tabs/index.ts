@@ -16,8 +16,8 @@ export type { CloseTabOptions, OpenTabOptions, TabsState } from "./store";
 export { useTabsStore } from "./store";
 export type {
   OpenableTabInput,
-  TabPaneId,
-  TabPane,
+  LegacyFlatPaneId,
+  LegacyFlatPane,
   TabId,
   TabModel,
   NoteViewMode,

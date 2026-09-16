@@ -94,12 +94,6 @@ export function isDrawingPath(path: string): boolean {
   return /\.excalidraw\.md$/i.test(path) || /\.excalidraw$/i.test(path);
 }
 
-/**
- * Checks if a path is a primary Basalt document type (Markdown, Canvas, or Drawing).
- */
-export function isDocumentPath(path: string): boolean {
-  return isMarkdownPath(path) || isCanvasPath(path) || isDrawingPath(path);
-}
 
 /**
  * Normalizes a path to forward slashes and strips leading/trailing slashes.
@@ -110,4 +104,16 @@ export function normalizePath(path: string): string {
     .replace(/\\/g, "/")
     .replace(/\/+/g, "/")
     .replace(/^\/+|\/+$/g, "");
+}
+
+/**
+ * Returns the path minus its trailing extension, directory segments kept
+ * (`"notes/My note.md"` → `"notes/My note"`). Unlike `stemOf` (basename
+ * only) this keeps folders — wikilinks reference the full note path.
+ */
+export function pathWithoutExt(path: string): string {
+  const normalized = normalizePath(path);
+  const dotIndex = normalized.lastIndexOf(".");
+  if (dotIndex <= 0) return normalized;
+  return normalized.slice(0, dotIndex);
 }
