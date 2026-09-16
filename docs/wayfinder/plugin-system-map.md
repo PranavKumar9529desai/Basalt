@@ -24,6 +24,7 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 
 - (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054. This closed the map's core question — the way is clear to the remaining open tickets below.
 - (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds (decoration/keymap/state-field/view-plugin), sub-ms construction, compartment-compatible. Schema: `{ pluginId, extensions: ExtensionSpec[] }`. Prototype in `packages/editor/src/prototypes/plugin-bridge.ts`.
+- (2026-09-16, T6 resolved) Guest SDK proven end-to-end: 48-line Rust sample + `wit-bindgen::generate!` + `cargo build --target wasm32-wasip2` → 80.7 KB real component; wasmtime-48 host drives init/handle-command/deinit with full dispatch-counter assertions. Toolchain needs no cargo-component. Corrected WIT preserved at `docs/research/plugin-systems/wit/plugin.wit` (reserved-keyword fix, `handle-command` export, cross-interface `use`). Host findings recorded in T6; Phase 0 SDK shape = wit-bindgen + helpers.
 
 ## Tickets
 
@@ -34,9 +35,9 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 | [T3 - Plugin marketplace scope](tickets/T3-plugin-marketplace-scope.md) | grilling | — | open |
 | [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
 | [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | open |
-| [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | open |
+| [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
 
-**Frontier**: T1, T3, T5 (open, unblocked). T6 now unblocked (T4 resolved). Suggested order: T6 next (unlocks SDK authoring, the last prototype before grilling), then T1/T3/T5 in any order.
+**Frontier**: T1, T3, T5 (open, unblocked). Suggested order: T1/T3 grilling + T5 benchmark in any order; then Phase 0 implementation.
 
 ## Not yet specified
 

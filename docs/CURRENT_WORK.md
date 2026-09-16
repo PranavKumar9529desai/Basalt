@@ -150,10 +150,10 @@ implementation drawn. Landing:
   module, capability security, CM6 declarative bridge, registry integration
   (resolves ADR-018 Phase 5).
 - **Map**: `docs/wayfinder/plugin-system-map.md` (+ `tickets/T1..T6`).
-  Frontier: T1 (inter-plugin comm), T3 (marketplace), T4 (CM6 bridge prototype),
-  T5 (wasmtime benchmark — research subagent fired 2026-09-16, deliverable lands
-  in `docs/research/plugin-systems/plugin-host-benchmark.md`). T6 blocked by T4,
-  T2 blocked by T5.
+  Frontier: T1 (inter-plugin comm), T3 (marketplace), T5 (host benchmark);
+  T4 **closed** (CM6 bridge prototype), T6 **closed** (guest SDK verified end-to-end
+  — 80.7 KB component, wasmtime-48 host, full dispatch counters asserted). T2 blocked by T5.
+  Research deliverable: `docs/research/plugin-systems/plugin-host-benchmark.md`.
 - **Research**: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM
   runtimes, competitors, Tauri, + architecture design doc).
 
