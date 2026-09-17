@@ -171,6 +171,9 @@ Shipped on `main`:
   standards pass (internals `pub(crate)`, `anyhow` dropped, single capacity
   source, `index_of`/`teardown`). ADR-054 §5 amended to codify the shipped
   interface shape + the phase-ordering note; 13 unit + 1 e2e green.
+- **Smoke harness**: `cargo run -p basalt-plugin-host --example smoke -- <dir>
+  [--cmd <id>]` boots a real plugins dir through the full lifecycle and prints
+  registry/log/event output. Installs the pomodoro guest when the dir is empty.
 
 **Next:** the remaining Phase 0 spec items (settings contribution path, T1
 event delivery, component-cache wiring, manifest/world-version validation),
