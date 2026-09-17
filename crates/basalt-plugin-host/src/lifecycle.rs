@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use wasmtime::component::{Component, HasSelf, Instance, Linker};
+use wasmtime::component::{Component, ComponentExportIndex, HasSelf, Instance, Linker};
 use wasmtime::Store;
 use wasmtime_wasi::p2::add_to_linker_sync;
 
@@ -21,6 +21,42 @@ use crate::discovery;
 use crate::engine::{BasaltPlugin, EngineHost, PluginData};
 use crate::registry_adapter::ContributionRegistry;
 use crate::types::*;
+
+/// The world's `plugin` interface exports, resolved once per component.
+/// wasmtime 48 resolves `&str` names only at the component root, but the
+/// exports nest under the interface instance (`basalt:plugin/plugin@0.1.0`),
+/// so callers must drill down with `ComponentExportIndex` (T6 finding).
+struct PluginExports {
+    init: ComponentExportIndex,
+    deinit: ComponentExportIndex,
+    handle_command: ComponentExportIndex,
+}
+
+const PLUGIN_IFACE: &str = "basalt:plugin/plugin@0.1.0";
+
+impl PluginExports {
+    fn resolve(component: &Component, id: &PluginId) -> Result<Self> {
+        let iface = component
+            .get_export_index(None, PLUGIN_IFACE)
+            .ok_or_else(|| PluginError::Wasm {
+                id: id.clone(),
+                message: format!("missing interface export `{PLUGIN_IFACE}`"),
+            })?;
+        let func = |name: &str| {
+            component
+                .get_export_index(Some(&iface), name)
+                .ok_or_else(|| PluginError::Wasm {
+                    id: id.clone(),
+                    message: format!("missing function export `{name}` on `{PLUGIN_IFACE}`"),
+                })
+        };
+        Ok(Self {
+            init: func("init")?,
+            deinit: func("deinit")?,
+            handle_command: func("handle-command")?,
+        })
+    }
+}
 
 /// Per-plugin runtime state held by the lifecycle manager.
 struct PluginRuntime {
@@ -142,12 +178,21 @@ impl PluginLifecycle {
         }
 
         let id = rt.manifest.id.clone();
+        let exports = match PluginExports::resolve(&rt.component, &id) {
+            Ok(e) => e,
+            Err(e) => {
+                let reason = e.to_string();
+                rt.failure = Some(reason.clone());
+                self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
+                return;
+            }
+        };
         let data = self.engine_host.store(&self.ctx, &rt.manifest);
         let mut store = Store::new(self.engine_host.engine(), data);
 
         match self.linker.instantiate(&mut store, &rt.component) {
             Ok(instance) => {
-                let init = instance.get_typed_func::<(), ()>(&mut store, "init");
+                let init = instance.get_typed_func::<(), ()>(&mut store, exports.init);
                 match init.and_then(|f| f.call(&mut store, ())) {
                     Ok(()) => {
                         rt.instance = Some((store, instance));
@@ -174,12 +219,19 @@ impl PluginLifecycle {
         for rt in self.runtimes.iter_mut().rev() {
             if let Some((mut store, instance)) = rt.instance.take() {
                 let id = rt.manifest.id.clone();
-                if let Ok(deinit) = instance.get_typed_func::<(), ()>(&mut store, "deinit") {
-                    if let Err(e) = deinit.call(&mut store, ()) {
-                        self.ctx
-                            .log
-                            .warn(&format!("plugin `{id}`: deinit failed: {e}"));
+                match PluginExports::resolve(&rt.component, &id) {
+                    Ok(exports) => {
+                        if let Ok(deinit) =
+                            instance.get_typed_func::<(), ()>(&mut store, exports.deinit)
+                        {
+                            if let Err(e) = deinit.call(&mut store, ()) {
+                                self.ctx
+                                    .log
+                                    .warn(&format!("plugin `{id}`: deinit failed: {e}"));
+                            }
+                        }
                     }
+                    Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e}")),
                 }
                 self.ctx.log.info(&format!("plugin `{id}`: unloaded"));
             }
@@ -209,13 +261,14 @@ impl PluginLifecycle {
             .ok_or_else(|| PluginError::Unknown(owner.clone()))?;
 
         let rt = &mut self.runtimes[idx];
+        let exports = PluginExports::resolve(&rt.component, &owner)?;
         let (store, instance) = rt
             .instance
             .as_mut()
             .ok_or_else(|| PluginError::Host(format!("plugin `{owner}` is not loaded")))?;
 
         let handle_command = instance
-            .get_typed_func::<(String,), ()>(&mut *store, "handle-command")
+            .get_typed_func::<(String,), ()>(&mut *store, exports.handle_command)
             .map_err(|e| PluginError::Host(format!("plugin `{owner}`: no handle-command: {e}")))?;
         handle_command
             .call(&mut *store, (command_id.to_string(),))

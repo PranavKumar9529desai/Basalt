@@ -14,3 +14,7 @@ crate-type = ["cdylib"]
 # `wit_bindgen::` as a bare crate path (e.g. `wit_bindgen::rt::...`).
 basalt-plugin-sdk = { path = "../basalt-plugin-sdk" }
 wit-bindgen = "0.62"
+
+# Guest crate: not a member of the app workspace — it is only ever built for
+# wasm32-wasip2 (`cargo build --manifest-path ... --target wasm32-wasip2`).
+[workspace]

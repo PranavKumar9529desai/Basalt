@@ -1,0 +1,187 @@
+//! End-to-end lifecycle test: boot the host against a REAL WASM component
+//! (the pomodoro guest from crates/basalt-plugin-pomodoro) and assert the
+//! ADR-054 loop — discover, instantiate, init, register contributions,
+//! route handle-command, shutdown.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use basalt_plugin_host::lifecycle::PluginLifecycle;
+use basalt_plugin_host::registry_adapter::ContributionRegistry;
+use basalt_plugin_host::types::{
+    EventsPort, NoopEditor, NoopLog, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
+    PluginContext, PluginId, RegistryAdapter, StoragePort,
+};
+use parking_lot::Mutex;
+use tempfile::tempdir;
+
+/// Shared recording harness the test ports write into.
+#[derive(Default)]
+struct Recorder {
+    commands: Mutex<Vec<(String, String)>>,
+    status_bars: Mutex<Vec<String>>,
+    notices: Mutex<Vec<String>>,
+    storage: Mutex<HashMap<String, String>>,
+}
+
+struct RecordingRegistry(Arc<Recorder>);
+
+impl RegistryAdapter for RecordingRegistry {
+    fn register_command(&self, _: &PluginId, command_id: &str, title: &str) {
+        self.0
+            .commands
+            .lock()
+            .push((command_id.to_string(), title.to_string()));
+    }
+    fn execute_command(&self, _: &str) {}
+    fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn add_status_bar(&self, _: &PluginId, text: &str, _: &str) {
+        self.0.status_bars.lock().push(text.to_string());
+    }
+    fn show_notice(&self, message: &str, _: Option<u32>) {
+        self.0.notices.lock().push(message.to_string());
+    }
+    fn show_modal(&self, _: &str, _: &str) {}
+}
+
+struct RecordingStorage(Arc<Recorder>);
+
+impl StoragePort for RecordingStorage {
+    fn get(&self, _: &PluginId, key: &str) -> Option<String> {
+        self.0.storage.lock().get(key).cloned()
+    }
+    fn set(&self, _: &PluginId, key: &str, value: &str) {
+        self.0
+            .storage
+            .lock()
+            .insert(key.to_string(), value.to_string());
+    }
+    fn delete(&self, _: &PluginId, key: &str) {
+        self.0.storage.lock().remove(key);
+    }
+    fn keys(&self, _: &PluginId) -> Vec<String> {
+        self.0.storage.lock().keys().cloned().collect()
+    }
+}
+
+struct RecordingEvents;
+
+impl EventsPort for RecordingEvents {
+    fn emit(&self, _: &PluginId, _: &str, _: &str) {}
+}
+
+/// Context wired to the recording ports for one test.
+fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
+    Arc::new(PluginContext {
+        plugins_dir,
+        registry: Arc::new(RecordingRegistry(rec.clone())),
+        vault: Arc::new(NoopVault),
+        metadata: Arc::new(NoopMetadata),
+        storage: Arc::new(RecordingStorage(rec.clone())),
+        log: Arc::new(NoopLog),
+        events: Arc::new(RecordingEvents),
+        editor: Arc::new(NoopEditor),
+        search: Arc::new(NoopSearch),
+        net: Arc::new(NoopNet),
+    })
+}
+
+/// Root of the repo, from this crate's manifest dir.
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root")
+}
+
+/// Build the pomodoro guest for wasm32-wasip2 if its component is stale or
+/// missing, and return the .wasm path.
+fn guest_component() -> PathBuf {
+    let root = workspace_root();
+    let manifest = root.join("crates/basalt-plugin-pomodoro/Cargo.toml");
+    let wasm = root.join(
+        "crates/basalt-plugin-pomodoro/target/wasm32-wasip2/release/basalt_plugin_pomodoro.wasm",
+    );
+    if !wasm.exists() {
+        let status = Command::new("cargo")
+            .args([
+                "build",
+                "--manifest-path",
+                manifest.to_str().unwrap(),
+                "--target",
+                "wasm32-wasip2",
+                "--release",
+            ])
+            .status()
+            .expect("run cargo for the pomodoro guest");
+        assert!(status.success(), "pomodoro guest build failed");
+    }
+    wasm
+}
+
+/// Lay out a temp plugins dir: `<dir>/basalt.pomodoro/` with the crate's real
+/// manifest.json + the built component as `plugin.wasm`.
+fn plugin_dir(wasm: &Path) -> (tempfile::TempDir, PathBuf) {
+    let tmp = tempdir().expect("tempdir");
+    let plugin = tmp.path().join("basalt.pomodoro");
+    fs::create_dir_all(&plugin).expect("plugin dir");
+    // Ship the guest's real manifest so the declared capabilities are the
+    // ones the test exercises.
+    let manifest = workspace_root().join("crates/basalt-plugin-pomodoro/manifest.json");
+    fs::copy(&manifest, plugin.join("manifest.json")).expect("copy manifest");
+    fs::copy(wasm, plugin.join("plugin.wasm")).expect("copy component");
+    let dir = tmp.path().to_path_buf();
+    (tmp, dir)
+}
+
+#[test]
+fn boot_init_command_shutdown_round_trip() {
+    let wasm = guest_component();
+    let (_tmp, plugins_dir) = plugin_dir(&wasm);
+
+    let rec = Arc::new(Recorder::default());
+    let mut lifecycle = PluginLifecycle::boot(ctx(plugins_dir, &rec), &PluginConfig::default())
+        .expect("boot should succeed");
+
+    // Discovered + Loaded with the manifest's real capabilities.
+    let states = lifecycle.plugins();
+    assert_eq!(states.len(), 1, "exactly the pomodoro plugin");
+    let info = &states[0];
+    assert_eq!(info.id, "basalt.pomodoro");
+    assert_eq!(info.status, basalt_plugin_host::types::PluginStatus::Loaded);
+    assert!(info.capabilities.contains("storage:kv"));
+
+    // init() registered three commands + one status bar through the ports.
+    assert_eq!(
+        rec.commands.lock().len(),
+        3,
+        "init registered pomodoro start/stop/reset"
+    );
+    assert!(rec
+        .commands
+        .lock()
+        .iter()
+        .any(|(id, _)| id == "pomodoro:start"));
+    assert_eq!(rec.status_bars.lock().as_slice(), &["🍅 idle"]);
+
+    // Route a command through the contribution registry -> handle-command;
+    // the guest persists its running state to storage and shows a notice.
+    let registry = ContributionRegistry::default();
+    registry.register_command(&"basalt.pomodoro".into(), "pomodoro:start");
+    lifecycle
+        .execute_command(&registry, "pomodoro:start")
+        .expect("host routes the command to the guest");
+
+    let storage = rec.storage.lock();
+    assert_eq!(storage.get("running").map(String::as_str), Some("1"));
+    assert_eq!(storage.get("duration").map(String::as_str), Some("1500"));
+    drop(storage);
+    assert_eq!(rec.notices.lock().len(), 1, "start shows a notice");
+
+    // Shutdown calls the guest's deinit export and must not trap.
+    lifecycle.shutdown();
+}
