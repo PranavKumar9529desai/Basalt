@@ -1,25 +1,28 @@
-//! Plugin lifecycle: per-plugin load → init → deinit.
+//! `PluginHost` — instantiate + run ADR-054 WASM plugins.
 //!
-//! Root module of the host. `boot(ctx)` discovers + instantiates every
-//! plugin; `shutdown()` unloads in reverse dependency order.
+//! The one-call entry point is [`PluginHost::boot`], which discovers every
+//! plugin under `ctx.plugins_dir`, compiles it, runs `init`, and records its
+//! contributions; `shutdown` unloads in reverse dependency order. Runtime
+//! management is `enable`/`disable`; `plugins()` snapshots status.
 //!
 //! Structure:
 //! - `capabilities` — capability grants + enforcement (ADR-054 §7)
 //! - `discovery` — scan plugin dirs, validate manifests, topo-sort deps
 //! - `engine` — wasmtime engine + bindgen'd world (`basalt-plugin`)
 //! - `host_functions` — WIT Host impls routing to app ports
-//! - `lifecycle` — state machine (loading, running, unloading)
-//! - `registry_adapter` — contribution bookkeeping (command/view routing)
+//! - `host` — `PluginHost` (the external seam) + per-plugin lifecycle
+//! - `registry_adapter` — host-internal contribution/subscription bookkeeping
 //! - `types` — public types, ports, errors
 
 pub mod capabilities;
 pub mod discovery;
 pub mod engine;
+pub mod host;
 pub mod host_functions;
-pub mod lifecycle;
 pub mod registry_adapter;
 pub mod types;
 
+pub use host::PluginHost;
 pub use types::{
     PluginConfig, PluginContext, PluginError, PluginId, PluginInfo, PluginManifest, PluginStatus,
     Result,

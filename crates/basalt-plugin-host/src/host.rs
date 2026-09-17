@@ -1,14 +1,14 @@
-//! Plugin lifecycle: per-plugin load → init → deinit.
+//! `PluginHost` — the deep public interface (ADR-054 §5).
 //!
-//! Each plugin is a wasm component file loaded from disk, compiled once
-//! into a `Component` (reused across enable/disable cycles), and kept in
-//! a `Linker` keyed to the crate's `basalt-plugin` world. Instantiation
-//! creates a `Store<PluginData>` + `Instance`, then calls the plugin's
-//! `init()` export. Shutdown walks the dependency graph in reverse order
-//! calling `deinit()`.
+//! Discovers every plugin under `ctx.plugins_dir`, compiles each wasm
+//! component once (reused across enable/disable cycles), and drives the
+//! lifecycle: instantiate → `init`, `deinit` on disable/shutdown. A failing
+//! plugin is logged and marked `Failed { reason }`; boot continues with the
+//! rest (ADR-054 §8: graceful degradation).
 //!
-//! A failing plugin is logged and marked `Failed { reason }`; boot
-//! continues with the remaining plugins (ADR-054 §8: graceful degradation).
+//! Discovery, the wasmtime engine, the linker and the per-plugin state are
+//! all hidden behind `boot`/`shutdown`/`enable`/`disable`/`plugins`
+//! (architecture doc §6: internal modules, one external seam).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use wasmtime_wasi::p2::add_to_linker_sync;
 
 use crate::discovery;
 use crate::engine::{BasaltPlugin, EngineHost, PluginData};
-use crate::registry_adapter::ContributionRegistry;
+use crate::registry_adapter::{ContributionRegistry, SubscriptionRegistry};
 use crate::types::*;
 
 /// The world's `plugin` interface exports, resolved once per component.
@@ -92,17 +92,23 @@ impl PluginRuntime {
     }
 }
 
-/// Lifecycle manager for all plugins loaded from a directory.
-pub struct PluginLifecycle {
+/// The plugin host: discovery + lifecycle + wasmtime for every installed
+/// plugin, behind a five-method interface (ADR-054 §5).
+pub struct PluginHost {
     ctx: Arc<PluginContext>,
     engine_host: EngineHost,
     /// Linker with WASI p2 + bindgen world registered — shared by all plugins.
     linker: Linker<PluginData>,
     /// Runtimes in topological (dep) order.
     runtimes: Vec<PluginRuntime>,
+    /// Command/view → owning plugin, populated by `ui::register-*` (used to
+    /// route `execute_command` back to the owner's `handle-command` export).
+    contributions: Arc<ContributionRegistry>,
+    /// Per-plugin event subscriptions, populated by `events::on` (T1).
+    subscriptions: Arc<SubscriptionRegistry>,
 }
 
-impl PluginLifecycle {
+impl PluginHost {
     /// Discover + compile + init every plugin in `ctx.plugins_dir`.
     ///
     /// Errors only on discovery-level failures (bad manifest, missing
@@ -141,24 +147,26 @@ impl PluginLifecycle {
             });
         }
 
-        let mut lifecycle = Self {
+        let mut host = Self {
             ctx,
             engine_host,
             linker,
             runtimes,
+            contributions: Arc::new(ContributionRegistry::default()),
+            subscriptions: Arc::new(SubscriptionRegistry::default()),
         };
 
         // Initialize in dependency order; errors are isolated per plugin.
-        let ids: Vec<PluginId> = lifecycle
+        let ids: Vec<PluginId> = host
             .runtimes
             .iter()
             .map(|r| r.manifest.id.clone())
             .collect();
         for id in ids {
-            lifecycle.init_plugin(&id);
+            host.init_plugin(&id);
         }
 
-        Ok(lifecycle)
+        Ok(host)
     }
 
     /// Instantiate + call `init` for one plugin. Failures are logged, not
@@ -187,7 +195,12 @@ impl PluginLifecycle {
                 return;
             }
         };
-        let data = self.engine_host.store(&self.ctx, &rt.manifest);
+        let data = self.engine_host.store(
+            &self.ctx,
+            &rt.manifest,
+            &self.contributions,
+            &self.subscriptions,
+        );
         let mut store = Store::new(self.engine_host.engine(), data);
 
         match self.linker.instantiate(&mut store, &rt.component) {
@@ -213,29 +226,83 @@ impl PluginLifecycle {
         }
     }
 
+    /// Call the guest's `deinit` export (if the plugin is live) and drop its
+    /// instance. Contributions/subscriptions are detached by the caller so
+    /// both `shutdown` and `disable` share the teardown.
+    fn unload(&mut self, idx: usize) {
+        let rt = &mut self.runtimes[idx];
+        if let Some((mut store, instance)) = rt.instance.take() {
+            let id = rt.manifest.id.clone();
+            match PluginExports::resolve(&rt.component, &id) {
+                Ok(exports) => {
+                    if let Ok(deinit) =
+                        instance.get_typed_func::<(), ()>(&mut store, exports.deinit)
+                    {
+                        if let Err(e) = deinit.call(&mut store, ()) {
+                            self.ctx
+                                .log
+                                .warn(&format!("plugin `{id}`: deinit failed: {e}"));
+                        }
+                    }
+                }
+                Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e}")),
+            }
+        }
+    }
+
     /// Shut down all plugins in reverse dependency order, calling `deinit()`
     /// on each live instance (dependents unload before their deps, ADR-054 §8).
     pub fn shutdown(&mut self) {
-        for rt in self.runtimes.iter_mut().rev() {
-            if let Some((mut store, instance)) = rt.instance.take() {
-                let id = rt.manifest.id.clone();
-                match PluginExports::resolve(&rt.component, &id) {
-                    Ok(exports) => {
-                        if let Ok(deinit) =
-                            instance.get_typed_func::<(), ()>(&mut store, exports.deinit)
-                        {
-                            if let Err(e) = deinit.call(&mut store, ()) {
-                                self.ctx
-                                    .log
-                                    .warn(&format!("plugin `{id}`: deinit failed: {e}"));
-                            }
-                        }
-                    }
-                    Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e}")),
-                }
-                self.ctx.log.info(&format!("plugin `{id}`: unloaded"));
-            }
+        for idx in (0..self.runtimes.len()).rev() {
+            self.unload(idx);
+            let id = self.runtimes[idx].manifest.id.clone();
+            self.contributions.remove_plugin(&id);
+            self.subscriptions.remove_plugin(&id);
+            self.ctx.log.info(&format!("plugin `{id}`: unloaded"));
         }
+    }
+
+    /// Enable a disabled (or retry a failed) plugin: instantiate + `init`.
+    /// Errors if the plugin is already loaded, unknown, or fails to init.
+    pub fn enable(&mut self, plugin_id: &str) -> Result<()> {
+        let idx = self
+            .runtimes
+            .iter()
+            .position(|r| r.manifest.id == plugin_id)
+            .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
+        if self.runtimes[idx].instance.is_some() {
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` is already loaded"
+            )));
+        }
+        self.runtimes[idx].failure = None;
+        self.init_plugin(plugin_id);
+        match &self.runtimes[idx].failure {
+            Some(reason) => Err(PluginError::Wasm {
+                id: plugin_id.to_string(),
+                message: reason.clone(),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Disable a plugin: call `deinit`, detach its contributions and
+    /// subscriptions (T1 cleanup), drop the instance. Re-enabling re-runs
+    /// `init` from the cached component. Errors only if the plugin is unknown.
+    pub fn disable(&mut self, plugin_id: &str) -> Result<()> {
+        let idx = self
+            .runtimes
+            .iter()
+            .position(|r| r.manifest.id == plugin_id)
+            .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
+        self.unload(idx);
+        let id = self.runtimes[idx].manifest.id.clone();
+        self.contributions.remove_plugin(&id);
+        self.subscriptions.remove_plugin(&id);
+        self.ctx
+            .log
+            .info(&format!("plugin `{plugin_id}`: disabled"));
+        Ok(())
     }
 
     /// Snapshot status of every plugin, in dependency order.
@@ -243,14 +310,17 @@ impl PluginLifecycle {
         self.runtimes.iter().map(|rt| rt.info()).collect()
     }
 
-    /// Route a command id to the owning plugin's `handle-command` export
-    /// (via the contribution registry).
-    pub fn execute_command(
-        &mut self,
-        registry: &ContributionRegistry,
-        command_id: &str,
-    ) -> Result<()> {
-        let owner = registry
+    /// Plugins subscribed to `event` (T1). Drives the event delivery pass;
+    /// also the observable seam for tests.
+    pub fn subscribers_of(&self, event: &str) -> Vec<PluginId> {
+        self.subscriptions.subscribers_of(event)
+    }
+
+    /// Route a command id to the owning plugin's `handle-command` export,
+    /// resolving the owner from the contributions recorded at `init`.
+    pub fn execute_command(&mut self, command_id: &str) -> Result<()> {
+        let owner = self
+            .contributions
             .owner_of_command(command_id)
             .ok_or_else(|| PluginError::Host(format!("no plugin owns command `{command_id}`")))?;
 

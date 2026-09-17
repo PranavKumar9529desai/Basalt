@@ -170,6 +170,7 @@ impl crate::engine::basalt::plugin::logging::Host for PluginData {
 impl crate::engine::basalt::plugin::ui::Host for PluginData {
     fn register_view(&mut self, view_id: String, title: String, icon: String) {
         if self.granted(CAP_UI_REGISTER) {
+            self.contributions.register_view(&self.id, &view_id);
             self.ctx
                 .registry
                 .register_view(&self.id, &view_id, &title, &icon);
@@ -178,6 +179,7 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
 
     fn register_command(&mut self, command_id: String, title: String) {
         if self.granted(CAP_UI_REGISTER) {
+            self.contributions.register_command(&self.id, &command_id);
             self.ctx
                 .registry
                 .register_command(&self.id, &command_id, &title);
@@ -229,8 +231,9 @@ impl crate::engine::basalt::plugin::events::Host for PluginData {
     }
 
     fn on(&mut self, name: String) -> WitResult<()> {
-        // Phase 0: recorded; the T1 delivery pass will consult subscriptions.
-        let _ = name;
+        // T1: hoisted into the host's subscription table, dropped on
+        // deinit/disable. The delivery pass (future slice) consults it.
+        self.subscriptions.subscribe(&self.id, &name);
         Ok(())
     }
 }

@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use crate::registry_adapter::{ContributionRegistry, SubscriptionRegistry};
 use crate::types::*;
 use wasmtime::component::bindgen;
 use wasmtime::{Config, Engine};
@@ -29,6 +30,11 @@ pub struct PluginData {
     pub id: PluginId,
     pub caps: CapabilitySet,
     pub ctx: Arc<PluginContext>,
+    /// Host-internal routing table populated when the guest calls
+    /// `ui::register-command`/`register-view` (command → owning plugin).
+    pub contributions: Arc<ContributionRegistry>,
+    /// Host-internal subscription table populated by `events::on` (T1).
+    pub subscriptions: Arc<SubscriptionRegistry>,
     pub wasi: WasiCtx,
     pub table: ResourceTable,
 }
@@ -101,12 +107,20 @@ impl EngineHost {
         &self.engine
     }
 
-    pub fn store(&self, ctx: &Arc<PluginContext>, manifest: &PluginManifest) -> PluginData {
+    pub fn store(
+        &self,
+        ctx: &Arc<PluginContext>,
+        manifest: &PluginManifest,
+        contributions: &Arc<ContributionRegistry>,
+        subscriptions: &Arc<SubscriptionRegistry>,
+    ) -> PluginData {
         let caps: CapabilitySet = manifest.capabilities.iter().cloned().collect();
         PluginData {
             id: manifest.id.clone(),
             caps,
             ctx: ctx.clone(),
+            contributions: contributions.clone(),
+            subscriptions: subscriptions.clone(),
             wasi: WasiCtxBuilder::new()
                 // Sandbox: no preopened dirs, no env, no args — the vault is
                 // the only filesystem surface, via WIT calls (ADR-054).

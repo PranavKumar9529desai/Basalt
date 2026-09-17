@@ -1,7 +1,7 @@
-//! End-to-end lifecycle test: boot the host against a REAL WASM component
-//! (the pomodoro guest from crates/basalt-plugin-pomodoro) and assert the
-//! ADR-054 loop — discover, instantiate, init, register contributions,
-//! route handle-command, shutdown.
+//! End-to-end host test: boot against a REAL WASM component (the pomodoro
+//! guest from crates/basalt-plugin-pomodoro) and assert the ADR-054 loop —
+//! discover, instantiate, init, register contributions, route handle-command,
+//! disable/enable, shutdown.
 
 use std::collections::HashMap;
 use std::fs;
@@ -9,12 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use basalt_plugin_host::lifecycle::PluginLifecycle;
-use basalt_plugin_host::registry_adapter::ContributionRegistry;
 use basalt_plugin_host::types::{
     EventsPort, NoopEditor, NoopLog, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
-    PluginContext, PluginId, RegistryAdapter, StoragePort,
+    PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
 };
+use basalt_plugin_host::PluginHost;
 use parking_lot::Mutex;
 use tempfile::tempdir;
 
@@ -139,20 +138,20 @@ fn plugin_dir(wasm: &Path) -> (tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-fn boot_init_command_shutdown_round_trip() {
+fn boot_command_disable_enable_shutdown_round_trip() {
     let wasm = guest_component();
     let (_tmp, plugins_dir) = plugin_dir(&wasm);
 
     let rec = Arc::new(Recorder::default());
-    let mut lifecycle = PluginLifecycle::boot(ctx(plugins_dir, &rec), &PluginConfig::default())
+    let mut host = PluginHost::boot(ctx(plugins_dir, &rec), &PluginConfig::default())
         .expect("boot should succeed");
 
     // Discovered + Loaded with the manifest's real capabilities.
-    let states = lifecycle.plugins();
+    let states = host.plugins();
     assert_eq!(states.len(), 1, "exactly the pomodoro plugin");
     let info = &states[0];
     assert_eq!(info.id, "basalt.pomodoro");
-    assert_eq!(info.status, basalt_plugin_host::types::PluginStatus::Loaded);
+    assert_eq!(info.status, PluginStatus::Loaded);
     assert!(info.capabilities.contains("storage:kv"));
 
     // init() registered three commands + one status bar through the ports.
@@ -167,13 +166,16 @@ fn boot_init_command_shutdown_round_trip() {
         .iter()
         .any(|(id, _)| id == "pomodoro:start"));
     assert_eq!(rec.status_bars.lock().as_slice(), &["🍅 idle"]);
+    // T1: init subscribed to the host's scheduler tick.
+    assert_eq!(
+        host.subscribers_of("tick:second"),
+        vec!["basalt.pomodoro".to_string()]
+    );
 
-    // Route a command through the contribution registry -> handle-command;
-    // the guest persists its running state to storage and shows a notice.
-    let registry = ContributionRegistry::default();
-    registry.register_command(&"basalt.pomodoro".into(), "pomodoro:start");
-    lifecycle
-        .execute_command(&registry, "pomodoro:start")
+    // Route a command: the host resolves the owner from the contributions
+    // recorded at init, then calls the guest's handle-command. The guest
+    // persists its running state to storage and shows a notice.
+    host.execute_command("pomodoro:start")
         .expect("host routes the command to the guest");
 
     let storage = rec.storage.lock();
@@ -182,6 +184,25 @@ fn boot_init_command_shutdown_round_trip() {
     drop(storage);
     assert_eq!(rec.notices.lock().len(), 1, "start shows a notice");
 
+    // Disable: deinit, detach contributions, drop subscriptions (T1 cleanup).
+    host.disable("basalt.pomodoro").expect("disable");
+    assert_eq!(host.plugins()[0].status, PluginStatus::Disabled);
+    assert!(host.subscribers_of("tick:second").is_empty());
+    assert!(
+        host.execute_command("pomodoro:start").is_err(),
+        "contributions detached on disable"
+    );
+
+    // Enable: re-init from the cached component; contributions return.
+    host.enable("basalt.pomodoro").expect("enable");
+    assert_eq!(host.plugins()[0].status, PluginStatus::Loaded);
+    assert_eq!(
+        host.subscribers_of("tick:second"),
+        vec!["basalt.pomodoro".to_string()]
+    );
+    host.execute_command("pomodoro:start")
+        .expect("command re-routed after enable");
+
     // Shutdown calls the guest's deinit export and must not trap.
-    lifecycle.shutdown();
+    host.shutdown();
 }

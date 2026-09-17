@@ -13,6 +13,41 @@ pub struct ContributionRegistry {
     views: Mutex<HashMap<String, PluginId>>,
 }
 
+/// Per-plugin event subscriptions (T1): recorded on `events::on`, dropped when
+/// the plugin is disabled/unloaded. Host-internal — the event delivery pass
+/// (future slice) consults `subscribers_of`.
+#[derive(Default)]
+pub struct SubscriptionRegistry {
+    subs: Mutex<HashMap<PluginId, Vec<String>>>,
+}
+
+impl SubscriptionRegistry {
+    /// Record a subscription. Deduped per plugin+name (a guest may subscribe
+    /// twice; that must not double-deliver).
+    pub fn subscribe(&self, plugin: &PluginId, name: &str) {
+        let mut subs = self.subs.lock();
+        let names = subs.entry(plugin.clone()).or_default();
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
+    }
+
+    /// Drop all subscriptions of a plugin (deinit/disable — T1 cleanup).
+    pub fn remove_plugin(&self, plugin: &PluginId) {
+        self.subs.lock().remove(plugin);
+    }
+
+    /// Plugins currently subscribed to `name`, for the event delivery pass.
+    pub fn subscribers_of(&self, name: &str) -> Vec<PluginId> {
+        self.subs
+            .lock()
+            .iter()
+            .filter(|(_, names)| names.iter().any(|n| n == name))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+}
+
 impl ContributionRegistry {
     pub fn register_command(&self, plugin: &PluginId, command_id: &str) {
         self.commands
@@ -70,5 +105,18 @@ mod tests {
         assert_eq!(reg.owner_of_command("a:one"), None);
         assert_eq!(reg.owner_of_command("a:two"), None);
         assert_eq!(reg.owner_of_command("b:one"), Some("b".into()));
+    }
+
+    #[test]
+    fn subscriptions_dedupe_and_cleanup() {
+        let reg = SubscriptionRegistry::default();
+        reg.subscribe(&"a".into(), "vault:modify");
+        reg.subscribe(&"a".into(), "vault:modify");
+        reg.subscribe(&"b".into(), "vault:modify");
+        assert_eq!(reg.subscribers_of("vault:modify").len(), 2);
+        assert_eq!(reg.subscribers_of("vault:create"), Vec::<PluginId>::new());
+
+        reg.remove_plugin(&"a".into());
+        assert_eq!(reg.subscribers_of("vault:modify"), vec!["b".to_string()]);
     }
 }
