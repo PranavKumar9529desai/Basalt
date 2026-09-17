@@ -14,12 +14,32 @@ use crate::types::{CapabilitySet, PluginError, PluginId, Result};
 /// | net | http-request | `net:http` |
 /// | storage | get/set/delete/keys | `storage:kv` |
 /// | search | query | `search:query` |
+pub const CAP_VAULT_READ: &str = "vault:read";
 pub const CAP_VAULT_WRITE: &str = "vault:write";
+pub const CAP_METADATA_READ: &str = "metadata:read";
 pub const CAP_EDITOR_CM6: &str = "editor:cm6";
 pub const CAP_UI_REGISTER: &str = "ui:register";
 pub const CAP_NET_HTTP: &str = "net:http";
 pub const CAP_STORAGE_KV: &str = "storage:kv";
 pub const CAP_SEARCH_QUERY: &str = "search:query";
+
+/// Every capability a manifest may declare (ADR-054 §7). Single source of
+/// truth for discovery-time validation and the `CAP_*` enforcement constants.
+pub const KNOWN_CAPABILITIES: &[&str] = &[
+    CAP_VAULT_READ,
+    CAP_VAULT_WRITE,
+    CAP_METADATA_READ,
+    CAP_EDITOR_CM6,
+    CAP_UI_REGISTER,
+    CAP_NET_HTTP,
+    CAP_STORAGE_KV,
+    CAP_SEARCH_QUERY,
+];
+
+/// Whether `cap` is a capability this host understands.
+pub fn is_known(cap: &str) -> bool {
+    KNOWN_CAPABILITIES.contains(&cap)
+}
 
 /// Returns Ok when `plugin` has granted `cap`, else a Capability error the
 /// caller surfaces as a WIT `result::Err`.
@@ -57,5 +77,22 @@ mod tests {
             }
             other => panic!("expected Capability, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn known_set_covers_every_enforced_cap() {
+        for cap in [
+            CAP_VAULT_READ,
+            CAP_VAULT_WRITE,
+            CAP_METADATA_READ,
+            CAP_EDITOR_CM6,
+            CAP_UI_REGISTER,
+            CAP_NET_HTTP,
+            CAP_STORAGE_KV,
+            CAP_SEARCH_QUERY,
+        ] {
+            assert!(is_known(cap), "`{cap}` missing from KNOWN_CAPABILITIES");
+        }
+        assert!(!is_known("hack:everything"));
     }
 }

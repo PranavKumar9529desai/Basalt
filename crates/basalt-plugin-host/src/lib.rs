@@ -14,12 +14,12 @@
 //! - `registry_adapter` — host-internal contribution/subscription bookkeeping
 //! - `types` — public types, ports, errors
 
-pub mod capabilities;
-pub mod discovery;
-pub mod engine;
-pub mod host;
-pub mod host_functions;
-pub mod registry_adapter;
+pub(crate) mod capabilities;
+pub(crate) mod discovery;
+pub(crate) mod engine;
+pub(crate) mod host;
+pub(crate) mod host_functions;
+pub(crate) mod registry_adapter;
 pub mod types;
 
 pub use host::PluginHost;

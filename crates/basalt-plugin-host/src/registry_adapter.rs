@@ -66,11 +66,6 @@ impl ContributionRegistry {
         self.commands.lock().get(command_id).cloned()
     }
 
-    /// Which plugin owns this view, if any.
-    pub fn owner_of_view(&self, view_id: &str) -> Option<PluginId> {
-        self.views.lock().get(view_id).cloned()
-    }
-
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut commands = self.commands.lock();

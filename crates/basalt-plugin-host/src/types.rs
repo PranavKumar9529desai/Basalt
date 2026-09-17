@@ -83,7 +83,7 @@ pub enum PluginError {
     #[error("capability not granted for {id}: {capability}")]
     Capability { id: PluginId, capability: String },
     #[error("engine error: {0}")]
-    Engine(#[from] anyhow::Error),
+    Engine(String),
     #[error("unknown plugin: {0}")]
     Unknown(String),
     #[error("host function error: {0}")]
@@ -94,10 +94,8 @@ pub enum PluginError {
 
 pub type Result<T, E = PluginError> = std::result::Result<T, E>;
 
-// ---------------------------------------------------------------------------
 // Port traits — seams for the app layer (ADR-054 port-based dependency
 // inversion). All are `Send + Sync` for the tokio blocking task model.
-// ---------------------------------------------------------------------------
 
 /// Registry adapter: routes WIT calls to the ADR-018 command / UI registries.
 pub trait RegistryAdapter: Send + Sync {

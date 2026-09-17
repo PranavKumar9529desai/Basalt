@@ -74,7 +74,7 @@ impl Drop for EngineHost {
 }
 
 impl EngineHost {
-    pub fn new(config: &PluginConfig) -> anyhow::Result<Self> {
+    pub fn new(config: &PluginConfig) -> Result<Self> {
         let mut cfg = Config::new();
         cfg.wasm_component_model(true);
         // Sync-only world (the bindgen! above generates sync host bindings and
@@ -82,7 +82,7 @@ impl EngineHost {
         if config.epoch_interruption {
             cfg.epoch_interruption(true);
         }
-        let engine = Engine::new(&cfg)?;
+        let engine = Engine::new(&cfg).map_err(|e| PluginError::Engine(e.to_string()))?;
 
         let epoch_running = Arc::new(AtomicBool::new(false));
         let mut epoch_thread = None;

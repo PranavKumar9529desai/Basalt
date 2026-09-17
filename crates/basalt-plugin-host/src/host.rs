@@ -207,16 +207,18 @@ impl PluginHost {
         Ok(host)
     }
 
+    /// Index of the runtime for `plugin_id`, if present.
+    fn index_of(&self, plugin_id: &str) -> Option<usize> {
+        self.runtimes
+            .iter()
+            .position(|r| r.manifest.id == plugin_id)
+    }
+
     /// Instantiate + call `init` for one plugin. Failures are logged, not
     /// propagated (boot must always complete).
     fn init_plugin(&mut self, plugin_id: &str) {
-        let idx = match self
-            .runtimes
-            .iter()
-            .position(|r| r.manifest.id == plugin_id)
-        {
-            Some(i) => i,
-            None => return,
+        let Some(idx) = self.index_of(plugin_id) else {
+            return;
         };
         let rt = &mut self.runtimes[idx];
         if rt.instance.is_some() || rt.failure.is_some() {
@@ -299,14 +301,21 @@ impl PluginHost {
         }
     }
 
+    /// Detach a plugin's contributions and subscriptions (T1 cleanup) and drop
+    /// its instance. Shared by `shutdown` and `disable`.
+    fn teardown(&mut self, idx: usize) {
+        self.unload(idx);
+        let id = self.runtimes[idx].manifest.id.clone();
+        self.contributions.remove_plugin(&id);
+        self.subscriptions.remove_plugin(&id);
+    }
+
     /// Shut down all plugins in reverse dependency order, calling `deinit()`
     /// on each live instance (dependents unload before their deps, ADR-054 §8).
     pub fn shutdown(&mut self) {
         for idx in (0..self.runtimes.len()).rev() {
-            self.unload(idx);
+            self.teardown(idx);
             let id = self.runtimes[idx].manifest.id.clone();
-            self.contributions.remove_plugin(&id);
-            self.subscriptions.remove_plugin(&id);
             self.ctx.log.info(&format!("plugin `{id}`: unloaded"));
         }
     }
@@ -315,9 +324,7 @@ impl PluginHost {
     /// Errors if the plugin is already loaded, unknown, or fails to init.
     pub fn enable(&mut self, plugin_id: &str) -> Result<()> {
         let idx = self
-            .runtimes
-            .iter()
-            .position(|r| r.manifest.id == plugin_id)
+            .index_of(plugin_id)
             .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
         if self.runtimes[idx].instance.is_some() {
             return Err(PluginError::Host(format!(
@@ -340,14 +347,9 @@ impl PluginHost {
     /// `init` from the cached component. Errors only if the plugin is unknown.
     pub fn disable(&mut self, plugin_id: &str) -> Result<()> {
         let idx = self
-            .runtimes
-            .iter()
-            .position(|r| r.manifest.id == plugin_id)
+            .index_of(plugin_id)
             .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
-        self.unload(idx);
-        let id = self.runtimes[idx].manifest.id.clone();
-        self.contributions.remove_plugin(&id);
-        self.subscriptions.remove_plugin(&id);
+        self.teardown(idx);
         self.ctx
             .log
             .info(&format!("plugin `{plugin_id}`: disabled"));
@@ -374,9 +376,7 @@ impl PluginHost {
             .ok_or_else(|| PluginError::Host(format!("no plugin owns command `{command_id}`")))?;
 
         let idx = self
-            .runtimes
-            .iter()
-            .position(|r| r.manifest.id == owner)
+            .index_of(&owner)
             .ok_or_else(|| PluginError::Unknown(owner.clone()))?;
 
         let rt = &mut self.runtimes[idx];

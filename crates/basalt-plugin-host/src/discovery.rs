@@ -206,22 +206,9 @@ fn topo_sort(ready: &mut Vec<(PluginManifest, PathBuf)>, failed: &mut Vec<Failed
     }
 }
 
-/// Phase 0 known capability set — matches ADR-054 §7 table.
-const KNOWN_CAPS: &[&str] = &[
-    "vault:read",
-    "vault:write",
-    "metadata:read",
-    "editor:cm6",
-    "ui:register",
-    "net:http",
-    "storage:kv",
-    "search:query",
-];
-
 fn validate_capabilities(m: &PluginManifest) -> Result<()> {
-    let known: HashSet<&str> = KNOWN_CAPS.iter().copied().collect();
     for cap in &m.capabilities {
-        if !known.contains(cap.as_str()) {
+        if !crate::capabilities::is_known(cap) {
             return Err(PluginError::Manifest {
                 id: m.id.clone(),
                 message: format!("unknown capability `{cap}`"),
