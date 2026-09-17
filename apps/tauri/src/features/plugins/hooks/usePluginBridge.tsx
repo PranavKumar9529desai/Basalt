@@ -101,72 +101,89 @@ export function usePluginBridge(): void {
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
-    const unlisteners: (() => void)[] = [];
+    let active = true;
+    const cleanups: (() => void)[] = [];
     const commands = registeredCommands.current;
     const views = registeredViews.current;
     const pluginViews = viewsByPlugin.current;
 
-    const regCmd = listen<PluginCommandRegistration>(
-      "plugin://registry/command",
-      (event) => {
-        const { commandId, title, pluginId } = event.payload;
-        if (!commands.has(commandId)) {
-          commands.add(commandId);
-          commandService.register({
-            id: commandId,
-            name: title,
-            category: pluginId || "Plugins",
-            callback: () => void runPluginCommand(commandId).catch((err) => {
-              console.error(`[plugin command error] ${commandId}:`, err);
-            }),
-          });
-        }
-      },
-    );
-    regCmd.then((u) => unlisteners.push(u)).catch(() => {});
+    const track = (promise: Promise<() => void>) => {
+      promise
+        .then((unlisten) => {
+          if (active) {
+            cleanups.push(unlisten);
+          } else {
+            unlisten();
+          }
+        })
+        .catch(() => {});
+    };
 
-    const regView = listen<PluginViewRegistration>(
-      "plugin://registry/view",
-      (event) => {
-        const reg = event.payload;
-        let map = pluginViews.get(reg.pluginId);
-        if (!map) {
-          map = new Map();
-          pluginViews.set(reg.pluginId, map);
-        }
-        map.set(reg.viewId, reg);
-
-        if (!views.has(reg.viewId)) {
-          views.add(reg.viewId);
-          viewRegistry.register({
-            type: reg.viewId,
-            name: reg.title,
-            side: "right",
-            icon: IconPlug,
-            component: () => (
-              <PluginViewStub
-                viewId={reg.viewId}
-                title={reg.title}
-                pluginId={reg.pluginId}
-              />
-            ),
-          });
-        }
-      },
+    track(
+      listen<PluginCommandRegistration>(
+        "plugin://registry/command",
+        (event) => {
+          const { commandId, title, pluginId } = event.payload;
+          if (!commands.has(commandId)) {
+            commands.add(commandId);
+            commandService.register({
+              id: commandId,
+              name: title,
+              category: pluginId || "Plugins",
+              callback: () => void runPluginCommand(commandId).catch((err) => {
+                console.error(`[plugin command error] ${commandId}:`, err);
+              }),
+            });
+          }
+        },
+      ),
     );
-    regView.then((u) => unlisteners.push(u)).catch(() => {});
 
-    const regNotice = listen<PluginNoticePayload>(
-      "plugin://notice",
-      (event) => {
-        console.info(`[plugin notice] ${event.payload.message}`);
-        addNotice(event.payload.message, event.payload.timeoutMs);
-      },
+    track(
+      listen<PluginViewRegistration>(
+        "plugin://registry/view",
+        (event) => {
+          const reg = event.payload;
+          let map = pluginViews.get(reg.pluginId);
+          if (!map) {
+            map = new Map();
+            pluginViews.set(reg.pluginId, map);
+          }
+          map.set(reg.viewId, reg);
+
+          if (!views.has(reg.viewId)) {
+            views.add(reg.viewId);
+            viewRegistry.register({
+              type: reg.viewId,
+              name: reg.title,
+              side: "right",
+              icon: IconPlug,
+              component: () => (
+                <PluginViewStub
+                  viewId={reg.viewId}
+                  title={reg.title}
+                  pluginId={reg.pluginId}
+                />
+              ),
+            });
+          }
+        },
+      ),
     );
-    regNotice.then((u) => unlisteners.push(u)).catch(() => {});
+
+    track(
+      listen<PluginNoticePayload>(
+        "plugin://notice",
+        (event) => {
+          console.info(`[plugin notice] ${event.payload.message}`);
+          addNotice(event.payload.message, event.payload.timeoutMs);
+        },
+      ),
+    );
 
     return () => {
-      for (const u of unlisteners) {
+      active = false;
+      for (const u of cleanups) {
         u();
       }
       for (const cmdId of commands) {

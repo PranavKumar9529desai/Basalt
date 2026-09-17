@@ -60,16 +60,29 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   },
 
   addNotice: (message, timeoutMs) => {
-    const id = `notice-${++noticeCounter}-${Date.now()}`;
+    let shouldSchedule = false;
+    let newId = "";
     const duration = timeoutMs ?? 3000;
-    set((state) => ({
-      notices: [...state.notices, { id, message }],
-    }));
-    setTimeout(() => {
-      set((state) => ({
-        notices: state.notices.filter((n) => n.id !== id),
-      }));
-    }, duration);
+
+    set((state) => {
+      // Deduplicate if identical message is already actively shown
+      if (state.notices.some((n) => n.message === message)) {
+        return state;
+      }
+      newId = `notice-${++noticeCounter}-${Date.now()}`;
+      shouldSchedule = true;
+      return {
+        notices: [...state.notices, { id: newId, message }],
+      };
+    });
+
+    if (shouldSchedule && newId) {
+      setTimeout(() => {
+        set((state) => ({
+          notices: state.notices.filter((n) => n.id !== newId),
+        }));
+      }, duration);
+    }
   },
 
   removeNotice: (id) => {
