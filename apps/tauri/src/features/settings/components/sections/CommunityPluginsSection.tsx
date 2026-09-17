@@ -56,8 +56,8 @@ export function CommunityPluginsSection() {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-xs leading-relaxed text-[var(--sat-text-muted)]">
-          No community plugins installed yet. Drop a plugin folder into
-          `.basalt/plugins/` and restart or reload.
+          No community plugins installed. Place plugin directories in
+          `.basalt/plugins/`.
         </p>
         <div>
           <Button
@@ -133,7 +133,7 @@ export function CommunityPluginsSection() {
           }
         >
           <SettingToggle
-            checked={plugin.status.kind !== "disabled"}
+            checked={plugin.status.kind === "loaded"}
             onCheckedChange={(next) => void togglePlugin(plugin.id, next)}
           />
         </SettingItem>

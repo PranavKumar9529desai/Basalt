@@ -27,11 +27,13 @@ export function usePluginBridge(): void {
   const plugins = usePluginsStore((s) => s.plugins);
   const registeredCommands = useRef<Set<string>>(new Set());
   const registeredViews = useRef<Set<string>>(new Set());
+  const viewsByPlugin = useRef<Map<string, Map<string, PluginViewRegistration>>>(new Map());
 
-  // 1. Sync commands from plugin store snapshots (handles initial boot and state changes)
+  // 1. Sync commands and views from plugin store snapshots (handles initial boot and state changes)
   useEffect(() => {
     const loaded = plugins.filter((p) => p.status.kind === "loaded");
     const activeCommandIds = new Set<string>();
+    const activePluginIds = new Set(loaded.map((p) => p.id));
 
     for (const plugin of loaded) {
       for (const cmdId of plugin.commands) {
@@ -55,6 +57,37 @@ export function usePluginBridge(): void {
         registeredCommands.current.delete(cmdId);
       }
     }
+
+    // Sync views on enable / disable
+    for (const [pluginId, viewsMap] of viewsByPlugin.current) {
+      if (activePluginIds.has(pluginId)) {
+        for (const [viewId, reg] of viewsMap) {
+          if (!registeredViews.current.has(viewId)) {
+            registeredViews.current.add(viewId);
+            viewRegistry.register({
+              type: viewId,
+              name: reg.title,
+              side: "right",
+              icon: IconPlug,
+              component: () => (
+                <PluginViewStub
+                  viewId={viewId}
+                  title={reg.title}
+                  pluginId={pluginId}
+                />
+              ),
+            });
+          }
+        }
+      } else {
+        for (const viewId of viewsMap.keys()) {
+          if (registeredViews.current.has(viewId)) {
+            viewRegistry.unregister(viewId);
+            registeredViews.current.delete(viewId);
+          }
+        }
+      }
+    }
   }, [plugins]);
 
   // 2. Tauri event listeners for dynamic contributions and notices
@@ -62,6 +95,7 @@ export function usePluginBridge(): void {
     const unlisteners: (() => void)[] = [];
     const commands = registeredCommands.current;
     const views = registeredViews.current;
+    const pluginViews = viewsByPlugin.current;
 
     const regCmd = listen<PluginCommandRegistration>(
       "plugin://registry/command",
@@ -81,19 +115,26 @@ export function usePluginBridge(): void {
     const regView = listen<PluginViewRegistration>(
       "plugin://registry/view",
       (event) => {
-        const { viewId, title, pluginId } = event.payload;
-        if (!views.has(viewId)) {
-          views.add(viewId);
+        const reg = event.payload;
+        let map = pluginViews.get(reg.pluginId);
+        if (!map) {
+          map = new Map();
+          pluginViews.set(reg.pluginId, map);
+        }
+        map.set(reg.viewId, reg);
+
+        if (!views.has(reg.viewId)) {
+          views.add(reg.viewId);
           viewRegistry.register({
-            type: viewId,
-            name: title,
+            type: reg.viewId,
+            name: reg.title,
             side: "right",
             icon: IconPlug,
             component: () => (
               <PluginViewStub
-                viewId={viewId}
-                title={title}
-                pluginId={pluginId}
+                viewId={reg.viewId}
+                title={reg.title}
+                pluginId={reg.pluginId}
               />
             ),
           });
@@ -105,7 +146,6 @@ export function usePluginBridge(): void {
     const regNotice = listen<PluginNoticePayload>(
       "plugin://notice",
       (event) => {
-        // Log notice; UI toast integration
         console.info(`[plugin notice] ${event.payload.message}`);
       },
     );
