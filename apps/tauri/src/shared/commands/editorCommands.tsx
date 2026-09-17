@@ -36,7 +36,10 @@ import {
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
-import { RGBA_PASTE_DIMS_TYPE } from "@workspace/editor/paste-extension";
+import {
+  FORMAT_PASTE_MARKER,
+  RGBA_PASTE_DIMS_TYPE,
+} from "@workspace/editor/paste-extension";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController, resolveActiveTab } from "../activeEditor";
 import { clipboardService } from "../clipboardService";
@@ -44,6 +47,51 @@ import { clipboardService } from "../clipboardService";
 /** The active pane's live CodeMirror view, or null when no editor is active. */
 export function getActiveView(): EditorView | null {
   return resolveActiveController()?.getView() ?? null;
+}
+
+/** Route the OS clipboard through the CM6 paste pipeline (pasteExtension).
+ *  Builds a DataTransfer from the clipboard and dispatches a synthetic paste
+ *  event on the focused editor. The command palette steals focus, so the OS
+ *  will never deliver a native paste here; feeding the same handler keeps
+ *  image/HTML/file/URL behavior identical to a real Ctrl+V. `format` toggles
+ *  the terminal→markdown reconstruction pass (Cmd/Ctrl+Shift+V, ADR-055). */
+async function routePaste(format: boolean): Promise<void> {
+  const view = getActiveView();
+  if (!view) return;
+  const dt = new DataTransfer();
+  // Read text + image independently: an image-only clipboard (OS screenshot)
+  // makes the text read come back empty, and either read may be denied — one
+  // failure must never abort the other or surface as an unhandled rejection.
+  const [textRes, imageRes] = await Promise.allSettled([
+    clipboardService.readText(),
+    clipboardService.readImage(),
+  ]);
+  const text = textRes.status === "fulfilled" ? textRes.value : "";
+  const image = imageRes.status === "fulfilled" ? imageRes.value : null;
+  if (text) dt.setData("text/plain", text);
+  if (format) dt.setData(FORMAT_PASTE_MARKER, "1");
+  if (image) {
+    dt.items.add(
+      new File([image.data], "pasted-image.png", { type: "image/png" }),
+    );
+    // Plugin path (Linux): raw RGBA pixels — ride the dimensions out of band
+    // so the save boundary can re-encode a real PNG.
+    if (image.kind === "rgba") {
+      dt.setData(
+        RGBA_PASTE_DIMS_TYPE,
+        JSON.stringify({ width: image.width, height: image.height }),
+      );
+    }
+  }
+  if (!text && !image) return;
+  view.focus();
+  view.contentDOM.dispatchEvent(
+    new ClipboardEvent("paste", {
+      clipboardData: dt,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
 }
 
 // Keyword actions (Ctrl+S, F2) used to be registered per pane too — the
@@ -263,47 +311,16 @@ const editorCommands = [
     category: "Editor",
     icon: <IconClipboard size={16} />,
     callback: async () => {
-      const view = getActiveView();
-      if (!view) return;
-      // Route through the CM6 paste pipeline (pasteExtension): build a
-      // DataTransfer from the OS clipboard and dispatch a synthetic paste
-      // event on the focused editor. The palette steals focus, so the OS
-      // will never deliver a native paste here; feeding the same handler
-      // keeps image/HTML/file/URL behavior identical to a real Ctrl+V.
-      const dt = new DataTransfer();
-      // Read text + image independently: an image-only clipboard (OS
-      // screenshot) makes the text read come back empty, and either read may
-      // be denied — one failure must never abort the other or surface as an
-      // unhandled rejection.
-      const [textRes, imageRes] = await Promise.allSettled([
-        clipboardService.readText(),
-        clipboardService.readImage(),
-      ]);
-      const text = textRes.status === "fulfilled" ? textRes.value : "";
-      const image = imageRes.status === "fulfilled" ? imageRes.value : null;
-      if (text) dt.setData("text/plain", text);
-      if (image) {
-        dt.items.add(
-          new File([image.data], "pasted-image.png", { type: "image/png" }),
-        );
-        // Plugin path (Linux): raw RGBA pixels — ride the dimensions out of
-        // band so the save boundary can re-encode a real PNG.
-        if (image.kind === "rgba") {
-          dt.setData(
-            RGBA_PASTE_DIMS_TYPE,
-            JSON.stringify({ width: image.width, height: image.height }),
-          );
-        }
-      }
-      if (!text && !image) return;
-      view.focus();
-      view.contentDOM.dispatchEvent(
-        new ClipboardEvent("paste", {
-          clipboardData: dt,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
+      await routePaste(false);
+    },
+  },
+  {
+    id: "editor:paste-formatted",
+    name: "Paste as formatted text",
+    category: "Editor",
+    icon: <IconClipboard size={16} />,
+    callback: async () => {
+      await routePaste(true);
     },
   },
 ];

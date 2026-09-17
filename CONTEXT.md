@@ -217,6 +217,22 @@ plugin API (that is the WIT world; the SDK is the Rust crate on top).
 constructed on the webview side. Plugins never inject arbitrary JavaScript
 into the editor.
 
+## Paste model (ADR-049, ADR-055)
+
+**paste mode**: Rich-paste flavor (ADR-049) — `smart`, `keep-formatting`, or
+`plain-text`; evaluated per paste by `buildRichPasteChoices` (chooser when
+flavors genuinely differ). Orthogonal to cleaning.
+
+**paste cleaning** (ADR-055): Always-on stripping of terminal artifacts inside
+the CM6 `pasteExtension` — ANSI/CR/chrome glyphs, unicode whitespace, trailing
+padding, dedent. Never rewrites content. `cleanPaste(text)` in
+`packages/editor`, zero IPC.
+
+**format paste** (ADR-055): The `Cmd/Ctrl+Shift+V` command that rebuilds
+terminal-flattened markdown on top of safe cleaning — quote bars → `> `,
+line-numbered runs → fenced code, cycled list markers → numbered, prose
+reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
+
 ## Layer rules (seams agents must not cross)
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring

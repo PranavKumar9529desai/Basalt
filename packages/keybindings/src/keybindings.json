@@ -23,6 +23,11 @@
   { "key": "CmdOrCtrl+X", "command": "editor:cut", "when": "editorFocused" },
   { "key": "CmdOrCtrl+C", "command": "editor:copy", "when": "editorFocused" },
   { "key": "CmdOrCtrl+V", "command": "editor:paste", "when": "editorFocused" },
+  {
+    "key": "CmdOrCtrl+Shift+V",
+    "command": "editor:paste-formatted",
+    "when": "editorFocused"
+  },
   { "key": "CmdOrCtrl+P", "action": "openCommandPalette" },
   { "key": "CmdOrCtrl+Shift+P", "command": "export:note" },
   { "key": "CmdOrCtrl+S", "action": "saveActiveFile" },

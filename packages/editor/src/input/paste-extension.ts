@@ -15,12 +15,19 @@ import type {
   PasteRichChoice,
   UrlLinkFormatterFn,
 } from "../types";
+import { cleanPaste } from "./paste-cleaner";
 
 /// Custom DataTransfer type used by the app's `editor:paste` command to carry
 /// RGBA pixel dimensions alongside the fabricated image `File`. The plugin
 /// clipboard read (Linux) delivers raw RGBA — the dims let the host re-encode
 /// to PNG at save time instead of writing a corrupt file.
 export const RGBA_PASTE_DIMS_TYPE = "application/x-basalt-rgba-dims";
+
+/// Custom DataTransfer type set by the `editor:paste-formatted` command
+/// (Cmd/Ctrl+Shift+V). When present, the paste pipeline runs the format-paste
+/// reconstruction pass in addition to the always-on artifact stripping
+/// (`cleanPaste(..., { format: true })`, ADR-055).
+export const FORMAT_PASTE_MARKER = "application/x-basalt-format-paste";
 
 export type { AmbiguousPasteRequest, AmbiguousPasteResolver, PasteRichChoice };
 export {
@@ -29,6 +36,7 @@ export {
   looksLikeUri,
   type RichPasteChoices,
 } from "./paste-utils";
+export { cleanPaste, type CleanPasteOptions } from "./paste-cleaner";
 
 /**
  * Callbacks for the rich-paste pipeline. All stays in `packages/editor`
@@ -95,6 +103,14 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       if (!data) return false;
       // A new paste supersedes any outstanding Paste-As offer.
       pendingPasteAs = null;
+      // Format paste (Cmd/Ctrl+Shift+V) reconstructs terminal-flattened
+      // markdown; normal paste only strips terminal artifacts (ADR-055).
+      const isFormatted = data.getData(FORMAT_PASTE_MARKER) === "1";
+      // Cleaned once; every downstream insert path (HTML, URL wrap, plain,
+      // Paste-As flavors) shares it so flavors never disagree.
+      const plain = cleanPaste(data.getData("text/plain") ?? "", {
+        format: isFormatted,
+      });
 
       // 1. Images — raw binary on the clipboard. Highest priority: a browser
       //    copy of an image also carries text/html + plain (the page URL).
@@ -149,7 +165,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               .filter((t): t is string => Boolean(t))
               .join("\n");
             if (text) dispatchInsert(view, text);
-            else dispatchPlainFallback(view, data);
+            else dispatchPlainFallback(view, plain);
           });
           return true;
         }
@@ -162,14 +178,14 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       const html = data.getData("text/html");
       if (html && onPasteHtml) {
         event.preventDefault();
-        const plain = data.getData("text/plain");
         void onPasteHtml(html).then((md) => {
           if (!md) {
-            dispatchPlainFallback(view, data);
+            dispatchPlainFallback(view, plain);
             return;
           }
+          const cleaned = cleanPaste(md, { format: isFormatted });
           const mode = callbacks.getPasteMode?.() ?? "smart";
-          const choices = buildRichPasteChoices(md, plain, mode);
+          const choices = buildRichPasteChoices(cleaned, plain, mode);
           if (choices.ambiguous && callbacks.onAmbiguousPaste) {
             insertRichWithPicker(
               view,
@@ -181,7 +197,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
           } else if (choices.lead === "keep-formatting") {
             dispatchInsert(view, md);
           } else {
-            dispatchPlainFallback(view, data);
+            dispatchPlainFallback(view, plain);
           }
         });
         return true;
@@ -190,9 +206,9 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       // 4. Smart URL wrap — pasting a URL turns the selection into a link
       //    (Obsidian smart paste). The formatter owns the policy: it may
       //    decline (null → default plain paste) or, in "always" mode, wrap a
-      //    bare URL with no selection (`[url](url)`).
-      const plain = data.getData("text/plain");
-      if (plain && urlLinkFormatter && looksLikeUri(plain.trim())) {
+      //    bare URL with no selection (`[url](url)`). Format paste skips the
+      //    wrap — it's a deliberate "paste as text" gesture.
+      if (!isFormatted && plain && urlLinkFormatter && looksLikeUri(plain.trim())) {
         const { from, to } = view.state.selection.main;
         const selected = view.state.sliceDoc(from, to);
         const insert = urlLinkFormatter(plain.trim(), selected);
@@ -201,6 +217,15 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
           view.dispatch({ changes: { from, to, insert } });
           return true;
         }
+      }
+
+      // 5. Plain text — the common path. Insert the cleaned text (always-on
+      //    artifact stripping, ADR-055) instead of returning false to let the
+      //    browser do it raw.
+      if (plain) {
+        event.preventDefault();
+        dispatchInsert(view, plain);
+        return true;
       }
 
       return false;
@@ -215,10 +240,9 @@ function dispatchInsert(view: EditorView, text: string) {
   });
 }
 
-/** Whatever CM would do for plain text (used when an async converter declines). */
-function dispatchPlainFallback(view: EditorView, data: DataTransfer) {
-  const plain = data.getData("text/plain") ?? "";
-  view.dispatch(view.state.replaceSelection(plain));
+/** Whatever CM would insert for plain text (used when an async converter declines). */
+function dispatchPlainFallback(view: EditorView, text: string) {
+  view.dispatch(view.state.replaceSelection(text));
 }
 
 /** Insert the default flavor immediately (one undo step) and offer the
