@@ -6,8 +6,60 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 /// Unique plugin identifier (e.g. `com.example.zotero`). Must match the
-/// plugin directory name and the `id` in manifest.json.
-pub type PluginId = String;
+/// plugin directory name and the `id` in manifest.json. Newtype (ADR-030
+/// §12.3) so ids are never mixed up with free strings; serializes as its
+/// inner string, keeping the IPC wire shape a plain JSON string.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PluginId(String);
+
+impl PluginId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for PluginId {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl From<&str> for PluginId {
+    fn from(s: &str) -> Self {
+        Self(s.to_string())
+    }
+}
+
+impl std::fmt::Display for PluginId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::ops::Deref for PluginId {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<String> for PluginId {
+    fn eq(&self, other: &String) -> bool {
+        self.0 == *other
+    }
+}
+
+impl PartialEq<str> for PluginId {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for PluginId {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
 
 /// Capability names from the manifest (`vault:read`, `ui:register`, ...).
 pub type CapabilitySet = HashSet<String>;
@@ -48,8 +100,10 @@ pub const COMPONENT_FILE: &str = "plugin.wasm";
 pub const MANIFEST_FILE: &str = "manifest.json";
 
 /// Per-plugin runtime status (ADR-054: a failing plugin is logged and
-/// skipped; boot continues with the rest).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// skipped; boot continues with the rest). Tagged serde shape serializes as
+/// `{kind}`/`{kind,reason}` on the IPC wire so the frontend gets a clean union.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "kind")]
 pub enum PluginStatus {
     /// Installed, discovered, but not yet booted / currently disabled.
     Disabled,
@@ -60,7 +114,7 @@ pub enum PluginStatus {
 }
 
 /// Snapshot of a plugin's identity + lifecycle status.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginInfo {
     pub id: PluginId,
     pub name: String,
@@ -69,6 +123,9 @@ pub struct PluginInfo {
     pub status: PluginStatus,
     /// Path to the plugin directory (`<plugins_dir>/<id>/`).
     pub dir: PathBuf,
+    /// Command ids this plugin registered at `init` (from the contribution
+    /// registry) — the frontend routes these back via `execute_command`.
+    pub commands: Vec<String>,
 }
 
 /// Errors surfaced by the host.
@@ -85,7 +142,7 @@ pub enum PluginError {
     #[error("engine error: {0}")]
     Engine(String),
     #[error("unknown plugin: {0}")]
-    Unknown(String),
+    Unknown(PluginId),
     #[error("host function error: {0}")]
     Host(String),
     #[error("io error: {0}")]

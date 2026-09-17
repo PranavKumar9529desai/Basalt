@@ -66,6 +66,17 @@ impl ContributionRegistry {
         self.commands.lock().get(command_id).cloned()
     }
 
+    /// Command ids a plugin registered — surfaces the plugin's palette
+    /// commands to the app (`PluginInfo.commands`).
+    pub fn commands_of(&self, plugin: &PluginId) -> Vec<String> {
+        self.commands
+            .lock()
+            .iter()
+            .filter(|(_, owner)| **owner == *plugin)
+            .map(|(command, _)| command.clone())
+            .collect()
+    }
+
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut commands = self.commands.lock();
@@ -85,7 +96,7 @@ mod tests {
         reg.register_command(&"zotero".into(), "zotero:insert-citation");
         assert_eq!(
             reg.owner_of_command("zotero:insert-citation"),
-            Some("zotero".to_string())
+            Some(PluginId::from("zotero"))
         );
         assert_eq!(reg.owner_of_command("unknown"), None);
     }
@@ -100,6 +111,18 @@ mod tests {
         assert_eq!(reg.owner_of_command("a:one"), None);
         assert_eq!(reg.owner_of_command("a:two"), None);
         assert_eq!(reg.owner_of_command("b:one"), Some("b".into()));
+    }
+
+    #[test]
+    fn commands_of_lists_a_plugins_commands() {
+        let reg = ContributionRegistry::default();
+        reg.register_command(&"a".into(), "a:one");
+        reg.register_command(&"a".into(), "a:two");
+        reg.register_command(&"b".into(), "b:one");
+        let mut a = reg.commands_of(&"a".into());
+        a.sort();
+        assert_eq!(a, vec!["a:one", "a:two"]);
+        assert_eq!(reg.commands_of(&"unknown".into()), Vec::<String>::new());
     }
 
     #[test]

@@ -73,9 +73,9 @@ struct PluginRuntime {
 
 /// Minimal manifest for a plugin that failed before its manifest could be
 /// parsed, so its failure is still reportable through `plugins()`.
-fn fallback_manifest(id: &str) -> PluginManifest {
+fn fallback_manifest(id: &PluginId) -> PluginManifest {
     PluginManifest {
-        id: id.to_string(),
+        id: id.clone(),
         name: id.to_string(),
         version: "0.0.0".to_string(),
         min_basalt_version: "0.0.0".to_string(),
@@ -89,7 +89,7 @@ fn fallback_manifest(id: &str) -> PluginManifest {
 }
 
 impl PluginRuntime {
-    fn info(&self) -> PluginInfo {
+    fn info(&self, contributions: &ContributionRegistry) -> PluginInfo {
         let status = if let Some(reason) = &self.failure {
             PluginStatus::Failed {
                 reason: reason.clone(),
@@ -106,6 +106,7 @@ impl PluginRuntime {
             capabilities: self.manifest.capabilities.iter().cloned().collect(),
             status,
             dir: self.dir.clone(),
+            commands: contributions.commands_of(&self.manifest.id),
         }
     }
 }
@@ -208,15 +209,15 @@ impl PluginHost {
     }
 
     /// Index of the runtime for `plugin_id`, if present.
-    fn index_of(&self, plugin_id: &str) -> Option<usize> {
+    fn index_of(&self, plugin_id: &PluginId) -> Option<usize> {
         self.runtimes
             .iter()
-            .position(|r| r.manifest.id == plugin_id)
+            .position(|r| r.manifest.id == *plugin_id)
     }
 
     /// Instantiate + call `init` for one plugin. Failures are logged, not
     /// propagated (boot must always complete).
-    fn init_plugin(&mut self, plugin_id: &str) {
+    fn init_plugin(&mut self, plugin_id: &PluginId) {
         let Some(idx) = self.index_of(plugin_id) else {
             return;
         };
@@ -322,10 +323,10 @@ impl PluginHost {
 
     /// Enable a disabled (or retry a failed) plugin: instantiate + `init`.
     /// Errors if the plugin is already loaded, unknown, or fails to init.
-    pub fn enable(&mut self, plugin_id: &str) -> Result<()> {
+    pub fn enable(&mut self, plugin_id: &PluginId) -> Result<()> {
         let idx = self
             .index_of(plugin_id)
-            .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
+            .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
         if self.runtimes[idx].instance.is_some() {
             return Err(PluginError::Host(format!(
                 "plugin `{plugin_id}` is already loaded"
@@ -335,7 +336,7 @@ impl PluginHost {
         self.init_plugin(plugin_id);
         match &self.runtimes[idx].failure {
             Some(reason) => Err(PluginError::Wasm {
-                id: plugin_id.to_string(),
+                id: plugin_id.clone(),
                 message: reason.clone(),
             }),
             None => Ok(()),
@@ -345,10 +346,10 @@ impl PluginHost {
     /// Disable a plugin: call `deinit`, detach its contributions and
     /// subscriptions (T1 cleanup), drop the instance. Re-enabling re-runs
     /// `init` from the cached component. Errors only if the plugin is unknown.
-    pub fn disable(&mut self, plugin_id: &str) -> Result<()> {
+    pub fn disable(&mut self, plugin_id: &PluginId) -> Result<()> {
         let idx = self
             .index_of(plugin_id)
-            .ok_or_else(|| PluginError::Unknown(plugin_id.to_string()))?;
+            .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
         self.teardown(idx);
         self.ctx
             .log
@@ -358,7 +359,10 @@ impl PluginHost {
 
     /// Snapshot status of every plugin, in dependency order.
     pub fn plugins(&self) -> Vec<PluginInfo> {
-        self.runtimes.iter().map(|rt| rt.info()).collect()
+        self.runtimes
+            .iter()
+            .map(|rt| rt.info(&self.contributions))
+            .collect()
     }
 
     /// Plugins subscribed to `event` (T1). Drives the event delivery pass;
@@ -398,5 +402,18 @@ impl PluginHost {
             .call(&mut *store, (command_id.to_string(),))
             .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e}")))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The app holds `PluginHost` behind a mutex in managed state, so it must
+    /// be `Send` across the Tauri command/app threads (ADR-054 threading).
+    #[test]
+    fn host_is_send() {
+        fn assert_send<T: Send>() {}
+        assert_send::<PluginHost>();
     }
 }

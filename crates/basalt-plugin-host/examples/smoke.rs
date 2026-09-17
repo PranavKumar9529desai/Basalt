@@ -195,7 +195,7 @@ fn status_str(status: &PluginStatus) -> String {
 fn plugin_states(host: &PluginHost) -> Vec<(String, String)> {
     host.plugins()
         .iter()
-        .map(|info| (info.id.clone(), status_str(&info.status)))
+        .map(|info| (info.id.to_string(), status_str(&info.status)))
         .collect()
 }
 

@@ -185,7 +185,8 @@ fn boot_command_disable_enable_shutdown_round_trip() {
     assert_eq!(rec.notices.lock().len(), 1, "start shows a notice");
 
     // Disable: deinit, detach contributions, drop subscriptions (T1 cleanup).
-    host.disable("basalt.pomodoro").expect("disable");
+    let pomodoro = PluginId::from("basalt.pomodoro");
+    host.disable(&pomodoro).expect("disable");
     assert_eq!(host.plugins()[0].status, PluginStatus::Disabled);
     assert!(host.subscribers_of("tick:second").is_empty());
     assert!(
@@ -194,11 +195,11 @@ fn boot_command_disable_enable_shutdown_round_trip() {
     );
 
     // Enable: re-init from the cached component; contributions return.
-    host.enable("basalt.pomodoro").expect("enable");
+    host.enable(&pomodoro).expect("enable");
     assert_eq!(host.plugins()[0].status, PluginStatus::Loaded);
     assert_eq!(
         host.subscribers_of("tick:second"),
-        vec!["basalt.pomodoro".to_string()]
+        vec![PluginId::from("basalt.pomodoro")]
     );
     host.execute_command("pomodoro:start")
         .expect("command re-routed after enable");
