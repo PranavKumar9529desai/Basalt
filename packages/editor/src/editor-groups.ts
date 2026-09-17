@@ -5,6 +5,7 @@
  * attribute per-keystroke cost precisely.
  */
 import { closeBrackets } from "@codemirror/autocomplete";
+import { history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import type { Extension } from "@codemirror/state";
@@ -183,6 +184,11 @@ export function createEditorExtensionGroups(
       }),
       ...themeStack,
       EditorView.lineWrapping,
+      // Undo/redo history — shared by edit AND reading mode so it survives
+      // mode switches and tab swaps (state is cached per note). CM6 has no
+      // undo by default; history() must be installed explicitly (same as
+      // Obsidian, which bundles history + historyKeymap in its CM6 config).
+      history(),
       // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
       // compartment so it works in edit AND reading mode.
       search({ top: true }),
@@ -195,6 +201,12 @@ export function createEditorExtensionGroups(
       closeBrackets(),
       keymap.of(fencesKeymap),
       keymap.of(tableNavigationKeymap),
+      // Ctrl+Z undo / Ctrl+Shift+Z (or Ctrl+Y) redo — the exact keymap
+      // Obsidian bundles (`historyKeymap` from @codemirror/commands). Lives
+      // in the input group so it applies to edit mode; reading mode delegates
+      // to the edit mode's history field, which survives mode switches
+      // because the EditorState is cached per note.
+      keymap.of(historyKeymap),
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,
