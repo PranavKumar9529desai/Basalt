@@ -1,0 +1,347 @@
+//! Public types: manifest, status, context, error.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Unique plugin identifier (e.g. `com.example.zotero`). Must match the
+/// plugin directory name and the `id` in manifest.json.
+pub type PluginId = String;
+
+/// Capability names from the manifest (`vault:read`, `ui:register`, ...).
+pub type CapabilitySet = HashSet<String>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PluginManifest {
+    pub id: PluginId,
+    pub name: String,
+    pub version: String,
+    /// Minimum Basalt app version required to run this plugin.
+    #[serde(rename = "minBasaltVersion")]
+    pub min_basalt_version: String,
+    /// WIT world version this plugin was built against (defaults `0.1.0`).
+    #[serde(default = "default_api_version")]
+    pub api_version: String,
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub homepage: String,
+    /// Declared capability grants, validated at discovery against the known
+    /// set. A WIT call whose capability is not granted is rejected (ADR-054).
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    /// Plugin ids this plugin depends on; longer-lived deps are unloaded
+    /// first on shutdown.
+    #[serde(default)]
+    pub dependencies: Vec<PluginId>,
+}
+
+fn default_api_version() -> String {
+    "0.1.0".to_string()
+}
+
+/// Component file name inside a plugin directory.
+pub const COMPONENT_FILE: &str = "plugin.wasm";
+/// Manifest file name inside a plugin directory.
+pub const MANIFEST_FILE: &str = "manifest.json";
+
+/// Per-plugin runtime status (ADR-054: a failing plugin is logged and
+/// skipped; boot continues with the rest).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginStatus {
+    /// Installed, discovered, but not yet booted / currently disabled.
+    Disabled,
+    /// Instantiated and `init` completed; contributions registered.
+    Loaded,
+    /// Instantiation or `init` failed; boot continued without it.
+    Failed { reason: String },
+}
+
+/// Snapshot of a plugin's identity + lifecycle status.
+#[derive(Debug, Clone)]
+pub struct PluginInfo {
+    pub id: PluginId,
+    pub name: String,
+    pub version: String,
+    pub capabilities: CapabilitySet,
+    pub status: PluginStatus,
+    /// Path to the plugin directory (`<plugins_dir>/<id>/`).
+    pub dir: PathBuf,
+}
+
+/// Errors surfaced by the host.
+#[derive(Debug, thiserror::Error)]
+pub enum PluginError {
+    #[error("manifest error for {id}: {message}")]
+    Manifest { id: PluginId, message: String },
+    #[error("discovery error: {0}")]
+    Discovery(String),
+    #[error("WASM error for {id}: {message}")]
+    Wasm { id: PluginId, message: String },
+    #[error("capability not granted for {id}: {capability}")]
+    Capability { id: PluginId, capability: String },
+    #[error("engine error: {0}")]
+    Engine(#[from] anyhow::Error),
+    #[error("unknown plugin: {0}")]
+    Unknown(String),
+    #[error("host function error: {0}")]
+    Host(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+pub type Result<T, E = PluginError> = std::result::Result<T, E>;
+
+// ---------------------------------------------------------------------------
+// Port traits — seams for the app layer (ADR-054 port-based dependency
+// inversion). All are `Send + Sync` for the tokio blocking task model.
+// ---------------------------------------------------------------------------
+
+/// Registry adapter: routes WIT calls to the ADR-018 command / UI registries.
+pub trait RegistryAdapter: Send + Sync {
+    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str);
+    fn execute_command(&self, command_id: &str);
+    fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str);
+    fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str);
+    fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str);
+    fn show_notice(&self, message: &str, timeout_ms: Option<u32>);
+    fn show_modal(&self, title: &str, body: &str);
+}
+
+pub trait VaultPort: Send + Sync {
+    fn read_note(&self, path: &str) -> std::result::Result<String, String>;
+    fn list_notes(&self, dir: Option<&str>) -> Vec<String>;
+    fn path_exists(&self, path: &str) -> bool;
+    fn write_note(&self, path: &str, content: &str) -> std::result::Result<(), String>;
+    fn create_note(&self, path: &str, content: &str) -> std::result::Result<(), String>;
+    fn delete_note(&self, path: &str) -> std::result::Result<(), String>;
+    fn rename_note(&self, from_path: &str, to_path: &str) -> std::result::Result<(), String>;
+}
+
+pub trait MetadataPort: Send + Sync {
+    fn frontmatter(&self, path: &str) -> std::result::Result<Vec<(String, String)>, String>;
+    fn all_tags(&self) -> Vec<String>;
+    fn backlinks(&self, path: &str) -> Vec<String>;
+    fn outgoing_links(&self, path: &str) -> Vec<String>;
+}
+
+pub trait StoragePort: Send + Sync {
+    fn get(&self, plugin_id: &PluginId, key: &str) -> Option<String>;
+    fn set(&self, plugin_id: &PluginId, key: &str, value: &str);
+    fn delete(&self, plugin_id: &PluginId, key: &str);
+    fn keys(&self, plugin_id: &PluginId) -> Vec<String>;
+}
+
+pub trait LogPort: Send + Sync {
+    fn info(&self, message: &str);
+    fn warn(&self, message: &str);
+    fn error(&self, message: &str);
+}
+
+pub trait EventsPort: Send + Sync {
+    /// Called when a plugin emits an event. The host validates namespacing
+    /// (must start with plugin's own id) before calling this port.
+    fn emit(&self, plugin_id: &PluginId, name: &str, payload: &str);
+}
+
+pub trait EditorPort: Send + Sync {
+    /// Register a CM6 declarative extension spec from a plugin.
+    fn register_extension(&self, plugin_id: &PluginId, spec_kind: &str, json_payload: &str);
+}
+
+pub trait SearchPort: Send + Sync {
+    fn query(&self, plugin_id: &PluginId, text: &str, limit: Option<u32>) -> Vec<String>;
+}
+
+/// Raw HTTP response returned by the network port; the host maps it onto the
+/// WIT `http-response` record (`basalt:plugin/0.1.0`).
+pub struct HttpResponseData {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+pub trait NetPort: Send + Sync {
+    fn http_request(
+        &self,
+        url: &str,
+        method: &str,
+        body: Option<&str>,
+    ) -> std::result::Result<HttpResponseData, String>;
+}
+
+/// Ports the host calls into — implemented by the app against the real vault,
+/// registries, storage. All are `Send + Sync` so plugin calls can live on
+/// tokio blocking tasks (ADR-054 threading model).
+#[derive(Clone)]
+pub struct PluginContext {
+    /// Root directory scanned for plugin dirs (each `<id>/` with
+    /// `manifest.json` + `plugin.wasm`).
+    pub plugins_dir: PathBuf,
+    /// Registry adapter (commands, settings, status bar, notices).
+    pub registry: std::sync::Arc<dyn RegistryAdapter>,
+    /// Vault read/write port.
+    pub vault: std::sync::Arc<dyn VaultPort>,
+    /// Metadata port (frontmatter, tags, links).
+    pub metadata: std::sync::Arc<dyn MetadataPort>,
+    /// Per-plugin key-value store port.
+    pub storage: std::sync::Arc<dyn StoragePort>,
+    /// Logging port.
+    pub log: std::sync::Arc<dyn LogPort>,
+    /// Outbound event bus port (T1: plugin -> host event emission).
+    pub events: std::sync::Arc<dyn EventsPort>,
+    /// Editor-extension bridge port (`editor:cm6`).
+    pub editor: std::sync::Arc<dyn EditorPort>,
+    /// Search port (`search:query`).
+    pub search: std::sync::Arc<dyn SearchPort>,
+    /// HTTP client port (`net:http`).
+    pub net: std::sync::Arc<dyn NetPort>,
+}
+
+/// No-op ports for tests. Every method is a silent no-op / empty vec / Ok(()).
+pub mod noop {
+    use super::*;
+
+    pub struct NoopVault;
+    impl VaultPort for NoopVault {
+        fn read_note(&self, _: &str) -> std::result::Result<String, String> {
+            Ok(String::new())
+        }
+        fn list_notes(&self, _: Option<&str>) -> Vec<String> {
+            Vec::new()
+        }
+        fn path_exists(&self, _: &str) -> bool {
+            false
+        }
+        fn write_note(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+            Ok(())
+        }
+        fn create_note(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+            Ok(())
+        }
+        fn delete_note(&self, _: &str) -> std::result::Result<(), String> {
+            Ok(())
+        }
+        fn rename_note(&self, _: &str, _: &str) -> std::result::Result<(), String> {
+            Ok(())
+        }
+    }
+
+    pub struct NoopMetadata;
+    impl MetadataPort for NoopMetadata {
+        fn frontmatter(&self, _: &str) -> std::result::Result<Vec<(String, String)>, String> {
+            Ok(Vec::new())
+        }
+        fn all_tags(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn backlinks(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn outgoing_links(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    pub struct NoopStorage;
+    impl StoragePort for NoopStorage {
+        fn get(&self, _: &PluginId, _: &str) -> Option<String> {
+            None
+        }
+        fn set(&self, _: &PluginId, _: &str, _: &str) {}
+        fn delete(&self, _: &PluginId, _: &str) {}
+        fn keys(&self, _: &PluginId) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    pub struct NoopLog;
+    impl LogPort for NoopLog {
+        fn info(&self, _: &str) {}
+        fn warn(&self, _: &str) {}
+        fn error(&self, _: &str) {}
+    }
+
+    pub struct NoopEvents;
+    impl EventsPort for NoopEvents {
+        fn emit(&self, _: &PluginId, _: &str, _: &str) {}
+    }
+
+    pub struct NoopEditor;
+    impl EditorPort for NoopEditor {
+        fn register_extension(&self, _: &PluginId, _: &str, _: &str) {}
+    }
+
+    pub struct NoopSearch;
+    impl SearchPort for NoopSearch {
+        fn query(&self, _: &PluginId, _: &str, _: Option<u32>) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    pub struct NoopNet;
+    impl NetPort for NoopNet {
+        fn http_request(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+        ) -> std::result::Result<HttpResponseData, String> {
+            Err("not implemented".to_string())
+        }
+    }
+}
+pub use noop::*;
+
+/// Engine tuning. Phase 0 defaults match the T5 benchmark's recommended
+/// production shape: pooling allocator off (10-plugin warm load is 14 ms on
+/// the default allocator), epoch interruption off unless requested.
+#[derive(Debug, Clone)]
+pub struct PluginConfig {
+    /// Enable wasmtime's epoch-based interruption for runaway plugins.
+    /// The host drives `increment_epoch` on a background timer.
+    pub epoch_interruption: bool,
+    /// Milliseconds per epoch tick when `epoch_interruption` is on.
+    pub epoch_tick_ms: u64,
+}
+
+impl Default for PluginConfig {
+    fn default() -> Self {
+        Self {
+            epoch_interruption: false,
+            epoch_tick_ms: 100,
+        }
+    }
+}
+
+impl PluginContext {
+    /// A context with no-op ports (for tests that only exercise one port).
+    pub fn mock() -> Self {
+        Self {
+            plugins_dir: PathBuf::new(),
+            registry: std::sync::Arc::new(NoopRegistry),
+            vault: std::sync::Arc::new(NoopVault),
+            metadata: std::sync::Arc::new(NoopMetadata),
+            storage: std::sync::Arc::new(NoopStorage),
+            log: std::sync::Arc::new(NoopLog),
+            events: std::sync::Arc::new(NoopEvents),
+            editor: std::sync::Arc::new(NoopEditor),
+            search: std::sync::Arc::new(NoopSearch),
+            net: std::sync::Arc::new(NoopNet),
+        }
+    }
+}
+
+/// No-op registry adapter for tests.
+pub struct NoopRegistry;
+impl RegistryAdapter for NoopRegistry {
+    fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
+    fn execute_command(&self, _: &str) {}
+    fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
+    fn show_notice(&self, _: &str, _: Option<u32>) {}
+    fn show_modal(&self, _: &str, _: &str) {}
+}
