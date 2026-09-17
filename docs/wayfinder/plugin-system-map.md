@@ -52,12 +52,12 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md) | task | T7 | **open** |
 | [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **open** |
 | [T11 — NetPort](tickets/T11-net-port.md) | task | — | **closed** |
-| [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **open** |
+| [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
 | [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **open** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
 
-**Frontier** (unblocked, unclaimed): T9, T10, T12. T13 blocked on T9. All four frontier tickets resolved 2026-09-17 (T7+T11 in one slice — same `build_context` file; T8 frontend module; T14 already mostly landed on `main`).
-
+**Frontier** (unblocked, unclaimed): T9, T10. T13 blocked on T9.
+- **T12** (`features/settings/` + `shared/`): `CommunityPluginsSection` rendered with shadcn Badge/Button/SettingToggle; `CommunityPluginProvider` in shared.
 - **T7** (`core/plugins/mod.rs` + `core/plugins/ports.rs`): real AppVaultPort (all 7 methods, self-writes/index contract) + AppStoragePort (`.basalt/plugins/<id>/data.json`) + AppNetPort (ureq 3.4.2). 76 tauri lib tests pass.
 - **T8** (`features/plugins/`): store + 2 hooks + IPC wrappers + types, tsc + lint clean.
 - **T14**: already a newtype on `main`; added Deref/AsRef only.

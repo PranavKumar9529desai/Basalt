@@ -30,6 +30,7 @@ struct PluginExports {
     init: ComponentExportIndex,
     deinit: ComponentExportIndex,
     handle_command: ComponentExportIndex,
+    handle_event: ComponentExportIndex,
 }
 
 const PLUGIN_IFACE: &str = "basalt:plugin/plugin@0.1.0";
@@ -54,6 +55,7 @@ impl PluginExports {
             init: func("init")?,
             deinit: func("deinit")?,
             handle_command: func("handle-command")?,
+            handle_event: func("handle-event")?,
         })
     }
 }
@@ -406,6 +408,52 @@ impl PluginHost {
         handle_command
             .call(&mut *store, (command_id.to_string(),))
             .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e:#}")))?;
+        Ok(())
+    }
+
+    /// Deliver `payload` for `event` to every subscribed plugin, sequentially,
+    /// mirroring `execute_command`'s owner resolution. One subscriber's trap is
+    /// logged and skipped — delivery continues (a failing plugin must not break
+    /// the rest). Plugins that are Failed/Disabled are skipped the same way
+    /// `execute_command` rejects them: their instance is gone, so the guard is
+    /// the shared `is_not_loaded` shape, just logged instead of propagated.
+    pub fn dispatch_event(&mut self, event: &str, payload: &str) {
+        let subscribers = self.subscriptions.subscribers_of(event);
+        for sub in subscribers {
+            match self.call_handle_event(&sub, event, payload) {
+                Ok(()) => {}
+                Err(e) => self.ctx.log.warn(&format!("event `{event}` -> `{sub}`: {e:#}")),
+            }
+        }
+    }
+
+    fn call_handle_event(
+        &mut self,
+        plugin_id: &PluginId,
+        event: &str,
+        payload: &str,
+    ) -> Result<()> {
+        let idx = self
+            .index_of(plugin_id)
+            .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
+        let rt = &mut self.runtimes[idx];
+        let component = rt
+            .component
+            .clone()
+            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` has no component")))?;
+        let exports = PluginExports::resolve(&component, plugin_id)?;
+        let (store, instance) = rt
+            .instance
+            .as_mut()
+            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` is not loaded")))?;
+        self.engine_host.arm_epoch(store);
+
+        let handle_event = instance
+            .get_typed_func::<(String, String), ()>(&mut *store, exports.handle_event)
+            .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: no handle-event: {e:#}")))?;
+        handle_event
+            .call(&mut *store, (event.to_string(), payload.to_string()))
+            .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: handle-event: {e:#}")))?;
         Ok(())
     }
 }

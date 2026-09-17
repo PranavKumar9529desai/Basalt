@@ -15,19 +15,31 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use basalt_plugin_host::noop::{NoopEditor, NoopEvents, NoopMetadata, NoopRegistry, NoopSearch};
+use basalt_plugin_host::noop::{NoopEditor, NoopMetadata, NoopSearch};
 use basalt_plugin_host::{LogPort, PluginConfig, PluginContext, PluginHost};
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use self::ports::{AppNetPort, AppStoragePort, AppVaultPort, PluginPorts};
+use self::ports::{
+    AppEventsPort, AppNetPort, AppRegistryAdapter, AppStoragePort, AppVaultPort, PluginPorts,
+};
 
 mod ports;
 
 /// Booted host + the vault path it belongs to. Mirrors the app-state field so
 /// the blocking boot closures can own a handle to it.
 type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
+
+/// Dispatch an event to the booted plugin host asynchronously on a blocking task.
+pub fn dispatch_event_async(plugins: HostSlot, event: String, payload: String) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(mut guard) = plugins.lock() else { return; };
+        if let Some((_, host)) = guard.as_mut() {
+            host.dispatch_event(&event, &payload);
+        }
+    });
+}
 
 #[cfg(test)]
 mod tests {
@@ -75,18 +87,18 @@ impl LogPort for AppLogPort {
     }
 }
 
-/// Port wiring for one boot: real vault/storage/net adapters, no-op registry/
-/// editor/search/events/metadata. `ports` is cloned once per adapter — all
+/// Port wiring for one boot: real vault/storage/net/events/registry adapters, no-op
+/// editor/search/metadata. `ports` is cloned once per adapter — all
 /// fields are `Arc`s, so that is cheap.
 fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> PluginContext {
     PluginContext {
         plugins_dir: plugins_dir.to_path_buf(),
-        registry: Arc::new(NoopRegistry),
+        registry: Arc::new(AppRegistryAdapter::new(ports.clone())),
         vault: Arc::new(AppVaultPort::new(ports.clone())),
         metadata: Arc::new(NoopMetadata),
         storage: Arc::new(AppStoragePort::new(vault_root.to_string())),
         log: Arc::new(AppLogPort),
-        events: Arc::new(NoopEvents),
+        events: Arc::new(AppEventsPort::new(ports.clone())),
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
         net: Arc::new(AppNetPort::default()),
@@ -105,7 +117,8 @@ fn current_vault(state: &AppState) -> AppResult<String> {
 /// Blocking host boot: create the plugins dir, compile + `init` every plugin,
 /// store the result under its vault key. Runs on a blocking thread — the
 /// mutex guard is taken here, after the expensive work.
-fn boot_blocking(plugins: HostSlot, vault_path: &str, ports: PluginPorts) -> AppResult<()> {
+fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) -> AppResult<()> {
+    ports.plugins = plugins.clone();
     // Idempotent: an existing boot for this vault is reused, so late
     // dispatches (or a raced ensure_booted) don't rebuild the host.
     {

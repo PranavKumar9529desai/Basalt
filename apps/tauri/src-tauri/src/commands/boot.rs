@@ -195,6 +195,12 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         });
     }
 
+    if let Ok(mut g) = state.app_handle.write() {
+        if g.is_none() {
+            *g = Some(app.clone());
+        }
+    }
+
     // Kick the plugin host boot onto its own thread so wasm compile overlaps
     // the webview instead of adding to TTI. Commands lazy-boot if it is still
     // running when first invoked.

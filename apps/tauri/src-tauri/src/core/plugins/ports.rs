@@ -12,7 +12,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
-use basalt_plugin_host::{HttpResponseData, NetPort, PluginId, StoragePort, VaultPort};
+use basalt_plugin_host::{
+    EventsPort, HttpResponseData, NetPort, PluginId, RegistryAdapter, StoragePort, VaultPort,
+};
 use basalt_search::SearchState;
 use basalt_vault::Vault;
 
@@ -24,6 +26,8 @@ pub struct PluginPorts {
     pub vault: Arc<RwLock<Vault>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
+    pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    pub plugins: super::HostSlot,
 }
 
 impl PluginPorts {
@@ -32,6 +36,8 @@ impl PluginPorts {
             vault: state.vault.clone(),
             self_writes: state.self_writes.clone(),
             search: state.search.clone(),
+            app_handle: state.app_handle.clone(),
+            plugins: state.plugins.clone(),
         }
     }
 }
@@ -310,3 +316,228 @@ impl NetPort for AppNetPort {
         })
     }
 }
+
+// ---------------------------------------------------------------------------
+// Events & Registry Ports (T9, T10)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginEventMessage {
+    pub plugin_id: String,
+    pub name: String,
+    pub payload: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCommandRegistration {
+    pub plugin_id: String,
+    pub command_id: String,
+    pub title: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginViewRegistration {
+    pub plugin_id: String,
+    pub view_id: String,
+    pub title: String,
+    pub icon: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRibbonRegistration {
+    pub plugin_id: String,
+    pub icon: String,
+    pub tooltip: String,
+    pub command_id: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginStatusBarRegistration {
+    pub plugin_id: String,
+    pub text: String,
+    pub tooltip: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginNoticePayload {
+    pub message: String,
+    pub timeout_ms: Option<u32>,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginModalPayload {
+    pub title: String,
+    pub body: String,
+}
+
+/// Real `EventsPort` (T10): forwards outbound plugin events to the webview
+/// and dispatches to other subscribed WASM plugins on a blocking task.
+pub struct AppEventsPort {
+    ports: PluginPorts,
+}
+
+impl AppEventsPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl EventsPort for AppEventsPort {
+    fn emit(&self, plugin_id: &PluginId, name: &str, payload: &str) {
+        // (a) Forward to webview via Tauri event
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://event",
+                    PluginEventMessage {
+                        plugin_id: plugin_id.to_string(),
+                        name: name.to_string(),
+                        payload: payload.to_string(),
+                    },
+                );
+            }
+        }
+
+        // (b) Deliver to other WASM subscribers via host dispatch_event on a blocking task
+        let plugins = self.ports.plugins.clone();
+        let event_name = name.to_string();
+        let event_payload = payload.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            let Ok(mut guard) = plugins.lock() else { return; };
+            if let Some((_, host)) = guard.as_mut() {
+                host.dispatch_event(&event_name, &event_payload);
+            }
+        });
+    }
+}
+
+/// Real `RegistryAdapter` (T9): routes WIT ui calls to the webview via Tauri events.
+pub struct AppRegistryAdapter {
+    ports: PluginPorts,
+}
+
+impl AppRegistryAdapter {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl RegistryAdapter for AppRegistryAdapter {
+    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://registry/command",
+                    PluginCommandRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        command_id: command_id.to_string(),
+                        title: title.to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    fn execute_command(&self, command_id: &str) {
+        let plugins = self.ports.plugins.clone();
+        let cmd = command_id.to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            let Ok(mut guard) = plugins.lock() else { return; };
+            if let Some((_, host)) = guard.as_mut() {
+                if let Err(e) = host.execute_command(&cmd) {
+                    eprintln!("[plugin] execute_command `{cmd}` failed: {e}");
+                }
+            }
+        });
+    }
+
+    fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://registry/view",
+                    PluginViewRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        view_id: view_id.to_string(),
+                        title: title.to_string(),
+                        icon: icon.to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://registry/ribbon",
+                    PluginRibbonRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        icon: icon.to_string(),
+                        tooltip: tooltip.to_string(),
+                        command_id: command_id.to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://registry/status-bar",
+                    PluginStatusBarRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        text: text.to_string(),
+                        tooltip: tooltip.to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    fn show_notice(&self, message: &str, timeout_ms: Option<u32>) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://notice",
+                    PluginNoticePayload {
+                        message: message.to_string(),
+                        timeout_ms,
+                    },
+                );
+            }
+        }
+    }
+
+    fn show_modal(&self, title: &str, body: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://modal",
+                    PluginModalPayload {
+                        title: title.to_string(),
+                        body: body.to_string(),
+                    },
+                );
+            }
+        }
+    }
+}
+

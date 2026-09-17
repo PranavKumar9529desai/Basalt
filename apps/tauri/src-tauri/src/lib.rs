@@ -64,11 +64,15 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
         .setup(move |app| {
+            let handle = app.handle().clone();
+            use tauri::Manager;
+            if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
+                *g = Some(handle.clone());
+            }
             // Speculative parallel boot (ADR-020 move 1): run the full boot
             // pipeline while the webview loads. The `boot` invoke serves the
             // cached result — see commands::boot::run_preboot.
             {
-                let handle = app.handle().clone();
                 std::thread::Builder::new()
                     .name("preboot".into())
                     .spawn(move || commands::boot::run_preboot(handle))?;

@@ -1,15 +1,17 @@
 import { commandService } from "@workspace/commands";
 import { useEffect } from "react";
 
+import { usePluginBridge } from "../features/plugins";
 import type { AppContextValue } from "./AppProvider";
-import { openDailyNoteAt } from "./useCalendar";
 import { registerDockCommands } from "./commands/dockCommands";
+import { openDailyNoteAt } from "./useCalendar";
 
 /**
  * Registers vault-level commands that require runtime context (controller,
  * mutations, note-opening). Runs once per mount; unregisters on cleanup.
  */
 export function useShellCommands(ws: AppContextValue) {
+  usePluginBridge();
   const { openNote } = ws;
   useEffect(() => {
     // Side-dock commands (ADR-051): toggles + per-view open. Registered

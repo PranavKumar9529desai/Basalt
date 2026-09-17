@@ -6,6 +6,7 @@ import "./commands/devBenchmarks";
 import "./commands/workspaceCommands"; // side-effect: tabs/pane/editor/graph/kanban commands
 
 export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";
+export { CommunityPluginProvider } from "./CommunityPluginProvider";
 export type { AppContextValue } from "./AppProvider";
 export { useLeafServices } from "./useLeafServices";
 export { useShellCommands } from "./useShellCommands";

@@ -16,3 +16,32 @@ export interface PluginInfo {
   /** Command ids this plugin registered at init. */
   commands: string[];
 }
+
+export interface PluginEventMessage {
+  pluginId: string;
+  name: string;
+  payload: string;
+}
+
+export interface PluginCommandRegistration {
+  pluginId: string;
+  commandId: string;
+  title: string;
+}
+
+export interface PluginViewRegistration {
+  pluginId: string;
+  viewId: string;
+  title: string;
+  icon: string;
+}
+
+export interface PluginNoticePayload {
+  message: string;
+  timeoutMs?: number;
+}
+
+export interface PluginModalPayload {
+  title: string;
+  body: string;
+}

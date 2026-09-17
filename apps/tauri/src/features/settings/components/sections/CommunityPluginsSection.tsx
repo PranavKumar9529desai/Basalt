@@ -1,24 +1,143 @@
+import { IconRefresh } from "@tabler/icons-react";
+import { Badge } from "@workspace/ui/components/ui/badge";
+import { Button } from "@workspace/ui/components/ui/button";
+import { useEffect } from "react";
+
+import type { PluginStatus } from "../../../plugins/types";
+import { useCommunityPlugins } from "../../lib/communityPluginContext";
+import { SettingToggle } from "../controls";
 import { SettingItem } from "../layout/SettingItem";
 
+function StatusBadge({ status }: { status: PluginStatus }) {
+  if (status.kind === "loaded") {
+    return (
+      <Badge className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-success)]">
+        Loaded
+      </Badge>
+    );
+  }
+  if (status.kind === "failed") {
+    return (
+      <Badge className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-danger)]">
+        Failed
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="text-[var(--sat-text-muted)]">
+      Disabled
+    </Badge>
+  );
+}
+
 /**
- * CommunityPluginsSection — third-party plugin manager (ADR-037 §7 /
- * spec §5.6). The plugin host (ADR-018 Phase 5) is not built yet, so
- * the roster is empty; the sidebar already shows the matching empty
- * state. Community plugins that expose settings will register sections
- * through `settingsRegistry` and appear here automatically.
+ * CommunityPluginsSection — third-party WASM plugin manager (T12). One row
+ * per plugin hosted in `.basalt/plugins/`: name, version, status badge, a
+ * capabilities badge strip, the load-failure reason when present, and an
+ * enable/disable toggle backed by the plugins store.
  */
 export function CommunityPluginsSection() {
+  const { plugins, isLoading, error, loadPlugins, togglePlugin } =
+    useCommunityPlugins();
+
+  useEffect(() => {
+    void loadPlugins();
+  }, [loadPlugins]);
+
+  if (isLoading && plugins.length === 0) {
+    return (
+      <p className="text-xs text-[var(--sat-text-muted)]">
+        Loading community plugins…
+      </p>
+    );
+  }
+
+  if (plugins.length === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-xs leading-relaxed text-[var(--sat-text-muted)]">
+          No community plugins installed yet. Drop a plugin folder into
+          `.basalt/plugins/` and restart or reload.
+        </p>
+        <div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadPlugins()}
+            className="flex items-center gap-1.5 text-xs"
+          >
+            <IconRefresh size={14} />
+            Reload plugins
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <SettingItem
-      name="Community plugins"
-      description={
-        <span>
-          Third-party plugins will be installed from here once the plugin host
-          ships. No community plugins are installed yet.
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between pb-1">
+        <span className="text-xs text-[var(--sat-text-muted)]">
+          {plugins.length} plugin{plugins.length === 1 ? "" : "s"} installed
         </span>
-      }
-    >
-      <span className="text-xs text-[var(--sat-text-muted)]">0 installed</span>
-    </SettingItem>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void loadPlugins()}
+          disabled={isLoading}
+          className="flex h-7 items-center gap-1.5 px-2.5 text-xs"
+        >
+          <IconRefresh size={13} className={isLoading ? "animate-spin" : ""} />
+          Reload
+        </Button>
+      </div>
+
+      {error && (
+        <p className="text-xs text-[var(--sat-state-danger)]">{error}</p>
+      )}
+
+      {plugins.map((plugin) => (
+        <SettingItem
+          key={plugin.id}
+          name={plugin.name}
+          description={
+            <div className="flex flex-col gap-1.5">
+              <span className="flex items-center gap-2">
+                <span className="text-xs text-[var(--sat-text-muted)]">
+                  v{plugin.version}
+                </span>
+                <StatusBadge status={plugin.status} />
+              </span>
+              {plugin.status.kind === "failed" && (
+                <span className="text-xs text-[var(--sat-state-danger)]">
+                  {plugin.status.reason}
+                </span>
+              )}
+              {plugin.capabilities.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  <span className="text-[11px] text-[var(--sat-text-muted)]">
+                    Capabilities:
+                  </span>
+                  {plugin.capabilities.map((cap) => (
+                    <Badge
+                      key={cap}
+                      variant="outline"
+                      className="h-4 border-[var(--sat-layout-border)] px-1.5 py-0 font-mono text-[10px] text-[var(--sat-text-muted)]"
+                    >
+                      {cap}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          }
+        >
+          <SettingToggle
+            checked={plugin.status.kind !== "disabled"}
+            onCheckedChange={(next) => void togglePlugin(plugin.id, next)}
+          />
+        </SettingItem>
+      ))}
+    </div>
   );
 }

@@ -28,6 +28,8 @@ pub struct AppState {
     /// host is `Send` (asserted in the crate) so it can sit behind this mutex
     /// across the Tauri command threads.
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
+    /// Tauri app handle for emitting events from background tasks or ports.
+    pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
 }
 
 impl Default for AppState {
@@ -40,6 +42,7 @@ impl Default for AppState {
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             indexing_generation: Arc::new(AtomicU64::new(0)),
             plugins: Arc::new(Mutex::new(None)),
+            app_handle: Arc::new(RwLock::new(None)),
         }
     }
 }

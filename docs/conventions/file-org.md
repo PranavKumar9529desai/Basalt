@@ -94,10 +94,15 @@ apps/tauri/src/
 │   │   ├── components/            # ExportDialog
 │   │   ├── lib/                   # pdf, commands
 │   │   ├── store.ts, types.ts, index.ts
-│   └── assets/                    # Asset health audit + orphan cleanup
-│       ├── components/            # AssetsView, AssetRow
-│       ├── hooks/                 # useAssetsIPC
+│   ├── assets/                    # Asset health audit + orphan cleanup
+│   │   ├── components/            # AssetsView, AssetRow
+│   │   ├── hooks/                 # useAssetsIPC
+│   │   ├── store.ts, types.ts, index.ts
+│   └── plugins/                   # WASM plugin manager & state (ADR-054)
+│       ├── hooks/                 # usePlugins, usePluginEvents
+│       ├── lib/                   # IPC callers, plugin utilities
 │       ├── store.ts, types.ts, index.ts
+
 ├── routes/
 │   ├── __root.tsx
 │   └── index.tsx

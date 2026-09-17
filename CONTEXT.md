@@ -190,32 +190,45 @@ the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 **plugin**: A WASM component compiled against the versioned WIT world
 (`basalt:plugin@0.1.0`); discovered from `.basalt/plugins/<id>/` directories.
 Plugins contribute to the same registries as first-party features; the shell
-imports no plugin code. Avoid: extension (use plugin), addon, add-on.
+imports no plugin code. Avoid: extension (reserve "extension" strictly for CM6
+editor extensions), addon, add-on.
 
 **plugin host**: The deep Rust module (`PluginHost` in `crates/basalt-plugin-host/`)
-that discovers, hosts, and unloads plugins. Four public methods:
-`boot` / `shutdown` / `enable` / `disable`. Runs plugin WASM on tokio blocking
-tasks; never on the webview or Rust main thread.
+that discovers, hosts, and unloads plugins. Five lifecycle methods (`boot`,
+`shutdown`, `enable`, `disable`, `plugins`) plus two dispatch/read seams
+(`execute_command`, `subscribers_of`). Runs plugin WASM on tokio blocking
+tasks; never on the webview or Rust main thread. Avoid: plugin engine, plugin manager.
 
 **WIT world**: The versioned typed contract (`basalt:plugin@0.x.y`) that defines
 what a plugin can import (vault, metadata, editor, ui, net, storage, search)
-and export (`plugin::init` / `plugin::deinit`). The source of truth for both
-host-side and guest-side generated bindings. Avoid: contract, interface (too
-general), SDK.
+and export (`plugin::init` / `plugin::deinit` / `plugin::handle-command`). The single
+source of truth for both host-side and guest-side generated bindings. Avoid: contract,
+interface (too general), SDK, plugin API.
 
-**capability**: A named permission declared in `manifest.json`
+**capability**: A named permission token declared in `manifest.json`
 (`"capabilities": ["vault:read", "editor:cm6", ...]`) and enforced by the host
 via a per-plugin `CapabilityGranter`. Denies WIT calls whose capability is
-not granted.
+not granted. Avoid: permission, scope, entitlement.
 
 **guest SDK**: The `basalt-plugin-sdk` crate that re-exports WIT-generated
-guest bindings + author helpers; the plugin-author-facing surface. Avoid:
-plugin API (that is the WIT world; the SDK is the Rust crate on top).
+guest bindings + author helpers (including the `generate_plugin!` macro);
+the plugin-author-facing surface. Avoid: plugin SDK (distinguish guest SDK vs host crate),
+plugin API.
+
+**plugin port**: A host-side Rust trait interface in `basalt-plugin-host` (`VaultPort`,
+`StoragePort`, `NetPort`, `EventsPort`, etc.) that decouples the `PluginHost` from the app
+environment. Avoid: host interface, backend seam.
+
+**plugin adapter**: A concrete app-side implementation in `apps/tauri/src-tauri/src/core/plugins/`
+(`AppVaultPort`, `AppStoragePort`, etc.) that satisfies a plugin port seam without leaking
+Tauri or app internals into the host crate. Avoid: port impl, plugin bridge.
 
 **CM6 extension bridge**: The path from a plugin's declarative JSON spec
 (exported via `editor::register_extension`) to a real CM6 `Extension` object
 constructed on the webview side. Plugins never inject arbitrary JavaScript
 into the editor.
+
+
 
 ## Paste model (ADR-049, ADR-055)
 

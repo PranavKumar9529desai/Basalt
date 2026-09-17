@@ -1,8 +1,9 @@
 ---
-status: open
+status: closed
 assignee:
 blocked_by: T8
 created: 2026-09-17
+closed: 2026-09-17
 map: ../plugin-system-map.md
 ---
 
@@ -30,4 +31,15 @@ Replace the dead stub in `CommunityPluginsSection.tsx` with a real plugin manage
 
 ## Resolution
 
-*tbd*
+Resolved (2026-09-17).
+1. `CommunityPluginsSection.tsx`: Replaced stub with full plugin management roster:
+   - Status badge (`Loaded` / `Failed` / `Disabled`) using shadcn `Badge`.
+   - Error callout for failed plugins.
+   - Capabilities rendered as shadcn `Badge` outline tags.
+   - Master enable/disable toggle using `SettingToggle` (`Switch`).
+   - Reload button with spinning icon using shadcn `Button`.
+2. Clean 3-layer architecture wiring:
+   - `features/settings/lib/communityPluginContext.ts`: Defines `CommunityPluginContext` + `useCommunityPlugins` (types-only import from `features/plugins`).
+   - `shared/CommunityPluginProvider.tsx`: Cross-feature orchestration bridging `usePlugins()` store into settings context.
+   - `app-shell/Overlays.tsx`: Wraps `SettingsModal` in `CommunityPluginProvider`.
+3. Verified clean with `bun run lint` and `tsc --noEmit`.

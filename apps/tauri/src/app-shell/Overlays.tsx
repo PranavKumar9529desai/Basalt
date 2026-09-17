@@ -8,6 +8,7 @@ import { lazy, Suspense } from "react";
 import type { PreviewDeps } from "../features/search";
 import { PasteAsPicker } from "../features/editor";
 import { IndexingProgressToast } from "../features/vault";
+import { CommunityPluginProvider } from "../shared";
 
 // Overlay modals are lazy (ADR-020 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
@@ -124,7 +125,9 @@ export function Overlays({
       <Suspense fallback={null}>
         <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
         <QuickSwitcher onOpen={onSearchOpen} onCreate={onCreateNote} />
-        <SettingsModal />
+        <CommunityPluginProvider>
+          <SettingsModal />
+        </CommunityPluginProvider>
         <ExportDialog previewDeps={previewDeps} />
         <TemplatePicker />
         <CreateTaskModal getActivePath={taskModal.getActivePath} />

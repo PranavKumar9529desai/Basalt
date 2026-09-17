@@ -10,7 +10,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, NoopEditor, NoopLog, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
+    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
     PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
 };
 use basalt_plugin_host::PluginHost;
@@ -73,6 +73,13 @@ impl EventsPort for RecordingEvents {
     fn emit(&self, _: &PluginId, _: &str, _: &str) {}
 }
 
+struct StderrLog;
+impl basalt_plugin_host::types::LogPort for StderrLog {
+    fn info(&self, m: &str) { eprintln!("[test info] {m}"); }
+    fn warn(&self, m: &str) { eprintln!("[test warn] {m}"); }
+    fn error(&self, m: &str) { eprintln!("[test error] {m}"); }
+}
+
 /// Context wired to the recording ports for one test.
 fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
     Arc::new(PluginContext {
@@ -81,7 +88,7 @@ fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
         vault: Arc::new(NoopVault),
         metadata: Arc::new(NoopMetadata),
         storage: Arc::new(RecordingStorage(rec.clone())),
-        log: Arc::new(NoopLog),
+        log: Arc::new(StderrLog),
         events: Arc::new(RecordingEvents),
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
@@ -186,6 +193,13 @@ fn boot_command_disable_enable_shutdown_round_trip() {
     assert_eq!(storage.get("duration").map(String::as_str), Some("1500"));
     drop(storage);
     assert_eq!(rec.notices.lock().len(), 1, "start shows a notice");
+
+    // T1: Event delivery — dispatch tick:second to subscribers. Pomodoro's
+    // handle-event export decrements remaining from 1500 to 1499 in storage.
+    host.dispatch_event("tick:second", "pomodoro");
+    let storage = rec.storage.lock();
+    assert_eq!(storage.get("remaining").map(String::as_str), Some("1499"));
+    drop(storage);
 
     // Disable: deinit, detach contributions, drop subscriptions (T1 cleanup).
     let pomodoro = PluginId::from("basalt.pomodoro");

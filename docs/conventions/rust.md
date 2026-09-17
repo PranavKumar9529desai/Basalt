@@ -4,9 +4,11 @@
 
 The Tauri backend lives in `apps/tauri/src-tauri/` (`src/lib.rs`, `src/commands/`
 for IPC handlers, `src/core/` for shared infrastructure, `src/error.rs` for the
-command error type). Domain crates under `crates/` (`basalt-parser`,
-`basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-search`) hold the
-compute. These rules keep the boundary between the two explicit and consistent.
+command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
+`basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
+`basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-plugin-host`, `basalt-plugin-sdk`)
+hold the compute. These rules keep the boundary between the two explicit and consistent.
+
 
 ### 11.1 Where thiserror goes
 

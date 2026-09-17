@@ -84,6 +84,14 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **rep**        | One measured iteration of a phase (warmup + reps per phase) | `reps?: number`, `ctx.i` parity          |
 | **step**       | One kernel-measured commit/paint (sync or async) | `step(fn)`, `stepAsync(fn)`              |
 | **stat row**   | Per-phase statistics (n, commitP50/mean/p50/p95/max) | `StatRow`, `formatBenchmarkReport`       |
+| **plugin**     | A WASM component in `.basalt/plugins/<id>/` (ADR-054) | `.basalt/plugins/pomodoro/`, `PluginId`  |
+| **plugin host**| The deep Rust module managing discovery & sandbox lifecycle | `PluginHost::boot()`, `PluginHost`     |
+| **WIT world**  | Versioned typed contract defining guest imports & exports | `basalt:plugin/plugin@0.1.0`, `plugin.wit` |
+| **capability** | Manifest-declared permission token enforced at the host seam | `"vault:read"`, `"editor:cm6"`, `"net:http"` |
+| **guest SDK**  | Crate exporting WIT-generated bindings + author helpers | `basalt-plugin-sdk`, `generate_plugin!` |
+| **plugin port**| Host-side Rust trait seam decoupling host from app | `VaultPort`, `StoragePort`, `NetPort` |
+| **plugin adapter** | App-side concrete implementation of a plugin port | `AppVaultPort`, `AppStoragePort`      |
+| **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment |
 
 Rules for every new component, hook, store, and file:
 
@@ -548,7 +556,8 @@ tree is in `AGENTS.md` (§1. Architecture).
 type(scope): description
 
 type: refactor | feat | fix | chore | docs | style | perf
-scope: app-shell | editor | tabs | vault | search | settings | ui | packages | rust
+scope: app-shell | editor | tabs | vault | search | settings | ui | packages | rust | plugins
+
 
 Examples:
 refactor(app-shell): merge layout/ and workspace/ into app-shell/

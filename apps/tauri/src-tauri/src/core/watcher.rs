@@ -38,6 +38,7 @@ pub fn start_watcher(
     let vault_arc = Arc::clone(&state.vault);
     let search_arc = Arc::clone(&state.search);
     let self_writes = Arc::clone(&state.self_writes);
+    let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
 
     let watcher = VaultWatcher::watch(
@@ -48,30 +49,26 @@ pub fn start_watcher(
             // BEFORE writing. Consume the marker and skip: the save path
             // already updated the cache and the search index, and the
             // frontend knows about its own writes. vault://file-changed
-            // must mean "changed by something OTHER than the app".
-            if let Ok(mut guard) = self_writes.lock() {
-                if guard.remove(&changed_path) {
+            // means "changed by something OTHER than this app session".
+            if let Ok(mut set) = self_writes.lock() {
+                if set.remove(&changed_path) {
                     return;
                 }
             }
 
-            // Update search index on .md file changes.
             if changed_path.extension().and_then(|e| e.to_str()) == Some("md") {
                 if let Ok(mut guard) = search_arc.write() {
                     if let Some(ref mut search) = *guard {
                         let path_str = changed_path.to_string_lossy().to_string();
                         if changed_path.exists() {
                             if let Ok(content) = std::fs::read_to_string(&changed_path) {
-                                // Extract inline tags (#tag) from content for the tags field.
-                                let tags: String = content
+                                let tags = content
                                     .split_whitespace()
                                     .filter(|w| w.starts_with('#') && w.len() > 1)
                                     .map(|w| w.trim_start_matches('#'))
                                     .collect::<Vec<_>>()
                                     .join(" ");
                                 let _ = search.update_document(&path_str, &content, &tags);
-                                // Batched: the idle flusher commits when
-                                // changes settle — never per event.
                                 let _ = search.flush_if_due();
                             }
                         } else {
@@ -94,6 +91,22 @@ pub fn start_watcher(
                     kind: kind.to_string(),
                     needs_tree_refresh: needs_refresh,
                 },
+            );
+
+            // T1 / T10: dispatch core event to plugin bus
+            let event_name = if changed_path.exists() {
+                "vault:modify"
+            } else {
+                "vault:delete"
+            };
+            let payload = serde_json::json!({
+                "path": changed_path.to_string_lossy()
+            })
+            .to_string();
+            crate::core::plugins::dispatch_event_async(
+                plugins_slot.clone(),
+                event_name.to_string(),
+                payload,
             );
         },
     )

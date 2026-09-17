@@ -2,6 +2,11 @@ import "./lib/commands";
 import "./lib/registrations";
 
 export { AppearanceEffects } from "./lib/appearance-effects";
+export {
+  CommunityPluginContext,
+  useCommunityPlugins,
+} from "./lib/communityPluginContext";
+export type { CommunityPluginRoster } from "./lib/communityPluginContext";
 export { SettingsModal } from "./components/SettingsModal";
 export {
   settingsRegistry,

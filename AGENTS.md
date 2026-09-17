@@ -152,6 +152,7 @@ apps/tauri/src/
 ├── features/               ← Business logic (zero cross-feature imports)
 │  ├── editor/  search/  settings/  tabs/  vault/  graph/  tasks/
 │  ├── canvas/  drawing/  calendar/  templates/  export/  assets/
+│  └── plugins/
 ├── routes/                 ← TanStack Router (2 routes max)
 └── main.tsx
 ```
@@ -339,6 +340,11 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add canvas business logic / rendering | `apps/tauri/src/features/canvas/`          |
 | Add canvas compute (Rust)             | `crates/basalt-canvas/`                    |
 | Add search/indexing compute           | `crates/basalt-search/`                    |
+| Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`         |
+| Add plugin host runtime / lifecycle   | `crates/basalt-plugin-host/`               |
+| Add plugin guest SDK bindings         | `crates/basalt-plugin-sdk/`                |
+| Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`   |
+
 
 ---
 
