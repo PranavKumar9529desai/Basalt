@@ -44,7 +44,9 @@ export function usePluginBridge(): void {
             id: cmdId,
             name: `${plugin.name}: ${cmdId.split(":").pop() ?? cmdId}`,
             category: plugin.name,
-            callback: () => runPluginCommand(cmdId),
+            callback: () => void runPluginCommand(cmdId).catch((err) => {
+              console.error(`[plugin command error] ${cmdId}:`, err);
+            }),
           });
         }
       }
@@ -101,13 +103,17 @@ export function usePluginBridge(): void {
       "plugin://registry/command",
       (event) => {
         const { commandId, title, pluginId } = event.payload;
-        commands.add(commandId);
-        commandService.register({
-          id: commandId,
-          name: title,
-          category: pluginId || "Plugins",
-          callback: () => runPluginCommand(commandId),
-        });
+        if (!commands.has(commandId)) {
+          commands.add(commandId);
+          commandService.register({
+            id: commandId,
+            name: title,
+            category: pluginId || "Plugins",
+            callback: () => void runPluginCommand(commandId).catch((err) => {
+              console.error(`[plugin command error] ${commandId}:`, err);
+            }),
+          });
+        }
       },
     );
     regCmd.then((u) => unlisteners.push(u)).catch(() => {});

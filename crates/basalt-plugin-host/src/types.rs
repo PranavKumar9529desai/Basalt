@@ -396,7 +396,7 @@ impl Default for PluginConfig {
         Self {
             epoch_interruption: true,
             epoch_tick_ms: 100,
-            epoch_deadline_ticks: 1,
+            epoch_deadline_ticks: 10,
             app_version: CURRENT_BASALT_VERSION.to_string(),
             api_version: CURRENT_API_VERSION.to_string(),
             cache_enabled: true,

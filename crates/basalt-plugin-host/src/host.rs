@@ -408,6 +408,9 @@ impl PluginHost {
         handle_command
             .call(&mut *store, (command_id.to_string(),))
             .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e:#}")))?;
+        handle_command
+            .post_return(&mut *store)
+            .map_err(|e| PluginError::Host(format!("plugin `{owner}`: post_return: {e:#}")))?;
         Ok(())
     }
 
@@ -454,6 +457,9 @@ impl PluginHost {
         handle_event
             .call(&mut *store, (event.to_string(), payload.to_string()))
             .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: handle-event: {e:#}")))?;
+        handle_event
+            .post_return(&mut *store)
+            .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: post_return: {e:#}")))?;
         Ok(())
     }
 }
