@@ -142,17 +142,17 @@ impl PluginHost {
 
         let mut linker: Linker<PluginData> = Linker::new(&engine);
         add_to_linker_sync(&mut linker)
-            .map_err(|e| PluginError::Host(format!("WASI p2 linker: {e}")))?;
+            .map_err(|e| PluginError::Host(format!("WASI p2 linker: {e:#}")))?;
         BasaltPlugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |data: &mut PluginData| data)
-            .map_err(|e| PluginError::Host(format!("bindgen linker: {e}")))?;
+            .map_err(|e| PluginError::Host(format!("bindgen linker: {e:#}")))?;
 
         let mut runtimes: Vec<PluginRuntime> = Vec::with_capacity(ready.len() + failed.len());
         for (manifest, dir) in ready {
             let component_path = dir.join(COMPONENT_FILE);
             let compiled = std::fs::read(&component_path)
-                .map_err(|e| format!("cannot read component: {e}"))
+                .map_err(|e| format!("cannot read component: {e:#}"))
                 .and_then(|bytes| {
-                    Component::new(&engine, &bytes).map_err(|e| format!("compile: {e}"))
+                    Component::new(&engine, &bytes).map_err(|e| format!("compile: {e:#}"))
                 });
             match compiled {
                 Ok(component) => runtimes.push(PluginRuntime {
@@ -251,20 +251,23 @@ impl PluginHost {
         match self.linker.instantiate(&mut store, &component) {
             Ok(instance) => {
                 let init = instance.get_typed_func::<(), ()>(&mut store, exports.init);
-                match init.and_then(|f| f.call(&mut store, ())) {
+                match init.and_then(|f| {
+                    self.engine_host.arm_epoch(&mut store);
+                    f.call(&mut store, ())
+                }) {
                     Ok(()) => {
                         rt.instance = Some((store, instance));
                         self.ctx.log.info(&format!("plugin `{id}`: Loaded"));
                     }
                     Err(e) => {
-                        rt.failure = Some(format!("init failed: {e}"));
+                        rt.failure = Some(format!("init failed: {e:#}"));
                         let reason = rt.failure.clone().unwrap_or_default();
                         self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
                     }
                 }
             }
             Err(e) => {
-                rt.failure = Some(format!("instantiation failed: {e}"));
+                rt.failure = Some(format!("instantiation failed: {e:#}"));
                 let reason = rt.failure.clone().unwrap_or_default();
                 self.ctx.log.error(&format!("plugin `{id}`: {reason}"));
             }
@@ -292,12 +295,12 @@ impl PluginHost {
                         if let Err(e) = deinit.call(&mut store, ()) {
                             self.ctx
                                 .log
-                                .warn(&format!("plugin `{id}`: deinit failed: {e}"));
+                                .warn(&format!("plugin `{id}`: deinit failed: {e:#}"));
                         }
                     }
                 }
                 Ok(None) => {}
-                Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e}")),
+                Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e:#}")),
             }
         }
     }
@@ -397,10 +400,12 @@ impl PluginHost {
 
         let handle_command = instance
             .get_typed_func::<(String,), ()>(&mut *store, exports.handle_command)
-            .map_err(|e| PluginError::Host(format!("plugin `{owner}`: no handle-command: {e}")))?;
+            .map_err(|e| {
+                PluginError::Host(format!("plugin `{owner}`: no handle-command: {e:#}"))
+            })?;
         handle_command
             .call(&mut *store, (command_id.to_string(),))
-            .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e}")))?;
+            .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e:#}")))?;
         Ok(())
     }
 }

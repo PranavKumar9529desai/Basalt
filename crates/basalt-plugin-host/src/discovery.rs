@@ -89,10 +89,18 @@ fn load_plugin(dir: &Path) -> std::result::Result<(PluginManifest, PathBuf), Fai
     };
 
     let manifest_path = dir.join(MANIFEST_FILE);
-    let manifest_str = fs::read_to_string(&manifest_path)
-        .map_err(|e| fail(PluginId::from(dir_name.clone()), format!("cannot read manifest: {e}")))?;
-    let manifest: PluginManifest = serde_json::from_str(&manifest_str)
-        .map_err(|e| fail(PluginId::from(dir_name.clone()), format!("invalid manifest: {e}")))?;
+    let manifest_str = fs::read_to_string(&manifest_path).map_err(|e| {
+        fail(
+            PluginId::from(dir_name.clone()),
+            format!("cannot read manifest: {e}"),
+        )
+    })?;
+    let manifest: PluginManifest = serde_json::from_str(&manifest_str).map_err(|e| {
+        fail(
+            PluginId::from(dir_name.clone()),
+            format!("invalid manifest: {e}"),
+        )
+    })?;
 
     if manifest.id != dir_name {
         return Err(fail(

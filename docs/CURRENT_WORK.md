@@ -182,4 +182,8 @@ integration slice — where the `PluginId` newtype cleanup lands. Full state in
 the map's Frontier block.
 
 
-## Charted — WASM plugin system (planning, wayfinder map)
+## Charted — WASM plugin system, app-side integration (wayfinder map)
+
+Map: `docs/wayfinder/plugin-system-map.md` — 8 tickets (T7–T14), all open.
+Frontier: T7 (vault+storage ports), T8 (frontend module), T11 (NetPort), T14 (PluginId newtype).
+All T1–T6 decisions closed in previous map; Phase 0 host crate shipped on `main`.

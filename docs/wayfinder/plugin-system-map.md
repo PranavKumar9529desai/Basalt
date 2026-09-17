@@ -6,71 +6,78 @@
 
 ## Destination
 
-A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime Component Model, versioned WIT contract (`basalt:plugin@0.1.0`), deep `PluginHost` module (`boot`/`shutdown`/`enable`/`disable`/`plugins`), capability-gated security, CM6 declarative extension bridge, registry integration through ADR-018 (ADR-018 Phase 5 resolved). Reaching the end of this map = every decision still open around that baseline is resolved and Phase 0 implementation can start with no open architectural questions.
+Wire the WASM plugin host into the Tauri app: real port implementations (vault, storage, registry, events, editor, search, net), frontend plugin manager, event delivery, so that a WASM plugin's I/O works end-to-end and the pomodoro showcase guest is live. Reaching the end of this map = every app-side port is real, plugin commands appear in the command palette, plugin state is visible in the UI, and event delivery works.
 
 ## Notes
 
 - Domain: plugin architecture for a Tauri (Rust) + React desktop Markdown workspace. Solo effort — no shared tracker needed.
-- Skills to consult: grilling, domain-modeling, codebase-design (deep modules; interface = everything a caller must know; seam/adapter/leverage vocabulary). For benchmark work: ADR-053 kernel + super-large-vault rule (AGENTS.md §6, ≥25k notes).
-- **Standing decisions — do NOT re-open** (ADR-054 + architecture doc):
+- Skills to consult: grilling, domain-modeling, codebase-design (deep modules; interface = everything a caller must know; seam/adapter/leverage vocabulary).
+- **Standing decisions — do NOT re-open** (ADR-054 + previous map):
   - `docs/adr/054-wasm-plugin-host.md` — accepted baseline.
-  - `docs/research/plugin-systems/plugin-host-architecture.md` — full design (module decomposition, WIT detail, threading flows, risks).
+  - `docs/research/plugin-systems/plugin-host-architecture.md` — full design.
   - Threading: plugin WASM on tokio blocking tasks, message-passing to Rust main + webview; never on hot paths.
-  - Security: capability manifest + WASM mechanical sandbox; no process isolation (ruled out).
+  - Security: capability manifest + WASM mechanical sandbox; no process isolation.
   - Editor: declarative JSON specs; host reconstructs CM6 Extensions; no arbitrary CM6 code in v0.1.0.
-  - Research reports: `docs/research/plugin-systems/` (Obsidian, VS Code, WASM runtimes, competitors, Tauri).
+  - Event bus: in-memory, live-only, JSON payloads, host-enforced namespacing, host-side subscription cleanup.
+  - Marketplace: local ZIP install v1, no hosted registry.
+  - Authoring: WASM-only (`wasm32-wasip2`), no JS path.
+- **Key seams (from exploration):**
+  - All app-side ports live in `apps/tauri/src-tauri/src/core/plugins.rs::build_context` — replace `Noop*` with real adapters.
+  - `AppState.vault: Arc<RwLock<Vault>>` is the vault seam; all vault commands lock it.
+  - `AppState.search: Arc<RwLock<Option<SearchState>>>` is the search seam.
+  - `CommandService.register()` in `packages/commands/src/service.ts` is the command registration seam (needs dynamic metadata path — `registerCommand` rejects ids not in `commands.json`).
+  - `viewRegistry.register()` in `packages/views/src/registry.ts` is the view registration seam.
+  - No ribbon registry exists today (hardcoded in `Ribbon.tsx`); no status bar component exists.
+  - No app-side event bus exists; Tauri `app_handle.emit()` is the model.
+  - No HTTP client exists in the Tauri app (needs new dep).
+  - `EditorController.modeCompartment` is the CM6 reconfigure seam for plugin extensions.
+  - `.basalt/plugins/<id>/data.json` is the storage path (ADR-037 Tier 3).
 
 ## Decisions so far
 
-- (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054. This closed the map's core question — the way is clear to the remaining open tickets below.
-- (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds (decoration/keymap/state-field/view-plugin), sub-ms construction, compartment-compatible. Schema: `{ pluginId, extensions: ExtensionSpec[] }`. Prototype in `packages/editor/src/prototypes/plugin-bridge.ts`.
-- (2026-09-16, T6 resolved) Guest SDK proven end-to-end: 48-line Rust sample + `wit-bindgen::generate!` + `cargo build --target wasm32-wasip2` → 80.7 KB real component; wasmtime-48 host drives init/handle-command/deinit with full dispatch-counter assertions. Toolchain needs no cargo-component. Corrected WIT preserved at `docs/research/plugin-systems/wit/plugin.wit` (reserved-keyword fix, `handle-command` export, cross-interface `use`). Host findings recorded in T6; Phase 0 SDK shape = wit-bindgen + helpers.
-- (2026-09-16, T5 resolved) wasmtime 48 microbenchmarks: warm 10-plugin load 14 ms (fits < 20 ms warm TTI; load stays off hot path), cold 470 ms one-time, host-call round trip 1.38 µs, epoch interruption free. AOT **recommended, not required** for Phase 0 (2.7× faster load, version-stamped artifacts). Report: `docs/research/plugin-systems/plugin-host-benchmark.md`.
-- (2026-09-16, T1 resolved) Plugin↔plugin + plugin↔core communication: **event bus** (`host.events.emit/on`), in-memory, live-only, JSON payloads. Core plugins emit on the same bus (v1 catalog: vault:* file events, workspace:file-open/close, settings:changed). Host-enforced namespacing — core `domain:event`, plugins must use own `plugin-id:event` prefix (prevents spoofing). Host-side subscription cleanup on deinit. No declared API surfaces in v1.
-- (2026-09-16, T3 resolved) Marketplace: **local ZIP install v1 + registry designed-but-not-shipped** (no hosted marketplace). Automated sandbox scan only (no human gate — WASM sandbox + capability manifest do the security work). In-app capability summary + network badge. Background check + manual apply (ADR-054 user-initiated). Manifest: `id`/`name`/`version`/`author`/`description`/`homepage`/`fundingUrl?`/`min-basalt-version`/`caps`.
-- (2026-09-16, T2 resolved) Plugin authoring: **WASM-only** — authors target `wasm32-wasip2` + `basalt:plugin` WIT world (Rust recommended; any wasm32-wasip2 language works). **No JS authoring path** — Javy/QuickJS rejected (core modules not components, void-void exports, one-shot invocation ≠ stateful lifecycle). AI-assisted Rust authoring makes JS unnecessary. All T1–T6 tickets **closed**.
+- (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054.
+- (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds, sub-ms construction, compartment-compatible.
+- (2026-09-16, T6 resolved) Guest SDK proven end-to-end: wit-bindgen + wasm32-wasip2 → real component.
+- (2026-09-16, T5 resolved) wasmtime 48 microbenchmarks: warm 10-plugin load 14 ms, cold 470 ms, host-call 1.38 µs.
+- (2026-09-16, T1 resolved) Event bus: in-memory, live-only, JSON payloads, host-enforced namespacing, host-side cleanup.
+- (2026-09-16, T3 resolved) Marketplace: local ZIP install v1, no hosted registry.
+- (2026-09-16, T2 resolved) WASM-only authoring, no JS path.
 
 ## Tickets
 
 | Ticket | Type | Blocked by | Status |
 |---|---|---|---|
-| [T1 - Inter-plugin communication](tickets/T1-inter-plugin-communication.md) | grilling | — | **closed** |
-| [T2 - JS plugin authoring path](tickets/T2-js-plugin-authoring.md) | grilling | — | **closed** |
-| [T3 - Plugin marketplace scope](tickets/T3-plugin-marketplace-scope.md) | grilling | — | **closed** |
-| [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
-| [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | **closed** |
-| [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
-**Frontier**: none — all six tickets closed, and Phase 0 implementation is underway on `main` (decisions complete; the map's job is done):
-- **slice 1** (`c5d41a1`): canonical WIT at `crates/basalt-plugin-sdk/wit/plugin.wit`, SDK `generate_plugin!()`, showcase `crates/basalt-plugin-pomodoro/` → verified WASM component.
-- **slice 2** (`a5b5a1c` + `9e3dc7b`): host crate `crates/basalt-plugin-host/` compiles; WIT host interfaces impl'd + capability-gated; discovery/lifecycle/registry bookkeeping; e2e boot→init→handle-command→shutdown against the real pomodoro component (calls resolved via `ComponentExportIndex` drill-down, T6 finding).
-- **slice 3** (`4e08787`): `PluginHost` facade (ADR-054 §5) — `enable`/`disable`, host-owned contribution routing, T1 subscription recording + deinit cleanup.
+| [T7 — Vault + Storage port wiring](tickets/T7-vault-storage-port.md) | task | — | **closed** |
+| [T8 — Frontend plugin module](tickets/T8-frontend-plugin-module.md) | task | — | **closed** |
+| [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md) | task | T7 | **open** |
+| [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **open** |
+| [T11 — NetPort](tickets/T11-net-port.md) | task | — | **closed** |
+| [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **open** |
+| [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **open** |
+| [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
 
-**Open items surfaced by the 2026-09-17 two-axis review** (implementation debt, not route decisions):
-- ✅ **Resolved (2026-09-17, `9dc7894`)**: `discovery::discover` hard-failed the whole boot on one bad plugin — now per-plugin isolation (`Discover { ready, failed }`, fixpoint dep propagation, cycles fail only their members).
-- ✅ **Resolved (2026-09-17, `9dc7894`)**: `WasmtimeEngine` epoch deadline was never armed — `EngineHost::arm_epoch` now sets a fresh deadline before every guest call, and epoch interruption defaults on.
-- Component cache still unconfigured (no `Config::cache`/`incremental_cache` wiring); T5 recommended AOT precompilation for Phase 0. *(spec, open)*
-- ✅ **Resolved (2026-09-17, `f2f04d3`)**: standards debt — internals `pub(crate)`, `anyhow` dropped, single capability source, `index_of`/`teardown` extracted, dead `owner_of_view` removed.
-- ✅ **Resolved (2026-09-17, ADR-054 §5 amended)**: interface drift — `boot(Arc<PluginContext>, &PluginConfig)`, `shutdown() -> ()`, `plugins() -> Vec`, and public `execute_command`/`subscribers_of` are now codified with rationale (the earlier five-method sketch was superseded by implementation).
-- ✅ **Resolved (2026-09-17, ADR-054 §12 note)**: Phase 1/2/3 host functions shipped inside Phase 0 — accepted: the WIT world is one versioned contract, so Phase 0 implements the full host-function surface (gated, inert) and Phases 1–3 track app-side integration.
-- Settings adapter absent — §12 Phase 0 lists "commands + settings"; the WIT world has no settings interface. *(spec, open)*
-- T1 delivery unwired — `handle-event` absent from `PluginExports`; subscriptions record but can never receive. *(spec, open)*
-- Standards debt remaining: `PluginId = String` (ADR-030 §12.3) — deferred to the app-wiring slice (not a blocker). *(standards, open)*
+**Frontier** (unblocked, unclaimed): T9, T10, T12. T13 blocked on T9. All four frontier tickets resolved 2026-09-17 (T7+T11 in one slice — same `build_context` file; T8 frontend module; T14 already mostly landed on `main`).
 
-**Next:** the review's spec bugs, standards debt, interface drift and phase-scope items are resolved. Remaining before Phase 0 closes: the settings contribution path (line below), T1 event delivery, component-cache wiring, and manifest/world-version validation — then wire the host into the app (`features/plugins/` + IPC), the ADR-054 Phase 0 integration slice (which is also where the `PluginId` newtype lands).
+- **T7** (`core/plugins/mod.rs` + `core/plugins/ports.rs`): real AppVaultPort (all 7 methods, self-writes/index contract) + AppStoragePort (`.basalt/plugins/<id>/data.json`) + AppNetPort (ureq 3.4.2). 76 tauri lib tests pass.
+- **T8** (`features/plugins/`): store + 2 hooks + IPC wrappers + types, tsc + lint clean.
+- **T14**: already a newtype on `main`; added Deref/AsRef only.
 
 ## Not yet specified
-- Plugin installer UX (browse/search/install flow) — **resolved by T3**: local install v1, registry designed-not-shipped; browse/install UI lands with the registry phase.
-- Plugin signing / safety scorecard — **resolved by T3**: automated sandbox scan + in-app capability summary + network badge; no signing in v1.
+
+- Plugin installer UX (browse/search/install flow) — resolved by T3: local install v1; browse/install UI lands with the registry phase.
 - WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen after Phase 0 when the first world bump is real.
-- WASM AOT precompilation during build (`wasmtime compile`, headless) — **resolved by T5**: recommended for Phase 0 (2.7× faster load, version-stamped); compile during install/first-run background pass, JIT fallback.
-- Plugin settings contribution path (§12 "RegistryAdapter for commands + settings" vs ADR-037 Tier 3) — no WIT surface exists yet; decide manifest-declared settings vs a WIT settings interface before Phase 0 closes.
+- WASM AOT precompilation during build — resolved by T5: recommended for Phase 0.
 - Manifest/world-version validation (`apiVersion` / `minBasaltVersion` checked at discovery) — currently unchecked; needs the accept/reject rule before plugins ship at scale.
-- T1 event **delivery** pass (`emit` → dispatch to `handle-event` of subscribers) — recording + cleanup shipped; re-entrant delivery still open.
+- Plugin settings contribution path — resolved by T13 (see ticket).
+- Editor port (CM6 extension bridge) — deferred to Phase 1 (ADR-054); T4 prototype exists at `packages/editor/src/prototypes/plugin-bridge.ts`.
+- MetadataPort — thin wrapper over `Vault::metadata()`/`all_tags()`/`backlink_sources()`; no decision needed, lands with T7 or as a follow-up slice.
+- SearchPort — thin wrapper over `SearchState::search_files`; no decision needed, lands as a follow-up slice after T7.
 
 ## Out of scope
 
-- Obsidian plugin compatibility layer (ADR-054 non-goal; returns only if the destination is redrawn).
+- Obsidian plugin compatibility layer (ADR-054 non-goal).
 - Process-isolated extension host, VS Code model (ADR-054 non-goal).
-- Mobile plugin support (ADR-054 non-goal; desktop only).
-- Auto-updates (ADR-054 non-goal; user-initiated by design — mechanism resolved by T3: background check, manual apply).
-- Plugin-to-plugin direct calls (`app.plugins.plugins[id]` pattern; interop via vault/storage/events only — events mechanism resolved by T1: event bus).
+- Mobile plugin support (ADR-054 non-goal).
+- Auto-updates (ADR-054 non-goal; user-initiated by design).
+- Plugin-to-plugin direct calls (interop via vault/storage/events only).
+- Editor port / CM6 bridge integration (Phase 1, not Phase 0 app-side).

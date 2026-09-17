@@ -195,6 +195,11 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         });
     }
 
+    // Kick the plugin host boot onto its own thread so wasm compile overlaps
+    // the webview instead of adding to TTI. Commands lazy-boot if it is still
+    // running when first invoked.
+    crate::core::plugins::dispatch_boot(state, &vault_path);
+
     // ADR-046: Two-tier boot — branch on cache state.
     // Mode 1 (warm): valid bincode cache → sync incremental reindex, vault fully populated.
     // Mode 2 (cold): no/corrupt cache → fast scan only, background indexing, vault empty.
@@ -373,6 +378,9 @@ pub fn set_vault(
     // (Re-)start the watcher.
     start_watcher(&state, &vault_path, &app)?;
     start_search_flusher(&state);
+
+    // Re-boot the plugin host for the newly selected vault.
+    crate::core::plugins::dispatch_boot(&state, &vault_path);
 
     // Cache restore and tree enumeration do not depend on each other.
     let tree_path = vault_path.clone();

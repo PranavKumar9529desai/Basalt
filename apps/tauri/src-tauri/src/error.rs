@@ -31,6 +31,9 @@ pub enum AppError {
     /// A search operation failed.
     #[error("{0}")]
     Search(String),
+    /// A plugin host operation failed (ADR-054).
+    #[error("{0}")]
+    Plugins(String),
     /// A filesystem operation failed.
     #[error("{0}")]
     Io(String),
@@ -72,6 +75,12 @@ impl From<basalt_parser::ParseError> for AppError {
 impl From<basalt_vault::GraphSnapshotError> for AppError {
     fn from(e: basalt_vault::GraphSnapshotError) -> Self {
         AppError::Other(e.to_string())
+    }
+}
+
+impl From<basalt_plugin_host::PluginError> for AppError {
+    fn from(e: basalt_plugin_host::PluginError) -> Self {
+        AppError::Plugins(e.to_string())
     }
 }
 

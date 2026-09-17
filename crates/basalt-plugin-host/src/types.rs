@@ -19,6 +19,20 @@ impl PluginId {
     }
 }
 
+impl std::ops::Deref for PluginId {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<str> for PluginId {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
 impl From<String> for PluginId {
     fn from(s: String) -> Self {
         Self(s)
@@ -246,6 +260,17 @@ pub struct PluginContext {
 /// No-op ports for tests. Every method is a silent no-op / empty vec / Ok(()).
 pub mod noop {
     use super::*;
+
+    pub struct NoopRegistry;
+    impl RegistryAdapter for NoopRegistry {
+        fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
+        fn execute_command(&self, _: &str) {}
+        fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+        fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+        fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
+        fn show_notice(&self, _: &str, _: Option<u32>) {}
+        fn show_modal(&self, _: &str, _: &str) {}
+    }
 
     pub struct NoopVault;
     impl VaultPort for NoopVault {

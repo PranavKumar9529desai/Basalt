@@ -9,7 +9,7 @@ use basalt_vault::{watcher::VaultWatcher, Vault};
 /// Global application state shared across Tauri COMMANDS.
 pub struct AppState {
     pub vault: Arc<RwLock<Vault>>,
-    pub vault_path: RwLock<Option<String>>,
+    pub vault_path: Arc<RwLock<Option<String>>>,
     pub watcher: RwLock<Option<VaultWatcher>>,
     /// `None` until the vault is loaded and the search index is ready.
     pub search: Arc<RwLock<Option<SearchState>>>,
@@ -23,17 +23,23 @@ pub struct AppState {
     /// Generation counter for background search indexing tasks.
     /// Used to cancel obsolete indexing loops when switching vaults.
     pub indexing_generation: Arc<AtomicU64>,
+    /// Booted plugin host + the vault path it was booted for (ADR-054). `None`
+    /// until the first `ensure_booted` for the current vault completes. The
+    /// host is `Send` (asserted in the crate) so it can sit behind this mutex
+    /// across the Tauri command threads.
+    pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
             vault: Arc::new(RwLock::new(Vault::new())),
-            vault_path: RwLock::new(None),
+            vault_path: Arc::new(RwLock::new(None)),
             watcher: RwLock::new(None),
             search: Arc::new(RwLock::new(None)),
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             indexing_generation: Arc::new(AtomicU64::new(0)),
+            plugins: Arc::new(Mutex::new(None)),
         }
     }
 }

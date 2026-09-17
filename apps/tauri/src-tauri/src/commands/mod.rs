@@ -12,6 +12,7 @@ pub mod frontmatter;
 pub mod kanban;
 pub mod media;
 pub mod notes;
+pub mod plugins;
 pub mod query;
 pub mod search;
 pub mod settings;
@@ -28,6 +29,7 @@ pub use notes::{
     autocomplete_links, autocomplete_tags, create_note, create_untitled_note, get_backlinks,
     get_tag_counts, rename_note,
 };
+pub use plugins::{list_plugins, run_plugin_command, set_plugin_enabled};
 
 pub use folders::{create_folder, delete_file, delete_paths, move_paths, rename_path};
 

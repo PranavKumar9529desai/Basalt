@@ -1,0 +1,49 @@
+//! Plugin manager IPC (ADR-054). The frontend's plugin-manager settings
+//! section lists plugins, toggles them, and routes palette commands back.
+
+use basalt_plugin_host::PluginId;
+use tauri::State;
+
+use crate::app_state::AppState;
+use crate::core::plugins::{ensure_booted, with_host, with_host_mut};
+use crate::error::{AppError, AppResult};
+
+/// Every installed plugin's status, in dependency order.
+#[tauri::command]
+pub async fn list_plugins(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
+    ensure_booted(&state).await?;
+    with_host(&state, |host| Ok(host.plugins())).await
+}
+
+/// Enable/disable a plugin by id. Returns the refreshed plugin list so the
+/// manager UI re-renders from one round-trip.
+#[tauri::command]
+pub async fn set_plugin_enabled(
+    id: String,
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
+    ensure_booted(&state).await?;
+    let plugin_id = PluginId::from(id);
+    with_host_mut(&state, move |host| {
+        if enabled {
+            host.enable(&plugin_id)?;
+        } else {
+            host.disable(&plugin_id)?;
+        }
+        Ok(host.plugins())
+    })
+    .await
+}
+
+/// Route a plugin command id to its owning plugin's `handle-command` export.
+#[tauri::command]
+pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) -> AppResult<()> {
+    ensure_booted(&state).await?;
+    with_host_mut(&state, move |host| {
+        host.execute_command(&command_id).map_err(AppError::from)
+    })
+    .await
+}

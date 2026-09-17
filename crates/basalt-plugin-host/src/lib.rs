@@ -23,7 +23,9 @@ pub(crate) mod registry_adapter;
 pub mod types;
 
 pub use host::PluginHost;
+pub use types::noop;
 pub use types::{
-    PluginConfig, PluginContext, PluginError, PluginId, PluginInfo, PluginManifest, PluginStatus,
-    Result,
+    EditorPort, EventsPort, HttpResponseData, LogPort, MetadataPort, NetPort, PluginConfig,
+    PluginContext, PluginError, PluginId, PluginInfo, PluginManifest, PluginStatus,
+    RegistryAdapter, Result, SearchPort, StoragePort, VaultPort,
 };

@@ -1,0 +1,224 @@
+//! Plugin host lifecycle for the app (ADR-054).
+//!
+//! Boots the WASM plugin host against the current vault's `<vault>/.basalt/
+//! plugins` directory and mediates access to it from commands. The vault,
+//! storage, and net seams are real adapters in [`ports`]; registry/editor/
+//! search/events/metadata remain no-op until their follow-up port pass.
+//!
+//! Threading: the host holds wasmtime state and is `Send` (asserted in the
+//! crate), so `AppState.plugins` keeps it behind a plain mutex. Plugin boots
+//! and every host call run on a blocking thread (never on the async reactor);
+//! the mutex guard is acquired *inside* the blocking closure, never across an
+//! `.await`.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use basalt_plugin_host::noop::{NoopEditor, NoopEvents, NoopMetadata, NoopRegistry, NoopSearch};
+use basalt_plugin_host::{LogPort, PluginConfig, PluginContext, PluginHost};
+
+use crate::app_state::AppState;
+use crate::error::{AppError, AppResult};
+
+use self::ports::{AppNetPort, AppStoragePort, AppVaultPort, PluginPorts};
+
+mod ports;
+
+/// Booted host + the vault path it belongs to. Mirrors the app-state field so
+/// the blocking boot closures can own a handle to it.
+type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_boot_reuses_existing_host() {
+        let vault = tempfile::tempdir().expect("temp vault");
+        let path = vault.path().to_str().expect("vault path");
+        let ports = PluginPorts::from_state(&AppState::default());
+        let plugins = Arc::new(Mutex::new(None));
+        boot_blocking(plugins.clone(), path, ports).expect("first boot");
+        std::fs::remove_dir(plugins_dir(path)).expect("remove empty plugins directory");
+        let ports = PluginPorts::from_state(&AppState::default());
+        boot_blocking(plugins, path, ports).expect("reuse host");
+        assert!(
+            !plugins_dir(path).exists(),
+            "existing host must not be rebooted"
+        );
+    }
+}
+
+/// Plugins live next to the workspace state, under the vault's `.basalt/`
+/// convention: `<vault>/.basalt/plugins/<id>/{manifest.json,plugin.wasm}`.
+pub fn plugins_dir(vault_path: &str) -> PathBuf {
+    Path::new(vault_path).join(".basalt").join("plugins")
+}
+
+/// Severity-prefixed plugin log lines to the `tauri dev` terminal. Host crate
+/// noise (boot failures, per-plugin init results) is already prefixed with the
+/// plugin id; a `[plugin]` banner keeps it greppable while the app owns no log
+/// service to route through.
+#[derive(Debug, Default)]
+pub struct AppLogPort;
+
+impl LogPort for AppLogPort {
+    fn info(&self, message: &str) {
+        eprintln!("[plugin] INFO {message}");
+    }
+    fn warn(&self, message: &str) {
+        eprintln!("[plugin] WARN {message}");
+    }
+    fn error(&self, message: &str) {
+        eprintln!("[plugin] ERROR {message}");
+    }
+}
+
+/// Port wiring for one boot: real vault/storage/net adapters, no-op registry/
+/// editor/search/events/metadata. `ports` is cloned once per adapter — all
+/// fields are `Arc`s, so that is cheap.
+fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> PluginContext {
+    PluginContext {
+        plugins_dir: plugins_dir.to_path_buf(),
+        registry: Arc::new(NoopRegistry),
+        vault: Arc::new(AppVaultPort::new(ports.clone())),
+        metadata: Arc::new(NoopMetadata),
+        storage: Arc::new(AppStoragePort::new(vault_root.to_string())),
+        log: Arc::new(AppLogPort),
+        events: Arc::new(NoopEvents),
+        editor: Arc::new(NoopEditor),
+        search: Arc::new(NoopSearch),
+        net: Arc::new(AppNetPort::default()),
+    }
+}
+
+fn current_vault(state: &AppState) -> AppResult<String> {
+    state
+        .vault_path
+        .read()
+        .map_err(|_| AppError::LockPoisoned("vault path"))?
+        .clone()
+        .ok_or(AppError::NoVault)
+}
+
+/// Blocking host boot: create the plugins dir, compile + `init` every plugin,
+/// store the result under its vault key. Runs on a blocking thread — the
+/// mutex guard is taken here, after the expensive work.
+fn boot_blocking(plugins: HostSlot, vault_path: &str, ports: PluginPorts) -> AppResult<()> {
+    // Idempotent: an existing boot for this vault is reused, so late
+    // dispatches (or a raced ensure_booted) don't rebuild the host.
+    {
+        let guard = plugins
+            .lock()
+            .map_err(|_| AppError::LockPoisoned("plugins"))?;
+        if let Some((booted_for, _)) = guard.as_ref() {
+            if booted_for == vault_path {
+                return Ok(());
+            }
+        }
+    }
+    let dir = plugins_dir(vault_path);
+    std::fs::create_dir_all(&dir).map_err(AppError::from)?;
+    let started = Instant::now();
+    let host = PluginHost::boot(
+        Arc::new(build_context(&dir, vault_path, &ports)),
+        &PluginConfig::default(),
+    )
+    .map_err(AppError::from)?;
+    eprintln!(
+        "[plugin] booted {} plugin(s) in {:.1}ms",
+        host.plugins().len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    let mut guard = plugins
+        .lock()
+        .map_err(|_| AppError::LockPoisoned("plugins"))?;
+    *guard = Some((vault_path.to_string(), host));
+    Ok(())
+}
+
+/// Fire-and-forget host boot for a freshly opened vault; called from the boot
+/// pipeline so plugin startup overlaps the webview instead of adding to TTI.
+pub fn dispatch_boot(state: &AppState, vault_path: &str) {
+    let Ok(guard) = state.plugins.lock() else {
+        return;
+    };
+    if let Some((booted_for, _)) = guard.as_ref() {
+        if booted_for == vault_path {
+            return;
+        }
+    }
+    drop(guard);
+    let plugins = state.plugins.clone();
+    let vault_path = vault_path.to_string();
+    let ports = PluginPorts::from_state(state);
+    let _ = std::thread::Builder::new()
+        .name("plugins-boot".into())
+        .spawn(move || {
+            if let Err(e) = boot_blocking(plugins, &vault_path, ports) {
+                eprintln!("[plugin] boot failed: {e}");
+            }
+        });
+}
+
+/// Ensure a host is booted for the current vault, booting on a blocking task
+/// if the background dispatch has not finished yet. Commands call this before
+/// touching the host; the vault is read from app state, never passed in.
+pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
+    let vault_path = current_vault(state)?;
+    // Fast path — may race dispatch_boot; a double boot is transient and the
+    // store is keyed by vault, so the last store wins harmlessly.
+    let slots = {
+        let guard = state
+            .plugins
+            .lock()
+            .map_err(|_| AppError::LockPoisoned("plugins"))?;
+        match guard.as_ref() {
+            Some((booted_for, _)) if booted_for == &vault_path => return Ok(()),
+            _ => state.plugins.clone(),
+        }
+    };
+    let ports = PluginPorts::from_state(state);
+    tauri::async_runtime::spawn_blocking(move || boot_blocking(slots, &vault_path, ports))
+        .await
+        .map_err(|e| AppError::Other(format!("plugin boot task panicked: {e}")))??;
+    Ok(())
+}
+
+/// Read-only host call seam: lock, borrow, run the work, on a blocking thread.
+pub async fn with_host<T, F>(state: &AppState, f: F) -> AppResult<T>
+where
+    T: Send + 'static,
+    F: Fn(&PluginHost) -> AppResult<T> + Send + 'static,
+{
+    let host = state.plugins.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let guard = host.lock().map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let (_, host) = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;
+        f(host)
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
+}
+
+/// Mutating host call seam (enable/disable/execute). Same shape as [with_host]
+/// but hands the closure a mutable borrow.
+pub async fn with_host_mut<T, F>(state: &AppState, f: F) -> AppResult<T>
+where
+    T: Send + 'static,
+    F: Fn(&mut PluginHost) -> AppResult<T> + Send + 'static,
+{
+    let host = state.plugins.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = host.lock().map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let (_, host) = guard
+            .as_mut()
+            .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;
+        f(host)
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
+}

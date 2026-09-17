@@ -34,21 +34,19 @@ use commands::{
     create_note, create_task, create_untitled_canvas, create_untitled_drawing,
     create_untitled_kanban, create_untitled_note, delete_file, delete_paths, get_asset_audit,
     get_assets, get_backlinks, get_graph, get_settings, get_tag_counts, get_task_line, get_tasks,
-    get_vault_tree, get_workspace, list_templates, media_server_url, move_paths, open_canvas,
-    open_daily_note, open_files, open_note, open_vault_dialog, parse_canvas, parse_drawing,
-    parse_frontmatter, read_drawing, read_kanban, read_template, reindex_vault, rename_note,
-    rename_path, reorganize_assets, resolve_note_kind, resolve_path, run_query,
-    save_attachment, save_canvas, save_drawing, save_files, save_kanban, save_note,
-    search_content, search_files, serialize_drawing, set_setting, set_vault,
-    set_workspace_key, toggle_task, update_task,
-    write_dev_report,
+    get_vault_tree, get_workspace, list_plugins, list_templates, media_server_url, move_paths,
+    open_canvas, open_daily_note, open_files, open_note, open_vault_dialog, parse_canvas,
+    parse_drawing, parse_frontmatter, read_drawing, read_kanban, read_template, reindex_vault,
+    rename_note, rename_path, reorganize_assets, resolve_note_kind, resolve_path,
+    run_plugin_command, run_query, save_attachment, save_canvas, save_drawing, save_files,
+    save_kanban, save_note, search_content, search_files, serialize_drawing, set_plugin_enabled,
+    set_setting, set_vault, set_workspace_key, toggle_task, update_task, write_dev_report,
 };
 
 use commands::copy_attachment_from_path;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-
     // WebKitGTK's DMABUF renderer stalls ~20s at webview init against the
     // NVIDIA proprietary driver on Wayland (measured: spawn→paint 23.3s →
     // 2.8s with WEBKIT_DISABLE_DMABUF_RENDERER=1). Force the non-DMABUF path
@@ -101,6 +99,9 @@ pub fn run() {
             autocomplete_tags,
             get_tag_counts,
             get_workspace,
+            list_plugins,
+            set_plugin_enabled,
+            run_plugin_command,
             set_workspace_key,
             create_note,
             create_untitled_note,

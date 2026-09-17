@@ -1,0 +1,15 @@
+import { invoke } from "@tauri-apps/api/core";
+
+import type { PluginInfo } from "../types";
+
+export const listPlugins = (): Promise<PluginInfo[]> =>
+  invoke<PluginInfo[]>("list_plugins");
+
+export const setPluginEnabled = (
+  id: string,
+  enabled: boolean,
+): Promise<PluginInfo[]> =>
+  invoke<PluginInfo[]>("set_plugin_enabled", { id, enabled });
+
+export const runPluginCommand = (commandId: string): Promise<void> =>
+  invoke<void>("run_plugin_command", { commandId });

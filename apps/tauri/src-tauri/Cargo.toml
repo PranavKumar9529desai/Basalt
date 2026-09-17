@@ -33,6 +33,7 @@ basalt-task = { path = "../../../crates/basalt-task" }
 basalt-canvas = { path = "../../../crates/basalt-canvas" }
 basalt-drawing = { path = "../../../crates/basalt-drawing" }
 basalt-kanban = { path = "../../../crates/basalt-kanban" }
+basalt-plugin-host = { path = "../../../crates/basalt-plugin-host" }
 thiserror = "2"
 # Range/206 parsing for the loopback media server (ADR-034 part A) — already
 # a transitive dep of tauri; promoted to allow direct use.
@@ -50,4 +51,5 @@ ignore = "0.4.23"
 tempfile = "3"
 chrono = "0.4"
 tauri-plugin-clipboard-manager = "2.3.3"
+ureq = "3.4.2"
 

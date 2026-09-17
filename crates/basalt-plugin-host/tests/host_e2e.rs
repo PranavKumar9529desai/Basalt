@@ -143,8 +143,11 @@ fn boot_command_disable_enable_shutdown_round_trip() {
     let (_tmp, plugins_dir) = plugin_dir(&wasm);
 
     let rec = Arc::new(Recorder::default());
-    let mut host = PluginHost::boot(ctx(plugins_dir, &rec), &PluginConfig::default())
-        .expect("boot should succeed");
+    let config = PluginConfig {
+        epoch_deadline_ticks: 100,
+        ..PluginConfig::default()
+    };
+    let mut host = PluginHost::boot(ctx(plugins_dir, &rec), &config).expect("boot should succeed");
 
     // Discovered + Loaded with the manifest's real capabilities.
     let states = host.plugins();
@@ -206,4 +209,33 @@ fn boot_command_disable_enable_shutdown_round_trip() {
 
     // Shutdown calls the guest's deinit export and must not trap.
     host.shutdown();
+}
+
+#[test]
+fn expired_epoch_rejects_boot_and_enable_with_full_cause() {
+    let wasm = guest_component();
+    let (_tmp, plugins_dir) = plugin_dir(&wasm);
+    let rec = Arc::new(Recorder::default());
+    let config = PluginConfig {
+        epoch_deadline_ticks: 0,
+        ..PluginConfig::default()
+    };
+    let mut host =
+        PluginHost::boot(ctx(plugins_dir, &rec), &config).expect("boot isolates failure");
+    let states = host.plugins();
+    let PluginStatus::Failed { reason } = &states[0].status else {
+        panic!("expired epoch must fail the plugin: {:?}", states[0].status);
+    };
+    assert!(reason.contains("wasm trap: interrupt"), "{reason}");
+
+    let pomodoro = PluginId::from("basalt.pomodoro");
+    let error = host
+        .enable(&pomodoro)
+        .expect_err("expired epoch rejects enable");
+    assert!(
+        error.to_string().contains("wasm trap: interrupt"),
+        "{error}"
+    );
+    assert!(rec.commands.lock().is_empty());
+    assert!(host.subscribers_of("tick:second").is_empty());
 }
