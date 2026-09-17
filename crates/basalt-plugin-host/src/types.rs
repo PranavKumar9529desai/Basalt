@@ -75,7 +75,7 @@ pub struct PluginManifest {
     #[serde(rename = "minBasaltVersion")]
     pub min_basalt_version: String,
     /// WIT world version this plugin was built against (defaults `0.1.0`).
-    #[serde(default = "default_api_version")]
+    #[serde(rename = "apiVersion", default = "default_api_version")]
     pub api_version: String,
     pub description: String,
     #[serde(default)]
@@ -363,6 +363,11 @@ pub mod noop {
 }
 pub use noop::*;
 
+/// Default app version when none is configured.
+pub const CURRENT_BASALT_VERSION: &str = "0.2.0";
+/// Canonical WIT world API version implemented by this host.
+pub const CURRENT_API_VERSION: &str = "0.1.0";
+
 /// Engine tuning. Phase 0 defaults match the T5 benchmark's recommended
 /// production shape: pooling allocator off (10-plugin warm load is 14 ms on
 /// the default allocator), epoch interruption on as the runaway backstop T5
@@ -378,6 +383,12 @@ pub struct PluginConfig {
     /// Ticks of grace a guest call gets before it traps (only meaningful when
     /// `epoch_interruption` is on).
     pub epoch_deadline_ticks: u64,
+    /// Current Basalt app version against which `manifest.minBasaltVersion` is validated.
+    pub app_version: String,
+    /// Supported WIT world API version against which `manifest.apiVersion` is validated.
+    pub api_version: String,
+    /// Enable on-disk compilation caching in wasmtime.
+    pub cache_enabled: bool,
 }
 
 impl Default for PluginConfig {
@@ -386,6 +397,9 @@ impl Default for PluginConfig {
             epoch_interruption: true,
             epoch_tick_ms: 100,
             epoch_deadline_ticks: 1,
+            app_version: CURRENT_BASALT_VERSION.to_string(),
+            api_version: CURRENT_API_VERSION.to_string(),
+            cache_enabled: true,
         }
     }
 }

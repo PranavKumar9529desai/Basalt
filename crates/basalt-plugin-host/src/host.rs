@@ -137,7 +137,7 @@ impl PluginHost {
     /// dependency, cycle, compile, instantiate, init) is logged through the
     /// ctx log port, marked `Failed { reason }`, and skipped (ADR-054 §5).
     pub fn boot(ctx: Arc<PluginContext>, config: &PluginConfig) -> Result<Self> {
-        let discovery::Discover { ready, failed } = discovery::discover(&ctx.plugins_dir)?;
+        let discovery::Discover { ready, failed } = discovery::discover(&ctx.plugins_dir, config)?;
 
         let engine_host = EngineHost::new(config)?;
         let engine = engine_host.engine().clone();

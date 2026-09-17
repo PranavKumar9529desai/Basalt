@@ -82,6 +82,11 @@ impl EngineHost {
         if config.epoch_interruption {
             cfg.epoch_interruption(true);
         }
+        if config.cache_enabled {
+            if let Ok(cache) = wasmtime::Cache::from_file(None) {
+                cfg.cache(Some(cache));
+            }
+        }
         let engine = Engine::new(&cfg).map_err(|e| PluginError::Engine(e.to_string()))?;
 
         let epoch_running = Arc::new(AtomicBool::new(false));

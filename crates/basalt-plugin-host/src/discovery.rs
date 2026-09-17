@@ -29,9 +29,66 @@ pub struct FailedPlugin {
     pub reason: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SimpleSemver {
+    pub major: u32,
+    pub minor: u32,
+    pub patch: u32,
+}
+
+impl SimpleSemver {
+    pub(crate) fn parse(s: &str) -> Option<Self> {
+        let clean = s.trim().trim_start_matches('v');
+        let version_part = clean.split('-').next()?.trim();
+        let mut parts = version_part.split('.');
+        let major = parts.next()?.parse::<u32>().ok()?;
+        let minor = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+        let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+        Some(Self { major, minor, patch })
+    }
+}
+
+fn validate_versions(manifest: &PluginManifest, config: &PluginConfig) -> std::result::Result<(), String> {
+    if !manifest.min_basalt_version.trim().is_empty() {
+        let req_app = SimpleSemver::parse(&manifest.min_basalt_version).ok_or_else(|| {
+            format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version)
+        })?;
+        let current_app = SimpleSemver::parse(&config.app_version).unwrap_or(SimpleSemver {
+            major: 0,
+            minor: 2,
+            patch: 0,
+        });
+        if req_app > current_app {
+            return Err(format!(
+                "requires Basalt >= {}, but running {}",
+                manifest.min_basalt_version, config.app_version
+            ));
+        }
+    }
+
+    if !manifest.api_version.trim().is_empty() {
+        let req_api = SimpleSemver::parse(&manifest.api_version).ok_or_else(|| {
+            format!("invalid apiVersion `{}`", manifest.api_version)
+        })?;
+        let host_api = SimpleSemver::parse(&config.api_version).unwrap_or(SimpleSemver {
+            major: 0,
+            minor: 1,
+            patch: 0,
+        });
+        if req_api.major != host_api.major || req_api.minor != host_api.minor {
+            return Err(format!(
+                "requires WIT apiVersion {}, but host supports {}",
+                manifest.api_version, config.api_version
+            ));
+        }
+    }
+
+    Ok(())
+}
+
 /// Scan `plugins_dir` for subdirectories containing `manifest.json`, isolating
 /// per-plugin failures (see module docs).
-pub fn discover(plugins_dir: &Path) -> Result<Discover> {
+pub fn discover(plugins_dir: &Path, config: &PluginConfig) -> Result<Discover> {
     if !plugins_dir.is_dir() {
         return Err(PluginError::Discovery(format!(
             "plugin directory does not exist: {}",
@@ -59,7 +116,7 @@ pub fn discover(plugins_dir: &Path) -> Result<Discover> {
     let mut ready = Vec::new();
     let mut failed = Vec::new();
     for dir in dirs {
-        match load_plugin(&dir) {
+        match load_plugin(&dir, config) {
             Ok(entry) => ready.push(entry),
             Err(failed_plugin) => failed.push(failed_plugin),
         }
@@ -76,7 +133,10 @@ pub fn discover(plugins_dir: &Path) -> Result<Discover> {
 }
 
 /// Validate one plugin directory into a ready entry or a failure.
-fn load_plugin(dir: &Path) -> std::result::Result<(PluginManifest, PathBuf), FailedPlugin> {
+fn load_plugin(
+    dir: &Path,
+    config: &PluginConfig,
+) -> std::result::Result<(PluginManifest, PathBuf), FailedPlugin> {
     let dir_name = dir
         .file_name()
         .unwrap_or_default()
@@ -114,6 +174,10 @@ fn load_plugin(dir: &Path) -> std::result::Result<(PluginManifest, PathBuf), Fai
 
     if let Err(e) = validate_capabilities(&manifest) {
         return Err(fail(manifest.id.clone(), e.to_string()));
+    }
+
+    if let Err(reason) = validate_versions(&manifest, config) {
+        return Err(fail(manifest.id.clone(), reason));
     }
 
     let component_path = dir.join(COMPONENT_FILE);
@@ -279,7 +343,7 @@ mod tests {
     #[test]
     fn missing_plugins_dir_is_hard_error() {
         let tmp = tempfile::tempdir().unwrap();
-        assert!(discover(&tmp.path().join("nope")).is_err());
+        assert!(discover(&tmp.path().join("nope"), &PluginConfig::default()).is_err());
     }
 
     #[test]
@@ -288,7 +352,7 @@ mod tests {
         write_plugin(tmp.path(), "good", &[], &["storage:kv"]);
         write_plugin(tmp.path(), "bad", &[], &["hack:everything"]);
 
-        let d = discover(tmp.path()).unwrap();
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
         assert_eq!(d.ready.len(), 1);
         assert_eq!(d.ready[0].0.id, "good");
         assert_eq!(d.failed.len(), 1);
@@ -301,7 +365,7 @@ mod tests {
         write_plugin(tmp.path(), "good", &[], &["storage:kv"]);
         write_plugin(tmp.path(), "orphan", &["ghost"], &["storage:kv"]);
 
-        let d = discover(tmp.path()).unwrap();
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
         assert_eq!(d.ready.len(), 1);
         assert_eq!(d.ready[0].0.id, "good");
         assert_eq!(d.failed.len(), 1);
@@ -315,7 +379,7 @@ mod tests {
         write_plugin(tmp.path(), "a", &["b"], &["storage:kv"]);
         write_plugin(tmp.path(), "b", &["a"], &["storage:kv"]);
 
-        let d = discover(tmp.path()).unwrap();
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
         assert!(d.ready.is_empty());
         let ids: HashSet<&str> = d.failed.iter().map(|f| f.id.as_str()).collect();
         assert_eq!(ids, HashSet::from(["a", "b"]));
@@ -327,9 +391,64 @@ mod tests {
         write_plugin(tmp.path(), "app", &["lib"], &["storage:kv"]);
         write_plugin(tmp.path(), "lib", &[], &["storage:kv"]);
 
-        let d = discover(tmp.path()).unwrap();
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
         let ids: Vec<&str> = d.ready.iter().map(|(m, _)| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lib", "app"]);
         assert!(d.failed.is_empty());
+    }
+
+    #[test]
+    fn rejects_higher_min_basalt_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("future-plugin");
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "id": "future-plugin",
+            "name": "future-plugin",
+            "version": "1.0.0",
+            "minBasaltVersion": "99.0.0",
+            "description": "",
+            "capabilities": ["storage:kv"],
+        });
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join(COMPONENT_FILE), b"not-a-real-wasm").unwrap();
+
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
+        assert!(d.ready.is_empty());
+        assert_eq!(d.failed.len(), 1);
+        assert_eq!(d.failed[0].id, "future-plugin");
+        assert!(d.failed[0].reason.contains("requires Basalt >= 99.0.0"));
+    }
+
+    #[test]
+    fn rejects_incompatible_api_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("future-api");
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "id": "future-api",
+            "name": "future-api",
+            "version": "1.0.0",
+            "minBasaltVersion": "0.1.0",
+            "apiVersion": "2.0.0",
+            "description": "",
+            "capabilities": ["storage:kv"],
+        });
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join(COMPONENT_FILE), b"not-a-real-wasm").unwrap();
+
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
+        assert!(d.ready.is_empty());
+        assert_eq!(d.failed.len(), 1);
+        assert_eq!(d.failed[0].id, "future-api");
+        assert!(d.failed[0].reason.contains("requires WIT apiVersion 2.0.0"));
     }
 }
