@@ -165,11 +165,18 @@ Shipped on `main`:
   `boot`/`shutdown`/`enable`/`disable`/`plugins`; host owns contribution
   routing and T1 `events::on` subscriptions (dropped on deinit/disable).
   7 unit + 1 e2e green; clippy `-D warnings` + fmt clean.
+- **Slice 4** (`9dc7894`, `f2f04d3`): 2026-09-17 review follow-ups —
+  per-plugin discovery isolation (`Discover { ready, failed }`) with epoch
+  deadlines armed per guest call (epoch interruption on by default);
+  standards pass (internals `pub(crate)`, `anyhow` dropped, single capacity
+  source, `index_of`/`teardown`). ADR-054 §5 amended to codify the shipped
+  interface shape + the phase-ordering note; 13 unit + 1 e2e green.
 
-**Next:** reconcile the 2026-09-17 review findings (recorded in the map's
-Frontier block — discovery error isolation, epoch deadline no-op, settings
-adapter, T1 delivery, §5 interface drift, standards debt), then wire the host
-into the app (`features/plugins/` store + IPC), the Phase 0 integration slice.
+**Next:** the remaining Phase 0 spec items (settings contribution path, T1
+event delivery, component-cache wiring, manifest/world-version validation),
+then wire the host into the app (`features/plugins/` store + IPC), the Phase 0
+integration slice — where the `PluginId` newtype cleanup lands. Full state in
+the map's Frontier block.
 
 
 ## Charted — WASM plugin system (planning, wayfinder map)

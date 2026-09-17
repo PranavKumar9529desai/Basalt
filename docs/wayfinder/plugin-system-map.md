@@ -46,15 +46,17 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 - **slice 3** (`4e08787`): `PluginHost` facade (ADR-054 §5) — `enable`/`disable`, host-owned contribution routing, T1 subscription recording + deinit cleanup.
 
 **Open items surfaced by the 2026-09-17 two-axis review** (implementation debt, not route decisions):
-- `discovery::discover` hard-fails the whole boot on one bad plugin — contradicts ADR-054 error isolation (log + skip). *(spec)*
-- `WasmtimeEngine` epoch interruption is a no-op — no `store.set_epoch_deadline` is ever set; component cache unconfigured. *(spec)*
-- Settings adapter absent — §12 Phase 0 lists "commands + settings"; the WIT world has no settings interface. *(spec)*
-- T1 delivery unwired — `handle-event` absent from `PluginExports`; subscriptions record but can never receive. *(spec)*
-- Phase 1/2/3 host functions (editor/ui/net/search) shipped inside Phase 0 — accept or gate. *(spec)*
-- Interface drift from §5: `boot(Arc<PluginContext>, &PluginConfig)`, `shutdown() -> ()`, `plugins() -> Vec`, extra public `execute_command`/`subscribers_of`. *(spec)*
-- Standards debt: `PluginId = String` (ADR-030 §12.3), `anyhow` in `crates/`, duplicated teardown/scans, `pub` internals. *(standards)*
+- ✅ **Resolved (2026-09-17, `9dc7894`)**: `discovery::discover` hard-failed the whole boot on one bad plugin — now per-plugin isolation (`Discover { ready, failed }`, fixpoint dep propagation, cycles fail only their members).
+- ✅ **Resolved (2026-09-17, `9dc7894`)**: `WasmtimeEngine` epoch deadline was never armed — `EngineHost::arm_epoch` now sets a fresh deadline before every guest call, and epoch interruption defaults on.
+- Component cache still unconfigured (no `Config::cache`/`incremental_cache` wiring); T5 recommended AOT precompilation for Phase 0. *(spec, open)*
+- ✅ **Resolved (2026-09-17, `f2f04d3`)**: standards debt — internals `pub(crate)`, `anyhow` dropped, single capability source, `index_of`/`teardown` extracted, dead `owner_of_view` removed.
+- ✅ **Resolved (2026-09-17, ADR-054 §5 amended)**: interface drift — `boot(Arc<PluginContext>, &PluginConfig)`, `shutdown() -> ()`, `plugins() -> Vec`, and public `execute_command`/`subscribers_of` are now codified with rationale (the earlier five-method sketch was superseded by implementation).
+- ✅ **Resolved (2026-09-17, ADR-054 §12 note)**: Phase 1/2/3 host functions shipped inside Phase 0 — accepted: the WIT world is one versioned contract, so Phase 0 implements the full host-function surface (gated, inert) and Phases 1–3 track app-side integration.
+- Settings adapter absent — §12 Phase 0 lists "commands + settings"; the WIT world has no settings interface. *(spec, open)*
+- T1 delivery unwired — `handle-event` absent from `PluginExports`; subscriptions record but can never receive. *(spec, open)*
+- Standards debt remaining: `PluginId = String` (ADR-030 §12.3) — deferred to the app-wiring slice (not a blocker). *(standards, open)*
 
-**Next:** reconcile the open items above, then wire the host into the app (`features/plugins/` + IPC) — the ADR-054 Phase 0 integration slice.
+**Next:** the review's spec bugs, standards debt, interface drift and phase-scope items are resolved. Remaining before Phase 0 closes: the settings contribution path (line below), T1 event delivery, component-cache wiring, and manifest/world-version validation — then wire the host into the app (`features/plugins/` + IPC), the ADR-054 Phase 0 integration slice (which is also where the `PluginId` newtype lands).
 
 ## Not yet specified
 - Plugin installer UX (browse/search/install flow) — **resolved by T3**: local install v1, registry designed-not-shipped; browse/install UI lands with the registry phase.

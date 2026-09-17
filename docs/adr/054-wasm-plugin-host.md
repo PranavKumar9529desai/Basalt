@@ -34,29 +34,48 @@ Basalt already ships WASM infrastructure (`crates/basalt-wasm/`: `graph-wasm`, `
 
 ### The module interface
 
-`PluginHost` is the deep module (codebase-design vocabulary). Five public methods, all behavior behind them:
+`PluginHost` is the deep module (codebase-design vocabulary). Five lifecycle methods plus two dispatch/read seams, all behavior behind them:
 
 ```rust
 pub struct PluginHost { /* private */ }
 
 impl PluginHost {
     /// Discover all plugins, instantiate in dependency order, init, register contributions.
-    /// Error isolation: a failing plugin is logged and skipped, boot continues.
-    pub fn boot(ctx: PluginContext) -> Result<Self, PluginError>;
+    /// Error isolation: a failing plugin is logged, marked `Failed { reason }`, skipped;
+    /// boot continues (only an unreadable plugins dir fails boot).
+    pub fn boot(ctx: Arc<PluginContext>, config: &PluginConfig) -> Result<Self, PluginError>;
 
-    /// Graceful shutdown in reverse-dependency order.
-    pub fn shutdown(&mut self) -> Result<()>;
+    /// Graceful shutdown in reverse-dependency order. Infallible: one plugin's
+    /// failing `deinit` is logged and the rest still unload.
+    pub fn shutdown(&mut self);
 
-    /// Runtime enable / disable (calls init / deinit, re-registers / detaches contributions).
-    pub fn enable(&mut self, id: PluginId) -> Result<()>;
-    pub fn disable(&mut self, id: PluginId) -> Result<()>;
+    /// Runtime enable / disable (calls init / deinit, re-registers / detaches
+    /// contributions and subscriptions).
+    pub fn enable(&mut self, id: &str) -> Result<(), PluginError>;
+    pub fn disable(&mut self, id: &str) -> Result<(), PluginError>;
 
-    /// Loaded plugins with status (Loaded | Failed{reason} | Disabled).
-    pub fn plugins(&self) -> &[PluginInfo];
+    /// Snapshot of every plugin with status (Loaded | Failed{reason} | Disabled).
+    pub fn plugins(&self) -> Vec<PluginInfo>;
+
+    /// Route a command id to the plugin that registered it — the host→guest leg
+    /// of `ui::register-command`.
+    pub fn execute_command(&mut self, command_id: &str) -> Result<(), PluginError>;
+
+    /// Plugin ids subscribed to `event` (T1). The delivery pass and the e2e test
+    /// read this before dispatching `handle-event`.
+    pub fn subscribers_of(&self, event: &str) -> Vec<PluginId>;
 }
 ```
 
-`PluginContext` carries only ports (interfaces): vault read, vault write, settings store, registries, search, HTTP client. The implementation composes internal modules with their own internal seams: `PluginDiscovery` (scan `.basalt/plugins/`, parse manifests, validate worlds, topological sort), `PluginLifecycle` (per-plugin state machine, error isolation), `WasmtimeEngine` (shared engine, incremental compilation cache, pooling allocator, epoch timer), `HostFunctions` (WIT-generated host implementations), `RegistryAdapter` (routes WIT calls to existing registries), `CapabilityEnforcer` (grants from manifest capabilities).
+This refines the original five-method sketch (2026-09-16) after implementation clarified the shapes; the architecture is unchanged, but the earlier signatures no longer matched the code and were superseded:
+
+- **`Arc<PluginContext>` + `&PluginConfig`.** `PluginContext` holds ten `Arc<dyn Port>` fields and is cloned into every per-plugin store, so `Arc` shares the one context rather than cloning the port set per call — and lets the app retain its own handle. Engine tuning (incremental cache, epoch timer) has to enter from the app somewhere; `&PluginConfig` makes it explicit and test-overridable instead of a hidden global.
+- **`shutdown` returns `()`.** Teardown is infallible by design: one plugin's failing `deinit` must not block unloading the rest at app exit, so per-plugin errors are logged and skipped. A `Result` would advertise a decision the caller cannot act on.
+- **`plugins()` returns an owned `Vec`.** `PluginInfo` is assembled on demand from internal runtime state; there is no stored slice to borrow. `&[PluginInfo]` would force a cached mirror of that state — a second source of truth invalidated on every lifecycle transition. Owned snapshots also serialize straight to the UI over IPC.
+- **`enable`/`disable` borrow the id (`&str`).** The caller already holds the id (a command argument, a UI selection); taking `PluginId` by value would allocate just to look up. When `PluginId` becomes a newtype this becomes `&PluginId` — same borrow semantics.
+- **`execute_command` + `subscribers_of` belong to the interface.** The original five-method sketch omitted the host→guest legs: without `execute_command` a registered command can never run, and event delivery has to ask who subscribed. Both are dispatch/read seams, not new state.
+
+`PluginContext` carries only ports (interfaces): vault read/write, metadata, storage, logging, events, editor bridge, search, HTTP, and the registry adapter. (The plugin **settings** contribution path — §12 Phase 0's "commands + settings" — is still open; tracked in the plugin-system map.) The implementation composes internal modules with their own internal seams: `PluginDiscovery` (scan `.basalt/plugins/`, parse manifests, validate worlds, topological sort), `PluginLifecycle` (per-plugin state machine, error isolation), `WasmtimeEngine` (shared engine, incremental compilation cache, epoch timer), `HostFunctions` (WIT-generated host implementations), `RegistryAdapter` (routes WIT calls to existing registries), `CapabilityEnforcer` (grants from manifest capabilities).
 
 ### The WIT world — `basalt:plugin@0.1.0`
 
@@ -101,6 +120,8 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 - **Phase 3 (network + search)** — `net::http_request`, `search::query`, capability gating.
 - ~~**Phase 4 (JS authors)** — Javy-style JS→WASM pipeline; same WIT world, different compilation target.~~ **Dropped 2026-09-16 by T2 decision** (wayfinder ticket): WASM-only plugins, no JS authoring path. Core plugins already cover the common feature set, AI-assisted Rust authoring lowers the bar for community plugins, and Javy's output (core modules, void-void exports, one-shot invocation) is incompatible with the component-model world and stateful plugin lifecycle. Any `wasm32-wasip2`-targeting language works with the same WIT world.
 - **Phase 5 (marketplace)** — GitHub-based registry, in-app discovery/install/update (Obsidian model).
+
+**On phase ordering (2026-09-17).** The WIT world is a *single versioned contract*: a guest component declares all its interfaces at compile time, so shipping world `0.1.0` with only the Phase 0 host functions would force a world bump the moment `editor`/`ui`/`net`/`search` landed — recompiling every guest. Phase 0 therefore implements the **full host-function surface** (capability-gated and inert until a guest calls it), while Phases 1–3 deliver the *app-side integration* each interface needs: the CM6 bridge, dock/ribbon/status rendering, and the T1 event-delivery pass. Phase labels track app-side integration, not the presence of host stubs.
 
 ## Non-goals
 
