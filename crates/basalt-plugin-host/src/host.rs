@@ -62,12 +62,30 @@ impl PluginExports {
 struct PluginRuntime {
     manifest: PluginManifest,
     dir: PathBuf,
-    /// Compiled component — reusable across enable/disable cycles.
-    component: Component,
+    /// Compiled component — reusable across enable/disable cycles. `None` when
+    /// the plugin failed discovery (bad manifest / missing component).
+    component: Option<Component>,
     /// Live instance (None when disabled or failed).
     instance: Option<(Store<PluginData>, Instance)>,
-    /// Failure reason, if instantiation/init failed.
+    /// Failure reason, if discovery/instantiation/init failed.
     failure: Option<String>,
+}
+
+/// Minimal manifest for a plugin that failed before its manifest could be
+/// parsed, so its failure is still reportable through `plugins()`.
+fn fallback_manifest(id: &str) -> PluginManifest {
+    PluginManifest {
+        id: id.to_string(),
+        name: id.to_string(),
+        version: "0.0.0".to_string(),
+        min_basalt_version: "0.0.0".to_string(),
+        api_version: "0.1.0".to_string(),
+        description: String::new(),
+        author: String::new(),
+        homepage: String::new(),
+        capabilities: Vec::new(),
+        dependencies: Vec::new(),
+    }
 }
 
 impl PluginRuntime {
@@ -111,12 +129,12 @@ pub struct PluginHost {
 impl PluginHost {
     /// Discover + compile + init every plugin in `ctx.plugins_dir`.
     ///
-    /// Errors only on discovery-level failures (bad manifest, missing
-    /// component, dependency cycle). Per-plugin instantiation/init failures
-    /// are isolated: logged through the ctx log port, marked Failed, boot
-    /// continues.
+    /// Only a broken plugins directory fails boot. Every per-plugin problem
+    /// (bad manifest, unknown capability, missing component, broken
+    /// dependency, cycle, compile, instantiate, init) is logged through the
+    /// ctx log port, marked `Failed { reason }`, and skipped (ADR-054 §5).
     pub fn boot(ctx: Arc<PluginContext>, config: &PluginConfig) -> Result<Self> {
-        let discovered = discovery::discover(&ctx.plugins_dir)?;
+        let discovery::Discover { ready, failed } = discovery::discover(&ctx.plugins_dir)?;
 
         let engine_host = EngineHost::new(config)?;
         let engine = engine_host.engine().clone();
@@ -127,23 +145,43 @@ impl PluginHost {
         BasaltPlugin::add_to_linker::<_, HasSelf<_>>(&mut linker, |data: &mut PluginData| data)
             .map_err(|e| PluginError::Host(format!("bindgen linker: {e}")))?;
 
-        let mut runtimes: Vec<PluginRuntime> = Vec::with_capacity(discovered.len());
-        for (manifest, dir) in discovered {
+        let mut runtimes: Vec<PluginRuntime> = Vec::with_capacity(ready.len() + failed.len());
+        for (manifest, dir) in ready {
             let component_path = dir.join(COMPONENT_FILE);
-            let bytes = std::fs::read(&component_path).map_err(|e| PluginError::Wasm {
-                id: manifest.id.clone(),
-                message: format!("cannot read component: {e}"),
-            })?;
-            let component = Component::new(&engine, &bytes).map_err(|e| PluginError::Wasm {
-                id: manifest.id.clone(),
-                message: format!("compile: {e}"),
-            })?;
+            let compiled = std::fs::read(&component_path)
+                .map_err(|e| format!("cannot read component: {e}"))
+                .and_then(|bytes| {
+                    Component::new(&engine, &bytes).map_err(|e| format!("compile: {e}"))
+                });
+            match compiled {
+                Ok(component) => runtimes.push(PluginRuntime {
+                    manifest,
+                    dir,
+                    component: Some(component),
+                    instance: None,
+                    failure: None,
+                }),
+                Err(reason) => {
+                    ctx.log
+                        .error(&format!("plugin `{}`: {reason}", manifest.id));
+                    runtimes.push(PluginRuntime {
+                        manifest,
+                        dir,
+                        component: None,
+                        instance: None,
+                        failure: Some(reason),
+                    });
+                }
+            }
+        }
+        for f in failed {
+            ctx.log.error(&format!("plugin `{}`: {}", f.id, f.reason));
             runtimes.push(PluginRuntime {
-                manifest,
-                dir,
-                component,
+                manifest: fallback_manifest(&f.id),
+                dir: f.dir,
+                component: None,
                 instance: None,
-                failure: None,
+                failure: Some(f.reason),
             });
         }
 
@@ -186,7 +224,10 @@ impl PluginHost {
         }
 
         let id = rt.manifest.id.clone();
-        let exports = match PluginExports::resolve(&rt.component, &id) {
+        let Some(component) = rt.component.clone() else {
+            return; // discovery failure already recorded
+        };
+        let exports = match PluginExports::resolve(&component, &id) {
             Ok(e) => e,
             Err(e) => {
                 let reason = e.to_string();
@@ -202,8 +243,9 @@ impl PluginHost {
             &self.subscriptions,
         );
         let mut store = Store::new(self.engine_host.engine(), data);
+        self.engine_host.arm_epoch(&mut store);
 
-        match self.linker.instantiate(&mut store, &rt.component) {
+        match self.linker.instantiate(&mut store, &component) {
             Ok(instance) => {
                 let init = instance.get_typed_func::<(), ()>(&mut store, exports.init);
                 match init.and_then(|f| f.call(&mut store, ())) {
@@ -233,8 +275,14 @@ impl PluginHost {
         let rt = &mut self.runtimes[idx];
         if let Some((mut store, instance)) = rt.instance.take() {
             let id = rt.manifest.id.clone();
-            match PluginExports::resolve(&rt.component, &id) {
-                Ok(exports) => {
+            self.engine_host.arm_epoch(&mut store);
+            let exports = rt
+                .component
+                .clone()
+                .map(|c| PluginExports::resolve(&c, &id))
+                .transpose();
+            match exports {
+                Ok(Some(exports)) => {
                     if let Ok(deinit) =
                         instance.get_typed_func::<(), ()>(&mut store, exports.deinit)
                     {
@@ -245,6 +293,7 @@ impl PluginHost {
                         }
                     }
                 }
+                Ok(None) => {}
                 Err(e) => self.ctx.log.warn(&format!("plugin `{id}`: {e}")),
             }
         }
@@ -331,11 +380,16 @@ impl PluginHost {
             .ok_or_else(|| PluginError::Unknown(owner.clone()))?;
 
         let rt = &mut self.runtimes[idx];
-        let exports = PluginExports::resolve(&rt.component, &owner)?;
+        let component = rt
+            .component
+            .clone()
+            .ok_or_else(|| PluginError::Host(format!("plugin `{owner}` has no component")))?;
+        let exports = PluginExports::resolve(&component, &owner)?;
         let (store, instance) = rt
             .instance
             .as_mut()
             .ok_or_else(|| PluginError::Host(format!("plugin `{owner}` is not loaded")))?;
+        self.engine_host.arm_epoch(store);
 
         let handle_command = instance
             .get_typed_func::<(String,), ()>(&mut *store, exports.handle_command)

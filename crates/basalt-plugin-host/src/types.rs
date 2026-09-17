@@ -297,21 +297,27 @@ pub use noop::*;
 
 /// Engine tuning. Phase 0 defaults match the T5 benchmark's recommended
 /// production shape: pooling allocator off (10-plugin warm load is 14 ms on
-/// the default allocator), epoch interruption off unless requested.
+/// the default allocator), epoch interruption on as the runaway backstop T5
+/// measured as free.
 #[derive(Debug, Clone)]
 pub struct PluginConfig {
     /// Enable wasmtime's epoch-based interruption for runaway plugins.
-    /// The host drives `increment_epoch` on a background timer.
+    /// The host drives `increment_epoch` on a background timer and arms a
+    /// fresh deadline before every guest call.
     pub epoch_interruption: bool,
     /// Milliseconds per epoch tick when `epoch_interruption` is on.
     pub epoch_tick_ms: u64,
+    /// Ticks of grace a guest call gets before it traps (only meaningful when
+    /// `epoch_interruption` is on).
+    pub epoch_deadline_ticks: u64,
 }
 
 impl Default for PluginConfig {
     fn default() -> Self {
         Self {
-            epoch_interruption: false,
+            epoch_interruption: true,
             epoch_tick_ms: 100,
+            epoch_deadline_ticks: 1,
         }
     }
 }

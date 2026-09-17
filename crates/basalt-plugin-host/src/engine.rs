@@ -1,10 +1,10 @@
 //! Wasmtime engine + per-plugin store construction.
 //!
 //! One shared `Engine` across all plugins (compilation cache reuse), a
-//! per-plugin `Store` with WASI p2 context + table. Epoch interruption is
-//! opt-in via `PluginConfig`; when enabled the host drives `increment_epoch`
-//! on a background timer and every plugin store gets a fresh deadline per
-//! call (runaway plugin → trap, contained to its task — ADR-054 threading).
+//! per-plugin `Store` with WASI p2 context + table. Epoch interruption is on
+//! by default via `PluginConfig`; the host drives `increment_epoch` on a
+//! background timer and arms a fresh deadline before every guest call
+//! (runaway plugin → trap, contained to its task — ADR-054 threading).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -57,6 +57,9 @@ pub struct EngineHost {
     engine: Engine,
     epoch_thread: Option<thread::JoinHandle<()>>,
     epoch_running: Arc<AtomicBool>,
+    /// Ticks of grace before a guest call traps, when epoch interruption is on.
+    /// `None` disables arming (and `increment_epoch` is then a no-op).
+    epoch_deadline: Option<u64>,
 }
 
 impl Drop for EngineHost {
@@ -100,11 +103,23 @@ impl EngineHost {
             engine,
             epoch_thread,
             epoch_running,
+            epoch_deadline: config
+                .epoch_interruption
+                .then_some(config.epoch_deadline_ticks),
         })
     }
 
     pub fn engine(&self) -> &Engine {
         &self.engine
+    }
+
+    /// Arm the store's epoch deadline so a runaway guest traps on the next
+    /// epoch tick. Must be called immediately before every guest call (the
+    /// deadline is consumed). No-op when epoch interruption is disabled.
+    pub fn arm_epoch(&self, store: &mut wasmtime::Store<PluginData>) {
+        if let Some(ticks) = self.epoch_deadline {
+            store.set_epoch_deadline(ticks);
+        }
     }
 
     pub fn store(
