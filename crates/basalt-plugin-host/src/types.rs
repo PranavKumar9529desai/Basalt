@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 /// §12.3) so ids are never mixed up with free strings; serializes as its
 /// inner string, keeping the IPC wire shape a plain JSON string.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct PluginId(String);
 
 impl PluginId {
