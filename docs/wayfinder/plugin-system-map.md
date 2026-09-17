@@ -70,9 +70,9 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 
 - Plugin installer UX (browse/search/install flow) — resolved by T3: local install v1; browse/install UI lands with the registry phase.
 - WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen after Phase 0 when the first world bump is real.
-- WASM AOT precompilation during build — resolved by T5: recommended for Phase 0.
-- Manifest/world-version validation (`apiVersion` / `minBasaltVersion` checked at discovery) — currently unchecked; needs the accept/reject rule before plugins ship at scale.
-- Plugin settings contribution path — resolved by T13 (see ticket).
+- WASM compilation cache — resolved: `wasmtime::Cache::from_file(None)` enabled by default in `PluginConfig::cache_enabled`.
+- Manifest/world-version validation (`apiVersion` / `minBasaltVersion`) — resolved: `validate_versions` during discovery checks `minBasaltVersion <= app_version` and `apiVersion == host_api_version` (`0.1.0`), isolating incompatible plugins into `failed`.
+- Plugin settings contribution path — resolved by T13: Option (c) for Phase 0 (`storage::kv` Tier-3 persistence directly).
 - Editor port (CM6 extension bridge) — deferred to Phase 1 (ADR-054); T4 prototype exists at `packages/editor/src/prototypes/plugin-bridge.ts`.
 - MetadataPort — thin wrapper over `Vault::metadata()`/`all_tags()`/`backlink_sources()`; no decision needed, lands with T7 or as a follow-up slice.
 - SearchPort — thin wrapper over `SearchState::search_files`; no decision needed, lands as a follow-up slice after T7.

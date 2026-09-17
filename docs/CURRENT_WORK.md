@@ -175,18 +175,20 @@ Shipped on `main`:
   [--cmd <id>]` boots a real plugins dir through the full lifecycle and prints
   registry/log/event output. Installs the pomodoro guest when the dir is empty.
 
-- **Slice 5** (`df878f96`, `721c0046`): App integration (T7, T8, T9, T10, T11, T12, T14) —
+- **Slice 5** (`df878f96`, `721c0046`, `f3195d24`, `b917b4e5`): App integration (T7–T14) —
   - Real `AppVaultPort` (7 methods, self-write markers + search index updates) + `AppStoragePort` (`<vault>/.basalt/plugins/<id>/data.json`) + `AppNetPort` (`ureq 3.4.2`).
   - Frontend `features/plugins/` (store, hooks, IPC API, types).
   - `CommunityPluginsSection` in settings with full roster, shadcn `Badge`/`Button`/`SettingToggle`, status badges, capabilities tags, error reasons, reload button, wired via `shared/CommunityPluginProvider`.
-  - `AppRegistryAdapter` + `usePluginBridge`: live routing of plugin commands to `commandService`, dock view registrations to `viewRegistry` with `PluginViewStub`, notices.
+  - `AppRegistryAdapter` + `usePluginBridge`: live routing of plugin commands to `commandService`, dock view registrations to `viewRegistry` with `PluginViewStub`, toggle sync on enable/disable, notices.
   - Event delivery pass: `PluginHost::dispatch_event` with epoch deadlines and fault isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events dispatched.
-  - 76 tauri lib tests, 17 basalt-plugin-host tests, 1050 vitest tests, `bun run lint` + `tsc --noEmit` all green.
+  - T13 resolved: Option (c) for Phase 0 (`storage::kv` direct usage, deferred UI settings).
+  - Version validation (`minBasaltVersion` and `apiVersion`) + on-disk `wasmtime::Cache` compilation cache wired.
+  - 76 tauri lib tests, 19 basalt-plugin-host tests, 1050 vitest tests, `bun run lint` + `tsc --noEmit` all green.
 
-**Next:** T13 (settings contribution path decision), component-cache wiring, manifest/world-version validation.
+**Next:** Restart Tauri dev server / benchmark live smoke pass on large vault; prepare Phase 1 (editor CM6 extension bridge).
 
 ## Charted — WASM plugin system, app-side integration (wayfinder map)
 
 Map: `docs/wayfinder/plugin-system-map.md`.
-Closed: T7 (vault+storage), T8 (frontend module), T9 (registry/commands/views), T10 (events delivery), T11 (NetPort), T12 (community plugins UI), T14 (PluginId newtype).
-Frontier: T13 (settings contribution path).
+All Phase 0 tickets closed: T7, T8, T9, T10, T11, T12, T13, T14.
+Frontier: Phase 0 complete! Proceed to Phase 1 (editor CM6 bridge) or benchmark verification.
