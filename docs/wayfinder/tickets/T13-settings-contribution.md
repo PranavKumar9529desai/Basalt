@@ -1,8 +1,9 @@
 ---
-status: open
-assignee:
+status: closed
+assignee: Antigravity
 blocked_by: T9
 created: 2026-09-17
+resolved: 2026-09-17
 map: ../plugin-system-map.md
 ---
 
@@ -23,4 +24,8 @@ How do plugins contribute settings tabs? ADR-037 defines Tier 3 plugin storage (
 
 ## Resolution
 
-*tbd*
+**Resolved 2026-09-17: Option (c) adopted for Phase 0.**
+
+1. **Phase 0 Scope:** Plugins persist and retrieve configuration directly via `storage::kv` (`<vault>/.basalt/plugins/<id>/data.json`), which is already implemented and verified in T7. No WIT settings interface is introduced, preserving a minimal WIT world.
+2. **Phase 2 Target:** When UI-driven settings panels are required for plugins, Option (a) (declarative manifest-driven settings) will be implemented: the host reads setting schemas from `manifest.json` at discovery and registers corresponding `SettingSectionDef` entries into `settingsRegistry` without executing guest code.
+

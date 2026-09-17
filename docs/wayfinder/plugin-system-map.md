@@ -42,6 +42,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-16, T1 resolved) Event bus: in-memory, live-only, JSON payloads, host-enforced namespacing, host-side cleanup.
 - (2026-09-16, T3 resolved) Marketplace: local ZIP install v1, no hosted registry.
 - (2026-09-16, T2 resolved) WASM-only authoring, no JS path.
+- (2026-09-17, T13 resolved) Settings contribution: Option (c) for Phase 0 (plugins use `storage::kv` directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
 
 ## Tickets
 
@@ -53,10 +54,11 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **closed** |
 | [T11 — NetPort](tickets/T11-net-port.md) | task | — | **closed** |
 | [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
-| [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **open** |
+| [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **closed** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
 
-**Frontier** (unblocked, unclaimed): T13.
+**Frontier**: All Phase 0 wayfinder tickets closed!
+- **T13**: Option (c) adopted — plugins configure via `storage::kv` Tier-3 persistence; UI settings tabs deferred to Phase 2 declarative manifests.
 - **T9** (`core/plugins/ports.rs` + `features/plugins/hooks/usePluginBridge.tsx`): `AppRegistryAdapter` wired to `commandService` and `viewRegistry`, dynamic commands and view stub registered.
 - **T10** (`basalt-plugin-host/src/host.rs` + `core/plugins/ports.rs` + `core/watcher.rs`): `PluginHost::dispatch_event` sequential delivery with epoch isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events wired.
 - **T12** (`features/settings/` + `shared/`): `CommunityPluginsSection` rendered with shadcn Badge/Button/SettingToggle; `CommunityPluginProvider` in shared.
