@@ -108,6 +108,20 @@ export async function runSurface(
       };
     }
   }
+  try {
+    validateSpec(loaded);
+  } catch (err) {
+    // A malformed spec must surface as a failed run, not a throw through
+    // the app-layer command (which would leave no report behind).
+    return {
+      id: entry.id,
+      name: entry.name,
+      rows: [],
+      notes: [],
+      failed: true,
+      error: message(err),
+    };
+  }
   return runSurfaceSpec(entry, loaded, opts, services);
 }
 
@@ -121,7 +135,8 @@ async function runSurfaceSpec(
     ? (u: ProgressUpdate) => opts.onProgress?.(u)
     : () => {};
   const warmup = opts.warmup ?? DEFAULT_WARMUP;
-  const reps = opts.reps ?? DEFAULT_REPS;
+  // Precedence: per-phase reps → run option → spec.reps → default.
+  const reps = opts.reps ?? spec.reps ?? DEFAULT_REPS;
   const rows: StatRow[] = [];
   const notes: string[] = [];
   let failed = false;
@@ -339,6 +354,12 @@ async function runInteractionPhase(
 ): Promise<StatRow> {
   const commits: number[] = [];
   const paints: number[] = [];
+  // Timing mode is decided by whether `run` returns a promise — but the
+  // dispatch itself MUST fall inside the timed window (a sync run must be
+  // flushSync-wrapped to measure commit; an async run must start when the
+  // timer does, not before it). Classify on the first rep — it's warmup,
+  // so the call is free — and reuse the mode for the measured reps.
+  let asyncMode: boolean | undefined;
   for (let i = 0; i < warmup + reps; i += 1) {
     ctx.i = i;
     // Real-world gap between reps (typing cadence, debounce windows, async
@@ -359,14 +380,30 @@ async function runInteractionPhase(
       rep: i + 1,
       reps: warmup + reps,
     });
-    const r = phase.run(ctx);
-    if (r instanceof Promise) {
-      const t = await stepAsync(() => r);
-      paints.push(t.paint); // async phases have no commit decomposition
+    const measured = i >= warmup;
+    if (asyncMode === undefined) {
+      // Classification rep: dispatch and time from before it. The promise
+      // (if any) is awaited so its work lands in the sample.
+      const t0 = performance.now();
+      const r = phase.run(ctx);
+      asyncMode = r instanceof Promise;
+      const done = asyncMode ? r : Promise.resolve();
+      await done;
+      await frame();
+      if (measured) paints.push(performance.now() - t0);
+    } else if (asyncMode) {
+      if (measured) {
+        const t = await stepAsync(() => Promise.resolve(phase.run(ctx)));
+        paints.push(t.paint);
+      } else {
+        await phase.run(ctx);
+      }
     } else {
-      const t = await step(() => void r);
-      commits.push(t.commit);
-      paints.push(t.paint);
+      const t = await step(() => void phase.run(ctx));
+      if (measured) {
+        commits.push(t.commit);
+        paints.push(t.paint);
+      }
     }
   }
   const stats = collectStats(commits, paints);
@@ -392,8 +429,6 @@ async function runInteractionPhase(
 export async function stepAsync(
   fn: () => Promise<void>,
 ): Promise<{ commit: number; paint: number }> {
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  await frame();
   const t0 = performance.now();
   await fn(); // contract: resolves after the effect's visible frame
   await frame(); // guard against late paints

@@ -227,6 +227,71 @@ describe("runSurface — interaction timing", () => {
     await runSurface(entry(s), services, { warmup: 3, reps: 2 });
     expect(idx).toEqual([0, 1, 2, 3, 4]);
   });
+
+  it("excludes warmup reps from the measured stats", async () => {
+    // Measured reps busy-wait ~25ms; warmup reps do nothing. A warmup leak
+    // would drag the mean to ~10ms; exclusion keeps it near 25ms.
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "busy",
+          run: (ctx) => {
+            if (ctx.i < 8) return;
+            const t0 = performance.now();
+            while (performance.now() - t0 < 25) {
+              /* busy */
+            }
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 8, reps: 5 });
+    const row = run.rows[1];
+    expect(row.n).toBe(5);
+    expect(row.meanMs).toBeGreaterThan(15);
+  });
+
+  it("samples the full async dispatch window start-to-finish", async () => {
+    // The dispatch runs INSIDE the timer (stepAsync receives the run thunk),
+    // so an async phase's real duration is measured — not just a trailing
+    // frame after a promise that already started before timing.
+    const s = spec({
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "async",
+          run: async () => {
+            await new Promise((r) => setTimeout(r, 30));
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 3 });
+    const row = run.rows[1];
+    expect(row.commitP50Ms).toBeUndefined();
+    expect(row.meanMs).toBeGreaterThan(20);
+  });
+
+  it("honors spec.reps as the default when no per-phase or option override exists", async () => {
+    let calls = 0;
+    const s = spec({
+      reps: 3,
+      phases: [
+        { kind: "mount", id: "open-cold" },
+        {
+          id: "sync",
+          run: () => {
+            calls += 1;
+          },
+        },
+      ],
+    });
+    const run = await runSurface(entry(s), services);
+    const row = run.rows[1];
+    expect(row.n).toBe(3);
+    expect(calls).toBe(6 + 3); // default warmup 6, spec.reps 3
+  });
 });
 
 describe("runSurface — per-rep reset, settle gaps, progress", () => {
@@ -389,6 +454,31 @@ describe("validateSpec", () => {
     expect(() =>
       validateSpec({ ...base, phases: [{ kind: "mount", id: "open-cold" }] }),
     ).not.toThrow();
+  });
+});
+
+describe("runSurface — spec validation is wired in", () => {
+  it("a malformed loaded spec becomes a failed run, not a thrown escape", async () => {
+    const run = await runSurface(
+      {
+        id: "bad",
+        name: "Bad",
+        kind: "view",
+        load: async () => ({
+          mount: async () => ({}),
+          unmount: async () => {},
+          tiers: [
+            { id: "dup", build: async () => ({}) },
+            { id: "dup", build: async () => ({}) },
+          ],
+          phases: [{ kind: "mount", id: "open" }],
+        }),
+      },
+      services,
+    );
+    expect(run.failed).toBe(true);
+    expect(run.error).toContain("tier ids must be unique");
+    expect(run.rows).toEqual([]);
   });
 });
 

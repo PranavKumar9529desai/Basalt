@@ -153,10 +153,8 @@ effect — covered by the package's unit tests against pure fakes.
 - Async interaction phases carry no `commitP50` — their rows are paint-only.
 - Mount `open-cold` is paint-only too (modal open is a paint problem, not a
   commit problem)[^2].
-- `reps` precedence: per-phase `reps` → run option → 20. The spec-level
-  `reps` field is declared but not consulted by the kernel (it reads
-  `RunOptions.reps` and per-phase `reps` only); warmup defaults to 6 and is
-  never measured.
+- `reps` precedence: per-phase `reps` → run option → spec-level `reps` →
+  20. Warmup defaults to 6 and is never measured.
 - Per-rep platform cleanup is the kernel's, not the driver's — a driver must
   never delete its own fixtures (the mount phase deletes between reps to
   guarantee a genuine cold open).

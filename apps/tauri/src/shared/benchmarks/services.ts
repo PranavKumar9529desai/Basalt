@@ -35,9 +35,18 @@ function ensureBenchPane(): void {
     store.activatePane(benchPaneId);
     return;
   }
-  originalPane = store.activePaneId;
+  const before = store.activePaneId;
+  originalPane = before;
   store.splitActivePane("vertical");
-  benchPaneId = store.activePaneId;
+  const after = useTabsStore.getState().activePaneId;
+  if (after === before) {
+    // splitActivePane no-ops without an active tab (panes.ts) — without this
+    // guard benchPaneId would alias the user's own pane and disposeBenchPane
+    // would close it.
+    originalPane = null;
+    throw new Error("[benchmarks] no active tab to split the bench pane into");
+  }
+  benchPaneId = after;
 }
 
 /** Tear down the bench pane and restore the user's pre-run focus. */
@@ -46,7 +55,7 @@ export function disposeBenchPane(): void {
   if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
     store.closePane(benchPaneId);
   }
-  if (originalPane !== null) {
+  if (originalPane !== null && benchPaneAlive(originalPane)) {
     store.activatePane(originalPane);
   }
   benchPaneId = null;
@@ -54,9 +63,14 @@ export function disposeBenchPane(): void {
 }
 
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
- *  existing names, so a stale `bench-*.md` would block the next run. */
+ *  existing names, so a stale `bench-*` would block the next run. */
 async function removeStaleFixture(name: string): Promise<void> {
-  const onDisk = name.endsWith(".md") ? name : `${name}.md`;
+  const onDisk =
+    name.endsWith(".md") ||
+    name.endsWith(".canvas") ||
+    name.endsWith(".excalidraw")
+      ? name
+      : `${name}.md`;
   try {
     const abs = await invoke<string>("resolve_path", { path: onDisk });
     await invoke("delete_paths", { paths: [abs] });
