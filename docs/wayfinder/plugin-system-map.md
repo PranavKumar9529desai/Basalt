@@ -49,14 +49,16 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 |---|---|---|---|
 | [T7 — Vault + Storage port wiring](tickets/T7-vault-storage-port.md) | task | — | **closed** |
 | [T8 — Frontend plugin module](tickets/T8-frontend-plugin-module.md) | task | — | **closed** |
-| [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md) | task | T7 | **open** |
-| [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **open** |
+| [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md) | task | T7 | **closed** |
+| [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **closed** |
 | [T11 — NetPort](tickets/T11-net-port.md) | task | — | **closed** |
 | [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
 | [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **open** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
 
-**Frontier** (unblocked, unclaimed): T9, T10. T13 blocked on T9.
+**Frontier** (unblocked, unclaimed): T13.
+- **T9** (`core/plugins/ports.rs` + `features/plugins/hooks/usePluginBridge.tsx`): `AppRegistryAdapter` wired to `commandService` and `viewRegistry`, dynamic commands and view stub registered.
+- **T10** (`basalt-plugin-host/src/host.rs` + `core/plugins/ports.rs` + `core/watcher.rs`): `PluginHost::dispatch_event` sequential delivery with epoch isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events wired.
 - **T12** (`features/settings/` + `shared/`): `CommunityPluginsSection` rendered with shadcn Badge/Button/SettingToggle; `CommunityPluginProvider` in shared.
 - **T7** (`core/plugins/mod.rs` + `core/plugins/ports.rs`): real AppVaultPort (all 7 methods, self-writes/index contract) + AppStoragePort (`.basalt/plugins/<id>/data.json`) + AppNetPort (ureq 3.4.2). 76 tauri lib tests pass.
 - **T8** (`features/plugins/`): store + 2 hooks + IPC wrappers + types, tsc + lint clean.

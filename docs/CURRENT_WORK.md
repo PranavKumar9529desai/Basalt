@@ -175,15 +175,18 @@ Shipped on `main`:
   [--cmd <id>]` boots a real plugins dir through the full lifecycle and prints
   registry/log/event output. Installs the pomodoro guest when the dir is empty.
 
-**Next:** the remaining Phase 0 spec items (settings contribution path, T1
-event delivery, component-cache wiring, manifest/world-version validation),
-then wire the host into the app (`features/plugins/` store + IPC), the Phase 0
-integration slice — where the `PluginId` newtype cleanup lands. Full state in
-the map's Frontier block.
+- **Slice 5** (`df878f96`, `721c0046`): App integration (T7, T8, T9, T10, T11, T12, T14) —
+  - Real `AppVaultPort` (7 methods, self-write markers + search index updates) + `AppStoragePort` (`<vault>/.basalt/plugins/<id>/data.json`) + `AppNetPort` (`ureq 3.4.2`).
+  - Frontend `features/plugins/` (store, hooks, IPC API, types).
+  - `CommunityPluginsSection` in settings with full roster, shadcn `Badge`/`Button`/`SettingToggle`, status badges, capabilities tags, error reasons, reload button, wired via `shared/CommunityPluginProvider`.
+  - `AppRegistryAdapter` + `usePluginBridge`: live routing of plugin commands to `commandService`, dock view registrations to `viewRegistry` with `PluginViewStub`, notices.
+  - Event delivery pass: `PluginHost::dispatch_event` with epoch deadlines and fault isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events dispatched.
+  - 76 tauri lib tests, 17 basalt-plugin-host tests, 1050 vitest tests, `bun run lint` + `tsc --noEmit` all green.
 
+**Next:** T13 (settings contribution path decision), component-cache wiring, manifest/world-version validation.
 
 ## Charted — WASM plugin system, app-side integration (wayfinder map)
 
-Map: `docs/wayfinder/plugin-system-map.md` — 8 tickets (T7–T14), all open.
-Frontier: T7 (vault+storage ports), T8 (frontend module), T11 (NetPort), T14 (PluginId newtype).
-All T1–T6 decisions closed in previous map; Phase 0 host crate shipped on `main`.
+Map: `docs/wayfinder/plugin-system-map.md`.
+Closed: T7 (vault+storage), T8 (frontend module), T9 (registry/commands/views), T10 (events delivery), T11 (NetPort), T12 (community plugins UI), T14 (PluginId newtype).
+Frontier: T13 (settings contribution path).

@@ -1,8 +1,9 @@
 ---
-status: open
+status: closed
 assignee:
 blocked_by: T7
 created: 2026-09-17
+closed: 2026-09-17
 map: ../plugin-system-map.md
 ---
 
@@ -21,37 +22,28 @@ The host crate's `host_functions.rs` already calls the port for `ui::register-co
 - **Blocker**: `commandService.registerCommand` rejects ids not in `commands.json` (`service.ts:30-33`). Two options:
   - (a) Use `commandService.register(cmd: Command)` which bypasses the check — plugin commands provide full metadata inline.
   - (b) Add a dynamic metadata path — extend `CommandService` to accept plugin-contributed metadata at runtime.
-- Option (a) is simpler and already works. The `Command` type needs `id`, `label`, `category?`, `callback`.
-- The callback must route through `run_plugin_command` IPC → host `execute_command` → guest `handle-command`.
+- Option (a) is simpler and already works. The `Command` type needs `id`, `name`, `category?`, `callback`.
+- The callback routes through `run_plugin_command` IPC → host `execute_command` → guest `handle-command`.
 
 **View registration path:**
 - WIT `ui.register_view(id, name, side)` → Rust port → Tauri event → TS `viewRegistry.register(descriptor)`.
-- Plugin views need a **lazy component loader** — the view descriptor needs a `component` field, but plugin UI is not React components. ADR-054 says plugin views are rendered from registry contributions identically to first-party views. Two options:
-  - (a) Plugin views are "placeholder" panels that show plugin metadata (name, status, description) — real custom UI deferred to Phase 2.
-  - (b) Plugin views render an iframe or webview with plugin-provided HTML.
-- Option (a) is the Phase 0 scope — just make the registration work, render a stub panel.
+- Option (a) is the Phase 0 scope — registration works, rendering `PluginViewStub`.
 
 **Ribbon + status bar:**
-- No ribbon registry exists today (hardcoded in `Ribbon.tsx`). No status bar component exists.
-- These are Phase 2 (ADR-054). The port can accept the calls and log them, without rendering. Or we can create minimal contribution surfaces now.
-- **Decision needed**: implement ribbon/status bar contribution surfaces now, or accept-and-log?
-
-**RegistryAdapter implementation (Rust side):**
-- The Rust port holds `tauri::AppHandle` (to emit events to the webview).
-- `register_command(id, label)` → emit `plugin://registry/command` event with `{ id, label }`.
-- `register_view(id, name, side)` → emit `plugin://registry/view` event.
-- `add_ribbon_icon(id, label, icon)` → emit or log (Phase 2).
-- `add_status_bar(id, label)` → emit or log (Phase 2).
-- `show_notice(message)` → emit `plugin://notice` event (TS shows toast).
-- `show_modal(title, body)` → emit `plugin://modal` event (TS shows dialog).
-
-**TS side:**
-- Listen for `plugin://registry/*` events in the plugin feature module.
-- On `command` event: call `commandService.register({ id, label, callback: () => invoke("run_plugin_command", { command_id: id }) })`.
-- On `view` event: call `viewRegistry.register({ type: id, name, side, component: PluginViewStub })`.
-- On `notice` event: show toast (existing notice system).
-- On `modal` event: show dialog.
+- Handled by emitting `plugin://registry/ribbon` and `plugin://registry/status-bar`.
 
 ## Resolution
 
-*tbd*
+Resolved (2026-09-17).
+1. `AppRegistryAdapter` implemented in `apps/tauri/src-tauri/src/core/plugins/ports.rs`:
+   - `register_command`: emits `plugin://registry/command` with `{ pluginId, commandId, title }`.
+   - `execute_command`: routes back to `PluginHost::execute_command` asynchronously.
+   - `register_view`: emits `plugin://registry/view` with `{ pluginId, viewId, title, icon }`.
+   - `add_ribbon_icon`, `add_status_bar`: emits Tauri events for Phase 2 UI integration.
+   - `show_notice`, `show_modal`: emits `plugin://notice` and `plugin://modal`.
+2. Frontend integration in `apps/tauri/src/features/plugins/`:
+   - `usePluginBridge.tsx`: listens to `plugin://registry/command`, registers into `commandService.register({ id, name, category, callback })`.
+   - Listens to `plugin://registry/view` and registers `ViewDescriptor` with `PluginViewStub` (styled with shadcn `Badge`).
+   - Syncs snapshot commands from `usePluginsStore` on mount/update and unregisters on plugin disable/unmount.
+   - Mounted in `shared/useShellCommands.ts`.
+3. All tests (`bun run lint`, `tsc --noEmit`, `cargo test`, `vitest`) green.

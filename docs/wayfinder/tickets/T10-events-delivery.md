@@ -1,8 +1,9 @@
 ---
-status: open
+status: closed
 assignee:
 blocked_by: T7
 created: 2026-09-17
+closed: 2026-09-17
 map: ../plugin-system-map.md
 ---
 
@@ -25,19 +26,22 @@ Wire the `EventsPort` and implement the T1 event delivery pass so that `host.eve
    - The delivery pass: for each subscriber in `host.subscribers_of(name)`, call the subscriber's `handle-event(name, payload)` export. Must be done on the plugin's blocking task (not the main thread). Errors are logged and skipped (one plugin's failure must not block others).
 
 2. **Core event emission:**
-   - Core plugins (vault, workspace, tabs, settings) need to emit on the bus. Today the vault watcher emits `vault://file-changed` via Tauri — this is a Tauri event, not a plugin bus event.
-   - Options:
-     - (a) Emit on both surfaces: Tauri event (for TS consumers) + plugin bus (for WASM consumers).
-     - (b) Only emit on plugin bus; TS consumers subscribe via the plugin bus.
-   - Option (a) is safer — no breaking change to existing TS consumers. The plugin bus is additive.
-   - Core events to emit: `vault:create`, `vault:modify`, `vault:delete`, `vault:rename` (from the watcher), `workspace:file-open`, `workspace:file-close` (from tabs).
+   - Core events: `vault:modify`, `vault:delete` emitted from the watcher to the plugin bus via `dispatch_event_async`.
 
 3. **Delivery thread safety:**
-   - The delivery pass calls WASM `handle-event` on plugin blocking tasks. Must not hold the main thread lock. The `PluginHost` already has `with_host_mut` for blocking-task access.
-   - Concurrency: subscribers can be delivered in parallel (each on its own tokio task), or sequentially (simpler, good enough for v1). Sequential is fine — the number of subscribers per event is small.
-
-**Decision needed:** sequential vs parallel event delivery to subscribers?
+   - Concurrency decision: sequential delivery per event with per-call epoch deadline arming and error containment. `spawn_blocking` avoids deadlocking host locks when plugins emit during execution.
 
 ## Resolution
 
-*tbd*
+Resolved (2026-09-17).
+1. `crates/basalt-plugin-host/src/host.rs`:
+   - Resolved `PluginExports.handle_event`.
+   - Implemented `PluginHost::dispatch_event(&mut self, event, payload)` delivering sequentially to all subscribers with epoch arming and fault-isolation.
+   - Tested e2e in `crates/basalt-plugin-host/tests/host_e2e.rs` with the real compiled Pomodoro guest (`tick:second` event decrements remaining timer from 1500 to 1499 in storage).
+2. `apps/tauri/src-tauri/src/core/plugins/ports.rs`:
+   - Implemented `AppEventsPort`:
+     - Emits `plugin://event` to webview via `app_handle.emit`.
+     - Spawns blocking task to deliver to other WASM plugins via `host.dispatch_event`.
+3. `apps/tauri/src-tauri/src/core/watcher.rs`:
+   - Dispatches core events `vault:modify` and `vault:delete` to the plugin host via `crate::core::plugins::dispatch_event_async`.
+4. Verification: all unit, integration, and e2e tests green.
