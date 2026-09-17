@@ -140,28 +140,36 @@ this workstream, one live re-run remains:
 the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
 inflation: a `VITE_BENCH=1` prod bin is the representative pass).
 
-## In progress — WASM plugin system, Phase 0 slice 1 (2026-09-16)
+## In progress — WASM plugin system, Phase 0 (2026-09-17)
 
-**SDK + canonical WIT + showcase plugin, building to a real WASM component.**
-Host crate (`crates/basalt-plugin-host/`) is the next slice.
+**Host crate landed; reconciling review findings before app integration.**
+Plan: ADR-054 + `docs/research/plugin-systems/plugin-host-architecture.md`;
+map: `docs/wayfinder/plugin-system-map.md` (all decisions closed).
 
-Shipped in working tree:
+Shipped on `main`:
 
-- **Canonical WIT**: `crates/basalt-plugin-sdk/wit/plugin.wit` (single source of
-  truth — all T1/T6 corrections applied).
-- **SDK crate**: `crates/basalt-plugin-sdk/` — build.rs embeds the canonical WIT
-  into `generate_plugin!()`; plugin crates call it once. Requires a direct
-  `wit-bindgen = "0.62"` dep (generated bindings reference `wit_bindgen::` as a
-  bare crate path — verified via a minimal repro, this is ecosystem-standard).
-- **Showcase plugin**: `crates/basalt-plugin-pomodoro/` — commands
-  (start/stop/reset), storage-persisted state, event subscribe + emit, status
-  bar + notices. `manifest.json` declares `ui:register`, `storage:kv`,
-  `vault:read`.
-- **Verified**: `cargo build --target wasm32-wasip2 -p basalt-plugin-pomodoro
-  --release` → 57 KB real WASM component (wasm-tools validate OK; component WIT
-  shows only used imports + `basalt:plugin/plugin@0.1.0` export).
+- **Slice 1** (`c5d41a1`): canonical WIT at
+  `crates/basalt-plugin-sdk/wit/plugin.wit` (single source of truth, all T1/T6
+  corrections); SDK crate with `generate_plugin!()`; showcase
+  `crates/basalt-plugin-pomodoro/` (commands, storage, T1 subscribe/emit,
+  status bar + notices) → real WASM component. Guest toolchain is plain
+  `wit-bindgen` + `wasm32-wasip2` (no cargo-component); the guest is a
+  standalone workspace (`[workspace]` opt-out, like `basalt-wasm/*`).
+- **Slice 2** (`a5b5a1c`, `9e3dc7b`): `crates/basalt-plugin-host/` — shared
+  wasmtime engine + linkers, discovery (manifest validation, topo-sort),
+  capability-gated WIT host functions over ports, registry bookkeeping.
+  Component exports resolve via `ComponentExportIndex` drill-down
+  (`basalt:plugin/plugin@0.1.0#init|deinit|handle-command`), the T6 footgun.
+  E2e boots the real pomodoro component → init → execute_command → shutdown.
+- **Slice 3** (`4e08787`): `PluginHost` facade (ADR-054 §5) —
+  `boot`/`shutdown`/`enable`/`disable`/`plugins`; host owns contribution
+  routing and T1 `events::on` subscriptions (dropped on deinit/disable).
+  7 unit + 1 e2e green; clippy `-D warnings` + fmt clean.
 
-**Next:** host crate (`crates/basalt-plugin-host/`) — wasmtime engine, discovery,
-lifecycle, registry adapter (ADR-054 §7).
+**Next:** reconcile the 2026-09-17 review findings (recorded in the map's
+Frontier block — discovery error isolation, epoch deadline no-op, settings
+adapter, T1 delivery, §5 interface drift, standards debt), then wire the host
+into the app (`features/plugins/` store + IPC), the Phase 0 integration slice.
+
 
 ## Charted — WASM plugin system (planning, wayfinder map)

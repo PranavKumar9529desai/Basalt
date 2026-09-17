@@ -40,17 +40,30 @@ A WASM plugin host for Basalt, locked by ADR-054 (accepted 2026-09-16): wasmtime
 | [T4 - CM6 bridge prototype](tickets/T4-cm6-bridge-prototype.md) | prototype | — | **closed** |
 | [T5 - Plugin host performance benchmark](tickets/T5-plugin-host-benchmark.md) | research | — | **closed** |
 | [T6 - Guest SDK authoring prototype](tickets/T6-guest-sdk-prototype.md) | prototype | — | **closed** |
-**Frontier**: none — all six tickets closed. **Phase 0 slice 1 shipped** (2026-09-16):
-canonical WIT now lives at `crates/basalt-plugin-sdk/wit/plugin.wit` (single source
-of truth), SDK crate `crates/basalt-plugin-sdk/` with `generate_plugin!()`, showcase
-`crates/basalt-plugin-pomodoro/` building to a verified 57 KB WASM component.
-**Next:** host crate `crates/basalt-plugin-host/` (ADR-054 §7).
+**Frontier**: none — all six tickets closed, and Phase 0 implementation is underway on `main` (decisions complete; the map's job is done):
+- **slice 1** (`c5d41a1`): canonical WIT at `crates/basalt-plugin-sdk/wit/plugin.wit`, SDK `generate_plugin!()`, showcase `crates/basalt-plugin-pomodoro/` → verified WASM component.
+- **slice 2** (`a5b5a1c` + `9e3dc7b`): host crate `crates/basalt-plugin-host/` compiles; WIT host interfaces impl'd + capability-gated; discovery/lifecycle/registry bookkeeping; e2e boot→init→handle-command→shutdown against the real pomodoro component (calls resolved via `ComponentExportIndex` drill-down, T6 finding).
+- **slice 3** (`4e08787`): `PluginHost` facade (ADR-054 §5) — `enable`/`disable`, host-owned contribution routing, T1 subscription recording + deinit cleanup.
+
+**Open items surfaced by the 2026-09-17 two-axis review** (implementation debt, not route decisions):
+- `discovery::discover` hard-fails the whole boot on one bad plugin — contradicts ADR-054 error isolation (log + skip). *(spec)*
+- `WasmtimeEngine` epoch interruption is a no-op — no `store.set_epoch_deadline` is ever set; component cache unconfigured. *(spec)*
+- Settings adapter absent — §12 Phase 0 lists "commands + settings"; the WIT world has no settings interface. *(spec)*
+- T1 delivery unwired — `handle-event` absent from `PluginExports`; subscriptions record but can never receive. *(spec)*
+- Phase 1/2/3 host functions (editor/ui/net/search) shipped inside Phase 0 — accept or gate. *(spec)*
+- Interface drift from §5: `boot(Arc<PluginContext>, &PluginConfig)`, `shutdown() -> ()`, `plugins() -> Vec`, extra public `execute_command`/`subscribers_of`. *(spec)*
+- Standards debt: `PluginId = String` (ADR-030 §12.3), `anyhow` in `crates/`, duplicated teardown/scans, `pub` internals. *(standards)*
+
+**Next:** reconcile the open items above, then wire the host into the app (`features/plugins/` + IPC) — the ADR-054 Phase 0 integration slice.
 
 ## Not yet specified
 - Plugin installer UX (browse/search/install flow) — **resolved by T3**: local install v1, registry designed-not-shipped; browse/install UI lands with the registry phase.
 - Plugin signing / safety scorecard — **resolved by T3**: automated sandbox scan + in-app capability summary + network badge; no signing in v1.
 - WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen after Phase 0 when the first world bump is real.
 - WASM AOT precompilation during build (`wasmtime compile`, headless) — **resolved by T5**: recommended for Phase 0 (2.7× faster load, version-stamped); compile during install/first-run background pass, JIT fallback.
+- Plugin settings contribution path (§12 "RegistryAdapter for commands + settings" vs ADR-037 Tier 3) — no WIT surface exists yet; decide manifest-declared settings vs a WIT settings interface before Phase 0 closes.
+- Manifest/world-version validation (`apiVersion` / `minBasaltVersion` checked at discovery) — currently unchecked; needs the accept/reject rule before plugins ship at scale.
+- T1 event **delivery** pass (`emit` → dispatch to `handle-event` of subscribers) — recording + cleanup shipped; re-entrant delivery still open.
 
 ## Out of scope
 
