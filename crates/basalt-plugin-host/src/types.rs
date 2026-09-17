@@ -36,22 +36,9 @@ impl std::fmt::Display for PluginId {
     }
 }
 
-impl std::ops::Deref for PluginId {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.0
-    }
-}
-
 impl PartialEq<String> for PluginId {
     fn eq(&self, other: &String) -> bool {
         self.0 == *other
-    }
-}
-
-impl PartialEq<str> for PluginId {
-    fn eq(&self, other: &str) -> bool {
-        self.0 == other
     }
 }
 
