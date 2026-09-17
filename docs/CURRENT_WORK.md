@@ -185,10 +185,15 @@ Shipped on `main`:
   - Version validation (`minBasaltVersion` and `apiVersion`) + on-disk `wasmtime::Cache` compilation cache wired.
   - 76 tauri lib tests, 19 basalt-plugin-host tests, 1050 vitest tests, `bun run lint` + `tsc --noEmit` all green.
 
-**Next:** Restart Tauri dev server / benchmark live smoke pass on large vault; prepare Phase 1 (editor CM6 extension bridge).
+**Next:** Execute Phase 0.5 showcase plugins (T15–T19) to verify all exposed WIT ports under distinct real-world plugin paradigms.
 
 ## Charted — WASM plugin system, app-side integration (wayfinder map)
 
 Map: `docs/wayfinder/plugin-system-map.md`.
-All Phase 0 tickets closed: T7, T8, T9, T10, T11, T12, T13, T14.
-Frontier: Phase 0 complete! Proceed to Phase 1 (editor CM6 bridge) or benchmark verification.
+- Closed (Phase 0): T7, T8, T9, T10, T11, T12, T13, T14.
+- Active Frontier (Phase 0.5 Showcase Suite):
+  - [T15 — Vault Linter](wayfinder/tickets/T15-vault-linter-plugin.md): `vault:read` + `vault:write`, note batching, self-write cycles.
+  - [T16 — Web Fetcher](wayfinder/tickets/T16-web-fetcher-plugin.md): `net:http` TLS requests, remote API sync, `create-note`.
+  - [T17 — Word Count event observer](wayfinder/tickets/T17-word-count-events-plugin.md): `events::on` on `vault:modify` and read-only capability enforcement.
+  - [T18 — Habit Tracker with dock view](wayfinder/tickets/T18-habit-tracker-plugin.md): `storage:kv` persistence, `ui::register-view` dynamic dock integration.
+  - [T19 — Security sandbox test harness](wayfinder/tickets/T19-security-sandbox-harness.md): automated negative verification of capability gating, path traversal, and epoch recovery.

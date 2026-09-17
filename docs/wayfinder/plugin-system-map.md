@@ -56,15 +56,18 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
 | [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **closed** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
+| [T15 — Vault Linter showcase](tickets/T15-vault-linter-plugin.md) | task | — | **open** |
+| [T16 — Web Fetcher showcase](tickets/T16-web-fetcher-plugin.md) | task | — | **open** |
+| [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **open** |
+| [T18 — Habit Tracker with dock view](tickets/T18-habit-tracker-plugin.md) | task | — | **open** |
+| [T19 — Security sandbox test harness](tickets/T19-security-sandbox-harness.md) | task | — | **open** |
 
-**Frontier**: All Phase 0 wayfinder tickets closed!
-- **T13**: Option (c) adopted — plugins configure via `storage::kv` Tier-3 persistence; UI settings tabs deferred to Phase 2 declarative manifests.
-- **T9** (`core/plugins/ports.rs` + `features/plugins/hooks/usePluginBridge.tsx`): `AppRegistryAdapter` wired to `commandService` and `viewRegistry`, dynamic commands and view stub registered.
-- **T10** (`basalt-plugin-host/src/host.rs` + `core/plugins/ports.rs` + `core/watcher.rs`): `PluginHost::dispatch_event` sequential delivery with epoch isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events wired.
-- **T12** (`features/settings/` + `shared/`): `CommunityPluginsSection` rendered with shadcn Badge/Button/SettingToggle; `CommunityPluginProvider` in shared.
-- **T7** (`core/plugins/mod.rs` + `core/plugins/ports.rs`): real AppVaultPort (all 7 methods, self-writes/index contract) + AppStoragePort (`.basalt/plugins/<id>/data.json`) + AppNetPort (ureq 3.4.2). 76 tauri lib tests pass.
-- **T8** (`features/plugins/`): store + 2 hooks + IPC wrappers + types, tsc + lint clean.
-- **T14**: already a newtype on `main`; added Deref/AsRef only.
+**Frontier** (unblocked, open):
+- **T15 — Vault Linter**: tests `vault:read` + `vault:write`, note batching, self-write cycles.
+- **T16 — Web Fetcher**: tests `net:http`, outbound HTTPS requests, error handling, `create-note`.
+- **T17 — Event Observer**: tests `events::on` on `vault:modify` and read-only capability enforcement.
+- **T18 — Habit Tracker**: tests `storage:kv` persistence, `ui::register-view` dynamic dock integration.
+- **T19 — Security Sandbox**: automated test harness verifying capability gating, path traversal rejection, and epoch runaway recovery.
 
 ## Not yet specified
 
