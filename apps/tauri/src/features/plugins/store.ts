@@ -3,18 +3,29 @@ import { create } from "zustand";
 import { listPlugins, runPluginCommand, setPluginEnabled } from "./lib/api";
 import type { PluginInfo } from "./types";
 
+export interface PluginNoticeItem {
+  id: string;
+  message: string;
+}
+
 interface PluginsStore {
   plugins: PluginInfo[];
+  notices: PluginNoticeItem[];
   isLoading: boolean;
   error: string | null;
 
   loadPlugins: () => Promise<void>;
   togglePlugin: (id: string, enabled: boolean) => Promise<void>;
   runCommand: (commandId: string) => Promise<void>;
+  addNotice: (message: string, timeoutMs?: number | null) => void;
+  removeNotice: (id: string) => void;
 }
+
+let noticeCounter = 0;
 
 export const usePluginsStore = create<PluginsStore>()((set) => ({
   plugins: [],
+  notices: [],
   isLoading: false,
   error: null,
 
@@ -46,5 +57,24 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
       console.error("[plugins] run_plugin_command error:", err);
       set({ error: "Failed to run plugin command." });
     }
+  },
+
+  addNotice: (message, timeoutMs) => {
+    const id = `notice-${++noticeCounter}-${Date.now()}`;
+    const duration = timeoutMs ?? 3000;
+    set((state) => ({
+      notices: [...state.notices, { id, message }],
+    }));
+    setTimeout(() => {
+      set((state) => ({
+        notices: state.notices.filter((n) => n.id !== id),
+      }));
+    }, duration);
+  },
+
+  removeNotice: (id) => {
+    set((state) => ({
+      notices: state.notices.filter((n) => n.id !== id),
+    }));
   },
 }));

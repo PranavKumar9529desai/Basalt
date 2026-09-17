@@ -7,6 +7,7 @@ import {
 import { lazy, Suspense } from "react";
 import type { PreviewDeps } from "../features/search";
 import { PasteAsPicker } from "../features/editor";
+import { PluginNoticeContainer } from "../features/plugins";
 import { IndexingProgressToast } from "../features/vault";
 import { CommunityPluginProvider } from "../shared";
 
@@ -135,6 +136,7 @@ export function Overlays({
 
       <PasteAsPicker />
       <IndexingProgressToast />
+      <PluginNoticeContainer />
     </>
   );
 }

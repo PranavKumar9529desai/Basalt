@@ -25,9 +25,16 @@ import type {
  */
 export function usePluginBridge(): void {
   const plugins = usePluginsStore((s) => s.plugins);
+  const loadPlugins = usePluginsStore((s) => s.loadPlugins);
+  const addNotice = usePluginsStore((s) => s.addNotice);
   const registeredCommands = useRef<Set<string>>(new Set());
   const registeredViews = useRef<Set<string>>(new Set());
   const viewsByPlugin = useRef<Map<string, Map<string, PluginViewRegistration>>>(new Map());
+
+  // 0. Auto-load plugins from backend immediately on mount
+  useEffect(() => {
+    void loadPlugins();
+  }, [loadPlugins]);
 
   // 1. Sync commands and views from plugin store snapshots (handles initial boot and state changes)
   useEffect(() => {
@@ -153,6 +160,7 @@ export function usePluginBridge(): void {
       "plugin://notice",
       (event) => {
         console.info(`[plugin notice] ${event.payload.message}`);
+        addNotice(event.payload.message, event.payload.timeoutMs);
       },
     );
     regNotice.then((u) => unlisteners.push(u)).catch(() => {});
@@ -168,5 +176,5 @@ export function usePluginBridge(): void {
         viewRegistry.unregister(viewId);
       }
     };
-  }, []);
+  }, [addNotice]);
 }

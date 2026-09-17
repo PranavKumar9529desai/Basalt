@@ -1,3 +1,4 @@
+export { PluginNoticeContainer } from "./components/PluginNoticeContainer";
 export { usePluginBridge } from "./hooks/usePluginBridge";
 export { usePluginCommands } from "./hooks/usePluginCommands";
 export type { PluginCommand } from "./hooks/usePluginCommands";
