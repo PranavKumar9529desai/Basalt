@@ -56,18 +56,16 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
 | [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **closed** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
-| [T15 — Vault Linter showcase](tickets/T15-vault-linter-plugin.md) | task | — | **open** |
-| [T16 — Web Fetcher showcase](tickets/T16-web-fetcher-plugin.md) | task | — | **open** |
+| [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **open** |
+| [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task | — | **open** |
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **open** |
-| [T18 — Habit Tracker with dock view](tickets/T18-habit-tracker-plugin.md) | task | — | **open** |
-| [T19 — Security sandbox test harness](tickets/T19-security-sandbox-harness.md) | task | — | **open** |
+| [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **open** |
 
 **Frontier** (unblocked, open):
-- **T15 — Vault Linter**: tests `vault:read` + `vault:write`, note batching, self-write cycles.
-- **T16 — Web Fetcher**: tests `net:http`, outbound HTTPS requests, error handling, `create-note`.
+- **T15 — Web Clipper & Media Note Taker**: tests `net:http`, outbound HTTPS requests, YouTube oEmbed parsing, `vault:write` / `vault:create-note` note generation with frontmatter, and timestamped companion notes.
+- **T16 — Workspace Views**: tests `ui::register-view` (Side Dock) and pane leaf registration, paired with `storage:kv` multi-key persistence.
 - **T17 — Event Observer**: tests `events::on` on `vault:modify` and read-only capability enforcement.
-- **T18 — Habit Tracker**: tests `storage:kv` persistence, `ui::register-view` dynamic dock integration.
-- **T19 — Security Sandbox**: automated test harness verifying capability gating, path traversal rejection, and epoch runaway recovery.
+- **T18 — Security Sandbox**: automated test harness verifying capability gating, path traversal rejection, and epoch runaway recovery.
 
 ## Not yet specified
 

@@ -2,15 +2,15 @@
 status: open
 assignee:
 blocked_by:
-created: 2026-09-17
+created: 2026-09-18
 map: ../plugin-system-map.md
 ---
 
-# T19 — Negative Security Boundaries & Sandbox Verification Harness
+# T18 — Security Sandbox Verification Harness & Boundary Testing
 
 ## Goal
 
-Build an automated security test harness and a dedicated rogue guest component (`crates/basalt-plugin-rogue`) to verify that the host's sandbox, path canonicalization, capability gates, and epoch limits cannot be breached.
+Build an automated security test harness and a rogue guest component (`crates/basalt-plugin-rogue`) to verify that the host's sandbox, path canonicalization, capability gates, and epoch limits cannot be breached.
 
 ## Security Vectors Tested
 

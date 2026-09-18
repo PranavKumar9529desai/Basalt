@@ -1,0 +1,40 @@
+---
+status: open
+assignee:
+blocked_by:
+created: 2026-09-18
+map: ../plugin-system-map.md
+---
+
+# T16 — Showcase Plugin: Custom Workspace Views (Side Dock + Main Pane)
+
+## Goal
+
+Build and compile a dedicated views showcase plugin (`crates/basalt-plugin-views`) that proves plugins can register both **Side Dock Views** (sidebar panels) and **Main Workspace Pane Views** (primary tab leaves in the main grid), combined with persistent `storage:kv` state.
+
+## APIs & Capabilities Covered
+
+- `capabilities: ["storage:kv", "ui:register", "vault:read"]`
+- `ui::register-view(view-id: string, title: string, icon: string)` (Side Dock)
+- `ui::register-command(id: string, title: string)`
+- `ui::show-notice(message: string, timeout-ms: option<u32>)`
+- `storage::get(key: string) -> option<string>`
+- `storage::set(key: string, value: string)`
+- `storage::keys() -> list<string>`
+- `storage::delete(key: string)`
+
+## Scope & Design
+
+1. **View Registrations**:
+   - **Side Dock View**: Registers `ui::register-view("basalt.views.dock", "Plugin Dock View", "layout-sidebar")` that integrates into Basalt's side dock panel system.
+   - **Workspace Commands**: Registers commands to interact with the view state, toggle view items, and trigger data synchronization.
+2. **State Durability**:
+   - Manages state (e.g. tracker items or activity logs) in `.basalt/plugins/basalt.views/data.json` via `storage:kv`.
+   - Tests `storage::keys()` iteration and `storage::delete()` key eviction.
+   - Confirms state persists cleanly across plugin disable -> enable cycles.
+
+## Verification
+
+- Builds to `target/wasm32-wasip2/release/basalt_plugin_views.wasm`.
+- View registrations are recognized by Basalt's view registry on boot and enable.
+- Storage state persists across app restarts.

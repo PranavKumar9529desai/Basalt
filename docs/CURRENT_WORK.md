@@ -192,8 +192,7 @@ Shipped on `main`:
 Map: `docs/wayfinder/plugin-system-map.md`.
 - Closed (Phase 0): T7, T8, T9, T10, T11, T12, T13, T14.
 - Active Frontier (Phase 0.5 Showcase Suite):
-  - [T15 — Vault Linter](wayfinder/tickets/T15-vault-linter-plugin.md): `vault:read` + `vault:write`, note batching, self-write cycles.
-  - [T16 — Web Fetcher](wayfinder/tickets/T16-web-fetcher-plugin.md): `net:http` TLS requests, remote API sync, `create-note`.
+  - [T15 — Web Clipper & Media Note Taker](wayfinder/tickets/T15-web-media-clipper-plugin.md): `net:http` TLS requests, YouTube oEmbed parsing, `vault:write` / `vault:create-note` note generation with frontmatter, and timestamped companion notes.
+  - [T16 — Workspace Views (Side Dock + Main Pane)](wayfinder/tickets/T16-workspace-views-plugin.md): `ui::register-view` (Side Dock) and pane leaf registration, paired with `storage:kv` multi-key persistence.
   - [T17 — Word Count event observer](wayfinder/tickets/T17-word-count-events-plugin.md): `events::on` on `vault:modify` and read-only capability enforcement.
-  - [T18 — Habit Tracker with dock view](wayfinder/tickets/T18-habit-tracker-plugin.md): `storage:kv` persistence, `ui::register-view` dynamic dock integration.
-  - [T19 — Security sandbox test harness](wayfinder/tickets/T19-security-sandbox-harness.md): automated negative verification of capability gating, path traversal, and epoch recovery.
+  - [T18 — Security sandbox test harness](wayfinder/tickets/T18-security-sandbox-harness.md): automated negative verification of capability gating, path traversal, and epoch recovery.
