@@ -1,6 +1,6 @@
 export { PluginModalDialog } from "./components/PluginModalDialog";
 export { PluginNoticeContainer } from "./components/PluginNoticeContainer";
-export { usePluginBridge } from "./hooks/usePluginBridge";
+export { PluginViewHost } from "./components/PluginViewHost";
 export { usePluginCommands } from "./hooks/usePluginCommands";
 export type { PluginCommand } from "./hooks/usePluginCommands";
 export { usePlugins } from "./hooks/usePlugins";

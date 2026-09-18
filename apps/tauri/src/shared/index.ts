@@ -20,5 +20,6 @@ export {
   startEditorContextSync,
 } from "./activeEditor";
 export { useGestures } from "./gestures";
+export { usePluginBridge } from "./usePluginBridge";
 export { clipboardService, CLIPBOARD_KEYS } from "./clipboardService";
 export type { ClipboardService } from "./clipboardService";

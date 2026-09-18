@@ -1,7 +1,7 @@
 import { commandService } from "@workspace/commands";
 import { useEffect } from "react";
 
-import { usePluginBridge } from "../features/plugins";
+import { usePluginBridge } from "./usePluginBridge";
 import type { AppContextValue } from "./AppProvider";
 import { registerDockCommands } from "./commands/dockCommands";
 import { openDailyNoteAt } from "./useCalendar";

@@ -11,16 +11,46 @@ import type { ViewDescriptor, ViewSide } from "./types";
  */
 export class ViewRegistry {
   private views = new Map<string, ViewDescriptor>();
+  private listeners = new Set<() => void>();
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
 
   register(view: ViewDescriptor): void {
     if (this.views.has(view.type)) {
       console.warn(`View "${view.type}" is already registered. Overwriting.`);
     }
     this.views.set(view.type, view);
+    this.notify();
   }
 
   unregister(type: string): void {
-    this.views.delete(type);
+    if (this.views.delete(type)) {
+      this.notify();
+    }
+  }
+
+  unregisterExcept(validTypes: Set<string>): void {
+    let changed = false;
+    for (const type of this.views.keys()) {
+      if (!validTypes.has(type)) {
+        this.views.delete(type);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.notify();
+    }
   }
 
   get(type: string): ViewDescriptor | undefined {

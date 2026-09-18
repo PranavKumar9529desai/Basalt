@@ -4,30 +4,24 @@ import { commandService } from "@workspace/commands";
 import { viewRegistry } from "@workspace/views";
 import { useEffect, useRef } from "react";
 
-import { PluginViewStub } from "../components/PluginViewStub";
-import { runPluginCommand } from "../lib/api";
-import { usePluginsStore } from "../store";
-import type {
-  PluginCommandRegistration,
-  PluginModalPayload,
-  PluginNoticePayload,
-  PluginRibbonRegistration,
-  PluginStatusBarRegistration,
-  PluginViewRegistration,
-} from "../types";
+import {
+  PluginViewHost,
+  runPluginCommand,
+  usePluginsStore,
+  type PluginCommandRegistration,
+  type PluginModalPayload,
+  type PluginNoticePayload,
+  type PluginRibbonRegistration,
+  type PluginStatusBarRegistration,
+  type PluginViewRegistration,
+} from "../features/plugins";
+import { useTabsStore } from "../features/tabs";
 
 /**
- * usePluginBridge — wires WASM plugin events and contributions from the Rust
- * host into the app-side registries and workbench store.
+ * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-056).
  *
- * Runs for the session lifetime:
- * 1. Listens for live `plugin://registry/command` events and registers them into `commandService`.
- * 2. Listens for live `plugin://registry/view` events and registers them into `viewRegistry`.
- * 3. Listens for `plugin://registry/ribbon` and updates `ribbonItems`.
- * 4. Listens for `plugin://registry/status-bar` and updates `statusBarItems`.
- * 5. Listens for `plugin://modal` and opens the modal dialog.
- * 6. Listens for `plugin://notice` events to surface notices.
- * 7. Syncs loaded plugins from `usePluginsStore`, registering any commands/views declared at boot.
+ * Placed in `shared/` per CONVENTIONS §2.3 to mediate between `features/plugins`, `features/tabs`,
+ * `commandService`, and `viewRegistry` without violating feature boundaries.
  */
 export function usePluginBridge(): void {
   const plugins = usePluginsStore((s) => s.plugins);
@@ -36,17 +30,23 @@ export function usePluginBridge(): void {
   const addRibbonItem = usePluginsStore((s) => s.addRibbonItem);
   const setStatusBarItem = usePluginsStore((s) => s.setStatusBarItem);
   const openModal = usePluginsStore((s) => s.openModal);
-  const cleanupInactivePlugins = usePluginsStore((s) => s.cleanupInactivePlugins);
+  const cleanupInactivePlugins = usePluginsStore(
+    (s) => s.cleanupInactivePlugins,
+  );
+  const dockOpenView = useTabsStore((s) => s.dockOpenView);
+
   const registeredCommands = useRef<Set<string>>(new Set());
   const registeredViews = useRef<Set<string>>(new Set());
-  const viewsByPlugin = useRef<Map<string, Map<string, PluginViewRegistration>>>(new Map());
+  const viewsByPlugin = useRef<
+    Map<string, Map<string, PluginViewRegistration>>
+  >(new Map());
 
   // 0. Auto-load plugins from backend immediately on mount
   useEffect(() => {
     void loadPlugins();
   }, [loadPlugins]);
 
-  // 1. Sync commands and views from plugin store snapshots (handles initial boot and state changes)
+  // 1. Sync commands and views from plugin store snapshots
   useEffect(() => {
     const loaded = plugins.filter((p) => p.status.kind === "loaded");
     const activeCommandIds = new Set<string>();
@@ -61,15 +61,16 @@ export function usePluginBridge(): void {
             id: cmdId,
             name: `${plugin.name}: ${cmdId.split(":").pop() ?? cmdId}`,
             category: plugin.name,
-            callback: () => void runPluginCommand(cmdId).catch((err) => {
-              console.error(`[plugin command error] ${cmdId}:`, err);
-            }),
+            callback: () => {
+              void runPluginCommand(cmdId).catch((err) => {
+                console.error(`[plugin command error] ${cmdId}:`, err);
+              });
+            },
           });
         }
       }
-      // Register dock views from the boot snapshot. The live
-      // `plugin://registry/view` event (emitted during host boot) races webview
-      // mounting and can be lost — the snapshot is the reliable source (T16).
+
+      // Register dock views from the boot snapshot
       for (const view of plugin.views) {
         let map = viewsByPlugin.current.get(plugin.id);
         if (!map) {
@@ -91,13 +92,15 @@ export function usePluginBridge(): void {
             side: "right",
             icon: IconPlug,
             component: () => (
-              <PluginViewStub
+              <PluginViewHost
                 viewId={reg.viewId}
                 title={reg.title}
                 pluginId={reg.pluginId}
               />
             ),
           });
+          // Materialize into dock
+          dockOpenView("right", view.viewId, { expand: false });
         }
       }
     }
@@ -122,13 +125,14 @@ export function usePluginBridge(): void {
               side: "right",
               icon: IconPlug,
               component: () => (
-                <PluginViewStub
+                <PluginViewHost
                   viewId={viewId}
                   title={reg.title}
                   pluginId={pluginId}
                 />
               ),
             });
+            dockOpenView("right", viewId, { expand: false });
           }
         }
       } else {
@@ -141,9 +145,9 @@ export function usePluginBridge(): void {
       }
     }
 
-    // Clean up inactive plugins from store (ribbon, status-bar)
+    // Clean up inactive plugins from workbench store slices
     cleanupInactivePlugins(activePluginIds);
-  }, [plugins, cleanupInactivePlugins]);
+  }, [plugins, cleanupInactivePlugins, dockOpenView]);
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
@@ -176,9 +180,11 @@ export function usePluginBridge(): void {
               id: commandId,
               name: title,
               category: pluginId || "Plugins",
-              callback: () => void runPluginCommand(commandId).catch((err) => {
-                console.error(`[plugin command error] ${commandId}:`, err);
-              }),
+              callback: () => {
+                void runPluginCommand(commandId).catch((err) => {
+                  console.error(`[plugin command error] ${commandId}:`, err);
+                });
+              },
             });
           }
         },
@@ -205,13 +211,14 @@ export function usePluginBridge(): void {
               side: "right",
               icon: IconPlug,
               component: () => (
-                <PluginViewStub
+                <PluginViewHost
                   viewId={reg.viewId}
                   title={reg.title}
                   pluginId={reg.pluginId}
                 />
               ),
             });
+            dockOpenView("right", reg.viewId, { expand: false });
           }
         },
       ),
@@ -248,7 +255,6 @@ export function usePluginBridge(): void {
       listen<PluginNoticePayload>(
         "plugin://notice",
         (event) => {
-          console.info(`[plugin notice] ${event.payload.message}`);
           addNotice(event.payload.message, event.payload.timeoutMs);
         },
       ),
@@ -266,5 +272,5 @@ export function usePluginBridge(): void {
         viewRegistry.unregister(viewId);
       }
     };
-  }, [addNotice, addRibbonItem, setStatusBarItem, openModal]);
+  }, [addNotice, addRibbonItem, setStatusBarItem, openModal, dockOpenView]);
 }
