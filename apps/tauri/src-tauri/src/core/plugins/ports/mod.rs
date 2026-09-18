@@ -56,4 +56,10 @@ impl PluginPorts {
             prompt_bridge: state.plugin_prompts.clone(),
         }
     }
+
+    /// Run `f` with the app handle if a window is available; `None` otherwise.
+    /// Guards are dropped before `f` returns, so no lock is held across work.
+    pub fn with_handle<T>(&self, f: impl FnOnce(&tauri::AppHandle) -> T) -> Option<T> {
+        self.app_handle.read().ok()?.as_ref().map(f)
+    }
 }

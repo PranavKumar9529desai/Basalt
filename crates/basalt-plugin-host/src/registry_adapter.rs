@@ -143,7 +143,10 @@ impl ContributionRegistry {
     /// Which plugin owns this leaf type, if any — `ui::open-leaf` may only
     /// open a leaf the CALLING plugin registered (ADR-057).
     pub fn owner_of_leaf(&self, leaf_type: &str) -> Option<PluginId> {
-        self.leaves.lock().get(leaf_type).map(|reg| reg.owner.clone())
+        self.leaves
+            .lock()
+            .get(leaf_type)
+            .map(|reg| reg.owner.clone())
     }
 
     /// Drop all contributions of a plugin (disable / shutdown).

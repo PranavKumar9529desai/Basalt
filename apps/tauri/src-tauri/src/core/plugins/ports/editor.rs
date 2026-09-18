@@ -26,17 +26,15 @@ impl AppEditorPort {
 
 impl EditorPort for AppEditorPort {
     fn register_extension(&self, plugin_id: &PluginId, spec_kind: &str, json_payload: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://editor/extension",
-                    PluginEditorExtensionRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        spec_kind: spec_kind.to_string(),
-                        json_payload: json_payload.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://editor/extension",
+                PluginEditorExtensionRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    spec_kind: spec_kind.to_string(),
+                    json_payload: json_payload.to_string(),
+                },
+            );
+        });
     }
 }

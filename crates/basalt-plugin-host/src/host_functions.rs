@@ -33,7 +33,9 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
         return Err("vault path is empty".to_string());
     }
     if input.starts_with('/') || input.starts_with('\\') {
-        return Err(format!("vault path `{input}` must be relative to the vault root"));
+        return Err(format!(
+            "vault path `{input}` must be relative to the vault root"
+        ));
     }
     let mut parts: Vec<&str> = Vec::new();
     for seg in input.split('/') {
@@ -51,7 +53,8 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
         return Err(format!("vault path `{input}` resolves to the vault root"));
     }
     let rel = parts.join("/");
-    let real_root = fs::canonicalize(root).map_err(|e| format!("vault root is not readable: {e}"))?;
+    let real_root =
+        fs::canonicalize(root).map_err(|e| format!("vault root is not readable: {e}"))?;
 
     // Canonicalize the deepest EXISTING ancestor: a write to a not-yet-created
     // file under a symlinked directory resolves the symlink through the parent
@@ -62,8 +65,8 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
         anc = anc.parent().unwrap_or(root);
     }
     if anc != root {
-        let real_anc =
-            fs::canonicalize(anc).map_err(|e| format!("vault path `{input}` is not canonicalizable: {e}"))?;
+        let real_anc = fs::canonicalize(anc)
+            .map_err(|e| format!("vault path `{input}` is not canonicalizable: {e}"))?;
         if !real_anc.starts_with(&real_root) {
             return Err(format!(
                 "vault path `{input}` escapes the vault root via symlink"
@@ -142,7 +145,9 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
             Some(d) => match resolve_vault_path(&self.ctx.vault_root, &d) {
                 Ok(d) => Some(d),
                 Err(e) => {
-                    self.ctx.log.warn(&format!("vault::list_notes: {e} — call ignored"));
+                    self.ctx
+                        .log
+                        .warn(&format!("vault::list_notes: {e} — call ignored"));
                     return Vec::new();
                 }
             },
@@ -158,7 +163,9 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
         match resolve_vault_path(&self.ctx.vault_root, &path) {
             Ok(path) => self.ctx.vault.path_exists(&path),
             Err(e) => {
-                self.ctx.log.warn(&format!("vault::path_exists: {e} — call ignored"));
+                self.ctx
+                    .log
+                    .warn(&format!("vault::path_exists: {e} — call ignored"));
                 false
             }
         }
@@ -232,7 +239,9 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
         match resolve_vault_path(&self.ctx.vault_root, &path) {
             Ok(path) => self.ctx.metadata.backlinks(&path),
             Err(e) => {
-                self.ctx.log.warn(&format!("metadata::backlinks: {e} — call ignored"));
+                self.ctx
+                    .log
+                    .warn(&format!("metadata::backlinks: {e} — call ignored"));
                 Vec::new()
             }
         }
@@ -245,7 +254,9 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
         match resolve_vault_path(&self.ctx.vault_root, &path) {
             Ok(path) => self.ctx.metadata.outgoing_links(&path),
             Err(e) => {
-                self.ctx.log.warn(&format!("metadata::outgoing_links: {e} — call ignored"));
+                self.ctx
+                    .log
+                    .warn(&format!("metadata::outgoing_links: {e} — call ignored"));
                 Vec::new()
             }
         }
@@ -436,11 +447,7 @@ impl crate::engine::basalt::plugin::search::Host for PluginData {
                 .search
                 .query(&self.id, &text, limit)
                 .into_iter()
-                .map(|path| SearchResult {
-                    path,
-                    score: 0.0,
-                    snippet: None,
-                })
+                .map(|path| SearchResult { path })
                 .collect()
         } else {
             Vec::new()

@@ -62,7 +62,8 @@ fn snapshot(counter: u64, notes: u64) -> serde_json::Value {
 }
 
 fn emit_snapshot(reason: &str) {
-    let payload = serde_json::to_string(&snapshot(read_counter(), read_notes())).unwrap_or_default();
+    let payload =
+        serde_json::to_string(&snapshot(read_counter(), read_notes())).unwrap_or_default();
     match events::emit(&leaf_channel(), &payload) {
         Ok(()) => logging::log_info(&format!("leaf snapshot ({reason}): {payload}")),
         Err(e) => logging::log_warn(&format!("leaf snapshot rejected ({reason}): {e}")),
@@ -79,10 +80,7 @@ impl Guest for LeafLab {
         // `leafRegistry.register` it (ADR-057).
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[], LEAF_ICON);
 
-        ui::register_command(
-            "basalt.leaflab:open-dashboard",
-            "Open Leaf Lab Dashboard",
-        );
+        ui::register_command("basalt.leaflab:open-dashboard", "Open Leaf Lab Dashboard");
         ui::register_command("basalt.leaflab:increment", "Increment bench counter");
         ui::register_command("basalt.leaflab:reset", "Reset bench counter");
         ui::register_command("basalt.leaflab:heartbeat", "Refresh bench snapshot");

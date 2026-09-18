@@ -439,7 +439,10 @@ impl PluginHost {
         for sub in subscribers {
             match self.call_handle_event(&sub, event, payload) {
                 Ok(()) => {}
-                Err(e) => self.ctx.log.warn(&format!("event `{event}` -> `{sub}`: {e:#}")),
+                Err(e) => self
+                    .ctx
+                    .log
+                    .warn(&format!("event `{event}` -> `{sub}`: {e:#}")),
             }
         }
     }
@@ -467,7 +470,9 @@ impl PluginHost {
 
         let handle_event = instance
             .get_typed_func::<(String, String), ()>(&mut *store, exports.handle_event)
-            .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: no handle-event: {e:#}")))?;
+            .map_err(|e| {
+                PluginError::Host(format!("plugin `{plugin_id}`: no handle-event: {e:#}"))
+            })?;
         let result = handle_event.call(&mut *store, (event.to_string(), payload.to_string()));
         if let Err(e) = result {
             // Same trap isolation as execute_command: a runaway subscriber is

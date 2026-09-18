@@ -44,15 +44,21 @@ impl SimpleSemver {
         let major = parts.next()?.parse::<u32>().ok()?;
         let minor = parts.next().unwrap_or("0").parse::<u32>().ok()?;
         let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
-        Some(Self { major, minor, patch })
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 }
 
-fn validate_versions(manifest: &PluginManifest, config: &PluginConfig) -> std::result::Result<(), String> {
+fn validate_versions(
+    manifest: &PluginManifest,
+    config: &PluginConfig,
+) -> std::result::Result<(), String> {
     if !manifest.min_basalt_version.trim().is_empty() {
-        let req_app = SimpleSemver::parse(&manifest.min_basalt_version).ok_or_else(|| {
-            format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version)
-        })?;
+        let req_app = SimpleSemver::parse(&manifest.min_basalt_version)
+            .ok_or_else(|| format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version))?;
         let current_app = SimpleSemver::parse(&config.app_version).unwrap_or(SimpleSemver {
             major: 0,
             minor: 2,
@@ -74,9 +80,7 @@ fn validate_versions(manifest: &PluginManifest, config: &PluginConfig) -> std::r
     } else {
         manifest.api_version.clone()
     };
-    let req_api = SimpleSemver::parse(&api).ok_or_else(|| {
-        format!("invalid apiVersion `{api}`")
-    })?;
+    let req_api = SimpleSemver::parse(&api).ok_or_else(|| format!("invalid apiVersion `{api}`"))?;
     let host_api = SimpleSemver::parse(&config.api_version)
         .or_else(|| SimpleSemver::parse(CURRENT_API_VERSION))
         .unwrap_or(SimpleSemver {

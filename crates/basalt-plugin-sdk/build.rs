@@ -9,8 +9,7 @@ fn main() {
     // Embed the canonical WIT into a macro so plugin crates call one line:
     // `basalt_plugin_sdk::generate_plugin!();`
     let wit_content = fs::read_to_string(
-        Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
-            .join("wit/plugin.wit"),
+        Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("wit/plugin.wit"),
     )
     .expect("Failed to read wit/plugin.wit");
 
@@ -36,6 +35,5 @@ macro_rules! generate_plugin {{
     );
 
     let out_dir = std::env::var("OUT_DIR").unwrap();
-    fs::write(Path::new(&out_dir).join("gen.rs"), generated)
-        .expect("Failed to write gen.rs");
+    fs::write(Path::new(&out_dir).join("gen.rs"), generated).expect("Failed to write gen.rs");
 }

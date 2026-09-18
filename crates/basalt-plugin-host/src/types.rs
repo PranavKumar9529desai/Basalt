@@ -272,7 +272,11 @@ pub trait NetPort: Send + Sync {
 pub trait PromptPort: Send + Sync {
     /// Ask for input. `Ok(value)` on confirmation, `Err` when the user
     /// cancels or no prompt UI is available.
-    fn request(&self, title: &str, placeholder: Option<&str>) -> std::result::Result<String, String>;
+    fn request(
+        &self,
+        title: &str,
+        placeholder: Option<&str>,
+    ) -> std::result::Result<String, String>;
 }
 
 /// Ports the host calls into — implemented by the app against the real vault,
@@ -470,40 +474,4 @@ impl Default for PluginConfig {
             max_wasm_memory_bytes: 64 * 1024 * 1024,
         }
     }
-}
-
-impl PluginContext {
-    /// A context with no-op ports (for tests that only exercise one port).
-    pub fn mock() -> Self {
-        Self {
-            plugins_dir: PathBuf::new(),
-            vault_root: PathBuf::new(),
-            registry: std::sync::Arc::new(NoopRegistry),
-            vault: std::sync::Arc::new(NoopVault),
-            metadata: std::sync::Arc::new(NoopMetadata),
-            storage: std::sync::Arc::new(NoopStorage),
-            log: std::sync::Arc::new(NoopLog),
-            events: std::sync::Arc::new(NoopEvents),
-            editor: std::sync::Arc::new(NoopEditor),
-            search: std::sync::Arc::new(NoopSearch),
-            net: std::sync::Arc::new(NoopNet),
-            prompt: std::sync::Arc::new(NoopPrompt),
-        }
-    }
-}
-
-/// No-op registry adapter for tests.
-pub struct NoopRegistry;
-impl RegistryAdapter for NoopRegistry {
-    fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
-    fn execute_command(&self, _: &str) {}
-    fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
-    fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
-    fn open_leaf(&self, _: &PluginId, _: &str) -> std::result::Result<(), String> {
-        Ok(())
-    }
-    fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
-    fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
-    fn show_notice(&self, _: &str, _: Option<u32>) {}
-    fn show_modal(&self, _: &str, _: &str) {}
 }

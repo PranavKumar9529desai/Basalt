@@ -75,8 +75,6 @@ interface types {
 
     record search-result {
         path: string,
-        score: f64,
-        snippet: option<string>,
     }
 }
 

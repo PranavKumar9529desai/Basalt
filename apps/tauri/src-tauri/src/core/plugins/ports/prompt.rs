@@ -52,14 +52,18 @@ impl PromptPort for AppPromptPort {
             let app = handle_guard
                 .as_ref()
                 .ok_or_else(|| "no app window for prompt".to_string())?;
-            let _ = app.emit(
+            // Forward to the webview. If the emit fails (webview not listening
+            // yet, no listener) fail fast instead of burning the full 120 s;
+            // the trailing remove() drops the parked entry either way.
+            app.emit(
                 "plugin://ui/prompt",
                 PluginPromptPayload {
                     id,
                     title: title.to_string(),
                     placeholder: placeholder.map(str::to_string),
                 },
-            );
+            )
+            .map_err(|e| format!("prompt UI unavailable: {e}"))?;
             // Guard dropped above; the WIT call blocks on the plugin's own thread.
             match rx.recv_timeout(PROMPT_TIMEOUT) {
                 Ok(Some(value)) => Ok(value),

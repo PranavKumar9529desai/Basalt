@@ -44,14 +44,22 @@ impl PromptBridge {
     /// Park a reply channel; returns the prompt id carried on the webview event.
     pub fn register(&self, tx: std::sync::mpsc::Sender<Option<String>>) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        self.pending.lock().unwrap().insert(id, tx);
+        self.pending
+            .lock()
+            .expect("prompt bridge poisoned")
+            .insert(id, tx);
         id
     }
 
     /// Complete a pending prompt from the webview. `None` = user cancelled.
     /// No-op for unknown / already-timed-out ids.
     pub fn resolve(&self, id: u64, value: Option<String>) {
-        if let Some(tx) = self.pending.lock().unwrap().remove(&id) {
+        if let Some(tx) = self
+            .pending
+            .lock()
+            .expect("prompt bridge poisoned")
+            .remove(&id)
+        {
             let _ = tx.send(value);
         }
     }
@@ -59,7 +67,10 @@ impl PromptBridge {
     /// Drop a parked entry without replying (timeout / emit failure / early
     /// error). No-op if already resolved.
     pub fn remove(&self, id: u64) {
-        self.pending.lock().unwrap().remove(&id);
+        self.pending
+            .lock()
+            .expect("prompt bridge poisoned")
+            .remove(&id);
     }
 }
 
@@ -70,7 +81,9 @@ type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
 /// Dispatch an event to the booted plugin host asynchronously on a blocking task.
 pub fn dispatch_event_async(plugins: HostSlot, event: String, payload: String) {
     tauri::async_runtime::spawn_blocking(move || {
-        let Ok(mut guard) = plugins.lock() else { return; };
+        let Ok(mut guard) = plugins.lock() else {
+            return;
+        };
         if let Some((_, host)) = guard.as_mut() {
             host.dispatch_event(&event, &payload);
         }

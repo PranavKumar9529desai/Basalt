@@ -85,25 +85,25 @@ impl AppRegistryAdapter {
 
 impl RegistryAdapter for AppRegistryAdapter {
     fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://registry/command",
-                    PluginCommandRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        command_id: command_id.to_string(),
-                        title: title.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://registry/command",
+                PluginCommandRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    command_id: command_id.to_string(),
+                    title: title.to_string(),
+                },
+            );
+        });
     }
 
     fn execute_command(&self, command_id: &str) {
         let plugins = self.ports.plugins.clone();
         let cmd = command_id.to_string();
         tauri::async_runtime::spawn_blocking(move || {
-            let Ok(mut guard) = plugins.lock() else { return; };
+            let Ok(mut guard) = plugins.lock() else {
+                return;
+            };
             if let Some((_, host)) = guard.as_mut() {
                 if let Err(e) = host.execute_command(&cmd) {
                     eprintln!("[plugin] execute_command `{cmd}` failed: {e}");
@@ -113,19 +113,17 @@ impl RegistryAdapter for AppRegistryAdapter {
     }
 
     fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://registry/view",
-                    PluginViewRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        view_id: view_id.to_string(),
-                        title: title.to_string(),
-                        icon: icon.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://registry/view",
+                PluginViewRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    view_id: view_id.to_string(),
+                    title: title.to_string(),
+                    icon: icon.to_string(),
+                },
+            );
+        });
     }
 
     fn register_leaf(
@@ -136,93 +134,81 @@ impl RegistryAdapter for AppRegistryAdapter {
         extensions: &[String],
         icon: &str,
     ) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://registry/leaf",
-                    PluginLeafRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        leaf_type: leaf_type.to_string(),
-                        name: name.to_string(),
-                        extensions: extensions.to_vec(),
-                        icon: icon.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://registry/leaf",
+                PluginLeafRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    leaf_type: leaf_type.to_string(),
+                    name: name.to_string(),
+                    extensions: extensions.to_vec(),
+                    icon: icon.to_string(),
+                },
+            );
+        });
     }
 
     fn open_leaf(&self, _plugin_id: &PluginId, leaf_type: &str) -> Result<(), String> {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://ui/open-leaf",
-                    PluginOpenLeafPayload {
-                        leaf_type: leaf_type.to_string(),
-                    },
-                );
-                return Ok(());
-            }
-        }
-        Err("no app window to route the open-leaf request through".to_string())
+        let sent = self.ports.with_handle(|app| {
+            app.emit(
+                "plugin://ui/open-leaf",
+                PluginOpenLeafPayload {
+                    leaf_type: leaf_type.to_string(),
+                },
+            )
+        });
+        sent.map(|_| ())
+            .ok_or_else(|| "no app window to route the open-leaf request through".to_string())
     }
 
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://registry/ribbon",
-                    PluginRibbonRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        icon: icon.to_string(),
-                        tooltip: tooltip.to_string(),
-                        command_id: command_id.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://registry/ribbon",
+                PluginRibbonRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    icon: icon.to_string(),
+                    tooltip: tooltip.to_string(),
+                    command_id: command_id.to_string(),
+                },
+            );
+        });
     }
 
     fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://registry/status-bar",
-                    PluginStatusBarRegistration {
-                        plugin_id: plugin_id.to_string(),
-                        text: text.to_string(),
-                        tooltip: tooltip.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://registry/status-bar",
+                PluginStatusBarRegistration {
+                    plugin_id: plugin_id.to_string(),
+                    text: text.to_string(),
+                    tooltip: tooltip.to_string(),
+                },
+            );
+        });
     }
 
     fn show_notice(&self, message: &str, timeout_ms: Option<u32>) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://notice",
-                    PluginNoticePayload {
-                        message: message.to_string(),
-                        timeout_ms,
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://notice",
+                PluginNoticePayload {
+                    message: message.to_string(),
+                    timeout_ms,
+                },
+            );
+        });
     }
 
     fn show_modal(&self, title: &str, body: &str) {
-        if let Ok(handle_guard) = self.ports.app_handle.read() {
-            if let Some(app) = handle_guard.as_ref() {
-                let _ = app.emit(
-                    "plugin://modal",
-                    PluginModalPayload {
-                        title: title.to_string(),
-                        body: body.to_string(),
-                    },
-                );
-            }
-        }
+        self.ports.with_handle(|app| {
+            let _ = app.emit(
+                "plugin://modal",
+                PluginModalPayload {
+                    title: title.to_string(),
+                    body: body.to_string(),
+                },
+            );
+        });
     }
 }
