@@ -2,7 +2,7 @@
 //! `ui.*` / `editor.*` calls into the ADR-018 registries via ports.
 
 use crate::types::{PluginId, PluginLeafInfo};
-use parking_lot::Mutex;
+use std::sync::Mutex;
 use std::collections::HashMap;
 
 /// A plugin contribution targeting a registered id — the mapping key, plus the
@@ -40,7 +40,7 @@ impl SubscriptionRegistry {
     /// Record a subscription. Deduped per plugin+name (a guest may subscribe
     /// twice; that must not double-deliver).
     pub fn subscribe(&self, plugin: &PluginId, name: &str) {
-        let mut subs = self.subs.lock();
+        let mut subs = self.subs.lock().expect("registry mutex poisoned");
         let names = subs.entry(plugin.clone()).or_default();
         if !names.iter().any(|n| n == name) {
             names.push(name.to_string());
@@ -49,13 +49,14 @@ impl SubscriptionRegistry {
 
     /// Drop all subscriptions of a plugin (deinit/disable — T1 cleanup).
     pub fn remove_plugin(&self, plugin: &PluginId) {
-        self.subs.lock().remove(plugin);
+        self.subs.lock().expect("registry mutex poisoned").remove(plugin);
     }
 
     /// Plugins currently subscribed to `name`, for the event delivery pass.
     pub fn subscribers_of(&self, name: &str) -> Vec<PluginId> {
         self.subs
             .lock()
+            .expect("registry mutex poisoned")
             .iter()
             .filter(|(_, names)| names.iter().any(|n| n == name))
             .map(|(id, _)| id.clone())
@@ -67,11 +68,12 @@ impl ContributionRegistry {
     pub fn register_command(&self, plugin: &PluginId, command_id: &str) {
         self.commands
             .lock()
+            .expect("registry mutex poisoned")
             .insert(command_id.to_string(), plugin.clone());
     }
 
     pub fn register_view(&self, plugin: &PluginId, view_id: &str, title: &str, icon: &str) {
-        self.views.lock().insert(
+        self.views.lock().expect("registry mutex poisoned").insert(
             view_id.to_string(),
             (plugin.clone(), title.to_string(), icon.to_string()),
         );
@@ -85,7 +87,17 @@ impl ContributionRegistry {
         extensions: &[String],
         icon: &str,
     ) {
-        self.leaves.lock().insert(
+        let mut leaves = self.leaves.lock().expect("registry mutex poisoned");
+        if let Some(existing) = leaves.get(leaf_type) {
+            // A leaf type is owned by its first registrant (ADR-057, mirrors
+            // the global-unique viewType convention): a second plugin must
+            // not hitchhike on or hijack it. Same-owner re-registration
+            // (re-init after enable) still refreshes the metadata.
+            if &existing.owner != plugin {
+                return;
+            }
+        }
+        leaves.insert(
             leaf_type.to_string(),
             LeafRegistration {
                 owner: plugin.clone(),
@@ -98,7 +110,7 @@ impl ContributionRegistry {
 
     /// Which plugin owns this command, if any.
     pub fn owner_of_command(&self, command_id: &str) -> Option<PluginId> {
-        self.commands.lock().get(command_id).cloned()
+        self.commands.lock().expect("registry mutex poisoned").get(command_id).cloned()
     }
 
     /// Command ids a plugin registered — surfaces the plugin's palette
@@ -106,6 +118,7 @@ impl ContributionRegistry {
     pub fn commands_of(&self, plugin: &PluginId) -> Vec<String> {
         self.commands
             .lock()
+            .expect("registry mutex poisoned")
             .iter()
             .filter(|(_, owner)| **owner == *plugin)
             .map(|(command, _)| command.clone())
@@ -119,6 +132,7 @@ impl ContributionRegistry {
     pub fn views_of(&self, plugin: &PluginId) -> Vec<(String, String, String)> {
         self.views
             .lock()
+            .expect("registry mutex poisoned")
             .iter()
             .filter(|(_, (owner, _, _))| owner == plugin)
             .map(|(view, (_, title, icon))| (view.clone(), title.clone(), icon.clone()))
@@ -129,6 +143,7 @@ impl ContributionRegistry {
     pub fn leaves_of(&self, plugin: &PluginId) -> Vec<PluginLeafInfo> {
         self.leaves
             .lock()
+            .expect("registry mutex poisoned")
             .iter()
             .filter(|(_, reg)| &reg.owner == plugin)
             .map(|(leaf_type, reg)| PluginLeafInfo {
@@ -145,17 +160,18 @@ impl ContributionRegistry {
     pub fn owner_of_leaf(&self, leaf_type: &str) -> Option<PluginId> {
         self.leaves
             .lock()
+            .expect("registry mutex poisoned")
             .get(leaf_type)
             .map(|reg| reg.owner.clone())
     }
 
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
-        let mut commands = self.commands.lock();
+        let mut commands = self.commands.lock().expect("registry mutex poisoned");
         commands.retain(|_, owner| owner != plugin);
-        let mut views = self.views.lock();
+        let mut views = self.views.lock().expect("registry mutex poisoned");
         views.retain(|_, (owner, _, _)| owner != plugin);
-        let mut leaves = self.leaves.lock();
+        let mut leaves = self.leaves.lock().expect("registry mutex poisoned");
         leaves.retain(|_, reg| &reg.owner != plugin);
     }
 }

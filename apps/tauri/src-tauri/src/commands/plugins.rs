@@ -5,7 +5,9 @@ use basalt_plugin_host::PluginId;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::core::plugins::{ensure_booted, with_host, with_host_mut};
+use crate::core::plugins::{
+    dispatch_event_unlocked, ensure_booted, execute_command_unlocked, with_host, with_host_mut,
+};
 use crate::error::{AppError, AppResult};
 
 /// Every installed plugin's status, in dependency order.
@@ -39,13 +41,15 @@ pub async fn set_plugin_enabled(
 }
 
 /// Route a plugin command id to its owning plugin's `handle-command` export.
+/// The guest runs on a loaned store with the host lock released, so a
+/// blocking port call (e.g. `ui::prompt`) cannot stall other plugins.
 #[tauri::command]
 pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) -> AppResult<()> {
     ensure_booted(&state).await?;
-    with_host_mut(&state, move |host| {
-        host.execute_command(&command_id).map_err(AppError::from)
-    })
-    .await
+    let plugins = state.plugins.clone();
+    tauri::async_runtime::spawn_blocking(move || execute_command_unlocked(&plugins, &command_id))
+        .await
+        .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
 /// Dispatch an event from the webview into the booted plugin host (ADR-056).
@@ -56,11 +60,13 @@ pub async fn dispatch_plugin_event(
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     ensure_booted(&state).await?;
-    with_host_mut(&state, move |host| {
-        host.dispatch_event(&event, &payload);
+    let plugins = state.plugins.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        dispatch_event_unlocked(&plugins, &event, &payload);
         Ok(())
     })
     .await
+    .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
 /// Complete a `ui::prompt` request from the webview modal (0.2.0 WIT). `None`

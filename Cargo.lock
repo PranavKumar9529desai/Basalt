@@ -347,6 +347,7 @@ name = "basalt-plugin-host"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

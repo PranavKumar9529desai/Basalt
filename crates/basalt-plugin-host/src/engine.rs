@@ -138,6 +138,12 @@ impl EngineHost {
         }
     }
 
+    /// Epoch deadline for a loaned store that is mid-call outside the host
+    /// (`None` when epoch interruption is disabled).
+    pub fn epoch_ticks(&self) -> Option<u64> {
+        self.epoch_deadline
+    }
+
     pub fn store(
         &self,
         ctx: &Arc<PluginContext>,

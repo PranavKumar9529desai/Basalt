@@ -100,14 +100,11 @@ impl RegistryAdapter for AppRegistryAdapter {
     fn execute_command(&self, command_id: &str) {
         let plugins = self.ports.plugins.clone();
         let cmd = command_id.to_string();
+        // Loan the target store so a blocking guest call (e.g. `ui::prompt`)
+        // inside it cannot stall the rest of the host (ADR-054 liveness).
         tauri::async_runtime::spawn_blocking(move || {
-            let Ok(mut guard) = plugins.lock() else {
-                return;
-            };
-            if let Some((_, host)) = guard.as_mut() {
-                if let Err(e) = host.execute_command(&cmd) {
-                    eprintln!("[plugin] execute_command `{cmd}` failed: {e}");
-                }
+            if let Err(e) = crate::core::plugins::execute_command_unlocked(&plugins, &cmd) {
+                eprintln!("[plugin] execute_command `{cmd}` failed: {e}");
             }
         });
     }

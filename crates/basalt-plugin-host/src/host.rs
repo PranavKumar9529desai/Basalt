@@ -67,8 +67,13 @@ struct PluginRuntime {
     /// Compiled component — reusable across enable/disable cycles. `None` when
     /// the plugin failed discovery (bad manifest / missing component).
     component: Option<Component>,
-    /// Live instance (None when disabled or failed).
+    /// Live instance (None when disabled, failed, or loaned out for a guest
+    /// call — see [`PluginHost::take_guest_call`]).
     instance: Option<(Store<PluginData>, Instance)>,
+    /// True while a til the plugin's store is loaned out to a running guest
+    /// call. The plugin still reports `Loaded`, but rejects a second
+    /// concurrent `take_guest_call`/`enable`/`disable`/`unload`.
+    executing: bool,
     /// Failure reason, if discovery/instantiation/init failed.
     failure: Option<String>,
 }
@@ -96,7 +101,9 @@ impl PluginRuntime {
             PluginStatus::Failed {
                 reason: reason.clone(),
             }
-        } else if self.instance.is_some() {
+        } else if self.instance.is_some() || self.executing {
+            // A loaned store still reports Loaded (the plugin is alive, just
+            // mid-call) — only a clean disable shows Disabled.
             PluginStatus::Loaded
         } else {
             PluginStatus::Disabled
@@ -119,6 +126,75 @@ impl PluginRuntime {
                 })
                 .collect(),
             leaves: contributions.leaves_of(&self.manifest.id),
+        }
+    }
+}
+
+/// One supervised guest call on a plugin's live store, loaned out of the
+/// global host lock (ADR-054 liveness). A blocking port call (`ui::prompt`,
+/// `net::http`) inside the guest then waits only on its own store — every
+/// other plugin, registry read and admin command proceeds. The store is
+/// `take()`n by [`PluginHost::take_guest_call`], the guest runs outside the
+/// host's lock, and [`PluginHost::return_guest_call`] reinstalls it.
+pub struct GuestCall {
+    idx: usize,
+    id: PluginId,
+    exports: PluginExports,
+    store: Store<PluginData>,
+    instance: Instance,
+    epoch_ticks: Option<u64>,
+}
+
+/// Result of a loaned guest export call. A `Trapped` result is unrecoverable —
+/// the store must be dropped and the plugin marked Failed (T18 vectors 3/4).
+pub enum GuestRun {
+    Done,
+    Trapped(String),
+}
+
+impl GuestCall {
+    fn arm_epoch(&mut self) {
+        if let Some(ticks) = self.epoch_ticks {
+            self.store.set_epoch_deadline(ticks);
+        }
+    }
+
+    /// Run `handle-command` on the loaned store.
+    pub fn run_command(&mut self, command_id: &str) -> GuestRun {
+        self.arm_epoch();
+        match self.instance.get_typed_func::<(String,), ()>(
+            &mut self.store,
+            self.exports.handle_command,
+        ) {
+            Ok(handle_command) => match handle_command.call(&mut self.store, (command_id.to_string(),))
+            {
+                Ok(()) => GuestRun::Done,
+                Err(e) => {
+                    GuestRun::Trapped(format!("plugin `{}`: handle-command: {e:#}", self.id))
+                }
+            },
+            Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-command: {e:#}", self.id)),
+        }
+    }
+
+    /// Run `handle-event` on the loaned store (trap semantics as
+    /// [`GuestCall::run_command`]).
+    pub fn run_event(&mut self, event: &str, payload: &str) -> GuestRun {
+        self.arm_epoch();
+        match self.instance.get_typed_func::<(String, String), ()>(
+            &mut self.store,
+            self.exports.handle_event,
+        ) {
+            Ok(handle_event) => match handle_event.call(
+                &mut self.store,
+                (event.to_string(), payload.to_string()),
+            ) {
+                Ok(()) => GuestRun::Done,
+                Err(e) => {
+                    GuestRun::Trapped(format!("plugin `{}`: handle-event: {e:#}", self.id))
+                }
+            },
+            Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-event: {e:#}", self.id)),
         }
     }
 }
@@ -172,6 +248,7 @@ impl PluginHost {
                     dir,
                     component: Some(component),
                     instance: None,
+                    executing: false,
                     failure: None,
                 }),
                 Err(reason) => {
@@ -182,6 +259,7 @@ impl PluginHost {
                         dir,
                         component: None,
                         instance: None,
+                        executing: false,
                         failure: Some(reason),
                     });
                 }
@@ -194,6 +272,7 @@ impl PluginHost {
                 dir: f.dir,
                 component: None,
                 instance: None,
+                executing: false,
                 failure: Some(f.reason),
             });
         }
@@ -348,6 +427,11 @@ impl PluginHost {
                 "plugin `{plugin_id}` is already loaded"
             )));
         }
+        if self.runtimes[idx].executing {
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` is busy executing a call"
+            )));
+        }
         self.runtimes[idx].failure = None;
         self.init_plugin(plugin_id);
         match &self.runtimes[idx].failure {
@@ -366,6 +450,11 @@ impl PluginHost {
         let idx = self
             .index_of(plugin_id)
             .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
+        if self.runtimes[idx].executing {
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` is busy executing a call"
+            )));
+        }
         self.teardown(idx);
         self.ctx
             .log
@@ -387,45 +476,87 @@ impl PluginHost {
         self.subscriptions.subscribers_of(event)
     }
 
-    /// Route a command id to the owning plugin's `handle-command` export,
-    /// resolving the owner from the contributions recorded at `init`.
-    pub fn execute_command(&mut self, command_id: &str) -> Result<()> {
-        let owner = self
-            .contributions
-            .owner_of_command(command_id)
-            .ok_or_else(|| PluginError::Host(format!("no plugin owns command `{command_id}`")))?;
+    /// The plugin that registered `command_id`, if any. Resolved before a
+    /// command's store is loaned so the global host lock is held only briefly.
+    pub fn command_owner(&self, command_id: &str) -> Option<PluginId> {
+        self.contributions.owner_of_command(command_id)
+    }
 
+    /// Loan `plugin`'s live store out of the host for ONE supervised guest
+    /// call. The store is `take()`n so the caller can drop the global host
+    /// lock and run the guest — including any blocking port call inside it
+    /// (`ui::prompt`, `net::http`) — without stalling other plugins or admin
+    /// commands. The plugin is marked `executing` while the store is out:
+    /// still reported Loaded, but a second concurrent loan, `enable`,
+    /// `disable` or `unload` is rejected. Finish with
+    /// [`PluginHost::return_guest_call`].
+    pub fn take_guest_call(&mut self, plugin_id: &PluginId) -> Result<GuestCall> {
         let idx = self
-            .index_of(&owner)
-            .ok_or_else(|| PluginError::Unknown(owner.clone()))?;
-
+            .index_of(plugin_id)
+            .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
         let rt = &mut self.runtimes[idx];
+        if rt.executing {
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` is busy executing a call"
+            )));
+        }
+        let Some((store, instance)) = rt.instance.take() else {
+            return Err(PluginError::Host(format!(
+                "plugin `{plugin_id}` is not loaded"
+            )));
+        };
+        rt.executing = true;
         let component = rt
             .component
             .clone()
-            .ok_or_else(|| PluginError::Host(format!("plugin `{owner}` has no component")))?;
-        let exports = PluginExports::resolve(&component, &owner)?;
-        let (store, instance) = rt
-            .instance
-            .as_mut()
-            .ok_or_else(|| PluginError::Host(format!("plugin `{owner}` is not loaded")))?;
-        self.engine_host.arm_epoch(store);
+            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` has no component")))?;
+        let exports = PluginExports::resolve(&component, plugin_id)?;
+        let epoch_ticks = self.engine_host.epoch_ticks();
+        Ok(GuestCall {
+            idx,
+            id: plugin_id.clone(),
+            exports,
+            store,
+            instance,
+            epoch_ticks,
+        })
+    }
 
-        let handle_command = instance
-            .get_typed_func::<(String,), ()>(&mut *store, exports.handle_command)
-            .map_err(|e| {
-                PluginError::Host(format!("plugin `{owner}`: no handle-command: {e:#}"))
-            })?;
-        let result = handle_command.call(&mut *store, (command_id.to_string(),));
-        if let Err(e) = result {
-            // A trap (runaway epoch, OOM ceiling) must not be recoverable from:
-            // never reuse the instance. Mark Failed and detach contributions so
-            // the dead plugin stops routing (T18 vectors 3/4).
-            let reason = format!("plugin `{owner}`: handle-command: {e:#}");
-            self.mark_failed(idx, &owner, reason.clone());
-            return Err(PluginError::Host(reason));
+    /// Return a loaned store to its plugin after the supervised call. A
+    /// trapped result drops the store and marks the plugin Failed (same trap
+    /// policy as [`PluginHost::execute_command`]); a clean result is
+    /// re-installed as the live instance.
+    pub fn return_guest_call(&mut self, call: GuestCall, run: GuestRun) {
+        match run {
+            GuestRun::Done => {
+                let rt = &mut self.runtimes[call.idx];
+                rt.executing = false;
+                rt.instance = Some((call.store, call.instance));
+            }
+            GuestRun::Trapped(reason) => self.mark_failed(call.idx, &call.id, reason),
         }
-        Ok(())
+    }
+
+    /// Route a command id to the owning plugin's `handle-command` export,
+    /// resolving the owner from the contributions recorded at `init`. Runs on
+    /// the loaned store (see [`PluginHost::take_guest_call`]).
+    ///
+    /// Synchronous convenience for tests and host-internal dispatch. Callers
+    /// holding the app's global host lock should loan the store themselves and
+    /// release the lock during the call, so a blocking port call (`ui::prompt`)
+    /// cannot stall the rest of the host.
+    pub fn execute_command(&mut self, command_id: &str) -> Result<()> {
+        let owner = self.command_owner(command_id).ok_or_else(|| {
+            PluginError::Host(format!("no plugin owns command `{command_id}`"))
+        })?;
+        let mut call = self.take_guest_call(&owner)?;
+        let run = call.run_command(command_id);
+        let result = match &run {
+            GuestRun::Done => Ok(()),
+            GuestRun::Trapped(reason) => Err(PluginError::Host(reason.clone())),
+        };
+        self.return_guest_call(call, run);
+        result
     }
 
     /// Deliver `payload` for `event` to every subscribed plugin, sequentially,
@@ -453,35 +584,14 @@ impl PluginHost {
         event: &str,
         payload: &str,
     ) -> Result<()> {
-        let idx = self
-            .index_of(plugin_id)
-            .ok_or_else(|| PluginError::Unknown(plugin_id.clone()))?;
-        let rt = &mut self.runtimes[idx];
-        let component = rt
-            .component
-            .clone()
-            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` has no component")))?;
-        let exports = PluginExports::resolve(&component, plugin_id)?;
-        let (store, instance) = rt
-            .instance
-            .as_mut()
-            .ok_or_else(|| PluginError::Host(format!("plugin `{plugin_id}` is not loaded")))?;
-        self.engine_host.arm_epoch(store);
-
-        let handle_event = instance
-            .get_typed_func::<(String, String), ()>(&mut *store, exports.handle_event)
-            .map_err(|e| {
-                PluginError::Host(format!("plugin `{plugin_id}`: no handle-event: {e:#}"))
-            })?;
-        let result = handle_event.call(&mut *store, (event.to_string(), payload.to_string()));
-        if let Err(e) = result {
-            // Same trap isolation as execute_command: a runaway subscriber is
-            // failed and detached, never delivered to again (T18 vectors 3/4).
-            let reason = format!("plugin `{plugin_id}`: handle-event: {e:#}");
-            self.mark_failed(idx, plugin_id, reason.clone());
-            return Err(PluginError::Host(reason));
-        }
-        Ok(())
+        let mut call = self.take_guest_call(plugin_id)?;
+        let run = call.run_event(event, payload);
+        let result = match &run {
+            GuestRun::Done => Ok(()),
+            GuestRun::Trapped(reason) => Err(PluginError::Host(reason.clone())),
+        };
+        self.return_guest_call(call, run);
+        result
     }
 
     /// Mark a plugin `Failed` and drop its instance after a trapped guest call
@@ -491,6 +601,7 @@ impl PluginHost {
     fn mark_failed(&mut self, idx: usize, id: &PluginId, reason: String) {
         {
             let rt = &mut self.runtimes[idx];
+            rt.executing = false;
             rt.instance = None;
             rt.failure = Some(reason);
         }

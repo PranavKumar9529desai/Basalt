@@ -22,7 +22,7 @@ pub(crate) mod host_functions;
 pub(crate) mod registry_adapter;
 pub mod types;
 
-pub use host::PluginHost;
+pub use host::{GuestCall, GuestRun, PluginHost};
 pub use types::noop;
 pub use types::{
     EditorPort, EventsPort, HttpResponseData, LogPort, MetadataPort, NetPort, PluginConfig,

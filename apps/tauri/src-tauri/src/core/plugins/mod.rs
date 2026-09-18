@@ -10,15 +10,17 @@
 //! crate), so `AppState.plugins` keeps it behind a plain mutex. Plugin boots
 //! and every host call run on a blocking thread (never on the async reactor);
 //! the mutex guard is acquired *inside* the blocking closure, never across an
-//! `.await`.
+//! `.await`. Guest execution loans the per-plugin store out of the host so the
+//! global lock is *not* held for the duration of a guest call (a blocking port
+//! call like `ui::prompt` must not stall the rest of the host).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use basalt_plugin_host::{LogPort, PluginConfig, PluginContext, PluginHost};
+use basalt_plugin_host::{GuestRun, LogPort, PluginConfig, PluginContext, PluginHost};
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -33,7 +35,9 @@ mod ports;
 /// In-flight `ui::prompt` requests: prompt id → reply sender. The plugin's
 /// WIT call blocks on the receiver while the webview modal is open; the
 /// `plugin_ui_prompt_result` command resolves it from the UI thread. A prompt
-/// whose webview never answers times out in the port (`recv_timeout`).
+/// whose webview never answers times out in the port (`recv_timeout`). The
+/// wait runs on a loaned store (see [`execute_command_unlocked`]), so nothing
+/// else is stalled while a prompt is pending.
 #[derive(Default)]
 pub struct PromptBridge {
     pending: Mutex<HashMap<u64, std::sync::mpsc::Sender<Option<String>>>>,
@@ -78,15 +82,87 @@ impl PromptBridge {
 /// the blocking boot closures can own a handle to it.
 type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
 
+/// Lock the plugin host slot for an operation. Single seam for every
+/// app-side `with_host*` / guest-call entry point (acquired inside a blocking
+/// closure, never across an await).
+fn lock_host_slot(
+    slot: &HostSlot,
+) -> AppResult<MutexGuard<'_, Option<(String, PluginHost)>>> {
+    slot.lock().map_err(|_| AppError::LockPoisoned("plugins"))
+}
+
+/// Run `ui::execute_command` for `command_id` without holding the host slot
+/// during the guest call. The owning plugin's store is loaned out, the lock
+/// released while the guest runs — a blocking port call (`ui::prompt`) inside
+/// the guest then waits only on its own store — and re-installed on return.
+pub fn execute_command_unlocked(slot: &HostSlot, command_id: &str) -> AppResult<()> {
+    let mut call = {
+        let mut guard = lock_host_slot(slot)?;
+        let (_, host) = guard
+            .as_mut()
+            .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;
+        let owner = host.command_owner(command_id).ok_or_else(|| {
+            AppError::Other(format!("no plugin owns command `{command_id}`"))
+        })?;
+        host.take_guest_call(&owner).map_err(AppError::from)?
+    };
+    let run = call.run_command(command_id);
+    let result = match &run {
+        GuestRun::Done => Ok(()),
+        GuestRun::Trapped(reason) => Err(AppError::Other(reason.clone())),
+    };
+    if let Ok(mut guard) = slot.lock() {
+        if let Some((_, host)) = guard.as_mut() {
+            host.return_guest_call(call, run);
+        }
+    }
+    result
+}
+
+/// Deliver an event to every subscribed plugin, one at a time, without holding
+/// the host slot during guest calls (same loan discipline as
+/// [`execute_command_unlocked`]). A subscriber that is disabled, failed or
+/// mid-call is skipped; a trapped subscriber is failed and detached while
+/// delivery continues (T18 isolation).
+pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
+    let subscribers = {
+        let Ok(mut guard) = slot.lock() else {
+            return;
+        };
+        let Some((_, host)) = guard.as_mut() else {
+            return;
+        };
+        host.subscribers_of(event)
+    };
+    for sub in subscribers {
+        let mut call = {
+            let Ok(mut guard) = slot.lock() else {
+                return;
+            };
+            let Some((_, host)) = guard.as_mut() else {
+                return;
+            };
+            match host.take_guest_call(&sub) {
+                Ok(call) => call,
+                Err(_) => continue, // disabled / failed / already executing
+            }
+        };
+        let run = call.run_event(event, payload);
+        if let GuestRun::Trapped(reason) = &run {
+            eprintln!("[plugin] event `{event}` -> `{sub}` failed: {reason}");
+        }
+        if let Ok(mut guard) = slot.lock() {
+            if let Some((_, host)) = guard.as_mut() {
+                host.return_guest_call(call, run);
+            }
+        }
+    }
+}
+
 /// Dispatch an event to the booted plugin host asynchronously on a blocking task.
 pub fn dispatch_event_async(plugins: HostSlot, event: String, payload: String) {
     tauri::async_runtime::spawn_blocking(move || {
-        let Ok(mut guard) = plugins.lock() else {
-            return;
-        };
-        if let Some((_, host)) = guard.as_mut() {
-            host.dispatch_event(&event, &payload);
-        }
+        dispatch_event_unlocked(&plugins, &event, &payload);
     });
 }
 
@@ -257,7 +333,7 @@ where
 {
     let host = state.plugins.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = host.lock().map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let guard = lock_host_slot(&host)?;
         let (_, host) = guard
             .as_ref()
             .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;
@@ -267,7 +343,7 @@ where
     .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
-/// Mutating host call seam (enable/disable/execute). Same shape as [with_host]
+/// Mutating host call seam (enable/disable). Same shape as [with_host]
 /// but hands the closure a mutable borrow.
 pub async fn with_host_mut<T, F>(state: &AppState, f: F) -> AppResult<T>
 where
@@ -276,7 +352,7 @@ where
 {
     let host = state.plugins.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = host.lock().map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let mut guard = lock_host_slot(&host)?;
         let (_, host) = guard
             .as_mut()
             .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;

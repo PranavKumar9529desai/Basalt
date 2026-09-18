@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use semver::Version;
+
 use crate::types::*;
 
 /// Result of scanning the plugins directory.
@@ -29,27 +31,12 @@ pub struct FailedPlugin {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct SimpleSemver {
-    pub major: u32,
-    pub minor: u32,
-    pub patch: u32,
-}
-
-impl SimpleSemver {
-    pub(crate) fn parse(s: &str) -> Option<Self> {
-        let clean = s.trim().trim_start_matches('v');
-        let version_part = clean.split('-').next()?.trim();
-        let mut parts = version_part.split('.');
-        let major = parts.next()?.parse::<u32>().ok()?;
-        let minor = parts.next().unwrap_or("0").parse::<u32>().ok()?;
-        let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
-        Some(Self {
-            major,
-            minor,
-            patch,
-        })
-    }
+/// Parse a version string as semver (`x.y.z`, a leading `v` and surrounding
+/// whitespace tolerated). Strict after that: `0.2` or `0.2.0.evil` reject, and
+/// prerelease/build metadata (`-rc.1`) order correctly — the `semver` crate is
+/// the canonical parser, not a hand-rolled triple.
+fn parse_version(s: &str) -> Option<Version> {
+    Version::parse(s.trim().trim_start_matches('v')).ok()
 }
 
 fn validate_versions(
@@ -57,13 +44,10 @@ fn validate_versions(
     config: &PluginConfig,
 ) -> std::result::Result<(), String> {
     if !manifest.min_basalt_version.trim().is_empty() {
-        let req_app = SimpleSemver::parse(&manifest.min_basalt_version)
-            .ok_or_else(|| format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version))?;
-        let current_app = SimpleSemver::parse(&config.app_version).unwrap_or(SimpleSemver {
-            major: 0,
-            minor: 2,
-            patch: 0,
-        });
+        let req_app = parse_version(&manifest.min_basalt_version).ok_or_else(|| {
+            format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version)
+        })?;
+        let current_app = parse_version(&config.app_version).unwrap_or(Version::new(0, 2, 0));
         if req_app > current_app {
             return Err(format!(
                 "requires Basalt >= {}, but running {}",
@@ -80,14 +64,10 @@ fn validate_versions(
     } else {
         manifest.api_version.clone()
     };
-    let req_api = SimpleSemver::parse(&api).ok_or_else(|| format!("invalid apiVersion `{api}`"))?;
-    let host_api = SimpleSemver::parse(&config.api_version)
-        .or_else(|| SimpleSemver::parse(CURRENT_API_VERSION))
-        .unwrap_or(SimpleSemver {
-            major: 0,
-            minor: 2,
-            patch: 0,
-        });
+    let req_api = parse_version(&api).ok_or_else(|| format!("invalid apiVersion `{api}`"))?;
+    let host_api = parse_version(&config.api_version)
+        .or_else(|| parse_version(CURRENT_API_VERSION))
+        .unwrap_or(Version::new(0, 2, 0));
     if req_api.major != host_api.major || req_api.minor != host_api.minor {
         let migrate = if req_api < host_api {
             " (migration: rebuild the plugin with a basalt-plugin-sdk 0.2.0 manifest apiVersion)"

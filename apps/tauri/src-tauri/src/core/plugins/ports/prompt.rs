@@ -16,12 +16,15 @@ pub struct PluginPromptPayload {
     pub placeholder: Option<String>,
 }
 
-/// ponytail: `request` blocks for up to 120 s while the caller (a WIT
-/// host-fn via `with_host_mut`) holds the global plugin mutex — so every
-/// other `execute_command` / `list_plugins` / `dispatch_event` stalls for
-/// the modal's lifetime. Self-heals once the user answers; upgrade path is
-/// to hold the lock only for the emit, park outside, and block on the reply
-/// independently of `with_host_mut`.
+/// ponytail: `request` blocks the prompting plugin's own store for up to 120 s
+/// while the guest WIT call runs — inherent to synchronous wasmtime calls — but
+/// the store is loaned out of the global host lock for the call
+/// (`execute_command_unlocked`), so no other plugin or admin command stalls.
+/// A guest looping `prompt()` DoSes only itself, and the epoch kill-switch
+/// cannot interrupt a host `recv` until the call returns. Upgrade path if
+/// concurrent or long-running host calls ever matter: wasmtime
+/// `component-model-async` (`call_async`/`call_concurrent`) so the prompt
+/// suspends instead of holding the store.
 /// How long a guest `ui::prompt` blocks before giving up when the webview
 /// never answers (modal closed by other means / disconnected).
 const PROMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
