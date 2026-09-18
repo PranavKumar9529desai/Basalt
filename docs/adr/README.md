@@ -51,6 +51,9 @@ the full ADR only for rationale, alternatives, and consequences.
 | [051](051-obsidian-style-side-dock.md)                     | Obsidian-style side docks: dock groups, icon strips, view affordances                        |
 | [052](052-leaf-kind-resolution.md)                          | Leaf-kind resolution: single Rust authority materialized at index time (markdown/drawing/canvas/kanban) |
 | [053](053-benchmark-framework.md)                           | Unified benchmark framework: declarative surface specs (tiers/phases/reps) on a restoration kernel, paint-gated stats |
+| [054](054-wasm-plugin-host.md)                              | WASM plugin host: Wasmtime component model, versioned WIT contract, capability sandbox       |
+| [055](055-paste-cleaning-format-paste.md)                   | Paste cleaning & format paste: terminal-to-markdown reconstruction on insert                 |
+| [056](056-plugin-workbench-integration-and-runtime.md)      | Plugin workbench integration: structural registries vs UI state, CM6 reconstructor, event bus |
 
 **Note:** the missing numbers (001, 006, 012–016) never existed or were
 superseded before this index was maintained.

@@ -3,16 +3,18 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLink,
-  IconTag,
+  IconPencil,
+  IconPlug,
   IconSearch,
   IconSettings,
   IconSitemap,
+  IconTag,
   IconTemplate,
-  IconPencil,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
+import { usePluginsStore } from "../features/plugins";
 import { useSearchStore } from "../features/search";
 import { useSettingsModalStore } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
@@ -91,6 +93,18 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
   ];
 
+  const pluginRibbonItems = usePluginsStore((s) => s.ribbonItems);
+  const pluginItems = pluginRibbonItems.map((item) => ({
+    id: `plugin-${item.pluginId}-${item.commandId}`,
+    icon: <IconPlug size={20} stroke={1.5} />,
+    label: item.tooltip || item.commandId,
+    onClick: () => {
+      commandService.execute(item.commandId);
+    },
+  }));
+
+  const allTopItems = [...topItems, ...pluginItems];
+
   const bottomItems = [
     {
       id: "brand",
@@ -115,11 +129,11 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
 
   return (
     <RibbonUI
-      topItems={topItems}
+      topItems={allTopItems}
       bottomItems={bottomItems}
       activeId={activeId}
       onItemClick={(id) => {
-        const item = [...topItems, ...bottomItems].find((i) => i.id === id);
+        const item = [...allTopItems, ...bottomItems].find((i) => i.id === id);
         item?.onClick();
       }}
     />

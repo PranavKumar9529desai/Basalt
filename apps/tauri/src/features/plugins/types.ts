@@ -45,6 +45,19 @@ export interface PluginViewRegistration {
   icon: string;
 }
 
+export interface PluginRibbonRegistration {
+  pluginId: string;
+  icon: string;
+  tooltip: string;
+  commandId: string;
+}
+
+export interface PluginStatusBarRegistration {
+  pluginId: string;
+  text: string;
+  tooltip: string;
+}
+
 export interface PluginNoticePayload {
   message: string;
   timeoutMs?: number;

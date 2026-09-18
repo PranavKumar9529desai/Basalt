@@ -1,0 +1,115 @@
+# ADR-056: Plugin Workbench Integration and Extension Runtime
+
+**Decision (TL;DR):** Plugin UI contributions split cleanly between code registries (views, commands) and reactive store slices (ribbon, status bar, modals); a bi-directional event broker connects WASM guests to webview state, while a declarative CM6 reconstructor isolates editor extensions within a dedicated compartment.
+
+**Status:** Accepted (2026-09-18)  
+**Date:** 2026-09-18  
+**Extends:** [ADR-018](018-registry-driven-workbench.md) (registry-driven workbench), [ADR-054](054-wasm-plugin-host.md) (WASM plugin host)  
+**Relates to:** [ADR-003](003-shadcn-radix-over-raw-html.md) (UI primitives), [ADR-005](005-zustand-feature-state.md) (Zustand state), [ADR-007](007-typescript-rust-responsibilities.md) (TS/Rust responsibility split)
+
+---
+
+## Context
+
+ADR-054 established the WASM Component Model plugin host in Rust (`crates/basalt-plugin-host`). However, integrating the sandboxed guest components into the desktop app revealed 12 functional gaps across UI presentation, cross-feature orchestration, editor extensions, and host ports:
+
+1. **UI presentation gaps (G1–G5):** Asynchronous dock view registrations landed in `viewRegistry` but never materialized into dock tabs (`SideDock`); ribbon icons, status bar items, and modal triggers had no UI renderers or state bindings; `PluginViewStub` rendered fixed text with no guest data channel.
+2. **Application & layering gaps (A1–A4):** Feature boundaries forbid `features/plugins` importing `features/tabs`; boot-time snapshot loading raced component mounting; `plugin://event` messages had no webview listener; disable/enable cycles left orphan registrations.
+3. **Editor package gaps (E1–E3):** `NoopEditor` host port; no CM6 reconstruction runtime to compile guest extension specs; no editor lifecycle events (active note, cursor move, save) delivered to guests.
+4. **Host seams:** `MetadataPort` and `SearchPort` remained `Noop` stubs.
+
+A naive approach would create separate OOP registry classes for every UI element (`RibbonRegistry`, `StatusBarRegistry`, `ModalRegistry`). That creates shallow abstraction sprawl, duplicate `Map` wrappers, and cumbersome pub/sub glue for simple text/icon state.
+
+---
+
+## Decision
+
+### 1. Separation of Concerns: Structural Registries vs. Reactive UI State
+
+Extension surfaces are divided strictly by their operational nature:
+
+| Surface Type | Scope | Mechanism | Rationale |
+| :--- | :--- | :--- | :--- |
+| **Executable Code Registries** | `viewRegistry`, `commandService` | Module-level Registry | Maps a string ID to heavy executable JS/React components or callbacks. Evaluated at registration time. |
+| **Dynamic Workbench State** | Ribbon items, Status bar widgets, Modal dialogs | Zustand Store Slices (`usePluginsStore`) | Fast-updating, transient UI data (e.g. Pomodoro timer ticking text). Avoids class sprawl and gives instant React reactivity. |
+
+### 2. Deep Shared Orchestrator (`shared/pluginBridge.ts`)
+
+Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`, and `commandService` is owned entirely by `apps/tauri/src/shared/pluginBridge.ts`:
+
+- **Boot Snapshot Reconciliation:** On startup or vault switch, loads `list_plugins()` snapshot and registers all declared commands and dock views before layout rendering.
+- **Tauri Event Dispatch:** Subscribes to backend IPC events (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads directly to store slices, registries, or the event bus.
+- **Resource Disposer:** When a plugin is disabled or uninstalled, unregisters its commands, views, ribbon icons, status widgets, and CM6 compartment specs in a single unified pass.
+
+### 3. Dynamic Reactive Views (`PluginViewHost`)
+
+`packages/views`' `PluginViewStub` is replaced by `PluginViewHost.tsx` in `shared/`:
+- Acts as a dynamic container rendering guest-supplied data.
+- Subscribes to `${pluginId}:view:${viewId}` on the webview event bus.
+- Emits `${pluginId}:view-mounted` and `${pluginId}:view-unmounted` to signal guest lifecycle.
+
+### 4. Bi-Directional Event Broker (`PluginEventBus` & `EventsPort`)
+
+- **Webview Event Bus (`shared/pluginEventBus.ts`):** Typed in-memory EventEmitter for webview components.
+- **Host-to-Webview Bridge:** `AppEventsPort` emits `plugin://event` over Tauri IPC; `usePluginBridge` dispatches into `pluginEventBus`.
+- **Webview-to-Host Bridge:** Core app events (`workspace:active-note-changed`, `workspace:note-saved`, `editor:selection-changed`) invoke `dispatch_plugin_event`, routing to `PluginHost::dispatch_event` on a blocking task.
+
+### 5. Declarative CM6 Extension Reconstructor
+
+Plugins contribute editor behaviors without executing code inside the webview editor thread:
+- **Spec Format:** `{ kind: "decoration" | "keymap" | "gutter", jsonPayload: string }`.
+- **CM6 Runtime (`packages/editor/src/extensions/pluginRuntime.ts`):** Compiles JSON AST specs into native CodeMirror 6 `Extension`s (`MatchDecorator`, `keymap.of()`, line markers).
+- **Compartment Isolation:** The editor mounts a dedicated `pluginExtensionsCompartment = new Compartment()`. Reconfiguration dispatches dynamic updates without restarting the editor state.
+
+### 6. Concrete Host Ports (`core/plugins/ports.rs`)
+
+- **`AppMetadataPort`:** Backed by `basalt_vault::Vault` — queries frontmatter, tags, backlinks, and outgoing links from the in-memory vault snapshot.
+- **`AppSearchPort`:** Backed by `basalt_search::SearchState` — runs Tantivy BM25 queries and returns ranked snippet results.
+
+---
+
+## Architecture Flow
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       WASM Guest Plugin                     │
+│  (basalt-plugin-sdk: commands, events, status, editor specs)│
+└──────────────────────────────┬──────────────────────────────┘
+                               │ WIT Contract (basalt:plugin@0.1.0)
+┌──────────────────────────────▼──────────────────────────────┐
+│                   crates/basalt-plugin-host                 │
+│  • wasmtime Component Engine & Capability Enforcement       │
+│  • AppVaultPort, AppStoragePort, AppNetPort                 │
+│  • AppMetadataPort, AppSearchPort, AppEventsPort            │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ Tauri IPC (plugin://*)
+┌──────────────────────────────▼──────────────────────────────┐
+│                  apps/tauri/src/shared/                     │
+│  • pluginBridge (Snapshot sync, Tauri listener routing)     │
+│  • pluginEventBus (Two-way pub/sub broker)                  │
+│  • PluginViewHost (Reactive guest container)                │
+└──────────────┬──────────────────────────────┬───────────────┘
+               │                              │
+┌──────────────▼──────────────┐┌──────────────▼───────────────┐
+│     Workbench UI State      ││      Code Registries         │
+│   (features/plugins/store)  ││   (@workspace/views, editor) │
+│ • statusBarItems            ││ • viewRegistry               │
+│ • ribbonItems               ││ • commandService             │
+│ • activeModal               ││ • cm6ExtensionRuntime        │
+└──────────────┬──────────────┘└──────────────┬───────────────┘
+               │                              │
+┌──────────────▼──────────────────────────────▼───────────────┐
+│                     app-shell Presentation                  │
+│ <StatusBar />    <Ribbon />    <SideDock />    <Overlays /> │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Consequences
+
+- **Zero Registry Sprawl:** UI surfaces that represent state (status bar, ribbon, modals) are managed as standard Zustand slices without hand-rolled registry classes.
+- **Deterministic Lifecycle:** Enabling/disabling plugins triggers atomic resource allocation and disposal across registries, stores, and editor compartments.
+- **Safe Editor Extension:** Plugins extend editor styling and shortcuts declaratively; malformed specs fail harmlessly without crashing the CM6 editor thread.
+- **Fast Startup (TTI):** Plugin snapshot synchronization runs asynchronously after first paint; UI shells mount immediately with default layout.
+- **Complete Host Surface:** `vault`, `metadata`, `search`, `storage`, `net`, `events`, and `ui` ports are fully backed by real engine adapters.

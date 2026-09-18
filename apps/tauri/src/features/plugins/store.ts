@@ -1,7 +1,12 @@
 import { create } from "zustand";
 
 import { listPlugins, runPluginCommand, setPluginEnabled } from "./lib/api";
-import type { PluginInfo } from "./types";
+import type {
+  PluginInfo,
+  PluginModalPayload,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
+} from "./types";
 
 export interface PluginNoticeItem {
   id: string;
@@ -11,6 +16,9 @@ export interface PluginNoticeItem {
 interface PluginsStore {
   plugins: PluginInfo[];
   notices: PluginNoticeItem[];
+  statusBarItems: Record<string, PluginStatusBarRegistration>;
+  ribbonItems: PluginRibbonRegistration[];
+  activeModal: PluginModalPayload | null;
   isLoading: boolean;
   error: string | null;
 
@@ -19,6 +27,13 @@ interface PluginsStore {
   runCommand: (commandId: string) => Promise<void>;
   addNotice: (message: string, timeoutMs?: number | null) => void;
   removeNotice: (id: string) => void;
+  setStatusBarItem: (item: PluginStatusBarRegistration) => void;
+  removeStatusBarItem: (pluginId: string) => void;
+  addRibbonItem: (item: PluginRibbonRegistration) => void;
+  removeRibbonItem: (pluginId: string, commandId: string) => void;
+  openModal: (modal: PluginModalPayload) => void;
+  closeModal: () => void;
+  cleanupInactivePlugins: (activePluginIds: Set<string>) => void;
 }
 
 let noticeCounter = 0;
@@ -26,6 +41,9 @@ let noticeCounter = 0;
 export const usePluginsStore = create<PluginsStore>()((set) => ({
   plugins: [],
   notices: [],
+  statusBarItems: {},
+  ribbonItems: [],
+  activeModal: null,
   isLoading: false,
   error: null,
 
@@ -89,5 +107,74 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
     set((state) => ({
       notices: state.notices.filter((n) => n.id !== id),
     }));
+  },
+
+  setStatusBarItem: (item) => {
+    set((state) => ({
+      statusBarItems: {
+        ...state.statusBarItems,
+        [item.pluginId]: item,
+      },
+    }));
+  },
+
+  removeStatusBarItem: (pluginId) => {
+    set((state) => {
+      if (!state.statusBarItems[pluginId]) return state;
+      const copy = { ...state.statusBarItems };
+      delete copy[pluginId];
+      return { statusBarItems: copy };
+    });
+  },
+
+  addRibbonItem: (item) => {
+    set((state) => {
+      const exists = state.ribbonItems.some(
+        (r) => r.pluginId === item.pluginId && r.commandId === item.commandId,
+      );
+      if (exists) {
+        return {
+          ribbonItems: state.ribbonItems.map((r) =>
+            r.pluginId === item.pluginId && r.commandId === item.commandId
+              ? item
+              : r,
+          ),
+        };
+      }
+      return { ribbonItems: [...state.ribbonItems, item] };
+    });
+  },
+
+  removeRibbonItem: (pluginId, commandId) => {
+    set((state) => ({
+      ribbonItems: state.ribbonItems.filter(
+        (r) => !(r.pluginId === pluginId && r.commandId === commandId),
+      ),
+    }));
+  },
+
+  openModal: (modal) => {
+    set({ activeModal: modal });
+  },
+
+  closeModal: () => {
+    set({ activeModal: null });
+  },
+
+  cleanupInactivePlugins: (activePluginIds) => {
+    set((state) => {
+      const filteredStatus = Object.fromEntries(
+        Object.entries(state.statusBarItems).filter(([pluginId]) =>
+          activePluginIds.has(pluginId),
+        ),
+      );
+      const filteredRibbon = state.ribbonItems.filter((r) =>
+        activePluginIds.has(r.pluginId),
+      );
+      return {
+        statusBarItems: filteredStatus,
+        ribbonItems: filteredRibbon,
+      };
+    });
   },
 }));

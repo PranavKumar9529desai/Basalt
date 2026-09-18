@@ -9,24 +9,34 @@ import { runPluginCommand } from "../lib/api";
 import { usePluginsStore } from "../store";
 import type {
   PluginCommandRegistration,
+  PluginModalPayload,
   PluginNoticePayload,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
   PluginViewRegistration,
 } from "../types";
 
 /**
  * usePluginBridge — wires WASM plugin events and contributions from the Rust
- * host into the app-side registries (ADR-018 command palette & dock views).
+ * host into the app-side registries and workbench store.
  *
  * Runs for the session lifetime:
  * 1. Listens for live `plugin://registry/command` events and registers them into `commandService`.
  * 2. Listens for live `plugin://registry/view` events and registers them into `viewRegistry`.
- * 3. Listens for `plugin://notice` events to surface notices.
- * 4. Syncs loaded plugins from `usePluginsStore`, registering any commands declared at boot.
+ * 3. Listens for `plugin://registry/ribbon` and updates `ribbonItems`.
+ * 4. Listens for `plugin://registry/status-bar` and updates `statusBarItems`.
+ * 5. Listens for `plugin://modal` and opens the modal dialog.
+ * 6. Listens for `plugin://notice` events to surface notices.
+ * 7. Syncs loaded plugins from `usePluginsStore`, registering any commands/views declared at boot.
  */
 export function usePluginBridge(): void {
   const plugins = usePluginsStore((s) => s.plugins);
   const loadPlugins = usePluginsStore((s) => s.loadPlugins);
   const addNotice = usePluginsStore((s) => s.addNotice);
+  const addRibbonItem = usePluginsStore((s) => s.addRibbonItem);
+  const setStatusBarItem = usePluginsStore((s) => s.setStatusBarItem);
+  const openModal = usePluginsStore((s) => s.openModal);
+  const cleanupInactivePlugins = usePluginsStore((s) => s.cleanupInactivePlugins);
   const registeredCommands = useRef<Set<string>>(new Set());
   const registeredViews = useRef<Set<string>>(new Set());
   const viewsByPlugin = useRef<Map<string, Map<string, PluginViewRegistration>>>(new Map());
@@ -130,7 +140,10 @@ export function usePluginBridge(): void {
         }
       }
     }
-  }, [plugins]);
+
+    // Clean up inactive plugins from store (ribbon, status-bar)
+    cleanupInactivePlugins(activePluginIds);
+  }, [plugins, cleanupInactivePlugins]);
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
@@ -205,6 +218,33 @@ export function usePluginBridge(): void {
     );
 
     track(
+      listen<PluginRibbonRegistration>(
+        "plugin://registry/ribbon",
+        (event) => {
+          addRibbonItem(event.payload);
+        },
+      ),
+    );
+
+    track(
+      listen<PluginStatusBarRegistration>(
+        "plugin://registry/status-bar",
+        (event) => {
+          setStatusBarItem(event.payload);
+        },
+      ),
+    );
+
+    track(
+      listen<PluginModalPayload>(
+        "plugin://modal",
+        (event) => {
+          openModal(event.payload);
+        },
+      ),
+    );
+
+    track(
       listen<PluginNoticePayload>(
         "plugin://notice",
         (event) => {
@@ -226,5 +266,5 @@ export function usePluginBridge(): void {
         viewRegistry.unregister(viewId);
       }
     };
-  }, [addNotice]);
+  }, [addNotice, addRibbonItem, setStatusBarItem, openModal]);
 }

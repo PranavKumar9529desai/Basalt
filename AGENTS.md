@@ -314,6 +314,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [053-benchmark-framework](docs/adr/053-benchmark-framework.md) | ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel |
 | [054-wasm-plugin-host](docs/adr/054-wasm-plugin-host.md) | ADR-054: WASM Plugin Host — Wasmtime Component Model, WIT Contract, Registry Integration |
 | [055-paste-cleaning-format-paste](docs/adr/055-paste-cleaning-format-paste.md) | ADR-055: Paste Cleaning & Format Paste — Terminal-to-Markdown on Insert |
+| [056-plugin-workbench-integration-and-runtime](docs/adr/056-plugin-workbench-integration-and-runtime.md) | ADR-056: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
 
 <!-- ADR_INDEX_END -->
 

@@ -1,3 +1,4 @@
+export { PluginModalDialog } from "./components/PluginModalDialog";
 export { PluginNoticeContainer } from "./components/PluginNoticeContainer";
 export { usePluginBridge } from "./hooks/usePluginBridge";
 export { usePluginCommands } from "./hooks/usePluginCommands";
@@ -11,6 +12,8 @@ export type {
   PluginInfo,
   PluginModalPayload,
   PluginNoticePayload,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
   PluginStatus,
   PluginViewRegistration,
 } from "./types";

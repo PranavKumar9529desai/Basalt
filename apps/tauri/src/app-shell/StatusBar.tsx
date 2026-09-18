@@ -1,0 +1,48 @@
+import { commandService } from "@workspace/commands";
+import { Button } from "@workspace/ui/components/ui/button";
+import { usePluginsStore } from "../features/plugins";
+
+/**
+ * StatusBar — The 24px bottom bar of the workspace (ADR-056).
+ *
+ * Provides a clean status surface with `--sat-*` theme tokens:
+ * - Left slot: Workspace and editor status indicators.
+ * - Right slot: Dynamic plugin status items (e.g., Pomodoro timer, sync indicators).
+ */
+export function StatusBar() {
+  const statusBarItems = usePluginsStore((s) =>
+    Object.values(s.statusBarItems),
+  );
+
+  return (
+    <footer
+      data-basalt-status-bar=""
+      className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] text-xs text-[var(--sat-text-secondary)] select-none z-10"
+    >
+      <div className="flex items-center gap-3">
+        <span className="text-[11px] opacity-70">Ready</span>
+      </div>
+
+      <div className="flex items-center gap-2">
+        {statusBarItems.map((item) => {
+          return (
+            <Button
+              key={item.pluginId}
+              type="button"
+              variant="sat-ghost"
+              size="xs"
+              title={item.tooltip || item.text}
+              onClick={() => {
+                // Execute plugin status command if associated
+                commandService.execute(`plugin:${item.pluginId}:status`);
+              }}
+              className="h-5 px-1.5 py-0 text-[11px] font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
+            >
+              <span>{item.text}</span>
+            </Button>
+          );
+        })}
+      </div>
+    </footer>
+  );
+}

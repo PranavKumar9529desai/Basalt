@@ -52,6 +52,7 @@ import { setTaskContext } from "../features/tasks";
 import "../features/search";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
+import { StatusBar } from "./StatusBar";
 import "./registrations";
 import { Overlays } from "./Overlays";
 
@@ -243,6 +244,7 @@ function Workspace() {
       />
 
       <TabDragGhost />
+      <StatusBar />
     </div>
   );
 }
