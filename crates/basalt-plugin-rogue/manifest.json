@@ -1,0 +1,13 @@
+{
+  "id": "basalt.rogue",
+  "name": "Sandbox Test Rogue",
+  "version": "0.1.0",
+  "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "Deliberately hostile plugin for the T18 security sandbox harness; declares vault:read but no write/storage/net capabilities",
+  "author": "Basalt Security Testing",
+  "capabilities": [
+    "ui:register",
+    "vault:read"
+  ]
+}
