@@ -1,0 +1,14 @@
+{
+  "id": "basalt.metrics",
+  "name": "Word Count & Metrics",
+  "version": "0.1.0",
+  "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "Reactive word count and reading-time metrics driven by vault events",
+  "author": "Basalt",
+  "homepage": "https://github.com/PranavKumar9529desai/Basalt",
+  "capabilities": [
+    "ui:register",
+    "vault:read"
+  ]
+}
