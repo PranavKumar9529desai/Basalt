@@ -10,9 +10,8 @@ import { usePluginsStore } from "../features/plugins";
  * - Right slot: Dynamic plugin status items (e.g., Pomodoro timer, sync indicators).
  */
 export function StatusBar() {
-  const statusBarItems = usePluginsStore((s) =>
-    Object.values(s.statusBarItems),
-  );
+  const statusBarMap = usePluginsStore((s) => s.statusBarItems);
+  const statusBarItems = Object.values(statusBarMap);
 
   return (
     <footer
