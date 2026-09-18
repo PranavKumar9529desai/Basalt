@@ -45,6 +45,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-17, T13 resolved) Settings contribution: Option (c) for Phase 0 (plugins use `storage::kv` directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
 - (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt/clock import — flagged for the next world bump).
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
+- (2026-09-18, T17 resolved) Event observer clause of the showcase landed: `crates/basalt-plugin-metrics` proves read-only `events::on` reactivity (`vault:modify` + `tick:second`), `events::emit` under the own-id prefix, and the capability boundary (no `vault:write`; host rejects the probe write).
 
 ## Tickets
 
@@ -60,13 +61,10 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
 | [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **closed** |
 | [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task | — | **closed** |
-| [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **open** |
+| [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
 | [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **open** |
 
 **Frontier** (unblocked, open):
-- **T15 — Web Clipper & Media Note Taker**: tests `net:http`, outbound HTTPS requests, YouTube oEmbed parsing, `vault:write` / `vault:create-note` note generation with frontmatter, and timestamped companion notes.
-- **T16 — Workspace Views**: tests `ui::register-view` (Side Dock) and pane leaf registration, paired with `storage:kv` multi-key persistence.
-- **T17 — Event Observer**: tests `events::on` on `vault:modify` and read-only capability enforcement.
 - **T18 — Security Sandbox**: automated test harness verifying capability gating, path traversal rejection, and epoch runaway recovery.
 
 ## Not yet specified
