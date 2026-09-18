@@ -20,3 +20,9 @@ export const dispatchPluginEvent = (
 ): Promise<void> =>
   invoke<void>("dispatch_plugin_event", { event, payload });
 
+export const pluginPromptResult = (
+  promptId: number,
+  value: string | null,
+): Promise<void> =>
+  invoke<void>("plugin_ui_prompt_result", { promptId, value });
+

@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use basalt_plugin_host::noop::{NoopEditor, NoopEvents, NoopMetadata, NoopRegistry, NoopSearch};
+use basalt_plugin_host::noop::{NoopEditor, NoopEvents, NoopMetadata, NoopPrompt, NoopRegistry, NoopSearch};
 use basalt_plugin_host::types::{
     HttpResponseData, LogPort, NetPort, PluginConfig, PluginContext, PluginId, PluginStatus,
     StoragePort, VaultPort, COMPONENT_FILE, MANIFEST_FILE,
@@ -130,6 +130,7 @@ fn source_stamp(crate_rel: &str) -> String {
     walk(&root.join("crates").join("basalt-plugin-sdk").join("src"), &mut files);
     files.push(root.join("crates").join(crate_rel).join("Cargo.toml"));
     files.push(root.join("crates").join(crate_rel).join("Cargo.lock"));
+    files.push(root.join("crates").join("basalt-plugin-sdk").join("wit").join("plugin.wit"));
     let mut h = DefaultHasher::new();
     for f in files {
         let Ok(meta) = f.symlink_metadata() else { continue };
@@ -273,6 +274,7 @@ fn ctx(fx: &Fixture, p: &Ports) -> Arc<PluginContext> {
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
         net: Arc::new(RecordingNet(p.net.clone())),
+        prompt: Arc::new(NoopPrompt),
     })
 }
 

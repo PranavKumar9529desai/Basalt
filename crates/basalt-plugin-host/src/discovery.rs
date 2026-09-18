@@ -66,21 +66,34 @@ fn validate_versions(manifest: &PluginManifest, config: &PluginConfig) -> std::r
         }
     }
 
-    if !manifest.api_version.trim().is_empty() {
-        let req_api = SimpleSemver::parse(&manifest.api_version).ok_or_else(|| {
-            format!("invalid apiVersion `{}`", manifest.api_version)
-        })?;
-        let host_api = SimpleSemver::parse(&config.api_version).unwrap_or(SimpleSemver {
+    // Unversioned and empty-string apiVersions are legacy 0.1.0 manifests
+    // (serde default for missing, this normalization for empty) — rejected
+    // against 0.2.0 as part of the clean cut.
+    let api = if manifest.api_version.trim().is_empty() {
+        default_api_version()
+    } else {
+        manifest.api_version.clone()
+    };
+    let req_api = SimpleSemver::parse(&api).ok_or_else(|| {
+        format!("invalid apiVersion `{api}`")
+    })?;
+    let host_api = SimpleSemver::parse(&config.api_version)
+        .or_else(|| SimpleSemver::parse(CURRENT_API_VERSION))
+        .unwrap_or(SimpleSemver {
             major: 0,
-            minor: 1,
+            minor: 2,
             patch: 0,
         });
-        if req_api.major != host_api.major || req_api.minor != host_api.minor {
-            return Err(format!(
-                "requires WIT apiVersion {}, but host supports {}",
-                manifest.api_version, config.api_version
-            ));
-        }
+    if req_api.major != host_api.major || req_api.minor != host_api.minor {
+        let migrate = if req_api < host_api {
+            " (migration: rebuild the plugin with a basalt-plugin-sdk 0.2.0 manifest apiVersion)"
+        } else {
+            ""
+        };
+        return Err(format!(
+            "requires WIT apiVersion {}, but host supports {}{migrate}",
+            api, config.api_version
+        ));
     }
 
     Ok(())
@@ -302,6 +315,7 @@ mod tests {
             "name": id,
             "version": "0.1.0",
             "minBasaltVersion": "0.1.0",
+            "apiVersion": "0.2.0",
             "description": "",
             "capabilities": caps,
             "dependencies": deps,
@@ -321,7 +335,7 @@ mod tests {
             name: id.into(),
             version: "0.1.0".into(),
             min_basalt_version: "0.1.0".into(),
-            api_version: "0.1.0".into(),
+            api_version: "0.2.0".into(),
             description: String::new(),
             author: String::new(),
             homepage: String::new(),
@@ -450,5 +464,69 @@ mod tests {
         assert_eq!(d.failed.len(), 1);
         assert_eq!(d.failed[0].id, "future-api");
         assert!(d.failed[0].reason.contains("requires WIT apiVersion 2.0.0"));
+    }
+
+    #[test]
+    fn rejects_stale_01_api_version_with_migration_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("legacy-api");
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "id": "legacy-api",
+            "name": "legacy-api",
+            "version": "0.1.0",
+            "minBasaltVersion": "0.1.0",
+            "apiVersion": "0.1.0",
+            "description": "",
+            "capabilities": ["storage:kv"],
+        });
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join(COMPONENT_FILE), b"not-a-real-wasm").unwrap();
+
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
+        assert!(d.ready.is_empty());
+        assert_eq!(d.failed.len(), 1);
+        assert_eq!(d.failed[0].id, "legacy-api");
+        assert!(
+            d.failed[0].reason.contains("migration"),
+            "stale 0.1.0 manifests name the migration path: {}",
+            d.failed[0].reason
+        );
+    }
+
+    #[test]
+    fn rejects_empty_string_api_version_with_migration_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("empty-api");
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "id": "empty-api",
+            "name": "empty-api",
+            "version": "0.1.0",
+            "minBasaltVersion": "0.1.0",
+            "apiVersion": "",
+            "description": "",
+            "capabilities": ["storage:kv"],
+        });
+        fs::write(
+            dir.join(MANIFEST_FILE),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join(COMPONENT_FILE), b"not-a-real-wasm").unwrap();
+
+        let d = discover(tmp.path(), &PluginConfig::default()).unwrap();
+        assert!(d.ready.is_empty());
+        assert_eq!(d.failed.len(), 1);
+        assert_eq!(d.failed[0].id, "empty-api");
+        assert!(
+            d.failed[0].reason.contains("migration"),
+            "empty-string apiVersion must not bypass the clean cut: {}",
+            d.failed[0].reason
+        );
     }
 }

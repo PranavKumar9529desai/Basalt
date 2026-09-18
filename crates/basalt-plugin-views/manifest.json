@@ -3,7 +3,7 @@
   "name": "Workspace Views Showcase",
   "version": "0.1.0",
   "minBasaltVersion": "0.1.0",
-  "apiVersion": "0.1.0",
+  "apiVersion": "0.2.0",
   "description": "Registers a side dock view and workspace commands backed by persistent storage",
   "author": "Basalt",
   "homepage": "https://github.com/PranavKumar9529desai/Basalt",

@@ -24,7 +24,7 @@ use crate::types::*;
 
 /// The world's `plugin` interface exports, resolved once per component.
 /// wasmtime 48 resolves `&str` names only at the component root, but the
-/// exports nest under the interface instance (`basalt:plugin/plugin@0.1.0`),
+/// exports nest under the interface instance (`basalt:plugin/plugin@0.2.0`),
 /// so callers must drill down with `ComponentExportIndex` (T6 finding).
 struct PluginExports {
     init: ComponentExportIndex,
@@ -33,7 +33,7 @@ struct PluginExports {
     handle_event: ComponentExportIndex,
 }
 
-const PLUGIN_IFACE: &str = "basalt:plugin/plugin@0.1.0";
+const PLUGIN_IFACE: &str = "basalt:plugin/plugin@0.2.0";
 
 impl PluginExports {
     fn resolve(component: &Component, id: &PluginId) -> Result<Self> {
@@ -81,7 +81,7 @@ fn fallback_manifest(id: &PluginId) -> PluginManifest {
         name: id.to_string(),
         version: "0.0.0".to_string(),
         min_basalt_version: "0.0.0".to_string(),
-        api_version: "0.1.0".to_string(),
+        api_version: "0.2.0".to_string(),
         description: String::new(),
         author: String::new(),
         homepage: String::new(),

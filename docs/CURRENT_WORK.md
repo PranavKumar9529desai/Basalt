@@ -202,24 +202,58 @@ from the guest side — no host feature code:
   registry test.
 - **Surface the 0.2.0 gaps (expected):** (a) no way to *open* the leaf — WIT has
   `register-leaf` but no `ui::open-leaf` and no core command lists custom leaves
-  (`basalt.leaflab:open-dashboard` is a canary that reports this); (b) no clock
-  import (`refreshedAt` is a static label); (c) no prompt. All three feed the
-  world bump.
+  (`basalt.leaflab:open-dashboard` is a canary that reports this); (c) no prompt.
+  Both feed the world bump. A wall-clock import was considered and rejected —
+  guests can self-time via WASI clocks, no host surface needed.
 - **Bonus lint**: `clippy -D warnings` across the workspace was red on main —
   pre-existing `type_complexity` in `registry_adapter.rs` (ADR-057 4-tuple) and an
   unused `vault_arc` in `apps/tauri/src-tauri/src/core/search_indexer.rs`. Both
   fixed to make the gate green. ~40 files of pre-existing `cargo fmt` drift on
   main were NOT reformatted (out of scope; flag if you want a dedicated fmt pass).
 
+## Completed — WIT world bump to 0.2.0 (2026-09-18)
+
+The three T15/T16 gaps from Track 2 landed as a clean-cut 0.2.0 world, end to end:
+
+- **WIT** (`crates/basalt-plugin-sdk/wit/plugin.wit`) — `package basalt:plugin@0.2.0`;
+  `ui::open-leaf` (ownership-gated — a plugin may only open its own leaf via
+  `owner_of_leaf`); `ui::prompt` (placeholder + title, guest blocks on the
+  result). A `clock` interface was prototyped and then dropped: one function of
+  no real depth, and guests already get time via WASI clocks — the leaf-lab
+  snapshot carries no host timestamp.
+- **Host** — `PromptPort` trait + `PluginContext` field + `NoopPrompt`;
+  `RegistryAdapter::open_leaf`; `ui::open_leaf`/`ui::prompt` host fns;
+  `CURRENT_API_VERSION = "0.2.0"`; discovery rejects stale
+  0.1.0 apiVersions (and unversioned manifests, which default to 0.1.0) with a
+  migration hint; 20 lib + e2e tests green.
+  - **Latent WIT-propagation bugs fixed while upgrading**: `bindgen!`/`generate_plugin!`
+    read the WIT at macro-expansion time but cargo never tracked the file — added
+    `cargo:rerun-if-changed` build scripts to host (`build.rs`) and SDK, bumped the
+    hardcoded `PLUGIN_IFACE` in `host.rs`, and added the WIT to the security-harness
+    stamp hash. Next WIT bump can't silently ship a stale world again.
+- **App layer** — `PromptBridge` (oneshot, 120s timeout, scoped `app_handle` guard
+  so the lock isn't held across the blocking recv), `AppPromptPort`,
+  `AppRegistryAdapter::open_leaf` emits `plugin://ui/open-leaf` → frontend opens the
+  registered leaf type via `leafRegistry` + `openView`; `plugin_ui_prompt_result`
+  Tauri command. Late corrections before merge: the prototyped `clock` interface
+  was dropped end-to-end (guests self-time via WASI clocks, so leaf-lab's
+  `refreshedAt` is gone); the 823-line `plugins/ports.rs` god file was split into
+  `ports/` (one file per port seam, max 227 loc) after being flagged in review.
+- **Frontend** — `PluginPromptDialog` (shadcn Dialog, OK disabled on empty, cancel
+  resolves null → guest sees `Err("cancelled by user")`), store `pendingPrompt`/
+  `openPrompt`/`resolvePrompt`, `usePluginBridge` listeners for both new events.
+- **Guests** — all 8 manifests `apiVersion: "0.2.0"` (incl. pomodoro — unversioned
+  manifests now default to 0.1.0 and are rejected, so it declares 0.2.0 explicitly);
+  leaf-lab rewritten for 0.2.0 (`open-dashboard` calls `ui::open_leaf`);
+  `wasm-tools component wit` confirms components link 0.2.0.
+- Verified: `cargo test --workspace`, `clippy -D warnings`, `bunx tsc --noEmit`,
+  `bun run lint`, `bun run vitest` (514 tests) all green.
+
 ## Charted — WASM plugin system, frontier
 
-Frontier is currently **empty** — T7–T18 closed, Track 1 + Track 2 shipped,
-ADR-054/056/057 landed.
+Frontier is currently **empty** — T7–T18 closed, Tracks 1–2 shipped, WIT 0.2.0
+world bump landed, ADR-054/056/057 current.
 
 **Next candidates (unblocked):**
-1. **WIT world bump → 0.2.0** — adds `ui::prompt` + clock imports (T15 gap),
-   and a main-pane open context (`ui::open-leaf`) for registered leaves (T16 +
-   the gap the leaf-lab canary surfaced). Funnels the remaining WIT gaps; package
-   with deprecation windows.
-2. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
+1. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
    iframe embeds. **Parked** until a real plugin needs it (no speculative build).

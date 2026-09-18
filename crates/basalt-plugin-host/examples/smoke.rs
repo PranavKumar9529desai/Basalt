@@ -20,7 +20,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, LogPort, NoopEditor, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
+    EventsPort, LogPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch,
+    NoopVault, PluginConfig,
     PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
 };
 use basalt_plugin_host::PluginHost;
@@ -62,6 +63,10 @@ impl RegistryAdapter for ConsoleRegistry {
         println!(
             "[registry] leaf `{leaf_type}` \"{name}\" exts {extensions:?} icon `{icon}` from `{plugin_id}`"
         );
+    }
+    fn open_leaf(&self, plugin_id: &PluginId, leaf_type: &str) -> std::result::Result<(), String> {
+        println!("[registry] open leaf `{leaf_type}` from `{plugin_id}`");
+        Ok(())
     }
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str) {
         println!("[registry] ribbon `{icon}` (\"{tooltip}\" -> `{command_id}`) from `{plugin_id}`");
@@ -238,6 +243,7 @@ fn main() {
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
         net: Arc::new(NoopNet),
+        prompt: Arc::new(NoopPrompt),
     });
 
     let mut host = match PluginHost::boot(ctx, &PluginConfig::default()) {

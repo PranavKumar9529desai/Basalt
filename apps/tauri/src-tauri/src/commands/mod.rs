@@ -30,7 +30,8 @@ pub use notes::{
     get_tag_counts, rename_note,
 };
 pub use plugins::{
-    dispatch_plugin_event, list_plugins, run_plugin_command, set_plugin_enabled,
+    dispatch_plugin_event, list_plugins, plugin_ui_prompt_result, run_plugin_command,
+    set_plugin_enabled,
 };
 
 pub use folders::{create_folder, delete_file, delete_paths, move_paths, rename_path};

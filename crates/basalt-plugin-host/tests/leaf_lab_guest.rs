@@ -11,8 +11,9 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopSearch, NoopVault, PluginConfig,
-    PluginContext, PluginId, PluginLeafInfo, PluginStatus, RegistryAdapter, StoragePort,
+    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault,
+    PluginConfig, PluginContext, PluginId, PluginLeafInfo, PluginStatus, RegistryAdapter,
+    StoragePort,
 };
 use basalt_plugin_host::PluginHost;
 use parking_lot::Mutex;
@@ -32,6 +33,7 @@ struct LeafReg {
 struct Recorder {
     commands: Mutex<Vec<(String, String)>>,
     leaves: Mutex<Vec<LeafReg>>,
+    open_leafs: Mutex<Vec<(String, String)>>,
     notices: Mutex<Vec<String>>,
     events: Mutex<Vec<(String, String, String)>>,
     storage: Mutex<HashMap<String, String>>,
@@ -62,6 +64,13 @@ impl RegistryAdapter for RecordingRegistry {
             extensions: extensions.to_vec(),
             icon: icon.to_string(),
         });
+    }
+    fn open_leaf(&self, plugin_id: &PluginId, leaf_type: &str) -> std::result::Result<(), String> {
+        self.0
+            .open_leafs
+            .lock()
+            .push((plugin_id.to_string(), leaf_type.to_string()));
+        Ok(())
     }
     fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
     fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
@@ -129,6 +138,7 @@ fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
         net: Arc::new(NoopNet),
+        prompt: Arc::new(NoopPrompt),
     })
 }
 
@@ -260,12 +270,14 @@ fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
     assert_eq!(snap["live"], true);
     drop(events);
 
-    // Gap canary: open-dashboard reports the 0.1.0 limitation as a notice.
+    // open-dashboard now uses `ui::open-leaf` (0.2.0) instead of the 0.1.0
+    // canary notice. The registry adapter records the open-leaf call.
     host.execute_command("basalt.leaflab:open-dashboard")
-        .expect("canary command runs");
-    assert!(
-        rec.notices.lock().iter().any(|n| n.contains("0.2.0")),
-        "canary notice names the world bump"
+        .expect("command routes to guest");
+    assert_eq!(
+        rec.open_leafs.lock().as_slice(),
+        &[("basalt.leaflab".to_string(), LEAF_TYPE.to_string())],
+        "open-dashboard now opens the leaf via open_leaf"
     );
 
     // Disable detaches the leaf and subscriptions (ADR-057 lifecycle).

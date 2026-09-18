@@ -92,7 +92,7 @@ pub struct PluginManifest {
     pub dependencies: Vec<PluginId>,
 }
 
-fn default_api_version() -> String {
+pub(crate) fn default_api_version() -> String {
     "0.1.0".to_string()
 }
 
@@ -196,6 +196,9 @@ pub trait RegistryAdapter: Send + Sync {
         extensions: &[String],
         icon: &str,
     );
+    /// Open a main-pane leaf by type. Only a leaf THIS plugin registered via
+    /// `register_leaf` may be opened (ADR-057). Errors: unknown leaf type.
+    fn open_leaf(&self, plugin_id: &PluginId, leaf_type: &str) -> std::result::Result<(), String>;
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str);
     fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str);
     fn show_notice(&self, message: &str, timeout_ms: Option<u32>);
@@ -248,7 +251,7 @@ pub trait SearchPort: Send + Sync {
 }
 
 /// Raw HTTP response returned by the network port; the host maps it onto the
-/// WIT `http-response` record (`basalt:plugin/0.1.0`).
+/// WIT `http-response` record (`basalt:plugin/0.2.0`).
 pub struct HttpResponseData {
     pub status: u16,
     pub headers: Vec<(String, String)>,
@@ -262,6 +265,14 @@ pub trait NetPort: Send + Sync {
         method: &str,
         body: Option<&str>,
     ) -> std::result::Result<HttpResponseData, String>;
+}
+
+/// Single-line string input port backing `ui::prompt`. Blocks the caller
+/// (the plugin's own thread) until the user answers.
+pub trait PromptPort: Send + Sync {
+    /// Ask for input. `Ok(value)` on confirmation, `Err` when the user
+    /// cancels or no prompt UI is available.
+    fn request(&self, title: &str, placeholder: Option<&str>) -> std::result::Result<String, String>;
 }
 
 /// Ports the host calls into — implemented by the app against the real vault,
@@ -294,6 +305,8 @@ pub struct PluginContext {
     pub search: std::sync::Arc<dyn SearchPort>,
     /// HTTP client port (`net:http`).
     pub net: std::sync::Arc<dyn NetPort>,
+    /// Single-line input port (`ui::prompt`).
+    pub prompt: std::sync::Arc<dyn PromptPort>,
 }
 
 /// No-op ports for tests. Every method is a silent no-op / empty vec / Ok(()).
@@ -306,6 +319,9 @@ pub mod noop {
         fn execute_command(&self, _: &str) {}
         fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
         fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
+        fn open_leaf(&self, _: &PluginId, _: &str) -> std::result::Result<(), String> {
+            Ok(())
+        }
         fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
         fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
         fn show_notice(&self, _: &str, _: Option<u32>) {}
@@ -400,13 +416,20 @@ pub mod noop {
             Err("not implemented".to_string())
         }
     }
+
+    pub struct NoopPrompt;
+    impl PromptPort for NoopPrompt {
+        fn request(&self, _: &str, _: Option<&str>) -> std::result::Result<String, String> {
+            Ok(String::new())
+        }
+    }
 }
 pub use noop::*;
 
 /// Default app version when none is configured.
 pub const CURRENT_BASALT_VERSION: &str = "0.2.0";
 /// Canonical WIT world API version implemented by this host.
-pub const CURRENT_API_VERSION: &str = "0.1.0";
+pub const CURRENT_API_VERSION: &str = "0.2.0";
 
 /// Engine tuning. Phase 0 defaults match the T5 benchmark's recommended
 /// production shape: pooling allocator off (10-plugin warm load is 14 ms on
@@ -464,6 +487,7 @@ impl PluginContext {
             editor: std::sync::Arc::new(NoopEditor),
             search: std::sync::Arc::new(NoopSearch),
             net: std::sync::Arc::new(NoopNet),
+            prompt: std::sync::Arc::new(NoopPrompt),
         }
     }
 }
@@ -475,6 +499,9 @@ impl RegistryAdapter for NoopRegistry {
     fn execute_command(&self, _: &str) {}
     fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
     fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
+    fn open_leaf(&self, _: &PluginId, _: &str) -> std::result::Result<(), String> {
+        Ok(())
+    }
     fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
     fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
     fn show_notice(&self, _: &str, _: Option<u32>) {}

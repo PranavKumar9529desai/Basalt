@@ -12,18 +12,8 @@
 //! count is recomputed only on demand (`basalt.leaflab:heartbeat`), never on
 //! the hot tick path — a 25k-vault scan must not ride a per-second event.
 //!
-//! WIT 0.1.0 gaps this showcase surfaces (they feed the 0.2.0 world bump):
-//!   1. A plugin cannot open its own main-pane leaf — `ui` has `register-leaf`
-//!      but no `open-leaf` context, and no core command lists registered custom
-//!      leaves. `basalt.leaflab:open-dashboard` exists only as a canary that
-//!      reports this limitation. Today the leaf is reachable only via the host
-//!      snapshot (`PluginInfo.leaves`) + a frontend `openView(…, leafType)` —
-//!      there is no palette affordance (T16/ADR-057 gap).
-//!   2. No clock import — the snapshot's `refreshed-at` is a static label; a
-//!      real timestamp needs a time API (T15 gap, same placeholder as the
-//!      clipper's `clipped_at`).
-//!   3. No prompt — naming the bench session from the guest needs an input
-//!      API; today input rides a vault note or a storage key.
+//! WIT 0.2.0 surface used here:
+//!   - `ui::open-leaf` to open the dashboard from the command palette
 
 use basalt_plugin_sdk::generate_plugin;
 
@@ -67,15 +57,12 @@ fn snapshot(counter: u64, notes: u64) -> serde_json::Value {
         "channel": leaf_channel(),
         "counter": counter,
         "notes": notes,
-        // WIT 0.1.0 has no clock import — static label until the 0.2.0 bump.
-        "refreshedAt": "ticks from tick:second",
         "live": true,
     })
 }
 
 fn emit_snapshot(reason: &str) {
-    let payload =
-        serde_json::to_string(&snapshot(read_counter(), read_notes())).unwrap_or_default();
+    let payload = serde_json::to_string(&snapshot(read_counter(), read_notes())).unwrap_or_default();
     match events::emit(&leaf_channel(), &payload) {
         Ok(()) => logging::log_info(&format!("leaf snapshot ({reason}): {payload}")),
         Err(e) => logging::log_warn(&format!("leaf snapshot rejected ({reason}): {e}")),
@@ -94,7 +81,7 @@ impl Guest for LeafLab {
 
         ui::register_command(
             "basalt.leaflab:open-dashboard",
-            "Open custom leaf (0.1.0 canary)",
+            "Open Leaf Lab Dashboard",
         );
         ui::register_command("basalt.leaflab:increment", "Increment bench counter");
         ui::register_command("basalt.leaflab:reset", "Reset bench counter");
@@ -115,14 +102,10 @@ impl Guest for LeafLab {
 
     fn handle_command(command_id: String) {
         match command_id.as_str() {
-            // Gap canary: in apiVersion 0.1.0 there is no way to open a
-            // main-pane leaf from the guest. When the 0.2.0 world adds an
-            // `open-leaf` context, this command opens the dashboard directly.
             "basalt.leaflab:open-dashboard" => {
-                ui::show_notice(
-                    "Leaf Lab: opening custom leaves from a plugin needs the 0.2.0 WIT (`ui::open-leaf`)",
-                    Some(6000),
-                );
+                if let Err(e) = ui::open_leaf(LEAF_TYPE) {
+                    logging::log_error(&format!("open-dashboard failed: {e}"));
+                }
             }
             "basalt.leaflab:increment" => {
                 storage::set("lab.counter", &(read_counter() + 1).to_string());

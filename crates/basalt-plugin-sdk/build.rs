@@ -2,6 +2,10 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
+    // Rebuild the SDK (and every `generate_plugin!` guest) whenever the
+    // canonical WIT changes — without this, a WIT bump silently ships guests
+    // linked against the previous world.
+    println!("cargo:rerun-if-changed=wit/plugin.wit");
     // Embed the canonical WIT into a macro so plugin crates call one line:
     // `basalt_plugin_sdk::generate_plugin!();`
     let wit_content = fs::read_to_string(

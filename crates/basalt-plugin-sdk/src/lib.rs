@@ -12,7 +12,7 @@
 //! ```rust,ignore
 //! use basalt_plugin_sdk::generate_plugin;
 //!
-//! // Generates the full basalt:plugin@0.1.0 bindings — place at crate root.
+//! // Generates the full basalt:plugin@0.2.0 bindings — place at crate root.
 //! generate_plugin!();
 //!
 //! // Generated locally: exports under `exports::`, imports under `basalt::plugin::*`.

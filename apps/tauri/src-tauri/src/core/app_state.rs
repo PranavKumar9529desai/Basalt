@@ -30,6 +30,9 @@ pub struct AppState {
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     /// Tauri app handle for emitting events from background tasks or ports.
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    /// In-flight `ui::prompt` requests: parked by the prompt port when a guest
+    /// blocks, completed by the `plugin_ui_prompt_result` command (webview).
+    pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
 }
 
 impl Default for AppState {
@@ -43,6 +46,7 @@ impl Default for AppState {
             indexing_generation: Arc::new(AtomicU64::new(0)),
             plugins: Arc::new(Mutex::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
+            plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
         }
     }
 }

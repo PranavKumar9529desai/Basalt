@@ -3,6 +3,7 @@
   "name": "Pomodoro Timer",
   "version": "0.1.0",
   "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.2.0",
   "description": "Pomodoro timer with commands, status bar, and notifications",
   "author": "Basalt",
   "homepage": "https://github.com/PranavKumar9529desai/Basalt",

@@ -1,0 +1,79 @@
+//! `PromptPort` adapter — forwards the guest's `ui::prompt` to a webview
+//! modal and resolves the WIT call when the frontend replies.
+
+use basalt_plugin_host::PromptPort;
+use tauri::Emitter;
+
+use super::PluginPorts;
+
+/// Payload for `plugin://ui/prompt`: the frontend shows a single-line input
+/// modal and completes the request via the `plugin_ui_prompt_result` command.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginPromptPayload {
+    pub id: u64,
+    pub title: String,
+    pub placeholder: Option<String>,
+}
+
+/// ponytail: `request` blocks for up to 120 s while the caller (a WIT
+/// host-fn via `with_host_mut`) holds the global plugin mutex — so every
+/// other `execute_command` / `list_plugins` / `dispatch_event` stalls for
+/// the modal's lifetime. Self-heals once the user answers; upgrade path is
+/// to hold the lock only for the emit, park outside, and block on the reply
+/// independently of `with_host_mut`.
+/// How long a guest `ui::prompt` blocks before giving up when the webview
+/// never answers (modal closed by other means / disconnected).
+const PROMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Real `PromptPort`: forwards the request to the webview modal and resolves
+/// the WIT call when the frontend replies. Blocks the plugin's own thread.
+pub struct AppPromptPort {
+    ports: PluginPorts,
+}
+
+impl AppPromptPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl PromptPort for AppPromptPort {
+    fn request(&self, title: &str, placeholder: Option<&str>) -> Result<String, String> {
+        let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+        let id = self.ports.prompt_bridge.register(tx);
+
+        let result = (|| {
+            let handle_guard = self
+                .ports
+                .app_handle
+                .read()
+                .map_err(|_| "prompt UI unavailable".to_string())?;
+            let app = handle_guard
+                .as_ref()
+                .ok_or_else(|| "no app window for prompt".to_string())?;
+            let _ = app.emit(
+                "plugin://ui/prompt",
+                PluginPromptPayload {
+                    id,
+                    title: title.to_string(),
+                    placeholder: placeholder.map(str::to_string),
+                },
+            );
+            // Guard dropped above; the WIT call blocks on the plugin's own thread.
+            match rx.recv_timeout(PROMPT_TIMEOUT) {
+                Ok(Some(value)) => Ok(value),
+                Ok(None) => Err("cancelled by user".to_string()),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    Err("timed out waiting for the user".to_string())
+                }
+            }
+        })();
+
+        // Every path (answer, cancel, timeout, emit failure) drops the parked
+        // entry so a guest looping prompts cannot grow the bridge unboundedly.
+        self.ports.prompt_bridge.remove(id);
+        result
+    }
+}

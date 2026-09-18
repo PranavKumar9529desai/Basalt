@@ -86,6 +86,19 @@ export interface PluginModalPayload {
   body: string;
 }
 
+/** A single-line input prompt from `ui::prompt` (WIT 0.2.0). Resolved via
+ * the `plugin_ui_prompt_result` command when the user confirms/cancels. */
+export interface PluginPromptPayload {
+  id: number;
+  title: string;
+  placeholder?: string | null;
+}
+
+/** Main-pane leaf open request from `ui::open-leaf` (WIT 0.2.0). */
+export interface PluginOpenLeafPayload {
+  leafType: string;
+}
+
 export interface PluginEditorExtensionRegistration {
   pluginId: string;
   specKind: string;

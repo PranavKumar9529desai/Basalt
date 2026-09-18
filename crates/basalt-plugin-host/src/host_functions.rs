@@ -332,6 +332,29 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
         }
     }
 
+    fn open_leaf(&mut self, leaf_type: String) -> WitResult<()> {
+        self.require_cap(CAP_UI_REGISTER)?;
+        // Ownership check: a plugin may only open a leaf IT registered
+        // (ADR-057), so a rogue guest cannot yank another plugin's leaf.
+        if self.contributions.owner_of_leaf(&leaf_type) != Some(self.id.clone()) {
+            return Err(format!(
+                "ui::open_leaf: leaf `{leaf_type}` is not registered by this plugin"
+            ));
+        }
+        self.ctx
+            .registry
+            .open_leaf(&self.id, &leaf_type)
+            .map_err(|e| format!("ui::open_leaf: {e}"))
+    }
+
+    fn prompt(&mut self, title: String, placeholder: Option<String>) -> WitResult<String> {
+        self.require_cap(CAP_UI_REGISTER)?;
+        self.ctx
+            .prompt
+            .request(&title, placeholder.as_deref())
+            .map_err(|e| format!("ui::prompt: {e}"))
+    }
+
     fn register_command(&mut self, command_id: String, title: String) {
         if self.granted(CAP_UI_REGISTER) {
             self.contributions.register_command(&self.id, &command_id);

@@ -3,7 +3,7 @@
   "name": "Sandbox Test Rogue (Minimal Capabilities)",
   "version": "0.1.0",
   "minBasaltVersion": "0.1.0",
-  "apiVersion": "0.1.0",
+  "apiVersion": "0.2.0",
   "description": "Rogue guest built with --features minimal; declares only ui:register to probe capability boundaries",
   "author": "Basalt Security Testing",
   "capabilities": [

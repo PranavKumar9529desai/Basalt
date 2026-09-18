@@ -1,10 +1,11 @@
 import { create } from "zustand";
 
-import { listPlugins, runPluginCommand, setPluginEnabled } from "./lib/api";
+import { listPlugins, pluginPromptResult, runPluginCommand, setPluginEnabled } from "./lib/api";
 import type {
   PluginEditorExtensionRegistration,
   PluginInfo,
   PluginModalPayload,
+  PluginPromptPayload,
   PluginRibbonRegistration,
   PluginStatusBarRegistration,
 } from "./types";
@@ -21,6 +22,7 @@ interface PluginsStore {
   ribbonItems: PluginRibbonRegistration[];
   editorExtensions: PluginEditorExtensionRegistration[];
   activeModal: PluginModalPayload | null;
+  pendingPrompt: PluginPromptPayload | null;
   isLoading: boolean;
   error: string | null;
 
@@ -37,6 +39,8 @@ interface PluginsStore {
   removeEditorExtensions: (pluginId: string) => void;
   openModal: (modal: PluginModalPayload) => void;
   closeModal: () => void;
+  openPrompt: (prompt: PluginPromptPayload) => void;
+  resolvePrompt: (promptId: number, value: string | null) => Promise<void>;
   cleanupInactivePlugins: (activePluginIds: Set<string>) => void;
 }
 
@@ -49,6 +53,7 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   ribbonItems: [],
   editorExtensions: [],
   activeModal: null,
+  pendingPrompt: null,
   isLoading: false,
   error: null,
 
@@ -178,6 +183,19 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
 
   closeModal: () => {
     set({ activeModal: null });
+  },
+
+  openPrompt: (prompt) => {
+    set({ pendingPrompt: prompt });
+  },
+
+  resolvePrompt: async (promptId, value) => {
+    set({ pendingPrompt: null });
+    try {
+      await pluginPromptResult(promptId, value);
+    } catch (err) {
+      console.error("[plugins] plugin_ui_prompt_result error:", err);
+    }
   },
 
   cleanupInactivePlugins: (activePluginIds) => {

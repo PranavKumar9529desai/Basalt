@@ -63,3 +63,15 @@ pub async fn dispatch_plugin_event(
     .await
 }
 
+/// Complete a `ui::prompt` request from the webview modal (0.2.0 WIT). `None`
+/// means the user cancelled; the blocked guest call returns an Err either way.
+#[tauri::command]
+pub fn plugin_ui_prompt_result(
+    prompt_id: u64,
+    value: Option<String>,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    state.plugin_prompts.resolve(prompt_id, value);
+    Ok(())
+}
+

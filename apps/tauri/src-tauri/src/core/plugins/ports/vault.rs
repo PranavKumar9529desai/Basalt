@@ -1,0 +1,161 @@
+//! `VaultPort` adapter.
+//!
+//! Mirrors the command-layer write choke point (`commands/common.rs`):
+//! self-write markers BEFORE touching disk so the watcher stays silent, vault
+//! cache + search index updated directly, nothing emitted. The helpers here
+//! are small duplicates of those in `commands/` rather than imports — the
+//! ports live in `core/` (below `commands`), so an import would invert the
+//! layering. Keep them in lockstep with the command order; that order IS the
+//! contract.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+
+use basalt_plugin_host::VaultPort;
+use basalt_search::SearchState;
+
+use super::PluginPorts;
+
+/// Mark a path as an app-initiated write so the watcher stays silent.
+fn register_self_write(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
+    if let Ok(mut guard) = self_writes.lock() {
+        guard.insert(path.to_path_buf());
+    }
+}
+
+fn rollback_self_write(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
+    if let Ok(mut guard) = self_writes.lock() {
+        guard.remove(path);
+    }
+}
+
+/// Inline `#tags` for the search index tag field (mirrors `commands/common.rs`).
+fn extract_inline_tags(content: &str) -> String {
+    content
+        .split_whitespace()
+        .filter(|w| w.starts_with('#') && w.len() > 1)
+        .map(|w| w.trim_start_matches('#'))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn index_upsert(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
+    if let Ok(mut guard) = search.write() {
+        if let Some(ref mut s) = *guard {
+            let tags = extract_inline_tags(content);
+            let _ = s.update_document(path, content, &tags);
+            let _ = s.flush_if_due();
+        }
+    }
+}
+
+fn index_remove(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
+    if let Ok(mut guard) = search.write() {
+        if let Some(ref mut s) = *guard {
+            let _ = s.remove_document(path);
+            let _ = s.flush_if_due();
+        }
+    }
+}
+
+/// `VaultPort` over the real in-memory vault + on-disk notes. Accepts absolute
+/// paths — the host passes through whatever the plugin supplied.
+pub struct AppVaultPort {
+    ports: PluginPorts,
+}
+
+impl AppVaultPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl VaultPort for AppVaultPort {
+    fn read_note(&self, path: &str) -> std::result::Result<String, String> {
+        std::fs::read_to_string(path).map_err(|e| format!("failed to read note: {e}"))
+    }
+
+    fn list_notes(&self, dir: Option<&str>) -> Vec<String> {
+        let Ok(vault) = self.ports.vault.read() else {
+            return Vec::new();
+        };
+        match dir {
+            Some(d) if !d.is_empty() => vault
+                .note_paths()
+                .into_iter()
+                .filter(|p| p == d || p.starts_with(&format!("{d}/")))
+                .collect(),
+            _ => vault.note_paths(),
+        }
+    }
+
+    fn path_exists(&self, path: &str) -> bool {
+        Path::new(path).exists()
+    }
+
+    fn write_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
+        write_note_inner(&self.ports, path, content)
+    }
+
+    fn create_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
+        let abs = PathBuf::from(path);
+        if abs.exists() {
+            return Err(format!("note already exists: {path}"));
+        }
+        if let Some(parent) = abs.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create parent directory: {e}"))?;
+            }
+        }
+        write_note_inner(&self.ports, path, content)
+    }
+
+    fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
+        register_self_write(&self.ports.self_writes, Path::new(path));
+        std::fs::remove_file(path).map_err(|e| format!("failed to delete note: {e}"))?;
+        if let Ok(mut vault) = self.ports.vault.write() {
+            vault.remove_note(path);
+        }
+        index_remove(&self.ports.search, path);
+        Ok(())
+    }
+
+    fn rename_note(&self, from_path: &str, to_path: &str) -> std::result::Result<(), String> {
+        let from = PathBuf::from(from_path);
+        let to = PathBuf::from(to_path);
+        register_self_write(&self.ports.self_writes, &from);
+        register_self_write(&self.ports.self_writes, &to);
+        std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
+        let content = std::fs::read_to_string(&to)
+            .map_err(|e| format!("failed to read renamed note: {e}"))?;
+        if let Ok(mut vault) = self.ports.vault.write() {
+            vault.remove_note(from_path);
+            vault.add_note(to_path, &content);
+        }
+        index_remove(&self.ports.search, from_path);
+        index_upsert(&self.ports.search, to_path, &content);
+        Ok(())
+    }
+}
+
+/// Disk write + vault cache + search index, in the canonical write-choke-point
+/// order (self-write marker registered BEFORE the write, rolled back on
+/// failure). Shared by `write_note` and `create_note`.
+fn write_note_inner(
+    ports: &PluginPorts,
+    path: &str,
+    content: &str,
+) -> std::result::Result<(), String> {
+    register_self_write(&ports.self_writes, Path::new(path));
+    if let Err(e) = std::fs::write(path, content) {
+        rollback_self_write(&ports.self_writes, Path::new(path));
+        return Err(format!("failed to write note: {e}"));
+    }
+    if let Ok(mut vault) = ports.vault.write() {
+        vault.add_note(path, content);
+    }
+    index_upsert(&ports.search, path, content);
+    Ok(())
+}

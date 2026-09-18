@@ -1,0 +1,59 @@
+//! Real WASM-plugin port adapters (ADR-054) — one file per port seam.
+//!
+//! Each submodule adapts one WIT-facing trait (`VaultPort`, `StoragePort`,
+//! [`RegistryAdapter`], …) to the real app. [`PluginPorts`] is the shared
+//! handle drive they all read from, cloned cheaply off `AppState`.
+
+mod editor;
+mod events;
+mod metadata;
+mod net;
+mod prompt;
+mod registry;
+mod search;
+mod storage;
+mod vault;
+
+pub use editor::AppEditorPort;
+pub use events::AppEventsPort;
+pub use metadata::AppMetadataPort;
+pub use net::AppNetPort;
+pub use prompt::AppPromptPort;
+pub use registry::AppRegistryAdapter;
+pub use search::AppSearchPort;
+pub use storage::AppStoragePort;
+pub use vault::AppVaultPort;
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
+
+use basalt_search::SearchState;
+use basalt_vault::Vault;
+
+/// The app-layer handles the ports drive, cloned cheaply off `AppState`
+/// (every field is an `Arc`). Boots run on spawned threads that cannot borrow
+/// app state, so the handles are captured up front.
+#[derive(Clone)]
+pub struct PluginPorts {
+    pub vault: Arc<RwLock<Vault>>,
+    pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+    pub search: Arc<RwLock<Option<SearchState>>>,
+    pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    pub plugins: super::HostSlot,
+    /// In-flight `ui::prompt` requests (shared with the webview reply command).
+    pub prompt_bridge: Arc<super::PromptBridge>,
+}
+
+impl PluginPorts {
+    pub fn from_state(state: &crate::app_state::AppState) -> Self {
+        Self {
+            vault: state.vault.clone(),
+            self_writes: state.self_writes.clone(),
+            search: state.search.clone(),
+            app_handle: state.app_handle.clone(),
+            plugins: state.plugins.clone(),
+            prompt_bridge: state.plugin_prompts.clone(),
+        }
+    }
+}

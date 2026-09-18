@@ -14,6 +14,8 @@ import {
   type PluginLeafRegistration,
   type PluginModalPayload,
   type PluginNoticePayload,
+  type PluginOpenLeafPayload,
+  type PluginPromptPayload,
   type PluginRibbonRegistration,
   type PluginStatusBarRegistration,
   type PluginViewRegistration,
@@ -36,10 +38,12 @@ export function usePluginBridge(): void {
   const setStatusBarItem = usePluginsStore((s) => s.setStatusBarItem);
   const addEditorExtension = usePluginsStore((s) => s.addEditorExtension);
   const openModal = usePluginsStore((s) => s.openModal);
+  const openPrompt = usePluginsStore((s) => s.openPrompt);
   const cleanupInactivePlugins = usePluginsStore(
     (s) => s.cleanupInactivePlugins,
   );
   const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const openView = useTabsStore((s) => s.openView);
 
   const registeredCommands = useRef<Set<string>>(new Set());
   const registeredViews = useRef<Set<string>>(new Set());
@@ -360,6 +364,33 @@ export function usePluginBridge(): void {
     );
 
     track(
+      listen<PluginPromptPayload>(
+        "plugin://ui/prompt",
+        (event) => {
+          openPrompt(event.payload);
+        },
+      ),
+    );
+
+    track(
+      listen<PluginOpenLeafPayload>(
+        "plugin://ui/open-leaf",
+        (event) => {
+          const leafType = event.payload.leafType;
+          if (!leafRegistry.get(leafType)) {
+            console.warn(
+              `[plugins] open-leaf for unregistered leaf ${leafType}`,
+            );
+            return;
+          }
+          openView(leafType, {
+            title: leafRegistry.get(leafType)?.name ?? leafType,
+          });
+        },
+      ),
+    );
+
+    track(
       listen<PluginNoticePayload>(
         "plugin://notice",
         (event) => {
@@ -401,5 +432,5 @@ export function usePluginBridge(): void {
         leafRegistry.unregister(leafType);
       }
     };
-  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, dockOpenView]);
+  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, openPrompt, dockOpenView, openView]);
 }

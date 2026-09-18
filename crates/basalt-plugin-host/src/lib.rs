@@ -26,6 +26,6 @@ pub use host::PluginHost;
 pub use types::noop;
 pub use types::{
     EditorPort, EventsPort, HttpResponseData, LogPort, MetadataPort, NetPort, PluginConfig,
-    PluginContext, PluginError, PluginId, PluginInfo, PluginManifest, PluginStatus,
+    PluginContext, PluginError, PluginId, PluginInfo, PluginManifest, PluginStatus, PromptPort,
     RegistryAdapter, Result, SearchPort, StoragePort, VaultPort,
 };

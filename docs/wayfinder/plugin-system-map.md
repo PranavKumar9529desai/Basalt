@@ -43,14 +43,15 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-16, T3 resolved) Marketplace: local ZIP install v1, no hosted registry.
 - (2026-09-16, T2 resolved) WASM-only authoring, no JS path.
 - (2026-09-17, T13 resolved) Settings contribution: Option (c) for Phase 0 (plugins use `storage::kv` directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
-- (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt/clock import — flagged for the next world bump).
+- (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt import — flagged for the next world bump).
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
 - (2026-09-18, T17 resolved) Event observer clause of the showcase landed: `crates/basalt-plugin-metrics` proves read-only `events::on` reactivity (`vault:modify` + `tick:second`), `events::emit` under the own-id prefix, and the capability boundary (no `vault:write`; host rejects the probe write).
 - (2026-09-18, T18 resolved) Security sandbox harness landed: rogue guest (`crates/basalt-plugin-rogue`, full + minimal + write builds) + 6 integration tests (`security_harness.rs`). Host hardened: vault/metadata read capability gates, `resolve_vault_path` (absolute/`..`/symlink/dangling-leaf escapes, fails closed without a vault root), per-store `StoreLimits` memory ceiling, trap → `mark_failed` (poisoned instance never reused, contributions detached), `wasm_component_model_map` enabled.
 - (2026-09-18, ADR-056 resolved) App-side integration landed in 4 stages (`6d62ae20`…`8a97e9a6`): reactive workbench UI surfaces, shared orchestrator (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/`AppSearchPort`, declarative CM6 extension runtime (`packages/editor/src/plugin-runtime.ts`) in a dedicated compartment, editor lifecycle events. The editor port is **no longer deferred**.
 - (2026-09-18, ADR-057 resolved) Extensible `LeafKind` + `register-leaf` WIT host support + dynamic custom leaf registry + `PluginLeafHost` bridge landed on `main` (track 2 of the three-track plan: surfaces/leaves are registrable, content stays on the single renderer).
 - (2026-09-18, Track 1 resolved) Plugin in-note **block widgets**: new `block-widget` extension kind — a plugin claims a free fence info token and the host renders the escaped body in a sanitized template. No WIT/grammar change; built-in tags reserved; ADR-056 §5 amended. Phase 2 (host renderer-by-id, live updates, iframe embeds) parked until a real plugin needs it.
-- (2026-09-18, Track 2 resolved) Custom leaf showcase landed: `crates/basalt-plugin-leaf-lab` proves `ui::register-leaf` + the `<id>:leaf:<leaf-type>` live-update channel end-to-end (`basalt-plugin-host/tests/leaf_lab_guest.rs`, boot snapshot + tick-driven updates + disable detach). Surfaces the exact 0.2.0 gaps, now concrete: (a) **no `ui::open-leaf`** — a plugin cannot open its own main-pane leaf and no core command lists custom leaves; (b) no clock import; (c) no prompt.
+- (2026-09-18, Track 2 resolved) Custom leaf showcase landed: `crates/basalt-plugin-leaf-lab` proves `ui::register-leaf` + the `<id>:leaf:<leaf-type>` live-update channel end-to-end (`basalt-plugin-host/tests/leaf_lab_guest.rs`, boot snapshot + tick-driven updates + disable detach). Surfaces the exact 0.2.0 gaps, now concrete: (a) **no `ui::open-leaf`** — a plugin cannot open its own main-pane leaf and no core command lists custom leaves; (c) no prompt. A wall-clock import was considered and rejected — guests self-time via WASI clocks, so the snapshot carries no timestamp.
+- (2026-09-18, WIT 0.2.0 resolved) World bump landed as a **clean cut**, no dual-version host: `package basalt:plugin@0.2.0` adds `ui::prompt` (120s oneshot, `plugin_ui_prompt_result` frontend command, cancel → `Err`) and ownership-gated `ui::open-leaf` (a plugin opens only its own registered leaf); a prototype `clock` import was dropped before merge (niche, no depth — WASI clocks cover guests). All 8 guest manifests + leaf-lab guest rebuilt at 0.2.0; unversioned manifests now default to 0.1.0 and are rejected with a migration hint. Fixed on the way: `bindgen!`/`generate_plugin!` silently cached the old WIT (cargo never tracked the file) — added `rerun-if-changed` build scripts in the host + SDK and the WIT to the harness stamp hash, bumped the hardcoded `PLUGIN_IFACE`. Full gates green.
 
 ## Tickets
 
@@ -69,21 +70,21 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
 | [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **closed** |
 
-**Frontier** (unblocked, open): none — T7–T18 plus Track 2 (leaf showcase) all closed. The 0.2.0 WIT world bump is the next candidate; Track 1 Phase 2 stays deliberately parked (see `docs/CURRENT_WORK.md`).
+**Frontier** (unblocked, open): none — T7–T18, Tracks 1–2, and the WIT 0.2.0 world bump all closed (see `docs/CURRENT_WORK.md`). Track 1 Phase 2 stays deliberately parked.
 
 ## Not yet specified
 
 - Plugin installer UX (browse/search/install flow) — resolved by T3: local install v1 (`scripts/install-plugin.sh`); browse/install UI lands with the registry phase.
-- WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen when the first world bump is real (the 0.1.0 → 0.2.0 bump is the candidate; see gaps flagged in T15/T16).
+- WIT world versioning policy mechanics — **first bump real (0.1.0 → 0.2.0), policy confirmed on landing**: clean cut, no multi-version host. `discover` rejects stale apiVersions (`0.1.0`) AND unversioned manifests (default 0.1.0) with a migration hint; the SDK/host `rerun-if-changed` wiring guarantees the next bump can't ship a stale world.
 - WASM compilation cache — resolved: `wasmtime::Cache::from_file(None)` enabled by default in `PluginConfig::cache_enabled`.
-- Manifest/world-version validation (`apiVersion` / `minBasaltVersion`) — resolved: `validate_versions` during discovery checks `minBasaltVersion <= app_version` and `apiVersion == host_api_version` (`0.1.0`), isolating incompatible plugins into `failed`.
+- Manifest/world-version validation (`apiVersion` / `minBasaltVersion`) — resolved: `validate_versions` during discovery checks `minBasaltVersion <= app_version` and `apiVersion == host_api_version` (`0.2.0`), isolating incompatible plugins into `failed`.
 - Plugin settings contribution path — resolved by T13: Option (c) for Phase 0 (`storage::kv` Tier-3 persistence directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
 - Editor port (CM6 extension bridge) — **landed** (2026-09-18, ADR-056): declarative reconstructor `packages/editor/src/plugin-runtime.ts` + compartment; block-widget kind shipped as Track 1. No longer deferred.
 - MetadataPort — **landed** with ADR-056 Stage 3: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links). No longer deferred.
 - SearchPort — **landed** with ADR-056 Stage 3: `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 + ranked snippets). No longer deferred.
 - Editor lifecycle events (active note, cursor move, save) — **landed** with ADR-056 Stage 4.
 - Track 2 showcase — **landed** (2026-09-18): `basalt-plugin-leaf-lab` proves `ui::register-leaf` + live updates end-to-end. No longer deferred.
-- WIT world bump → 0.2.0 — add `ui::prompt` + clock imports (T15 gap), and a main-pane open context (`ui::open-leaf`, the T16/ADR-057 gap the leaf-lab canary named). Funnels both remaining WIT gaps; package with deprecation windows.
+- WIT world bump → 0.2.0 — **landed** (2026-09-18): `ui::prompt` (T15 gap) + ownership-gated main-pane `ui::open-leaf` (T16/ADR-057 gap), clean-cut version bump. A `clock` import was prototyped then dropped before merge (niche, no depth). No longer deferred.
 - Track 1 Phase 2 — plugin in-note widget host renderer-by-id, live event-driven widget updates, iframe embeds. **Parked** until a real plugin needs it.
 
 ## Out of scope

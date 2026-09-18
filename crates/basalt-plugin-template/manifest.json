@@ -3,7 +3,7 @@
   "name": "Basalt Plugin Template",
   "version": "0.1.0",
   "minBasaltVersion": "0.1.0",
-  "apiVersion": "0.1.0",
+  "apiVersion": "0.2.0",
   "description": "Starter template for authoring a Basalt WebAssembly plugin",
   "author": "Plugin Author",
   "capabilities": [

@@ -2,8 +2,9 @@
 //!
 //! Boots the WASM plugin host against the current vault's `<vault>/.basalt/
 //! plugins` directory and mediates access to it from commands. The vault,
-//! storage, and net seams are real adapters in [`ports`]; registry/editor/
-//! search/events/metadata remain no-op until their follow-up port pass.
+//! storage, net, and prompt seams are real adapters in [`ports`];
+//! registry/editor/search/events/metadata remain no-op until their follow-up
+//! port pass.
 //!
 //! Threading: the host holds wasmtime state and is `Send` (asserted in the
 //! crate), so `AppState.plugins` keeps it behind a plain mutex. Plugin boots
@@ -11,7 +12,9 @@
 //! the mutex guard is acquired *inside* the blocking closure, never across an
 //! `.await`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -21,11 +24,44 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use self::ports::{
-    AppEditorPort, AppEventsPort, AppMetadataPort, AppNetPort, AppRegistryAdapter, AppSearchPort,
-    AppStoragePort, AppVaultPort, PluginPorts,
+    AppEditorPort, AppEventsPort, AppMetadataPort, AppNetPort, AppPromptPort, AppRegistryAdapter,
+    AppSearchPort, AppStoragePort, AppVaultPort, PluginPorts,
 };
 
 mod ports;
+
+/// In-flight `ui::prompt` requests: prompt id → reply sender. The plugin's
+/// WIT call blocks on the receiver while the webview modal is open; the
+/// `plugin_ui_prompt_result` command resolves it from the UI thread. A prompt
+/// whose webview never answers times out in the port (`recv_timeout`).
+#[derive(Default)]
+pub struct PromptBridge {
+    pending: Mutex<HashMap<u64, std::sync::mpsc::Sender<Option<String>>>>,
+    next_id: AtomicU64,
+}
+
+impl PromptBridge {
+    /// Park a reply channel; returns the prompt id carried on the webview event.
+    pub fn register(&self, tx: std::sync::mpsc::Sender<Option<String>>) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        self.pending.lock().unwrap().insert(id, tx);
+        id
+    }
+
+    /// Complete a pending prompt from the webview. `None` = user cancelled.
+    /// No-op for unknown / already-timed-out ids.
+    pub fn resolve(&self, id: u64, value: Option<String>) {
+        if let Some(tx) = self.pending.lock().unwrap().remove(&id) {
+            let _ = tx.send(value);
+        }
+    }
+
+    /// Drop a parked entry without replying (timeout / emit failure / early
+    /// error). No-op if already resolved.
+    pub fn remove(&self, id: u64) {
+        self.pending.lock().unwrap().remove(&id);
+    }
+}
 
 /// Booted host + the vault path it belongs to. Mirrors the app-state field so
 /// the blocking boot closures can own a handle to it.
@@ -102,6 +138,7 @@ fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> P
         editor: Arc::new(AppEditorPort::new(ports.clone())),
         search: Arc::new(AppSearchPort::new(ports.clone())),
         net: Arc::new(AppNetPort::default()),
+        prompt: Arc::new(AppPromptPort::new(ports.clone())),
     }
 }
 

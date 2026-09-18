@@ -21,20 +21,21 @@ At `init()` the guest:
 
 | Command                          | Effect                                        |
 | -------------------------------- | --------------------------------------------- |
-| `basalt.leaflab:open-dashboard`  | **0.1.0 gap canary** — reports that no WIT path opens a custom leaf yet |
+| `basalt.leaflab:open-dashboard`  | opens the dashboard via `ui::open-leaf`       |
 | `basalt.leaflab:increment`       | bump the persisted counter, re-emit snapshot  |
 | `basalt.leaflab:reset`           | zero the counter, re-emit snapshot            |
 | `basalt.leaflab:heartbeat`       | recompute the vault note count (on demand), re-emit |
 
-## WIT gaps surfaced (feed the 0.2.0 world bump)
+## WIT 0.2.0 gaps this crate surfaced
 
-1. **No `ui::open-leaf`** — the plugin cannot open its own main-pane leaf, and
-   no core command lists registered custom leaves. The leaf registers but is
-   reachable only via `openView(leafType)` from the frontend.
-2. **No clock import** — the snapshot's `refreshedAt` is a static label; a real
-   timestamp needs a time API (same gap as the clipper's `clipped_at`).
-3. **No `ui::prompt`** — naming a bench session from the guest needs an input
-   API; today input rides a vault note or storage key.
+1. **`ui::open-leaf` (now in 0.2.0)** — without it the plugin registers a leaf
+   but cannot open it; the command above is the canary that it works.
+2. **`ui::prompt` (now in 0.2.0)** — naming a bench session from the guest needs
+   an input API; today input rides a vault note or storage key.
+3. **No clock import — deliberate.** A wall-clock surface was dropped from the
+   world: it is niche (one function, no real depth) and guests can get time
+   themselves via WASI clocks. The snapshot therefore carries no timestamp;
+   the frontend timestamps on receipt if it needs one.
 
 ## Build & install
 
