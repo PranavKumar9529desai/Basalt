@@ -21,5 +21,6 @@ export {
 } from "./activeEditor";
 export { useGestures } from "./gestures";
 export { usePluginBridge } from "./usePluginBridge";
+export { pluginEventBus, PluginEventBus } from "./pluginEventBus";
 export { clipboardService, CLIPBOARD_KEYS } from "./clipboardService";
 export type { ClipboardService } from "./clipboardService";

@@ -13,3 +13,10 @@ export const setPluginEnabled = (
 
 export const runPluginCommand = (commandId: string): Promise<void> =>
   invoke<void>("run_plugin_command", { commandId });
+
+export const dispatchPluginEvent = (
+  event: string,
+  payload: string,
+): Promise<void> =>
+  invoke<void>("dispatch_plugin_event", { event, payload });
+

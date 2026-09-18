@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use basalt_plugin_host::{
-    EventsPort, HttpResponseData, NetPort, PluginId, RegistryAdapter, StoragePort, VaultPort,
+    EventsPort, HttpResponseData, MetadataPort, NetPort, PluginId, RegistryAdapter, SearchPort,
+    StoragePort, VaultPort,
 };
 use basalt_search::SearchState;
 use basalt_vault::Vault;
@@ -314,6 +315,101 @@ impl NetPort for AppNetPort {
             headers,
             body,
         })
+    }
+}
+
+/// Real `MetadataPort` (ADR-056) backed by the in-memory `Vault`.
+pub struct AppMetadataPort {
+    ports: PluginPorts,
+}
+
+impl AppMetadataPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+fn format_typed_value(tv: &basalt_types::TypedValue) -> String {
+    match tv {
+        basalt_types::TypedValue::Text { value } => value.clone(),
+        basalt_types::TypedValue::Number { value } => value.to_string(),
+        basalt_types::TypedValue::Date { value } => value.clone(),
+        basalt_types::TypedValue::DateTime { value } => value.clone(),
+        basalt_types::TypedValue::Checkbox { value } => value.to_string(),
+        basalt_types::TypedValue::Link { name, .. } => name.clone(),
+        basalt_types::TypedValue::List { items } => items
+            .iter()
+            .map(format_typed_value)
+            .collect::<Vec<_>>()
+            .join(", "),
+        basalt_types::TypedValue::Null => String::new(),
+    }
+}
+
+impl MetadataPort for AppMetadataPort {
+    fn frontmatter(&self, path: &str) -> std::result::Result<Vec<(String, String)>, String> {
+        let Ok(vault) = self.ports.vault.read() else {
+            return Err("vault lock poisoned".to_string());
+        };
+        let Some(meta) = vault.metadata(path) else {
+            return Err(format!("note not found: {path}"));
+        };
+        let mut pairs = Vec::new();
+        if let Some(yaml) = &meta.frontmatter {
+            for (k, v) in basalt_types::yaml_to_typed_pairs(yaml) {
+                pairs.push((k, format_typed_value(&v)));
+            }
+        }
+        Ok(pairs)
+    }
+
+    fn all_tags(&self) -> Vec<String> {
+        let Ok(vault) = self.ports.vault.read() else {
+            return Vec::new();
+        };
+        vault.all_tags()
+    }
+
+    fn backlinks(&self, path: &str) -> Vec<String> {
+        let Ok(vault) = self.ports.vault.read() else {
+            return Vec::new();
+        };
+        vault.backlink_sources(path)
+    }
+
+    fn outgoing_links(&self, path: &str) -> Vec<String> {
+        let Ok(vault) = self.ports.vault.read() else {
+            return Vec::new();
+        };
+        let Some(meta) = vault.metadata(path) else {
+            return Vec::new();
+        };
+        meta.links.clone()
+    }
+}
+
+/// Real `SearchPort` (ADR-056) backed by `SearchState` (Tantivy).
+pub struct AppSearchPort {
+    ports: PluginPorts,
+}
+
+impl AppSearchPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl SearchPort for AppSearchPort {
+    fn query(&self, _plugin_id: &PluginId, text: &str, limit: Option<u32>) -> Vec<String> {
+        let Ok(mut guard) = self.ports.search.write() else {
+            return Vec::new();
+        };
+        let Some(ref mut search) = *guard else {
+            return Vec::new();
+        };
+        let max_results = limit.unwrap_or(20) as usize;
+        let result = search.search_content(text, max_results);
+        result.files.into_iter().map(|f| f.path).collect()
     }
 }
 

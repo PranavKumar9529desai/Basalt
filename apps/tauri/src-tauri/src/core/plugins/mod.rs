@@ -15,14 +15,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use basalt_plugin_host::noop::{NoopEditor, NoopMetadata, NoopSearch};
+use basalt_plugin_host::noop::NoopEditor;
 use basalt_plugin_host::{LogPort, PluginConfig, PluginContext, PluginHost};
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use self::ports::{
-    AppEventsPort, AppNetPort, AppRegistryAdapter, AppStoragePort, AppVaultPort, PluginPorts,
+    AppEventsPort, AppMetadataPort, AppNetPort, AppRegistryAdapter, AppSearchPort, AppStoragePort,
+    AppVaultPort, PluginPorts,
 };
 
 mod ports;
@@ -87,21 +88,20 @@ impl LogPort for AppLogPort {
     }
 }
 
-/// Port wiring for one boot: real vault/storage/net/events/registry adapters, no-op
-/// editor/search/metadata. `ports` is cloned once per adapter — all
-/// fields are `Arc`s, so that is cheap.
+/// Port wiring for one boot: real vault/metadata/storage/search/net/events/registry adapters.
+/// `ports` is cloned once per adapter — all fields are `Arc`s, so that is cheap.
 fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> PluginContext {
     PluginContext {
         plugins_dir: plugins_dir.to_path_buf(),
         vault_root: Path::new(vault_root).to_path_buf(),
         registry: Arc::new(AppRegistryAdapter::new(ports.clone())),
         vault: Arc::new(AppVaultPort::new(ports.clone())),
-        metadata: Arc::new(NoopMetadata),
+        metadata: Arc::new(AppMetadataPort::new(ports.clone())),
         storage: Arc::new(AppStoragePort::new(vault_root.to_string())),
         log: Arc::new(AppLogPort),
         events: Arc::new(AppEventsPort::new(ports.clone())),
         editor: Arc::new(NoopEditor),
-        search: Arc::new(NoopSearch),
+        search: Arc::new(AppSearchPort::new(ports.clone())),
         net: Arc::new(AppNetPort::default()),
     }
 }

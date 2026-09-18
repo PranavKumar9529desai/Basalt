@@ -9,6 +9,7 @@ import {
   runPluginCommand,
   usePluginsStore,
   type PluginCommandRegistration,
+  type PluginEventMessage,
   type PluginModalPayload,
   type PluginNoticePayload,
   type PluginRibbonRegistration,
@@ -16,6 +17,7 @@ import {
   type PluginViewRegistration,
 } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
+import { pluginEventBus } from "./pluginEventBus";
 
 /**
  * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-056).
@@ -256,6 +258,15 @@ export function usePluginBridge(): void {
         "plugin://notice",
         (event) => {
           addNotice(event.payload.message, event.payload.timeoutMs);
+        },
+      ),
+    );
+
+    track(
+      listen<PluginEventMessage>(
+        "plugin://event",
+        (event) => {
+          pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
         },
       ),
     );

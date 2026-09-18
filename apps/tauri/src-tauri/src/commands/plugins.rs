@@ -47,3 +47,19 @@ pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) 
     })
     .await
 }
+
+/// Dispatch an event from the webview into the booted plugin host (ADR-056).
+#[tauri::command]
+pub async fn dispatch_plugin_event(
+    event: String,
+    payload: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    ensure_booted(&state).await?;
+    with_host_mut(&state, move |host| {
+        host.dispatch_event(&event, &payload);
+        Ok(())
+    })
+    .await
+}
+
