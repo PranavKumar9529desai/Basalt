@@ -237,6 +237,10 @@ pub struct PluginContext {
     /// Root directory scanned for plugin dirs (each `<id>/` with
     /// `manifest.json` + `plugin.wasm`).
     pub plugins_dir: PathBuf,
+    /// Vault root every plugin vault/metadata path argument is resolved
+    /// against and confined to (T18). Empty = no path resolution (legacy
+    /// passthrough for non-vault contexts / unit tests).
+    pub vault_root: PathBuf,
     /// Registry adapter (commands, settings, status bar, notices).
     pub registry: std::sync::Arc<dyn RegistryAdapter>,
     /// Vault read/write port.
@@ -389,6 +393,10 @@ pub struct PluginConfig {
     pub api_version: String,
     /// Enable on-disk compilation caching in wasmtime.
     pub cache_enabled: bool,
+    /// Cap on each plugin's wasm linear memory (bytes). A component whose
+    /// allocation exceeds this traps and is marked `Failed` (T18 vector 4).
+    /// `0` = wasmtime default (4 GiB), no ceiling from this host.
+    pub max_wasm_memory_bytes: u64,
 }
 
 impl Default for PluginConfig {
@@ -400,6 +408,7 @@ impl Default for PluginConfig {
             app_version: CURRENT_BASALT_VERSION.to_string(),
             api_version: CURRENT_API_VERSION.to_string(),
             cache_enabled: true,
+            max_wasm_memory_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -409,6 +418,7 @@ impl PluginContext {
     pub fn mock() -> Self {
         Self {
             plugins_dir: PathBuf::new(),
+            vault_root: PathBuf::new(),
             registry: std::sync::Arc::new(NoopRegistry),
             vault: std::sync::Arc::new(NoopVault),
             metadata: std::sync::Arc::new(NoopMetadata),

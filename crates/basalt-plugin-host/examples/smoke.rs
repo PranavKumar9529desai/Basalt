@@ -216,6 +216,7 @@ fn main() {
     println!("[smoke] plugins dir: {}", args.plugins_dir.display());
     let ctx = Arc::new(PluginContext {
         plugins_dir: args.plugins_dir.clone(),
+        vault_root: PathBuf::new(),
         registry: Arc::new(ConsoleRegistry),
         vault: Arc::new(NoopVault),
         metadata: Arc::new(NoopMetadata),

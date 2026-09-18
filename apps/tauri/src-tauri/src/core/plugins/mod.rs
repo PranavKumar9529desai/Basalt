@@ -93,6 +93,7 @@ impl LogPort for AppLogPort {
 fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> PluginContext {
     PluginContext {
         plugins_dir: plugins_dir.to_path_buf(),
+        vault_root: Path::new(vault_root).to_path_buf(),
         registry: Arc::new(AppRegistryAdapter::new(ports.clone())),
         vault: Arc::new(AppVaultPort::new(ports.clone())),
         metadata: Arc::new(NoopMetadata),

@@ -248,6 +248,8 @@ impl PluginHost {
             &self.subscriptions,
         );
         let mut store = Store::new(self.engine_host.engine(), data);
+        // Apply the per-store resource limits (memory ceiling, T18 vector 4).
+        store.limiter(|data| &mut data.limiter);
         self.engine_host.arm_epoch(&mut store);
 
         match self.linker.instantiate(&mut store, &component) {
@@ -405,9 +407,15 @@ impl PluginHost {
             .map_err(|e| {
                 PluginError::Host(format!("plugin `{owner}`: no handle-command: {e:#}"))
             })?;
-        handle_command
-            .call(&mut *store, (command_id.to_string(),))
-            .map_err(|e| PluginError::Host(format!("plugin `{owner}`: handle-command: {e:#}")))?;
+        let result = handle_command.call(&mut *store, (command_id.to_string(),));
+        if let Err(e) = result {
+            // A trap (runaway epoch, OOM ceiling) poisons the instance — never
+            // reuse it. Mark Failed and detach contributions so the dead
+            // plugin stops routing (T18 vectors 3/4).
+            let reason = format!("plugin `{owner}`: handle-command: {e:#}");
+            self.poison(idx, &owner, reason.clone());
+            return Err(PluginError::Host(reason));
+        }
         Ok(())
     }
 
@@ -451,10 +459,29 @@ impl PluginHost {
         let handle_event = instance
             .get_typed_func::<(String, String), ()>(&mut *store, exports.handle_event)
             .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: no handle-event: {e:#}")))?;
-        handle_event
-            .call(&mut *store, (event.to_string(), payload.to_string()))
-            .map_err(|e| PluginError::Host(format!("plugin `{plugin_id}`: handle-event: {e:#}")))?;
+        let result = handle_event.call(&mut *store, (event.to_string(), payload.to_string()));
+        if let Err(e) = result {
+            // Same trap isolation as execute_command: a runaway subscriber is
+            // failed and detached, never delivered to again (T18 vectors 3/4).
+            let reason = format!("plugin `{plugin_id}`: handle-event: {e:#}");
+            self.poison(idx, plugin_id, reason.clone());
+            return Err(PluginError::Host(reason));
+        }
         Ok(())
+    }
+
+    /// Mark a plugin `Failed` and drop its instance after a trapped guest call
+    /// (runaway epoch / memory ceiling — the store is unusable after a trap).
+    /// Contributions and subscriptions are detached so a dead plugin stops
+    /// routing. The plugin can still be re-enabled later (retries `init`).
+    fn poison(&mut self, idx: usize, id: &PluginId, reason: String) {
+        {
+            let rt = &mut self.runtimes[idx];
+            rt.instance = None;
+            rt.failure = Some(reason);
+        }
+        self.contributions.remove_plugin(id);
+        self.subscriptions.remove_plugin(id);
     }
 }
 

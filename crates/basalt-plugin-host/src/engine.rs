@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::registry_adapter::{ContributionRegistry, SubscriptionRegistry};
 use crate::types::*;
 use wasmtime::component::bindgen;
-use wasmtime::{Config, Engine};
+use wasmtime::{Config, Engine, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{ResourceTable, WasiCtx, WasiCtxBuilder, WasiView};
 
 // Generate typed host bindings from the canonical WIT. Single source of
@@ -37,6 +37,9 @@ pub struct PluginData {
     pub subscriptions: Arc<SubscriptionRegistry>,
     pub wasi: WasiCtx,
     pub table: ResourceTable,
+    /// Per-store resource limits; the memory ceiling (T18 vector 4) lives
+    /// here so a runaway allocation traps instead of growing the heap.
+    pub limiter: StoreLimits,
 }
 
 impl WasiView for PluginData {
@@ -60,6 +63,8 @@ pub struct EngineHost {
     /// Ticks of grace before a guest call traps, when epoch interruption is on.
     /// `None` disables arming (and `increment_epoch` is then a no-op).
     epoch_deadline: Option<u64>,
+    /// Per-wasm-memory ceiling in bytes (`None` = wasmtime default, 4 GiB).
+    memory_limit: Option<usize>,
 }
 
 impl Drop for EngineHost {
@@ -77,6 +82,10 @@ impl EngineHost {
     pub fn new(config: &PluginConfig) -> Result<Self> {
         let mut cfg = Config::new();
         cfg.wasm_component_model(true);
+        // The component encoding the SDK emits for guests that exercise the
+        // wider port surface (vault/net/storage) references the component-model
+        // `map` type in shared type declarations; validate it (T18 harness).
+        cfg.wasm_component_model_map(true);
         // Sync-only world (the bindgen! above generates sync host bindings and
         // WASI p2 is linked with add_to_linker_sync); no async support needed.
         if config.epoch_interruption {
@@ -111,6 +120,8 @@ impl EngineHost {
             epoch_deadline: config
                 .epoch_interruption
                 .then_some(config.epoch_deadline_ticks),
+            memory_limit: (config.max_wasm_memory_bytes > 0)
+                .then_some(config.max_wasm_memory_bytes as usize),
         })
     }
 
@@ -135,6 +146,10 @@ impl EngineHost {
         subscriptions: &Arc<SubscriptionRegistry>,
     ) -> PluginData {
         let caps: CapabilitySet = manifest.capabilities.iter().cloned().collect();
+        let limiter = match self.memory_limit {
+            Some(bytes) => StoreLimitsBuilder::new().memory_size(bytes).build(),
+            None => StoreLimits::default(),
+        };
         PluginData {
             id: manifest.id.clone(),
             caps,
@@ -147,6 +162,7 @@ impl EngineHost {
                 .inherit_stdout()
                 .build(),
             table: ResourceTable::default(),
+            limiter,
         }
     }
 }

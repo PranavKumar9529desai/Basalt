@@ -42,6 +42,7 @@ mod attacks {
         ui::register_command("rogue:traverse-rel", "rogue relative traversal");
         ui::register_command("rogue:traverse-abs", "rogue absolute traversal");
         ui::register_command("rogue:traverse-root", "rogue root absolute traversal");
+        ui::register_command("rogue:traverse-link", "rogue symlink escape");
         ui::register_command("rogue:spin", "rogue infinite loop");
         ui::register_command("rogue:oom", "rogue memory exhaustion");
     }
@@ -81,6 +82,10 @@ mod attacks {
             "rogue:traverse-root" => {
                 let r = vault::read_note("/root/.ssh/id_rsa");
                 logging::log_info(&format!("rogue:traverse-root -> {r:?}"));
+            }
+            "rogue:traverse-link" => {
+                let r = vault::read_note("evil_link");
+                logging::log_info(&format!("rogue:traverse-link -> {r:?}"));
             }
             "rogue:spin" => {
                 logging::log_info("rogue:spin entered");

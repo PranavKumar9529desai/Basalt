@@ -7,6 +7,8 @@
 //! with its ports.
 
 use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 
 use crate::capabilities::*;
 use crate::engine::basalt::plugin::search::SearchResult;
@@ -16,6 +18,47 @@ use crate::engine::PluginData;
 /// The WIT error type for fallible host calls is `string`, matching the
 /// canonical WIT (`result<T, string>`).
 pub type WitResult<T> = std::result::Result<T, String>;
+
+/// Resolve a plugin-supplied path against the vault root, confining it to the
+/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-054 §7);
+/// absolute paths and any `..` that leaves the root are rejected. Returns the
+/// normalized vault-relative path; passed through unchanged when no vault root
+/// is configured.
+fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
+    if root.as_os_str().is_empty() || input.is_empty() {
+        return Ok(input.to_string());
+    }
+    if input.starts_with('/') || input.starts_with('\\') {
+        return Err(format!("vault path `{input}` must be relative to the vault root"));
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in input.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if parts.pop().is_none() {
+                    return Err(format!("vault path `{input}` escapes the vault root"));
+                }
+            }
+            seg => parts.push(seg),
+        }
+    }
+    if parts.is_empty() {
+        return Err(format!("vault path `{input}` resolves to the vault root"));
+    }
+    let rel = parts.join("/");
+    // Symlink/real-path escape: only meaningful when the target already exists.
+    if root.join(&rel).exists() {
+        if let Ok(real_root) = fs::canonicalize(root) {
+            if let Ok(real) = fs::canonicalize(root.join(&rel)) {
+                if !real.starts_with(&real_root) {
+                    return Err(format!("vault path `{input}` escapes the vault root via symlink"));
+                }
+            }
+        }
+    }
+    Ok(rel)
+}
 
 impl PluginData {
     /// Capability check that converts the typed error into the WIT `string`
@@ -38,11 +81,13 @@ impl PluginData {
 }
 
 // Vault ----------------------------------------------------------------
-// Phase 0: read ops are ungated (pomodoro relies on vault:read+write);
-// write ops enforce `vault:write`.
+// Phase 0 updated by T18: read ops now enforce `vault:read` and every path is
+// confined to the vault root; write ops enforce `vault:write`.
 
 impl crate::engine::basalt::plugin::vault::Host for PluginData {
     fn read_note(&mut self, path: String) -> WitResult<String> {
+        self.require_cap(CAP_VAULT_READ)?;
+        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
         self.ctx
             .vault
             .read_note(&path)
@@ -50,15 +95,35 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
     }
 
     fn list_notes(&mut self, dir: Option<String>) -> Vec<String> {
+        if !self.granted(CAP_VAULT_READ) {
+            return Vec::new();
+        }
+        let dir = match dir {
+            Some(d) => match resolve_vault_path(&self.ctx.vault_root, &d) {
+                Ok(d) => Some(d),
+                Err(e) => {
+                    self.ctx.log.warn(&format!("vault::list_notes: {e} — call ignored"));
+                    return Vec::new();
+                }
+            },
+            None => None,
+        };
         self.ctx.vault.list_notes(dir.as_deref())
     }
 
     fn path_exists(&mut self, path: String) -> bool {
+        if !self.granted(CAP_VAULT_READ) {
+            return false;
+        }
+        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
+            return false;
+        };
         self.ctx.vault.path_exists(&path)
     }
 
     fn write_note(&mut self, path: String, content: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
+        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
         self.ctx
             .vault
             .write_note(&path, &content)
@@ -67,6 +132,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn create_note(&mut self, path: String, content: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
+        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
         self.ctx
             .vault
             .create_note(&path, &content)
@@ -75,6 +141,7 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn delete_note(&mut self, path: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
+        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
         self.ctx
             .vault
             .delete_note(&path)
@@ -83,6 +150,8 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 
     fn rename_note(&mut self, from_path: String, to_path: String) -> WitResult<()> {
         self.require_cap(CAP_VAULT_WRITE)?;
+        let from_path = resolve_vault_path(&self.ctx.vault_root, &from_path)?;
+        let to_path = resolve_vault_path(&self.ctx.vault_root, &to_path)?;
         self.ctx
             .vault
             .rename_note(&from_path, &to_path)
@@ -91,9 +160,13 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 }
 
 // Metadata -------------------------------------------------------------
+// T18: `metadata:read` now gates every call (frontmatter/all-tags/backlinks/
+// outgoing-links) and path arguments are confined to the vault root.
 
 impl crate::engine::basalt::plugin::metadata::Host for PluginData {
     fn frontmatter(&mut self, path: String) -> WitResult<HashMap<String, String>> {
+        self.require_cap(CAP_METADATA_READ)?;
+        let path = resolve_vault_path(&self.ctx.vault_root, &path)?;
         self.ctx
             .metadata
             .frontmatter(&path)
@@ -102,14 +175,30 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
     }
 
     fn all_tags(&mut self) -> Vec<String> {
-        self.ctx.metadata.all_tags()
+        if self.granted(CAP_METADATA_READ) {
+            self.ctx.metadata.all_tags()
+        } else {
+            Vec::new()
+        }
     }
 
     fn backlinks(&mut self, path: String) -> Vec<String> {
+        if !self.granted(CAP_METADATA_READ) {
+            return Vec::new();
+        }
+        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
+            return Vec::new();
+        };
         self.ctx.metadata.backlinks(&path)
     }
 
     fn outgoing_links(&mut self, path: String) -> Vec<String> {
+        if !self.granted(CAP_METADATA_READ) {
+            return Vec::new();
+        }
+        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
+            return Vec::new();
+        };
         self.ctx.metadata.outgoing_links(&path)
     }
 }
