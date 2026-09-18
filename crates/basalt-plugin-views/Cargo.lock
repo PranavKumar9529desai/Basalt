@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "basalt-plugin-template"
+name = "basalt-plugin-views"
 version = "0.1.0"
 dependencies = [
  "basalt-plugin-sdk",
