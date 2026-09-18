@@ -46,6 +46,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt/clock import — flagged for the next world bump).
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
 - (2026-09-18, T17 resolved) Event observer clause of the showcase landed: `crates/basalt-plugin-metrics` proves read-only `events::on` reactivity (`vault:modify` + `tick:second`), `events::emit` under the own-id prefix, and the capability boundary (no `vault:write`; host rejects the probe write).
+- (2026-09-18, T18 resolved) Security sandbox harness landed: rogue guest (`crates/basalt-plugin-rogue`, full + minimal builds) + 5 integration tests. Host hardened: vault/metadata read capability gates, `resolve_vault_path` (absolute/`..`/symlink escapes), per-store `StoreLimits` memory ceiling, trap poisoning (Failed + contributions dropped), `wasm_component_model_map` enabled.
 
 ## Tickets
 
@@ -62,10 +63,9 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **closed** |
 | [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task | — | **closed** |
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
-| [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **open** |
+| [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **closed** |
 
 **Frontier** (unblocked, open):
-- **T18 — Security Sandbox**: automated test harness verifying capability gating, path traversal rejection, and epoch runaway recovery.
 
 ## Not yet specified
 

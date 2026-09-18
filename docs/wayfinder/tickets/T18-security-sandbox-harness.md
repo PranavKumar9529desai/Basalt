@@ -1,8 +1,9 @@
 ---
-status: open
-assignee:
+status: closed
+assignee: agent
 blocked_by:
 created: 2026-09-18
+closed: 2026-09-18
 map: ../plugin-system-map.md
 ---
 
@@ -32,3 +33,32 @@ Build an automated security test harness and a rogue guest component (`crates/ba
 
 - Automated integration test in `crates/basalt-plugin-host/tests/security_harness.rs`.
 - Every attack vector asserted to fail safely with isolated error logs.
+
+## Resolution
+
+Implemented and green (`cargo test -p basalt-plugin-host`, 29a80075).
+
+- **Rogue guest** `crates/basalt-plugin-rogue` (committed 35c50df8): two builds —
+  default (`basalt.rogue`, caps `ui:register`+`vault:read`) and `--features
+  minimal` (`basalt.rogue-min`, caps `ui:register` only). Commands:
+  ping/read-legit/write-attempt/storage-attempt/net-attempt/traverse-rel/
+  traverse-abs/traverse-root/traverse-link/spin/oom.
+- **Harness findings (gaps the host needed to close):**
+  - Vault read + metadata ops were unconditionally allowed ("Phase 0"); now
+    gated on the manifest's `vault:read` / `metadata:read` caps.
+  - No vault path confinement; `resolve_vault_path` now rejects absolute
+    paths, `..` escapes, and symlinks whose canonical target leaves the vault
+    root (passthrough when `vault_root` is empty keeps unit tests intact).
+  - No memory ceiling; per-store `Store::limiter` + `StoreLimitsBuilder`
+    (`max_wasm_memory_bytes` config, default 64 MiB). `Config::max_memory_size`
+    does not exist on wasmtime 48 (pooling-only) — limiter is the right lever.
+  - Trapped/errored commands left the plugin loadable; `execute_command` and
+    `call_handle_event` now poison it (`Failed`, contributions + subscriptions
+    dropped). The harness proves a poisoned rogue stops routing.
+  - wasmtime 48 rejects the guest component's `map` type in shared WIT types
+    unless `wasm_component_model_map(true)` is set — engine now enables it.
+- **5 integration tests** against the real `PluginHost` (pomodoro as the benign
+  control): capability boundary (minimal), capability boundary (full rogue),
+  directory traversal/vault escape, runaway epoch isolation, OOM survival.
+  All assert via recording ports that denied calls never reach the vault /
+  storage / net surfaces and that pomodoro stays healthy after each attack.
