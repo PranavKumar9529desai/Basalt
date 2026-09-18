@@ -1,10 +1,32 @@
 ---
-status: open
+status: closed
 assignee:
 blocked_by:
 created: 2026-09-18
 map: ../plugin-system-map.md
+resolved: 2026-09-18
 ---
+
+# T16 — Showcase Plugin: Custom Workspace Views (Side Dock + Main Pane)
+
+## Resolution
+
+Built `crates/basalt-plugin-views` from the template. Registers the
+`basalt.views.dock` side dock view ("Plugin Dock View", icon
+`layout-sidebar`) plus five workspace commands — `add-item`, `toggle-last`,
+`list`, `clear`, `sync` — backed by `storage:kv` items (`item.<n>` JSON +
+`item.count`). Exercises `storage::keys()` iteration, `storage::delete()`
+eviction, and `vault::list-notes` for the sync count. State lives in
+`.basalt/plugins/basalt.views/data.json`, so it survives disable→enable and
+restarts.
+
+Builds to `target/wasm32-wasip2/release/basalt_plugin_views.wasm`
+(188020 bytes).
+
+**Scope note:** WIT 0.1.0 exposes `ui::register-view` for **side dock** views
+only — the host routes every plugin `register-view` into the dock registry.
+A Main-Pane leaf registration API does not exist yet and is a future WIT
+revision, out of scope here.
 
 # T16 — Showcase Plugin: Custom Workspace Views (Side Dock + Main Pane)
 
