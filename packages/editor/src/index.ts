@@ -54,4 +54,8 @@ export {
   parsePluginExtension,
   type ExtensionSpec,
   type PluginExtensionBundle,
+  type PluginBlockWidgetSpec,
 } from "./plugin-runtime";
+
+export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
+export type { PluginBlockWidgetConfig } from "./block-widgets/plugin-block-widget";

@@ -54,6 +54,21 @@ describe("plugin-runtime — parsePluginExtension", () => {
     });
   });
 
+  it("parses valid block-widget JSON payload", () => {
+    const json = JSON.stringify({
+      tag: "x-name",
+      className: "cm-plugin-x-name",
+      template: "<div class=\"card\">{{body}}</div>",
+    });
+    const parsed = parsePluginExtension("block-widget", json);
+    expect(parsed).toEqual({
+      kind: "block-widget",
+      tag: "x-name",
+      className: "cm-plugin-x-name",
+      template: "<div class=\"card\">{{body}}</div>",
+    });
+  });
+
   it("returns null on invalid JSON", () => {
     expect(parsePluginExtension("decoration", "{not json")).toBeNull();
   });

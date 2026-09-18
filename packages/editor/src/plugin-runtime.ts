@@ -13,6 +13,10 @@ import {
   WidgetType,
   keymap,
 } from "@codemirror/view";
+import { registerBlockWidget } from "./block-widgets/registry";
+import { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
+
+export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
 
 export type SpecRange = [from: number, to: number];
 
@@ -55,11 +59,22 @@ export interface ViewPluginSpec {
   }>;
 }
 
+export interface PluginBlockWidgetSpec {
+  kind: "block-widget";
+  /** Fence info token this widget claims, e.g. "x-name" (backtick fences only). */
+  tag: string;
+  /** Optional scoping class on the widget container. */
+  className?: string;
+  /** Optional sanitized HTML wrapper; `{{body}}` is replaced by the escaped body. */
+  template?: string;
+}
+
 export type ExtensionSpec =
   | DecorationSpec
   | KeymapSpec
   | StateFieldSpec
-  | ViewPluginSpec;
+  | ViewPluginSpec
+  | PluginBlockWidgetSpec;
 
 export interface PluginExtensionBundle {
   pluginId: string;
@@ -223,6 +238,19 @@ export function buildPluginExtensions(
         break;
       case "view-plugin":
         exts.push(viewPluginSpecToExtension(spec));
+        break;
+      case "block-widget":
+        if (typeof spec.tag === "string" && spec.tag.trim()) {
+          exts.push(
+            registerBlockWidget(
+              pluginBlockWidgetSpec({
+                tag: spec.tag,
+                className: spec.className,
+                template: spec.template,
+              }),
+            ),
+          );
+        }
         break;
       default:
         break;

@@ -33,6 +33,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "findActiveMarkdownEditor",
   "handleTagsInLine",
   "parsePluginExtension",
+  "pluginBlockWidgetSpec",
   "readingExtensions",
   "readingModeExtras",
   "refreshBlockWidgets",
@@ -146,5 +147,6 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const pluginRuntime = await import("@workspace/editor/plugin-runtime");
     expect(pluginRuntime.buildPluginExtensions).toBeTypeOf("function");
     expect(pluginRuntime.parsePluginExtension).toBeTypeOf("function");
+    expect(pluginRuntime.pluginBlockWidgetSpec).toBeTypeOf("function");
    });
  });
