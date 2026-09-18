@@ -54,6 +54,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [054](054-wasm-plugin-host.md)                              | WASM plugin host: Wasmtime component model, versioned WIT contract, capability sandbox       |
 | [055](055-paste-cleaning-format-paste.md)                   | Paste cleaning & format paste: terminal-to-markdown reconstruction on insert                 |
 | [056](056-plugin-workbench-integration-and-runtime.md)      | Plugin workbench integration: structural registries vs UI state, CM6 reconstructor, event bus |
+| [057](057-dynamic-plugin-leaf-types.md)                     | Dynamic plugin leaf types: extensible `LeafKind`, `register-leaf` WIT, `PluginLeafHost` container |
 
 **Note:** the missing numbers (001, 006, 012–016) never existed or were
 superseded before this index was maintained.
