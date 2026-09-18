@@ -259,7 +259,8 @@ impl crate::engine::basalt::plugin::logging::Host for PluginData {
 impl crate::engine::basalt::plugin::ui::Host for PluginData {
     fn register_view(&mut self, view_id: String, title: String, icon: String) {
         if self.granted(CAP_UI_REGISTER) {
-            self.contributions.register_view(&self.id, &view_id);
+            self.contributions
+                .register_view(&self.id, &view_id, &title, &icon);
             self.ctx
                 .registry
                 .register_view(&self.id, &view_id, &title, &icon);

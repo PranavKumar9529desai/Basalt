@@ -57,6 +57,39 @@ export function usePluginBridge(): void {
           });
         }
       }
+      // Register dock views from the boot snapshot. The live
+      // `plugin://registry/view` event (emitted during host boot) races webview
+      // mounting and can be lost — the snapshot is the reliable source (T16).
+      for (const view of plugin.views) {
+        let map = viewsByPlugin.current.get(plugin.id);
+        if (!map) {
+          map = new Map();
+          viewsByPlugin.current.set(plugin.id, map);
+        }
+        const reg: PluginViewRegistration = {
+          pluginId: plugin.id,
+          viewId: view.viewId,
+          title: view.title,
+          icon: view.icon,
+        };
+        map.set(view.viewId, reg);
+        if (!registeredViews.current.has(view.viewId)) {
+          registeredViews.current.add(view.viewId);
+          viewRegistry.register({
+            type: view.viewId,
+            name: reg.title,
+            side: "right",
+            icon: IconPlug,
+            component: () => (
+              <PluginViewStub
+                viewId={reg.viewId}
+                title={reg.title}
+                pluginId={reg.pluginId}
+              />
+            ),
+          });
+        }
+      }
     }
 
     // Unregister commands for plugins that are disabled or removed

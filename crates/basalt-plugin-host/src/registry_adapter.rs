@@ -10,7 +10,9 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub struct ContributionRegistry {
     commands: Mutex<HashMap<String, PluginId>>,
-    views: Mutex<HashMap<String, PluginId>>,
+    /// View id → (owning plugin, title, icon) so `PluginInfo` can surface dock
+    /// views to the frontend snapshot (T16 boot-time view registration fix).
+    views: Mutex<HashMap<String, (PluginId, String, String)>>,
 }
 
 /// Per-plugin event subscriptions (T1): recorded on `events::on`, dropped when
@@ -55,10 +57,11 @@ impl ContributionRegistry {
             .insert(command_id.to_string(), plugin.clone());
     }
 
-    pub fn register_view(&self, plugin: &PluginId, view_id: &str) {
-        self.views
-            .lock()
-            .insert(view_id.to_string(), plugin.clone());
+    pub fn register_view(&self, plugin: &PluginId, view_id: &str, title: &str, icon: &str) {
+        self.views.lock().insert(
+            view_id.to_string(),
+            (plugin.clone(), title.to_string(), icon.to_string()),
+        );
     }
 
     /// Which plugin owns this command, if any.
@@ -77,12 +80,27 @@ impl ContributionRegistry {
             .collect()
     }
 
+    /// Dock views a plugin registered — (view id, title, icon). Surfaces to
+    /// the app via `PluginInfo.views` so the frontend can register boot-time
+    /// views from the snapshot even when the live registry event raced the
+    /// webview mounting (T16 fix).
+    pub fn views_of(&self, plugin: &PluginId) -> Vec<(String, String, String)> {
+        self.views
+            .lock()
+            .iter()
+            .filter(|(_, (owner, _, _))| owner == plugin)
+            .map(|(view, (_, title, icon))| {
+                (view.clone(), title.clone(), icon.clone())
+            })
+            .collect()
+    }
+
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut commands = self.commands.lock();
         commands.retain(|_, owner| owner != plugin);
         let mut views = self.views.lock();
-        views.retain(|_, owner| owner != plugin);
+        views.retain(|_, (owner, _, _)| owner != plugin);
     }
 }
 
@@ -123,6 +141,24 @@ mod tests {
         a.sort();
         assert_eq!(a, vec!["a:one", "a:two"]);
         assert_eq!(reg.commands_of(&"unknown".into()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn views_of_lists_a_plugins_views() {
+        let reg = ContributionRegistry::default();
+        reg.register_view(&"a".into(), "a:dock", "A Dock", "layout-sidebar");
+        reg.register_view(&"a".into(), "a:other", "A Other", "eye");
+        reg.register_view(&"b".into(), "b:dock", "B Dock", "layout-sidebar");
+        let mut a = reg.views_of(&"a".into());
+        a.sort();
+        assert_eq!(
+            a,
+            vec![
+                ("a:dock".to_string(), "A Dock".to_string(), "layout-sidebar".to_string()),
+                ("a:other".to_string(), "A Other".to_string(), "eye".to_string()),
+            ]
+        );
+        assert_eq!(reg.views_of(&"unknown".into()), Vec::<(String, String, String)>::new());
     }
 
     #[test]

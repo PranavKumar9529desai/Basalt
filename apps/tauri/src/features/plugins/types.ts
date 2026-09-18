@@ -4,6 +4,13 @@ export type PluginStatus =
   | { kind: "loaded" }
   | { kind: "failed"; reason: string };
 
+/** A dock view a plugin registered via `ui::register-view`. */
+export interface PluginViewInfo {
+  viewId: string;
+  title: string;
+  icon: string;
+}
+
 /** Snapshot of a plugin's identity + lifecycle status (mirrors Rust `PluginInfo`). */
 export interface PluginInfo {
   id: string;
@@ -15,6 +22,8 @@ export interface PluginInfo {
   dir: string;
   /** Command ids this plugin registered at init. */
   commands: string[];
+  /** Dock views this plugin registered at init. */
+  views: PluginViewInfo[];
 }
 
 export interface PluginEventMessage {

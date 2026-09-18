@@ -109,6 +109,15 @@ impl PluginRuntime {
             status,
             dir: self.dir.clone(),
             commands: contributions.commands_of(&self.manifest.id),
+            views: contributions
+                .views_of(&self.manifest.id)
+                .into_iter()
+                .map(|(view_id, title, icon)| PluginViewInfo {
+                    view_id,
+                    title,
+                    icon,
+                })
+                .collect(),
         }
     }
 }

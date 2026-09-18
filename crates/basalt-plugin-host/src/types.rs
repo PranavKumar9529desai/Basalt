@@ -115,6 +115,17 @@ pub enum PluginStatus {
     Failed { reason: String },
 }
 
+/// A dock view a plugin registered via `ui::register-view`, surfaced through
+/// `PluginInfo` so the frontend can register it from the boot snapshot even
+/// when the live `plugin://registry/view` event raced webview mounting (T16).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginViewInfo {
+    pub view_id: String,
+    pub title: String,
+    pub icon: String,
+}
+
 /// Snapshot of a plugin's identity + lifecycle status.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginInfo {
@@ -128,6 +139,9 @@ pub struct PluginInfo {
     /// Command ids this plugin registered at `init` (from the contribution
     /// registry) — the frontend routes these back via `execute_command`.
     pub commands: Vec<String>,
+    /// Dock views this plugin registered at `init` — the frontend registers
+    /// these into `viewRegistry` from the snapshot (T16 fix).
+    pub views: Vec<PluginViewInfo>,
 }
 
 /// Errors surfaced by the host.
