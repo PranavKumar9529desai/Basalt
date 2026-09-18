@@ -43,6 +43,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-16, T3 resolved) Marketplace: local ZIP install v1, no hosted registry.
 - (2026-09-16, T2 resolved) WASM-only authoring, no JS path.
 - (2026-09-17, T13 resolved) Settings contribution: Option (c) for Phase 0 (plugins use `storage::kv` directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
+- (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt/clock import — flagged for the next world bump).
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
 
 ## Tickets
@@ -57,7 +58,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
 | [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **closed** |
 | [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
-| [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **open** |
+| [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **closed** |
 | [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task | — | **closed** |
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **open** |
 | [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **open** |

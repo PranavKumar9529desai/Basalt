@@ -1,8 +1,9 @@
 ---
-status: open
+status: closed
 assignee:
 blocked_by:
 created: 2026-09-18
+resolved: 2026-09-18
 map: ../plugin-system-map.md
 ---
 
@@ -47,3 +48,22 @@ Build and compile a flagship showcase plugin (`crates/basalt-plugin-clipper`) th
 - Builds cleanly to `target/wasm32-wasip2/release/basalt_plugin_clipper.wasm`.
 - Execution creates properly formatted Markdown files with frontmatter in the vault.
 - Notices surface success/failure feedback in the UI.
+
+## Resolution
+
+(2026-09-18) Implemented as `crates/basalt-plugin-clipper` (scaffolded from
+`crates/basalt-plugin-template`). Three commands registered:
+`clipper:clip-youtube` (YouTube oEmbed via `net::http-request`, note under
+`Clips/YouTube - {title}.md` with `title`/`author`/`url`/`clipped_at`/
+`type: youtube` frontmatter, thumbnail + player link + `## Notes` /
+`### 00:00 - Introduction` template), `clipper:clip-web` (raw page fetch,
+`<title>` + OpenGraph meta extraction, `Clips/{title}.md`), and
+`clipper:insert-timestamp` (appends a `### mm:ss - ` bookmark to the last
+clipped note via `storage:kv`). Duplicate targets unique-slug to
+`X - 2.md`; all failures surface as `ui::show-notice`, never trapping.
+Verified: builds clean + `cargo test` green (parser/slug/encode unit check).
+
+Two Phase-0 WIT gaps documented in `lib.rs`, not worked around: no clock
+import (`clipped_at: ""`, `00:00` bookmarks) and no input-prompt API — the
+URL to clip is read from the vault note `Clips/_url.txt` (human-editable,
+uses `vault:read`). Revisit both when the WIT grows time/input imports.
