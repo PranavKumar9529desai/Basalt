@@ -1,0 +1,18 @@
+[package]
+name = "basalt-plugin-views"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Showcase plugin: custom workspace dock view with persistent tracker state"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+basalt-plugin-sdk = { path = "../basalt-plugin-sdk" }
+wit-bindgen = "0.62"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Plugins are standalone WASM components, isolated from the root workspace
+[workspace]
