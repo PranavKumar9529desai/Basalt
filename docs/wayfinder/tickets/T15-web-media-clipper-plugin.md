@@ -67,3 +67,12 @@ Two Phase-0 WIT gaps documented in `lib.rs`, not worked around: no clock
 import (`clipped_at: ""`, `00:00` bookmarks) and no input-prompt API — the
 URL to clip is read from the vault note `Clips/_url.txt` (human-editable,
 uses `vault:read`). Revisit both when the WIT grows time/input imports.
+
+Follow-up (same day): added `scripts/install-plugin.sh <vault> <crate_dir>
+[--force] [--no-build]` — the sanctioned install path for ANY plugin. Builds
+or reuses the `wasm32-wasip2` component, installs `plugin.wasm` +
+`manifest.json` into `<vault>/.basalt/plugins/<id>/` (dir named from the
+manifest id, required by discovery), and handles existing-install overwrite
+prompts / `--force`. Clipper installs cleanly with a fresh `cargo test`
+green: `wasm-tools validate` passes and the component's import surface is a
+strict subset of the declared capabilities.
