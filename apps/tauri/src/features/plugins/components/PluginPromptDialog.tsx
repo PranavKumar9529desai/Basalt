@@ -6,6 +6,11 @@ import { Input } from "@workspace/ui/components/ui/input";
 
 import { usePluginsStore } from "../store";
 
+/// Mirrors the backend `PROMPT_TIMEOUT` (120 s) in `ports/prompt.rs` — same
+/// ceiling so the frontend and the guest agree on when an unanswered prompt
+/// is abandoned.
+const PROMPT_TIMEOUT_MS = 120_000;
+
 /**
  * PluginPromptDialog — single-line input prompt requested by a WASM plugin via
  * `ui::prompt(title, placeholder)` (WIT 0.2.0). Submitting resolves the guest's
@@ -15,10 +20,20 @@ export function PluginPromptDialog() {
   const prompt = usePluginsStore((s) => s.pendingPrompt);
   const resolvePrompt = usePluginsStore((s) => s.resolvePrompt);
   const [value, setValue] = useState("");
+  const promptId = prompt?.id;
 
   useEffect(() => {
     setValue("");
-  }, [prompt?.id]);
+
+    if (!promptId) return;
+    // Mirror the backend PROMPT_TIMEOUT: auto-cancel a prompt the user never
+    // answered so it cannot render as a ghost modal. The backend's
+    // recv_timeout is the authoritative backstop (frontend timer races it).
+    const timeout = setTimeout(() => {
+      void resolvePrompt(promptId, null);
+    }, PROMPT_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [promptId, resolvePrompt]);
 
   if (!prompt) return null;
 

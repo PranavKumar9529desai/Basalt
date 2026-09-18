@@ -2,7 +2,7 @@ import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
 import { commandService } from "@workspace/commands";
 import { leafRegistry, viewRegistry } from "@workspace/views";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import {
   PluginViewHost,
@@ -55,6 +55,66 @@ export function usePluginBridge(): void {
     Map<string, Map<string, PluginLeafRegistration>>
   >(new Map());
 
+  // Registration helpers shared by the snapshot effect and the live event
+  // listeners, so a command/view/leaf has exactly one registration path.
+  // Stable (only refs + store actions, never recomputed per render).
+  const runCommand = useCallback((commandId: string) => {
+    void runPluginCommand(commandId).catch((err) => {
+      console.error(`[plugin command error] ${commandId}:`, err);
+    });
+  }, []);
+
+  const registerCommandOnce = useCallback(
+    (
+      commandId: string,
+      name: string,
+      category: string,
+      callback: () => void,
+    ) => {
+      if (registeredCommands.current.has(commandId)) return;
+      registeredCommands.current.add(commandId);
+      commandService.register({ id: commandId, name, category, callback });
+    },
+    [],
+  );
+
+  const registerViewOnce = useCallback(
+    (registration: PluginViewRegistration) => {
+      if (registeredViews.current.has(registration.viewId)) return;
+      registeredViews.current.add(registration.viewId);
+      const { pluginId, viewId, title } = registration;
+      viewRegistry.register({
+        type: viewId,
+        name: title,
+        side: "right",
+        icon: IconPlug,
+        component: () => (
+          <PluginViewHost viewId={viewId} title={title} pluginId={pluginId} />
+        ),
+      });
+      dockOpenView("right", viewId, { expand: false });
+    },
+    [dockOpenView],
+  );
+
+  const registerLeafOnce = useCallback(
+    (registration: PluginLeafRegistration) => {
+      if (registeredLeaves.current.has(registration.leafType)) return;
+      registeredLeaves.current.add(registration.leafType);
+      const { pluginId, leafType, name, extensions } = registration;
+      leafRegistry.register({
+        type: leafType,
+        name,
+        extensions,
+        pluginId,
+        component: (props) => (
+          <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
+        ),
+      });
+    },
+    [],
+  );
+
   // 0. Auto-load plugins from backend immediately on mount
   useEffect(() => {
     void loadPlugins();
@@ -69,19 +129,12 @@ export function usePluginBridge(): void {
     for (const plugin of loaded) {
       for (const cmdId of plugin.commands) {
         activeCommandIds.add(cmdId);
-        if (!registeredCommands.current.has(cmdId)) {
-          registeredCommands.current.add(cmdId);
-          commandService.register({
-            id: cmdId,
-            name: `${plugin.name}: ${cmdId.split(":").pop() ?? cmdId}`,
-            category: plugin.name,
-            callback: () => {
-              void runPluginCommand(cmdId).catch((err) => {
-                console.error(`[plugin command error] ${cmdId}:`, err);
-              });
-            },
-          });
-        }
+        registerCommandOnce(
+          cmdId,
+          `${plugin.name}: ${cmdId.split(":").pop() ?? cmdId}`,
+          plugin.name,
+          () => runCommand(cmdId),
+        );
       }
 
       // Register dock views from the boot snapshot
@@ -98,24 +151,7 @@ export function usePluginBridge(): void {
           icon: view.icon,
         };
         map.set(view.viewId, reg);
-        if (!registeredViews.current.has(view.viewId)) {
-          registeredViews.current.add(view.viewId);
-          viewRegistry.register({
-            type: view.viewId,
-            name: reg.title,
-            side: "right",
-            icon: IconPlug,
-            component: () => (
-              <PluginViewHost
-                viewId={reg.viewId}
-                title={reg.title}
-                pluginId={reg.pluginId}
-              />
-            ),
-          });
-          // Materialize into dock
-          dockOpenView("right", view.viewId, { expand: false });
-        }
+        registerViewOnce(reg);
       }
 
       // Register custom workspace leaves from the boot snapshot (ADR-057)
@@ -133,22 +169,7 @@ export function usePluginBridge(): void {
           icon: leaf.icon,
         };
         map.set(leaf.leafType, reg);
-        if (!registeredLeaves.current.has(leaf.leafType)) {
-          registeredLeaves.current.add(leaf.leafType);
-          leafRegistry.register({
-            type: leaf.leafType,
-            name: leaf.name,
-            extensions: leaf.extensions,
-            pluginId: plugin.id,
-            component: (props) => (
-              <PluginLeafHost
-                leafType={leaf.leafType}
-                pluginId={plugin.id}
-                {...props}
-              />
-            ),
-          });
-        }
+        registerLeafOnce(reg);
       }
     }
 
@@ -163,24 +184,8 @@ export function usePluginBridge(): void {
     // Sync views on enable / disable
     for (const [pluginId, viewsMap] of viewsByPlugin.current) {
       if (activePluginIds.has(pluginId)) {
-        for (const [viewId, reg] of viewsMap) {
-          if (!registeredViews.current.has(viewId)) {
-            registeredViews.current.add(viewId);
-            viewRegistry.register({
-              type: viewId,
-              name: reg.title,
-              side: "right",
-              icon: IconPlug,
-              component: () => (
-                <PluginViewHost
-                  viewId={viewId}
-                  title={reg.title}
-                  pluginId={pluginId}
-                />
-              ),
-            });
-            dockOpenView("right", viewId, { expand: false });
-          }
+        for (const reg of viewsMap.values()) {
+          registerViewOnce(reg);
         }
       } else {
         for (const viewId of viewsMap.keys()) {
@@ -195,23 +200,8 @@ export function usePluginBridge(): void {
     // Sync custom leaves on enable / disable (ADR-057)
     for (const [pluginId, leavesMap] of leavesByPlugin.current) {
       if (activePluginIds.has(pluginId)) {
-        for (const [leafType, reg] of leavesMap) {
-          if (!registeredLeaves.current.has(leafType)) {
-            registeredLeaves.current.add(leafType);
-            leafRegistry.register({
-              type: leafType,
-              name: reg.name,
-              extensions: reg.extensions,
-              pluginId,
-              component: (props) => (
-                <PluginLeafHost
-                  leafType={leafType}
-                  pluginId={pluginId}
-                  {...props}
-                />
-              ),
-            });
-          }
+        for (const reg of leavesMap.values()) {
+          registerLeafOnce(reg);
         }
       } else {
         for (const leafType of leavesMap.keys()) {
@@ -225,7 +215,7 @@ export function usePluginBridge(): void {
 
     // Clean up inactive plugins from workbench store slices
     cleanupInactivePlugins(activePluginIds);
-  }, [plugins, cleanupInactivePlugins, dockOpenView]);
+  }, [plugins, cleanupInactivePlugins, dockOpenView, registerCommandOnce, registerViewOnce, registerLeafOnce, runCommand]);
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
@@ -254,19 +244,12 @@ export function usePluginBridge(): void {
         "plugin://registry/command",
         (event) => {
           const { commandId, title, pluginId } = event.payload;
-          if (!commands.has(commandId)) {
-            commands.add(commandId);
-            commandService.register({
-              id: commandId,
-              name: title,
-              category: pluginId || "Plugins",
-              callback: () => {
-                void runPluginCommand(commandId).catch((err) => {
-                  console.error(`[plugin command error] ${commandId}:`, err);
-                });
-              },
-            });
-          }
+          registerCommandOnce(
+            commandId,
+            title,
+            pluginId || "Plugins",
+            () => runCommand(commandId),
+          );
         },
       ),
     );
@@ -282,24 +265,7 @@ export function usePluginBridge(): void {
             pluginViews.set(reg.pluginId, map);
           }
           map.set(reg.viewId, reg);
-
-          if (!views.has(reg.viewId)) {
-            views.add(reg.viewId);
-            viewRegistry.register({
-              type: reg.viewId,
-              name: reg.title,
-              side: "right",
-              icon: IconPlug,
-              component: () => (
-                <PluginViewHost
-                  viewId={reg.viewId}
-                  title={reg.title}
-                  pluginId={reg.pluginId}
-                />
-              ),
-            });
-            dockOpenView("right", reg.viewId, { expand: false });
-          }
+          registerViewOnce(reg);
         },
       ),
     );
@@ -315,23 +281,7 @@ export function usePluginBridge(): void {
             pluginLeaves.set(reg.pluginId, map);
           }
           map.set(reg.leafType, reg);
-
-          if (!leaves.has(reg.leafType)) {
-            leaves.add(reg.leafType);
-            leafRegistry.register({
-              type: reg.leafType,
-              name: reg.name,
-              extensions: reg.extensions,
-              pluginId: reg.pluginId,
-              component: (props) => (
-                <PluginLeafHost
-                  leafType={reg.leafType}
-                  pluginId={reg.pluginId}
-                  {...props}
-                />
-              ),
-            });
-          }
+          registerLeafOnce(reg);
         },
       ),
     );
@@ -432,5 +382,5 @@ export function usePluginBridge(): void {
         leafRegistry.unregister(leafType);
       }
     };
-  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, openPrompt, dockOpenView, openView]);
+  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, openPrompt, dockOpenView, openView, registerCommandOnce, registerViewOnce, registerLeafOnce, runCommand]);
 }
