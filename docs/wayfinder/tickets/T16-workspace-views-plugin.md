@@ -23,6 +23,14 @@ restarts.
 Builds to `target/wasm32-wasip2/release/basalt_plugin_views.wasm`
 (188020 bytes).
 
+**Verified:** `wasm-tools validate --features component-model` passes; the
+component exports `basalt:plugin/plugin@0.1.0` (`init`, `deinit`,
+`handle-command`, `handle-event`) and imports only the declared surface
+(`vault::list-notes`, `ui::{register-view,register-command,show-notice}`,
+`storage::{get,set,delete,keys}`, `logging`). Installed into a live vault via
+`scripts/install-plugin.sh` → `.basalt/plugins/basalt.views/{manifest.json,
+plugin.wasm}`.
+
 **Scope note:** WIT 0.1.0 exposes `ui::register-view` for **side dock** views
 only — the host routes every plugin `register-view` into the dock registry.
 A Main-Pane leaf registration API does not exist yet and is a future WIT
