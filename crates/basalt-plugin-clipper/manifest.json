@@ -1,0 +1,17 @@
+{
+  "id": "basalt.clipper",
+  "name": "Web Clipper & Media Note Taker",
+  "version": "0.1.0",
+  "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "Clip web pages and YouTube videos into structured, timestamped vault notes",
+  "author": "Basalt",
+  "homepage": "https://github.com/PranavKumar9529desai/Basalt",
+  "capabilities": [
+    "ui:register",
+    "vault:read",
+    "vault:write",
+    "storage:kv",
+    "net:http"
+  ]
+}

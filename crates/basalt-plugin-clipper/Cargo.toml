@@ -1,0 +1,22 @@
+[package]
+name = "basalt-plugin-clipper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Flagship showcase plugin: Web Clipper and YouTube/Media note taker"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# SDK furnishes the canonical WIT + `generate_plugin!` macro. The plugin
+# crate ALSO needs wit-bindgen as a direct dep: generated bindings reference
+# `wit_bindgen::` as a bare crate path (e.g. `wit_bindgen::rt::...`).
+basalt-plugin-sdk = { path = "../basalt-plugin-sdk" }
+wit-bindgen = "0.62"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Guest crate: not a member of the app workspace — it is only ever built for
+# wasm32-wasip2 (`cargo build --manifest-path ... --target wasm32-wasip2`).
+[workspace]
