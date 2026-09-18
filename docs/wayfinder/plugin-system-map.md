@@ -46,7 +46,10 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-18, T15 resolved) Clipper showcase: `crates/basalt-plugin-clipper` proves `net:http` + `vault:write` end-to-end; URL input via vault note `Clips/_url.txt` (Phase-0 WIT gap: no prompt/clock import — flagged for the next world bump).
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
 - (2026-09-18, T17 resolved) Event observer clause of the showcase landed: `crates/basalt-plugin-metrics` proves read-only `events::on` reactivity (`vault:modify` + `tick:second`), `events::emit` under the own-id prefix, and the capability boundary (no `vault:write`; host rejects the probe write).
-- (2026-09-18, T18 resolved) Security sandbox harness landed: rogue guest (`crates/basalt-plugin-rogue`, full + minimal builds) + 5 integration tests. Host hardened: vault/metadata read capability gates, `resolve_vault_path` (absolute/`..`/symlink escapes), per-store `StoreLimits` memory ceiling, trap poisoning (Failed + contributions dropped), `wasm_component_model_map` enabled.
+- (2026-09-18, T18 resolved) Security sandbox harness landed: rogue guest (`crates/basalt-plugin-rogue`, full + minimal + write builds) + 6 integration tests (`security_harness.rs`). Host hardened: vault/metadata read capability gates, `resolve_vault_path` (absolute/`..`/symlink/dangling-leaf escapes, fails closed without a vault root), per-store `StoreLimits` memory ceiling, trap → `mark_failed` (poisoned instance never reused, contributions detached), `wasm_component_model_map` enabled.
+- (2026-09-18, ADR-056 resolved) App-side integration landed in 4 stages (`6d62ae20`…`8a97e9a6`): reactive workbench UI surfaces, shared orchestrator (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/`AppSearchPort`, declarative CM6 extension runtime (`packages/editor/src/plugin-runtime.ts`) in a dedicated compartment, editor lifecycle events. The editor port is **no longer deferred**.
+- (2026-09-18, ADR-057 resolved) Extensible `LeafKind` + `register-leaf` WIT host support + dynamic custom leaf registry + `PluginLeafHost` bridge landed on `main` (track 2 of the three-track plan: surfaces/leaves are registrable, content stays on the single renderer).
+- (2026-09-18, Track 1 resolved) Plugin in-note **block widgets**: new `block-widget` extension kind — a plugin claims a free fence info token and the host renders the escaped body in a sanitized template. No WIT/grammar change; built-in tags reserved; ADR-056 §5 amended. Phase 2 (host renderer-by-id, live updates, iframe embeds) parked until a real plugin needs it.
 
 ## Tickets
 
@@ -65,18 +68,22 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
 | [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **closed** |
 
-**Frontier** (unblocked, open):
+**Frontier** (unblocked, open): none — T7–T18 all closed. Track 2 (custom leaf showcase guest), the 0.2.0 WIT world bump, and Track 1 Phase 2 are charted as candidates in `docs/CURRENT_WORK.md` (Track 1 Phase 2 deliberately parked).
 
 ## Not yet specified
 
-- Plugin installer UX (browse/search/install flow) — resolved by T3: local install v1; browse/install UI lands with the registry phase.
-- WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen after Phase 0 when the first world bump is real.
+- Plugin installer UX (browse/search/install flow) — resolved by T3: local install v1 (`scripts/install-plugin.sh`); browse/install UI lands with the registry phase.
+- WIT world versioning policy mechanics (deprecation window, multi-version host) — sharpen when the first world bump is real (the 0.1.0 → 0.2.0 bump is the candidate; see gaps flagged in T15/T16).
 - WASM compilation cache — resolved: `wasmtime::Cache::from_file(None)` enabled by default in `PluginConfig::cache_enabled`.
 - Manifest/world-version validation (`apiVersion` / `minBasaltVersion`) — resolved: `validate_versions` during discovery checks `minBasaltVersion <= app_version` and `apiVersion == host_api_version` (`0.1.0`), isolating incompatible plugins into `failed`.
-- Plugin settings contribution path — resolved by T13: Option (c) for Phase 0 (`storage::kv` Tier-3 persistence directly).
-- Editor port (CM6 extension bridge) — deferred to Phase 1 (ADR-054); T4 prototype exists at `packages/editor/src/prototypes/plugin-bridge.ts`.
-- MetadataPort — thin wrapper over `Vault::metadata()`/`all_tags()`/`backlink_sources()`; no decision needed, lands with T7 or as a follow-up slice.
-- SearchPort — thin wrapper over `SearchState::search_files`; no decision needed, lands as a follow-up slice after T7.
+- Plugin settings contribution path — resolved by T13: Option (c) for Phase 0 (`storage::kv` Tier-3 persistence directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
+- Editor port (CM6 extension bridge) — **landed** (2026-09-18, ADR-056): declarative reconstructor `packages/editor/src/plugin-runtime.ts` + compartment; block-widget kind shipped as Track 1. No longer deferred.
+- MetadataPort — **landed** with ADR-056 Stage 3: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links). No longer deferred.
+- SearchPort — **landed** with ADR-056 Stage 3: `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 + ranked snippets). No longer deferred.
+- Editor lifecycle events (active note, cursor move, save) — **landed** with ADR-056 Stage 4.
+- Track 2 showcase — custom leaf plugin proving `register-leaf` WIT + `PluginLeafHost` end-to-end (ADR-057 shipped; guest-side proof is the remaining gap).
+- WIT world bump → 0.2.0 — add `prompt`/`clock` imports (T15 gap), main-pane `register-view`/`register-leaf` context (T16/ADR-057 gap). Funnels both remaining WIT gaps; package with deprecation windows.
+- Track 1 Phase 2 — plugin in-note widget host renderer-by-id, live event-driven widget updates, iframe embeds. **Parked** until a real plugin needs it.
 
 ## Out of scope
 
@@ -85,4 +92,3 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - Mobile plugin support (ADR-054 non-goal).
 - Auto-updates (ADR-054 non-goal; user-initiated by design).
 - Plugin-to-plugin direct calls (interop via vault/storage/events only).
-- Editor port / CM6 bridge integration (Phase 1, not Phase 0 app-side).

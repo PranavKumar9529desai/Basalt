@@ -140,67 +140,63 @@ this workstream, one live re-run remains:
 the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
 inflation: a `VITE_BENCH=1` prod bin is the representative pass).
 
-## In progress — WASM plugin system, Phase 0 (2026-09-17)
+## Completed — WASM plugin system, Phase 0→0.5 + app integration (2026-09-17→18)
 
-**Host crate landed; reconciling review findings before app integration.**
-Plan: ADR-054 + `docs/research/plugin-systems/plugin-host-architecture.md`;
-map: `docs/wayfinder/plugin-system-map.md` (all decisions closed).
+**Full plugin pipeline live on `main`.** Plan: ADR-054 + ADR-056 + ADR-057 +
+`docs/research/plugin-systems/plugin-host-architecture.md`; map:
+`docs/wayfinder/plugin-system-map.md` (all decisions closed, frontier empty).
 
-Shipped on `main`:
+Shipped in order:
 
-- **Slice 1** (`c5d41a1`): canonical WIT at
-  `crates/basalt-plugin-sdk/wit/plugin.wit` (single source of truth, all T1/T6
-  corrections); SDK crate with `generate_plugin!()`; showcase
-  `crates/basalt-plugin-pomodoro/` (commands, storage, T1 subscribe/emit,
-  status bar + notices) → real WASM component. Guest toolchain is plain
-  `wit-bindgen` + `wasm32-wasip2` (no cargo-component); the guest is a
-  standalone workspace (`[workspace]` opt-out, like `basalt-wasm/*`).
-- **Slice 2** (`a5b5a1c`, `9e3dc7b`): `crates/basalt-plugin-host/` — shared
-  wasmtime engine + linkers, discovery (manifest validation, topo-sort),
-  capability-gated WIT host functions over ports, registry bookkeeping.
-  Component exports resolve via `ComponentExportIndex` drill-down
-  (`basalt:plugin/plugin@0.1.0#init|deinit|handle-command`), the T6 footgun.
-  E2e boots the real pomodoro component → init → execute_command → shutdown.
-- **Slice 3** (`4e08787`): `PluginHost` facade (ADR-054 §5) —
-  `boot`/`shutdown`/`enable`/`disable`/`plugins`; host owns contribution
-  routing and T1 `events::on` subscriptions (dropped on deinit/disable).
-  7 unit + 1 e2e green; clippy `-D warnings` + fmt clean.
-- **Slice 4** (`9dc7894`, `f2f04d3`): 2026-09-17 review follow-ups —
-  per-plugin discovery isolation (`Discover { ready, failed }`) with epoch
-  deadlines armed per guest call (epoch interruption on by default);
-  standards pass (internals `pub(crate)`, `anyhow` dropped, single capacity
-  source, `index_of`/`teardown`). ADR-054 §5 amended to codify the shipped
-  interface shape + the phase-ordering note; 13 unit + 1 e2e green.
-- **Smoke harness**: `cargo run -p basalt-plugin-host --example smoke -- <dir>
-  [--cmd <id>]` boots a real plugins dir through the full lifecycle and prints
-  registry/log/event output. Installs the pomodoro guest when the dir is empty.
-- **Showcase trio complete** (`dc1a1a81`, 2026-09-18): standalone guest crates
-  proving the authoring surface without touching host internals — clipper
-  (`basalt-plugin-clipper`, `net:http` + `vault:write`, T15), views
-  (`basalt-plugin-views`, dock view + `storage:kv`, T16), metrics
-  (`basalt-plugin-metrics`, read-only `events::on` observer + capability
-  boundary, T17). All three installed into `~/Documents/obsidian` via
-  `scripts/install-plugin.sh` (discovery requires the install dir to equal the
-  manifest `id`). Tickets T15–T17 closed.
+- **Phase 0 host** — canonical WIT (`crates/basalt-plugin-sdk/wit/plugin.wit`,
+  single source of truth), SDK `generate_plugin!()`, `basalt-plugin-host`
+  wasmtime engine (capability-gated host fns, T1 subscriptions, epoch
+  interruption, per-store memory limits, discovery + topo-sort), deep
+  `PluginHost` facade (boot/shutdown/enable/disable/plugins), 26 host tests.
+- **Phase 0 app integration (T7–T14)** — real `AppVaultPort`, `AppStoragePort`
+  (`<vault>/.basalt/plugins/<id>/data.json`), `AppNetPort` (ureq); frontend
+  `features/plugins/` + `CommunityPluginsSection`; `AppRegistryAdapter` +
+  `usePluginBridge` routing commands/views/toggles/notices; event delivery
+  (`PluginHost::dispatch_event`, epoch-deadline + fault isolated); version
+  validation + on-disk wasmtime cache.
+- **Phase 0.5 showcase trio (T15–T17)** — clipper (`net:http`→`vault:write`,
+  YouTube oEmbed), views (dock view + `storage:kv` tracker), metrics (read-only
+  `events::on` observer + capability-boundary proof), all installed into
+  `~/Documents/obsidian` via `scripts/install-plugin.sh`.
+- **T18 security harness** — rogue guest (full/minimal/write builds) +
+  `resolve_vault_path` hardening (absolute/`..`/symlink/dangling escapes, fails
+  closed without a vault root) + trap → `mark_failed` (never reuse a poisoned
+  instance). 6 harness tests.
+- **ADR-056 app integration (4 stages, `6d62ae20`…`8a97e9a6`)** — reactive
+  workbench UI surfaces (ribbon/status/modals), shared orchestrator
+  (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/
+  `AppSearchPort`, declarative CM6 extension runtime
+  (`packages/editor/src/plugin-runtime.ts`), editor lifecycle events, and the
+  StatusBar selector infinite-loop fix (`88fc9294`).
+- **ADR-057 leaf kinds (`c42ed0a6`…`a5c16e67`)** — extensible `LeafKind` (Rust
+  authority, `register-leaf` WIT), dynamic custom leaf registry, `PluginLeafHost`
+  bridge (`shared/PluginLeafHost.tsx`) + leafRegistry tests.
+- **Track 1 — plugin in-note block widgets (`f5346996`)** — new
+  `block-widget` extension kind: a plugin claims a free fence info token
+  (` ```x-name ```` ) and the host renders the escaped body in an optional
+  sanitized template, riding the single-renderer + block-widget kernel (ADR-029/
+  022). No grammar/WIT/fence-tag change; built-in tags stay reserved;
+  malformed specs fall through to plain code. ADR-056 §5 updated.
 
-- **Slice 5** (`df878f96`, `721c0046`, `f3195d24`, `b917b4e5`): App integration (T7–T14) —
-  - Real `AppVaultPort` (7 methods, self-write markers + search index updates) + `AppStoragePort` (`<vault>/.basalt/plugins/<id>/data.json`) + `AppNetPort` (`ureq 3.4.2`).
-  - Frontend `features/plugins/` (store, hooks, IPC API, types).
-  - `CommunityPluginsSection` in settings with full roster, shadcn `Badge`/`Button`/`SettingToggle`, status badges, capabilities tags, error reasons, reload button, wired via `shared/CommunityPluginProvider`.
-  - `AppRegistryAdapter` + `usePluginBridge`: live routing of plugin commands to `commandService`, dock view registrations to `viewRegistry` with `PluginViewStub`, toggle sync on enable/disable, notices.
-  - Event delivery pass: `PluginHost::dispatch_event` with epoch deadlines and fault isolation, `AppEventsPort` delivering to WASM subscribers and webview, core `vault:modify/delete` watcher events dispatched.
-  - T13 resolved: Option (c) for Phase 0 (`storage::kv` direct usage, deferred UI settings).
-  - Version validation (`minBasaltVersion` and `apiVersion`) + on-disk `wasmtime::Cache` compilation cache wired.
-  - 76 tauri lib tests, 19 basalt-plugin-host tests, 1050 vitest tests, `bun run lint` + `tsc --noEmit` all green.
+## Charted — WASM plugin system, frontier
 
-**Next:** Execute Phase 0.5 showcase plugins (T15–T19) to verify all exposed WIT ports under distinct real-world plugin paradigms.
+Frontier is currently **empty** — T15–T19 all closed, ADR-054/056/057 shipped.
 
-## Charted — WASM plugin system, app-side integration (wayfinder map)
+- [T15 — Web Clipper](wayfinder/tickets/T15-web-media-clipper-plugin.md): closed
+- [T16 — Workspace Views](wayfinder/tickets/T16-workspace-views-plugin.md): closed
+- [T17 — Word Count observer](wayfinder/tickets/T17-word-count-events-plugin.md): closed
+- [T18 — Security sandbox harness](wayfinder/tickets/T18-security-sandbox-harness.md): closed
 
-Map: `docs/wayfinder/plugin-system-map.md`.
-- Closed (Phase 0): T7, T8, T9, T10, T11, T12, T13, T14.
-- Active Frontier (Phase 0.5 Showcase Suite):
-  - [T15 — Web Clipper & Media Note Taker](wayfinder/tickets/T15-web-media-clipper-plugin.md): `net:http` TLS requests, YouTube oEmbed parsing, `vault:write` / `vault:create-note` note generation with frontmatter, and timestamped companion notes.
-  - [T16 — Workspace Views (Side Dock + Main Pane)](wayfinder/tickets/T16-workspace-views-plugin.md): `ui::register-view` (Side Dock) and pane leaf registration, paired with `storage:kv` multi-key persistence.
-  - [T17 — Word Count event observer](wayfinder/tickets/T17-word-count-events-plugin.md): `events::on` on `vault:modify` and read-only capability enforcement.
-  - [T18 — Security sandbox test harness](wayfinder/tickets/T18-security-sandbox-harness.md): automated negative verification of capability gating, path traversal, and epoch recovery.
+**Next candidates (unblocked):**
+1. **Track 2 — custom leaf showcase plugin** (register-leaf WIT + `PluginLeafHost`
+   proof end-to-end; a docs-only showcase, no host code expected).
+2. **WIT world bump → 0.2.0** — adds `prompt`/`clock` imports (flagged in T15),
+   main-pane `register-view`/`register-leaf` context (flagged in T16/ADR-057).
+   Funnels both remaining WIT gaps; package with deprecation windows.
+3. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
+   iframe embeds. **Parked** until a real plugin needs it (no speculative build).
