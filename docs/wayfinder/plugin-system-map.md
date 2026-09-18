@@ -50,6 +50,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-18, ADR-056 resolved) App-side integration landed in 4 stages (`6d62ae20`…`8a97e9a6`): reactive workbench UI surfaces, shared orchestrator (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/`AppSearchPort`, declarative CM6 extension runtime (`packages/editor/src/plugin-runtime.ts`) in a dedicated compartment, editor lifecycle events. The editor port is **no longer deferred**.
 - (2026-09-18, ADR-057 resolved) Extensible `LeafKind` + `register-leaf` WIT host support + dynamic custom leaf registry + `PluginLeafHost` bridge landed on `main` (track 2 of the three-track plan: surfaces/leaves are registrable, content stays on the single renderer).
 - (2026-09-18, Track 1 resolved) Plugin in-note **block widgets**: new `block-widget` extension kind — a plugin claims a free fence info token and the host renders the escaped body in a sanitized template. No WIT/grammar change; built-in tags reserved; ADR-056 §5 amended. Phase 2 (host renderer-by-id, live updates, iframe embeds) parked until a real plugin needs it.
+- (2026-09-18, Track 2 resolved) Custom leaf showcase landed: `crates/basalt-plugin-leaf-lab` proves `ui::register-leaf` + the `<id>:leaf:<leaf-type>` live-update channel end-to-end (`basalt-plugin-host/tests/leaf_lab_guest.rs`, boot snapshot + tick-driven updates + disable detach). Surfaces the exact 0.2.0 gaps, now concrete: (a) **no `ui::open-leaf`** — a plugin cannot open its own main-pane leaf and no core command lists custom leaves; (b) no clock import; (c) no prompt.
 
 ## Tickets
 
@@ -68,7 +69,7 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 | [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
 | [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **closed** |
 
-**Frontier** (unblocked, open): none — T7–T18 all closed. Track 2 (custom leaf showcase guest), the 0.2.0 WIT world bump, and Track 1 Phase 2 are charted as candidates in `docs/CURRENT_WORK.md` (Track 1 Phase 2 deliberately parked).
+**Frontier** (unblocked, open): none — T7–T18 plus Track 2 (leaf showcase) all closed. The 0.2.0 WIT world bump is the next candidate; Track 1 Phase 2 stays deliberately parked (see `docs/CURRENT_WORK.md`).
 
 ## Not yet specified
 
@@ -81,8 +82,8 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - MetadataPort — **landed** with ADR-056 Stage 3: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links). No longer deferred.
 - SearchPort — **landed** with ADR-056 Stage 3: `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 + ranked snippets). No longer deferred.
 - Editor lifecycle events (active note, cursor move, save) — **landed** with ADR-056 Stage 4.
-- Track 2 showcase — custom leaf plugin proving `register-leaf` WIT + `PluginLeafHost` end-to-end (ADR-057 shipped; guest-side proof is the remaining gap).
-- WIT world bump → 0.2.0 — add `prompt`/`clock` imports (T15 gap), main-pane `register-view`/`register-leaf` context (T16/ADR-057 gap). Funnels both remaining WIT gaps; package with deprecation windows.
+- Track 2 showcase — **landed** (2026-09-18): `basalt-plugin-leaf-lab` proves `ui::register-leaf` + live updates end-to-end. No longer deferred.
+- WIT world bump → 0.2.0 — add `ui::prompt` + clock imports (T15 gap), and a main-pane open context (`ui::open-leaf`, the T16/ADR-057 gap the leaf-lab canary named). Funnels both remaining WIT gaps; package with deprecation windows.
 - Track 1 Phase 2 — plugin in-note widget host renderer-by-id, live event-driven widget updates, iframe embeds. **Parked** until a real plugin needs it.
 
 ## Out of scope

@@ -19,6 +19,23 @@ describe("LeafRegistry Dynamic Plugin Leaves (ADR-057)", () => {
     expect(registry.leafTypeForPath("mesh.obj")).toBe("threejs-viewer");
   });
 
+  it("registers a no-extension custom leaf (view-style, opens by type)", () => {
+    const registry = new LeafRegistry();
+    registry.register({
+      type: "basalt.leaflab.dashboard",
+      name: "Leaf Lab Dashboard",
+      extensions: [],
+      component: () => null,
+      pluginId: "basalt.leaflab",
+    });
+
+    expect(registry.get("basalt.leaflab.dashboard")).toBeDefined();
+    // A view-style plugin leaf binds no file extension, so it must never
+    // grab a path — markdown and other files keep their own leaf types.
+    expect(registry.leafTypeForPath("hello.md")).toBeNull();
+    expect(registry.leafTypeForPath("note.txt")).toBeNull();
+  });
+
   it("unregisters plugin leaves when disabled", () => {
     const registry = new LeafRegistry();
     registry.register({

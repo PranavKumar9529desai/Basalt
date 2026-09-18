@@ -5,6 +5,16 @@ use crate::types::{PluginId, PluginLeafInfo};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 
+/// A plugin contribution targeting a registered id — the mapping key, plus the
+/// owning plugin so disable can detach everything in one pass.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LeafRegistration {
+    owner: PluginId,
+    name: String,
+    extensions: Vec<String>,
+    icon: String,
+}
+
 /// Command id → owning plugin id, so `execute-command` can route plugin
 /// commands back to their owner's `handle-command` export.
 #[derive(Default)]
@@ -13,9 +23,9 @@ pub struct ContributionRegistry {
     /// View id → (owning plugin, title, icon) so `PluginInfo` can surface dock
     /// views to the frontend snapshot (T16 boot-time view registration fix).
     views: Mutex<HashMap<String, (PluginId, String, String)>>,
-    /// Leaf type → (owning plugin, name, extensions, icon) so `PluginInfo` can surface
-    /// dynamic custom workspace leaves to the frontend snapshot (ADR-057).
-    leaves: Mutex<HashMap<String, (PluginId, String, Vec<String>, String)>>,
+    /// Leaf type → registration so `PluginInfo` can surface dynamic custom
+    /// workspace leaves to the frontend snapshot (ADR-057).
+    leaves: Mutex<HashMap<String, LeafRegistration>>,
 }
 
 /// Per-plugin event subscriptions (T1): recorded on `events::on`, dropped when
@@ -77,12 +87,12 @@ impl ContributionRegistry {
     ) {
         self.leaves.lock().insert(
             leaf_type.to_string(),
-            (
-                plugin.clone(),
-                name.to_string(),
-                extensions.to_vec(),
-                icon.to_string(),
-            ),
+            LeafRegistration {
+                owner: plugin.clone(),
+                name: name.to_string(),
+                extensions: extensions.to_vec(),
+                icon: icon.to_string(),
+            },
         );
     }
 
@@ -111,9 +121,7 @@ impl ContributionRegistry {
             .lock()
             .iter()
             .filter(|(_, (owner, _, _))| owner == plugin)
-            .map(|(view, (_, title, icon))| {
-                (view.clone(), title.clone(), icon.clone())
-            })
+            .map(|(view, (_, title, icon))| (view.clone(), title.clone(), icon.clone()))
             .collect()
     }
 
@@ -122,12 +130,12 @@ impl ContributionRegistry {
         self.leaves
             .lock()
             .iter()
-            .filter(|(_, (owner, _, _, _))| owner == plugin)
-            .map(|(leaf_type, (_, name, extensions, icon))| PluginLeafInfo {
+            .filter(|(_, reg)| &reg.owner == plugin)
+            .map(|(leaf_type, reg)| PluginLeafInfo {
                 leaf_type: leaf_type.clone(),
-                name: name.clone(),
-                extensions: extensions.clone(),
-                icon: icon.clone(),
+                name: reg.name.clone(),
+                extensions: reg.extensions.clone(),
+                icon: reg.icon.clone(),
             })
             .collect()
     }
@@ -139,7 +147,7 @@ impl ContributionRegistry {
         let mut views = self.views.lock();
         views.retain(|_, (owner, _, _)| owner != plugin);
         let mut leaves = self.leaves.lock();
-        leaves.retain(|_, (owner, _, _, _)| owner != plugin);
+        leaves.retain(|_, reg| &reg.owner != plugin);
     }
 }
 
@@ -193,11 +201,22 @@ mod tests {
         assert_eq!(
             a,
             vec![
-                ("a:dock".to_string(), "A Dock".to_string(), "layout-sidebar".to_string()),
-                ("a:other".to_string(), "A Other".to_string(), "eye".to_string()),
+                (
+                    "a:dock".to_string(),
+                    "A Dock".to_string(),
+                    "layout-sidebar".to_string()
+                ),
+                (
+                    "a:other".to_string(),
+                    "A Other".to_string(),
+                    "eye".to_string()
+                ),
             ]
         );
-        assert_eq!(reg.views_of(&"unknown".into()), Vec::<(String, String, String)>::new());
+        assert_eq!(
+            reg.views_of(&"unknown".into()),
+            Vec::<(String, String, String)>::new()
+        );
     }
 
     #[test]

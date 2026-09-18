@@ -45,7 +45,6 @@ pub fn start_background_indexing(state: &AppState, app: &AppHandle, stale_paths:
 
     let generation = state.indexing_generation.fetch_add(1, Ordering::SeqCst) + 1;
     let generation_arc = Arc::clone(&state.indexing_generation);
-    let vault_arc = Arc::clone(&state.vault);
     let search_arc = Arc::clone(&state.search);
     let app_handle = app.clone();
 

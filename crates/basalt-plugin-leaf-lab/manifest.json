@@ -1,0 +1,15 @@
+{
+  "id": "basalt.leaflab",
+  "name": "Leaf Lab — Custom Leaf Showcase",
+  "version": "0.1.0",
+  "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "Registers a custom main-pane leaf via ui::register-leaf and streams live JSON snapshots to it over events (ADR-057)",
+  "author": "Basalt",
+  "homepage": "https://github.com/PranavKumar9529desai/Basalt",
+  "capabilities": [
+    "ui:register",
+    "vault:read",
+    "storage:kv"
+  ]
+}

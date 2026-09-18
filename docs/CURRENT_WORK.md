@@ -183,20 +183,43 @@ Shipped in order:
   022). No grammar/WIT/fence-tag change; built-in tags stay reserved;
   malformed specs fall through to plain code. ADR-056 §5 updated.
 
+## Completed — Track 2: custom leaf showcase plugin (2026-09-18)
+
+`crates/basalt-plugin-leaf-lab` proves the ADR-057 custom-leaf contract end-to-end
+from the guest side — no host feature code:
+
+- `ui::register_leaf("basalt.leaflab.dashboard", …)` at init → host records it in
+  `PluginInfo.leaves` and emits `plugin://registry/leaf`; the frontend registers it
+  in `leafRegistry` via `usePluginBridge`.
+- Live updates: subscribes `tick:second`, re-emits a JSON snapshot onto the
+  `basalt.leaflab:leaf:basalt.leaflab.dashboard` channel every tick — exactly the
+  channel `shared/PluginLeafHost` renders; commands increment/reset a persisted
+  counter and refresh the note count on demand (never on the tick path).
+- **Verified**: `crates/basalt-plugin-host/tests/leaf_lab_guest.rs` boots the real
+  guest and asserts registration → snapshot → command mutation → tick-driven
+  re-emit → disable detach; installed into `~/Documents/obsidian` via
+  `scripts/install-plugin.sh --force`. Guest unit tests + a no-extension leaf
+  registry test.
+- **Surface the 0.2.0 gaps (expected):** (a) no way to *open* the leaf — WIT has
+  `register-leaf` but no `ui::open-leaf` and no core command lists custom leaves
+  (`basalt.leaflab:open-dashboard` is a canary that reports this); (b) no clock
+  import (`refreshedAt` is a static label); (c) no prompt. All three feed the
+  world bump.
+- **Bonus lint**: `clippy -D warnings` across the workspace was red on main —
+  pre-existing `type_complexity` in `registry_adapter.rs` (ADR-057 4-tuple) and an
+  unused `vault_arc` in `apps/tauri/src-tauri/src/core/search_indexer.rs`. Both
+  fixed to make the gate green. ~40 files of pre-existing `cargo fmt` drift on
+  main were NOT reformatted (out of scope; flag if you want a dedicated fmt pass).
+
 ## Charted — WASM plugin system, frontier
 
-Frontier is currently **empty** — T15–T19 all closed, ADR-054/056/057 shipped.
-
-- [T15 — Web Clipper](wayfinder/tickets/T15-web-media-clipper-plugin.md): closed
-- [T16 — Workspace Views](wayfinder/tickets/T16-workspace-views-plugin.md): closed
-- [T17 — Word Count observer](wayfinder/tickets/T17-word-count-events-plugin.md): closed
-- [T18 — Security sandbox harness](wayfinder/tickets/T18-security-sandbox-harness.md): closed
+Frontier is currently **empty** — T7–T18 closed, Track 1 + Track 2 shipped,
+ADR-054/056/057 landed.
 
 **Next candidates (unblocked):**
-1. **Track 2 — custom leaf showcase plugin** (register-leaf WIT + `PluginLeafHost`
-   proof end-to-end; a docs-only showcase, no host code expected).
-2. **WIT world bump → 0.2.0** — adds `prompt`/`clock` imports (flagged in T15),
-   main-pane `register-view`/`register-leaf` context (flagged in T16/ADR-057).
-   Funnels both remaining WIT gaps; package with deprecation windows.
-3. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
+1. **WIT world bump → 0.2.0** — adds `ui::prompt` + clock imports (T15 gap),
+   and a main-pane open context (`ui::open-leaf`) for registered leaves (T16 +
+   the gap the leaf-lab canary surfaced). Funnels the remaining WIT gaps; package
+   with deprecation windows.
+2. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
    iframe embeds. **Parked** until a real plugin needs it (no speculative build).
