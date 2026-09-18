@@ -24,6 +24,16 @@ export interface PluginInfo {
   commands: string[];
   /** Dock views this plugin registered at init. */
   views: PluginViewInfo[];
+  /** Custom workspace leaves this plugin registered at init (ADR-057). */
+  leaves: PluginLeafInfo[];
+}
+
+/** A custom workspace leaf a plugin registered via `ui::register-leaf` (ADR-057). */
+export interface PluginLeafInfo {
+  leafType: string;
+  name: string;
+  extensions: string[];
+  icon: string;
 }
 
 export interface PluginEventMessage {
@@ -42,6 +52,14 @@ export interface PluginViewRegistration {
   pluginId: string;
   viewId: string;
   title: string;
+  icon: string;
+}
+
+export interface PluginLeafRegistration {
+  pluginId: string;
+  leafType: string;
+  name: string;
+  extensions: string[];
   icon: string;
 }
 

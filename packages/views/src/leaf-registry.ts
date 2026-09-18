@@ -19,6 +19,15 @@ export class LeafRegistry {
     this.leaves.delete(type);
   }
 
+  /** Unregister all leaves registered by a specific plugin (ADR-057). */
+  unregisterPluginLeaves(pluginId: string): void {
+    for (const [type, leaf] of this.leaves.entries()) {
+      if (leaf.pluginId === pluginId) {
+        this.leaves.delete(type);
+      }
+    }
+  }
+
   get(type: string): LeafDescriptor | undefined {
     return this.leaves.get(type);
   }

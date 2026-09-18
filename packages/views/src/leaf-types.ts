@@ -49,19 +49,18 @@ export type PastedImageData =
       height: number;
     };
 
-/**
- * A registrable leaf type (ADR-018 Phase 2) — the kind of content a tab
- * renders ("markdown", later "html", "graph", ...). Tabs carry a
- * `leafType` resolved at creation time from the file extension.
- */
 export interface LeafDescriptor {
-  /** Stable unique id, e.g. "markdown". */
+  /** Stable unique id, e.g. "markdown", "basalt.views.tldraw", "myplugin.3d-viewer". */
   type: string;
   /** Human-readable name. */
   name: string;
   /** Optional icon (tab switchers, future UI derived from the registry). */
   icon?: ViewIconType;
-  /** File extensions this leaf type handles, e.g. [".md", ".markdown"]. */
+  /** File extensions this leaf type handles, e.g. [".md", ".markdown", ".gltf"]. */
   extensions: string[];
+  /** Data model handling mode for dynamic/custom leaves (ADR-057). */
+  dataMode?: "text" | "binary" | "none";
+  /** Owning plugin ID if registered dynamically by a plugin (ADR-057). */
+  pluginId?: string;
   component: ComponentType<LeafProps>;
 }

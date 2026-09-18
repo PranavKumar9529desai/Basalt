@@ -16,6 +16,8 @@ export type {
   PluginEditorExtensionRegistration,
   PluginEventMessage,
   PluginInfo,
+  PluginLeafInfo,
+  PluginLeafRegistration,
   PluginModalPayload,
   PluginNoticePayload,
   PluginRibbonRegistration,
