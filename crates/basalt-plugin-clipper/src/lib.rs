@@ -248,4 +248,26 @@ fn yaml(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slug_and_encode_and_meta() {
+        assert_eq!(slug(r#"Foo / Bar: "X"?"#), "Foo Bar X");
+        assert_eq!(percent_encode("https://youtu.be?v=abc"), "https%3A%2F%2Fyoutu.be%3Fv%3Dabc");
+
+        let html = "<html><head><title> My Page </title>\
+                    <meta property=\"og:title\" content=\"My Page\">\
+                    <meta property=\"og:description\" content=\"It's fine\">\
+                    <meta name=\"twitter:card\" content=\"summary\"></head><body></body></html>";
+        assert_eq!(extract_title(html).as_deref(), Some("My Page"));
+        assert_eq!(meta_content(html, "title").as_deref(), Some("My Page"));
+        assert_eq!(meta_content(html, "description").as_deref(), Some("It's fine"));
+        assert_eq!(meta_content(html, "image"), None);
+        assert_eq!(host_of("https://www.example.com/a/b"), "example.com");
+        assert_eq!(yaml(r#"a "quote" \b"#), r#""a \"quote\" \\b""#);
+    }
+}
+
 export!(Clipper);
