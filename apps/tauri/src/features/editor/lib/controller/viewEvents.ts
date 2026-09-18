@@ -12,12 +12,15 @@ import type { LeafTabInfo } from "@workspace/views";
 export function createDocChangedListener(config: {
   getCurrentTab: () => LeafTabInfo | null;
   onEdit: (tabId: string, state: EditorState) => void;
+  onSelectionChange?: (from: number, to: number, empty: boolean) => void;
 }): Extension {
   return EditorView.updateListener.of((u) => {
-    if (!u.docChanged) return;
-    // Benchmark dispatches must not mark tabs dirty, schedule saves, or
-    // pollute stats — the benchmark restores the doc itself.
     if (editorBenchmarkState.active) return;
+    if (u.selectionSet && config.onSelectionChange) {
+      const sel = u.state.selection.main;
+      config.onSelectionChange(sel.from, sel.to, sel.empty);
+    }
+    if (!u.docChanged) return;
     const t = config.getCurrentTab();
     if (!t) return;
     config.onEdit(t.id, u.state);

@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { listPlugins, runPluginCommand, setPluginEnabled } from "./lib/api";
 import type {
+  PluginEditorExtensionRegistration,
   PluginInfo,
   PluginModalPayload,
   PluginRibbonRegistration,
@@ -18,6 +19,7 @@ interface PluginsStore {
   notices: PluginNoticeItem[];
   statusBarItems: Record<string, PluginStatusBarRegistration>;
   ribbonItems: PluginRibbonRegistration[];
+  editorExtensions: PluginEditorExtensionRegistration[];
   activeModal: PluginModalPayload | null;
   isLoading: boolean;
   error: string | null;
@@ -31,6 +33,8 @@ interface PluginsStore {
   removeStatusBarItem: (pluginId: string) => void;
   addRibbonItem: (item: PluginRibbonRegistration) => void;
   removeRibbonItem: (pluginId: string, commandId: string) => void;
+  addEditorExtension: (registration: PluginEditorExtensionRegistration) => void;
+  removeEditorExtensions: (pluginId: string) => void;
   openModal: (modal: PluginModalPayload) => void;
   closeModal: () => void;
   cleanupInactivePlugins: (activePluginIds: Set<string>) => void;
@@ -43,6 +47,7 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   notices: [],
   statusBarItems: {},
   ribbonItems: [],
+  editorExtensions: [],
   activeModal: null,
   isLoading: false,
   error: null,
@@ -153,6 +158,20 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
     }));
   },
 
+  addEditorExtension: (registration) => {
+    set((state) => ({
+      editorExtensions: [...state.editorExtensions, registration],
+    }));
+  },
+
+  removeEditorExtensions: (pluginId) => {
+    set((state) => ({
+      editorExtensions: state.editorExtensions.filter(
+        (e) => e.pluginId !== pluginId,
+      ),
+    }));
+  },
+
   openModal: (modal) => {
     set({ activeModal: modal });
   },
@@ -171,9 +190,13 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
       const filteredRibbon = state.ribbonItems.filter((r) =>
         activePluginIds.has(r.pluginId),
       );
+      const filteredEditorExts = state.editorExtensions.filter((e) =>
+        activePluginIds.has(e.pluginId),
+      );
       return {
         statusBarItems: filteredStatus,
         ribbonItems: filteredRibbon,
+        editorExtensions: filteredEditorExts,
       };
     });
   },

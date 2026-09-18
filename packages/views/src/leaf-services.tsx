@@ -71,6 +71,12 @@ export interface LeafServices {
    *  holds nothing image-like. Read at call time so the freshest clipboard
    *  content is returned. */
   readPasteImage?: () => Promise<PastedImageData | null>;
+  /** Reconstruct current active plugin CM6 extensions (ADR-056). */
+  getPluginExtensions?: () => unknown[];
+  /** Subscribe to changes in active plugin CM6 extensions. */
+  subscribePluginExtensions?: (callback: () => void) => () => void;
+  /** Dispatch an editor/workspace lifecycle event to the plugin event bus. */
+  emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
 }
 
 const LeafServicesContext = createContext<LeafServices | null>(null);

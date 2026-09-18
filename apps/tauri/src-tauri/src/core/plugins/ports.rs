@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use basalt_plugin_host::{
-    EventsPort, HttpResponseData, MetadataPort, NetPort, PluginId, RegistryAdapter, SearchPort,
-    StoragePort, VaultPort,
+    EditorPort, EventsPort, HttpResponseData, MetadataPort, NetPort, PluginId, RegistryAdapter,
+    SearchPort, StoragePort, VaultPort,
 };
 use basalt_search::SearchState;
 use basalt_vault::Vault;
@@ -636,4 +636,42 @@ impl RegistryAdapter for AppRegistryAdapter {
         }
     }
 }
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginEditorExtensionRegistration {
+    pub plugin_id: String,
+    pub spec_kind: String,
+    pub json_payload: String,
+}
+
+/// Real `EditorPort`: forwards plugin CM6 extension registrations to the webview.
+pub struct AppEditorPort {
+    ports: PluginPorts,
+}
+
+impl AppEditorPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+impl EditorPort for AppEditorPort {
+    fn register_extension(&self, plugin_id: &PluginId, spec_kind: &str, json_payload: &str) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://editor/extension",
+                    PluginEditorExtensionRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        spec_kind: spec_kind.to_string(),
+                        json_payload: json_payload.to_string(),
+                    },
+                );
+            }
+        }
+    }
+}
+
 

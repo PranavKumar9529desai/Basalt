@@ -48,3 +48,10 @@ export { sanitizeHtml } from "./preview/html-sanitize";
 export { handleTagsInLine } from "./preview/inline-marks";
 
 export { renderModeReading } from "./preview/render-mode";
+
+export {
+  buildPluginExtensions,
+  parsePluginExtension,
+  type ExtensionSpec,
+  type PluginExtensionBundle,
+} from "./plugin-runtime";

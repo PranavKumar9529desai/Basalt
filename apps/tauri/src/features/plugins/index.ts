@@ -13,6 +13,7 @@ export {
 export { usePluginsStore } from "./store";
 export type {
   PluginCommandRegistration,
+  PluginEditorExtensionRegistration,
   PluginEventMessage,
   PluginInfo,
   PluginModalPayload,

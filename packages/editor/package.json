@@ -16,7 +16,8 @@
     "./live-preview": "./src/preview/live-preview.ts",
     "./types": "./src/types.ts",
     "./test-utils": "./src/test-utils.ts",
-    "./active-editor": "./src/lib/active-editor.ts"
+    "./active-editor": "./src/lib/active-editor.ts",
+    "./plugin-runtime": "./src/plugin-runtime.ts"
   },
   "scripts": {
     "dev": "tsc --watch",

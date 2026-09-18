@@ -55,6 +55,8 @@ export class EditorController {
   private dirtyRef = new Set<string>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private modeCompartment = new Compartment();
+  private pluginCompartment = new Compartment();
+  private pluginUnsubscribe?: () => void;
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
 
@@ -77,6 +79,13 @@ export class EditorController {
         this.io.setSaveStatus("unsaved");
         this.scheduleSave();
       },
+      onSelectionChange: (from, to, empty) => {
+        this.services.emitLifecycleEvent?.("editor:selection-changed", {
+          from,
+          to,
+          empty,
+        });
+      },
     });
     const groups = this.editGroups(options.onTableCursorChange);
     // Shared extensions live outside the compartment — present in both modes.
@@ -94,11 +103,22 @@ export class EditorController {
       contextMenuExtension(options.setContextMenuState),
     ];
 
+    const pluginExtensions =
+      (this.services.getPluginExtensions?.() as Extension[]) ?? [];
+
     this.extensions = [
       ...sharedExtensions,
       this.modeCompartment.of(editExtensions),
+      this.pluginCompartment.of(pluginExtensions),
       updateListener,
     ];
+
+    if (this.services.subscribePluginExtensions) {
+      this.pluginUnsubscribe = this.services.subscribePluginExtensions(() => {
+        this.updatePluginExtensions();
+      });
+    }
+
     this.initialState = EditorState.create({
       doc: "",
       extensions: this.extensions,
@@ -266,6 +286,17 @@ export class EditorController {
     }
   }
 
+  /** Reconfigure dynamic plugin extensions in the editor without rebuilding the view. */
+  updatePluginExtensions() {
+    const view = this.view;
+    if (!view) return;
+    const pluginExtensions =
+      (this.services.getPluginExtensions?.() as Extension[]) ?? [];
+    view.dispatch({
+      effects: this.pluginCompartment.reconfigure(pluginExtensions),
+    });
+  }
+
   /** Return focus to the note body after the title submits. */
   focusBody = (anchor = 0) => {
     const view = this.view;
@@ -307,6 +338,10 @@ export class EditorController {
     const view = this.view;
     if (!view) return;
     this.tabMetaRef.set(t.id, { path: t.path, name: t.title });
+    this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+      path: t.path,
+      title: t.title,
+    });
 
     const cached = this.statesRef.get(t.id);
     if (cached) {
@@ -399,6 +434,9 @@ export class EditorController {
       await this.io.saveFile(meta.path, state.doc.toString());
       this.dirtyRef.delete(tabId);
       this.services.markTabDirty(tabId, false);
+      this.services.emitLifecycleEvent?.("workspace:note-saved", {
+        path: meta.path,
+      });
       if (isActive) {
         this.io.setSaveStatus("saved");
         void this.io.refreshBacklinks(meta.path);
@@ -486,6 +524,7 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
+    this.pluginUnsubscribe?.();
     this.cancelScheduledSave();
     this.view?.destroy();
     this.view = null;

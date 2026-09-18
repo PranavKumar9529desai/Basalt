@@ -15,15 +15,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use basalt_plugin_host::noop::NoopEditor;
 use basalt_plugin_host::{LogPort, PluginConfig, PluginContext, PluginHost};
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use self::ports::{
-    AppEventsPort, AppMetadataPort, AppNetPort, AppRegistryAdapter, AppSearchPort, AppStoragePort,
-    AppVaultPort, PluginPorts,
+    AppEditorPort, AppEventsPort, AppMetadataPort, AppNetPort, AppRegistryAdapter, AppSearchPort,
+    AppStoragePort, AppVaultPort, PluginPorts,
 };
 
 mod ports;
@@ -100,7 +99,7 @@ fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> P
         storage: Arc::new(AppStoragePort::new(vault_root.to_string())),
         log: Arc::new(AppLogPort),
         events: Arc::new(AppEventsPort::new(ports.clone())),
-        editor: Arc::new(NoopEditor),
+        editor: Arc::new(AppEditorPort::new(ports.clone())),
         search: Arc::new(AppSearchPort::new(ports.clone())),
         net: Arc::new(AppNetPort::default()),
     }

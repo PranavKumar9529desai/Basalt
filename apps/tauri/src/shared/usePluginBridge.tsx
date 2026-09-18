@@ -9,6 +9,7 @@ import {
   runPluginCommand,
   usePluginsStore,
   type PluginCommandRegistration,
+  type PluginEditorExtensionRegistration,
   type PluginEventMessage,
   type PluginModalPayload,
   type PluginNoticePayload,
@@ -31,6 +32,7 @@ export function usePluginBridge(): void {
   const addNotice = usePluginsStore((s) => s.addNotice);
   const addRibbonItem = usePluginsStore((s) => s.addRibbonItem);
   const setStatusBarItem = usePluginsStore((s) => s.setStatusBarItem);
+  const addEditorExtension = usePluginsStore((s) => s.addEditorExtension);
   const openModal = usePluginsStore((s) => s.openModal);
   const cleanupInactivePlugins = usePluginsStore(
     (s) => s.cleanupInactivePlugins,
@@ -263,6 +265,15 @@ export function usePluginBridge(): void {
     );
 
     track(
+      listen<PluginEditorExtensionRegistration>(
+        "plugin://editor/extension",
+        (event) => {
+          addEditorExtension(event.payload);
+        },
+      ),
+    );
+
+    track(
       listen<PluginEventMessage>(
         "plugin://event",
         (event) => {
@@ -283,5 +294,5 @@ export function usePluginBridge(): void {
         viewRegistry.unregister(viewId);
       }
     };
-  }, [addNotice, addRibbonItem, setStatusBarItem, openModal, dockOpenView]);
+  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, dockOpenView]);
 }

@@ -3,17 +3,23 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import {
+  buildPluginExtensions,
   clearTaskQueryCache,
+  parsePluginExtension,
   refreshTaskQueryWidgets,
+  type ExtensionSpec,
 } from "@workspace/editor";
+import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
 import { resolveLeafType } from "./resolveLeafType";
+import { usePluginsStore } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
 import { getSetting } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
+import { pluginEventBus } from "./pluginEventBus";
 import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlFor } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
@@ -115,6 +121,35 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     return next;
   }, []);
 
+  const getPluginExtensions = useCallback(() => {
+    const raw = usePluginsStore.getState().editorExtensions;
+    const specs: ExtensionSpec[] = [];
+    for (const item of raw) {
+      const parsed = parsePluginExtension(item.specKind, item.jsonPayload);
+      if (parsed) specs.push(parsed);
+    }
+    return buildPluginExtensions(specs, {
+      onCommand: (commandId) => {
+        commandService.execute(commandId);
+      },
+    });
+  }, []);
+
+  const subscribePluginExtensions = useCallback((cb: () => void) => {
+    return usePluginsStore.subscribe((state, prev) => {
+      if (state.editorExtensions !== prev.editorExtensions) {
+        cb();
+      }
+    });
+  }, []);
+
+  const emitLifecycleEvent = useCallback(
+    (eventName: string, payload: unknown) => {
+      pluginEventBus.emit(eventName, payload);
+    },
+    [],
+  );
+
   return useMemo(
     () => ({
       openNote: ws.openNote,
@@ -154,6 +189,9 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
         : undefined,
       onToggleTask,
       onEditTask: editTaskRow,
+      getPluginExtensions,
+      subscribePluginExtensions,
+      emitLifecycleEvent,
       // Read at call time (not memoized) so the drawing canvas's paste
       // fallback sees the freshest clipboard, never a stale snapshot.
       readPasteImage: async (): Promise<PastedImageData | null> => {
@@ -184,6 +222,9 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       openPinned,
       ws.renameNote,
       ws.vaultPath,
+      getPluginExtensions,
+      subscribePluginExtensions,
+      emitLifecycleEvent,
     ],
   );
 }

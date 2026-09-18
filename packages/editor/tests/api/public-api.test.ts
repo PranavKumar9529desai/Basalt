@@ -23,6 +23,7 @@ import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste
 const EXPECTED_VALUE_EXPORTS = [
   "activeNoteTitle",
   "attachScrollHeader",
+  "buildPluginExtensions",
   "buildTaskLine",
   "clearQueryCache",
   "clearTaskQueryCache",
@@ -31,6 +32,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "createEditorExtensions",
   "findActiveMarkdownEditor",
   "handleTagsInLine",
+  "parsePluginExtension",
   "readingExtensions",
   "readingModeExtras",
   "refreshBlockWidgets",
@@ -141,5 +143,8 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const testUtils = await import("@workspace/editor/test-utils");
     expect(testUtils.makeCollector).toBeTypeOf("function");
 
+    const pluginRuntime = await import("@workspace/editor/plugin-runtime");
+    expect(pluginRuntime.buildPluginExtensions).toBeTypeOf("function");
+    expect(pluginRuntime.parsePluginExtension).toBeTypeOf("function");
    });
  });

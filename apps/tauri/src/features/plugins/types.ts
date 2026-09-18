@@ -67,3 +67,10 @@ export interface PluginModalPayload {
   title: string;
   body: string;
 }
+
+export interface PluginEditorExtensionRegistration {
+  pluginId: string;
+  specKind: string;
+  jsonPayload: string;
+}
+
