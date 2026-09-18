@@ -444,6 +444,16 @@ pub struct PluginViewRegistration {
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PluginLeafRegistration {
+    pub plugin_id: String,
+    pub leaf_type: String,
+    pub name: String,
+    pub extensions: Vec<String>,
+    pub icon: String,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PluginRibbonRegistration {
     pub plugin_id: String,
     pub icon: String,
@@ -566,6 +576,31 @@ impl RegistryAdapter for AppRegistryAdapter {
                         plugin_id: plugin_id.to_string(),
                         view_id: view_id.to_string(),
                         title: title.to_string(),
+                        icon: icon.to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    fn register_leaf(
+        &self,
+        plugin_id: &PluginId,
+        leaf_type: &str,
+        name: &str,
+        extensions: &[String],
+        icon: &str,
+    ) {
+        if let Ok(handle_guard) = self.ports.app_handle.read() {
+            if let Some(app) = handle_guard.as_ref() {
+                use tauri::Emitter;
+                let _ = app.emit(
+                    "plugin://registry/leaf",
+                    PluginLeafRegistration {
+                        plugin_id: plugin_id.to_string(),
+                        leaf_type: leaf_type.to_string(),
+                        name: name.to_string(),
+                        extensions: extensions.to_vec(),
                         icon: icon.to_string(),
                     },
                 );

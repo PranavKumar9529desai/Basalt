@@ -51,6 +51,18 @@ impl RegistryAdapter for ConsoleRegistry {
     fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str) {
         println!("[registry] view `{view_id}` \"{title}\" icon `{icon}` from `{plugin_id}`");
     }
+    fn register_leaf(
+        &self,
+        plugin_id: &PluginId,
+        leaf_type: &str,
+        name: &str,
+        extensions: &[String],
+        icon: &str,
+    ) {
+        println!(
+            "[registry] leaf `{leaf_type}` \"{name}\" exts {extensions:?} icon `{icon}` from `{plugin_id}`"
+        );
+    }
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str) {
         println!("[registry] ribbon `{icon}` (\"{tooltip}\" -> `{command_id}`) from `{plugin_id}`");
     }

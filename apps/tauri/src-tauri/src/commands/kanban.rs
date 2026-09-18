@@ -36,7 +36,7 @@ pub fn resolve_note_kind(path: String, state: State<AppState>) -> String {
     };
     let indexed = state.vault.read().ok().and_then(|v| {
         v.metadata(abs.to_str().unwrap_or_default())
-            .and_then(|m| m.leaf_kind)
+            .and_then(|m| m.leaf_kind.clone())
     });
     if let Some(kind) = indexed {
         return kind.as_str().to_string();

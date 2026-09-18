@@ -37,6 +37,7 @@ impl RegistryAdapter for RecordingRegistry {
     }
     fn execute_command(&self, _: &str) {}
     fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
     fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
     fn add_status_bar(&self, _: &PluginId, text: &str, _: &str) {
         self.0.status_bars.lock().push(text.to_string());

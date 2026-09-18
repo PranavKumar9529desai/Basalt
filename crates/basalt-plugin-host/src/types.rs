@@ -126,6 +126,16 @@ pub struct PluginViewInfo {
     pub icon: String,
 }
 
+/// A custom main-workspace leaf a plugin registered via `ui::register-leaf` (ADR-057).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginLeafInfo {
+    pub leaf_type: String,
+    pub name: String,
+    pub extensions: Vec<String>,
+    pub icon: String,
+}
+
 /// Snapshot of a plugin's identity + lifecycle status.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PluginInfo {
@@ -142,6 +152,9 @@ pub struct PluginInfo {
     /// Dock views this plugin registered at `init` — the frontend registers
     /// these into `viewRegistry` from the snapshot (T16 fix).
     pub views: Vec<PluginViewInfo>,
+    /// Custom leaves this plugin registered at `init` — the frontend registers
+    /// these into `leafRegistry` from the snapshot (ADR-057).
+    pub leaves: Vec<PluginLeafInfo>,
 }
 
 /// Errors surfaced by the host.
@@ -175,6 +188,14 @@ pub trait RegistryAdapter: Send + Sync {
     fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str);
     fn execute_command(&self, command_id: &str);
     fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str);
+    fn register_leaf(
+        &self,
+        plugin_id: &PluginId,
+        leaf_type: &str,
+        name: &str,
+        extensions: &[String],
+        icon: &str,
+    );
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str);
     fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str);
     fn show_notice(&self, message: &str, timeout_ms: Option<u32>);
@@ -284,6 +305,7 @@ pub mod noop {
         fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
         fn execute_command(&self, _: &str) {}
         fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+        fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
         fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
         fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
         fn show_notice(&self, _: &str, _: Option<u32>) {}
@@ -452,6 +474,7 @@ impl RegistryAdapter for NoopRegistry {
     fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
     fn execute_command(&self, _: &str) {}
     fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
+    fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}
     fn add_ribbon_icon(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
     fn add_status_bar(&self, _: &PluginId, _: &str, _: &str) {}
     fn show_notice(&self, _: &str, _: Option<u32>) {}

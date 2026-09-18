@@ -118,6 +118,7 @@ impl PluginRuntime {
                     icon,
                 })
                 .collect(),
+            leaves: contributions.leaves_of(&self.manifest.id),
         }
     }
 }

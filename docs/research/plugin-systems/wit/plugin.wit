@@ -84,7 +84,10 @@ interface editor {
 }
 
 interface ui {
+    /// Register a dock view (ADR-018 registry). Capability: `ui:register`.
     register-view: func(view-id: string, title: string, icon: string);
+    /// Register a custom main-workspace leaf (ADR-057 registry). Capability: `ui:register`.
+    register-leaf: func(leaf-type: string, name: string, extensions: list<string>, icon: string);
     register-command: func(command-id: string, title: string);
     execute-command: func(command-id: string);
     add-ribbon-icon: func(icon: string, tooltip: string, command-id: string);

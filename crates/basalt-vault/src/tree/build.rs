@@ -72,7 +72,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
         }
 
         let parts: Vec<&str> = rel.split('/').collect();
-        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind);
+        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
         insert_path(&mut root, &parts, leaf_kind);
     }
 
@@ -186,7 +186,7 @@ fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>)
         .or_insert_with(|| DirEntry {
             name: name.to_string(),
             is_file: is_last,
-            leaf_kind: if is_last { leaf_kind } else { None },
+            leaf_kind: if is_last { leaf_kind.clone() } else { None },
             children: BTreeMap::new(),
         });
 
@@ -198,41 +198,37 @@ fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>)
 /// Walk on-disk subdirectories of `disk_path` and merge any that are missing
 /// from `node` into the tree. This ensures empty folders show up. Skips hidden
 /// directories (names starting with `.`) and `node_modules` so `.basalt`,
-/// `.git`, dependency trees, etc. stay hidden.
+/// `.git`, etc. stay invisible.
 fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
-    let Ok(entries) = std::fs::read_dir(disk_path) else {
-        return;
+    let entries = match std::fs::read_dir(disk_path) {
+        Ok(e) => e,
+        Err(_) => return,
     };
-
     for entry in entries.flatten() {
-        let Ok(ft) = entry.file_type() else { continue };
-        if !ft.is_dir() {
+        let file_type = match entry.file_type() {
+            Ok(ft) => ft,
+            Err(_) => continue,
+        };
+        if !file_type.is_dir() {
             continue;
         }
-
-        let file_name = entry.file_name();
-        let name_str = file_name.to_string_lossy();
-        if name_str.starts_with('.') || name_str == "node_modules" {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || name == "node_modules" {
             continue;
         }
-
         let child = node
             .children
-            .entry(name_str.to_string())
+            .entry(name.clone())
             .or_insert_with(|| DirEntry {
-                name: name_str.to_string(),
+                name: name.clone(),
                 is_file: false,
                 leaf_kind: None,
                 children: BTreeMap::new(),
             });
-
         insert_disk_dirs(child, &entry.path());
     }
 }
 
-/// Emit the children of `node` into `out` using pre-order DFS.
-/// Folders are emitted before files at every level; within each group the
-/// ordering is already alphabetical thanks to `BTreeMap`.
 fn flatten_children(
     node: &DirEntry,
     parent_rel: &str,
@@ -278,7 +274,7 @@ fn flatten_children(
             kind: NodeKind::File,
             depth,
             child_count: 0,
-            leaf_kind: file.leaf_kind,
+            leaf_kind: file.leaf_kind.clone(),
         });
     }
 }

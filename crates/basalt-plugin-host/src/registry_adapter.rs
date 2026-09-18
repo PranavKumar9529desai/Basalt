@@ -1,7 +1,7 @@
 //! Registry adapter: bookkeeping for plugin contributions routed from WIT
 //! `ui.*` / `editor.*` calls into the ADR-018 registries via ports.
 
-use crate::types::PluginId;
+use crate::types::{PluginId, PluginLeafInfo};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 
@@ -13,6 +13,9 @@ pub struct ContributionRegistry {
     /// View id → (owning plugin, title, icon) so `PluginInfo` can surface dock
     /// views to the frontend snapshot (T16 boot-time view registration fix).
     views: Mutex<HashMap<String, (PluginId, String, String)>>,
+    /// Leaf type → (owning plugin, name, extensions, icon) so `PluginInfo` can surface
+    /// dynamic custom workspace leaves to the frontend snapshot (ADR-057).
+    leaves: Mutex<HashMap<String, (PluginId, String, Vec<String>, String)>>,
 }
 
 /// Per-plugin event subscriptions (T1): recorded on `events::on`, dropped when
@@ -64,6 +67,25 @@ impl ContributionRegistry {
         );
     }
 
+    pub fn register_leaf(
+        &self,
+        plugin: &PluginId,
+        leaf_type: &str,
+        name: &str,
+        extensions: &[String],
+        icon: &str,
+    ) {
+        self.leaves.lock().insert(
+            leaf_type.to_string(),
+            (
+                plugin.clone(),
+                name.to_string(),
+                extensions.to_vec(),
+                icon.to_string(),
+            ),
+        );
+    }
+
     /// Which plugin owns this command, if any.
     pub fn owner_of_command(&self, command_id: &str) -> Option<PluginId> {
         self.commands.lock().get(command_id).cloned()
@@ -95,12 +117,29 @@ impl ContributionRegistry {
             .collect()
     }
 
+    /// Custom leaves a plugin registered via `ui::register-leaf` (ADR-057).
+    pub fn leaves_of(&self, plugin: &PluginId) -> Vec<PluginLeafInfo> {
+        self.leaves
+            .lock()
+            .iter()
+            .filter(|(_, (owner, _, _, _))| owner == plugin)
+            .map(|(leaf_type, (_, name, extensions, icon))| PluginLeafInfo {
+                leaf_type: leaf_type.clone(),
+                name: name.clone(),
+                extensions: extensions.clone(),
+                icon: icon.clone(),
+            })
+            .collect()
+    }
+
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut commands = self.commands.lock();
         commands.retain(|_, owner| owner != plugin);
         let mut views = self.views.lock();
         views.retain(|_, (owner, _, _)| owner != plugin);
+        let mut leaves = self.leaves.lock();
+        leaves.retain(|_, (owner, _, _, _)| owner != plugin);
     }
 }
 

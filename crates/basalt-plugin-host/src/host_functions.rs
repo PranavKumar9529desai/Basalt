@@ -267,6 +267,22 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
         }
     }
 
+    fn register_leaf(
+        &mut self,
+        leaf_type: String,
+        name: String,
+        extensions: Vec<String>,
+        icon: String,
+    ) {
+        if self.granted(CAP_UI_REGISTER) {
+            self.contributions
+                .register_leaf(&self.id, &leaf_type, &name, &extensions, &icon);
+            self.ctx
+                .registry
+                .register_leaf(&self.id, &leaf_type, &name, &extensions, &icon);
+        }
+    }
+
     fn register_command(&mut self, command_id: String, title: String) {
         if self.granted(CAP_UI_REGISTER) {
             self.contributions.register_command(&self.id, &command_id);
