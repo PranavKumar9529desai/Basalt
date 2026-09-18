@@ -174,6 +174,14 @@ Shipped on `main`:
 - **Smoke harness**: `cargo run -p basalt-plugin-host --example smoke -- <dir>
   [--cmd <id>]` boots a real plugins dir through the full lifecycle and prints
   registry/log/event output. Installs the pomodoro guest when the dir is empty.
+- **Showcase trio complete** (`dc1a1a81`, 2026-09-18): standalone guest crates
+  proving the authoring surface without touching host internals — clipper
+  (`basalt-plugin-clipper`, `net:http` + `vault:write`, T15), views
+  (`basalt-plugin-views`, dock view + `storage:kv`, T16), metrics
+  (`basalt-plugin-metrics`, read-only `events::on` observer + capability
+  boundary, T17). All three installed into `~/Documents/obsidian` via
+  `scripts/install-plugin.sh` (discovery requires the install dir to equal the
+  manifest `id`). Tickets T15–T17 closed.
 
 - **Slice 5** (`df878f96`, `721c0046`, `f3195d24`, `b917b4e5`): App integration (T7–T14) —
   - Real `AppVaultPort` (7 methods, self-write markers + search index updates) + `AppStoragePort` (`<vault>/.basalt/plugins/<id>/data.json`) + `AppNetPort` (`ureq 3.4.2`).
