@@ -12,12 +12,13 @@ crate-type = ["cdylib"]
 # Minimal-capability build (ui:register only) for capability-boundary vectors
 # (T18 attack 1). Build with: cargo build --features minimal ...
 minimal = []
+# Write-capable build (ui:register + vault:read + vault:write) for the
+# write-confinement vectors (T18 attack 2, write side).
+write = []
 
 [dependencies]
 basalt-plugin-sdk = { path = "../basalt-plugin-sdk" }
 wit-bindgen = "0.62"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
 
 # Plugins are standalone WASM components, isolated from the root workspace
 [workspace]

@@ -20,13 +20,17 @@ use crate::engine::PluginData;
 pub type WitResult<T> = std::result::Result<T, String>;
 
 /// Resolve a plugin-supplied path against the vault root, confining it to the
-/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-054 §7);
-/// absolute paths and any `..` that leaves the root are rejected. Returns the
-/// normalized vault-relative path; passed through unchanged when no vault root
-/// is configured.
+/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-054 §7).
+/// Absolute paths, `..` escapes, and symlink escapes are rejected — including
+/// a symlinked directory whose target file does not yet exist (writes through
+/// the parent) and a dangling leaf symlink. Fails closed when no vault root is
+/// configured.
 fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
-    if root.as_os_str().is_empty() || input.is_empty() {
-        return Ok(input.to_string());
+    if root.as_os_str().is_empty() {
+        return Err("vault root is not configured".to_string());
+    }
+    if input.is_empty() {
+        return Err("vault path is empty".to_string());
     }
     if input.starts_with('/') || input.starts_with('\\') {
         return Err(format!("vault path `{input}` must be relative to the vault root"));
@@ -47,13 +51,49 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
         return Err(format!("vault path `{input}` resolves to the vault root"));
     }
     let rel = parts.join("/");
-    // Symlink/real-path escape: only meaningful when the target already exists.
-    if root.join(&rel).exists() {
-        if let Ok(real_root) = fs::canonicalize(root) {
-            if let Ok(real) = fs::canonicalize(root.join(&rel)) {
-                if !real.starts_with(&real_root) {
-                    return Err(format!("vault path `{input}` escapes the vault root via symlink"));
-                }
+    let real_root = fs::canonicalize(root).map_err(|e| format!("vault root is not readable: {e}"))?;
+
+    // Canonicalize the deepest EXISTING ancestor: a write to a not-yet-created
+    // file under a symlinked directory resolves the symlink through the parent
+    // and is caught here before the target file exists.
+    let cand = root.join(&rel);
+    let mut anc = cand.as_path();
+    while !anc.exists() && anc != root {
+        anc = anc.parent().unwrap_or(root);
+    }
+    if anc != root {
+        let real_anc =
+            fs::canonicalize(anc).map_err(|e| format!("vault path `{input}` is not canonicalizable: {e}"))?;
+        if !real_anc.starts_with(&real_root) {
+            return Err(format!(
+                "vault path `{input}` escapes the vault root via symlink"
+            ));
+        }
+    }
+
+    // A dangling leaf symlink (target missing) skips the canonicalize above but
+    // is still followed at write/read time; verify its target stays inside.
+    if let Ok(sym_meta) = fs::symlink_metadata(&cand) {
+        if sym_meta.file_type().is_symlink() {
+            let target = fs::read_link(&cand).map_err(|e| format!("read symlink: {e}"))?;
+            let resolved = if target.is_absolute() {
+                target
+            } else {
+                fs::canonicalize(cand.parent().unwrap_or(root))
+                    .unwrap_or_else(|_| std::path::PathBuf::from(""))
+                    .join(&target)
+            };
+            let inside = if resolved.exists() {
+                fs::canonicalize(&resolved)
+                    .map(|r| r.starts_with(&real_root))
+                    .unwrap_or(false)
+            } else {
+                resolved.starts_with(&real_root)
+            };
+            if !inside {
+                return Err(format!(
+                    "vault path `{input}` escapes the vault root via symlink"
+                ));
             }
         }
     }
@@ -81,8 +121,8 @@ impl PluginData {
 }
 
 // Vault ----------------------------------------------------------------
-// Phase 0 updated by T18: read ops now enforce `vault:read` and every path is
-// confined to the vault root; write ops enforce `vault:write`.
+// Read ops enforce `vault:read`, writes `vault:write`; every path argument is
+// confined to the vault root (ADR-054 §7, T18).
 
 impl crate::engine::basalt::plugin::vault::Host for PluginData {
     fn read_note(&mut self, path: String) -> WitResult<String> {
@@ -115,10 +155,13 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
         if !self.granted(CAP_VAULT_READ) {
             return false;
         }
-        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
-            return false;
-        };
-        self.ctx.vault.path_exists(&path)
+        match resolve_vault_path(&self.ctx.vault_root, &path) {
+            Ok(path) => self.ctx.vault.path_exists(&path),
+            Err(e) => {
+                self.ctx.log.warn(&format!("vault::path_exists: {e} — call ignored"));
+                false
+            }
+        }
     }
 
     fn write_note(&mut self, path: String, content: String) -> WitResult<()> {
@@ -160,8 +203,8 @@ impl crate::engine::basalt::plugin::vault::Host for PluginData {
 }
 
 // Metadata -------------------------------------------------------------
-// T18: `metadata:read` now gates every call (frontmatter/all-tags/backlinks/
-// outgoing-links) and path arguments are confined to the vault root.
+// `metadata:read` gates every call; path arguments are confined to the vault
+// root (same escape rules as the vault port).
 
 impl crate::engine::basalt::plugin::metadata::Host for PluginData {
     fn frontmatter(&mut self, path: String) -> WitResult<HashMap<String, String>> {
@@ -186,20 +229,26 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
         if !self.granted(CAP_METADATA_READ) {
             return Vec::new();
         }
-        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
-            return Vec::new();
-        };
-        self.ctx.metadata.backlinks(&path)
+        match resolve_vault_path(&self.ctx.vault_root, &path) {
+            Ok(path) => self.ctx.metadata.backlinks(&path),
+            Err(e) => {
+                self.ctx.log.warn(&format!("metadata::backlinks: {e} — call ignored"));
+                Vec::new()
+            }
+        }
     }
 
     fn outgoing_links(&mut self, path: String) -> Vec<String> {
         if !self.granted(CAP_METADATA_READ) {
             return Vec::new();
         }
-        let Ok(path) = resolve_vault_path(&self.ctx.vault_root, &path) else {
-            return Vec::new();
-        };
-        self.ctx.metadata.outgoing_links(&path)
+        match resolve_vault_path(&self.ctx.vault_root, &path) {
+            Ok(path) => self.ctx.metadata.outgoing_links(&path),
+            Err(e) => {
+                self.ctx.log.warn(&format!("metadata::outgoing_links: {e} — call ignored"));
+                Vec::new()
+            }
+        }
     }
 }
 

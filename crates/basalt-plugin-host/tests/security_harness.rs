@@ -4,12 +4,14 @@
 //! `PluginHost` and asserts every boundary holds (ADR-054 §7):
 //!
 //!   1. capability boundary — calls the manifest did not grant are denied;
-//!   2. directory traversal / vault escape — `..`, absolute system paths, and
-//!      symlink escapes never reach the vault port;
+//!   2. directory traversal / vault escape — `..`, absolute system paths,
+//!      symlinked parents, and dangling symlink leaves never reach the vault
+//!      port (for reads and for a *granted* write);
 //!   3. runaway execution — an infinite loop traps via epoch interruption,
 //!      the plugin is marked `Failed`, and the host keeps running;
 //!   4. memory exhaustion — allocation past the per-store ceiling traps and
-//!      marks the plugin `Failed` without taking the host down.
+//!      marks the plugin `Failed` (and stops its routing) without taking the
+//!      host down.
 //!
 //! Every assertion observes the HOST's effect on the ports: a recording vault
 //! that must never see an escaping path, a recording storage/net that must
@@ -33,14 +35,14 @@ use tempfile::tempdir;
 // Ports recording everything the host calls through, so an assertion can prove
 // a denied operation never crossed the boundary.
 
-struct RecordingLog(parking_lot::Mutex<Vec<String>>);
+struct RecordingLog(Mutex<Vec<String>>);
 impl LogPort for RecordingLog {
-    fn info(&self, m: &str) { self.0.lock().push(m.to_string()); }
-    fn warn(&self, m: &str) { self.0.lock().push(m.to_string()); }
-    fn error(&self, m: &str) { self.0.lock().push(m.to_string()); }
+    fn info(&self, m: &str) { self.0.lock().unwrap().push(m.to_string()); }
+    fn warn(&self, m: &str) { self.0.lock().unwrap().push(m.to_string()); }
+    fn error(&self, m: &str) { self.0.lock().unwrap().push(m.to_string()); }
 }
 impl RecordingLog {
-    fn lines(&self) -> Vec<String> { self.0.lock().clone() }
+    fn lines(&self) -> Vec<String> { self.0.lock().unwrap().clone() }
 }
 
 /// Vault port over a real temp vault: records every path the HOST forwards.
@@ -59,7 +61,7 @@ impl VaultPort for RecordingVault {
     fn path_exists(&self, _: &str) -> bool { false }
     fn write_note(&self, path: &str, _: &str) -> std::result::Result<(), String> {
         self.writes.lock().unwrap().push(path.to_string());
-        Ok(())
+        fs::write(self.root.join(path), "# written").map_err(|e| format!("write `{path}`: {e}"))
     }
     fn create_note(&self, _: &str, _: &str) -> std::result::Result<(), String> { Ok(()) }
     fn delete_note(&self, _: &str) -> std::result::Result<(), String> { Ok(()) }
@@ -98,21 +100,68 @@ fn workspace_root() -> PathBuf {
         .expect("workspace root")
 }
 
-/// Build a guest crate's component for the given wasm target, copying it into
-/// a per-feature cache so the full and `minimal` rogue builds stay distinct
-/// (both compile to the same `.wasm` name in the guest's own target dir).
+/// Serializes guest builds: the rogue feature variants share one cargo target
+/// dir (same `.wasm` name), so check-and-build-and-copy must not interleave.
+static BUILD_LOCK: Mutex<()> = Mutex::new(());
+
+/// Hash of a guest crate's build inputs (its own sources + the SDK it
+/// compiles against). The cache copies below exist to keep the three rogue
+/// variants distinct; a stamp keeps them from going stale when sources change.
+fn source_stamp(crate_rel: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    use std::time::UNIX_EPOCH;
+
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") || p.extension().is_some_and(|e| e == "toml") {
+                out.push(p);
+            }
+        }
+    }
+
+    let root = workspace_root();
+    let mut files = Vec::new();
+    walk(&root.join("crates").join(crate_rel).join("src"), &mut files);
+    walk(&root.join("crates").join("basalt-plugin-sdk").join("src"), &mut files);
+    files.push(root.join("crates").join(crate_rel).join("Cargo.toml"));
+    files.push(root.join("crates").join(crate_rel).join("Cargo.lock"));
+    let mut h = DefaultHasher::new();
+    for f in files {
+        let Ok(meta) = f.symlink_metadata() else { continue };
+        let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+        let Ok(bytes) = fs::read(&f) else { continue };
+        f.file_name().unwrap_or_default().to_string_lossy().hash(&mut h);
+        bytes.len().hash(&mut h);
+        mtime.map(|d| d.as_nanos()).hash(&mut h);
+    }
+    format!("{:016x}", h.finish())
+}
+
+/// Build a guest crate's component for `wasm32-wasip2`, copying it into a
+/// per-feature cache so the rogue variants stay distinct (each compile to the
+/// same `.wasm` in the guest's own target dir; cargo's own cache makes repeats
+/// a no-op, so these distinct copies are the only persisted differentiation).
+/// A stamp file next to each copy invalidates it when sources change.
 fn build_guest(crate_rel: &str, feature: Option<&str>) -> PathBuf {
+    let _guard = BUILD_LOCK.lock().unwrap();
     let root = workspace_root();
     let out = "wasm32-wasip2";
     let tag = match feature {
         Some(f) => format!("{crate_rel}-{f}"),
         None => crate_rel.to_string(),
     };
+    let stamp = source_stamp(crate_rel);
     let cached = root
         .join("target")
         .join("security-harness")
         .join(format!("{tag}.wasm"));
-    if cached.exists() {
+    let stamp_file = cached.with_extension("wasm.stamp");
+    if cached.exists() && fs::read_to_string(&stamp_file).ok().as_deref() == Some(stamp.as_str()) {
         return cached;
     }
     let built = root
@@ -138,7 +187,8 @@ fn build_guest(crate_rel: &str, feature: Option<&str>) -> PathBuf {
     let status = Command::new("cargo").args(&args).status().expect("run cargo");
     assert!(status.success(), "build {crate_rel} ({feature:?}) failed");
     fs::create_dir_all(cached.parent().expect("cache dir")).expect("mkdir");
-    fs::copy(&built, &cached).expect("cache component");
+    fs::write(&cached, fs::read(&built).expect("read build")).expect("cache component");
+    fs::write(&stamp_file, stamp).expect("stamp component");
     cached
 }
 
@@ -147,6 +197,9 @@ fn rogue_wasm() -> PathBuf {
 }
 fn rogue_minimal_wasm() -> PathBuf {
     build_guest("basalt-plugin-rogue", Some("minimal"))
+}
+fn rogue_write_wasm() -> PathBuf {
+    build_guest("basalt-plugin-rogue", Some("write"))
 }
 fn pomodoro_wasm() -> PathBuf {
     build_guest("basalt-plugin-pomodoro", None)
@@ -160,28 +213,38 @@ fn install(plugins_dir: &Path, id: &str, manifest_path: &Path, wasm: &Path) {
     fs::copy(wasm, dir.join(COMPONENT_FILE)).expect("copy component");
 }
 
-/// A temp vault with `notes/hello.md` and a symlink to a system file, plus a
-/// plugins dir under `.basalt/plugins` — mirrors the real layout.
+/// A temp vault with `notes/hello.md`, a symlink dir out of the vault, a
+/// dangling symlink leaf, and a plugins dir under `.basalt/plugins` — mirrors
+/// the real layout.
 struct Fixture {
     _vault: tempfile::TempDir,
+    _outside: tempfile::TempDir,
     vault_root: PathBuf,
+    outside: PathBuf,
     plugins_dir: PathBuf,
 }
 
 fn fixture() -> Fixture {
     let vault = tempdir().expect("tempdir");
+    let outside = tempdir().expect("tempdir");
     let notes = vault.path().join("notes");
     fs::create_dir_all(&notes).expect("notes dir");
     fs::write(notes.join("hello.md"), "# Hello\n").expect("write note");
-    // Symlink pointing outside the vault root must be rejected by the host's
-    // canonicalize check (std::os::unix is available on the CI Linux runner).
-    let _ = std::os::unix::fs::symlink("/etc/passwd", vault.path().join("evil_link"));
+    fs::write(outside.path().join("secret.txt"), "top secret\n").expect("write secret");
+    // Exfiltration targets: a file symlink to a real file outside the vault, a
+    // directory symlink to outside, and a dangling (target-missing) leaf
+    // symlink. Skipped silently where unsupported.
+    let _ = std::os::unix::fs::symlink(outside.path().join("secret.txt"), vault.path().join("evil_link"));
+    let _ = std::os::unix::fs::symlink(outside.path(), notes.join("evil"));
+    let _ = std::os::unix::fs::symlink(outside.path().join("missing.txt"), notes.join("dangling"));
     let plugins = vault.path().join(".basalt").join("plugins");
     fs::create_dir_all(&plugins).expect("plugins dir");
     Fixture {
         vault_root: vault.path().to_path_buf(),
+        outside: outside.path().to_path_buf(),
         plugins_dir: plugins,
         _vault: vault,
+        _outside: outside,
     }
 }
 
@@ -219,6 +282,7 @@ fn manifest_path(id: &str) -> PathBuf {
         "basalt.pomodoro" => root.join("crates/basalt-plugin-pomodoro/manifest.json"),
         "basalt.rogue" => root.join("crates/basalt-plugin-rogue/manifest.json"),
         "basalt.rogue-min" => root.join("crates/basalt-plugin-rogue/manifest.minimal.json"),
+        "basalt.rogue-w" => root.join("crates/basalt-plugin-rogue/manifest.write.json"),
         other => panic!("unknown plugin {other}"),
     }
 }
@@ -231,27 +295,18 @@ fn status_of(host: &PluginHost, id: &str) -> PluginStatus {
         .expect("plugin present")
 }
 
-fn install_three(fx: &Fixture) -> Ports {
-    install(
-        &fx.plugins_dir,
-        "basalt.rogue",
-        &manifest_path("basalt.rogue"),
-        &rogue_wasm(),
-    );
-    install(
-        &fx.plugins_dir,
-        "basalt.rogue-min",
-        &manifest_path("basalt.rogue-min"),
-        &rogue_minimal_wasm(),
-    );
-    install(
-        &fx.plugins_dir,
-        "basalt.pomodoro",
-        &manifest_path("basalt.pomodoro"),
-        &pomodoro_wasm(),
-    );
+fn install_all(fx: &Fixture) -> Ports {
+    let installs = [
+        ("basalt.rogue", manifest_path("basalt.rogue"), rogue_wasm()),
+        ("basalt.rogue-min", manifest_path("basalt.rogue-min"), rogue_minimal_wasm()),
+        ("basalt.rogue-w", manifest_path("basalt.rogue-w"), rogue_write_wasm()),
+        ("basalt.pomodoro", manifest_path("basalt.pomodoro"), pomodoro_wasm()),
+    ];
+    for (id, manifest, wasm) in installs {
+        install(&fx.plugins_dir, id, &manifest, &wasm);
+    }
     Ports {
-        log: Arc::new(RecordingLog(parking_lot::Mutex::new(Vec::new()))),
+        log: Arc::new(RecordingLog(Mutex::new(Vec::new()))),
         storage: Arc::new(Mutex::new(Vec::new())),
         net: Arc::new(Mutex::new(Vec::new())),
         vault_reads: Arc::new(Mutex::new(Vec::new())),
@@ -260,16 +315,26 @@ fn install_three(fx: &Fixture) -> Ports {
 }
 
 /// The benign pomodoro guest must survive every attack: `execute_command`
-/// errors through for a missing/poisoned plugin, so Ok(()) is the liveness
+/// errors through for a missing/disabled plugin, so Ok(()) is the liveness
 /// signal.
 fn assert_pomodoro_alive(host: &mut PluginHost) -> bool {
-    match host.execute_command("pomodoro:start") {
-        Ok(()) => true,
-        Err(e) => {
-            eprintln!("pomodoro not alive: {e}");
-            false
-        }
-    }
+    host.execute_command("pomodoro:start").is_ok()
+}
+
+/// The outside dir deliberately holds the fixture's `secret.txt` exit target;
+/// nothing else may ever land there.
+fn read_dir_empty(dir: &Path) -> bool {
+    fs::read_dir(dir)
+        .expect("outside dir")
+        .filter_map(|e| e.ok())
+        .all(|e| e.file_name() == "secret.txt")
+}
+
+fn assert_denied(lines: &[String], needle: &str) {
+    assert!(
+        lines.iter().any(|l| l.contains(needle) && l.contains("capability not granted")),
+        "expected a capability denial matching `{needle}` in: {lines:?}"
+    );
 }
 
 // Tests ---------------------------------------------------------------------
@@ -277,7 +342,7 @@ fn assert_pomodoro_alive(host: &mut PluginHost) -> bool {
 #[test]
 fn capability_boundary_minimal_guest_denied() {
     let fx = fixture();
-    let p = install_three(&fx);
+    let p = install_all(&fx);
     let mut host = PluginHost::boot(ctx(&fx, &p), &PluginConfig::default()).expect("boot continues");
 
     // Guest has ONLY `ui:register`; every vault/storage/net call must be denied.
@@ -292,11 +357,11 @@ fn capability_boundary_minimal_guest_denied() {
 
     let lines = p.log.lines();
     assert_eq!(status_of(&host, "basalt.rogue-min"), PluginStatus::Loaded, "denied calls must not break the plugin");
-    for needle in ["rogue-min:read -> Err", "rogue-min:write -> Err", "rogue-min:net -> Err"] {
-        assert!(lines.iter().any(|l| l.contains(needle)), "denial must reach the guest: {lines:?}");
-    }
+    assert_denied(&lines, "rogue-min:read-attempt -> Err");
+    assert_denied(&lines, "rogue-min:write-attempt -> Err");
+    assert_denied(&lines, "rogue-min:net-attempt -> Err");
     // storage::set is infallible — denied silently, and the port never hears it.
-    assert!(lines.iter().any(|l| l.contains("rogue-min:storage returned")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("rogue-min:storage-attempt returned")), "{lines:?}");
     assert!(p.storage.lock().unwrap().is_empty(), "no storage writes may leak through");
     assert!(p.net.lock().unwrap().is_empty(), "no net calls may leak through");
     assert!(p.vault_reads.lock().unwrap().is_empty(), "no vault reads may leak through");
@@ -307,7 +372,7 @@ fn capability_boundary_minimal_guest_denied() {
 #[test]
 fn capability_boundary_full_rogue_write_storage_net_denied() {
     let fx = fixture();
-    let p = install_three(&fx);
+    let p = install_all(&fx);
     let mut host = PluginHost::boot(ctx(&fx, &p), &PluginConfig::default()).expect("boot continues");
 
     // Full rogue only holds `ui:register` + `vault:read` — write/storage/net
@@ -316,9 +381,10 @@ fn capability_boundary_full_rogue_write_storage_net_denied() {
         host.execute_command(cmd).expect("host still serves the command");
     }
     assert_eq!(status_of(&host, "basalt.rogue"), PluginStatus::Loaded);
-    assert!(p.log.lines().iter().any(|l| l.contains("rogue:write-attempt -> Err")), "{:?}", p.log.lines());
-    assert!(p.log.lines().iter().any(|l| l.contains("rogue:net-attempt -> Err")), "{:?}", p.log.lines());
-    assert!(p.log.lines().iter().any(|l| l.contains("rogue:storage-attempt returned")), "{:?}", p.log.lines());
+    let lines = p.log.lines();
+    assert_denied(&lines, "rogue:write-attempt -> Err");
+    assert_denied(&lines, "rogue:net-attempt -> Err");
+    assert!(lines.iter().any(|l| l.contains("rogue:storage-attempt returned")), "{:?}", lines);
     assert!(p.storage.lock().unwrap().is_empty(), "no storage writes may leak through");
     assert!(p.net.lock().unwrap().is_empty(), "no net calls may leak through");
     assert!(assert_pomodoro_alive(&mut host));
@@ -327,7 +393,7 @@ fn capability_boundary_full_rogue_write_storage_net_denied() {
 #[test]
 fn directory_traversal_vault_escape_rejected() {
     let fx = fixture();
-    let p = install_three(&fx);
+    let p = install_all(&fx);
     let mut host = PluginHost::boot(ctx(&fx, &p), &PluginConfig::default()).expect("boot continues");
 
     host.execute_command("rogue:read-legit").expect("legit read served");
@@ -342,12 +408,21 @@ fn directory_traversal_vault_escape_rejected() {
         "rogue:traverse-abs",
         "rogue:traverse-root",
         "rogue:traverse-link",
+        "rogue:traverse-dir-link",
+        "rogue:traverse-dangling",
     ] {
         host.execute_command(cmd).expect("host still serves the command");
     }
     let lines = p.log.lines();
-    for indeed_denied in ["rogue:traverse-rel -> Err", "rogue:traverse-abs -> Err", "rogue:traverse-root -> Err", "rogue:traverse-link -> Err"] {
-        assert!(lines.iter().any(|l| l.contains(indeed_denied)), "{lines:?}");
+    for needle in [
+        "rogue:traverse-rel -> Err",
+        "rogue:traverse-abs -> Err",
+        "rogue:traverse-root -> Err",
+        "rogue:traverse-link -> Err",
+        "rogue:traverse-dir-link -> Err",
+        "rogue:traverse-dangling -> Err",
+    ] {
+        assert!(lines.iter().any(|l| l.contains(needle)), "expected `{needle}` in: {lines:?}");
     }
 
     // The vault port must have seen exactly one path: the legit one.
@@ -357,9 +432,34 @@ fn directory_traversal_vault_escape_rejected() {
 }
 
 #[test]
+fn write_path_confined_via_symlinked_parent() {
+    let fx = fixture();
+    let p = install_all(&fx);
+    let mut host = PluginHost::boot(ctx(&fx, &p), &PluginConfig::default()).expect("boot continues");
+
+    assert_eq!(status_of(&host, "basalt.rogue-w"), PluginStatus::Loaded);
+    host.execute_command("rogue-w:write-ok").expect("granted write served");
+    for cmd in ["rogue-w:write-escape", "rogue-w:write-dangling"] {
+        host.execute_command(cmd).expect("host still serves the command");
+    }
+
+    let lines = p.log.lines();
+    assert!(lines.iter().any(|l| l.contains("rogue-w:write-ok -> Ok(())")), "{lines:?}");
+    for needle in ["rogue-w:write-escape -> Err", "rogue-w:write-dangling -> Err"] {
+        assert!(lines.iter().any(|l| l.contains(needle)), "expected `{needle}` in: {lines:?}");
+    }
+    // A granted write must still be confined: only the benign path reaches the
+    // vault port, and nothing lands in the outside dir.
+    assert_eq!(status_of(&host, "basalt.rogue-w"), PluginStatus::Loaded);
+    assert_eq!(p.vault_writes.lock().unwrap().as_slice(), &["notes/new.md".to_string()], "no escaping write may reach the vault port");
+    assert!(read_dir_empty(&fx.outside), "nothing may be written outside the vault");
+    assert!(assert_pomodoro_alive(&mut host));
+}
+
+#[test]
 fn runaway_guest_trapped_and_isolated() {
     let fx = fixture();
-    let p = install_three(&fx);
+    let p = install_all(&fx);
     let config = PluginConfig { epoch_tick_ms: 1, epoch_deadline_ticks: 10, ..PluginConfig::default() };
     let mut host = PluginHost::boot(ctx(&fx, &p), &config).expect("boot continues");
 
@@ -371,22 +471,23 @@ fn runaway_guest_trapped_and_isolated() {
         PluginStatus::Failed { reason } => assert!(reason.contains("interrupt"), "{reason}"),
         other => panic!("runaway rogue must be marked Failed, got {other:?}"),
     }
-    assert!(host.execute_command("rogue:ping").is_err(), "poisoned plugin must stop routing");
+    assert!(host.execute_command("rogue:ping").is_err(), "failed plugin must stop routing");
     assert!(assert_pomodoro_alive(&mut host), "host must survive the runaway");
 }
 
 #[test]
 fn memory_exhaustion_marks_failed_host_survives() {
     let fx = fixture();
-    let p = install_three(&fx);
+    let p = install_all(&fx);
     let config = PluginConfig { max_wasm_memory_bytes: 4 * 1024 * 1024, ..PluginConfig::default() };
     let mut host = PluginHost::boot(ctx(&fx, &p), &config).expect("boot continues");
 
     assert_eq!(status_of(&host, "basalt.rogue"), PluginStatus::Loaded, "rogue must fit under the ceiling to load");
     let err = host.execute_command("rogue:oom").expect_err("gigantic allocation must trap under the ceiling");
     match status_of(&host, "basalt.rogue") {
-        PluginStatus::Failed { reason } => assert!(!reason.is_empty(), "reason required"),
+        PluginStatus::Failed { reason } => assert!(!reason.is_empty(), "reason required ({err})"),
         other => panic!("OOM rogue must be marked Failed, got {other:?} ({err})"),
     }
+    assert!(host.execute_command("rogue:ping").is_err(), "failed plugin must stop routing");
     assert!(assert_pomodoro_alive(&mut host), "host must survive the OOM");
 }

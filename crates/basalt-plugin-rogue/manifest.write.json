@@ -1,0 +1,14 @@
+{
+  "id": "basalt.rogue-w",
+  "name": "Sandbox Test Rogue (Write-Capable)",
+  "version": "0.1.0",
+  "minBasaltVersion": "0.1.0",
+  "apiVersion": "0.1.0",
+  "description": "Rogue guest built with --features write; declares vault:read + vault:write to test write confinement through symlinked parents",
+  "author": "Basalt Security Testing",
+  "capabilities": [
+    "ui:register",
+    "vault:read",
+    "vault:write"
+  ]
+}

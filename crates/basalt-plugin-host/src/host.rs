@@ -258,7 +258,6 @@ impl PluginHost {
             &self.subscriptions,
         );
         let mut store = Store::new(self.engine_host.engine(), data);
-        // Apply the per-store resource limits (memory ceiling, T18 vector 4).
         store.limiter(|data| &mut data.limiter);
         self.engine_host.arm_epoch(&mut store);
 
@@ -419,11 +418,11 @@ impl PluginHost {
             })?;
         let result = handle_command.call(&mut *store, (command_id.to_string(),));
         if let Err(e) = result {
-            // A trap (runaway epoch, OOM ceiling) poisons the instance — never
-            // reuse it. Mark Failed and detach contributions so the dead
-            // plugin stops routing (T18 vectors 3/4).
+            // A trap (runaway epoch, OOM ceiling) must not be recoverable from:
+            // never reuse the instance. Mark Failed and detach contributions so
+            // the dead plugin stops routing (T18 vectors 3/4).
             let reason = format!("plugin `{owner}`: handle-command: {e:#}");
-            self.poison(idx, &owner, reason.clone());
+            self.mark_failed(idx, &owner, reason.clone());
             return Err(PluginError::Host(reason));
         }
         Ok(())
@@ -474,7 +473,7 @@ impl PluginHost {
             // Same trap isolation as execute_command: a runaway subscriber is
             // failed and detached, never delivered to again (T18 vectors 3/4).
             let reason = format!("plugin `{plugin_id}`: handle-event: {e:#}");
-            self.poison(idx, plugin_id, reason.clone());
+            self.mark_failed(idx, plugin_id, reason.clone());
             return Err(PluginError::Host(reason));
         }
         Ok(())
@@ -484,7 +483,7 @@ impl PluginHost {
     /// (runaway epoch / memory ceiling — the store is unusable after a trap).
     /// Contributions and subscriptions are detached so a dead plugin stops
     /// routing. The plugin can still be re-enabled later (retries `init`).
-    fn poison(&mut self, idx: usize, id: &PluginId, reason: String) {
+    fn mark_failed(&mut self, idx: usize, id: &PluginId, reason: String) {
         {
             let rt = &mut self.runtimes[idx];
             rt.instance = None;
