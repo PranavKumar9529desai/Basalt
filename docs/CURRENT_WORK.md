@@ -108,37 +108,30 @@ canvas leaf (ADR-035). Gates green at each commit: `bun run lint`,
 Also `c5c9f63`: canvas node/card/scene/guideline vocabulary added to
 CONTEXT.md.
 
-## Active — unified benchmark framework fixes + 25k baseline (2026-09-16)
+## Completed — unified benchmark framework fixes + 25k baseline (2026-09-16→19)
 
 ADR-053 unified benchmark framework (`packages/benchmarks` kernel + declarative
-specs) is committed for search / graph / canvas / drawing / editor. The first
-live `dev:bench:all` run found three failures; all root causes are fixed in
-this workstream, one live re-run remains:
+specs) for search / graph / canvas / drawing / editor shipped. Round 1 (`15913407`)
+added the `note-open` editor file-load surface (headline metric), kernel
+watchdog `withTimeout` (hung awaited surface → TIMEOUT/ERROR row), `openStored`
+mount verb, and dev-quick reps. Round 2 (2026-09-19) found two things:
 
-1. **Canvas/drawing open-cold (`save_note` missing `path`)** — `create_note`
-   returns `{ path: ABSOLUTE, name }`; `openFixtureTab` destructured
-   `rel_path` (undefined). Fixed in `shared/benchmarks/services.ts`; `.canvas`
-   fixtures now bypass `save_note` (`create_untitled_canvas` + `save_canvas`).
-2. **Graph 30s frame timeout** — worker error posts / snapshot-load failures
-   set the error state but never reached the bench: `nextGraphFrame` hung.
-   Added `emitGraphError` + error-latch to `features/graph/lib/benchState.ts`,
-   wired into both loader error paths (`use-graph-engine/loader.ts`); bench
-   now rejects immediately with the REAL engine message.
-3. **Search preview "no such file or directory"** — fixture rows referenced
-   files that never existed (`bench-000.md`, relative). Search mount now
-   materializes each tier's files once via `writeFixtureFile` (new tier-
-   lifetime kernel verb) and rewrites rows to ABSOLUTE paths.
-4. **Latent kernel bug** — mount-phase reps never deleted the previous rep's
-   fixture: rep 2+ of canvas/drawing would hit `create_note` "already exists".
-   `runMountPhase` now restores cold state between reps (delete file + close
-   tab), keeping the last rep's leaf mounted for interaction phases.
-5. **Bench churn in user panes** — fixture leaves now mount in a dedicated
-   bench pane (created on first use, torn down + focus restored at run end)
-   so bench runs never touch the user's panes.
+- The "drawing doesn't start / editor froze" in `dev:bench:all` was **OS memory
+  starvation, not a code hang** — caught live: WebKitWebProcess pinned 93% CPU
+  for 10min at ~143Mi free RAM; WebKit then aborts on window close
+  ("WebProcess didn't exit as expected…" is WebKit's own exit-watchdog SIGABRT,
+  read from the core). With ≥2GB free the same drawing mount completes in
+  seconds. Kernel watchdog cannot preempt that (sync main-thread block) — run
+  the suite with memory headroom.
+- Fixed: drawing's prod-gated `large-2000` + dev-reps, watchdog coverage.
 
-**Next:** restart `tauri-dev`, re-run `dev:bench:all` on the 25k vault, record
-the green baseline into `docs/performance-baseline.md` (note dev-StrictMode
-inflation: a `VITE_BENCH=1` prod bin is the representative pass).
+**Baseline recorded** in `docs/performance-baseline.md` (first complete
+`dev:bench:all`: 2026-09-19, release bench bin, 25k vault, n=8):
+editor-typing paint p95 16ms ✅; graph paints ≤101ms ✅; note-open 1KB 314ms /
+10KB 325ms / 100KB 1597ms p95 ⚠ vs <150ms target — **100KB+ editor load is the
+main app-speed bottleneck to hunt next**; drawing small-200 cold bootstrap
+10.2s p95 (was "froze"); note-open 1MB + canvas large-2000 degrade to ERROR
+rows (n=0) instead of hanging. TTI 1008ms webview / 1345ms est (no-vault boot).
 
 ## Completed — WASM plugin system, Phase 0→0.5 + app integration (2026-09-17→18)
 

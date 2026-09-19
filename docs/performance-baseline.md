@@ -152,6 +152,47 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
   preboot expected −150 ms+ off launch.
 - **Search target** (AGENTS.md): < 150 ms on 5k notes.
 
+## Frontend surface baselines — `dev:bench` suite (ADR-053), prod bin, 2026-09-19
+
+First complete `dev:bench:all` — every surface ran, including drawing, and the
+combined `benchmarks-summary.md` wrote. Ran on the **release bench bin**
+(`bun run build:bench`), 25k vault (`temp_vault_1`), n=8. Reports in
+`/tmp/basalt-reports/`. Frame budget **16.67ms** applies to paint phases
+(pan/zoom/drag/settle/keystroke); cold-open phase budgets are surface-specific
+(note-open target <150ms).
+
+| Surface | Tier | open-cold p95 | worst paint p95 | Verdict |
+| --- | --- | --- | --- | --- |
+| search | 4KB | 236ms | nav-cross 62ms | open-cold ⚠ (target 150) |
+| | 100KB | 203ms | **nav-cross 298ms** | nav-cross ⚠ |
+| editor-typing | 10KB | — | **16ms** (commitP50 47) | ✅ at frame budget |
+| note-open | 1KB | **314ms** | — | ⚠ vs <150ms target |
+| | 10KB | 325ms | — | ⚠ |
+| | 100KB | **1597ms** | — | ⚠ (main bottleneck) |
+| | 1MB | ERROR (n=0) | — | did not load in time |
+| graph (25k) | vault | 607ms | pan 81 / zoom 73 / drag 101 / settle 34 | paints ✅, cold-open ⚠ |
+| canvas | small-200 | **4296ms** | drag 397 / pan-zoom 676 | ⚠ |
+| | large-2000 | ERROR (n=0) | — | scene did not load in time |
+| drawing | small-200 | **10222ms*** | install 441 / pan 413 / zoom 1010 | mount ⚠, cold-bootstrap |
+| | large-2000 | 2742ms (warm) | install 377 / pan 91 / zoom 183 | ✅ paints |
+
+\* drawing small-200 p95 = 10.2s is the **first-ever Excalidraw module
+bootstrap** in that process (p50 773ms; later reps sub-second). large-2000 ran
+warm after it and is therefore faster.
+
+**TTI (this session, no-vault boot):** webview nav→painted **1008ms**, process
+est **1345ms** (target <800ms; no-vault boot defers vault load work).
+
+**Known ceilings (ERROR rows are the watchdog doing its job, not failures):**
+
+- note-open 1MB and canvas large-2000 each hit their load deadline and degrade
+  to an `ERROR: … did not load in time` row (n=0) rather than hanging the suite.
+- The freeze previously attributed to drawing was **OS memory starvation**: with
+  ~143Mi free RAM the renderer busy-looped at ~93% CPU for 10min (WebKit then
+  aborts on window close, "WebProcess didn't exit as expected…"). With healthy
+  memory the same surface completes in seconds. **Run the suite with ≥2GB free
+  RAM**; the watchdog cannot preempt a synchronous main-thread block.
+
 ## To re-baseline after a change
 
 ```
