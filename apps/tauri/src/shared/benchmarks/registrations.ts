@@ -15,7 +15,6 @@ import { registerBenchmark } from "@workspace/benchmarks";
 registerBenchmark({
   id: "search",
   name: "Search modal",
-  kind: "modal",
   load: async () => {
     // Dynamic import: spec bodies stay out of plain prod bundles — the
     // chunk is only emitted as a lazy split and never fetched unless a
@@ -30,14 +29,12 @@ registerBenchmark({
 registerBenchmark({
   id: "editor-typing",
   name: "Editor typing",
-  kind: "direct",
   load: async () => {
     const { runTypingBenchmark } = await import(
       "@workspace/editor/editor-benchmark"
     );
     const { getActiveView } = await import("../commands/editorCommands");
     return {
-      kind: "direct",
       run: async () => {
         const view = getActiveView();
         if (!view) {
@@ -69,7 +66,6 @@ registerBenchmark({
 registerBenchmark({
   id: "note-open",
   name: "Note open",
-  kind: "note",
   load: async () => {
     const { noteOpenBenchSpec } = await import("./noteOpen");
     return noteOpenBenchSpec;
@@ -79,10 +75,9 @@ registerBenchmark({
 registerBenchmark({
   id: "graph",
   name: "Graph",
-  kind: "view",
-  // The graph has no synthetic fixture — it measures the live vault, so no
-  // skip() latch: with no vault open, open-cold times out and the kernel
-  // surfaces an ERROR row instead of crashing `dev:bench:all`.
+  // The graph has no synthetic fixture — it measures the live vault; with
+  // no vault open, open-cold times out and the kernel surfaces an ERROR row
+  // instead of crashing `dev:bench:all`.
   load: async () => {
     const { graphBenchSpec } = await import("../../features/graph/lib/benchmark");
     return graphBenchSpec;
@@ -92,7 +87,6 @@ registerBenchmark({
 registerBenchmark({
   id: "canvas",
   name: "Canvas",
-  kind: "note",
   load: async () => {
     const { canvasBenchSpec } = await import("../../features/canvas/lib/benchmark");
     return canvasBenchSpec;
@@ -103,7 +97,6 @@ registerBenchmark({
 registerBenchmark({
   id: "drawing",
   name: "Drawing",
-  kind: "note",
   load: async () => {
     const { drawingBenchSpec } = await import("../../features/drawing/lib/benchmark");
     return drawingBenchSpec;

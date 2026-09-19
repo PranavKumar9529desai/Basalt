@@ -90,7 +90,7 @@ export function formatBenchmarkSummary(
     )[0];
     if (!worst) return `| ${s.id} | no rows |`;
     const flag =
-      worst.kind === "interaction" && worst.p95Ms > 16.67
+      (worst.kind ?? "interaction") === "interaction" && worst.p95Ms > 16.67
         ? " ⚠ over budget"
         : "";
     return `| ${s.id} | ${worst.phase} → ${worst.p95Ms.toFixed(2)}ms${flag} |`;

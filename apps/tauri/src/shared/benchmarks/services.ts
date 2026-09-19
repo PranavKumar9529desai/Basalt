@@ -46,7 +46,7 @@ async function ensureBenchPane(): Promise<void> {
   // has none, so seed a scratch note the split can clone. Stale seeds from a
   // crashed prior run block create_note (existing name), so clear first.
   const leaf = findLeaf(store.root, store.activePaneId);
-  if (leaf?.tabGroup.activeTabId == null && scratchSeed === null) {
+  if (leaf?.tabGroup.activeTabId == null) {
     await removeStaleFixture("bench-seed.md");
     const created = await invoke<{ path: string; name: string }>(
       "create_note",
@@ -63,6 +63,13 @@ async function ensureBenchPane(): Promise<void> {
   }
   store.splitActivePane("vertical");
   const after = useTabsStore.getState().activePaneId;
+  // The seed was only scaffolding for the split — drop its tab from the
+  // USER's pane on success (the bench pane holds the clone) and on the
+  // no-op path below, so no tab dangles after a split failure either.
+  // disposeBenchPane deletes the seed file regardless.
+  if (scratchSeed) {
+    useTabsStore.getState().closeTab(scratchSeed.tabId, { force: true });
+  }
   if (after === before) {
     // splitActivePane no-ops without an active tab (panes.ts) — without this
     // guard benchPaneId would alias the user's own pane and disposeBenchPane
@@ -71,11 +78,6 @@ async function ensureBenchPane(): Promise<void> {
     throw new Error("[benchmarks] no active tab to split the bench pane into");
   }
   benchPaneId = after;
-  // The seed was only scaffolding for the split — drop its tab from the
-  // USER's pane (the bench pane holds the clone; dispose cleans the file).
-  if (scratchSeed) {
-    useTabsStore.getState().closeTab(scratchSeed.tabId, { force: true });
-  }
 }
 
 /** Tear down the bench pane and restore the user's pre-run focus. */

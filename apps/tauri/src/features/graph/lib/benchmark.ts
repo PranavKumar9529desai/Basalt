@@ -19,7 +19,7 @@
  * cold-open numbers.
  */
 import { invoke } from "@tauri-apps/api/core";
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { toScreen } from "./geometry";
 import {
   graphBenchHandle,
@@ -28,12 +28,6 @@ import {
 } from "./benchState";
 
 const SETTLE_ALPHA = 0.03;
-
-const nextPaint = (): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
-};
 
 function dispatchMouse(
   canvas: HTMLCanvasElement,
@@ -86,7 +80,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     if (!handle) {
       throw new Error("graph engine handle not registered after open");
     }
-    await nextPaint();
+    await frame();
     return handle;
   },
 
@@ -129,7 +123,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         dispatchMouse(leaf.canvas, "mousedown", x0, y0);
         dispatchMouse(leaf.canvas, "mousemove", x1, y1);
         dispatchMouse(leaf.canvas, "mouseup", x1, y1);
-        return nextPaint();
+        return frame();
       },
       note: "camera pan + 25k re-raster",
     },
@@ -152,7 +146,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
             cancelable: true,
           }),
         );
-        return nextPaint();
+        return frame();
       },
       note: "wheel zoom + 25k re-raster",
     },
@@ -165,7 +159,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
       run: (ctx) => {
         const leaf = ctx.leaf!;
         const f = leaf.frame();
-        if (!f || f.nodeCount === 0) return nextPaint();
+        if (!f || f.nodeCount === 0) return frame();
         const v = leaf.view();
         const [sx, sy] = toScreen(f.positions[0], f.positions[1], v);
         const rect = leaf.canvas.getBoundingClientRect();
@@ -174,7 +168,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         dispatchMouse(leaf.canvas, "mousedown", cx, cy);
         dispatchMouse(leaf.canvas, "mousemove", cx + 60, cy + 10);
         dispatchMouse(leaf.canvas, "mouseup", cx + 60, cy + 10);
-        return nextGraphFrame(30_000).then(() => nextPaint());
+        return nextGraphFrame(30_000).then(() => frame());
       },
       note: "GPU pick + worker pin round-trip",
     },

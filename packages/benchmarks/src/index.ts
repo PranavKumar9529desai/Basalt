@@ -35,7 +35,6 @@ export {
 } from "./registry";
 export type {
   SurfaceSpec,
-  SurfaceKind,
   TierDef,
   PhaseDef,
   InteractionPhase,

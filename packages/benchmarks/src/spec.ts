@@ -39,18 +39,12 @@ export type BenchServices = MountHook & {
   deleteFixtureTab(path: string): Promise<void>;
 };
 
-/** The surface's resource + open-mechanism axis (the only thing that
- *  genuinely varies across surfaces). Determines which platform cleanup the
- *  kernel applies after a tier. */
-export type SurfaceKind = "modal" | "view" | "note" | "direct";
-
 export interface TierDef<Fixture> {
   /** Report's tier column ("5k", "25k", "100KB", "vault"). Unique per spec. */
   id: string;
   /** Deterministic synthetic data for this tier; PURE (no hook). */
   build(): Fixture | Promise<Fixture>;
 }
-export interface Tier<Fixture> extends TierDef<Fixture> {}
 
 /** What one measured interaction receives. */
 export interface PhaseCtx<Leaf, Fixture> {
@@ -67,7 +61,6 @@ export interface PhaseCtx<Leaf, Fixture> {
 /** A measured interaction kind. The kernel times the dispatch. */
 export interface InteractionPhase<Leaf, Fixture> {
   id: string;
-  kind?: "interaction";
   /**
    * The dispatch. May be:
    *  - sync (`void`) — timed with `step()`: flushSync commit + painted frame
@@ -131,7 +124,6 @@ export interface SurfaceSpec<Leaf = unknown, Fixture = unknown> {
  *  typing bench. The driver owns timing; the framework owns folding/
  *  reporting. */
 export interface DirectSpec {
-  kind: "direct";
   run(): Promise<{ rows: StatRow[]; notes?: string[] }>;
 }
 
@@ -141,11 +133,7 @@ export interface DirectSpec {
 export interface BenchmarkEntry {
   id: string;
   name: string;
-  kind: SurfaceKind;
   load(): Promise<SurfaceSpec | DirectSpec>;
-  /** App-layer env predicate, evaluated BEFORE load: a string skips the run
-   *  and becomes a visible "skipped:" note in file + summary. */
-  skip?(): string | null | Promise<string | null>;
 }
 
 /** Progress events emitted by the kernel during a run. */
@@ -188,5 +176,7 @@ export interface SurfaceRun {
 export function isMountPhase<Leaf, Fixture>(
   p: PhaseDef<Leaf, Fixture>,
 ): p is MountPhase {
-  return p.kind === "mount";
+  // The mount/interaction split is "has a run() dispatch" — mirror the
+  // kernel's DirectSpec discrimination rather than a kind flag.
+  return !("run" in p);
 }

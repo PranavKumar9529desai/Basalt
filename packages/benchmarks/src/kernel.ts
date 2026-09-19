@@ -7,7 +7,7 @@
  * surface author, all of it unit-tested against fake specs and services.
  *
  * Restoration staircase invariant (every run, every tier):
- *   skip → load → validate → run (latch: exactly one run at a time)
+ *   load → validate → run (latch: exactly one run at a time)
  *   per tier:
  *     mount phase: reps of { unmount → settle → TIMED mount → settle }
  *     interaction phases: warmup reps then TIMED reps (sync `step` commit
@@ -108,18 +108,6 @@ export async function runSurface(
   services: BenchServices,
   opts: RunOptions = {},
 ): Promise<SurfaceRun> {
-  if (entry.skip) {
-    const reason = await entry.skip();
-    if (reason) {
-      return {
-        id: entry.id,
-        name: entry.name,
-        rows: [],
-        notes: [`skipped: ${reason}`],
-        failed: false,
-      };
-    }
-  }
   const loaded = await entry.load();
   if ("run" in loaded) {
     try {
@@ -159,9 +147,7 @@ async function runSurfaceSpec(
   opts: RunOptions,
   services: BenchServices,
 ): Promise<SurfaceRun> {
-  const emit = opts.onProgress
-    ? (u: ProgressUpdate) => opts.onProgress?.(u)
-    : () => {};
+  const emit = opts.onProgress ?? (() => {});
   const warmup = opts.warmup ?? DEFAULT_WARMUP;
   // Precedence: per-phase reps → run option → spec.reps → default.
   const reps = opts.reps ?? spec.reps ?? DEFAULT_REPS;
@@ -302,10 +288,8 @@ async function runSurfaceSpec(
     }
     emit({ event: "tier-end", tier: tier.id });
     if (failed) break;
-    // Drain the event loop between tiers: heavy unmounts + IPC fixture
-    // deletes leave React cleanups and writes queued; stepping straight
-    // into the next tier's build starves them (mount churn tails accumulate
-    // under memory pressure). NOT timed.
+    // Let React's post-unmount passive effects flush before the next tier's
+    // build churn. NOT timed.
     await settle();
   }
 
@@ -319,7 +303,7 @@ interface MountOutcome {
 
 async function runMountPhase(
   spec: SurfaceSpec<unknown, unknown>,
-  phase: { id: string; reps?: number },
+  phase: { id: string; note?: string; reps?: number },
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   hook: MountHook,
@@ -402,6 +386,7 @@ async function runMountPhase(
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
     kind: "mount",
+    note: phase.note,
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
   return { leaf, row };

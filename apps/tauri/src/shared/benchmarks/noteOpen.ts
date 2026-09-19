@@ -18,7 +18,7 @@
  * Target: open-cold paint p95 < 150ms (Obsidian-class; recorded in
  * docs/performance-baseline.md).
  */
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { getActiveView } from "../commands/editorCommands";
 
 export interface NoteOpenFixture {
@@ -26,12 +26,6 @@ export interface NoteOpenFixture {
   name: string;
   path?: string;
 }
-
-const nextPaint = (): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
-};
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -47,27 +41,24 @@ export function noteContent(size: number): string {
 }
 
 export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
-  // Dev smoke: 2 measured reps; prod keeps 8.
-  reps: import.meta.env.DEV ? 2 : undefined,
   mount: async (h, fixture) => {
-    const f = fixture as NoteOpenFixture;
     // Materialize the file once per tier (rep 0, a warmup rep): the write is
     // tier-lifetime (kernel never deletes between reps) so every measured rep
     // cold-opens the same EXISTING file — write cost stays out of the window.
-    if (!f.path) {
-      f.path = await h.writeFixtureFile(f.name, noteContent(f.size));
+    if (!fixture.path) {
+      fixture.path = await h.writeFixtureFile(fixture.name, noteContent(fixture.size));
     }
-    await h.openStored(f.path, { leafType: "markdown", title: f.name });
-    const deadline = performance.now() + Math.max(10_000, f.size / 256);
+    await h.openStored(fixture.path, { leafType: "markdown", title: fixture.name });
+    const deadline = performance.now() + Math.max(10_000, fixture.size / 256);
     while (performance.now() < deadline) {
       const view = getActiveView();
-      if (view && view.state.doc.toString().length >= f.size) {
-        await nextPaint();
+      if (view && view.state.doc.toString().length >= fixture.size) {
+        await frame();
         return {};
       }
       await sleep(20);
     }
-    throw new Error(`editor did not load ${f.size}B note in time`);
+    throw new Error(`editor did not load ${fixture.size}B note in time`);
   },
 
   unmount: async () => {

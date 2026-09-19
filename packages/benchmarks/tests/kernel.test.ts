@@ -15,13 +15,11 @@ const services: BenchServices = {
   writeFixtureFile: vi.fn(async (_name: string, _content: string) => "fixture.md"),
 };
 
-function entry(spec: SurfaceSpec<unknown, unknown>, skip?: () => string | null) {
+function entry(spec: SurfaceSpec<unknown, unknown>) {
   return {
     id: "test",
     name: "Test",
-    kind: "view" as const,
     load: async () => spec,
-    skip,
   };
 }
 
@@ -439,27 +437,13 @@ describe("runSurface — per-rep reset, settle gaps, progress", () => {
   });
 });
 
-describe("runSurface — skip + direct", () => {
-  it("skip short-circuits before load, with a visible note", async () => {
-    const load = vi.fn(async () => spec());
-    const run = await runSurface(
-      { id: "t", name: "T", kind: "view", load, skip: () => "no vault" },
-      services,
-    );
-    expect(load).not.toHaveBeenCalled();
-    expect(run.rows).toEqual([]);
-    expect(run.notes).toEqual(["skipped: no vault"]);
-    expect(run.failed).toBe(false);
-  });
-
+describe("runSurface — direct", () => {
   it("direct entries fold procedural rows into a run", async () => {
     const run = await runSurface(
       {
         id: "editor",
         name: "Editor",
-        kind: "direct",
         load: async () => ({
-          kind: "direct" as const,
           run: async () => ({
             rows: [{ phase: "keystroke", n: 5, meanMs: 1, p50Ms: 1, p95Ms: 2, maxMs: 3 }],
             notes: ["typed 100 chars"],
@@ -526,7 +510,6 @@ describe("runSurface — spec validation is wired in", () => {
       {
         id: "bad",
         name: "Bad",
-        kind: "view",
         load: async () => ({
           mount: async () => ({}),
           unmount: async () => {},

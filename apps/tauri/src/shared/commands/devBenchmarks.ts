@@ -232,7 +232,12 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       }
     };
     try {
-      const run = await runSurface(e, benchServices, { onProgress: emit });
+      // Dev smoke: 2 measured reps keeps iteration fast (prod bench keeps
+      // the kernel default 8) — centralized here, not per surface spec.
+      const run = await runSurface(e, benchServices, {
+        onProgress: emit,
+        reps: import.meta.env.DEV ? 2 : undefined,
+      });
       if (writeFile) {
         enqueueReport(run.rows, run.notes);
         await reportChain;

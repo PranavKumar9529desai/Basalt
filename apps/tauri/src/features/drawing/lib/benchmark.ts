@@ -12,7 +12,7 @@
  * a 2000-element tier was pathological to bootstrap — see
  * docs/performance-baseline.md — so 25k-element tiers would be noise).
  */
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { getActiveDrawing } from "./activeDrawing";
@@ -26,12 +26,6 @@ export interface DrawingBenchLeaf {
   api: ExcalidrawImperativeAPI;
   size: number;
 }
-
-const nextPaint = (): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
-};
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -86,21 +80,18 @@ export function makeDrawingScene(size: number): string {
 }
 
 export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
-  // Excalidraw cold-mount is the heaviest mount in the suite (200-element
-  // normalize + hachure raster per rep); dev iteration waits a long time for
-  // the first on-disk phase row. 2 reps keeps dev runs fast; prod keeps 8.
-  reps: import.meta.env.DEV ? 2 : undefined,
   mount: async (h, fixture) => {
     await h.openFixtureTab(
       `bench-drawing-${fixture.size}.excalidraw`,
       makeDrawingScene(fixture.size),
     );
-    // Excalidraw bootstrap normalizes each element — scale the window.
-    const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
+    // Excalidraw cold-mount is the heaviest mount in the suite — keep the
+    // deadline comfortably above it.
+    const deadline = performance.now() + 15_000;
     while (performance.now() < deadline) {
       const api = getActiveDrawing();
       if (api && api.getSceneElements().length >= fixture.size) {
-        await nextPaint();
+        await frame();
         return { api, size: fixture.size };
       }
       await sleep(50);
@@ -156,7 +147,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             ...additional,
           ] as unknown as readonly ExcalidrawElement[],
         });
-        return nextPaint();
+        return frame();
       },
       note: "updateScene install + debounced save serialize",
     },
@@ -171,7 +162,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             scrollY: app.scrollY + 30,
           },
         });
-        return nextPaint();
+        return frame();
       },
       note: "appState scroll camera re-raster",
     },
@@ -190,7 +181,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             },
           },
         });
-        return nextPaint();
+        return frame();
       },
       note: "appState zoom camera re-raster",
     },

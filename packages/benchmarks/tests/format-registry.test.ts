@@ -60,19 +60,9 @@ describe("formatBenchmarkSummary", () => {
         rows: [row({ phase: "open-cold", p95Ms: 242.1, kind: "mount" })],
       },
     ]);
+    // Mount-only surface: falls back to its worst row, never ⚠.
     expect(md).toContain("| note-open | open-cold → 242.10ms |");
     expect(md).not.toContain("⚠");
-  });
-
-  it("mount-only surfaces fall back to their worst row, unflagged", () => {
-    const md = formatBenchmarkSummary([
-      {
-        id: "note-open",
-        name: "Note open",
-        rows: [row({ phase: "open-cold", p95Ms: 242.1, kind: "mount" })],
-      },
-    ]);
-    expect(md).toContain("open-cold → 242.10ms");
   });
 
   it("leaves in-budget verdicts unflagged", () => {
@@ -88,9 +78,7 @@ describe("registry", () => {
   const mk = (id: string) => ({
     id,
     name: id,
-    kind: "direct" as const,
     load: async () => ({
-      kind: "direct" as const,
       run: async () => ({ rows: [] }),
     }),
   });

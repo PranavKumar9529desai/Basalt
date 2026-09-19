@@ -16,7 +16,7 @@
  * wild; a 2000-card tier pinned the renderer for ~20s/rep and froze the dev
  * suite — see docs/performance-baseline.md).
  */
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";
 import type { CanvasScene } from "./scene";
 import { getActiveCanvas } from "./commands";
@@ -24,12 +24,6 @@ import { getActiveCanvas } from "./commands";
 export interface CanvasFixture {
   size: number;
 }
-
-const nextPaint = (): Promise<void> => {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  requestAnimationFrame(() => resolve());
-  return promise;
-};
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -60,18 +54,15 @@ export function makeCanvasDoc(size: number): {
 }
 
 export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
-  // Dev smoke: 2 reps keeps iterating fast (prod bench keeps the full 8).
-  reps: import.meta.env.DEV ? 2 : undefined,
   mount: async (h, fixture) => {
     const content = JSON.stringify(makeCanvasDoc(fixture.size));
     await h.openFixtureTab(`bench-canvas-${fixture.size}.canvas`, content);
-    // Small open-cold is ≳2.5s p95; scale the load window with size instead
-    // of a fixed deadline.
-    const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
+    // Small open-cold is ≳2.5s p95 — scale the load deadline safely above it.
+    const deadline = performance.now() + 15_000;
     while (performance.now() < deadline) {
       const c = getActiveCanvas();
       if (c && c.scene.nodes.length === fixture.size) {
-        await nextPaint();
+        await frame();
         return c.scene;
       }
       await sleep(50);
@@ -121,7 +112,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
           }),
         );
         scene.addNodes(nodes);
-        return nextPaint();
+        return frame();
       },
       note: "addNodes + save-now serialize",
     },
@@ -140,7 +131,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
             },
           ]);
         }
-        return nextPaint();
+        return frame();
       },
       note: "onNodesChange position + snap scan",
     },
@@ -154,7 +145,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
           y: vp.y - 30,
           zoom: vp.zoom * 1.3,
         });
-        return nextPaint();
+        return frame();
       },
       note: "viewport pan + zoom re-raster",
     },
