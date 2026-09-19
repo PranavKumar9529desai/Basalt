@@ -152,6 +152,16 @@
 }
 
 /* Gutter fold indicators & folded placeholder pill (Obsidian-matched) */
+.cm-gutters {
+  background-color: transparent;
+  border-right: none;
+  color: var(--sat-text-muted);
+}
+
+.cm-gutter {
+  background-color: transparent;
+}
+
 .cm-gutter-fold {
   width: 16px;
 }
