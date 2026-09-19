@@ -25,8 +25,8 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     flexShrink: "0",
     width: "16px",
     height: "16px",
-    border: "1.5px solid var(--sat-layout-border, #334155)",
-    borderRadius: "5px",
+    border: "1.5px solid var(--sat-layout-border)",
+    borderRadius: "var(--sat-radius-sm, 4px)",
     backgroundColor: "transparent",
     position: "relative",
     transition:
@@ -34,14 +34,14 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
   },
   ".cm-task-checkbox:hover": {
     borderColor:
-      "var(--sat-editor-task-accent, var(--sat-accent-primary, #ff6a00))",
+      "var(--sat-editor-task-accent, var(--sat-accent-primary))",
   },
   ".cm-task-checkbox:focus-within": {
     outline: "none",
     borderColor:
-      "var(--sat-control-focus-ring, var(--sat-accent-primary, #ff6a00))",
+      "var(--sat-control-focus-ring, var(--sat-accent-primary))",
     boxShadow:
-      "0 0 0 3px color-mix(in srgb, var(--sat-control-focus-ring, var(--sat-accent-primary, #ff6a00)) 22%, transparent)",
+      "0 0 0 3px color-mix(in srgb, var(--sat-control-focus-ring, var(--sat-accent-primary)) 22%, transparent)",
   },
   // Invisible, input-covering hit + a11y surface (editor widget only).
   ".cm-task-checkbox-input": {
@@ -57,9 +57,9 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
 
   // --- in_progress: half-filled with the warning color ------------------
   '.cm-task-checkbox[data-status="in_progress"]': {
-    borderColor: "var(--sat-state-warning, #f59e0b)",
+    borderColor: "var(--sat-state-warning)",
     backgroundImage:
-      "linear-gradient(90deg, var(--sat-state-warning, #f59e0b) 50%, transparent 50%)",
+      "linear-gradient(90deg, var(--sat-state-warning) 50%, transparent 50%)",
   },
 
   // --- on_hold: question-mark glyph -------------------------------------
@@ -72,14 +72,14 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     justifyContent: "center",
     fontSize: "11px",
     fontWeight: "700",
-    color: "var(--sat-state-warning, #f59e0b)",
+    color: "var(--sat-state-warning)",
     pointerEvents: "none",
   },
 
   // --- done: success fill + white checkmark -----------------------------
   '.cm-task-checkbox[data-status="done"]': {
-    backgroundColor: "var(--sat-state-success, #22c55e)",
-    borderColor: "var(--sat-state-success, #22c55e)",
+    backgroundColor: "var(--sat-state-success)",
+    borderColor: "var(--sat-state-success)",
   },
   '.cm-task-checkbox[data-status="done"]::after': {
     content: '""',
@@ -88,7 +88,7 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     left: "50%",
     width: "5px",
     height: "8px",
-    border: "solid var(--sat-text-inverse, #ffffff)",
+    border: "solid var(--sat-text-inverse)",
     borderWidth: "0 2px 2px 0",
     transform: "translate(-50%, -58%) rotate(45deg)",
     pointerEvents: "none",
@@ -96,7 +96,7 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
 
   // --- cancelled: muted border + horizontal dash ------------------------
   '.cm-task-checkbox[data-status="cancelled"]': {
-    borderColor: "var(--sat-text-muted, #64748b)",
+    borderColor: "var(--sat-text-muted)",
     opacity: "0.8",
   },
   '.cm-task-checkbox[data-status="cancelled"]::after': {
@@ -108,7 +108,7 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     height: "2px",
     transform: "translateY(-50%)",
     borderRadius: "1px",
-    backgroundColor: "var(--sat-text-muted, #64748b)",
+    backgroundColor: "var(--sat-text-muted)",
     pointerEvents: "none",
   },
 };

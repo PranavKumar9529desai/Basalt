@@ -23,11 +23,11 @@ import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
 
 /** Priority badge colors via --sat-* tokens. */
 const PRIORITY_COLORS: Record<string, string> = {
-  highest: "var(--sat-state-error, #ef4444)",
-  high: "var(--sat-state-warning, #f97316)",
-  medium: "var(--sat-accent-primary, #eab308)",
-  low: "var(--sat-accent-secondary, #3b82f6)",
-  lowest: "var(--sat-text-tertiary, #6b7280)",
+  highest: "var(--sat-state-error)",
+  high: "var(--sat-state-warning)",
+  medium: "var(--sat-accent-primary)",
+  low: "var(--sat-accent-secondary)",
+  lowest: "var(--sat-text-tertiary, var(--sat-text-muted))",
 };
 
 /** Priority label short forms for the badge. */
@@ -52,7 +52,7 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
   ...TASK_CHECKBOX_STYLE,
   ".cm-task-done": {
     textDecoration: "line-through",
-    opacity: "0.5",
+    color: "var(--sat-text-muted)",
   },
   ".cm-task-priority-badge": {
     display: "inline-flex",
