@@ -151,6 +151,45 @@
   text-decoration: none;
 }
 
+/* Gutter fold indicators & folded placeholder pill (Obsidian-matched) */
+.cm-gutter-fold {
+  width: 16px;
+}
+
+.cm-gutter-fold .cm-gutterElement {
+  opacity: 0;
+  transition: opacity 120ms ease;
+  cursor: pointer;
+  color: var(--sat-text-muted);
+}
+
+.cm-gutter-fold .cm-gutterElement:hover,
+.cm-gutter-fold .cm-gutterElement.cm-fold-indicator-folded {
+  opacity: 1;
+}
+
+.cm-foldPlaceholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--sat-surface-2);
+  border: 1px solid var(--sat-layout-border);
+  color: var(--sat-text-muted);
+  border-radius: var(--sat-radius-sm, 4px);
+  padding: 0 6px;
+  margin: 0 4px;
+  font-size: 0.75em;
+  font-family: var(--sat-font-sans);
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.cm-foldPlaceholder:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
 /*
  * These classes are emitted by the codeSyntaxHighlighting extension.
  * The colours use --sat-syntax-* variables so they adapt to any theme.
