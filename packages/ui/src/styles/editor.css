@@ -151,33 +151,7 @@
   text-decoration: none;
 }
 
-/* Gutter fold indicators & folded placeholder pill (Obsidian-matched) */
-.cm-gutters {
-  background-color: transparent;
-  border-right: none;
-  color: var(--sat-text-muted);
-}
-
-.cm-gutter {
-  background-color: transparent;
-}
-
-.cm-gutter-fold {
-  width: 16px;
-}
-
-.cm-gutter-fold .cm-gutterElement {
-  opacity: 0;
-  transition: opacity 120ms ease;
-  cursor: pointer;
-  color: var(--sat-text-muted);
-}
-
-.cm-gutter-fold .cm-gutterElement:hover,
-.cm-gutter-fold .cm-gutterElement.cm-fold-indicator-folded {
-  opacity: 1;
-}
-
+/* Folded placeholder pill (Obsidian-matched) */
 .cm-foldPlaceholder {
   display: inline-flex;
   align-items: center;

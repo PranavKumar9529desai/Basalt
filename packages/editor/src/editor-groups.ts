@@ -8,7 +8,7 @@ import { closeBrackets } from "@codemirror/autocomplete";
 import { history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { codeFolding, foldGutter, foldKeymap } from "@codemirror/language";
+import { codeFolding, foldKeymap } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { search } from "@codemirror/search";
@@ -192,7 +192,6 @@ export function createEditorExtensionGroups(
       history(),
       // Section and block folding (headings, lists, codeblocks, callouts)
       codeFolding(),
-      foldGutter(),
       // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
       // compartment so it works in edit AND reading mode.
       search({ top: true }),
