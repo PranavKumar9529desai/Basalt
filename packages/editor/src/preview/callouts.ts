@@ -7,14 +7,15 @@ const CALLOUT_RE = /^>\s*\[!([a-zA-Z]+)\]([+-]?)(?:\s+(.*))?$/;
 
 export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-live-callout": {
-    paddingLeft: "1rem",
+    paddingLeft: "16px",
+    paddingRight: "16px",
   },
   ".cm-callout-header": {
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    padding: "8px 12px",
-    borderRadius: "6px 6px 0 0",
+    padding: "8px 16px",
+    borderRadius: "var(--sat-radius-md, 6px) var(--sat-radius-md, 6px) 0 0",
     fontWeight: "600",
     fontSize: "0.9rem",
     userSelect: "none",
@@ -24,62 +25,68 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     flexShrink: "0",
   },
   ".cm-callout-fold": {
+    display: "inline-flex",
+    alignItems: "center",
     marginLeft: "auto",
-    opacity: "0.6",
+    opacity: "0.7",
     cursor: "pointer",
-    fontSize: "0.75rem",
+    fontSize: "0.85rem",
+    transition: "opacity 120ms ease",
+  },
+  ".cm-callout-fold:hover": {
+    opacity: "1",
   },
   ".cm-line.cm-live-callout-note": {
-    borderLeft: "3px solid var(--sat-callout-note-border, #8b5cf6)",
-    backgroundColor: "var(--sat-callout-note-bg, rgba(139,92,246,0.08))",
+    borderLeft: "4px solid var(--sat-callout-note-border, var(--sat-accent-primary))",
+    backgroundColor: "var(--sat-callout-note-bg, color-mix(in srgb, var(--sat-accent-primary) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-abstract": {
-    borderLeft: "3px solid var(--sat-callout-abstract-border, #06b6d4)",
-    backgroundColor: "var(--sat-callout-abstract-bg, rgba(6,182,212,0.12))",
+    borderLeft: "4px solid var(--sat-callout-abstract-border, var(--sat-state-info))",
+    backgroundColor: "var(--sat-callout-abstract-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-info": {
-    borderLeft: "3px solid var(--sat-callout-info-border, #3b82f6)",
-    backgroundColor: "var(--sat-callout-info-bg, rgba(59,130,246,0.12))",
+    borderLeft: "4px solid var(--sat-callout-info-border, var(--sat-state-info))",
+    backgroundColor: "var(--sat-callout-info-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-todo": {
-    borderLeft: "3px solid var(--sat-callout-todo-border, #3b82f6)",
-    backgroundColor: "var(--sat-callout-todo-bg, rgba(59,130,246,0.12))",
+    borderLeft: "4px solid var(--sat-callout-todo-border, var(--sat-state-info))",
+    backgroundColor: "var(--sat-callout-todo-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-tip": {
-    borderLeft: "3px solid var(--sat-callout-tip-border, #0ea5e9)",
-    backgroundColor: "var(--sat-callout-tip-bg, rgba(14,165,233,0.12))",
+    borderLeft: "4px solid var(--sat-callout-tip-border, var(--sat-state-info))",
+    backgroundColor: "var(--sat-callout-tip-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-success": {
-    borderLeft: "3px solid var(--sat-callout-success-border, #22c55e)",
-    backgroundColor: "var(--sat-callout-success-bg, rgba(34,197,94,0.12))",
+    borderLeft: "4px solid var(--sat-callout-success-border, var(--sat-state-success))",
+    backgroundColor: "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-question": {
-    borderLeft: "3px solid var(--sat-callout-question-border, #eab308)",
-    backgroundColor: "var(--sat-callout-question-bg, rgba(234,179,8,0.12))",
+    borderLeft: "4px solid var(--sat-callout-question-border, var(--sat-state-warning))",
+    backgroundColor: "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-warning": {
-    borderLeft: "3px solid var(--sat-callout-warning-border, #f97316)",
-    backgroundColor: "var(--sat-callout-warning-bg, rgba(249,115,22,0.12))",
+    borderLeft: "4px solid var(--sat-callout-warning-border, var(--sat-state-warning))",
+    backgroundColor: "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-failure": {
-    borderLeft: "3px solid var(--sat-callout-failure-border, #ef4444)",
-    backgroundColor: "var(--sat-callout-failure-bg, rgba(239,68,68,0.12))",
+    borderLeft: "4px solid var(--sat-callout-failure-border, var(--sat-state-danger))",
+    backgroundColor: "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-danger": {
-    borderLeft: "3px solid var(--sat-callout-danger-border, #ef4444)",
-    backgroundColor: "var(--sat-callout-danger-bg, rgba(239,68,68,0.12))",
+    borderLeft: "4px solid var(--sat-callout-danger-border, var(--sat-state-danger))",
+    backgroundColor: "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-bug": {
-    borderLeft: "3px solid var(--sat-callout-bug-border, #ef4444)",
-    backgroundColor: "var(--sat-callout-bug-bg, rgba(239,68,68,0.12))",
+    borderLeft: "4px solid var(--sat-callout-bug-border, var(--sat-state-danger))",
+    backgroundColor: "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-example": {
-    borderLeft: "3px solid var(--sat-callout-example-border, #a855f7)",
-    backgroundColor: "var(--sat-callout-example-bg, rgba(168,85,247,0.12))",
+    borderLeft: "4px solid var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
+    backgroundColor: "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-quote": {
-    borderLeft: "3px solid var(--sat-callout-quote-border, #94a3b8)",
-    backgroundColor: "var(--sat-callout-quote-bg, rgba(148,163,184,0.12))",
+    borderLeft: "4px solid var(--sat-callout-quote-border, var(--sat-text-muted))",
+    backgroundColor: "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
   },
 });
 
@@ -108,16 +115,20 @@ export class CalloutHeaderWidget extends WidgetType {
     const header = document.createElement("div");
     header.className = "cm-callout-header";
     header.style.backgroundColor = colors.bg;
-    header.style.borderLeft = `3px solid ${colors.border}`;
+    header.style.borderLeft = `4px solid ${colors.border}`;
+    header.style.borderTopLeftRadius = "var(--sat-radius-md, 6px)";
+    header.style.borderTopRightRadius = "var(--sat-radius-md, 6px)";
 
     const iconWrapper = document.createElement("span");
     iconWrapper.style.color = colors.icon;
     iconWrapper.style.display = "flex";
+    iconWrapper.style.alignItems = "center";
     iconWrapper.innerHTML = icon;
     header.appendChild(iconWrapper);
 
     const titleSpan = document.createElement("span");
     titleSpan.style.color = colors.border;
+    titleSpan.style.fontWeight = "600";
     titleSpan.textContent =
       this.title || canonical.charAt(0).toUpperCase() + canonical.slice(1);
     header.appendChild(titleSpan);
@@ -125,6 +136,7 @@ export class CalloutHeaderWidget extends WidgetType {
     if (this.fold !== "") {
       const foldBtn = document.createElement("span");
       foldBtn.className = "cm-callout-fold";
+      foldBtn.style.color = colors.icon;
       foldBtn.textContent = this.fold === "+" ? "▾" : "▸";
       foldBtn.addEventListener("click", (e) => {
         e.preventDefault();
