@@ -4,9 +4,9 @@ import type { DecorationCollector, DecorationContext } from "./types";
 
 export const BLOCKQUOTES_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-blockquote": {
-    borderLeft: "2px solid var(--sat-editor-blockquote-border, #a78bfa)",
-    paddingLeft: "0.9rem",
-    color: "var(--sat-editor-blockquote-text, #cbd5f5)",
+    borderLeft: "2px solid var(--sat-editor-blockquote-border, var(--sat-text-muted))",
+    paddingLeft: "1em",
+    color: "var(--sat-editor-blockquote-text, var(--sat-text-muted))",
   },
 });
 

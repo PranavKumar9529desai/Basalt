@@ -112,7 +112,7 @@
 }
 
 .cm-live-blockquote {
-  border-left-color: var(--sat-editor-blockquote-border, #334155);
+  border-left-color: var(--sat-editor-blockquote-border, var(--sat-text-muted));
   color: var(--sat-editor-blockquote-text, var(--sat-text-muted));
 }
 
