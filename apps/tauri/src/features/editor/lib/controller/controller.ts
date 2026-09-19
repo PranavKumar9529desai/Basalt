@@ -17,6 +17,7 @@ import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../../lib/pasteAsPicker";
 import { taskStatusChar } from "./helpers";
 import type { NoteIO, EditorControllerOptions } from "./types";
+import { useActiveNoteStore, computeDocStats } from "../../store/activeNote";
 
 /**
  * Single owner of the EditorView and the per-tab caching layer.
@@ -54,6 +55,7 @@ export class EditorController {
   private scrollRef = new Map<string, number>();
   private dirtyRef = new Set<string>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private statsTimer: ReturnType<typeof setTimeout> | null = null;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
   private pluginUnsubscribe?: () => void;
@@ -78,6 +80,16 @@ export class EditorController {
         this.services.markTabDirty(tabId, true);
         this.io.setSaveStatus("unsaved");
         this.scheduleSave();
+
+        // Debounce word & character count updates (never per-keystroke in React)
+        if (this.currentTab?.id === tabId) {
+          if (this.statsTimer) clearTimeout(this.statsTimer);
+          this.statsTimer = setTimeout(() => {
+            useActiveNoteStore
+              .getState()
+              .setDocStats(computeDocStats(state.doc.toString()));
+          }, 200);
+        }
       },
       onSelectionChange: (from, to, empty) => {
         this.services.emitLifecycleEvent?.("editor:selection-changed", {
@@ -350,6 +362,9 @@ export class EditorController {
       this.statesRef.set(t.id, cached);
       view.setState(cached);
       this.setMode(t.viewMode ?? "edit", true);
+      useActiveNoteStore
+        .getState()
+        .setDocStats(computeDocStats(cached.doc.toString()));
       this.onDocumentReady?.();
       view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
       this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
@@ -377,6 +392,9 @@ export class EditorController {
       this.statesRef.set(t.id, state);
       view.setState(state);
       this.setMode(t.viewMode ?? "edit", true);
+      useActiveNoteStore
+        .getState()
+        .setDocStats(computeDocStats(text));
       this.onDocumentReady?.();
       view.scrollDOM.scrollTop = 0;
       if (t.line) this.revealLine(t.line);
@@ -526,6 +544,10 @@ export class EditorController {
   destroy() {
     this.pluginUnsubscribe?.();
     this.cancelScheduledSave();
+    if (this.statsTimer) {
+      clearTimeout(this.statsTimer);
+      this.statsTimer = null;
+    }
     this.view?.destroy();
     this.view = null;
   }

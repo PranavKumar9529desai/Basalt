@@ -1,25 +1,38 @@
 import { commandService } from "@workspace/commands";
 import { Button } from "@workspace/ui/components/ui/button";
 import { usePluginsStore } from "../features/plugins";
+import { useActiveNoteStore } from "../features/editor";
 
 /**
  * StatusBar — The 24px bottom bar of the workspace (ADR-056).
  *
  * Provides a clean status surface with `--sat-*` theme tokens:
- * - Left slot: Workspace and editor status indicators.
+ * - Left slot: Workspace and editor status indicators (e.g. Ready, word count, char count).
  * - Right slot: Dynamic plugin status items (e.g., Pomodoro timer, sync indicators).
  */
 export function StatusBar() {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
   const statusBarItems = Object.values(statusBarMap);
+  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const docStats = useActiveNoteStore((s) => s.docStats);
 
   return (
     <footer
       data-basalt-status-bar=""
       className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] text-xs text-[var(--sat-text-secondary)] select-none z-10"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <span className="text-[11px] opacity-70">Ready</span>
+        {activeNote && docStats && (
+          <div className="flex items-center gap-3 text-[11px] text-[var(--sat-text-muted)] font-normal">
+            <span data-testid="status-word-count">
+              {docStats.words.toLocaleString()} {docStats.words === 1 ? "word" : "words"}
+            </span>
+            <span data-testid="status-character-count">
+              {docStats.characters.toLocaleString()} {docStats.characters === 1 ? "character" : "characters"}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
