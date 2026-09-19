@@ -9,25 +9,25 @@ const TAG_RE = /#([a-zA-Z][a-zA-Z0-9/_-]*)/g;
 export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-inline-code": {
     fontFamily: "var(--sat-font-mono)",
-    backgroundColor: "var(--sat-editor-inline-bg, #111827)",
-    borderRadius: "4px",
-    padding: "0.1rem 0.3rem",
+    backgroundColor: "var(--sat-editor-inline-bg, var(--sat-surface-2))",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+    padding: "0.1rem 0.35rem",
   },
   ".cm-live-wikilink": {
-    color: "var(--sat-editor-accent, #a78bfa)",
+    color: "var(--sat-editor-accent, var(--sat-accent-primary))",
     cursor: "pointer",
     textDecoration: "underline",
     textDecorationColor: "transparent",
     transition: "text-decoration-color 0.2s ease",
   },
   ".cm-live-wikilink:hover": {
-    textDecorationColor: "var(--sat-editor-accent, #a78bfa)",
+    textDecorationColor: "var(--sat-editor-accent, var(--sat-accent-primary))",
   },
   ".cm-live-highlight": {
-    backgroundColor: "var(--sat-highlight-bg, rgba(234,179,8,0.25))",
+    backgroundColor: "var(--sat-highlight-bg, color-mix(in srgb, var(--sat-accent-primary) 25%, transparent))",
     color: "var(--sat-highlight-color, inherit)",
-    borderRadius: "2px",
-    padding: "0 0.1rem",
+    borderRadius: "var(--sat-radius-sm, 2px)",
+    padding: "0 0.15rem",
   },
   ".cm-live-strikethrough": {
     textDecoration: "line-through",
@@ -35,8 +35,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   },
   ".cm-live-tag": {
     display: "inline-block",
-    backgroundColor: "var(--sat-tag-bg, rgba(99,102,241,0.15))",
-    color: "var(--sat-tag-color, #818cf8)",
+    backgroundColor: "var(--sat-tag-bg, color-mix(in srgb, var(--sat-accent-primary) 12%, transparent))",
+    color: "var(--sat-tag-color, var(--sat-accent-primary))",
     borderRadius: "9999px",
     padding: "0.15rem 0.65rem",
     fontSize: "0.8em",
@@ -45,6 +45,7 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   },
   ".cm-live-tag:hover": {
     cursor: "pointer",
+    backgroundColor: "var(--sat-tag-hover-bg, color-mix(in srgb, var(--sat-accent-primary) 20%, transparent))",
   },
   ".cm-live-strong": {
     fontWeight: "700",
@@ -52,11 +53,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-em": {
     fontStyle: "italic",
   },
-  // Inline HTML tags stay visible, editable raw source; container-tag
-  // render-reveal is deferred to avoid mXSS risk. A subtle mark sets them apart
-  // without touching the document text.
   ".cm-live-html-tag": {
-    color: "var(--sat-editor-accent, #a78bfa)",
+    color: "var(--sat-editor-accent, var(--sat-accent-primary))",
     opacity: "0.85",
   },
 });
