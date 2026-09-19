@@ -12,8 +12,8 @@
  *
  * Lives in shared/ because it wires features/editor + features/tabs together
  * (the active-editor authority is shared/activeEditor.ts), same as the
- * editor-typing body. Tiers are real-note sizes; 1MB is pathological and
- * gated to the representative prod bench bin.
+ * editor-typing body. Tiers are real-note sizes (KBs); 1MB notes were
+ * pathological and pinned the suite — see docs/performance-baseline.md.
  *
  * Target: open-cold paint p95 < 150ms (Obsidian-class; recorded in
  * docs/performance-baseline.md).
@@ -79,10 +79,6 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     { id: "1KB", build: async () => ({ size: 1024, name: "bench-note-1kb.md" }) },
     { id: "10KB", build: async () => ({ size: 10 * 1024, name: "bench-note-10kb.md" }) },
     { id: "100KB", build: async () => ({ size: 100 * 1024, name: "bench-note-100kb.md" }) },
-    // Pathological (real notes sit in the KBs); representative prod bin only.
-    ...(import.meta.env.DEV
-      ? []
-      : [{ id: "1MB", build: async () => ({ size: 1024 * 1024, name: "bench-note-1mb.md" }) }]),
   ],
 
   phases: [

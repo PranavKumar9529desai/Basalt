@@ -194,6 +194,30 @@ describe("runSurface — restoration staircase", () => {
     expect(run.failed).toBe(true);
   });
 
+  it("settles between tiers: t1 finishes (tier-end) before t2 starts, in order", async () => {
+    const events: string[] = [];
+    const s = spec({
+      tiers: [
+        { id: "t1", build: async () => 1 },
+        { id: "t2", build: async () => 2 },
+      ],
+    });
+    const run = await runSurface(entry(s), services, {
+      warmup: 1,
+      reps: 1,
+      onProgress: (u) => {
+        if (u.event === "tier-start" || u.event === "tier-end") {
+          events.push(`${u.event}:${u.tier}`);
+        }
+      },
+    });
+    expect(run.failed).toBe(false);
+    expect(events).toEqual(["tier-start:t1", "tier-end:t1", "tier-start:t2", "tier-end:t2"]);
+    expect(run.rows.map((r) => r.tier)).toEqual(["t1", "t2"]);
+    // Every tier's rows carry the phase kind the summary verdict uses.
+    expect(run.rows.every((r) => r.kind === "mount" || r.kind === "interaction")).toBe(true);
+  });
+
   it("a throwing mount also runs the staircase (unmount skipped, files closed)", async () => {
     const s = spec({
       mount: vi.fn(async (h: import("../src").MountHook, _fixture: unknown) => {

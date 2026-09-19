@@ -9,7 +9,7 @@
 */
 import { invoke } from "@tauri-apps/api/core";
 import type { BenchServices } from "@workspace/benchmarks";
-import { collectLeaves, useTabsStore } from "../../features/tabs";
+import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { resolveLeafType } from "../resolveLeafType";
 
 // ---- bench pane (Option A driver fix) ------------------------------------
@@ -20,6 +20,11 @@ import { resolveLeafType } from "../resolveLeafType";
 // restored) when the run finishes.
 let benchPaneId: string | null = null;
 let originalPane: string | null = null;
+// Fresh-app bootstrap: splitActivePane is a no-op with no active tab, so a
+// bench run from an empty editor first seeds a throwaway scratch note to
+// split from; its tab is closed right after the split and its file is
+// deleted with the pane (never visible to the user's workspace).
+let scratchSeed: { tabId: string; path: string } | null = null;
 
 function benchPaneAlive(id: string | null): boolean {
   return (
@@ -29,7 +34,7 @@ function benchPaneAlive(id: string | null): boolean {
 }
 
 /** Open (or re-activate) the dedicated bench pane. */
-function ensureBenchPane(): void {
+async function ensureBenchPane(): Promise<void> {
   const store = useTabsStore.getState();
   if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
     store.activatePane(benchPaneId);
@@ -37,6 +42,25 @@ function ensureBenchPane(): void {
   }
   const before = store.activePaneId;
   originalPane = before;
+  // splitActivePane no-ops without an active tab (panes.ts) — a fresh app
+  // has none, so seed a scratch note the split can clone. Stale seeds from a
+  // crashed prior run block create_note (existing name), so clear first.
+  const leaf = findLeaf(store.root, store.activePaneId);
+  if (leaf?.tabGroup.activeTabId == null && scratchSeed === null) {
+    await removeStaleFixture("bench-seed.md");
+    const created = await invoke<{ path: string; name: string }>(
+      "create_note",
+      { name: "bench-seed.md", parent: null },
+    );
+    await invoke("save_note", { path: created.path, content: "" });
+    const leafType = await resolveLeafType(created.path);
+    const tabId = useTabsStore.getState().openPinned({
+      path: created.path,
+      title: "bench-seed",
+      leafType,
+    });
+    scratchSeed = { tabId, path: created.path };
+  }
   store.splitActivePane("vertical");
   const after = useTabsStore.getState().activePaneId;
   if (after === before) {
@@ -47,10 +71,17 @@ function ensureBenchPane(): void {
     throw new Error("[benchmarks] no active tab to split the bench pane into");
   }
   benchPaneId = after;
+  // The seed was only scaffolding for the split — drop its tab from the
+  // USER's pane (the bench pane holds the clone; dispose cleans the file).
+  if (scratchSeed) {
+    useTabsStore.getState().closeTab(scratchSeed.tabId, { force: true });
+  }
 }
 
 /** Tear down the bench pane and restore the user's pre-run focus. */
 export function disposeBenchPane(): void {
+  const seed = scratchSeed;
+  scratchSeed = null;
   const store = useTabsStore.getState();
   if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
     store.closePane(benchPaneId);
@@ -60,6 +91,10 @@ export function disposeBenchPane(): void {
   }
   benchPaneId = null;
   originalPane = null;
+  if (seed) {
+    // The seed's tab already closed with the split; delete its file.
+    void invoke<boolean>("delete_paths", { paths: [seed.path] }).catch(() => {});
+  }
 }
 
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
@@ -80,7 +115,7 @@ async function removeStaleFixture(name: string): Promise<void> {
 }
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
-    ensureBenchPane();
+    await ensureBenchPane();
     await removeStaleFixture(name);
     // Canvas files are NOT notes: create_note forces the `.md` shell and
     // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
@@ -138,14 +173,14 @@ export const benchServices: BenchServices = {
   },
 
   async openViewTab(leafType, title) {
-    ensureBenchPane();
+    await ensureBenchPane();
     return useTabsStore.getState().openView(leafType, { title });
   },
 
   /** Open an EXISTING vault file as a tab — no instant-create, no write, so
    *  editor file-open benches can time only read→parse→mount→paint. */
   async openStored(path, opts) {
-    ensureBenchPane();
+    await ensureBenchPane();
     const leafType = opts?.leafType ?? (await resolveLeafType(path));
     return useTabsStore.getState().openPinned({
       path,

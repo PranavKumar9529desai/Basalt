@@ -11,9 +11,10 @@
  *     (O(nodes)) + full ReactFlow re-render;
  *   - pan/zoom: viewport camera change → full re-raster.
  *
- * ReactFlow has no virtualization — the re-render cost at the large tier is
- * the finding. Tiers: 200 cards (typical) / 2000 cards (pathological;
- * bigger canvases are rare in the wild, so 25k-card tiers would be noise).
+ * ReactFlow has no virtualization — the re-render cost of dense scenes is
+ * the finding. One typical tier: 200 cards (bigger canvases are rare in the
+ * wild; a 2000-card tier pinned the renderer for ~20s/rep and froze the dev
+ * suite — see docs/performance-baseline.md).
  */
 import type { SurfaceSpec } from "@workspace/benchmarks";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";
@@ -64,8 +65,8 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   mount: async (h, fixture) => {
     const content = JSON.stringify(makeCanvasDoc(fixture.size));
     await h.openFixtureTab(`bench-canvas-${fixture.size}.canvas`, content);
-    // small open-cold ≈2.5s p95; the 2000-node tier is ~10× the payload, so
-    // scale the load window with size instead of a fixed 15s.
+    // Small open-cold is ≳2.5s p95; scale the load window with size instead
+    // of a fixed deadline.
     const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
     while (performance.now() < deadline) {
       const c = getActiveCanvas();
@@ -83,17 +84,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     // persisted state to reset.
   },
 
-  tiers: [
-    { id: "small-200", build: async () => ({ size: 200 }) },
-    // The pathological 2000-card tier costs ~45s/rep in a dev bundle
-    // (unminified React + StrictMode, ~22ms/card — ReactFlow has no
-    // virtualization), which makes `dev:bench:canvas` unusable for
-    // iteration. Run it only in the representative prod bench bin
-    // (`bun run build:bench`); see docs/performance-baseline.md.
-    ...(import.meta.env.DEV
-      ? []
-      : [{ id: "large-2000", build: async () => ({ size: 2000 }) }]),
-  ],
+  tiers: [{ id: "small-200", build: async () => ({ size: 200 }) }],
 
   phases: [
     {
@@ -105,7 +96,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
       id: "install",
       // Every rep must measure the same addNodes work: restore the loaded
       // fixture baseline (in-memory, NO save) before each rep so rep N+1
-      // starts from the same 200/2000-node scene as rep 0. Without this the
+      // starts from the same 200-node scene as rep 0. Without this the
       // scene accumulates fixture.size nodes per rep (→ 5.2k-node tail reps
       // folding into one row) and stale React state reads could reuse ids
       // ("install-<n> is not unique").

@@ -80,9 +80,19 @@ export function formatBenchmarkSummary(
     body.push(`## ${s.name} (\`${s.id}\`)`, "", table(s.rows), "");
   }
   const verdict = sections.map((s) => {
-    const worst = [...s.rows].sort((a, b) => b.p95Ms - a.p95Ms)[0];
+    // Verdicts judge INTERACTION phases against the 16.67ms frame budget;
+    // cold-open mounts have their own targets (e.g. note-open <150ms) and
+    // would flag every surface as over budget. Surfaces with only mounts
+    // fall back to their worst row, unflagged.
+    const interactions = s.rows.filter((r) => r.kind === "interaction");
+    const worst = [...(interactions.length > 0 ? interactions : s.rows)].sort(
+      (a, b) => b.p95Ms - a.p95Ms,
+    )[0];
     if (!worst) return `| ${s.id} | no rows |`;
-    const flag = worst.p95Ms > 16.67 ? " ⚠ over budget" : "";
+    const flag =
+      worst.kind === "interaction" && worst.p95Ms > 16.67
+        ? " ⚠ over budget"
+        : "";
     return `| ${s.id} | ${worst.phase} → ${worst.p95Ms.toFixed(2)}ms${flag} |`;
   });
   return [

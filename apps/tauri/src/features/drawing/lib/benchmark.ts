@@ -8,8 +8,9 @@
  *   - install: updateScene element commit → debounced save serialize;
  *   - pan / zoom: updateScene appState camera change → full canvas re-raster.
  *
- * Tiers: 200 elements (typical) / 2000 (pathological; real drawings rarely
- * exceed low hundreds, so a 25k-element tier would be synthetic noise).
+ * One typical tier: 200 elements (real drawings rarely exceed low hundreds;
+ * a 2000-element tier was pathological to bootstrap — see
+ * docs/performance-baseline.md — so 25k-element tiers would be noise).
  */
 import type { SurfaceSpec } from "@workspace/benchmarks";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -94,8 +95,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       `bench-drawing-${fixture.size}.excalidraw`,
       makeDrawingScene(fixture.size),
     );
-    // small open-cold ≈1-2s; the 2000-element tier is ~10× the payload —
-    // Excalidraw bootstrap normalizes each element — so scale the window.
+    // Excalidraw bootstrap normalizes each element — scale the window.
     const deadline = performance.now() + Math.max(15_000, fixture.size * 25);
     while (performance.now() < deadline) {
       const api = getActiveDrawing();
@@ -113,14 +113,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
     // camera state in the scene file itself, which is deleted with it.
   },
 
-  tiers: [
-    { id: "small-200", build: async () => ({ size: 200 }) },
-    // 2000 elements is pathological and slow to bootstrap in dev; run it in
-    // the representative prod bench bin only (`bun run build:bench`).
-    ...(import.meta.env.DEV
-      ? []
-      : [{ id: "large-2000", build: async () => ({ size: 2000 }) }]),
-  ],
+  tiers: [{ id: "small-200", build: async () => ({ size: 200 }) }],
 
   phases: [
     {

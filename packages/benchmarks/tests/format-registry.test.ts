@@ -41,11 +41,38 @@ describe("formatBenchmarkReport", () => {
 });
 
 describe("formatBenchmarkSummary", () => {
-  it("flags the worst p95 when it exceeds the 16.67ms frame budget", () => {
+  it("flags the worst interaction p95 when it exceeds the 16.67ms frame budget", () => {
     const md = formatBenchmarkSummary([
-      { id: "graph", name: "Graph", rows: [row({ phase: "pan", p95Ms: 24.1 })] },
+      {
+        id: "graph",
+        name: "Graph",
+        rows: [row({ phase: "pan", p95Ms: 24.1, kind: "interaction" })],
+      },
     ]);
     expect(md).toContain("| graph | pan → 24.10ms ⚠ over budget |");
+  });
+
+  it("does NOT flag cold-open mounts against the interaction frame budget", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "note-open",
+        name: "Note open",
+        rows: [row({ phase: "open-cold", p95Ms: 242.1, kind: "mount" })],
+      },
+    ]);
+    expect(md).toContain("| note-open | open-cold → 242.10ms |");
+    expect(md).not.toContain("⚠");
+  });
+
+  it("mount-only surfaces fall back to their worst row, unflagged", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "note-open",
+        name: "Note open",
+        rows: [row({ phase: "open-cold", p95Ms: 242.1, kind: "mount" })],
+      },
+    ]);
+    expect(md).toContain("open-cold → 242.10ms");
   });
 
   it("leaves in-budget verdicts unflagged", () => {

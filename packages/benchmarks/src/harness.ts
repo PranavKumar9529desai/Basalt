@@ -30,6 +30,10 @@ export interface StatRow {
   maxMs: number;
   /** Optional row annotation (e.g. "alpha settled", "27k nodes"). */
   note?: string;
+  /** Row category — "mount" (cold open) or "interaction". Summary verdicts
+   *  flag interaction phases against the frame budget; mounts have their own
+   *  targets (note-open <150ms) and must never be flagged as over budget. */
+  kind?: "mount" | "interaction";
 }
 
 export interface StepResult {

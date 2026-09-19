@@ -35,6 +35,10 @@ import { resolveActiveController } from "../activeEditor";
 import { getActiveView } from "./editorCommands";
 
 let watchdogActive = false;
+// Re-entrancy latch: the surface suite runs through ONE bench pane and ONE
+// status line — a second command mid-run would hijack the run's pane clone
+// and race the report chain. Reject instead.
+let benchRunInProgress = false;
 if (import.meta.env.DEV || __VITE_BENCH__) {
 
   const report = async (
@@ -159,6 +163,23 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   // `dev:bench:all`. Entries are registered in ../benchmarks/registrations;
   // each runs through the kernel (packages/benchmarks), which owns the
   // restoration staircase and error containment.
+  const guard = (fn: () => void | Promise<unknown>) => {
+    if (benchRunInProgress) {
+      console.warn("[benchmarks] run already in progress — ignored");
+      resolveActiveController()?.io.setStatus(
+        "Benchmark already running — wait for it to finish",
+      );
+      return;
+    }
+    benchRunInProgress = true;
+    Promise.resolve()
+      .then(fn)
+      .catch((err) => console.error("[benchmarks] run failed:", err))
+      .finally(() => {
+        benchRunInProgress = false;
+      });
+  };
+
   const writeBenchReport = async (fileName: string, md: string) => {
     const path = await invoke<string>("write_dev_report", {
       fileName,
@@ -170,6 +191,9 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   const runEntry = async (
     e: BenchmarkEntry,
     writeFile: boolean,
+    // true for `dev:bench:all`: the bench pane persists across entries (one
+    // split/close instead of one per surface) and is disposed by the caller.
+    persistPane = false,
   ): Promise<BenchmarkSection> => {
     // Partial reports: each completed phase's rows land on disk immediately
     // (serialized through one chain so a late partial can never overwrite a
@@ -236,26 +260,32 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       }
       return { id: e.id, name: e.name, rows, notes: [] };
     } finally {
-      disposeBenchPane();
+      if (!persistPane) disposeBenchPane();
     }
   };
 
   for (const e of getBenchmarks()) {
     commandService.registerCommand(`dev:bench:${e.id}`, () => {
-      void runEntry(e, true);
+      guard(() => runEntry(e, true));
     });
   }
 
   commandService.registerCommand("dev:bench:all", () => {
-    void (async () => {
+    guard(async () => {
       const sections: BenchmarkSection[] = [];
-      for (const e of getBenchmarks()) {
-        sections.push(await runEntry(e, true));
+      try {
+        for (const e of getBenchmarks()) {
+          sections.push(await runEntry(e, true, true));
+        }
+        await writeBenchReport(
+          "benchmarks-summary.md",
+          formatBenchmarkSummary(sections),
+        );
+      } finally {
+        // ONE pane lifecycle for the whole all-run (split at start, single
+        // close when every surface finished or failed).
+        disposeBenchPane();
       }
-      await writeBenchReport(
-        "benchmarks-summary.md",
-        formatBenchmarkSummary(sections),
-      );
-    })();
+    });
   });
 }

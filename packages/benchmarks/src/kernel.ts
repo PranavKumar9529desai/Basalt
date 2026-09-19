@@ -302,6 +302,11 @@ async function runSurfaceSpec(
     }
     emit({ event: "tier-end", tier: tier.id });
     if (failed) break;
+    // Drain the event loop between tiers: heavy unmounts + IPC fixture
+    // deletes leave React cleanups and writes queued; stepping straight
+    // into the next tier's build starves them (mount churn tails accumulate
+    // under memory pressure). NOT timed.
+    await settle();
   }
 
   return { id: entry.id, name: entry.name, rows, notes, failed, error: failure };
@@ -396,6 +401,7 @@ async function runMountPhase(
     p50Ms: stats.p50Ms,
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
+    kind: "mount",
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
   return { leaf, row };
@@ -494,6 +500,7 @@ async function runInteractionPhase(
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
     note: phase.note,
+    kind: "interaction",
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
   return row;

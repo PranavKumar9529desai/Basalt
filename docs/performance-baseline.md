@@ -193,6 +193,12 @@ est **1345ms** (target <800ms; no-vault boot defers vault load work).
   memory the same surface completes in seconds. **Run the suite with ≥2GB free
   RAM**; the watchdog cannot preempt a synchronous main-thread block.
 
+**Tier deletions (2026-09-19, post-baseline):** the pathological prod-gated
+tiers above — note-open 1MB and canvas/drawing large-2000 — were removed; the
+suite now runs one typical tier per surface and no longer freezes the renderer
+mid-`dev:bench:all`. Re-record a fresh baseline at your next representative run
+(cold opens for canvas/drawing and note-open >10KB remain the headline).
+
 ## To re-baseline after a change
 
 ```
