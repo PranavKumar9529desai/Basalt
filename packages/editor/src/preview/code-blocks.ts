@@ -117,10 +117,17 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // footer chrome is absolutely positioned so it never consumes line height.
   // Together this makes the block's total height identical whether the caret is
   // inside (raw source) or outside (chrome) — no layout jump on reveal.
-  ".cm-line.cm-live-code, .cm-line.cm-live-code-begin, .cm-line.cm-live-code-end":
-    {
-      backgroundColor: "var(--sat-editor-code-bg, #0a0f1a)",
-    },
+  ".cm-line.cm-live-code": {
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
+    fontFamily:
+      "var(--sat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
+    fontSize: "0.875em",
+    lineHeight: "1.5",
+    paddingInlineStart: "16px",
+    paddingInlineEnd: "16px",
+    direction: "ltr",
+    tabSize: 4,
+  },
   // End (bottom) strip: rounded bottom corners. No fixed height — this line is
   // a normal line in both caret states (raw closing fence when editing, empty
   // footer widget when the chrome is shown), so its height is already invariant.
@@ -129,6 +136,9 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-code-end": {
     borderBottomLeftRadius: "6px",
     borderBottomRightRadius: "6px",
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
+    paddingInlineStart: "16px",
+    paddingInlineEnd: "16px",
   },
   // Begin (top) strip: fixed height so the code block's top edge is invariant
   // whether the caret is inside (raw fence sits in the reserved strip) or
@@ -138,47 +148,60 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     height: "var(--sat-editor-code-strip, 2.25em)",
     borderTopLeftRadius: "6px",
     borderTopRightRadius: "6px",
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
+    paddingInlineStart: "16px",
+    paddingInlineEnd: "16px",
+  },
+  ".cm-line.cm-live-code-begin.cm-line.cm-live-code-end": {
+    borderRadius: "6px",
   },
   ".cm-code-header": {
     position: "absolute",
     top: "0",
     left: "0",
     right: "0",
+    height: "var(--sat-editor-code-strip, 2.25em)",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "2px 12px 0 12px",
-    backgroundColor: "var(--sat-editor-code-bg, #0a0f1a)",
+    padding: "0 12px",
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     borderTopLeftRadius: "6px",
     borderTopRightRadius: "6px",
     userSelect: "none",
     pointerEvents: "none",
+    zIndex: 1,
   },
   ".cm-code-copy-btn": {
     pointerEvents: "auto",
     background: "transparent",
     border: "none",
-    color: "var(--sat-editor-code-muted, #64748b)",
+    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
     cursor: "pointer",
-    padding: "4px 8px",
+    padding: "3px 8px",
     borderRadius: "4px",
-    fontSize: "0.75em",
-    display: "flex",
+    fontSize: "0.75rem",
+    fontFamily: "var(--sat-font-sans)",
+    display: "inline-flex",
     alignItems: "center",
-    gap: "6px",
-    transition: "all 0.2s",
+    gap: "5px",
+    transition: "background-color 120ms ease, color 120ms ease",
   },
   ".cm-code-copy-btn:hover": {
-    backgroundColor: "var(--sat-editor-code-hover-bg, #1e293b)",
-    color: "var(--sat-editor-code-hover-text, #cbd5e1)",
+    backgroundColor: "var(--sat-editor-code-hover-bg, var(--sat-surface-3))",
+    color: "var(--sat-editor-code-hover-text, var(--sat-text-primary))",
+  },
+  ".cm-code-copy-btn:active": {
+    transform: "scale(0.97)",
   },
   ".cm-code-lang-tag": {
     fontSize: "0.75rem",
     letterSpacing: "0.05em",
-    color: "var(--sat-editor-code-muted, #64748b)",
+    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
     fontWeight: "600",
-    fontFamily:
-      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+    fontFamily: "var(--sat-font-mono)",
+    textTransform: "lowercase",
+    opacity: "0.9",
   },
 });
 

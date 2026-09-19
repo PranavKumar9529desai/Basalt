@@ -76,7 +76,19 @@ export class FrontmatterWidget extends WidgetType {
 
     const header = document.createElement("div");
     header.className = "cm-frontmatter-properties-header";
-    header.textContent = "Properties";
+
+    const chevron = document.createElement("span");
+    chevron.className = "cm-fm-collapse-icon";
+    chevron.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+
+    const title = document.createElement("span");
+    title.className = "cm-frontmatter-properties-title";
+    title.textContent = "Properties";
+
+    header.append(chevron, title);
+    header.addEventListener("click", () => {
+      root.classList.toggle("is-collapsed");
+    });
     root.appendChild(header);
 
     const rows = document.createElement("div");

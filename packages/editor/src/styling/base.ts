@@ -16,18 +16,27 @@ const baseTheme = EditorView.theme({
   ".cm-scroller": {
     overflowY: "auto",
     overflowX: "hidden",
-    // Responsive gutters — at least 32px, scales to 5% on wider panes.
-    // Content area ends up ~90% of pane width with comfortable margins.
-    padding: "24px max(32px, 5%)",
+    // Obsidian file-margins: 32px padding with stable scrollbar gutter
+    padding: "32px",
+    scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-sans)",
   },
   // Scroller-injected inline title (ADR-023): the scroller is a flex row by
   // default; column direction stacks the title slot above the content so it
-  // scrolls with the document. The scroller remains full width so its
-  // scrollbar stays at the pane edge. Its document children use the same
-  // configurable readable width, mirroring Obsidian's `.cm-sizer` model.
+  // scrolls with the document.
   "&[data-basalt-title] .cm-scroller": {
     flexDirection: "column",
+  },
+  // Obsidian .cm-sizer readable-width model: centering .cm-sizer ensures all
+  // internal CM6 layers (content, selection layer, cursor layer) stay aligned.
+  ".cm-sizer": {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
+    width: "100%",
+    minHeight: "100%",
+    maxWidth: "var(--sat-editor-readable-width, 70ch)",
+    marginInline: "auto",
   },
   "&[data-basalt-title] .cm-scroller > .cm-content": {
     width: "100%",
@@ -49,10 +58,12 @@ const baseTheme = EditorView.theme({
     marginInline: "auto",
     flex: "0 0 auto",
     caretColor: "var(--sat-editor-caret, var(--sat-text-primary))",
+    padding: "0",
   },
   ".cm-line": {
     lineHeight: "var(--sat-editor-line-height, 1.6)",
     maxWidth: "var(--sat-editor-readable-width, 70ch)",
+    padding: "0",
   },
   ".cm-scroller-title button, .cm-scroller-title input": {
     fontSize: "var(--sat-editor-title-size, 2em)",
