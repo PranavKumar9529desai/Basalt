@@ -67,6 +67,16 @@ registerBenchmark({
 });
 
 registerBenchmark({
+  id: "note-open",
+  name: "Note open",
+  kind: "note",
+  load: async () => {
+    const { noteOpenBenchSpec } = await import("./noteOpen");
+    return noteOpenBenchSpec;
+  },
+});
+
+registerBenchmark({
   id: "graph",
   name: "Graph",
   kind: "view",

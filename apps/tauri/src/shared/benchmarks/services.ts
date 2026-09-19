@@ -142,6 +142,18 @@ export const benchServices: BenchServices = {
     return useTabsStore.getState().openView(leafType, { title });
   },
 
+  /** Open an EXISTING vault file as a tab — no instant-create, no write, so
+   *  editor file-open benches can time only read→parse→mount→paint. */
+  async openStored(path, opts) {
+    ensureBenchPane();
+    const leafType = opts?.leafType ?? (await resolveLeafType(path));
+    return useTabsStore.getState().openPinned({
+      path,
+      title: opts?.title,
+      leafType,
+    });
+  },
+
   async closeTab(tabId) {
     useTabsStore.getState().closeTab(tabId, { force: true });
   },

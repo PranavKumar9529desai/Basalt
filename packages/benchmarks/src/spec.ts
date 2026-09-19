@@ -17,6 +17,16 @@ export interface MountHook {
   openFixtureTab(name: string, content: string): Promise<string>;
   /** Open a workbench view tab (openView). Returns the tab id. */
   openViewTab(leafType: string, title: string): Promise<string>;
+  /** Open an EXISTING fixture file as a tab — no write. Creation is the
+   *  caller's job, timed OUT of the measured window (editor file-open
+   *  benches: the fixture must exist before the timed rep starts, so the
+   *  write cost never pollutes the read→parse→mount→paint measurement).
+   *  Returns the tab id; the kernel closes the tab per rep, and the
+   *  underlying file is the caller's to create/free. */
+  openStored(
+    path: string,
+    opts?: { leafType?: string; title?: string },
+  ): Promise<string>;
   /** Close a tab by id (force). */
   closeTab(tabId: string): Promise<void>;
   /** Create a fixture FILE without opening a tab (e.g. search-preview backing
@@ -155,6 +165,12 @@ export interface RunOptions {
   warmup?: number;
   /** Default 20. */
   reps?: number;
+  /** Outer watchdog cap (ms): any surface await — tier build, mount,
+   *  unmount, phase reset, or async step — that outlives this becomes an
+   *  ERROR" TIMEOUT row, and the run continues. A hung surface must surface
+   *  as data + a complete summary, never a silent stall of `dev:bench:all`.
+   *  Default 120000. `<= 0` disables the watchdog. */
+  timeoutMs?: number;
   /** Per-rep progress callback — makes long bench runs visible in the
    *  live app and lets the app layer write partial reports. */
   onProgress?: (update: ProgressUpdate) => void;

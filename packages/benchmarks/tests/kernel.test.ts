@@ -10,6 +10,7 @@ const services: BenchServices = {
   openFixtureTab: vi.fn(async (_name: string, _content: string) => "fixture.md"),
   deleteFixtureTab: vi.fn(async () => {}),
   openViewTab: vi.fn(async (_leafType: string, _title: string) => "tab:view://x"),
+  openStored: vi.fn(async (_path: string) => "tab:stored"),
   closeTab: vi.fn(async () => {}),
   writeFixtureFile: vi.fn(async (_name: string, _content: string) => "fixture.md"),
 };
@@ -123,6 +124,44 @@ describe("runSurface — restoration staircase", () => {
     expect(run2.failed).toBe(false);
     expect(services.writeFixtureFile).toHaveBeenCalledTimes(3);
     expect(services.deleteFixtureTab).toHaveBeenCalledTimes(3); // tier end only — no between-rep deletes (that would be 5)
+  });
+
+  it("openStored closes the tab per rep but never deletes the underlying file", async () => {
+    services.closeTab.mockClear();
+    services.deleteFixtureTab.mockClear();
+    const s = spec({
+      mount: vi.fn(async (h: MountHook) => {
+        await h.writeFixtureFile("stored.md", "content");
+        await h.openStored("stored.md", { leafType: "markdown", title: "stored" });
+        await frame();
+        return { open: true };
+      }),
+    });
+    const run = await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    expect(run.failed).toBe(false);
+    // 3 mounts → 2 per-rep tab closes + 1 tier-end close; openStored never
+    // routes through deleteFixtureTab — the underlying fixture file is the
+    // caller's resource, tracked separately via writeFixtureFile.
+    expect(vi.mocked(services.closeTab)).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(services.closeTab)).toHaveBeenCalledWith("tab:stored");
+    expect(vi.mocked(services.deleteFixtureTab)).not.toHaveBeenCalledWith(
+      "stored.md",
+    );
+  });
+
+  it("watchdog: a mount that never resolves becomes an ERROR row (no infinite stall)", async () => {
+    const s = spec({
+      mount: vi.fn(async () => new Promise<never>(() => {})),
+    });
+    const run = await runSurface(entry(s), services, {
+      warmup: 1,
+      reps: 1,
+      timeoutMs: 20,
+    });
+    expect(run.failed).toBe(true);
+    expect(run.error).toContain("timed out after 20ms");
+    expect(run.rows[0].note).toContain("timed out");
+    expect(vi.mocked(s.unmount)).toHaveBeenCalledTimes(0); // never mounted
   });
   it("unmount failures accumulate to notes without masking the run", async () => {
     const s = spec({
@@ -290,7 +329,7 @@ describe("runSurface — interaction timing", () => {
     const run = await runSurface(entry(s), services);
     const row = run.rows[1];
     expect(row.n).toBe(3);
-    expect(calls).toBe(6 + 3); // default warmup 6, spec.reps 3
+    expect(calls).toBe(2 + 3); // default warmup 2, spec.reps 3
   });
 });
 

@@ -85,6 +85,10 @@ export function makeDrawingScene(size: number): string {
 }
 
 export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
+  // Excalidraw cold-mount is the heaviest mount in the suite (200-element
+  // normalize + hachure raster per rep); dev iteration waits a long time for
+  // the first on-disk phase row. 2 reps keeps dev runs fast; prod keeps 8.
+  reps: import.meta.env.DEV ? 2 : undefined,
   mount: async (h, fixture) => {
     await h.openFixtureTab(
       `bench-drawing-${fixture.size}.excalidraw`,
@@ -111,7 +115,11 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
 
   tiers: [
     { id: "small-200", build: async () => ({ size: 200 }) },
-    { id: "large-2000", build: async () => ({ size: 2000 }) },
+    // 2000 elements is pathological and slow to bootstrap in dev; run it in
+    // the representative prod bench bin only (`bun run build:bench`).
+    ...(import.meta.env.DEV
+      ? []
+      : [{ id: "large-2000", build: async () => ({ size: 2000 }) }]),
   ],
 
   phases: [

@@ -59,6 +59,8 @@ export function makeCanvasDoc(size: number): {
 }
 
 export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
+  // Dev smoke: 2 reps keeps iterating fast (prod bench keeps the full 8).
+  reps: import.meta.env.DEV ? 2 : undefined,
   mount: async (h, fixture) => {
     const content = JSON.stringify(makeCanvasDoc(fixture.size));
     await h.openFixtureTab(`bench-canvas-${fixture.size}.canvas`, content);
@@ -83,7 +85,14 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
 
   tiers: [
     { id: "small-200", build: async () => ({ size: 200 }) },
-    { id: "large-2000", build: async () => ({ size: 2000 }) },
+    // The pathological 2000-card tier costs ~45s/rep in a dev bundle
+    // (unminified React + StrictMode, ~22ms/card — ReactFlow has no
+    // virtualization), which makes `dev:bench:canvas` unusable for
+    // iteration. Run it only in the representative prod bench bin
+    // (`bun run build:bench`); see docs/performance-baseline.md.
+    ...(import.meta.env.DEV
+      ? []
+      : [{ id: "large-2000", build: async () => ({ size: 2000 }) }]),
   ],
 
   phases: [
@@ -113,6 +122,10 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
             id: `install-${base + i}`,
             type: "canvasText",
             position: { x: (i % 50) * 320 + 10, y: Math.floor(i / 50) * 190 + 10 },
+            // Explicit dims like the fixture nodes (nodeKinds TEXT_SIZE) — no
+            // style means ReactFlow DOM-measures each node via ResizeObserver,
+            // the loop error + pathological slow install reps (bench:canvas).
+            style: { width: 250, height: 140 },
             data: { text: "" },
           }),
         );

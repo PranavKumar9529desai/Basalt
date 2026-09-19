@@ -33,8 +33,36 @@ import {
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
-const DEFAULT_WARMUP = 6;
-const DEFAULT_REPS = 20;
+// Fast defaults: 26 iterations/phase (6 warmup + 20) made dev:bench:all grind
+// for minutes on the heavy surfaces (graph cold-open ~3.3s × 26). 10 (2+8)
+// keeps p95 indicative while cutting wall time ~2.6×.
+const DEFAULT_WARMUP = 2;
+const DEFAULT_REPS = 8;
+const DEFAULT_TIMEOUT_MS = 120_000;
+
+/** Outer watchdog: any surface await (build/mount/unmount/reset/async step)
+ *  that outlives `ms` rejects — the per-phase catch turns it into a TIMEOUT
+ *  ERROR row, so a hung surface can never stall dev:bench:all indefinitely
+ *  with no report and no summary. Far above any legitimate phase cost. */
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  if (ms <= 0) return p;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`[benchmarks] ${label} timed out after ${ms}ms`)),
+      ms,
+    );
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
 
 /** Validate the spec once, before any side effect. */
 export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
@@ -137,6 +165,7 @@ async function runSurfaceSpec(
   const warmup = opts.warmup ?? DEFAULT_WARMUP;
   // Precedence: per-phase reps → run option → spec.reps → default.
   const reps = opts.reps ?? spec.reps ?? DEFAULT_REPS;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const rows: StatRow[] = [];
   const notes: string[] = [];
   let failed = false;
@@ -147,7 +176,11 @@ async function runSurfaceSpec(
     emit({ event: "tier-start", tier: tier.id });
     let fixture: unknown;
     try {
-      fixture = await tier.build();
+      fixture = await withTimeout(
+        Promise.resolve(tier.build()),
+        timeoutMs,
+        `tier "${tier.id}" build`,
+      );
     } catch (err) {
       failed = true;
       failure = message(err);
@@ -168,6 +201,15 @@ async function runSurfaceSpec(
       },
       openViewTab: async (leafType, title) => {
         const tabId = await services.openViewTab(leafType, title);
+        opened.tabIds.push(tabId);
+        return tabId;
+      },
+      // Open an EXISTING fixture file (creation was the fixture stanza's, so
+      // its cost stays out of the timed window). Tab is closed between mount
+      // reps + at tier end; the file (a writeFixtureFile resource, tracked in
+      // opened.files) is deleted once per tier, not per rep. 
+      openStored: async (path, opts) => {
+        const tabId = await services.openStored(path, opts);
         opened.tabIds.push(tabId);
         return tabId;
       },
@@ -198,12 +240,21 @@ async function runSurfaceSpec(
               phaseReps,
               notes,
               emit,
+              timeoutMs,
             );
             leaf = outcome.leaf;
             rows.push(outcome.row);
           } else {
             rows.push(
-              await runInteractionPhase(phase, tier, ctx, warmup, phaseReps, emit),
+              await runInteractionPhase(
+                phase,
+                tier,
+                ctx,
+                warmup,
+                phaseReps,
+                emit,
+                timeoutMs,
+              ),
             );
           }
         } catch (err) {
@@ -217,7 +268,11 @@ async function runSurfaceSpec(
       // Tier restoration staircase — guarded; errors accumulate, never mask.
       if (leaf !== undefined) {
         try {
-          await spec.unmount(leaf);
+          await withTimeout(
+            Promise.resolve(spec.unmount(leaf)),
+            timeoutMs,
+            `unmount (tier "${tier.id}")`,
+          );
         } catch (err) {
           notes.push(`unmount (tier "${tier.id}"): ${message(err)}`);
         }
@@ -269,13 +324,18 @@ async function runMountPhase(
   reps: number,
   notes: string[],
   progress?: (u: ProgressUpdate) => void,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<MountOutcome> {
   let leaf: unknown;
   const paints: number[] = [];
   for (let i = 0; i < warmup + reps; i += 1) {
     if (leaf !== undefined) {
       try {
-        await spec.unmount(leaf);
+        await withTimeout(
+          Promise.resolve(spec.unmount(leaf)),
+          timeoutMs,
+          `unmount rep ${i} (mount phase "${phase.id}")`,
+        );
       } catch (err) {
         notes.push(`unmount (mount phase rep ${i}): ${message(err)}`);
       }
@@ -296,7 +356,11 @@ async function runMountPhase(
       reps: warmup + reps,
     });
     const t0 = performance.now();
-    leaf = await spec.mount(hook, ctx.fixture); // resolves when interactive
+    leaf = await withTimeout(
+      spec.mount(hook, ctx.fixture), // resolves when interactive
+      timeoutMs,
+      `mount rep ${i} (mount phase: ${phase.id})`,
+    );
     await frame(); // first visible frame lands inside the measured window
     const paint = performance.now() - t0;
     if (i >= warmup) paints.push(paint);
@@ -351,6 +415,7 @@ async function runInteractionPhase(
   warmup: number,
   reps: number,
   progress?: (u: ProgressUpdate) => void,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<StatRow> {
   const commits: number[] = [];
   const paints: number[] = [];
@@ -370,7 +435,11 @@ async function runInteractionPhase(
     // folds heterogeneous samples into one row). NOT timed.
     if (phase.reset) {
       await settle();
-      await phase.reset(ctx);
+      await withTimeout(
+        Promise.resolve(phase.reset(ctx)),
+        timeoutMs,
+        `reset "${phase.id}" rep ${i}`,
+      );
       await settle();
     }
     progress?.({
@@ -387,16 +456,24 @@ async function runInteractionPhase(
       const t0 = performance.now();
       const r = phase.run(ctx);
       asyncMode = r instanceof Promise;
-      const done = asyncMode ? r : Promise.resolve();
-      await done;
+      const done = Promise.resolve(r);
+      await withTimeout(done, timeoutMs, `"${phase.id}" classification rep ${i}`);
       await frame();
       if (measured) paints.push(performance.now() - t0);
     } else if (asyncMode) {
       if (measured) {
-        const t = await stepAsync(() => Promise.resolve(phase.run(ctx)));
+        const t = await withTimeout(
+          stepAsync(() => Promise.resolve(phase.run(ctx))),
+          timeoutMs,
+          `"${phase.id}" rep ${i}`,
+        );
         paints.push(t.paint);
       } else {
-        await phase.run(ctx);
+        await withTimeout(
+          Promise.resolve(phase.run(ctx)),
+          timeoutMs,
+          `"${phase.id}" warmup rep ${i}`,
+        );
       }
     } else {
       const t = await step(() => void phase.run(ctx));

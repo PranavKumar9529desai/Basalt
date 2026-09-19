@@ -101,9 +101,9 @@ export interface TypingBenchmarkSample {
 export interface TypingBenchmarkOptions {
   /** Document sizes in bytes. Default: 1KB, 10KB, 100KB. */
   sizes?: number[];
-  /** Measured keystrokes per size. Default 200. */
+  /** Measured keystrokes per size. Default 100. */
   keystrokes?: number;
-  /** Untimed keystrokes per size before measuring. Default 20. */
+  /** Untimed keystrokes per size before measuring. Default 10. */
   warmup?: number;
   seed?: number;
   /**
@@ -138,8 +138,8 @@ export function runTypingBenchmark(
   opts: TypingBenchmarkOptions = {},
 ): TypingBenchmarkSample[] {
   const sizes = opts.sizes ?? [1024, 10 * 1024, 100 * 1024];
-  const keystrokes = opts.keystrokes ?? 200;
-  const warmup = opts.warmup ?? 20;
+  const keystrokes = opts.keystrokes ?? 100;
+  const warmup = opts.warmup ?? 10;
   const seed = opts.seed ?? 0x9e3779b9;
 
   const originalState = view.state;
