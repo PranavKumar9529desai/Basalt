@@ -14,6 +14,7 @@ Quick index over `docs/`. For the domain vocabulary, read [`CONTEXT.md`](../CONT
 | Benchmark vault fixtures                   | `vault-fixtures/README.md`                                           |
 | Planning map — WASM plugin system      | `wayfinder/plugin-system-map.md` (tickets in `wayfinder/tickets/`)     |
 | Plugin-system research                 | `research/plugin-systems/`                                              |
+| How do I extract & match Obsidian styles? | `obsidian-ui-alignment.md`                                           |
 | Agent skills docs (issues, triage, domain) | `agents/`                                                            |
 
 Rule of thumb: one screen of index, then lazy-load the detail. If you are

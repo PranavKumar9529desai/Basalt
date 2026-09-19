@@ -24,6 +24,7 @@ decisions.
 | [`docs/RELEASE.md`](./docs/RELEASE.md)                           | Release / CI work — triggers, cost model, macOS-tag-only rule, checklist | ⚠️ on demand        |
 | [`docs/adr/018-*.md`](docs/adr/018-registry-driven-workbench.md) | Registry / shell / leaf / pane work (the architectural spine)            | ⚠️ on demand        |
 | [`CONTEXT.md`](./CONTEXT.md)                                     | Domain vocabulary — naming anything new                                  | ⚠️ on demand        |
+| [`docs/obsidian-ui-alignment.md`](./docs/obsidian-ui-alignment.md)| Matching Obsidian UI, extracting app.css, debugging editor CSS           | ⚠️ on demand        |
 | [`docs/README.md`](./docs/README.md)                             | Finding any doc                                                          | ⚠️ on demand        |
 
 Rules for keeping this lean:
