@@ -91,24 +91,19 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     return (
       <div
         style={{ ...style, height: TREE_ROW_HEIGHT }}
-        className={cn(
-          "pr-2 border-l-2",
-          isSelected
-            ? "pl-[6px] border-[var(--sat-accent-primary)]"
-            : "pl-2 border-transparent",
-        )}
+        className="px-2"
       >
         <div
           className={cn(
-            "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden font-normal",
+            "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden",
             // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
             "transform-gpu transition-colors duration-75",
-            "rounded-md",
+            "rounded-md px-1",
             isEditing
-              ? "bg-[var(--sat-surface-2)]"
+              ? "bg-[var(--sat-surface-2)] font-normal"
               : isSelected
-                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_10%,transparent)] text-[var(--sat-text-primary)]"
-                : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_12%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-medium"
+                : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
             node.isCut ? "opacity-60" : "",
           )}
           role="treeitem"
