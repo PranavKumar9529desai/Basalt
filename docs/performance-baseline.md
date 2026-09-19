@@ -199,6 +199,39 @@ suite now runs one typical tier per surface and no longer freezes the renderer
 mid-`dev:bench:all`. Re-record a fresh baseline at your next representative run
 (cold opens for canvas/drawing and note-open >10KB remain the headline).
 
+### Dev-mode re-run after the suite fixes (2026-09-19, 14:38) — dev bin, n=8
+
+First smoke of the fixed suite (`dev:bench:all` in `bun run tauri dev`, 25k
+vault `temp_vault_1`). **Dev numbers are inflated** (HMR + unminified React +
+debug Rust + StrictMode double-mount); use them for direction only — the
+prod-bin table above is the honest baseline. Every surface produced real rows,
+**no ERROR rows, no freeze**. The ⚠ verdicts now flag only interaction phases;
+cold-open mounts are shown unflagged (they have their own targets).
+
+| Surface | Tier | open-cold p95 | worst interaction p95 | Verdict |
+| --- | --- | --- | --- | --- |
+| search | 4KB | 164ms | nav-cross 70ms | — |
+| | 40KB | 179ms | nav-cross 159ms | ⚠ vs 16.67ms |
+| | 100KB | 234ms | **nav-cross 254ms** | ⚠ |
+| editor-typing | — | — | install-10KB **23ms** | ⚠ (dev; prod ≈3.1ms keystroke) |
+| note-open | 1KB | 228ms | — | cold-open, unflagged |
+| | 10KB | 644ms | — | |
+| | 100KB | **1197ms** | — | ⚠ (main bottleneck) |
+| graph | vault | 522ms | pan **104** / zoom 79 / drag 97 / settle 37 | paints ⚠ |
+| canvas | small-200 | **3743ms** | install **2525ms** ⚠ / drag 640 / pan-zoom 491 | ⚠ |
+| drawing | small-200 | 601ms | install 79 / pan 115 / zoom 129 | zoom ⚠ |
+
+Direction: canvas install is the worst interaction (ReactFlow unbounded
+re-render), search nav-cross and graph pan sit above budget, note-open 100KB
+cold open is the main-speed bottleneck — same stories as the prod baseline,
+just inflated.
+
+Console noise during this run (benign, not from the suite code): a
+`ResizeObserver loop completed with undelivered notifications` warning
+(ReactFlow/Excalidraw mounts observing more than one frame can fit) and one
+`failed to resolve path: No such file or directory` — a debounced save in the
+app resolving a bench fixture file the kernel had already deleted between reps.
+
 ## To re-baseline after a change
 
 ```
