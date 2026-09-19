@@ -117,12 +117,12 @@
 }
 
 .cm-live-code {
-  background-color: var(--sat-editor-code-bg, #0a0f1a);
+  background-color: var(--sat-editor-code-bg, var(--sat-surface-2));
 }
 
 .cm-code-header,
 .cm-code-footer {
-  background-color: var(--sat-editor-code-bg, #0a0f1a);
+  background-color: var(--sat-editor-code-bg, var(--sat-surface-2));
 }
 
 .cm-activeLine,
@@ -132,18 +132,18 @@
 
 .cm-code-lang-tag,
 .cm-code-copy-btn {
-  color: var(--sat-editor-code-muted, #94a3b8);
+  color: var(--sat-editor-code-muted, var(--sat-text-muted));
 }
 
 .cm-tooltip.cm-tooltip-autocomplete {
-  background-color: var(--sat-editor-popover-bg, #1e1e24);
-  color: var(--sat-editor-popover-text, #e2e8f0);
-  border-color: var(--sat-editor-popover-border, #333338);
+  background-color: var(--sat-editor-popover-bg, var(--sat-surface-2));
+  color: var(--sat-editor-popover-text, var(--sat-text-primary));
+  border-color: var(--sat-editor-popover-border, var(--sat-layout-border));
 }
 
 .cm-tooltip-autocomplete ul li[aria-selected] {
-  background-color: var(--sat-editor-popover-active-bg, #2d2d35);
-  color: var(--sat-editor-popover-active-text, #ffffff);
+  background-color: var(--sat-editor-popover-active-bg, var(--sat-surface-3));
+  color: var(--sat-editor-popover-active-text, var(--sat-accent-primary));
 }
 
 /* Remove default underline added by CodeMirror defaultHighlightStyle */
