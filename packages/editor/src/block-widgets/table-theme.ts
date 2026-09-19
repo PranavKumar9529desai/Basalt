@@ -9,6 +9,8 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     position: "relative",
     padding: "0.5rem 0",
     overflowX: "auto",
+    maxWidth: "100%",
+    width: "100%",
   },
   ".cm-table-block table.cm-table-rendered": {
     width: "100%",
@@ -22,20 +24,20 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     fontWeight: "700",
     textAlign: "left",
     padding: "0.4rem 0.75rem",
-    borderBottom: "2px solid var(--sat-table-border, #334155)",
-    color: "var(--sat-table-header-color, #e2e8f0)",
+    borderBottom: "2px solid var(--sat-layout-border)",
+    color: "var(--sat-table-header-color, var(--sat-text-primary))",
     whiteSpace: "nowrap",
   },
   ".cm-table-block td": {
     padding: "0.35rem 0.75rem",
-    borderBottom: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.06))",
+    borderBottom: "1px solid var(--sat-layout-border)",
     verticalAlign: "top",
     whiteSpace: "nowrap",
   },
   ".cm-table-block .cm-table-media": {
     maxWidth: "100%",
     maxHeight: "360px",
-    borderRadius: "var(--sat-layout-radius-md, 6px)",
+    borderRadius: "var(--sat-radius-md, 6px)",
     verticalAlign: "middle",
     whiteSpace: "normal",
   },
@@ -43,10 +45,10 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     cursor: "pointer",
   },
   ".cm-table-block tr.cm-table-row-alt td": {
-    background: "var(--sat-surface-2, rgba(255,255,255,0.02))",
+    background: "var(--sat-surface-2)",
   },
   ".cm-table-block .cm-table-link": {
-    color: "var(--sat-accent-primary, #60a5fa)",
+    color: "var(--sat-accent-primary)",
     cursor: "pointer",
   },
   ".cm-table-block .cm-table-link:hover": {

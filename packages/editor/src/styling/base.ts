@@ -65,6 +65,9 @@ const baseTheme = EditorView.theme({
     maxWidth: "var(--sat-editor-readable-width, 70ch)",
     padding: "0",
   },
+  ".cm-line.HyperMD-table-row, .cm-table-widget, .cm-table-block": {
+    maxWidth: "100%",
+  },
   ".cm-scroller-title button, .cm-scroller-title input": {
     fontSize: "var(--sat-editor-title-size, 2em)",
     fontWeight: "var(--sat-editor-title-weight, 700)",
