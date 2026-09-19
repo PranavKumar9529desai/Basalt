@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, hoverTooltip } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
@@ -153,5 +153,54 @@ export function clickableLinksPlugin(onOpenLink?: (link: string) => void) {
 
       return false;
     },
+  });
+}
+
+/**
+ * Renders an inline popover tooltip preview when hovering over a [[WikiLink]].
+ */
+export function wikilinkHoverTooltip(
+  fetchPreviewText?: (target: string) => Promise<string | null>,
+) {
+  return hoverTooltip((view, pos) => {
+    const tree = syntaxTree(view.state);
+    let node = tree.resolveInner(pos, 1);
+    if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
+      node = node.parent;
+    }
+    if (node.name !== "WikiLink") return null;
+
+    const target = targetFromWikiLinkNode(view.state, node);
+    if (!target) return null;
+
+    return {
+      pos: node.from,
+      end: node.to,
+      above: true,
+      create() {
+        const dom = document.createElement("div");
+        dom.className = "cm-wikilink-preview-tooltip";
+        dom.innerHTML = `<div class="cm-wikilink-preview-header">[[${target}]]</div><div class="cm-wikilink-preview-body">Loading preview…</div>`;
+
+        if (fetchPreviewText) {
+          void fetchPreviewText(target).then((text) => {
+            const bodyEl = dom.querySelector(".cm-wikilink-preview-body");
+            if (bodyEl) {
+              if (text && text.trim().length > 0) {
+                const preview = text.slice(0, 300);
+                bodyEl.textContent = preview + (text.length > 300 ? "…" : "");
+              } else {
+                bodyEl.textContent = "Note empty or not found";
+              }
+            }
+          });
+        } else {
+          const bodyEl = dom.querySelector(".cm-wikilink-preview-body");
+          if (bodyEl) bodyEl.textContent = target;
+        }
+
+        return { dom };
+      },
+    };
   });
 }

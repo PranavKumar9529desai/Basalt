@@ -262,3 +262,34 @@
 .cm-line.cm-live-code .sat-syntax-inserted {
   color: var(--sat-syntax-inserted, #98c379);
 }
+
+/* Wikilink Hover Preview Popover Tooltip */
+.cm-tooltip.cm-wikilink-preview-tooltip {
+  background-color: var(--sat-surface-1);
+  border: 1px solid var(--sat-layout-border);
+  color: var(--sat-text-primary);
+  border-radius: var(--sat-radius-md, 6px);
+  padding: 8px 12px;
+  max-width: 320px;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--sat-text-primary) 12%, transparent);
+  font-family: var(--sat-font-sans);
+  font-size: 0.85em;
+  z-index: 50;
+}
+
+.cm-wikilink-preview-header {
+  font-weight: 600;
+  color: var(--sat-accent-primary);
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--sat-layout-border);
+  padding-bottom: 4px;
+}
+
+.cm-wikilink-preview-body {
+  color: var(--sat-text-muted);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 150px;
+  overflow-y: auto;
+}

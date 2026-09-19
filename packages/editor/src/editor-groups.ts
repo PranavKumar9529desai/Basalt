@@ -26,7 +26,7 @@ import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { BASE_EDITOR_THEME } from "./styling/base";
 import { SEARCH_PANEL_THEME } from "./styling/search-panel";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
-import { clickableLinksPlugin } from "./syntax/wiki-links";
+import { clickableLinksPlugin, wikilinkHoverTooltip } from "./syntax/wiki-links";
 import { clickableTagsPlugin } from "./syntax/tags";
 import { createBasaltGrammar } from "./syntax/registry";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
@@ -240,6 +240,7 @@ export function createEditorExtensionGroups(
     links: [
       clickableLinksPlugin(onOpenLink),
       clickableTagsPlugin(config.onOpenTag),
+      wikilinkHoverTooltip(config.onFetchPreview),
     ],
     blockWidgets: [
       ...frontmatterBlockWidgetGroup({

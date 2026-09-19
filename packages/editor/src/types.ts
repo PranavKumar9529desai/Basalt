@@ -151,6 +151,8 @@ export interface EditorConfig {
   onFetchLinks?: FetchLinksFn;
   onFetchTags?: FetchTagsFn;
   onOpenLink?: (link: string) => void;
+  /** Fetch preview text for a note when hovering over a [[WikiLink]]. */
+  onFetchPreview?: (target: string) => Promise<string | null>;
   /** Called when a `#tag` pill is clicked — the feature layer opens search
    *  prefilled with `tag:<tag>`. */
   onOpenTag?: (tag: string) => void;
