@@ -31,45 +31,45 @@ export const HTML_TYPOGRAPHY_CSS = `
   margin: 1.4em 0 0.55em;
 }
 .sat-html h1 {
-  font-size: 2em;
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--sat-editor-heading1, var(--sat-text-primary, #e2e8f0));
-  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.03em);
+  font-size: var(--sat-editor-h1-size, 1.618em);
+  font-weight: var(--sat-editor-h1-weight, 700);
+  line-height: var(--sat-editor-h1-line-height, 1.2);
+  color: var(--sat-editor-heading1, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
 }
 .sat-html h2 {
-  font-size: 1.6em;
-  font-weight: 650;
-  line-height: 1.2;
-  color: var(--sat-editor-heading2, var(--sat-text-primary, #e2e8f0));
-  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.02em);
+  font-size: var(--sat-editor-h2-size, 1.462em);
+  font-weight: var(--sat-editor-h2-weight, 600);
+  line-height: var(--sat-editor-h2-line-height, 1.2);
+  color: var(--sat-editor-heading2, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
 }
 .sat-html h3 {
-  font-size: 1.37em;
-  font-weight: 580;
-  line-height: 1.25;
-  color: var(--sat-editor-heading3, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h3-size, 1.318em);
+  font-weight: var(--sat-editor-h3-weight, 600);
+  line-height: var(--sat-editor-h3-line-height, 1.3);
+  color: var(--sat-editor-heading3, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
 }
 .sat-html h4 {
-  font-size: 1.25em;
-  font-weight: 520;
-  line-height: 1.3;
-  color: var(--sat-editor-heading4, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h4-size, 1.188em);
+  font-weight: var(--sat-editor-h4-weight, 600);
+  line-height: var(--sat-editor-h4-line-height, 1.4);
+  color: var(--sat-editor-heading4, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h4-letter-spacing, 0);
 }
 .sat-html h5 {
-  font-size: 1.12em;
-  font-weight: 470;
-  line-height: 1.35;
-  color: var(--sat-editor-heading5, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h5-size, 1.076em);
+  font-weight: var(--sat-editor-h5-weight, 600);
+  line-height: var(--sat-editor-h5-line-height, 1.4);
+  color: var(--sat-editor-heading5, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h5-letter-spacing, 0);
 }
 .sat-html h6 {
-  font-size: 1em;
-  font-weight: 430;
-  line-height: 1.35;
-  color: var(--sat-editor-heading6, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h6-size, 1em);
+  font-weight: var(--sat-editor-h6-weight, 600);
+  line-height: var(--sat-editor-h6-line-height, 1.5);
+  color: var(--sat-editor-heading6, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h6-letter-spacing, 0);
 }
 
@@ -175,45 +175,45 @@ export const HTML_TYPOGRAPHY_CSS = `
   margin: 1.4em 0 0.55em;
 }
 .cm-content h1 {
-  font-size: 2em;
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--sat-editor-heading1, var(--sat-text-primary, #e2e8f0));
-  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.03em);
+  font-size: var(--sat-editor-h1-size, 1.618em);
+  font-weight: var(--sat-editor-h1-weight, 700);
+  line-height: var(--sat-editor-h1-line-height, 1.2);
+  color: var(--sat-editor-heading1, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
 }
 .cm-content h2 {
-  font-size: 1.6em;
-  font-weight: 650;
-  line-height: 1.2;
-  color: var(--sat-editor-heading2, var(--sat-text-primary, #e2e8f0));
-  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.02em);
+  font-size: var(--sat-editor-h2-size, 1.462em);
+  font-weight: var(--sat-editor-h2-weight, 600);
+  line-height: var(--sat-editor-h2-line-height, 1.2);
+  color: var(--sat-editor-heading2, var(--sat-text-primary));
+  letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
 }
 .cm-content h3 {
-  font-size: 1.37em;
-  font-weight: 580;
-  line-height: 1.25;
-  color: var(--sat-editor-heading3, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h3-size, 1.318em);
+  font-weight: var(--sat-editor-h3-weight, 600);
+  line-height: var(--sat-editor-h3-line-height, 1.3);
+  color: var(--sat-editor-heading3, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
 }
 .cm-content h4 {
-  font-size: 1.25em;
-  font-weight: 520;
-  line-height: 1.3;
-  color: var(--sat-editor-heading4, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h4-size, 1.188em);
+  font-weight: var(--sat-editor-h4-weight, 600);
+  line-height: var(--sat-editor-h4-line-height, 1.4);
+  color: var(--sat-editor-heading4, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h4-letter-spacing, 0);
 }
 .cm-content h5 {
-  font-size: 1.12em;
-  font-weight: 470;
-  line-height: 1.35;
-  color: var(--sat-editor-heading5, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h5-size, 1.076em);
+  font-weight: var(--sat-editor-h5-weight, 600);
+  line-height: var(--sat-editor-h5-line-height, 1.4);
+  color: var(--sat-editor-heading5, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h5-letter-spacing, 0);
 }
 .cm-content h6 {
-  font-size: 1em;
-  font-weight: 430;
-  line-height: 1.35;
-  color: var(--sat-editor-heading6, var(--sat-text-primary, #e2e8f0));
+  font-size: var(--sat-editor-h6-size, 1em);
+  font-weight: var(--sat-editor-h6-weight, 600);
+  line-height: var(--sat-editor-h6-line-height, 1.5);
+  color: var(--sat-editor-heading6, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h6-letter-spacing, 0);
 }
 
