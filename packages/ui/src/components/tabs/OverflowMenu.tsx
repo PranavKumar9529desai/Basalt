@@ -39,14 +39,14 @@ export function OverflowMenu({
             type="button"
             variant="ghost"
             aria-label="Show all tabs"
-            className="flex h-full items-center gap-1 px-2 text-xs font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
+            className="flex h-full items-center gap-1 px-1.5 text-xs font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
           >
-            <IconChevronDown size={16} stroke={2} />
-            <span className="tabular-nums">
-              {tabs.length - visibleTabCount > 0
-                ? tabs.length - visibleTabCount
-                : tabs.length}
-            </span>
+            <IconChevronDown size={14} stroke={2} />
+            {tabs.length > visibleTabCount ? (
+              <span className="tabular-nums text-[11px] font-semibold text-[var(--sat-accent-primary)]">
+                {tabs.length - visibleTabCount}
+              </span>
+            ) : null}
           </Button>
         }
       />

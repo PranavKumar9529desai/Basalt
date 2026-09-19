@@ -7,7 +7,7 @@ import type { TabItemData } from "./types";
  * Measures each tab's width, then fills left/right from the active tab so it
  * is never hidden by overflow.
  */
-const MIN_TAB_WIDTH = 90;
+const MIN_TAB_WIDTH = 70;
 
 export function useTabOverflow(
   tabs: TabItemData[],

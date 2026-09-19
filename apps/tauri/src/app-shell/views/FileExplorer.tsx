@@ -47,6 +47,9 @@ export function FileExplorerView() {
       onKeyDownCapture={handleTreeKeyDown}
       className="flex h-full min-h-0 flex-col"
     >
+      <div className="flex h-7 shrink-0 items-center justify-end px-2 py-0.5 text-[var(--sat-text-muted)]">
+        <FileExplorerHeaderActions />
+      </div>
       <FileTree
         visibleNodes={visibleNodes}
         openFolders={openFolders}

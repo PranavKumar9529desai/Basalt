@@ -67,13 +67,10 @@ export const TabItem = memo(function TabItem({
             data-preview={tab.isPreview ? "true" : "false"}
             style={hidden ? { display: "none" } : undefined}
             className={cn(
-              // Flat top + open bottom: the active tab's bottom edge sits flush
-              // against the editor pane. The concave corner cutouts ("nubs")
-              // are drawn by TabsBar's chrome layer, not by SVG.
-              "group/item relative z-10 flex h-9 min-w-[90px] max-w-[240px] flex-1 shrink items-center gap-1 rounded-t-lg border border-b-0 px-2 transition-colors select-none",
+              "group/item relative flex h-[34px] min-w-[70px] max-w-[280px] flex-1 shrink items-center gap-1 rounded-t-[6px] px-2 transition-colors select-none",
               tab.isActive
-                ? "z-20 border-[var(--sat-layout-border)] bg-[var(--sat-editor-background)]"
-                : "border-transparent bg-transparent hover:bg-[var(--sat-surface-3)]/70",
+                ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
+                : "z-10 border-transparent bg-transparent text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70",
               className,
             )}
             onContextMenu={(event) => onContextMenu?.(tab.id, event)}

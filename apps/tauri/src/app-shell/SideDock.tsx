@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
 import { DockPanel } from "@workspace/ui/components/dock";
+import { cn } from "@workspace/ui/lib/utils";
 import { useDockDnd, useTabsStore } from "../features/tabs";
 import { DockGroup } from "./DockGroup";
 
@@ -49,7 +50,10 @@ export function SideDock({ side, className }: SideDockProps) {
   if (!dock) return null;
 
   return (
-    <div ref={dockRef} className="relative flex h-full min-h-0">
+    <div
+      ref={dockRef}
+      className={cn("relative flex h-full min-h-0", className)}
+    >
       {edgeZone ? (
         <div
           aria-hidden="true"
@@ -68,7 +72,6 @@ export function SideDock({ side, className }: SideDockProps) {
         maxWidth={440}
         collapsed={dock.collapsed}
         onWidthChange={(width) => dockSetWidth(side, width)}
-        className={className}
       >
         {dock.groups.map((group) => (
           <DockGroup

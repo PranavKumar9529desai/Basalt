@@ -225,7 +225,7 @@ function Workspace() {
           <PaneRenderer node={root} renderLeaf={renderLeaf} />
         </div>
 
-        <HeaderBandRule className="col-start-2 col-end-[-1] row-start-1 self-end" />
+        <HeaderBandRule className="col-start-1 col-end-[-1] row-start-1 self-end" />
 
         <SideDock side="right" className="col-start-4 row-span-full" />
       </div>

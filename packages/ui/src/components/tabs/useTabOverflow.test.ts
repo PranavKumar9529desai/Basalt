@@ -90,7 +90,7 @@ describe("useTabOverflow", () => {
       initialProps: { t: tabs },
     });
 
-    const mockContainer = { clientWidth: 500 } as HTMLDivElement;
+    const mockContainer = { clientWidth: 400 } as HTMLDivElement;
     Object.defineProperty(result.current.containerRef, "current", {
       value: mockContainer,
       configurable: true,
@@ -106,7 +106,7 @@ describe("useTabOverflow", () => {
       rerender({ t: [...tabs] });
     });
 
-    // 500px container: fits min(6, floor(500/90)) = 5 tabs!
+    // 400px container: fits min(6, floor(400/70)) = 5 tabs!
     expect(result.current.visibleTabCount).toBe(5);
     // start should be 1, visible tabs: [1, 2, 3, 4, 5]
     expect(result.current.visibleTabStart).toBe(1);
@@ -121,7 +121,7 @@ describe("useTabOverflow", () => {
       initialProps: { t: tabs },
     });
 
-    const mockContainer = { clientWidth: 500 } as HTMLDivElement;
+    const mockContainer = { clientWidth: 400 } as HTMLDivElement;
     Object.defineProperty(result.current.containerRef, "current", {
       value: mockContainer,
       configurable: true,

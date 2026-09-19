@@ -15,10 +15,21 @@ export const Ribbon: FC<RibbonProps> = ({
   activeId,
   onItemClick,
 }) => {
+  const [firstItem, ...restTopItems] = topItems;
   return (
-    <div className="flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
+    <div className="flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
+      {firstItem && (
+        <div className="flex h-9 w-full items-center justify-center shrink-0">
+          <RibbonItem
+            key={firstItem.id}
+            {...firstItem}
+            isActive={activeId === firstItem.id}
+            onClick={onItemClick}
+          />
+        </div>
+      )}
       <div className="flex flex-col items-center mt-1.5 space-y-1">
-        {topItems.map((item) => (
+        {restTopItems.map((item) => (
           <RibbonItem
             key={item.id}
             {...item}

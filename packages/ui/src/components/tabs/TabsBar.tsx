@@ -199,7 +199,7 @@ export function TabsBar({
         ref={containerRef}
         className="relative flex-1 min-w-0 h-full overflow-hidden"
       >
-        <div className=" flex h-full items-end gap-0">
+        <div className="flex h-full items-end gap-0 px-3">
           {tabs.map((tab, index) => (
             <TabItemCell
               key={tab.id}
@@ -271,49 +271,14 @@ export function TabsBar({
           ))}
 
           {/* Melt: erase the bottom separator beneath the active tab so it
-              blends straight into the editor pane (Obsidian-style). The nub
-              arcs below reconnect the line to the tab's side borders. */}
+              blends straight into the editor pane (Obsidian-style). The corner
+              concave fillets are drawn directly on the active tab via .sat-tab-active. */}
           {chrome.activeLeft !== null && chrome.activeWidth > 0 ? (
             <span
               aria-hidden="true"
-              className="absolute bottom-0 h-[2px] bg-[var(--sat-editor-background)]"
+              className="absolute bottom-0 h-[1.5px] bg-[var(--sat-editor-background)]"
               style={{ left: chrome.activeLeft, width: chrome.activeWidth }}
             />
-          ) : null}
-
-          {/* Concave cutouts at the active tab's bottom corners — the
-              "chrome nubs". A circle flooded with editor-background shadow,
-              clipped to its outer quadrant, carves the notch that makes the
-              active tab blend into the editor pane below. Pure CSS, no SVG. */}
-          {chrome.activeLeft !== null && chrome.activeWidth > 0 ? (
-            <>
-              <span
-                aria-hidden="true"
-                className="absolute bottom-0 pointer-events-none"
-                style={{
-                  left: chrome.activeLeft - 12,
-                  width: 12,
-                  height: 12,
-                  borderRadius: "100%",
-                  border: "1px solid var(--sat-layout-border)",
-                  boxShadow: "0 0 0 40px var(--sat-editor-background)",
-                  clipPath: "inset(50% -6px 0 50%)",
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute bottom-0 pointer-events-none"
-                style={{
-                  left: chrome.activeLeft + chrome.activeWidth,
-                  width: 12,
-                  height: 12,
-                  borderRadius: "100%",
-                  border: "1px solid var(--sat-layout-border)",
-                  boxShadow: "0 0 0 40px var(--sat-editor-background)",
-                  clipPath: "inset(50% 50% 0 -6px)",
-                }}
-              />
-            </>
           ) : null}
         </div>
       </div>

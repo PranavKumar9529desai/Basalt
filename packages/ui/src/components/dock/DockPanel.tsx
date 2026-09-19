@@ -107,8 +107,8 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       className={cn(
         "group relative flex flex-col shrink-0 h-full min-h-0 overflow-hidden bg-[var(--sat-surface-2)]",
         side === "right"
-          ? "border-l border-[var(--sat-layout-border)]"
-          : "border-r border-[var(--sat-layout-border)]",
+          ? "border-l border-[var(--sat-layout-divider,var(--sat-layout-border))]"
+          : "border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]",
         className,
       )}
     >

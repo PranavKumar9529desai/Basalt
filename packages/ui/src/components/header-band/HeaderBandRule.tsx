@@ -27,7 +27,7 @@ export function HeaderBandRule({ className }: HeaderBandRuleProps) {
     <div
       aria-hidden="true"
       className={cn(
-        "pointer-events-none z-10 h-px bg-[var(--sat-layout-border)]",
+        "pointer-events-none z-10 h-px bg-[var(--sat-layout-divider,var(--sat-layout-border))]",
         className,
       )}
     />

@@ -118,7 +118,7 @@ export function SplitPane({
                     hover keeps the lean sash grabbable. */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute bg-[var(--sat-layout-border)] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
+                  className="pointer-events-none absolute bg-[var(--sat-layout-divider,var(--sat-layout-border))] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
                   style={
                     isVertical
                       ? {

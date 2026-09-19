@@ -13,9 +13,11 @@ import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 import { IconCalendar } from "@tabler/icons-react";
 
 import {
-  FileExplorerHeaderActions,
   FileExplorerView,
 } from "./views/FileExplorer";
+import { SearchView } from "./views/SearchView";
+import { BookmarksView } from "./views/BookmarksView";
+import { IconBookmark, IconSearch } from "@tabler/icons-react";
 
 // Right-dock views are not needed to render the initial workspace. Keep their
 // registries synchronous, but defer each implementation until its tab is
@@ -80,7 +82,22 @@ viewRegistry.register({
   icon: IconFolder,
   side: "left",
   component: FileExplorerView,
-  headerActions: FileExplorerHeaderActions,
+});
+
+viewRegistry.register({
+  type: "search",
+  name: "Search",
+  icon: IconSearch,
+  side: "left",
+  component: SearchView,
+});
+
+viewRegistry.register({
+  type: "bookmarks",
+  name: "Bookmarks",
+  icon: IconBookmark,
+  side: "left",
+  component: BookmarksView,
 });
 
 viewRegistry.register({
