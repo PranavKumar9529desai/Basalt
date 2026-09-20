@@ -55,24 +55,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   );
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Flatten file groups into the ordered match list used for navigation/preview.
-  const flatMatches = useMemo(
-    () =>
-      searchResults.flatMap((f: FileMatch) =>
-        f.matches.map((m: LineMatch) => ({
-          ...m,
-          path: f.path,
-          title: f.title,
-        })),
-      ),
-    [searchResults],
-  );
-
-  const selected = flatMatches[searchSelectedIndex];
-  const selectedFile = selected
-    ? searchResults.find((f) => f.path === selected.path)
-    : undefined;
-  const totalMatches = flatMatches.length;
   // Flatten into a windowed list model for virtualization (25k-vault safe).
   const { flatItems, matchIndexToFlatIndex } = useMemo(() => {
     const items: Array<
@@ -92,7 +74,13 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     return { flatItems: items, matchIndexToFlatIndex: indexMap };
   }, [searchResults]);
 
+  const totalMatches = matchIndexToFlatIndex.length;
   const selectedFlatIndex = matchIndexToFlatIndex[searchSelectedIndex] ?? -1;
+  const selectedItem = flatItems[selectedFlatIndex];
+  const selected =
+    selectedItem?.type === "match" ? selectedItem.match : undefined;
+  const selectedFile =
+    selectedItem?.type === "match" ? selectedItem.file : undefined;
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -108,8 +96,8 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   }, [searchSelectedIndex, selectedFlatIndex, virtualizer]);
 
   useEffect(() => {
-    if (selected?.path) void loadPreview(selected.path);
-  }, [selected?.path, loadPreview]);
+    if (selectedFile?.path) void loadPreview(selectedFile.path);
+  }, [selectedFile?.path, loadPreview]);
 
   const showCount = searchQuery.trim().length > 0;
 
@@ -136,10 +124,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   );
 
   const openSelected = useCallback(() => {
-    if (!selected) return;
-    onOpen(selected.path, selected.lineNumber);
+    if (!selected || !selectedFile) return;
+    onOpen(selectedFile.path, selected.lineNumber);
     closeSearch();
-  }, [selected, onOpen, closeSearch]);
+  }, [selected, selectedFile, onOpen, closeSearch]);
 
   // Stable row handler — passed through to memoized rows so a selection
   // change doesn't re-create handler identity and defeat the memo.
@@ -210,7 +198,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
           <div className="flex items-center justify-center px-4 py-3 text-center">
             <span className="truncate text-[12px] font-medium text-[var(--sat-text-primary)]">
-              {selected ? selected.title : "Preview"}
+              {selectedFile ? selectedFile.title : "Preview"}
             </span>
           </div>
         </div>
@@ -281,7 +269,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
 
           <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
-            {selectedFile && previewText !== null && (
+            {selected && selectedFile && previewText !== null && (
               <div
                 className={
                   previewPath === selectedFile.path ? "h-full w-full" : "hidden"

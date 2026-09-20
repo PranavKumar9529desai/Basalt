@@ -8,22 +8,22 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { IconFilePlus } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import { isCanvasPath, segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
 
-function ResultRow({
+const ResultRow = memo(function ResultRow({
   result,
   isSelected,
-  onClick,
+  onSelect,
   optionId,
   query,
 }: {
   result: FileResult;
   isSelected: boolean;
-  onClick: () => void;
+  onSelect: (path: string) => void;
   optionId: string;
   query: string;
 }) {
@@ -48,7 +48,7 @@ function ResultRow({
           ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
           : "",
       ].join(" ")}
-      onClick={onClick}
+      onClick={() => onSelect(result.path)}
     >
       <span className="text-sm font-medium text-foreground truncate">
         <HighlightedText
@@ -73,14 +73,14 @@ function ResultRow({
       )}
     </Button>
   );
-}
+});
 
 /**
  * "Create new note: <query>" row (Obsidian quick-switcher parity). Rendered
  * as the last option whenever the query names no existing file, so Enter
  * creates the typed note instead of merely opening one.
  */
-function CreateNoteRow({
+const CreateNoteRow = memo(function CreateNoteRow({
   query,
   isSelected,
   onClick,
@@ -117,7 +117,7 @@ function CreateNoteRow({
       </span>
     </Button>
   );
-}
+});
 
 interface QuickSwitcherProps {
   /** Called when the user confirms a result. Receives the absolute file path. */
@@ -240,6 +240,14 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
     ],
   );
 
+  const handleSelectRow = useCallback(
+    (path: string) => {
+      onOpen(path);
+      closeSwitcher();
+    },
+    [onOpen, closeSwitcher],
+  );
+
   return (
     <PaletteShell
       open={isSwitcherOpen}
@@ -320,10 +328,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
                     isSelected={vItem.index === switcherSelectedIndex}
                     optionId={`quick-switcher-${vItem.index}`}
                     query={switcherQuery}
-                    onClick={() => {
-                      onOpen(r.path);
-                      closeSwitcher();
-                    }}
+                    onSelect={handleSelectRow}
                   />
                 </div>
               );
