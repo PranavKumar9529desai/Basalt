@@ -3,7 +3,7 @@
 // the per-frame state is contiguous. Split out of renderer.ts per the 200-line
 // module budget.
 
-import type { GraphTransform } from "./types";
+import type { GraphTransform, GraphRenderStats } from "./types";
 import type { ContextTracker } from "./context";
 import type { ProgramSet } from "./setup";
 import type { BufferSet } from "./buffers";
@@ -13,6 +13,7 @@ export class FrameRenderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly progs: ProgramSet;
   private readonly buffers: BufferSet;
+  private lastStats: GraphRenderStats | null = null;
 
   private cssW = 800;
   private cssH = 600;
@@ -136,7 +137,8 @@ export class FrameRenderer {
 
     const [r, g, b] = this.pickBuf;
     if (r === 0 && g === 0 && b === 0) return -1; // cleared = no node
-    return (r | (g << 8) | (b << 16)) >>> 0;
+    const raw = (r | (g << 8) | (b << 16)) >>> 0;
+    return raw > 0 ? raw - 1 : -1;
   }
 
   private createPickFbo(
@@ -172,12 +174,17 @@ export class FrameRenderer {
     return fbo;
   }
 
+  getLastRenderStats(): GraphRenderStats | null {
+    return this.lastStats;
+  }
+
   render(): void {
     if (this.ctx.lost) return;
     const gl = this.gl;
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.buffers.nodeCount === 0) return;
 
+    const t0 = performance.now();
     const v = this.view;
 
     // Edges (instanced variable-width quads; weight drives thickness). Drawn
@@ -201,6 +208,7 @@ export class FrameRenderer {
       gl.bindVertexArray(this.buffers.vaoEdges);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.buffers.edgeCount);
     }
+    const t1 = performance.now();
 
     // Nodes (points) + hover highlight. Sprite texture on unit 0 (the edge
     // program's positions texture is on the same unit, but only one program
@@ -218,6 +226,7 @@ export class FrameRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
+    const t2 = performance.now();
 
     // Directional arrowheads.
     if (this.showArrows && this.buffers.arrowVertCount > 0) {
@@ -235,6 +244,16 @@ export class FrameRenderer {
       gl.bindVertexArray(this.buffers.vaoArrows);
       gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
     }
+    const t3 = performance.now();
+
+    this.lastStats = {
+      edgeMs: t1 - t0,
+      nodeMs: t2 - t1,
+      arrowMs: t3 - t2,
+      totalMs: t3 - t0,
+      nodeCount: this.buffers.nodeCount,
+      edgeCount: this.buffers.edgeCount,
+    };
   }
 
   dispose(): void {

@@ -231,6 +231,22 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         if (writeFile) enqueueReport(partialRows, []);
       }
     };
+    const flushTraces = async () => {
+      if (e.id === "note-open") {
+        const { writeNoteOpenTraceReport } = await import(
+          "../benchmarks/noteOpen"
+        );
+        await Promise.resolve(writeNoteOpenTraceReport()).catch((err) =>
+          console.error("[benchmarks] note-open trace write failed:", err),
+        );
+      }
+      if (e.id === "graph") {
+        const { writeGraphTraceReport } = await import("../../features/graph");
+        await Promise.resolve(writeGraphTraceReport()).catch((err) =>
+          console.error("[benchmarks] graph trace write failed:", err),
+        );
+      }
+    };
     try {
       // Dev smoke: 2 measured reps keeps iteration fast (prod bench keeps
       // the kernel default 8) — centralized here, not per surface spec.
@@ -242,17 +258,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         enqueueReport(run.rows, run.notes);
         await reportChain;
       }
-      // note-open keeps a per-rep stage decomposition (read IPC → create →
-      // setState → ready) that must NOT be written inside the timed window —
-      // flush it now that the surface has finished.
-      if (e.id === "note-open") {
-        const { writeNoteOpenTraceReport } = await import(
-          "../benchmarks/noteOpen"
-        );
-        await Promise.resolve(writeNoteOpenTraceReport()).catch((err) =>
-          console.error("[benchmarks] note-open trace write failed:", err),
-        );
-      }
+      await flushTraces();
       return { id: e.id, name: e.name, rows: run.rows, notes: run.notes };
     } catch (err) {
       // runSurface catches phase/tier failures; this is the top-level
@@ -274,6 +280,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         enqueueReport(rows, []);
         await reportChain;
       }
+      await flushTraces();
       return { id: e.id, name: e.name, rows, notes: [] };
     } finally {
       if (!persistPane) disposeBenchPane();
@@ -285,6 +292,11 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       guard(() => runEntry(e, true));
     });
   }
+
+  // Developer / console shortcut: run a single surface benchmark without dev:bench:all
+  (window as unknown as { runBench?: (id: string) => void }).runBench = (id: string) => {
+    commandService.execute(`dev:bench:${id}`);
+  };
 
   commandService.registerCommand("dev:bench:all", () => {
     guard(async () => {

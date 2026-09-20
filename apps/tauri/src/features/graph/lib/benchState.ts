@@ -6,11 +6,14 @@
  * iteration per frame with zero listeners.
  */
 import type { GraphFrame, ViewTransform } from "../types";
+import type { GraphRenderStats } from "@workspace/graph";
 
 export interface GraphBenchHandle {
   canvas: HTMLCanvasElement;
   view(): ViewTransform;
   frame(): GraphFrame | null;
+  renderStats?(): GraphRenderStats | null;
+  pickNode?(sx: number, sy: number): number;
 }
 
 let handle: GraphBenchHandle | null = null;

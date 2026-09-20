@@ -1,2 +1,2 @@
 export { GraphRenderer } from "./renderer";
-export type { GraphTransform } from "./renderer";
+export type { GraphTransform, GraphRenderStats } from "./renderer";

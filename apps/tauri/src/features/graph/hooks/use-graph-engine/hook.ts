@@ -43,6 +43,8 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       canvas: ctx.glRef.current as HTMLCanvasElement,
       view: () => ctx.viewRef.current,
       frame: () => ctx.frameRef.current,
+      renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
+      pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
     });
     initRebuild(ctx);
     initCamera(ctx);

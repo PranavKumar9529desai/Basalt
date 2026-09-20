@@ -276,7 +276,8 @@ void main() {
   // Only the drawn disc picks — the sprite's outer fringe (alpha < 0.5)
   // doesn't grab hover, matching the visible node radius.
   if (texture(uSprite, gl_PointCoord).r < 0.5) discard;
-  int id = int(vId);
+  // Encode 1-based node ID so node 0 is not (0,0,0) (which is cleared background).
+  int id = int(vId) + 1;
   frag = vec4(
     float((id      ) & 0xff) / 255.0,
     float((id >> 8 ) & 0xff) / 255.0,

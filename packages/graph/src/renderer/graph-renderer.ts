@@ -21,7 +21,7 @@ import { ContextTracker } from "./context";
 import { ProgramSet } from "./setup";
 import { BufferSet } from "./buffers";
 import { FrameRenderer } from "./render";
-import type { GraphTransform } from "./types";
+import type { GraphTransform, GraphRenderStats } from "./types";
 
 export class GraphRenderer {
   private readonly ctx: ContextTracker;
@@ -101,6 +101,10 @@ export class GraphRenderer {
   /** GPU pick: node index under (cssX, cssY) in CSS pixels, or -1. */
   pickNode(cssX: number, cssY: number): number {
     return this.frame.pickNode(cssX, cssY);
+  }
+
+  getLastRenderStats(): GraphRenderStats | null {
+    return this.frame.getLastRenderStats();
   }
 
   render(): void {
