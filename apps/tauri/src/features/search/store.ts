@@ -27,6 +27,7 @@ interface SearchStore {
   previewText: string | null;
   isPreviewLoading: boolean;
   previewError: string | null;
+  previewCache: Record<string, string>;
 
   openSearch: () => void;
   /** Open search with a pre-filled query (tag clicks, link suggestions). */
@@ -55,11 +56,6 @@ interface SearchStore {
 }
 
 const PREVIEW_CACHE_MAX = 50;
-const previewTextCache = new Map<string, string>();
-
-export function clearPreviewTextCache(): void {
-  previewTextCache.clear();
-}
 
 export const useSearchStore = create<SearchStore>((set, get) => ({
   isSearchOpen: false,
@@ -73,6 +69,7 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
   previewText: null,
   isPreviewLoading: false,
   previewError: null,
+  previewCache: {},
 
   openSearch: () => {
     nextSearchSeq();
@@ -88,6 +85,7 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
       previewText: null,
       isPreviewLoading: false,
       previewError: null,
+      previewCache: {},
     });
   },
   closeSearch: () => {
@@ -111,6 +109,7 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
       previewText: null,
       isPreviewLoading: false,
       previewError: null,
+      previewCache: {},
     });
     await get().runSearch(query);
   },
@@ -165,7 +164,8 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
   },
 
   loadPreview: async (path) => {
-    const cached = previewTextCache.get(path);
+    const { previewCache } = get();
+    const cached = previewCache[path];
     if (cached !== undefined) {
       set({
         previewPath: path,
@@ -177,19 +177,26 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
     }
     const seq = nextPreviewSeq();
     set({
-      previewPath: path,
       isPreviewLoading: true,
       previewError: null,
     });
     try {
       const text = await openFileForPreview(path);
-      if (previewTextCache.size >= PREVIEW_CACHE_MAX) {
-        const first = previewTextCache.keys().next().value;
-        if (first) previewTextCache.delete(first);
-      }
-      previewTextCache.set(path, text);
       if (!isPreviewSeqCurrent(seq)) return;
-      set({ previewPath: path, previewText: text, isPreviewLoading: false });
+      set((s) => {
+        const keys = Object.keys(s.previewCache);
+        const nextCache =
+          keys.length >= PREVIEW_CACHE_MAX
+            ? Object.fromEntries(keys.slice(1).map((k) => [k, s.previewCache[k]]))
+            : { ...s.previewCache };
+        nextCache[path] = text;
+        return {
+          previewCache: nextCache,
+          previewPath: path,
+          previewText: text,
+          isPreviewLoading: false,
+        };
+      });
     } catch (err) {
       if (!isPreviewSeqCurrent(seq)) return;
       console.error("[search] preview open_file error:", err);

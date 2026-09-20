@@ -74,25 +74,25 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     : undefined;
   const totalMatches = flatMatches.length;
   // Flatten into a windowed list model for virtualization (25k-vault safe).
-  const { flatItems, giToFlatIndex } = useMemo(() => {
+  const { flatItems, matchIndexToFlatIndex } = useMemo(() => {
     const items: Array<
       | { type: "file"; file: FileMatch }
       | { type: "match"; file: FileMatch; match: LineMatch; gi: number }
     > = [];
-    const giMap: number[] = [];
+    const indexMap: number[] = [];
     let gi = -1;
     for (const file of searchResults) {
       items.push({ type: "file", file });
       for (const m of file.matches) {
         gi += 1;
-        giMap[gi] = items.length;
+        indexMap[gi] = items.length;
         items.push({ type: "match", file, match: m, gi });
       }
     }
-    return { flatItems: items, giToFlatIndex: giMap };
+    return { flatItems: items, matchIndexToFlatIndex: indexMap };
   }, [searchResults]);
 
-  const selectedFlatIndex = giToFlatIndex[searchSelectedIndex] ?? -1;
+  const selectedFlatIndex = matchIndexToFlatIndex[searchSelectedIndex] ?? -1;
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -296,26 +296,23 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 />
               </div>
             )}
-            {selectedFile &&
-              previewPath !== selectedFile.path &&
-              isPreviewLoading && (
-                <EmptyPane
-                  icon={<IconFileSearch className="size-8" />}
-                  text="Loading preview…"
-                />
-              )}
-            {previewError && (
+            {previewError ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={previewError}
               />
-            )}
-            {!selectedFile && !isPreviewLoading && !previewError && (
+            ) : selectedFile &&
+              (previewPath !== selectedFile.path || isPreviewLoading) ? (
+              <EmptyPane
+                icon={<IconFileSearch className="size-8" />}
+                text="Loading preview…"
+              />
+            ) : !selectedFile ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text="Select a match to preview"
               />
-            )}
+            ) : null}
           </div>
         </div>
 
