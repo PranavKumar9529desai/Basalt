@@ -250,6 +250,15 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Deferred `scrollTop = 0` via `requestAnimationFrame` (`controller.ts`).
   - Event-driven `onReady` listener in benchmark runner eliminating polling sleep (`noteOpen.ts`).
   - Moved `find_backlinks` and doc stats off critical path (`controller.ts`).
+- **Empirical Results (`bench-note-open.md`, `note-open-trace.md`)**:
+
+| Tier | Phase | Baseline (Prod) | **Optimized p50** | **Optimized p95** | Improvement / Verdict |
+| --- | --- | --- | --- | --- | --- |
+| **1KB** | `open-cold` | 314.00ms | **166.00ms** | **187.00ms** | **-40.4% faster** |
+| **10KB** | `open-cold` | 325.00ms | **194.00ms** | **200.00ms** | **-38.5% faster** |
+| **100KB** | `open-cold` | **1,597.00ms** | **201.00ms** | **239.00ms** | 🎯 **-85.0% (6.7x faster!)** |
+
+*Stage decomposition from `note-open-trace.md` confirms disk read + WASM frontmatter resolves in 111–125ms, `EditorState.create` in 2–5ms, `view.setState` in 4–7ms, with total open-to-ready landing at ~117–185ms.*
 
 #### 2. Graph View (`perf(graph)`) — 25k Vault Scale
 - **Diagnosis**:
