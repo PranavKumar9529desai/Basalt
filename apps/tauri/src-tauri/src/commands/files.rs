@@ -21,11 +21,19 @@ pub fn resolve_path(path: String, state: State<AppState>) -> AppResult<String> {
     let abs = super::common::resolve_vault_path(&path, &state)?;
     Ok(abs.to_string_lossy().into_owned())
 }
-/// Read a markdown file from disk.
+/// Read a markdown file from disk. Async + spawn_blocking: the fs read must
+/// never run on Tauri's main thread (sync commands serialize on it, so a
+/// read would queue behind — and stall — other sync command work, inflating
+/// note-open latency).
 #[tauri::command]
-pub fn open_note(path: String) -> AppResult<String> {
-    let abs = canonical_md_path(&path)?;
-    std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
+pub async fn open_note(path: String) -> AppResult<String> {
+    tauri::async_runtime::spawn_blocking(move || -> AppResult<String> {
+        let abs = canonical_md_path(&path)
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
+        std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("read task join failed: {e}")))?
 }
 
 /// Write content to a markdown file and re-index it in the vault.

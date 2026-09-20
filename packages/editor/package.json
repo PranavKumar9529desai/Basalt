@@ -13,6 +13,7 @@
     "./table-mutations": "./src/input/table-mutations.ts",
     "./editor-benchmark": "./src/perf/benchmark.ts",
     "./watchdog": "./src/perf/watchdog.ts",
+    "./note-open-trace": "./src/perf/note-open-trace.ts",
     "./live-preview": "./src/preview/live-preview.ts",
     "./types": "./src/types.ts",
     "./test-utils": "./src/test-utils.ts",

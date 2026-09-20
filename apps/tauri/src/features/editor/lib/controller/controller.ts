@@ -18,6 +18,7 @@ import { showPasteAsPicker } from "../../lib/pasteAsPicker";
 import { taskStatusChar } from "./helpers";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { useActiveNoteStore, computeDocStats } from "../../store/activeNote";
+import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 
 /**
  * Single owner of the EditorView and the per-tab caching layer.
@@ -298,6 +299,32 @@ export class EditorController {
     }
   }
 
+  /** Apply the opening tab's view mode. Skips the reconfigure + forced preview
+   * rebuild when the tab is edit-mode and we're already in edit mode: the new
+   * state's field create-walk already decorated the doc with the live facets,
+   * so reconfiguring the compartment and re-walking would run twice for
+   * nothing (the doubled `preview-walk` in the note-open trace). Reading-mode
+   * opens still reconfigure unconditionally — their states are created with
+   * the edit facets and need the reading restyle. */
+  private setTabMode(mode: "edit" | "reading") {
+    if (mode === "edit" && this.currentMode === "edit") return;
+    this.setMode(mode, true);
+  }
+
+  /** Update the status-bar doc stats off the open critical path — the count
+   * exists for the status bar only, so a paint's worth of delay is invisible.
+   * (The per-keystroke path keeps its synchronous stat via the 200ms debounce
+   * in the doc-changed listener.) */
+  private queueDocStats(text: string) {
+    const update = () =>
+      useActiveNoteStore.getState().setDocStats(computeDocStats(text));
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(update, { timeout: 500 });
+    } else {
+      setTimeout(update, 0);
+    }
+  }
+
   /** Reconfigure dynamic plugin extensions in the editor without rebuilding the view. */
   updatePluginExtensions() {
     const view = this.view;
@@ -340,6 +367,13 @@ export class EditorController {
     return this.statesRef.get(tabId)?.doc.toString() ?? "";
   }
 
+  /** Drop a tab's cached editor state so its next open performs a real cold
+   *  read. Closures between reps don't prune the fixture tab's cache (the
+   *  note-open bench relies on this to force every rep to cold-open). */
+  discardCachedState(tabId: string) {
+    this.statesRef.delete(tabId);
+  }
+
   /**
    * Switch the active document. Displays the cached state when the tab was
    * seen before (restoring its scroll offset); otherwise reads the file from
@@ -347,6 +381,7 @@ export class EditorController {
    * never a remount.
    */
   async showTab(t: LeafTabInfo) {
+    noteOpenTrace.mark("showTab-start");
     const view = this.view;
     if (!view) return;
     this.tabMetaRef.set(t.id, { path: t.path, name: t.title });
@@ -361,10 +396,8 @@ export class EditorController {
       this.statesRef.delete(t.id);
       this.statesRef.set(t.id, cached);
       view.setState(cached);
-      this.setMode(t.viewMode ?? "edit", true);
-      useActiveNoteStore
-        .getState()
-        .setDocStats(computeDocStats(cached.doc.toString()));
+      this.setTabMode(t.viewMode ?? "edit");
+      this.queueDocStats(cached.doc.toString());
       this.onDocumentReady?.();
       view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
       this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
@@ -382,6 +415,7 @@ export class EditorController {
         this.io.readFile(t.path),
         initFrontmatterWasm(),
       ]);
+      noteOpenTrace.mark("readFile+wasm done");
       // The user may have switched tabs while loading — only apply if this
       // tab is still the active one.
       if (this.currentTab?.id !== t.id) return;
@@ -389,14 +423,15 @@ export class EditorController {
         doc: text,
         extensions: this.extensions,
       });
+      noteOpenTrace.mark("EditorState.create done");
       this.statesRef.set(t.id, state);
       view.setState(state);
-      this.setMode(t.viewMode ?? "edit", true);
-      useActiveNoteStore
-        .getState()
-        .setDocStats(computeDocStats(text));
+      noteOpenTrace.mark("view.setState done");
+      this.setTabMode(t.viewMode ?? "edit");
+      this.queueDocStats(text);
       this.onDocumentReady?.();
       view.scrollDOM.scrollTop = 0;
+      noteOpenTrace.mark("showTab ready");
       if (t.line) this.revealLine(t.line);
     } catch (err) {
       console.error("[EditorView] open_file failed:", err);

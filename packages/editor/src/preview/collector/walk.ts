@@ -14,6 +14,7 @@ import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { editorBenchmarkState } from "../../perf/benchmark";
 import { logWalkBenchmark } from "./walk-benchmark";
+import { noteOpenTrace } from "../../perf/note-open-trace";
 import { renderModeFacet } from "../render-mode";
 import { makeDecorationContext } from "./context";
 import { handleCodeBlockNode } from "../code-blocks";
@@ -47,6 +48,7 @@ export function buildPreviewState(
   hasFocus: boolean,
 ): PreviewState {
   const t0 = performance.now();
+  noteOpenTrace.mark("preview-walk start");
   const { collector, finish, finishAtomic } = makeCollector();
   const headPos = state.selection.main.head;
   const doc = state.doc;
@@ -208,6 +210,7 @@ export function buildPreviewState(
   // contract of isInCodeBlock deserves a cheap defensive sort.
   sortCodeBlockRanges(ctx.codeBlockRanges);
   logWalkBenchmark(state, doc, t0);
+  noteOpenTrace.mark("preview-walk end");
   return {
     decorations: finish(),
     atomicRanges: finishAtomic(),

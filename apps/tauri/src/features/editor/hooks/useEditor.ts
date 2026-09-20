@@ -39,11 +39,14 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
   const [menuState, setMenuState] = useState<ContextMenuState | null>(null);
   const [conflict, setConflict] = useState(false);
   const [view, setView] = useState<EditorView | null>(null);
-  const [documentRevision, setDocumentRevision] = useState(0);
   const tabRef = useLatestRef(tab);
   const servicesRef = useLatestRef(services);
   const ioRef = useLatestRef(io);
   const viewRef = useLatestRef(view);
+  // Backlinks refresh is debounced so rapid tab-switches coalesce into one
+  // refresh AND the (O(vault)) get_backlinks invoke never lands in the note
+  // open's critical path — it fires after the first frame, not during it.
+  const backlinksTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Constructed once per mount. Re-construction on every render would
   // rebuild the extension list, and every EditorState created after that
@@ -60,7 +63,6 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
       currentTab: tab,
       setContextMenuState: setMenuState,
       onStatus: io.setStatus,
-      onDocumentReady: () => setDocumentRevision((revision) => revision + 1),
       onTableCursorChange: useTableCursorStore.getState().setTableCursor,
     };
     controllerRef.current = new EditorController(options);
@@ -96,7 +98,14 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
     useActiveNoteStore
       .getState()
       .setActiveNote({ path: t.path, name: t.title });
-    void ioRef.current.refreshBacklinks(t.path);
+    // Deferred above (see comment on backlinksTimerRef): the refresh must not
+    // share the open window with the read invoke — sync commands serialize on
+    // Tauri's main thread.
+    if (backlinksTimerRef.current) clearTimeout(backlinksTimerRef.current);
+    backlinksTimerRef.current = setTimeout(() => {
+      backlinksTimerRef.current = null;
+      void ioRef.current.refreshBacklinks(t.path);
+    }, 200);
     void controller.showTab(t);
   }, [tab.id, tab.path, tab.line, controller, tabRef, ioRef]);
 
@@ -131,6 +140,7 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
   // close must never lose the user's work.
   useEffect(
     () => () => {
+      if (backlinksTimerRef.current) clearTimeout(backlinksTimerRef.current);
       const t = tabRef.current;
       if (t) controller.flushIfDirty(t.id);
       controller.destroy();
@@ -225,6 +235,5 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
     handleReady,
     handleKeepMine,
     handleDiscard,
-    documentRevision,
   };
 }

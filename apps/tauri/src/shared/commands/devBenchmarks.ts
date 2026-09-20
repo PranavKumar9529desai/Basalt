@@ -242,6 +242,17 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         enqueueReport(run.rows, run.notes);
         await reportChain;
       }
+      // note-open keeps a per-rep stage decomposition (read IPC → create →
+      // setState → ready) that must NOT be written inside the timed window —
+      // flush it now that the surface has finished.
+      if (e.id === "note-open") {
+        const { writeNoteOpenTraceReport } = await import(
+          "../benchmarks/noteOpen"
+        );
+        await Promise.resolve(writeNoteOpenTraceReport()).catch((err) =>
+          console.error("[benchmarks] note-open trace write failed:", err),
+        );
+      }
       return { id: e.id, name: e.name, rows: run.rows, notes: run.notes };
     } catch (err) {
       // runSurface catches phase/tier failures; this is the top-level

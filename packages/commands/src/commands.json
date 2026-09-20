@@ -132,6 +132,12 @@
     "icon": "IconGauge"
   },
   {
+    "id": "dev:bench:note-open",
+    "name": "Run Note Open Benchmark",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:bench:graph",
     "name": "Run Graph Benchmark",
     "category": "App",
