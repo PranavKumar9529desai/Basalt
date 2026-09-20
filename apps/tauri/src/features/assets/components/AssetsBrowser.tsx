@@ -56,7 +56,7 @@ export function AssetsBrowser() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-1)] overflow-hidden">
+    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Audit summary bar */}
       {auditReport && (
         <div className="flex items-center gap-3 px-3 py-1.5 border-b border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-muted)] shrink-0">
@@ -125,7 +125,7 @@ export function AssetsBrowser() {
             onClick={() => setFilter(tab.key)}
             className={`px-2 py-0.5 text-[11px] h-6 rounded ${
               filter !== tab.key &&
-              "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
+              "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
             }`}
           >
             {tab.label}
@@ -140,7 +140,7 @@ export function AssetsBrowser() {
           placeholder="Filter…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="h-7 flex-1 rounded bg-[var(--sat-surface-2)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+          className="h-7 flex-1 rounded bg-[var(--sat-surface-1)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
         />
         <Tooltip>
           <TooltipTrigger
@@ -153,7 +153,7 @@ export function AssetsBrowser() {
                 className={`size-7 rounded ${
                   showOrphansOnly
                     ? "bg-[var(--sat-state-warning)]/20 text-[var(--sat-state-warning)]"
-                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
+                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
                 }`}
                 aria-label="Show only orphaned assets"
               >
@@ -174,7 +174,7 @@ export function AssetsBrowser() {
                 className={`size-7 rounded ${
                   showDuplicatesOnly
                     ? "bg-[var(--sat-state-danger)]/20 text-[var(--sat-state-danger)]"
-                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
+                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
                 }`}
                 aria-label="Show only duplicates"
               >

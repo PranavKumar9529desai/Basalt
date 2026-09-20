@@ -120,7 +120,7 @@ export function CalendarView({
   const selectedMonth = new Date(year, month - 1, 1);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[var(--sat-surface-1)] p-2">
+    <div className="flex h-full flex-col overflow-y-auto bg-[var(--sat-surface-2)] p-2">
       <Calendar
         mode="single"
         month={selectedMonth}

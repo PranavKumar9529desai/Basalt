@@ -54,7 +54,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   });
 
   return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-1)] overflow-hidden">
+    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-1.5 shrink-0">
         <div className="flex items-center gap-2">
@@ -83,7 +83,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter backlinks…"
             aria-label="Filter backlinks"
-            className="h-7 w-full rounded bg-[var(--sat-surface-2)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+            className="h-7 w-full rounded bg-[var(--sat-surface-1)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
           />
         </div>
       )}
@@ -139,7 +139,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                             variant="ghost"
                             size="xs"
                             onClick={() => onOpenNote(entry.path)}
-                            className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[13px] font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
+                            className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
                           >
                             <span className="truncate flex-1 text-left">
                               {entry.name}

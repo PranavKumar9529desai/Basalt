@@ -58,7 +58,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   );
 
   return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-1)] overflow-hidden">
+    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[var(--sat-layout-border)] shrink-0">
         <IconTag
@@ -77,7 +77,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
       </div>
 
       {/* Search filter input (Obsidian parity) */}
-      {tags && tags.length > 3 && (
+      {tags && tags.length > 1 && (
         <div className="px-2 pt-1.5 pb-1 shrink-0">
           <div className="relative flex items-center">
             <IconSearch
@@ -90,7 +90,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter tags…"
               aria-label="Filter tags"
-              className="h-7 w-full rounded bg-[var(--sat-surface-2)] pl-6 pr-6 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+              className="h-7 w-full rounded bg-[var(--sat-surface-1)] pl-6 pr-6 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
             />
             {filter && (
               <Button
@@ -155,7 +155,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                     size="xs"
                     onClick={() => onOpenTag(entry.tag)}
                     title={`Show notes tagged #${entry.tag}`}
-                    className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[13px] font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] h-7"
+                    className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] h-7"
                   >
                     <span className="truncate">#{entry.tag}</span>
                     <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-secondary)]">
