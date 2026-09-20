@@ -92,6 +92,7 @@ export class FrameRenderer {
   pickNode(cssX: number, cssY: number): number {
     const gl = this.gl;
     if (this.buffers.nodeCount === 0) return -1;
+    if (cssX < 0 || cssX >= this.cssW || cssY < 0 || cssY >= this.cssH) return -1;
     const W = Math.max(1, Math.round(this.cssW * this.dpr));
     const H = Math.max(1, Math.round(this.cssH * this.dpr));
     // (GL origin is bottom-left; the canvas overlay reports top-left.)

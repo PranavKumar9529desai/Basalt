@@ -55,6 +55,7 @@ export function drawOverlayLabels(
     if (i * 2 + 1 >= positions.length) break;
     const full = map[i];
     const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
+    if (px < -120 || px > canvasW + 20 || py < -20 || py > canvasH + 20) continue;
     const related =
       hoverMode && (i === hoverIndex || (neighborSet && neighborSet.has(i)));
     if (hoverMode && !related) continue;

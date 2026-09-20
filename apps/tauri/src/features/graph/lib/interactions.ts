@@ -79,12 +79,20 @@ export interface GraphHandlers {
 }
 
 export function createInteractions(ctx: InteractionsContext): GraphHandlers {
+  let cachedRect: DOMRect | null = null;
+  const getRect = (): DOMRect => {
+    if (!cachedRect) {
+      cachedRect = ctx.canvas.getBoundingClientRect();
+    }
+    return cachedRect;
+  };
+
   const hitTest = (sx: number, sy: number): number =>
     ctx.renderer.current?.pickNode(sx, sy) ?? -1;
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const rect = ctx.canvas.getBoundingClientRect();
+    const rect = getRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     zoomAt(ctx.view.current, mx, my, e.deltaY);
@@ -94,7 +102,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onDown = (e: MouseEvent) => {
     if (e.button !== 0) return; // ignore right/middle — context menu handles those
     ctx.setMenu(null);
-    const rect = ctx.canvas.getBoundingClientRect();
+    const rect = getRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     ctx.down.current = { x: mx, y: my };
@@ -109,7 +117,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onMove = (e: MouseEvent) => {
-    const rect = ctx.canvas.getBoundingClientRect();
+    const rect = getRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
     if (ctx.drag.current) {
@@ -216,9 +224,10 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onUp = (e: MouseEvent) => {
-    const rect = ctx.canvas.getBoundingClientRect();
+    const rect = getRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
+    cachedRect = null;
     if (ctx.drag.current) {
       const moved = ctx.drag.current.moved;
       const down = ctx.down.current;
@@ -240,6 +249,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onLeave = () => {
+    cachedRect = null;
     ctx.hover.current = -1;
     ctx.setHover(null);
     ctx.setPreview(null);

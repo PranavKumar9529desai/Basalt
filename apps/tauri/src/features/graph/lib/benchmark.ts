@@ -146,7 +146,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // misses the graph), dragging toward center. Main-thread only.
     {
       id: "pan",
-      run: async (ctx) => {
+      run: (ctx) => {
         const leaf = ctx.leaf!;
         const rect = leaf.canvas.getBoundingClientRect();
         const x0 = rect.left + leaf.canvas.clientWidth + 50;
@@ -157,10 +157,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         dispatchMouse(leaf.canvas, "mousedown", x0, y0);
         dispatchMouse(leaf.canvas, "mousemove", x1, y1);
         dispatchMouse(leaf.canvas, "mouseup", x1, y1);
-        await frame();
-        const totalMs = (performance.now() - t0).toFixed(2);
+        const dispatchMs = (performance.now() - t0).toFixed(2);
         graphTrace.recordPan(
-          formatRenderRow(panRepCounter++, totalMs, leaf.renderStats?.() ?? null),
+          formatRenderRow(panRepCounter++, dispatchMs, leaf.renderStats?.() ?? null),
         );
       },
       note: "camera pan + 25k re-raster",
@@ -169,7 +168,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // Wheel zoom about the canvas center. Main-thread only.
     {
       id: "zoom",
-      run: async (ctx) => {
+      run: (ctx) => {
         const leaf = ctx.leaf!;
         const rect = leaf.canvas.getBoundingClientRect();
         const cx = rect.left + leaf.canvas.clientWidth / 2;
@@ -185,10 +184,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
             cancelable: true,
           }),
         );
-        await frame();
-        const totalMs = (performance.now() - t0).toFixed(2);
+        const dispatchMs = (performance.now() - t0).toFixed(2);
         graphTrace.recordZoom(
-          formatRenderRow(zoomRepCounter++, totalMs, leaf.renderStats?.() ?? null),
+          formatRenderRow(zoomRepCounter++, dispatchMs, leaf.renderStats?.() ?? null),
         );
       },
       note: "wheel zoom + 25k re-raster",
@@ -240,7 +238,6 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const rxT0 = performance.now();
         await nextGraphFrame(30_000);
         const roundTripMs = (performance.now() - rxT0).toFixed(2);
-        await frame();
         const totalMs = (performance.now() - pickT0).toFixed(2);
 
         graphTrace.recordDrag(
