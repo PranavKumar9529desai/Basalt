@@ -74,29 +74,25 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     : undefined;
   const totalMatches = flatMatches.length;
   // Flatten into a windowed list model for virtualization (25k-vault safe).
-  const flatItems = useMemo(() => {
+  const { flatItems, giToFlatIndex } = useMemo(() => {
     const items: Array<
       | { type: "file"; file: FileMatch }
       | { type: "match"; file: FileMatch; match: LineMatch; gi: number }
     > = [];
+    const giMap: number[] = [];
     let gi = -1;
     for (const file of searchResults) {
       items.push({ type: "file", file });
       for (const m of file.matches) {
         gi += 1;
+        giMap[gi] = items.length;
         items.push({ type: "match", file, match: m, gi });
       }
     }
-    return items;
+    return { flatItems: items, giToFlatIndex: giMap };
   }, [searchResults]);
 
-  const selectedFlatIndex = useMemo(
-    () =>
-      flatItems.findIndex(
-        (it) => it.type === "match" && it.gi === searchSelectedIndex,
-      ),
-    [flatItems, searchSelectedIndex],
-  );
+  const selectedFlatIndex = giToFlatIndex[searchSelectedIndex] ?? -1;
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -284,28 +280,37 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             )}
           </div>
 
-          <div className="overflow-y-auto min-h-0" aria-live="polite">
+          <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
+            {selectedFile && previewText !== null && (
+              <div
+                className={
+                  previewPath === selectedFile.path ? "h-full w-full" : "hidden"
+                }
+              >
+                <PreviewView
+                  text={previewText}
+                  path={previewPath ?? selectedFile.path}
+                  matchLine={selected.lineNumber}
+                  highlights={selected.highlights}
+                  deps={previewDeps}
+                />
+              </div>
+            )}
             {selectedFile &&
-            previewPath === selectedFile.path &&
-            previewText !== null ? (
-              <PreviewView
-                text={previewText}
-                path={selectedFile.path}
-                matchLine={selected.lineNumber}
-                highlights={selected.highlights}
-                deps={previewDeps}
-              />
-            ) : isPreviewLoading ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Loading preview…"
-              />
-            ) : previewError ? (
+              previewPath !== selectedFile.path &&
+              isPreviewLoading && (
+                <EmptyPane
+                  icon={<IconFileSearch className="size-8" />}
+                  text="Loading preview…"
+                />
+              )}
+            {previewError && (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={previewError}
               />
-            ) : (
+            )}
+            {!selectedFile && !isPreviewLoading && !previewError && (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text="Select a match to preview"

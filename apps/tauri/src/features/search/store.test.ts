@@ -150,6 +150,24 @@ describe("useSearchStore", () => {
       useSearchStore.getState().searchSelectPrev();
       expect(useSearchStore.getState().searchSelectedIndex).toBe(1);
     });
+
+    it("loadPreview fetches text on first call and uses in-memory cache on subsequent calls", async () => {
+      vi.mocked(invoke).mockResolvedValueOnce("# Note Content");
+      await useSearchStore.getState().loadPreview("test.md");
+
+      expect(useSearchStore.getState().previewPath).toBe("test.md");
+      expect(useSearchStore.getState().previewText).toBe("# Note Content");
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+      expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_note", {
+        path: "test.md",
+      });
+
+      // Second call for the same path should return from cache synchronously without invoking open_note again
+      await useSearchStore.getState().loadPreview("test.md");
+      expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+      expect(useSearchStore.getState().previewText).toBe("# Note Content");
+    });
   });
 
   describe("quick switcher", () => {

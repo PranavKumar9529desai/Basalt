@@ -54,7 +54,14 @@ interface SearchStore {
   switcherSelectPrev: () => void;
 }
 
-export const useSearchStore = create<SearchStore>()((set, get) => ({
+const PREVIEW_CACHE_MAX = 50;
+const previewTextCache = new Map<string, string>();
+
+export function clearPreviewTextCache(): void {
+  previewTextCache.clear();
+}
+
+export const useSearchStore = create<SearchStore>((set, get) => ({
   isSearchOpen: false,
   searchQuery: "",
   searchTotalHits: 0,
@@ -158,15 +165,29 @@ export const useSearchStore = create<SearchStore>()((set, get) => ({
   },
 
   loadPreview: async (path) => {
+    const cached = previewTextCache.get(path);
+    if (cached !== undefined) {
+      set({
+        previewPath: path,
+        previewText: cached,
+        isPreviewLoading: false,
+        previewError: null,
+      });
+      return;
+    }
     const seq = nextPreviewSeq();
     set({
       previewPath: path,
-      previewText: null,
       isPreviewLoading: true,
       previewError: null,
     });
     try {
       const text = await openFileForPreview(path);
+      if (previewTextCache.size >= PREVIEW_CACHE_MAX) {
+        const first = previewTextCache.keys().next().value;
+        if (first) previewTextCache.delete(first);
+      }
+      previewTextCache.set(path, text);
       if (!isPreviewSeqCurrent(seq)) return;
       set({ previewPath: path, previewText: text, isPreviewLoading: false });
     } catch (err) {
