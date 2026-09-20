@@ -1,3 +1,11 @@
+import type { ReactNode } from "react";
+import {
+  IconPhoto,
+  IconVideo,
+  IconMusic,
+  IconFileText,
+  IconPaperclip,
+} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatSize } from "@workspace/ui";
 import {
@@ -7,14 +15,20 @@ import {
 } from "@workspace/ui/components/ui/tooltip";
 import type { AssetInfo } from "../types";
 
-
-const TYPE_ICONS: Record<string, string> = {
-  image: "🖼",
-  video: "🎬",
-  audio: "🎵",
-  document: "📄",
-  other: "📎",
-};
+function renderTypeIcon(type: string): ReactNode {
+  switch (type) {
+    case "image":
+      return <IconPhoto size={14} className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0" />;
+    case "video":
+      return <IconVideo size={14} className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0" />;
+    case "audio":
+      return <IconMusic size={14} className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0" />;
+    case "document":
+      return <IconFileText size={14} className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0" />;
+    default:
+      return <IconPaperclip size={14} className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0" />;
+  }
+}
 
 interface AssetRowProps {
   asset: AssetInfo;
@@ -30,18 +44,18 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       type="button"
       variant="ghost"
       onClick={() => onOpen?.(asset.abs_path)}
-      className="w-full items-center gap-2 px-3 py-1.5 text-left justify-start hover:bg-[var(--sat-surface-2)] group"
+      className="w-full items-center gap-2 px-2.5 py-1 text-left justify-start hover:bg-[var(--sat-surface-3)] group h-8 rounded text-[13px]"
     >
       <Tooltip>
         <TooltipTrigger
           render={
-            <span className="text-sm shrink-0">
-              {TYPE_ICONS[asset.file_type] ?? "📎"}
+            <span className="flex items-center shrink-0">
+              {renderTypeIcon(asset.file_type)}
             </span>
           }
         />
         <TooltipContent side="bottom">
-          <span>{asset.file_type}</span>
+          <span className="capitalize">{asset.file_type}</span>
         </TooltipContent>
       </Tooltip>
 
@@ -54,7 +68,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       </span>
 
       {totalRefs > 0 && (
-        <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1 py-px text-[10px] text-[var(--sat-text-muted)] tabular-nums">
+        <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-px text-[10px] text-[var(--sat-text-muted)] tabular-nums">
           {totalRefs}
         </span>
       )}
@@ -63,7 +77,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <span className="shrink-0 rounded bg-[var(--sat-state-warning,#f59e0b)]/20 px-1 py-px text-[10px] text-[var(--sat-state-warning,#f59e0b)]">
+              <span className="shrink-0 rounded bg-[var(--sat-state-warning)]/15 px-1 py-px text-[10px] text-[var(--sat-state-warning)]">
                 orphan
               </span>
             }

@@ -67,7 +67,7 @@ function CalendarDay({
     >
       {day.date.getDate()}
       {activity?.exists && (
-        <span className="flex items-center justify-center gap-1">
+        <span className="flex items-center justify-center gap-0.5 mt-0.5">
           {activity.word_count > 0 && (
             <span
               className="size-1 rounded-full bg-[var(--sat-state-success)]"
@@ -100,7 +100,7 @@ export interface CalendarViewProps {
 }
 
 /**
- \* CalendarView — the right dock's calendar view (Obsidian Calendar
+ * CalendarView — the right dock's calendar view (Obsidian Calendar
  * plugin parity). Thin wrapper over the shadcn Calendar: default chrome
  * (built-in chevron nav + month caption), activity dots per day; clicking
  * a day opens/creates its daily note.
@@ -120,7 +120,7 @@ export function CalendarView({
   const selectedMonth = new Date(year, month - 1, 1);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-2">
+    <div className="flex h-full flex-col overflow-y-auto bg-[var(--sat-surface-1)] p-2">
       <Calendar
         mode="single"
         month={selectedMonth}
@@ -131,6 +131,21 @@ export function CalendarView({
         selected={undefined}
         showWeekNumber={showWeekNumbers}
         weekStartsOn={weekStartsOn}
+        className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-layout-radius-sm)]"
+        classNames={{
+          root: "w-full",
+          months: "w-full flex flex-col gap-2",
+          month: "w-full flex flex-col gap-2",
+          month_caption: "h-7 text-xs font-semibold text-[var(--sat-text-primary)] px-7",
+          nav: "h-7",
+          button_previous: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          button_next: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          weekdays: "flex w-full justify-between text-[10px] text-[var(--sat-text-muted)]",
+          weekday: "flex-1 text-center font-normal uppercase text-[10px] text-[var(--sat-text-muted)]",
+          week: "flex w-full mt-0.5",
+          day: "flex-1 aspect-square p-0",
+          week_number: "text-[10px] text-[var(--sat-text-muted)] opacity-60",
+        }}
         components={{
           DayButton: (props) => (
             <CalendarDay
