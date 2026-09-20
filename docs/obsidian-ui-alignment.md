@@ -127,7 +127,7 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
    Obsidian centers its editor content using `max-width: var(--file-line-width, 700px); margin-inline: auto;`.
    In Basalt, both `.cm-scroller-title` and `.cm-content` (and wide elements like `.cm-table-widget`) respect:
    ```css
-   max-width: var(--sat-editor-readable-width, 70ch);
+   max-width: var(--sat-editor-readable-width, 700px);
    margin-inline: auto;
    ```
    Tables break out to `max-width: 100%` when horizontal space is needed.
