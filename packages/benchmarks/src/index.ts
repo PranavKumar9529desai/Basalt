@@ -10,7 +10,8 @@
  *    harness.ts — frame/settle/step/collectStats primitives
  *    format.ts  — uniform markdown reports for dev:bench:<id>/dev:bench:all
  *    registry.ts — lazy BenchmarkEntry registration (ADR-018 pattern)
- *    commitCapture.ts — pure render-commit window recorder for attribution
+ *    renderMeasure.ts — pure per-region render-cost window recorder, the kth
+ *                       consumer-safe bracket any bench can reuse
  */
 export {
   validateSpec,
@@ -35,12 +36,12 @@ export {
   getBenchmarks,
 } from "./registry";
 export {
-  commitCapture,
-  formatCommitSummary,
-  type CommitRecord,
-  type CommitSpan,
-  type CommitSummary,
-} from "./commitCapture";
+  renderMeasure,
+  formatRenderWindow,
+  type RenderSample,
+  type RegionTotal,
+  type RenderWindow,
+} from "./renderMeasure";
 export type {
   SurfaceSpec,
   TierDef,

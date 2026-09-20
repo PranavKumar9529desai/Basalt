@@ -27,8 +27,8 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import {
-  commitCapture,
-  formatCommitSummary,
+  formatRenderWindow,
+  renderMeasure,
   type SurfaceSpec,
 } from "@workspace/benchmarks";
 import { generateMarkdownDoc } from "@workspace/editor/editor-benchmark";
@@ -119,7 +119,7 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     // Bracket the timed open with a render-commit window: every <Profiler>
     // record that lands between dispatch and ready is attributed per region
     // (RenderProbe siblings in Shell) and suffixed to the rep's trace row.
-    commitCapture.begin("open-cold");
+    renderMeasure.begin("open-cold");
     const tabId = await h.openStored(fixture.path, {
       leafType: "markdown",
       title: fixture.name,
@@ -135,8 +135,8 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     while (performance.now() < deadline) {
       const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
       if (cached.length >= fixture.size) {
-        const react = commitCapture.end();
-        appendRepRow(react ? formatCommitSummary(react) : "");
+        const react = renderMeasure.end();
+        appendRepRow(react ? formatRenderWindow(react) : "");
         return {};
       }
       await sleep(20);
