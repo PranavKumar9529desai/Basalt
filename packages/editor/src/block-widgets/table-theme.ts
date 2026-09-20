@@ -15,24 +15,27 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
   ".cm-table-block table.cm-table-rendered": {
     width: "100%",
     borderCollapse: "collapse",
-    fontFamily:
-      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+    fontFamily: "inherit",
     fontSize: "0.9em",
     margin: "0.25rem 0",
   },
   ".cm-table-block th": {
-    fontWeight: "700",
+    fontWeight: "600",
     textAlign: "left",
-    padding: "0.4rem 0.75rem",
+    padding: "4px 8px",
     borderBottom: "2px solid var(--sat-layout-border)",
     color: "var(--sat-table-header-color, var(--sat-text-primary))",
     whiteSpace: "nowrap",
   },
   ".cm-table-block td": {
-    padding: "0.35rem 0.75rem",
+    padding: "4px 8px",
     borderBottom: "1px solid var(--sat-layout-border)",
     verticalAlign: "top",
     whiteSpace: "nowrap",
+  },
+  ".cm-table-block th code, .cm-table-block td code": {
+    fontFamily: "var(--sat-font-mono)",
+    fontSize: "0.9em",
   },
   ".cm-table-block .cm-table-media": {
     maxWidth: "100%",
