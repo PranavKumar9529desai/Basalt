@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { PluginStatus } from "../../../plugins/types";
 import { useCommunityPlugins } from "../../lib/communityPluginContext";
 import { SettingToggle } from "../controls";
+import { SettingGroup } from "../layout/SettingGroup";
 import { SettingItem } from "../layout/SettingItem";
 
 function StatusBadge({ status }: { status: PluginStatus }) {
@@ -96,7 +97,8 @@ export function CommunityPluginsSection() {
         <p className="text-xs text-[var(--sat-state-danger)]">{error}</p>
       )}
 
-      {plugins.map((plugin) => (
+      <SettingGroup>
+        {plugins.map((plugin) => (
         <SettingItem
           key={plugin.id}
           name={plugin.name}
@@ -137,7 +139,8 @@ export function CommunityPluginsSection() {
             onCheckedChange={(next) => void togglePlugin(plugin.id, next)}
           />
         </SettingItem>
-      ))}
+        ))}
+      </SettingGroup>
     </div>
   );
 }

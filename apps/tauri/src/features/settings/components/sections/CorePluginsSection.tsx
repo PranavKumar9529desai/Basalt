@@ -21,6 +21,7 @@ import { useEnabledSections } from "../../lib/registry";
 import { setSetting, useSetting } from "../../lib/settings-data";
 import { useSettingsModalStore } from "../../store";
 import { SettingToggle } from "../controls";
+import { SettingGroup } from "../layout/SettingGroup";
 import { SettingItem } from "../layout/SettingItem";
 
 export interface CorePluginMeta {
@@ -104,7 +105,7 @@ export function CorePluginsSection() {
   const setActiveSection = useSettingsModalStore((s) => s.setActiveSection);
 
   return (
-    <div>
+    <SettingGroup>
       {CORE_PLUGINS.map((plugin) => {
         const Icon = plugin.icon;
         const section = sections.find((s) => s.pluginId === plugin.id);
@@ -147,6 +148,6 @@ export function CorePluginsSection() {
           </SettingItem>
         );
       })}
-    </div>
+    </SettingGroup>
   );
 }

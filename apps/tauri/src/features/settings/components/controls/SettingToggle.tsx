@@ -10,7 +10,9 @@ export interface SettingToggleProps {
 
 /**
  * SettingToggle — accessible boolean switch (ADR-037 §3.3 / spec §4.1).
- * Accent track when checked, sliding white thumb.
+ * Accent track when checked, sliding white thumb. Sized to Obsidian's
+ * in-modal toggle (40px); the shared Switch default (36px) stays for
+ * compact contexts like graph controls.
  */
 export function SettingToggle({
   checked,
@@ -23,9 +25,9 @@ export function SettingToggle({
       checked={checked}
       onCheckedChange={onCheckedChange}
       disabled={disabled}
-      className={cn(className)}
+      className={cn("h-5 w-10", className)}
     >
-      <Switch.Thumb />
+      <Switch.Thumb className="data-[checked]:translate-x-[22px]" />
     </Switch.Root>
   );
 }

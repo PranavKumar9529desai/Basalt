@@ -78,7 +78,7 @@ export function SettingInput({
         if (draft !== committedRef.current) commit(draft);
       }}
       className={cn(
-        "h-8 w-[220px] text-xs rounded-md bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+        "h-[30px] w-[160px] text-[13px] rounded-[5px] bg-[var(--sat-surface-3)] border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
         className,
       )}
     />

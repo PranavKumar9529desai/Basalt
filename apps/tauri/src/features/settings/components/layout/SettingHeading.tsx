@@ -4,17 +4,19 @@ export interface SettingHeadingProps {
 }
 
 /**
- * SettingHeading — sub-section divider (ADR-037 §3.2). Partitions a
- * long settings page into readable clusters ("Account", "Advanced").
+ * SettingHeading — sub-section divider (ADR-037 §3.2). Sits above a
+ * SettingGroup card, partitioning a long settings page into readable
+ * clusters ("Account", "Advanced"). Same scale as the page title, per
+ * Obsidian's settings typography.
  */
 export function SettingHeading({ title, description }: SettingHeadingProps) {
   return (
-    <div className="mt-8 mb-3 pt-4 border-t border-[var(--sat-layout-border)] first:mt-0 first:pt-0 first:border-t-0">
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-[var(--sat-text-secondary)]">
+    <div className="mb-3">
+      <h3 className="text-[15px] font-semibold text-[var(--sat-text-primary)]">
         {title}
       </h3>
       {description && (
-        <p className="text-xs text-[var(--sat-text-muted)] mt-1 leading-relaxed">
+        <p className="text-xs text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
           {description}
         </p>
       )}

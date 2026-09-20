@@ -25,8 +25,8 @@ export function SettingsContent() {
 
   return (
     <ScrollArea className="h-full flex-1 bg-[var(--sat-surface-1)]">
-      <div className="mx-auto max-w-3xl px-10 py-7">
-        <h2 className="text-xl font-semibold tracking-tight text-[var(--sat-text-primary)]">
+      <div className="mx-auto max-w-[700px] px-10 pt-12 pb-16">
+        <h2 className="text-[15px] font-semibold text-[var(--sat-text-primary)]">
           {section.label}
         </h2>
         {section.description && (
@@ -34,18 +34,19 @@ export function SettingsContent() {
             {section.description}
           </p>
         )}
-        <div className="mt-4 mb-6 border-b border-[var(--sat-layout-border)]" />
-        {Component ? (
-          <Suspense fallback={null}>
-            <Component />
-          </Suspense>
-        ) : section.specs ? (
-          <SettingsFields specs={section.specs} query={searchQuery} />
-        ) : (
-          <p className="text-xs text-[var(--sat-text-muted)]">
-            No settings for this section yet.
-          </p>
-        )}
+        <div className="mt-6">
+          {Component ? (
+            <Suspense fallback={null}>
+              <Component />
+            </Suspense>
+          ) : section.specs ? (
+            <SettingsFields specs={section.specs} query={searchQuery} />
+          ) : (
+            <p className="text-xs text-[var(--sat-text-muted)]">
+              No settings for this section yet.
+            </p>
+          )}
+        </div>
       </div>
     </ScrollArea>
   );

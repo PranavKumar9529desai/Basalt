@@ -9,7 +9,7 @@ import {
   SettingSlider,
   SettingToggle,
 } from "../controls";
-import { SettingHeading } from "./SettingHeading";
+import { SettingGroup } from "./SettingGroup";
 import { SettingItem } from "./SettingItem";
 
 export interface SettingsFieldsProps {
@@ -21,42 +21,71 @@ export interface SettingsFieldsProps {
 
 /**
  * SettingsFields — automatic spec form renderer (ADR-037 §2). Renders
- * `SettingItemSpec[]` as standard two-column SettingItem rows; plugins
- * describe their fields as data and get zero-boilerplate UI. Also
- * implements the panel-side deep-search response: items that don't
- * match the query are filtered out.
+ * `SettingItemSpec[]` as Obsidian-style cards: consecutive rows under
+ * one heading form a single SettingGroup; unheaded leading rows form
+ * one card. Plugins describe their fields as data and get
+ * zero-boilerplate UI. Also implements the panel-side deep-search
+ * response: items that don't match the query are filtered out.
  */
 export function SettingsFields({ specs, query = "" }: SettingsFieldsProps) {
   const q = query.trim().toLowerCase();
 
-  const visible = useMemo(
-    () => (q ? specs.filter((s) => itemMatches(s, q)) : specs),
+  const groups = useMemo<SettingGroupDef[]>(
+    () => (q ? groupSpecs(specs.filter((s) => itemMatches(s, q))) : groupSpecs(specs)),
     [specs, q],
   );
 
-  const rows: React.ReactNode[] = [];
-  let lastHeading: string | undefined;
-  for (const spec of visible) {
-    if (spec.heading && spec.heading !== lastHeading) {
-      lastHeading = spec.heading;
-      rows.push(
-        <SettingHeading
-          key={`heading-${spec.heading}`}
-          title={spec.heading}
-          description={spec.headingDescription}
-        />,
-      );
-    }
-    rows.push(
-      <SettingRow
-        key={`${spec.heading ?? ""}-${spec.name}`}
-        spec={spec}
-        query={q}
-      />,
-    );
-  }
+  return (
+    <div>
+      {groups.map((group, i) => (
+        <SettingGroup
+          key={group.heading ?? `group-${i}`}
+          heading={group.heading}
+          description={group.headingDescription}
+        >
+          {group.items.map((spec, j) => (
+            <SettingRow
+              key={`${spec.heading ?? group.heading ?? i}-${j}-${spec.name}`}
+              spec={spec}
+              query={q}
+            />
+          ))}
+        </SettingGroup>
+      ))}
+    </div>
+  );
+}
 
-  return <div>{rows}</div>;
+interface SettingGroupDef {
+  heading?: string;
+  headingDescription?: string;
+  items: SettingItemSpec[];
+}
+
+/**
+ * Partition specs into card groups: consecutive items under the same
+ * heading form one card; unheaded items ride along with the current
+ * group (leading unheaded items open a headerless card).
+ */
+function groupSpecs(specs: SettingItemSpec[]): SettingGroupDef[] {
+  const groups: SettingGroupDef[] = [];
+  for (const spec of specs) {
+    const last = groups[groups.length - 1];
+    if (spec.heading) {
+      if (last?.heading === spec.heading) last.items.push(spec);
+      else
+        groups.push({
+          heading: spec.heading,
+          headingDescription: spec.headingDescription,
+          items: [spec],
+        });
+    } else if (last && !last.heading) {
+      last.items.push(spec);
+    } else {
+      groups.push({ items: [spec] });
+    }
+  }
+  return groups;
 }
 
 /** Reactive read of a single string-keyed setting. */

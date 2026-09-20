@@ -54,8 +54,8 @@ export function SettingsNav() {
   }, [q, sections]);
 
   return (
-    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
-      <div className="border-b border-[var(--sat-layout-border)] p-3">
+    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
+      <div className="px-3 pt-3">
         <SettingsSearch
           value={searchQuery}
           onChange={setSearchQuery}
@@ -63,7 +63,7 @@ export function SettingsNav() {
           autoFocus
         />
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 pb-4">
+      <nav className="flex-1 overflow-y-auto px-3 pb-3">
         {GROUPS.map((group) => {
           const groupSections = sections.filter((s) => s.group === group);
           const visible = q
@@ -71,8 +71,8 @@ export function SettingsNav() {
             : groupSections;
 
           return (
-            <div key={group}>
-              <div className="px-3 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--sat-text-muted)] select-none">
+            <div key={group} className="py-3">
+              <div className="px-3 py-2 text-xs font-semibold text-[var(--sat-text-muted)] select-none">
                 {GROUP_LABELS[group]}
               </div>
               {visible.length === 0 ? (
@@ -80,36 +80,38 @@ export function SettingsNav() {
                   {GROUP_EMPTY[group] ?? ""}
                 </p>
               ) : (
-                visible.map((section) => {
-                  const Icon = section.icon;
-                  const active = section.id === activeSection;
-                  const count = hitCounts?.get(section.id) ?? 0;
-                  return (
-                    <Button
-                      key={section.id}
-                      type="button"
-                      variant="sat-ghost"
-                      size="xs"
-                      onClick={() => setActiveSection(section.id)}
-                      className={cn(
-                        "w-full gap-2.5 rounded-md justify-start",
-                        active
-                          ? "bg-[var(--sat-accent-primary)]/12 font-medium text-[var(--sat-accent-primary)]"
-                          : "text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
-                      )}
-                    >
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                        <Icon size={15} />
-                      </span>
-                      <span className="truncate">{section.label}</span>
-                      {q && count > 0 && (
-                        <span className="ml-auto rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--sat-text-muted)]">
-                          {count}
+                <div className="flex flex-col gap-1">
+                  {visible.map((section) => {
+                    const Icon = section.icon;
+                    const active = section.id === activeSection;
+                    const count = hitCounts?.get(section.id) ?? 0;
+                    return (
+                      <Button
+                        key={section.id}
+                        type="button"
+                        variant="sat-ghost"
+                        size="xs"
+                        onClick={() => setActiveSection(section.id)}
+                        className={cn(
+                          "w-full justify-start gap-2.5 rounded-md px-2 text-[13px] font-normal",
+                          active
+                            ? "font-medium bg-[color-mix(in_srgb,var(--sat-text-primary)_7%,transparent)] text-[var(--sat-text-primary)]"
+                            : "text-[var(--sat-text-muted)] hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
+                        )}
+                      >
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                          <Icon size={16} />
                         </span>
-                      )}
-                    </Button>
-                  );
-                })
+                        <span className="truncate">{section.label}</span>
+                        {q && count > 0 && (
+                          <span className="ml-auto rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--sat-text-muted)]">
+                            {count}
+                          </span>
+                        )}
+                      </Button>
+                    );
+                  })}
+                </div>
               )}
             </div>
           );

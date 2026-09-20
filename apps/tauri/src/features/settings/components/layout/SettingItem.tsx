@@ -13,9 +13,10 @@ export interface SettingItemProps {
 
 /**
  * SettingItem — the structural building block of every settings page
- * (ADR-037 §3.1). Exact Obsidian two-column rhythm: name + description
- * on the left, control widget right-aligned, hairline divider between
- * rows.
+ * (ADR-037 §3.1). Obsidian two-column rhythm: name + description
+ * on the left, control widget right-aligned. Top-aligned (`items-start`)
+ * rows inside a card; the owning SettingGroup draws the hairline
+ * dividers between rows.
  */
 export function SettingItem({
   name,
@@ -26,12 +27,12 @@ export function SettingItem({
   return (
     <div
       className={cn(
-        "flex items-center justify-between py-3.5 border-b border-[var(--sat-layout-border)] last:border-b-0 gap-6",
+        "flex items-start justify-between gap-6 px-4 py-3.5",
         className,
       )}
     >
       <div className="flex flex-col flex-1 min-w-0 pr-4">
-        <span className="text-sm font-medium text-[var(--sat-text-primary)] select-none">
+        <span className="text-[13px] font-medium text-[var(--sat-text-primary)] select-none">
           {name}
         </span>
         {description && (

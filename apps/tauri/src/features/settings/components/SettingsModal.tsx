@@ -34,10 +34,10 @@ export function SettingsModal() {
       }}
     >
       <DialogContent
-        overlayClassName="bg-black/60 backdrop-blur-[2px]"
+        overlayClassName="bg-[color-mix(in_srgb,var(--sat-text-inverse)_40%,transparent)]"
         showCloseButton={false}
         aria-label="Settings"
-        className="flex h-[85vh] w-[85vw] min-h-[480px] min-w-[720px] max-h-[85vh] max-w-[1100px] overflow-hidden rounded-xl bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-none"
+        className="flex h-[85vh] w-[85vw] min-h-[480px] min-w-[720px] max-h-[85vh] max-w-[1100px] overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-layout-shadow-md)] sm:max-w-none"
       >
         <SettingsNav />
         <SettingsContent />
