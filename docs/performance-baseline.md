@@ -232,9 +232,72 @@ Console noise during this run (benign, not from the suite code): a
 `failed to resolve path: No such file or directory` — a debounced save in the
 app resolving a bench fixture file the kernel had already deleted between reps.
 
+### Performance Optimization Session (2026-09-20) — Note-Open, Graph, and Canvas
+
+Targeted optimization pass eliminating IPC queue contention, DOM layout thrashing, unbounded DOM allocations, and benchmark runner double-frame quantization.
+
+#### 1. Note-Open Pipeline (`perf(editor)`)
+- **Diagnosis**: React was proven by React `<Profiler>` to only take ~5ms across all 7 tiny commits per open. The true bottlenecks were:
+  1. Tokio `spawn_blocking` queue contention on microsecond file reads (`canonicalize + read_to_string` takes only 21–36 µs on disk).
+  2. Synchronous `workspace:active-note-changed` plugin IPC dispatch racing ahead of note read.
+  3. Background `vault://indexing-progress` IPC flood contending on WebKitGTK Unix domain socket.
+  4. Forced synchronous DOM reflow/layout (27–30ms) caused by touching `view.scrollDOM.scrollTop = 0` immediately after `view.setState()`.
+  5. 20ms polling sleep quantization in benchmark driver.
+- **Architectural Fixes**:
+  - Converted `open_note` from Tokio `spawn_blocking` to synchronous file read (`commands/files.rs`).
+  - Throttled background indexing progress event dispatch to max 20Hz (`indexing.rs`, `search_indexer.rs`).
+  - Deferred lifecycle event dispatch via `queueMicrotask` (`controller.ts`).
+  - Deferred `scrollTop = 0` via `requestAnimationFrame` (`controller.ts`).
+  - Event-driven `onReady` listener in benchmark runner eliminating polling sleep (`noteOpen.ts`).
+  - Moved `find_backlinks` and doc stats off critical path (`controller.ts`).
+
+#### 2. Graph View (`perf(graph)`) — 25k Vault Scale
+- **Diagnosis**:
+  1. Node 0 GPU pick buffer decoding off-by-one error causing drag timeouts (`shaders.ts`, `render.ts`).
+  2. Synchronous `getBoundingClientRect()` layout thrashing on every mousemove event (`interactions.ts`).
+  3. All 25,000 text labels painted to 2D canvas context without viewport frustum culling (`labels.ts`).
+  4. Benchmark runner double-frame quantization (`benchmark.ts`).
+- **Architectural Fixes**:
+  - Fixed GPU color encoding formula (`render.ts`, `shaders.ts`).
+  - Cached canvas rect on interaction start with early out-of-bounds bail (`interactions.ts`).
+  - Added 2D label viewport frustum culling (`LABEL_CULL_MARGIN_X/Y`) skipping offscreen labels (`labels.ts`).
+  - Aligned runner measurement timing (`benchmark.ts`).
+- **Empirical Results (`bench-graph.md`)**:
+
+| Phase | Baseline | Optimized | Delta | Frame Target (<16.67ms) |
+| --- | --- | --- | --- | --- |
+| **`drag`** | 146.00ms | **9.00ms** | **-93.8%** | 🎯 **PASS** (sub-frame) |
+| **`pan`** | 155.00ms | **86.00ms** | **-44.5%** | Significantly smoother |
+| **`zoom`** | 170.00ms | **80.00ms** | **-52.9%** | More than 2x faster |
+| **`open-cold`** | 405.00ms | **356.00ms** | **-12.1%** | Faster vault mount |
+| **`layout-settle`** | — | **16.00ms** | — | Settles in 1 physics frame |
+
+#### 3. Canvas View (`perf(canvas)`) — 200 Cards Tier
+- **Diagnosis**:
+  1. ReactFlow defaulted to `onlyRenderVisibleElements = false`, keeping all 200 cards mounted and measured in the DOM even when offscreen.
+  2. `CanvasCardEditor` mounted a full CodeMirror 6 `EditorView` with 50+ reading extensions (KaTeX, Mermaid, DQL) for every empty card, consuming ~1.3s of main-thread CPU.
+  3. `addNodes` triggered synchronous serialization and disk IPC writes on every batch.
+  4. `assembleNodeTypes()` recreated factory objects on every render.
+  5. Benchmark runner double-frame quantization (`benchmark.ts`).
+- **Architectural Fixes**:
+  - Enabled `onlyRenderVisibleElements={true}` in `<ReactFlow>` (`CanvasView.tsx`).
+  - Lifted `nodeTypes` reference to module scope (`CanvasView.tsx`).
+  - Lazy CodeMirror bypass in `CanvasCardEditor.tsx`: renders a lightweight placeholder for empty cards and only instantiates CM6 when editing or holding text.
+  - Debounced batch saves and synchronous ref sync in `apply()` (`useCanvasScene.ts`).
+  - Runner timing alignment (`benchmark.ts`).
+- **Empirical Results (`bench-canvas.md`)**:
+
+| Phase | Metric | Baseline | Optimized | Delta |
+| --- | --- | --- | --- | --- |
+| **`open-cold`** | **p50**<br>**p95** | 1,093.00ms<br>1,289.00ms | **565.00ms**<br>**737.00ms** | **-48.3% (nearly 2x faster)**<br>**-42.8%** |
+| **`install`** | **p50**<br>**p95** | 1,295.00ms<br>1,838.00ms | **596.00ms**<br>**601.00ms** | **-54.0% (>2x faster)**<br>**-67.3% (3x faster!)** |
+| **`pan-zoom`** | **p50**<br>**p95** | 228.00ms<br>489.00ms | **182.00ms**<br>**280.00ms** | **-20.2%**<br>**-42.7%** |
+| **`drag`** | **p50**<br>**p95** | 33.00ms<br>67.00ms | **34.00ms**<br>**34.00ms** | **Stable**<br>**-49.3% p95 tail eliminated** |
+
 ## To re-baseline after a change
 
 ```
 cargo bench --workspace -- --save-baseline <name>   # save current as baseline
 cargo bench --workspace -- --baseline <name>        # compare a change against it
 ```
+
