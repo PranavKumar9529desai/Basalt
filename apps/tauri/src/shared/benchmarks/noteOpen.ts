@@ -17,9 +17,23 @@
  *
  * Target: open-cold paint p95 < 150ms (Obsidian-class; recorded in
  * docs/performance-baseline.md).
+ *
+ * Stage decomposition: each mount rep drains the per-stage marks the
+ * controller + preview walk push into packages/editor's noteOpenTrace (read
+ * IPC → EditorState.create → setState → ready) into an in-memory row list.
+ * The rows are written to note-open-trace.md by the app-layer runner AFTER
+ * the surface finishes (devBenchmarks.ts runEntry) — never inside the timed
+ * window, so the trace write's IPC cannot inflate the measured open.
  */
-import { frame, type SurfaceSpec } from "@workspace/benchmarks";
-import { getActiveView } from "../commands/editorCommands";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  commitCapture,
+  formatCommitSummary,
+  type SurfaceSpec,
+} from "@workspace/benchmarks";
+import { generateMarkdownDoc } from "@workspace/editor/editor-benchmark";
+import { noteOpenTrace } from "@workspace/editor/note-open-trace";
+import { resolveActiveController } from "../activeEditor";
 
 export interface NoteOpenFixture {
   size: number;
@@ -30,30 +44,99 @@ export interface NoteOpenFixture {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Deterministic markdown of EXACTLY `size` bytes (ASCII → chars = bytes),
- *  shaped like a real note (heading + dense paragraphs). */
-export function noteContent(size: number): string {
-  const sentence = "The quick brown fox jumps over the lazy dog. ";
-  const paragraph = `# Basalt benchmark note\n\n${sentence.repeat(Math.ceil(size / sentence.length) + 4)}\n\n`;
-  let out = paragraph.slice(0, Math.max(0, size));
-  if (out.length < size) out += "x".repeat(size - out.length);
-  return out;
+// Per-rep stage rows accumulate here while the run measures. The mark drain
+// is synchronous and free; only the file write is deferred out of the window.
+const traceRows: string[] = [];
+let traceRep = 0;
+// The previous rep's fixture tab id, so its cached editor state can be
+// dropped (see mount) — the controller cache survives the rep-close and
+// would otherwise turn every rep after the first into a warm open.
+let prevTabId: string | undefined;
+// Main-thread contention probe: ms until a 0ms timer can run after the open
+// dispatch. When the read window is React-commit/GC starved (not IPC-bound),
+// this lands at ~the same time that showTab-start marks while
+// readFile+wasm is still pending — quantifying how much of the window is the
+// thread being busy, not the read itself.
+let lastStarveMs: number | null = null;
+function appendRepRow(reactSummary: string) {
+  const marks = noteOpenTrace.drain();
+  if (marks.length === 0) return;
+  const base = marks[0].t;
+  const starve =
+    lastStarveMs === null ? "" : ` — starve-to-idle +${lastStarveMs.toFixed(0)}`;
+  const react = reactSummary ? ` — ${reactSummary}` : "";
+  traceRows.push(
+    `| rep ${traceRep} | ${marks
+      .map((m) => `${m.label} +${(m.t - base).toFixed(1)}`)
+      .join(" — ")}${starve}${react} |`,
+  );
+  traceRep += 1;
+}
+
+/** Write the accumulated stage decomposition (run-end only; best-effort).
+ *  Called by shared/commands/devBenchmarks.ts after the surface finishes. */
+export async function writeNoteOpenTraceReport(): Promise<void> {
+  if (traceRows.length === 0) return;
+  const md = [
+    "# Note open — stage decomposition",
+    "",
+    `- timestamp: ${new Date().toISOString()}`,
+    "- rows are cumulative ms from each rep's mount-start",
+    "",
+    "| rep | stages (cumulative ms) |",
+    "|---|---|",
+    ...traceRows,
+    "",
+  ].join("\n");
+  await invoke("write_dev_report", {
+    fileName: "note-open-trace.md",
+    contents: md,
+  }).catch(() => {});
 }
 
 export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
   mount: async (h, fixture) => {
+    noteOpenTrace.enable();
+    noteOpenTrace.reset();
+    noteOpenTrace.mark("mount-start");
     // Materialize the file once per tier (rep 0, a warmup rep): the write is
     // tier-lifetime (kernel never deletes between reps) so every measured rep
     // cold-opens the same EXISTING file — write cost stays out of the window.
     if (!fixture.path) {
-      fixture.path = await h.writeFixtureFile(fixture.name, noteContent(fixture.size));
+      fixture.path = await h.writeFixtureFile(
+        fixture.name,
+        generateMarkdownDoc(fixture.size),
+      );
     }
-    await h.openStored(fixture.path, { leafType: "markdown", title: fixture.name });
+    // Closing the fixture tab between reps does NOT prune the editor
+    // controller's per-tab state cache — the same file would reopen from
+    // cache (a ~10ms setState, no read/parse), silently measuring a warm
+    // open. Drop the previous rep's cached state so this rep really reads
+    // the file; the poll below keys on the cache refilling for THIS tab,
+    // which only a cold open (read → create → setState) does.
+    const controller = resolveActiveController();
+    if (prevTabId) controller?.discardCachedState(prevTabId);
+    // Bracket the timed open with a render-commit window: every <Profiler>
+    // record that lands between dispatch and ready is attributed per region
+    // (RenderProbe siblings in Shell) and suffixed to the rep's trace row.
+    commitCapture.begin("open-cold");
+    const tabId = await h.openStored(fixture.path, {
+      leafType: "markdown",
+      title: fixture.name,
+    });
+    prevTabId = tabId;
+    // Fire as soon as the main thread frees after the open dispatch; the
+    // measured gap is pure contention (React commit / GC under 25k load).
+    const starveStart = performance.now();
+    setTimeout(() => {
+      lastStarveMs = performance.now() - starveStart;
+    }, 0);
     const deadline = performance.now() + Math.max(10_000, fixture.size / 256);
     while (performance.now() < deadline) {
-      const view = getActiveView();
-      if (view && view.state.doc.toString().length >= fixture.size) {
-        await frame();
+      const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
+      if (cached.length >= fixture.size) {
+        const react = commitCapture.end();
+        appendRepRow(react ? formatCommitSummary(react) : "");
         return {};
       }
       await sleep(20);
@@ -68,11 +151,26 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
 
   tiers: [
     { id: "1KB", build: async () => ({ size: 1024, name: "bench-note-1kb.md" }) },
-    { id: "10KB", build: async () => ({ size: 10 * 1024, name: "bench-note-10kb.md" }) },
-    { id: "100KB", build: async () => ({ size: 100 * 1024, name: "bench-note-100kb.md" }) },
+    {
+      id: "10KB",
+      build: async () => ({ size: 10 * 1024, name: "bench-note-10kb.md" }),
+    },
+    {
+      id: "100KB",
+      build: async () => ({ size: 100 * 1024, name: "bench-note-100kb.md" }),
+    },
   ],
 
+  // 20 measured reps (n=20) so p95 isn't the max sample (`ceil(.95n)-1 ==
+  // n-1` at n≤20). 1-sec-open × 20 ≈ 40s for the 100KB tier; fine against the
+  // headline metric. Dev smoke still runs 2 via the runner's `reps` option.
+  reps: 20,
+
   phases: [
-    { kind: "mount", id: "open-cold", note: "read IPC + parse + mount + CM setDoc + first paint" },
+    {
+      kind: "mount",
+      id: "open-cold",
+      note: "read IPC + parse + mount + CM setDoc + first paint",
+    },
   ],
 };

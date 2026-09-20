@@ -50,6 +50,7 @@ import { usePreviewDeps } from "../shared/usePreviewDeps";
 import { ttiMark } from "./tti";
 import { setTaskContext } from "../features/tasks";
 import "../features/search";
+import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
 import { StatusBar } from "./StatusBar";
@@ -212,22 +213,32 @@ function Workspace() {
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
-        <div className="col-start-1 row-span-full">
-          <Ribbon
-            dockOpen={!leftCollapsed}
-            onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
-          />
-        </div>
+        {/* Disjoint render probes (ADR-053 attribution): sibling wrappers,
+            never nested, so per-region commit sums compose. Transparent to
+            layout — <Profiler> adds no DOM node. */}
+        <RenderProbe id="chrome">
+          <div className="col-start-1 row-span-full">
+            <Ribbon
+              dockOpen={!leftCollapsed}
+              onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
+            />
+          </div>
+          <HeaderBandRule className="col-start-1 col-end-[-1] row-start-1 self-end" />
+        </RenderProbe>
 
-        <SideDock side="left" className="col-start-2 row-span-full" />
+        <RenderProbe id="dock-left">
+          <SideDock side="left" className="col-start-2 row-span-full" />
+        </RenderProbe>
 
-        <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
-          <PaneRenderer node={root} renderLeaf={renderLeaf} />
-        </div>
+        <RenderProbe id="panes">
+          <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
+            <PaneRenderer node={root} renderLeaf={renderLeaf} />
+          </div>
+        </RenderProbe>
 
-        <HeaderBandRule className="col-start-1 col-end-[-1] row-start-1 self-end" />
-
-        <SideDock side="right" className="col-start-4 row-span-full" />
+        <RenderProbe id="dock-right">
+          <SideDock side="right" className="col-start-4 row-span-full" />
+        </RenderProbe>
       </div>
 
       <Overlays

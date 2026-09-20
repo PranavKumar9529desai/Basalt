@@ -63,6 +63,19 @@ export default defineConfig(async () => ({
     drop: process.env.NODE_ENV === "production" ? ["console", "debugger"] : [],
   },
 
+  // The prod-benchmark build (VITE_BENCH=1) measures real release-binary
+  // numbers, and render-commit attribution (`<Profiler>` via RenderProbe) is
+  // disabled in stock production React. Swap react-dom/client for the
+  // official profiling build ONLY in the bench binary (alias at build time,
+  // per react.dev); plain prod keeps the fast incremental build. Both pull
+  // react-dom 19.2.4 from the workspace catalog — no version skew.
+  resolve: {
+    alias:
+      process.env.VITE_BENCH === "1"
+        ? [{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" }]
+        : undefined,
+  },
+
   // The prod-benchmark flag: `VITE_BENCH=1` bakes benchmark commands
   // (dev:watchdog, dev:editor-benchmark, …) into a release binary. Defined
   // as a literal boolean so plain prod builds fold the registration blocks
