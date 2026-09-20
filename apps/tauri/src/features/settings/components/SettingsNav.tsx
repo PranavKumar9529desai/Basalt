@@ -92,6 +92,7 @@ export function SettingsNav() {
                         variant="sat-ghost"
                         size="xs"
                         onClick={() => setActiveSection(section.id)}
+                        aria-current={active ? "true" : undefined}
                         className={cn(
                           "w-full justify-start gap-2.5 rounded-md px-2 text-[13px] font-normal",
                           active

@@ -43,7 +43,7 @@ export interface SettingItemSpec {
   name: string;
   /** Setting description; supports ReactNode for rich text and documentation links. */
   description?: React.ReactNode;
-  /** If present, renders a SettingHeading sub-section divider above this item. */
+  /** If present, starts a new SettingGroup card above this item. */
   heading?: string;
   /** Heading subtext if `heading` is specified. */
   headingDescription?: string;

@@ -29,14 +29,11 @@ export interface SettingsFieldsProps {
  */
 export function SettingsFields({ specs, query = "" }: SettingsFieldsProps) {
   const q = query.trim().toLowerCase();
-
-  const groups = useMemo<SettingGroupDef[]>(
-    () => (q ? groupSpecs(specs.filter((s) => itemMatches(s, q))) : groupSpecs(specs)),
-    [specs, q],
-  );
+  const base = q ? specs.filter((s) => itemMatches(s, q)) : specs;
+  const groups = useMemo(() => groupSpecs(base), [base]);
 
   return (
-    <div>
+    <div className="space-y-6">
       {groups.map((group, i) => (
         <SettingGroup
           key={group.heading ?? `group-${i}`}
@@ -44,11 +41,7 @@ export function SettingsFields({ specs, query = "" }: SettingsFieldsProps) {
           description={group.headingDescription}
         >
           {group.items.map((spec, j) => (
-            <SettingRow
-              key={`${spec.heading ?? group.heading ?? i}-${j}-${spec.name}`}
-              spec={spec}
-              query={q}
-            />
+            <SettingRow key={`g${i}-${j}`} spec={spec} query={q} />
           ))}
         </SettingGroup>
       ))}
@@ -63,9 +56,9 @@ interface SettingGroupDef {
 }
 
 /**
- * Partition specs into card groups: consecutive items under the same
- * heading form one card; unheaded items ride along with the current
- * group (leading unheaded items open a headerless card).
+ * Partition specs into card groups: a new heading opens a new card and
+ * applies to every following item; unheaded items ride along with the
+ * current group (leading unheaded items open a headerless card).
  */
 function groupSpecs(specs: SettingItemSpec[]): SettingGroupDef[] {
   const groups: SettingGroupDef[] = [];
@@ -79,7 +72,7 @@ function groupSpecs(specs: SettingItemSpec[]): SettingGroupDef[] {
           headingDescription: spec.headingDescription,
           items: [spec],
         });
-    } else if (last && !last.heading) {
+    } else if (last) {
       last.items.push(spec);
     } else {
       groups.push({ items: [spec] });

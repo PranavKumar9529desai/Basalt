@@ -99,46 +99,46 @@ export function CommunityPluginsSection() {
 
       <SettingGroup>
         {plugins.map((plugin) => (
-        <SettingItem
-          key={plugin.id}
-          name={plugin.name}
-          description={
-            <div className="flex flex-col gap-1.5">
-              <span className="flex items-center gap-2">
-                <span className="text-xs text-[var(--sat-text-muted)]">
-                  v{plugin.version}
-                </span>
-                <StatusBadge status={plugin.status} />
-              </span>
-              {plugin.status.kind === "failed" && (
-                <span className="text-xs text-[var(--sat-state-danger)]">
-                  {plugin.status.reason}
-                </span>
-              )}
-              {plugin.capabilities.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  <span className="text-[11px] text-[var(--sat-text-muted)]">
-                    Capabilities:
+          <SettingItem
+            key={plugin.id}
+            name={plugin.name}
+            description={
+              <div className="flex flex-col gap-1.5">
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-[var(--sat-text-muted)]">
+                    v{plugin.version}
                   </span>
-                  {plugin.capabilities.map((cap) => (
-                    <Badge
-                      key={cap}
-                      variant="outline"
-                      className="h-4 border-[var(--sat-layout-border)] px-1.5 py-0 font-mono text-[10px] text-[var(--sat-text-muted)]"
-                    >
-                      {cap}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-          }
-        >
-          <SettingToggle
-            checked={plugin.status.kind === "loaded"}
-            onCheckedChange={(next) => void togglePlugin(plugin.id, next)}
-          />
-        </SettingItem>
+                  <StatusBadge status={plugin.status} />
+                </span>
+                {plugin.status.kind === "failed" && (
+                  <span className="text-xs text-[var(--sat-state-danger)]">
+                    {plugin.status.reason}
+                  </span>
+                )}
+                {plugin.capabilities.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    <span className="text-[11px] text-[var(--sat-text-muted)]">
+                      Capabilities:
+                    </span>
+                    {plugin.capabilities.map((cap) => (
+                      <Badge
+                        key={cap}
+                        variant="outline"
+                        className="h-4 border-[var(--sat-layout-border)] px-1.5 py-0 font-mono text-[10px] text-[var(--sat-text-muted)]"
+                      >
+                        {cap}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </div>
+            }
+          >
+            <SettingToggle
+              checked={plugin.status.kind === "loaded"}
+              onCheckedChange={(next) => void togglePlugin(plugin.id, next)}
+            />
+          </SettingItem>
         ))}
       </SettingGroup>
     </div>

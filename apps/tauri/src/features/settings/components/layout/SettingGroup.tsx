@@ -1,6 +1,4 @@
 import type React from "react";
-import { cn } from "@workspace/ui/lib/utils";
-import { SettingHeading } from "./SettingHeading";
 
 export interface SettingGroupProps {
   /** Optional sub-section heading above the card. */
@@ -8,28 +6,31 @@ export interface SettingGroupProps {
   /** Heading subtext if `heading` is specified. */
   description?: React.ReactNode;
   children: React.ReactNode;
-  className?: string;
 }
 
 /**
- * SettingGroup — tinted card container (Obsidian `setting-group` /
- * `setting-items` block, ADR-037 §2). Renders SettingItem rows as one
- * rounded card with internal hairlines; consecutive groups stack with
- * a 24px pause — the modern Obsidian settings rhythm, replacing the
- * old flat full-width border rows.
+ * SettingGroup — one tinted settings card (Obsidian `setting-group` /
+ * `setting-items`, ADR-037 §2). Renders rows as a single rounded card
+ * with internal hairlines; the owning list spaces cards (`space-y-6`).
  */
-export function SettingGroup({
-  heading,
-  description,
-  children,
-  className,
-}: SettingGroupProps) {
+export function SettingGroup({ heading, description, children }: SettingGroupProps) {
   return (
-    <section className={cn("mt-6 first:mt-0", className)}>
-      {heading && <SettingHeading title={heading} description={description} />}
+    <div>
+      {heading && (
+        <div className="mb-3">
+          <h3 className="text-[15px] font-semibold text-[var(--sat-text-primary)]">
+            {heading}
+          </h3>
+          {description && (
+            <p className="text-xs text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
+              {description}
+            </p>
+          )}
+        </div>
+      )}
       <div className="divide-y divide-[var(--sat-layout-border)] overflow-hidden rounded-xl bg-[var(--sat-surface-2)]">
         {children}
       </div>
-    </section>
+    </div>
   );
 }
