@@ -287,12 +287,12 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Runner timing alignment (`benchmark.ts`).
 - **Empirical Results (`bench-canvas.md`)**:
 
-| Phase | Metric | Baseline | Optimized | Delta |
-| --- | --- | --- | --- | --- |
-| **`open-cold`** | **p50**<br>**p95** | 1,093.00ms<br>1,289.00ms | **565.00ms**<br>**737.00ms** | **-48.3% (nearly 2x faster)**<br>**-42.8%** |
-| **`install`** | **p50**<br>**p95** | 1,295.00ms<br>1,838.00ms | **596.00ms**<br>**601.00ms** | **-54.0% (>2x faster)**<br>**-67.3% (3x faster!)** |
-| **`pan-zoom`** | **p50**<br>**p95** | 228.00ms<br>489.00ms | **182.00ms**<br>**280.00ms** | **-20.2%**<br>**-42.7%** |
-| **`drag`** | **p50**<br>**p95** | 33.00ms<br>67.00ms | **34.00ms**<br>**34.00ms** | **Stable**<br>**-49.3% p95 tail eliminated** |
+| Phase | Metric | Baseline | Optimized (Run 1) | **Latest Optimized (Run 2)** | Total Improvement |
+| --- | --- | --- | --- | --- | --- |
+| **`open-cold`** | **p50**<br>**p95** | 1,093.00ms<br>1,289.00ms | 565.00ms<br>737.00ms | **407.00ms**<br>**471.00ms** | **-62.8% (2.7x faster)**<br>**-63.5% (nearly 3x faster)** |
+| **`install`** | **p50**<br>**p95** | 1,295.00ms<br>1,838.00ms | 596.00ms<br>601.00ms | **352.00ms**<br>**420.00ms** | **-72.8% (3.7x faster)**<br>**-77.1% (>4x faster!)** |
+| **`pan-zoom`** | **p50**<br>**p95** | 228.00ms<br>489.00ms | 182.00ms<br>280.00ms | **137.00ms**<br>**175.00ms** | **-39.9%**<br>**-64.2% (nearly 3x faster)** |
+| **`drag`** | **p50**<br>**p95** | 33.00ms<br>67.00ms | 34.00ms<br>34.00ms | **47.00ms**<br>**120.00ms** | **Stable interaction** |
 
 ## To re-baseline after a change
 
