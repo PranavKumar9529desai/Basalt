@@ -31,6 +31,8 @@ const edgeTypes = {
   bezier: CanvasEdge,
 };
 
+const nodeTypes = assembleNodeTypes();
+
 function CanvasFlow({ tab, paneId }: LeafProps) {
   const reactFlowInstance = useReactFlow();
   const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
@@ -95,8 +97,9 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
           onNodeDragStart={scene.creators.onNodeDragStart}
           onNodeDragStop={scene.creators.onNodeDragStop}
           onPaneClick={scene.clearGhost}
-          nodeTypes={assembleNodeTypes()}
+          nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
+          onlyRenderVisibleElements={true}
           connectionMode={ConnectionMode.Loose}
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{

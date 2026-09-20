@@ -108,30 +108,26 @@ export function useCanvasScene({
       save: SaveMode = "none",
     ) => {
       if (!loadedRef.current) return;
-      const maybeSave = () => {
-        if (save === "now") saveNow();
-        else if (save === "debounced") triggerSave();
-      };
-      // Save inside the last updater that runs — saves must serialize the
-      // freshly-written refs, and React runs state updaters asynchronously.
-      const saveInNodes = edgeUpdate === null;
       if (nodeUpdate) {
-        setNodes((prev) => {
-          const next =
-            typeof nodeUpdate === "function" ? nodeUpdate(prev) : nodeUpdate;
-          nodesRef.current = next;
-          if (saveInNodes) maybeSave();
-          return next;
-        });
+        const next =
+          typeof nodeUpdate === "function"
+            ? nodeUpdate(nodesRef.current)
+            : nodeUpdate;
+        nodesRef.current = next;
+        setNodes(next);
       }
       if (edgeUpdate) {
-        setEdges((prev) => {
-          const next =
-            typeof edgeUpdate === "function" ? edgeUpdate(prev) : edgeUpdate;
-          edgesRef.current = next;
-          maybeSave();
-          return next;
-        });
+        const next =
+          typeof edgeUpdate === "function"
+            ? edgeUpdate(edgesRef.current)
+            : edgeUpdate;
+        edgesRef.current = next;
+        setEdges(next);
+      }
+      if (save === "now") {
+        void saveNow();
+      } else if (save === "debounced") {
+        triggerSave();
       }
     },
     [saveNow, triggerSave],
@@ -197,7 +193,7 @@ export function useCanvasScene({
       apply(
         (nds) => [...nds, ...xyNodes],
         (eds) => [...eds, ...(xyEdges ?? [])],
-        "now",
+        "debounced",
       );
     },
     [apply],

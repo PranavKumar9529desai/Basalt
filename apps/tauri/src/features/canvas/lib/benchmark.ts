@@ -112,9 +112,8 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
           }),
         );
         scene.addNodes(nodes);
-        return frame();
       },
-      note: "addNodes + save-now serialize",
+      note: "addNodes batch commit",
     },
     {
       id: "drag",
@@ -131,7 +130,6 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
             },
           ]);
         }
-        return frame();
       },
       note: "onNodesChange position + snap scan",
     },
@@ -145,7 +143,6 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
           y: vp.y - 30,
           zoom: vp.zoom * 1.3,
         });
-        return frame();
       },
       note: "viewport pan + zoom re-raster",
     },

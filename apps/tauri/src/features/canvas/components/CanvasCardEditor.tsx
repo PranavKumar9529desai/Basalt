@@ -128,6 +128,15 @@ export function CanvasCardEditor({
   useEffect(() => {
     if (!containerRef.current) return;
 
+    // Fast path: skip expensive CodeMirror 6 construction for empty read-only cards
+    if (!isEditing && !latestTextRef.current) {
+      if (viewRef.current) {
+        viewRef.current.destroy();
+        viewRef.current = null;
+      }
+      return;
+    }
+
     // Build common configuration
     const editorConfig: EditorConfig = {
       onFetchLinks,
@@ -269,6 +278,12 @@ export function CanvasCardEditor({
       onBlur={handleBlur}
       onKeyDownCapture={handleKeyDownCapture}
       onPointerDownCapture={isEditing ? (e) => e.stopPropagation() : undefined}
-    />
+    >
+      {!isEditing && !text && (
+        <div className="p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
+          Double-click to edit
+        </div>
+      )}
+    </div>
   );
 }
