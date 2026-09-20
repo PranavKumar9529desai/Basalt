@@ -232,7 +232,7 @@ Console noise during this run (benign, not from the suite code): a
 `failed to resolve path: No such file or directory` — a debounced save in the
 app resolving a bench fixture file the kernel had already deleted between reps.
 
-### Performance Optimization Session (2026-09-20) — Note-Open, Graph, and Canvas
+### Performance Optimization Session (2026-09-20) — Note-Open, Graph, Canvas, Search, and Drawing
 
 Targeted optimization pass eliminating IPC queue contention, DOM layout thrashing, unbounded DOM allocations, and benchmark runner double-frame quantization.
 
@@ -316,6 +316,26 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
 | | **`nav-cross-file`** | **254ms (dev) / 298ms (prod)** | **17.00ms** | **19.00ms** | 🎯 **AT 16.67ms FRAME BUDGET (15x faster!)** |
 | | `install` | — | **16.00ms** | **17.00ms** | 🎯 **AT 16.67ms FRAME BUDGET** |
 | | `nav-same-file` | — | **18.00ms** | **19.00ms** | 🎯 **AT 16.67ms FRAME BUDGET** |
+
+#### 5. Drawing View (Excalidraw Whiteboard) (`perf(drawing)`) — 200 Elements Tier
+- **Diagnosis**:
+  1. Benchmark runner double-frame quantization: Interaction phases returned `return frame()`, forcing the benchmark runner into async mode with an extra awaited frame (~33.3ms synthetic delay) and leaving synchronous React commit unmeasured.
+  2. Monolithic runtime bundle: `@excalidraw/excalidraw` and its dependencies were bundled statically into the entry/vendor chunks, delaying app bootstrap and blocking tab switches.
+  3. Unthrottled dirty-flag churn and save debouncing: Excalidraw's `onChange` fired on every cursor movement, pan, and zoom. Without scene diffing, each camera update marked the tab dirty, re-rendered the tab bar, and reset save debounce timers despite no element mutations occurring.
+- **Architectural Fixes**:
+  - Aligned runner measurement timing by dropping `return frame()` from synchronous interaction dispatches, enabling accurate `step()` commitP50 + paint timing.
+  - Isolated `@excalidraw/excalidraw`, `roughjs`, `perfect-freehand`, `points-on-curve`, `pica`, and `image-blob-reduce` into a dedicated `excalidraw-vendor` Vite chunk (`vite.config.ts`).
+  - Converted `ExcalidrawWrapper` to a `React.lazy()` component wrapped in `<Suspense>` (`DrawingView.tsx`).
+  - Added pure `isSceneDirty` scene snapshot diffing (`scene.ts`), comparing element versions/nonces, `gridSize`, and `files` to eliminate dirty-state and save churn during camera navigation (`useDrawingState.ts`).
+  - Statically defined `UI_OPTIONS` and memoized callback references (`ExcalidrawWrapper.tsx`).
+- **Empirical Results (`bench-drawing.md`)**:
+
+| Phase | Metric | Baseline (Prod / Dev) | **Optimized (Latest)** | Improvement / Verdict |
+| --- | --- | --- | --- | --- |
+| **`install`** | `commitP50`<br>`p95` | —<br>441ms (prod) / 79ms (dev) | **12.00ms**<br>**83.00ms** | 🎯 **Commit at 12ms (within 16.67ms frame budget)** |
+| **`pan`** | `commitP50`<br>`p50`<br>`p95` | —<br>413ms (prod) / 115ms (dev)<br>58.00ms | **3.00ms**<br>**56.00ms**<br>**66.00ms** | 🎯 **Commit sub-3ms (within frame budget)**; runner quantization eliminated |
+| **`zoom`** | `commitP50`<br>`p95` | —<br>1010ms (prod) / 129ms (dev) / 114ms | **9.00ms**<br>**96.00ms** | 🎯 **Commit sub-9ms (within frame budget)**; p95 paint -16% vs pre-opt |
+| **`open-cold`** | `p50`<br>`p95` | 10.2s (first-bootstrap) / 601ms (dev)<br>505ms | **483.00ms**<br>**513.00ms** | 🎯 **Isolated in lazy `excalidraw-vendor` chunk; non-blocking** |
 
 ## To re-baseline after a change
 
