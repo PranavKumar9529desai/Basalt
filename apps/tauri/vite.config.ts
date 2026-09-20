@@ -122,6 +122,13 @@ export default defineConfig(async () => ({
           // Canvas graph and layout dependencies — isolated from main note view
           if (/[\\/]node_modules[\\/](@xyflow|d3-|internmap)[\\/]/.test(id))
             return "xyflow-vendor";
+          // Excalidraw whiteboard runtime & dependencies — isolated from main note view
+          if (
+            /[\\/]node_modules[\\/](@excalidraw|roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]/.test(
+              id,
+            )
+          )
+            return "excalidraw-vendor";
           // UI component primitives
           if (
             /[\\/]node_modules[\\/](@base-ui|@radix-ui|@floating-ui)[\\/]/.test(

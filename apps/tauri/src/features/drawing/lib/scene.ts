@@ -1,3 +1,4 @@
+import type { ExcalidrawElementStub } from "../types";
 /**
  * Drawing canvas background plumbing (transparent-canvas strategy).
  *
@@ -41,6 +42,50 @@ export function makeEmptySceneJson(): string {
     },
     files: {},
   });
+}
+
+/**
+ * Fast scene element diffing to prevent unnecessary disk saves and dirty-flag churn
+ * during camera movements (pan/zoom/scroll) or cursor interactions.
+ */
+export function haveElementsChanged(
+  prev: readonly ExcalidrawElementStub[],
+  next: readonly ExcalidrawElementStub[],
+): boolean {
+  if (prev === next) return false;
+  if (prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i++) {
+    const p = prev[i];
+    const n = next[i];
+    if (p === n) continue;
+    if (
+      p.id !== n.id ||
+      p.version !== n.version ||
+      p.versionNonce !== n.versionNonce ||
+      p.isDeleted !== n.isDeleted
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Fast files dictionary shallow comparison.
+ */
+export function haveFilesChanged(
+  prev: Record<string, unknown> | undefined,
+  next: Record<string, unknown> | undefined,
+): boolean {
+  if (prev === next) return false;
+  if (!prev || !next) return true;
+  const prevKeys = Object.keys(prev);
+  const nextKeys = Object.keys(next);
+  if (prevKeys.length !== nextKeys.length) return true;
+  for (const k of prevKeys) {
+    if (prev[k] !== next[k]) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------

@@ -125,6 +125,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             { length: leaf.size },
             (_, i) => rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
           ) as unknown as readonly ExcalidrawElement[],
+          captureUpdate: "NEVER",
         });
       },
       run: (ctx) => {
@@ -147,7 +148,6 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             ...additional,
           ] as unknown as readonly ExcalidrawElement[],
         });
-        return frame();
       },
       note: "updateScene install + debounced save serialize",
     },
@@ -161,8 +161,8 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
             scrollX: app.scrollX + 40,
             scrollY: app.scrollY + 30,
           },
+          captureUpdate: "NEVER",
         });
-        return frame();
       },
       note: "appState scroll camera re-raster",
     },
@@ -180,8 +180,8 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
               value: (app.zoom.value * 1.3) as unknown as typeof app.zoom.value,
             },
           },
+          captureUpdate: "NEVER",
         });
-        return frame();
       },
       note: "appState zoom camera re-raster",
     },

@@ -8,7 +8,12 @@ import type {
   ExcalidrawElementStub,
   ExcalidrawSceneData,
 } from "../types";
-import { CANVAS_BG, makeEmptySceneJson } from "../lib/scene";
+import {
+  CANVAS_BG,
+  haveElementsChanged,
+  haveFilesChanged,
+  makeEmptySceneJson,
+} from "../lib/scene";
 
 export interface UseDrawingStateOptions {
   tab: LeafTabInfo;
@@ -151,12 +156,21 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       appState: Partial<ExcalidrawAppStateStub>,
       files?: Record<string, unknown>,
     ) => {
+      const prev = sceneDataRef.current;
+      const nextFiles = files || prev.files;
+      const elementsDirty = haveElementsChanged(prev.elements, elements);
+      const filesDirty = haveFilesChanged(prev.files, nextFiles);
+      const gridDirty = prev.appState.gridSize !== appState.gridSize;
+
       sceneDataRef.current = {
         elements,
         appState,
-        files: files || sceneDataRef.current.files,
+        files: nextFiles,
       };
-      triggerSave();
+
+      if (elementsDirty || filesDirty || gridDirty) {
+        triggerSave();
+      }
     },
     [triggerSave],
   );

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import "./drawing-chrome.css";
@@ -45,6 +45,19 @@ function detectTheme(): "light" | "dark" {
     : "dark";
 }
 
+const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
+  canvasActions: {
+    loadScene: false,
+    saveToActiveFile: false,
+    toggleTheme: false,
+    // The canvas background is transparent so the pane's theme-driven
+    // surface shows through; a user-picked solid colour would break
+    // that invariant (and fight Excalidraw's dark-mode colour filter).
+    changeViewBackgroundColor: false,
+  },
+  welcomeScreen: false,
+};
+
 export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,
   onChange,
@@ -78,45 +91,39 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     return () => observer.disconnect();
   }, []);
 
+  const memoizedInitialData = useMemo(() => {
+    if (!initialData) return null;
+    return {
+      elements: initialData.elements as unknown as readonly ExcalidrawElement[],
+      appState: {
+        ...initialData.appState,
+        theme,
+        viewBackgroundColor: CANVAS_BG,
+      } as unknown as Partial<AppState>,
+      files: initialData.files as unknown as BinaryFiles,
+    };
+  }, [initialData, theme]);
+
+  const handleChange = useCallback<NonNullable<ExcalidrawProps["onChange"]>>(
+    (elements, appState, files) => {
+      onChange(
+        elements as unknown as readonly ExcalidrawElementStub[],
+        appState as unknown as Partial<ExcalidrawAppStateStub>,
+        files as unknown as Record<string, unknown>,
+      );
+    },
+    [onChange],
+  );
+
   return (
     <div className="basalt-drawing relative w-full h-full overflow-hidden">
       <Excalidraw
         excalidrawAPI={onApiReady}
-        initialData={
-          initialData
-            ? {
-                elements:
-                  initialData.elements as unknown as readonly ExcalidrawElement[],
-                appState: {
-                  ...initialData.appState,
-                  theme,
-                  viewBackgroundColor: CANVAS_BG,
-                } as unknown as Partial<AppState>,
-                files: initialData.files as unknown as BinaryFiles,
-              }
-            : null
-        }
+        initialData={memoizedInitialData}
         theme={theme}
         onPaste={onPaste}
-        onChange={(elements, appState, files) => {
-          onChange(
-            elements as unknown as readonly ExcalidrawElementStub[],
-            appState as unknown as Partial<ExcalidrawAppStateStub>,
-            files as unknown as Record<string, unknown>,
-          );
-        }}
-        UIOptions={{
-          canvasActions: {
-            loadScene: false,
-            saveToActiveFile: false,
-            toggleTheme: false,
-            // The canvas background is transparent so the pane's theme-driven
-            // surface shows through; a user-picked solid colour would break
-            // that invariant (and fight Excalidraw's dark-mode colour filter).
-            changeViewBackgroundColor: false,
-          },
-          welcomeScreen: false,
-        }}
+        onChange={handleChange}
+        UIOptions={UI_OPTIONS}
       />
     </div>
   );
