@@ -10,22 +10,16 @@ import type {
 } from "../types";
 import {
   CANVAS_BG,
-  haveElementsChanged,
-  haveFilesChanged,
+  isSceneDirty,
   makeEmptySceneJson,
+  type SceneSnapshot,
 } from "../lib/scene";
 
 export interface UseDrawingStateOptions {
   tab: LeafTabInfo;
 }
 
-interface SceneState {
-  elements: readonly ExcalidrawElementStub[];
-  appState: Partial<ExcalidrawAppStateStub>;
-  files: Record<string, unknown>;
-}
-
-const EMPTY_SCENE: SceneState = {
+const EMPTY_SCENE: SceneSnapshot = {
   elements: [],
   appState: {},
   files: {},
@@ -48,7 +42,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     useState<Partial<ExcalidrawSceneData> | null>(null);
   const [rawMarkdown, setRawMarkdownState] = useState("");
 
-  const sceneDataRef = useRef<SceneState>(EMPTY_SCENE);
+  const sceneDataRef = useRef<SceneSnapshot>(EMPTY_SCENE);
 
   /** Build the scene JSON payload for save/serialize calls. */
   const buildSceneJson = useCallback((): string => {
@@ -156,21 +150,14 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       appState: Partial<ExcalidrawAppStateStub>,
       files?: Record<string, unknown>,
     ) => {
-      const prev = sceneDataRef.current;
-      const nextFiles = files || prev.files;
-      const elementsDirty = haveElementsChanged(prev.elements, elements);
-      const filesDirty = haveFilesChanged(prev.files, nextFiles);
-      const gridDirty = prev.appState.gridSize !== appState.gridSize;
-
-      sceneDataRef.current = {
+      const next: SceneSnapshot = {
         elements,
         appState,
-        files: nextFiles,
+        files: files || sceneDataRef.current.files,
       };
-
-      if (elementsDirty || filesDirty || gridDirty) {
-        triggerSave();
-      }
+      const dirty = isSceneDirty(sceneDataRef.current, next);
+      sceneDataRef.current = next;
+      if (dirty) triggerSave();
     },
     [triggerSave],
   );

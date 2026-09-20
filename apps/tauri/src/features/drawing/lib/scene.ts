@@ -1,4 +1,4 @@
-import type { ExcalidrawElementStub } from "../types";
+import type { ExcalidrawAppStateStub, ExcalidrawElementStub } from "../types";
 /**
  * Drawing canvas background plumbing (transparent-canvas strategy).
  *
@@ -44,46 +44,44 @@ export function makeEmptySceneJson(): string {
   });
 }
 
-/**
- * Fast scene element diffing to prevent unnecessary disk saves and dirty-flag churn
- * during camera movements (pan/zoom/scroll) or cursor interactions.
- */
-export function haveElementsChanged(
-  prev: readonly ExcalidrawElementStub[],
-  next: readonly ExcalidrawElementStub[],
-): boolean {
-  if (prev === next) return false;
-  if (prev.length !== next.length) return true;
-  for (let i = 0; i < prev.length; i++) {
-    const p = prev[i];
-    const n = next[i];
-    if (p === n) continue;
-    if (
-      p.id !== n.id ||
-      p.version !== n.version ||
-      p.versionNonce !== n.versionNonce ||
-      p.isDeleted !== n.isDeleted
-    ) {
-      return true;
-    }
-  }
-  return false;
+export interface SceneSnapshot {
+  elements: readonly ExcalidrawElementStub[];
+  appState: Partial<ExcalidrawAppStateStub>;
+  files: Record<string, unknown>;
 }
 
 /**
- * Fast files dictionary shallow comparison.
+ * Compare previous and next scene snapshots to skip saves and tab dirtying
+ * during pure camera (pan/zoom) or cursor interactions.
  */
-export function haveFilesChanged(
-  prev: Record<string, unknown> | undefined,
-  next: Record<string, unknown> | undefined,
+export function isSceneDirty(
+  prev: SceneSnapshot,
+  next: SceneSnapshot,
 ): boolean {
-  if (prev === next) return false;
-  if (!prev || !next) return true;
-  const prevKeys = Object.keys(prev);
-  const nextKeys = Object.keys(next);
-  if (prevKeys.length !== nextKeys.length) return true;
-  for (const k of prevKeys) {
-    if (prev[k] !== next[k]) return true;
+  if (prev.elements !== next.elements) {
+    if (prev.elements.length !== next.elements.length) return true;
+    for (let i = 0; i < prev.elements.length; i++) {
+      const p = prev.elements[i];
+      const n = next.elements[i];
+      if (
+        p !== n &&
+        (p.id !== n.id ||
+          p.version !== n.version ||
+          p.versionNonce !== n.versionNonce ||
+          p.isDeleted !== n.isDeleted)
+      ) {
+        return true;
+      }
+    }
+  }
+  if (prev.appState.gridSize !== next.appState.gridSize) return true;
+  if (prev.files !== next.files) {
+    const pk = Object.keys(prev.files);
+    const nk = Object.keys(next.files);
+    if (pk.length !== nk.length) return true;
+    for (const k of pk) {
+      if (prev.files[k] !== next.files[k]) return true;
+    }
   }
   return false;
 }

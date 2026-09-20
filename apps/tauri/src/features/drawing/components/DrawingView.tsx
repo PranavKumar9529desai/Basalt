@@ -17,10 +17,6 @@ const ExcalidrawWrapper = lazy(() =>
   import("./ExcalidrawWrapper").then((m) => ({ default: m.ExcalidrawWrapper })),
 );
 
-function preloadExcalidraw() {
-  return import("./ExcalidrawWrapper");
-}
-
 export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
   const {
     isLoaded,
@@ -37,10 +33,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
 
   // StrictMode double-mount: each mount replaces the latch; cleanup nulls
   // it so a stale api from a torn-down leaf can't satisfy a bench poll.
-  useEffect(() => {
-    void preloadExcalidraw();
-    return () => setActiveDrawing(null);
-  }, []);
+  useEffect(() => () => setActiveDrawing(null), []);
 
   const handleApiReady = useCallback((api: ExcalidrawImperativeAPI) => {
     apiRef.current = api;
@@ -92,7 +85,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
 
   if (!isLoaded) {
     return (
-      <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted,#71717a)] text-xs">
+      <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
         Loading drawing…
       </div>
     );
@@ -111,7 +104,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
       {viewMode === "canvas" ? (
         <Suspense
           fallback={
-            <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted,#71717a)] text-xs">
+            <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
               Loading canvas…
             </div>
           }

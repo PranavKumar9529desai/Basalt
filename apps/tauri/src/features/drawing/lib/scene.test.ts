@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  haveElementsChanged,
-  haveFilesChanged,
+  isSceneDirty,
   makeEmptySceneJson,
   CANVAS_BG,
+  type SceneSnapshot,
 } from "./scene";
 import type { ExcalidrawElementStub } from "../types";
 
@@ -26,6 +26,18 @@ function createStubElement(
   };
 }
 
+function createSnapshot(
+  elements: ExcalidrawElementStub[] = [],
+  gridSize: number | null = 20,
+  files: Record<string, unknown> = {},
+): SceneSnapshot {
+  return {
+    elements,
+    appState: { gridSize, viewBackgroundColor: CANVAS_BG },
+    files,
+  };
+}
+
 describe("scene.ts makeEmptySceneJson", () => {
   it("creates a valid empty scene json with transparent background", () => {
     const raw = makeEmptySceneJson();
@@ -37,71 +49,60 @@ describe("scene.ts makeEmptySceneJson", () => {
   });
 });
 
-describe("scene.ts haveElementsChanged", () => {
-  it("returns false for same element array reference", () => {
-    const el = [createStubElement("e1")];
-    expect(haveElementsChanged(el, el)).toBe(false);
+describe("scene.ts isSceneDirty", () => {
+  it("returns false for identical snapshot references", () => {
+    const snap = createSnapshot([createStubElement("e1")]);
+    expect(isSceneDirty(snap, snap)).toBe(false);
   });
 
-  it("returns false for identical elements across different array instances", () => {
-    const e1 = createStubElement("e1", 1, 100);
-    const e2 = createStubElement("e2", 1, 200);
-    const prev = [e1, e2];
-    const next = [e1, e2];
-    expect(haveElementsChanged(prev, next)).toBe(false);
+  it("returns false when only camera position or zoom changes", () => {
+    const e1 = createStubElement("e1");
+    const prev: SceneSnapshot = {
+      elements: [e1],
+      appState: { scrollX: 0, scrollY: 0, zoom: { value: 1 }, gridSize: 20 },
+      files: {},
+    };
+    const next: SceneSnapshot = {
+      elements: [e1],
+      appState: { scrollX: 100, scrollY: 50, zoom: { value: 1.5 }, gridSize: 20 },
+      files: {},
+    };
+    expect(isSceneDirty(prev, next)).toBe(false);
   });
 
-  it("returns true when length changes", () => {
+  it("returns true when element is added or removed", () => {
     const e1 = createStubElement("e1");
     const e2 = createStubElement("e2");
-    expect(haveElementsChanged([e1], [e1, e2])).toBe(true);
-    expect(haveElementsChanged([e1, e2], [e1])).toBe(true);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1, e2]))).toBe(true);
+    expect(isSceneDirty(createSnapshot([e1, e2]), createSnapshot([e1]))).toBe(true);
   });
 
-  it("returns true when element id changes", () => {
-    const e1 = createStubElement("e1");
-    const e2 = createStubElement("e2");
-    expect(haveElementsChanged([e1], [e2])).toBe(true);
-  });
-
-  it("returns true when version or versionNonce changes", () => {
+  it("returns true when element id, version, nonce, or isDeleted changes", () => {
     const e1 = createStubElement("e1", 1, 100);
-    const e1UpdatedVersion = createStubElement("e1", 2, 100);
-    expect(haveElementsChanged([e1], [e1UpdatedVersion])).toBe(true);
+    const e2 = createStubElement("e2", 1, 100);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e2]))).toBe(true);
 
-    const e1UpdatedNonce = createStubElement("e1", 1, 101);
-    expect(haveElementsChanged([e1], [e1UpdatedNonce])).toBe(true);
-  });
+    const e1NewVer = createStubElement("e1", 2, 100);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewVer]))).toBe(true);
 
-  it("returns true when isDeleted changes", () => {
-    const e1 = createStubElement("e1", 1, 100, false);
+    const e1NewNonce = createStubElement("e1", 1, 101);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewNonce]))).toBe(true);
+
     const e1Deleted = createStubElement("e1", 1, 100, true);
-    expect(haveElementsChanged([e1], [e1Deleted])).toBe(true);
-  });
-});
-
-describe("scene.ts haveFilesChanged", () => {
-  it("returns false for identical references", () => {
-    const files = { f1: { mimeType: "image/png" } };
-    expect(haveFilesChanged(files, files)).toBe(false);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1Deleted]))).toBe(true);
   });
 
-  it("returns false for undefined comparisons", () => {
-    expect(haveFilesChanged(undefined, undefined)).toBe(false);
+  it("returns true when gridSize changes", () => {
+    const snap1 = createSnapshot([], 20);
+    const snap2 = createSnapshot([], 40);
+    expect(isSceneDirty(snap1, snap2)).toBe(true);
   });
 
-  it("returns true when one is defined and the other is not", () => {
-    expect(haveFilesChanged({ f1: 1 }, undefined)).toBe(true);
-    expect(haveFilesChanged(undefined, { f1: 1 })).toBe(true);
-  });
-
-  it("returns false for shallowly equal dictionaries", () => {
-    const f1 = { mime: "png" };
-    expect(haveFilesChanged({ a: f1 }, { a: f1 })).toBe(false);
-  });
-
-  it("returns true when keys differ or values differ", () => {
-    expect(haveFilesChanged({ a: 1 }, { a: 1, b: 2 })).toBe(true);
-    expect(haveFilesChanged({ a: 1 }, { a: 2 })).toBe(true);
+  it("returns true when files dictionary changes", () => {
+    const snap1 = createSnapshot([], 20, { a: 1 });
+    const snap2 = createSnapshot([], 20, { a: 2 });
+    const snap3 = createSnapshot([], 20, { a: 1, b: 2 });
+    expect(isSceneDirty(snap1, snap2)).toBe(true);
+    expect(isSceneDirty(snap1, snap3)).toBe(true);
   });
 });
