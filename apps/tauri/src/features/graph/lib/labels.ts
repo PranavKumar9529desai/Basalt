@@ -1,6 +1,9 @@
 import { basename } from "./filters";
 import { LABEL_CAP, LABEL_SCALE, NODE_R } from "./geometry";
 
+const LABEL_CULL_MARGIN_X = 120;
+const LABEL_CULL_MARGIN_Y = 20;
+
 export interface OverlayLabelsOptions {
   canvasW: number;
   canvasH: number;
@@ -55,7 +58,14 @@ export function drawOverlayLabels(
     if (i * 2 + 1 >= positions.length) break;
     const full = map[i];
     const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
-    if (px < -120 || px > canvasW + 20 || py < -20 || py > canvasH + 20) continue;
+    if (
+      px < -LABEL_CULL_MARGIN_X ||
+      px > canvasW + LABEL_CULL_MARGIN_Y ||
+      py < -LABEL_CULL_MARGIN_Y ||
+      py > canvasH + LABEL_CULL_MARGIN_Y
+    ) {
+      continue;
+    }
     const related =
       hoverMode && (i === hoverIndex || (neighborSet && neighborSet.has(i)));
     if (hoverMode && !related) continue;

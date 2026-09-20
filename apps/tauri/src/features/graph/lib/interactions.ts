@@ -87,14 +87,17 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     return cachedRect;
   };
 
+  const canvasCoords = (e: MouseEvent | WheelEvent): [number, number] => {
+    const rect = getRect();
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  };
+
   const hitTest = (sx: number, sy: number): number =>
     ctx.renderer.current?.pickNode(sx, sy) ?? -1;
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    const rect = getRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const [mx, my] = canvasCoords(e);
     zoomAt(ctx.view.current, mx, my, e.deltaY);
     ctx.dirty.current = true;
   };
@@ -102,9 +105,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onDown = (e: MouseEvent) => {
     if (e.button !== 0) return; // ignore right/middle — context menu handles those
     ctx.setMenu(null);
-    const rect = getRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const [mx, my] = canvasCoords(e);
     ctx.down.current = { x: mx, y: my };
     const hit = hitTest(mx, my);
     if (hit >= 0) {
@@ -117,9 +118,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onMove = (e: MouseEvent) => {
-    const rect = getRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const [mx, my] = canvasCoords(e);
     if (ctx.drag.current) {
       const [wx, wy] = ctx.toWorld(mx, my);
       ctx.worker.current?.postMessage({
@@ -224,9 +223,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onUp = (e: MouseEvent) => {
-    const rect = getRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const [mx, my] = canvasCoords(e);
     cachedRect = null;
     if (ctx.drag.current) {
       const moved = ctx.drag.current.moved;
@@ -269,9 +266,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   // Right-click a node -> context menu (Open / Open in New Tab / Center / Local).
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
-    const rect = ctx.canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const [mx, my] = canvasCoords(e);
     const hit = hitTest(mx, my);
     if (hit >= 0) {
       ctx.setMenu({
