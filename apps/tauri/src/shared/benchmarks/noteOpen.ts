@@ -41,9 +41,6 @@ export interface NoteOpenFixture {
   path?: string;
 }
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 // Per-rep stage rows accumulate here while the run measures. The mark drain
 // is synchronous and free; only the file write is deferred out of the window.
 const traceRows: string[] = [];
@@ -131,17 +128,44 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     setTimeout(() => {
       lastStarveMs = performance.now() - starveStart;
     }, 0);
-    const deadline = performance.now() + Math.max(10_000, fixture.size / 256);
-    while (performance.now() < deadline) {
-      const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
-      if (cached.length >= fixture.size) {
+    await new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const controller = resolveActiveController();
+      const prevOnReady = controller?.onDocumentReady;
+
+      const finish = () => {
+        if (timer) clearTimeout(timer);
+        if (controller) controller.onDocumentReady = prevOnReady;
         const react = renderMeasure.end();
         appendRepRow(react ? formatRenderWindow(react) : "");
-        return {};
+        resolve();
+      };
+
+      const check = () => {
+        const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
+        if (cached.length >= fixture.size) {
+          finish();
+          return true;
+        }
+        return false;
+      };
+
+      if (check()) return;
+
+      const timeoutMs = Math.max(10_000, fixture.size / 256);
+      timer = setTimeout(() => {
+        if (controller) controller.onDocumentReady = prevOnReady;
+        reject(new Error(`editor did not load ${fixture.size}B note in time`));
+      }, timeoutMs);
+
+      if (controller) {
+        controller.onDocumentReady = () => {
+          prevOnReady?.();
+          check();
+        };
       }
-      await sleep(20);
-    }
-    throw new Error(`editor did not load ${fixture.size}B note in time`);
+    });
+    return {};
   },
 
   unmount: async () => {

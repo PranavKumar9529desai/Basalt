@@ -47,7 +47,7 @@ export class EditorController {
   readonly io: NoteIO;
   readonly keybindingService: ReturnType<typeof useKeybindingService>;
   readonly onTabChanged?: () => void;
-  readonly onDocumentReady?: () => void;
+  onDocumentReady?: () => void;
 
   private view: EditorView | null = null;
   private currentTab: LeafTabInfo | null;
@@ -385,10 +385,6 @@ export class EditorController {
     const view = this.view;
     if (!view) return;
     this.tabMetaRef.set(t.id, { path: t.path, name: t.title });
-    this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-      path: t.path,
-      title: t.title,
-    });
 
     const cached = this.statesRef.get(t.id);
     if (cached) {
@@ -398,9 +394,13 @@ export class EditorController {
       view.setState(cached);
       this.setTabMode(t.viewMode ?? "edit");
       this.queueDocStats(cached.doc.toString());
-      this.onDocumentReady?.();
       view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
       this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
+      this.onDocumentReady?.();
+      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+        path: t.path,
+        title: t.title,
+      });
       if (t.line) this.revealLine(t.line);
       if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
       return;
@@ -429,9 +429,20 @@ export class EditorController {
       noteOpenTrace.mark("view.setState done");
       this.setTabMode(t.viewMode ?? "edit");
       this.queueDocStats(text);
-      this.onDocumentReady?.();
-      view.scrollDOM.scrollTop = 0;
+      // Reset scroll asynchronously on the next animation frame so CodeMirror's
+      // setState does not trigger a forced synchronous layout/reflow during showTab.
+      requestAnimationFrame(() => {
+        if (view.scrollDOM) {
+          view.scrollDOM.scrollTop = 0;
+        }
+      });
       noteOpenTrace.mark("showTab ready");
+      this.onDocumentReady?.();
+      // Notify active note changed after the note is loaded and ready
+      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+        path: t.path,
+        title: t.title,
+      });
       if (t.line) this.revealLine(t.line);
     } catch (err) {
       console.error("[EditorView] open_file failed:", err);

@@ -43,6 +43,32 @@ pub struct IndexingCompletePayload {
     pub duration_ms: u64,
 }
 
+const PROGRESS_THROTTLE_MS: u64 = 100;
+
+/// Throttles `vault://indexing-progress` events to at most once per 100ms (or on completion)
+/// to prevent saturating the WebKitGTK IPC socket during 25k vault indexing.
+pub(crate) fn emit_indexing_progress_throttled(
+    app_handle: &AppHandle,
+    last_emit: &mut Instant,
+    total: usize,
+    indexed: usize,
+    phase: &str,
+) {
+    if last_emit.elapsed() >= Duration::from_millis(PROGRESS_THROTTLE_MS) || indexed >= total {
+        let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
+        let _ = app_handle.emit(
+            "vault://indexing-progress",
+            IndexingProgressPayload {
+                total,
+                indexed,
+                percentage: (percentage * 10.0).round() / 10.0,
+                phase: phase.to_string(),
+            },
+        );
+        *last_emit = Instant::now();
+    }
+}
+
 /// Start fused single-pass indexing (Mode 2: Cold boot or full reindex).
 ///
 /// Properties (ADR-046 Tier 2):
@@ -87,6 +113,7 @@ pub fn start_fused_indexing(
 
             let mut indexed = 0;
             let mut docs_since_commit = 0;
+            let mut last_emit = Instant::now();
 
             // Double-buffer: parse batch N+1 on the pool while batch N is
             // inserted; depth 2 preserves the bounded pipeline.
@@ -143,15 +170,12 @@ pub fn start_fused_indexing(
                 pending = next_parsed;
 
                 indexed += prepared_batch.len();
-                let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
-                let _ = app_handle.emit(
-                    "vault://indexing-progress",
-                    IndexingProgressPayload {
-                        total,
-                        indexed,
-                        percentage: (percentage * 10.0).round() / 10.0,
-                        phase: "indexing".to_string(),
-                    },
+                emit_indexing_progress_throttled(
+                    &app_handle,
+                    &mut last_emit,
+                    total,
+                    indexed,
+                    "indexing",
                 );
 
                 // Adaptive yield: keep batch iterations bounded at ~1 per 5ms

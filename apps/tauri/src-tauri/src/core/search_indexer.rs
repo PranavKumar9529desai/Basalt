@@ -66,6 +66,7 @@ pub fn start_background_indexing(state: &AppState, app: &AppHandle, stale_paths:
 
             let mut indexed = 0;
             let mut docs_since_commit = 0;
+            let mut last_emit = Instant::now();
 
             // Double-buffer: parse batch N+1 on the Rayon pool while batch N's
             // docs are written to Tantivy (bounded pipeline, depth 2).
@@ -108,15 +109,12 @@ pub fn start_background_indexing(state: &AppState, app: &AppHandle, stale_paths:
                 pending = next_parsed;
 
                 indexed += prepared_docs.len();
-                let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
-                let _ = app_handle.emit(
-                    "vault://indexing-progress",
-                    IndexingProgressPayload {
-                        total,
-                        indexed,
-                        percentage: (percentage * 10.0).round() / 10.0,
-                        phase: "indexing".to_string(),
-                    },
+                crate::core::indexing::emit_indexing_progress_throttled(
+                    &app_handle,
+                    &mut last_emit,
+                    total,
+                    indexed,
+                    "indexing",
                 );
 
                 // Adaptive yield: bound batch iterations at ~1 per 5ms so
