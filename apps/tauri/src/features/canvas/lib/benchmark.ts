@@ -5,8 +5,8 @@
  * user opening a `.canvas` file feels):
  *   - open-cold: fixture open + parse + map + first painted frame (per rep
  *     the kernel remounts, so every rep is a cold open of a fresh file);
- *   - install: structural commit + save-now (serialize + IPC dispatch are
- *     inside the commit, so the honest save cost is measured);
+ *   - install: structural commit of bulk nodes (measures batch insertion and
+ *     react-flow reconciliation cost);
  *   - drag: onNodesChange position change → smart-guideline snap scan
  *     (O(nodes)) + full ReactFlow re-render;
  *   - pan/zoom: viewport camera change → full re-raster.
@@ -16,7 +16,7 @@
  * wild; a 2000-card tier pinned the renderer for ~20s/rep and froze the dev
  * suite — see docs/performance-baseline.md).
  */
-import { frame, type SurfaceSpec } from "@workspace/benchmarks";
+import type { SurfaceSpec } from "@workspace/benchmarks";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";
 import type { CanvasScene } from "./scene";
 import { getActiveCanvas } from "./commands";

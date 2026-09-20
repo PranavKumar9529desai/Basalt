@@ -60,13 +60,12 @@ export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
   ) => {
     const textKind = kindByDocumentType("text");
     if (!textKind) return;
-    const realCardId = `text-${Date.now()}`;
     const realCard = textKind.create(pos);
     const realEdge: Edge = {
       id: `edge-${Date.now()}`,
       source: sourceId,
       sourceHandle: sourceHandle ?? undefined,
-      target: realCardId,
+      target: realCard.id,
       targetHandle: "left",
       type: "bezier",
       markerEnd: { type: MarkerType.ArrowClosed, color: STROKE_COLOR },

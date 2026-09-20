@@ -124,12 +124,14 @@ export function CanvasCardEditor({
     onCancelRef.current?.();
   }, []);
 
-  // Mount/reconfigure EditorView when `isEditing` changes
+  const hasContent = Boolean(isEditing || text);
+
+  // Mount/reconfigure EditorView when `isEditing` or content availability changes
   useEffect(() => {
     if (!containerRef.current) return;
 
     // Fast path: skip expensive CodeMirror 6 construction for empty read-only cards
-    if (!isEditing && !latestTextRef.current) {
+    if (!hasContent) {
       if (viewRef.current) {
         viewRef.current.destroy();
         viewRef.current = null;
@@ -218,6 +220,7 @@ export function CanvasCardEditor({
     };
   }, [
     isEditing,
+    hasContent,
     onFetchLinks,
     onFetchTags,
     onOpenLink,
@@ -279,7 +282,7 @@ export function CanvasCardEditor({
       onKeyDownCapture={handleKeyDownCapture}
       onPointerDownCapture={isEditing ? (e) => e.stopPropagation() : undefined}
     >
-      {!isEditing && !text && (
+      {!hasContent && (
         <div className="p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
           Double-click to edit
         </div>
