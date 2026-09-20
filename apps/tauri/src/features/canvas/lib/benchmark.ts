@@ -16,7 +16,7 @@
  * wild; a 2000-card tier pinned the renderer for ~20s/rep and froze the dev
  * suite — see docs/performance-baseline.md).
  */
-import type { SurfaceSpec } from "@workspace/benchmarks";
+import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";
 import type { CanvasScene } from "./scene";
 import { getActiveCanvas } from "./commands";
