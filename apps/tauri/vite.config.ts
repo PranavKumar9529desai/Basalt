@@ -72,7 +72,7 @@ export default defineConfig(async () => ({
   resolve: {
     alias:
       process.env.VITE_BENCH === "1"
-        ? [{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" }]
+        ? [{ find: "react-dom/client", replacement: "react-dom/profiling" }]
         : undefined,
   },
 

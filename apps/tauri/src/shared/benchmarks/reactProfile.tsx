@@ -22,10 +22,10 @@ const drainRender: ProfilerOnRender = (
   _phase,
   actualDuration,
   _baseDuration,
-  startTime,
-  commitTime,
+  _startTime,
+  _commitTime,
 ) => {
-  renderMeasure.sample({ id, actualDuration, startTime, commitTime });
+  renderMeasure.sample({ id, actualDuration });
 };
 
 export function RenderProbe({ id, children }: { id: string; children: ReactNode }) {

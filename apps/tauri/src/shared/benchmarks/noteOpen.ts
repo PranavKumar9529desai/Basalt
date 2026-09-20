@@ -119,7 +119,7 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     // Bracket the timed open with a render-commit window: every <Profiler>
     // record that lands between dispatch and ready is attributed per region
     // (RenderProbe siblings in Shell) and suffixed to the rep's trace row.
-    renderMeasure.begin("open-cold");
+    renderMeasure.begin();
     const tabId = await h.openStored(fixture.path, {
       leafType: "markdown",
       title: fixture.name,
