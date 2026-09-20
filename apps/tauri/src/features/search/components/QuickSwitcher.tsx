@@ -340,7 +340,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
             query={switcherQuery.trim()}
             isSelected={switcherSelectedIndex === switcherResults.length}
             optionId="quick-switcher-create"
-            onClick={() => void handleCreate()}
+            onClick={handleCreate}
             disabled={isCreating}
           />
         )}

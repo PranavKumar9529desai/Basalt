@@ -77,10 +77,8 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const totalMatches = matchIndexToFlatIndex.length;
   const selectedFlatIndex = matchIndexToFlatIndex[searchSelectedIndex] ?? -1;
   const selectedItem = flatItems[selectedFlatIndex];
-  const selected =
-    selectedItem?.type === "match" ? selectedItem.match : undefined;
-  const selectedFile =
-    selectedItem?.type === "match" ? selectedItem.file : undefined;
+  const selectedMatch =
+    selectedItem?.type === "match" ? selectedItem : undefined;
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -96,8 +94,8 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   }, [searchSelectedIndex, selectedFlatIndex, virtualizer]);
 
   useEffect(() => {
-    if (selectedFile?.path) void loadPreview(selectedFile.path);
-  }, [selectedFile?.path, loadPreview]);
+    if (selectedMatch?.file.path) void loadPreview(selectedMatch.file.path);
+  }, [selectedMatch?.file.path, loadPreview]);
 
   const showCount = searchQuery.trim().length > 0;
 
@@ -124,10 +122,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   );
 
   const openSelected = useCallback(() => {
-    if (!selected || !selectedFile) return;
-    onOpen(selectedFile.path, selected.lineNumber);
+    if (!selectedMatch) return;
+    onOpen(selectedMatch.file.path, selectedMatch.match.lineNumber);
     closeSearch();
-  }, [selected, selectedFile, onOpen, closeSearch]);
+  }, [selectedMatch, onOpen, closeSearch]);
 
   // Stable row handler — passed through to memoized rows so a selection
   // change doesn't re-create handler identity and defeat the memo.
@@ -180,7 +178,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
               aria-activedescendant={
-                selected ? `search-result-${searchSelectedIndex}` : undefined
+                selectedMatch ? `search-result-${searchSelectedIndex}` : undefined
               }
               aria-autocomplete="list"
               placeholder="Search in vault…"
@@ -198,7 +196,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
           <div className="flex items-center justify-center px-4 py-3 text-center">
             <span className="truncate text-[12px] font-medium text-[var(--sat-text-primary)]">
-              {selectedFile ? selectedFile.title : "Preview"}
+              {selectedMatch ? selectedMatch.file.title : "Preview"}
             </span>
           </div>
         </div>
@@ -269,17 +267,19 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
 
           <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
-            {selected && selectedFile && previewText !== null && (
+            {selectedMatch && previewText !== null && (
               <div
                 className={
-                  previewPath === selectedFile.path ? "h-full w-full" : "hidden"
+                  previewPath === selectedMatch.file.path
+                    ? "h-full w-full"
+                    : "hidden"
                 }
               >
                 <PreviewView
                   text={previewText}
-                  path={previewPath ?? selectedFile.path}
-                  matchLine={selected.lineNumber}
-                  highlights={selected.highlights}
+                  path={previewPath ?? selectedMatch.file.path}
+                  matchLine={selectedMatch.match.lineNumber}
+                  highlights={selectedMatch.match.highlights}
                   deps={previewDeps}
                 />
               </div>
@@ -289,13 +289,13 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 icon={<IconFileSearch className="size-8" />}
                 text={previewError}
               />
-            ) : selectedFile &&
-              (previewPath !== selectedFile.path || isPreviewLoading) ? (
+            ) : selectedMatch &&
+              (previewPath !== selectedMatch.file.path || isPreviewLoading) ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text="Loading preview…"
               />
-            ) : !selectedFile ? (
+            ) : !selectedMatch ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text="Select a match to preview"
