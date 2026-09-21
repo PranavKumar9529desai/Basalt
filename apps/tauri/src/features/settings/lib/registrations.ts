@@ -39,7 +39,7 @@ import {
 const pluginEnabled = (id: string) => () =>
   getSetting("enabledPlugins")[id] !== false;
 
-// ─── Options — built-in preference pages ─────────────────────────────────
+// Options — built-in preference pages.
 settingsRegistry.register({
   id: "general",
   label: "General",

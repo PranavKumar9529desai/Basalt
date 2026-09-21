@@ -22,7 +22,7 @@ export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
   tasks: TASKS_SPECS,
 };
 
-export { APP_VERSION, GENERAL_SPECS } from "./general";
+export { GENERAL_SPECS } from "./general";
 export { ACCENT_PRESETS } from "./appearance";
 export { APPEARANCE_SPECS } from "./appearance";
 export { TEMPLATES_SPECS } from "./templates";

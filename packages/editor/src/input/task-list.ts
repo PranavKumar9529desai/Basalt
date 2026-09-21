@@ -16,10 +16,7 @@ import {
   type TaskSignifiers,
 } from "./task-signifiers";
 import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
-
-// ---------------------------------------------------------------------------
-// Theme
-// ---------------------------------------------------------------------------
+import { escapeHtml } from "../block-widgets/utils";
 
 /** Priority badge colors via --sat-* tokens. */
 const PRIORITY_COLORS: Record<string, string> = {
@@ -300,18 +297,9 @@ function buildInlineDecorations(
   );
 }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-// ---------------------------------------------------------------------------
-// Inline chip widget (HTML-based, no DOM creation overhead)
-// ---------------------------------------------------------------------------
-
+/**
+ * Inline chip widget (HTML-based, no DOM creation overhead).
+ */
 class InlineChipWidget extends WidgetType {
   constructor(private readonly html: string) {
     super();

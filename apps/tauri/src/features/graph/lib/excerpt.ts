@@ -1,7 +1,7 @@
 // Plain-text excerpt for hover preview (ADR-038 §3 graph split): drop
 // frontmatter, strip common markdown markers, collapse whitespace, cap length.
 // Keeps the preview cheap (no CM6).
-export const EXCERPT_MAX = 600;
+const EXCERPT_MAX = 600;
 
 export function noteExcerpt(md: string): string {
   const body = md.replace(/^---\n[\s\S]*?\n---\n?/, "");

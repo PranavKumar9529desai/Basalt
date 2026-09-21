@@ -124,7 +124,7 @@ describe("pluginBlockWidgetSpec", () => {
       const state = EditorState.create({ doc: "" });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
 
-      const modelActive = { html: "<div></div>", tag: "x-card", from: 0, to: 10, active: true };
+      const modelActive = { html: "<div></div>", tag: "x-card", className: "", from: 0, to: 10, active: true };
       const modelInactive = { ...modelActive, active: false };
 
       expect(spec.span!(modelActive, state)).toBeNull();
@@ -137,7 +137,7 @@ describe("pluginBlockWidgetSpec", () => {
       const state = EditorState.create({ doc: "```x-card\nfoo\n```" });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
 
-      const modelActive = { html: "<div></div>", tag: "x-card", from: 0, to: 10, active: true };
+      const modelActive = { html: "<div></div>", tag: "x-card", className: "", from: 0, to: 10, active: true };
       const modelInactive = { ...modelActive, active: false };
 
       expect(spec.render!(modelActive, state)).toBeNull();

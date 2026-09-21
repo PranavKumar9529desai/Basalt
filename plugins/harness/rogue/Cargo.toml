@@ -1,0 +1,24 @@
+[package]
+name = "basalt-plugin-rogue"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Rogue guest for the T18 security sandbox verification harness"
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Minimal-capability build (ui:register only) for capability-boundary vectors
+# (T18 attack 1). Build with: cargo build --features minimal ...
+minimal = []
+# Write-capable build (ui:register + vault:read + vault:write) for the
+# write-confinement vectors (T18 attack 2, write side).
+write = []
+
+[dependencies]
+basalt-plugin-sdk = { path = "../../sdk" }
+wit-bindgen = "0.62"
+
+# Plugins are standalone WASM components, isolated from the root workspace
+[workspace]

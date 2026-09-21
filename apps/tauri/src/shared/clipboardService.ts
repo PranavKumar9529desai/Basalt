@@ -1,17 +1,9 @@
 /**
  * ClipboardService — platform-level clipboard abstraction.
  *
- * Three concerns (modeled after VS Code's IClipboardService):
- * 1. OS clipboard read/write (system clipboard, survives restart)
- * 2. Internal typed clipboard (in-memory, session-only) for vault cut,
- *    canvas node snapshots, and editor cross-pane state
- * 3. Image read/write via native plugin
- *
- * Typed entries are cleared:
- * - At application boot (Boot.tsx)
- * - When any feature calls clearTyped / clearAllTyped
- * - When a genuine OS copy/cut happens in the window (so stale "cut"
- *   state doesn't persist when the user copied elsewhere)
+ * Modeled after VS Code's IClipboardService: OS clipboard read/write
+ * (system clipboard, survives restart) plus image read/write via the
+ * native plugin.
  */
 // ---------- OS clipboard via Tauri plugin ----------
 
@@ -134,47 +126,6 @@ async function osWriteImage(data: Uint8Array | ArrayBuffer): Promise<void> {
   // Web fallback — not commonly needed (canvas copy-image).
 }
 
-// ---------- Typed (in-memory, session-only) ----------
-
-/** True while the current call stack is a feature writing typed + then
- *  copying to the OS clipboard (e.g. vault Ctrl+C → writeTyped + execCommand).
- *  Prevents the document 'copy' listener from immediately invalidating
- *  the entry we just wrote. */
-let suppressCopyClear = false;
-
-// ---------- Typed entry store ----------
-
-interface TypedEntry {
-  value: unknown;
-  ts: number;
-}
-
-const typed = new Map<string, TypedEntry>();
-
-function clearTypedInternal() {
-  typed.clear();
-}
-
-// Listen for genuine OS copy/cut — invalidate all typed entries.
-// When a feature writes typed AND system clipboard together (vault Ctrl+C),
-// it sets suppressCopyClear = true before the DOM copy event fires.
-if (typeof document !== "undefined") {
-  document.addEventListener("copy", () => {
-    if (!suppressCopyClear) clearTypedInternal();
-  });
-  document.addEventListener("cut", () => {
-    if (!suppressCopyClear) clearTypedInternal();
-  });
-}
-
-// ---------- Typed keys ----------
-
-export const CLIPBOARD_KEYS = {
-  VAULT_FILES: "vault:files",
-  CANVAS_NODES: "canvas:nodes",
-  EDITOR_SELECTION: "editor:selection",
-} as const;
-
 // ---------- Service interface ----------
 
 export interface ClipboardService {
@@ -183,43 +134,21 @@ export interface ClipboardService {
   writeHtml(html: string, fallbackText: string): Promise<void>;
   readImage(): Promise<ReadImageResult | null>;
   writeImage(data: Uint8Array | ArrayBuffer): Promise<void>;
-
-  writeTyped(key: string, value: unknown): void;
-  readTyped<T = unknown>(key: string): T | null;
-  hasTyped(key: string): boolean;
-  clearTyped(key: string): void;
-  clearAllTyped(): void;
 }
 
 // ---------- Implementation ----------
 
 class ClipboardServiceImpl implements ClipboardService {
-  // --- OS clipboard ---
-
   async readText(): Promise<string> {
     return osReadText();
   }
 
   async writeText(text: string): Promise<void> {
-    suppressCopyClear = true;
-    try {
-      await osWriteText(text);
-    } finally {
-      queueMicrotask(() => {
-        suppressCopyClear = false;
-      });
-    }
+    await osWriteText(text);
   }
 
   async writeHtml(html: string, fallbackText: string): Promise<void> {
-    suppressCopyClear = true;
-    try {
-      await osWriteHtml(html, fallbackText);
-    } finally {
-      queueMicrotask(() => {
-        suppressCopyClear = false;
-      });
-    }
+    await osWriteHtml(html, fallbackText);
   }
 
   async readImage(): Promise<ReadImageResult | null> {
@@ -227,38 +156,7 @@ class ClipboardServiceImpl implements ClipboardService {
   }
 
   async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
-    suppressCopyClear = true;
-    try {
-      await osWriteImage(data);
-    } finally {
-      queueMicrotask(() => {
-        suppressCopyClear = false;
-      });
-    }
-  }
-
-  // --- Typed (session-only) ---
-
-  writeTyped(key: string, value: unknown): void {
-    typed.clear();
-    typed.set(key, { value, ts: Date.now() });
-  }
-
-  readTyped<T = unknown>(key: string): T | null {
-    const entry = typed.get(key);
-    return (entry?.value as T) ?? null;
-  }
-
-  hasTyped(key: string): boolean {
-    return typed.has(key);
-  }
-
-  clearTyped(key: string): void {
-    typed.delete(key);
-  }
-
-  clearAllTyped(): void {
-    clearTypedInternal();
+    await osWriteImage(data);
   }
 }
 

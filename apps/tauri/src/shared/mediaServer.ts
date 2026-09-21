@@ -29,7 +29,7 @@ export function ensureMediaServerUrl(): Promise<void> {
 }
 
 /** Cached media server base URL, or null if not yet fetched / unavailable. */
-export function getMediaServerUrl(): string | null {
+function getMediaServerUrl(): string | null {
   return cachedUrl;
 }
 

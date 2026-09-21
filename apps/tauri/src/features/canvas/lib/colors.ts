@@ -1,4 +1,4 @@
-export const OBSIDIAN_CANVAS_COLORS: Record<
+const OBSIDIAN_CANVAS_COLORS: Record<
   string,
   { label: string; var: string; fallback: string }
 > = {

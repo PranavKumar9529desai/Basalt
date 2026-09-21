@@ -8,6 +8,7 @@
   "module": "index.ts",
   "scripts": {
     "test": "vitest run",
+    "dev": "bun run --cwd apps/tauri tauri dev",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",

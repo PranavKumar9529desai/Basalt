@@ -116,8 +116,7 @@ export function assembleNodeTypes(): NodeTypes {
   return map;
 }
 
-// ---------- shared geometry + resolution ----------
-
+// shared geometry + resolution.
 /** Fallback chain mirroring the old mapper: style → measured → node.width →
  *  kind default. */
 function resolveNodeDimensions(
@@ -213,8 +212,7 @@ function makeFileNode(
   };
 }
 
-// ---------- built-in kinds (registration order = intake priority) ----------
-
+// built-in kinds (registration order = intake priority).
 registerCanvasNodeKind<Extract<CanvasNode, { type: "text" }>, CanvasXYNode>({
   documentType: "text",
   nodeType: "canvasText",
@@ -379,8 +377,7 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "group" }>, CanvasXYNode>({
   create: (at, opts) => makeGroupNode(at, (opts?.label as string) ?? "Group"),
 });
 
-// ---------- helpers ----------
-
+// helpers.
 /** Top-left position that centers a node of `size` on the intake point. */
 function centeredAt(
   ctx: IntakeContext & { at: XYPosition },

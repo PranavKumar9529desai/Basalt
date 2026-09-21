@@ -24,7 +24,6 @@ import type { BootResult } from "../features/vault";
 import { initSettings } from "../features/settings";
 import { useTabPersistence } from "../features/tabs";
 import { ttiMark, writeTtiReport } from "./tti";
-import { clipboardService } from "../shared/clipboardService";
 import { Shell } from "./Shell";
 
 interface BootProps {
@@ -41,10 +40,6 @@ export function Boot({ boot }: BootProps) {
     if (initializedRef.current) return;
     initializedRef.current = true;
     initSettings(boot.settings);
-
-    // Session-only clipboard: stale cut-state (or canvas node snapshots) must
-    // never survive a restart. System clipboard is unaffected.
-    clipboardService.clearAllTyped();
   }, [boot.settings]);
 
   // Restores the previous session's tab layout from boot.workspace on mount,

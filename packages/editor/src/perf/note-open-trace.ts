@@ -18,7 +18,11 @@ export interface NoteOpenTraceMark {
 }
 
 const marks: NoteOpenTraceMark[] = [];
-let enabled = import.meta.env.DEV;
+// Off by default. Only the note-open bench spec calls enable() — a plain dev
+// session has no drainer, so auto-enabling would just accumulate marks in a
+// closed-over buffer. `import.meta.env.DEV` had no real consumer (and breaks
+// tsc, where the editor tsconfig doesn't know vite/client types).
+let enabled = false;
 
 export const noteOpenTrace = {
   /** The note-open spec calls this so trace also captures in the bench bin

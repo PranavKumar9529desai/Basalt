@@ -188,12 +188,12 @@ the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 ## Plugin model (ADR-054)
 
 **plugin**: A WASM component compiled against the versioned WIT world
-(`basalt:plugin@0.1.0`); discovered from `.basalt/plugins/<id>/` directories.
+(`basalt:plugin@0.2.0`); discovered from `.basalt/plugins/<id>/` directories.
 Plugins contribute to the same registries as first-party features; the shell
 imports no plugin code. Avoid: extension (reserve "extension" strictly for CM6
 editor extensions), addon, add-on.
 
-**plugin host**: The deep Rust module (`PluginHost` in `crates/basalt-plugin-host/`)
+**plugin host**: The deep Rust module (`PluginHost` in `plugins/host/`)
 that discovers, hosts, and unloads plugins. Five lifecycle methods (`boot`,
 `shutdown`, `enable`, `disable`, `plugins`) plus two dispatch/read seams
 (`execute_command`, `subscribers_of`). Runs plugin WASM on tokio blocking

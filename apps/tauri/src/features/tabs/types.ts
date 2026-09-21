@@ -65,8 +65,7 @@ export interface LegacyFlatPane {
   previewTabId: TabId | null;
 }
 
-// --- Split Pane Layout Tree (ADR-032) ---
-
+// Split-pane layout tree (ADR-032).
 export interface TabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -93,8 +92,6 @@ export interface LeafNode {
 
 export type LayoutNode = SplitNode | LeafNode;
 
-// --- End Split Pane Layout Tree ---
-
 export interface SerializedTab {
   id: TabId;
   path: string;
@@ -119,8 +116,7 @@ export interface SerializedLegacyFlatPane {
   previewTabId: TabId | null;
 }
 
-// --- Serialized Layout Tree (ADR-032) ---
-
+// Serialized layout tree (ADR-032).
 export interface SerializedTabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -147,10 +143,7 @@ export interface SerializedLeafNode {
 
 export type SerializedLayoutNode = SerializedSplitNode | SerializedLeafNode;
 
-// --- End Serialized Layout Tree ---
-
-// --- Side Docks (ADR-051) ---
-
+// Side docks (ADR-051).
 export type DockGroupId = string;
 export type DockTabId = string;
 
@@ -176,8 +169,7 @@ export interface DockState {
   tabs: Record<DockTabId, DockTabState>;
 }
 
-// --- Serialized Side Docks (ADR-051) ---
-
+// Serialized side docks (ADR-051).
 export interface SerializedDockTabState {
   id: DockTabId;
   viewType: string;
@@ -197,8 +189,6 @@ export interface SerializedDockState {
   groups: SerializedDockGroupState[];
   tabs: Record<DockTabId, SerializedDockTabState>;
 }
-
-// --- End Serialized Side Docks ---
 
 /** Version 1: single pane (legacy). */
 export interface TabsWorkspaceSnapshotV1 {

@@ -11,7 +11,7 @@ file imports React). Two deliberate guarantees shape everything below:
 2. **Syntax is registry-driven** — every Basalt syntax is one manifest folded
    into a single parser; there is no second grammar list (ADR-033).
 
-~120 TS modules across `syntax/`, `preview/`, `input/`, `block-widgets/`,
+~130 TS modules across `syntax/`, `preview/`, `input/`, `block-widgets/`,
 `frontmatter/`, `styling/`, `perf/`, `lib/` (see [Architecture](#architecture)).
 
 Exported surface: a barrel (`src/index.ts`, pinned exactly by
@@ -27,6 +27,7 @@ Exported surface: a barrel (`src/index.ts`, pinned exactly by
 ```ts
 import {
   attachScrollHeader,        // ADR-023 title slot into .cm-scroller
+  activeNoteTitle,           // title of the focused (else first) markdown editor
   buildTaskLine,             // canonical "- [x] …" line (Rust serializer mirror)
   clearQueryCache,           // drop cached DQL results (vault reindex)
   clearTaskQueryCache,       // drop cached ```tasks results
@@ -99,17 +100,19 @@ contract — new external imports must update both `src/index.ts` and the test.
 | `/table-mutations` | `insertRowAbove/insertRowBelow/deleteRow/insertColumnLeft/insertColumnRight/deleteColumn` |
 | `/table-navigation` | `tablePositionAtCursor` |
 | `/task-signifiers` | `parseTaskSignifiers`, `cycleStatus`, `statusToCheckboxChar`, `statusFromCheckboxChar` |
-| `/task-line` | `buildTaskLine`, `TaskLineParts` |
-| `/paste-extension` | `RGBA_PASTE_DIMS_TYPE`, `PasteRichChoice` |
+| `/paste-extension` | `cleanPaste`, `RGBA_PASTE_DIMS_TYPE`, `FORMAT_PASTE_MARKER`, `PasteRichChoice` |
 | `/live-preview` | `livePreviewField`, `getBlockWidgetModel` |
 | `/types` | `EditorConfig`, `FrontmatterModel`, `FetchLinksFn`, `FetchTagsFn`, paste/frontmatter types |
 | `/active-editor` | `findActiveMarkdownEditor` |
 | `/editor-benchmark` | `editorBenchmarkState`, `runTypingBenchmark`, `runIsolationBenchmark`, `formatBenchmarkReport` |
 | `/watchdog` | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport` |
+| `/note-open-trace` | `noteOpenTrace` note-open benchmark tracing (type `NoteOpenTraceMark`) |
 | `/test-utils` | `makeCollector` (preview-walk test collector) |
-| `/block-widgets` | `registerBlockWidget`, `blockWidgetSpecsFacet`, `blockWidgetModeFacet`, `BlockWidgetSpec` (plugin widget surface) |
-| `/syntax` | `registerSyntaxManifest`/`unregisterSyntaxManifest`, `registerFencedBlockTag`/`unregisterFencedBlockTag`, `createBasaltGrammar`, `basaltSyntaxManifests` (plugin syntax surface) |
-| `/facets` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` (host-injected behaviour) |
+
+The `registerBlockWidget`, `registerSyntaxManifest`, and facet seams
+(`resolveAssetFacet`, …) live in **internal** modules
+(`block-widgets/registry.ts`, `syntax/registry.ts`, `facets.ts`) — they are
+not subpaths; the public surface is the barrel only.
 
 ---
 

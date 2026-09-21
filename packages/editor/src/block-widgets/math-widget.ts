@@ -4,10 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
-
-// ---------------------------------------------------------------------------
-// KaTeX CSS injection (once per session)
-// ---------------------------------------------------------------------------
+import { escapeHtml } from "./utils";
 
 let katexCssInjected = false;
 
@@ -214,19 +211,8 @@ export class MathInlineWidget extends WidgetType {
   }
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-// ---------------------------------------------------------------------------
-// Inline math handler for the collector tree walk
-// ---------------------------------------------------------------------------
-
 /**
+ * Inline math handler for the collector tree walk.
  * Called from collector.ts's single tree walk alongside handleInlineNode().
  * Detects InlineMath nodes produced by our mathMarkdownExtension grammar.
  *

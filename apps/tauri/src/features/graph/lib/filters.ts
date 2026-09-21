@@ -2,13 +2,13 @@
 // §3 graph split). Pure: given the full-graph arrays and the query, returns
 // the subset of full indices passing the tag:/path:/text filter and the
 // orphan/attachment display toggles.
-export interface FilterTokens {
+interface FilterTokens {
   tagToks: string[];
   pathToks: string[];
   textToks: string[];
 }
 
-export function parseQuery(query: string): FilterTokens {
+function parseQuery(query: string): FilterTokens {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tagToks: string[] = [];
   const pathToks: string[] = [];
@@ -21,10 +21,9 @@ export function parseQuery(query: string): FilterTokens {
   return { tagToks, pathToks, textToks };
 }
 
-import { basename, stemOf } from "@workspace/ui";
-export { basename };
+import { stemOf } from "@workspace/ui";
 
-export interface FilterContext {
+interface FilterContext {
   paths: string[];
   tags: string[][];
   isTag: boolean[];

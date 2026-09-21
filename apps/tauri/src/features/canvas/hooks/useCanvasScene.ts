@@ -73,7 +73,7 @@ export function useCanvasScene({
   reactFlowInstance,
   debounceMs = 500,
 }: UseCanvasSceneOptions): CanvasScene {
-  // ---- state + refs (refs are the source of truth for factories) ----
+  // state + refs (refs are the source of truth for factories)
   const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [guidelines, setGuidelines] =
@@ -88,7 +88,7 @@ export function useCanvasScene({
   const loadedRef = useRef(false);
   const sceneRef = useRef<CanvasScene | null>(null);
 
-  // ---- persistence kernel (ADR-046: load gate + debounced saves) ----
+  // persistence kernel (ADR-046: load gate + debounced saves)
   const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
     tab,
     debounceMs,
@@ -97,7 +97,7 @@ export function useCanvasScene({
       invoke("save_canvas", { path: tab.path, content: JSON.stringify(doc) }),
   });
 
-  // ---- THE funnel: only writer of refs + state, save via SaveMode ----
+  // THE funnel: only writer of refs + state, save via SaveMode
   const apply = useCallback(
     (
       nodeUpdate:
@@ -133,7 +133,7 @@ export function useCanvasScene({
     [saveNow, triggerSave],
   );
 
-  // ---- load: populate once; anything before this is swallowed ----
+  // load: populate once; anything before this is swallowed
   useEffect(() => {
     if (!isCanvasPath(tab.path)) return;
     let cancelled = false;
@@ -163,7 +163,7 @@ export function useCanvasScene({
     };
   }, [tab.path, reactFlowInstance, markLoaded]);
 
-  // ---- read verbs ----
+  // read verbs
   const selectionCount = useCallback(
     () => (nodesRef.current ?? []).filter((n) => n.selected).length,
     [],
@@ -173,7 +173,7 @@ export function useCanvasScene({
     [nodes],
   );
 
-  // ---- structural verbs (save "now") ----
+  // structural verbs (save "now")
   const addNode = useCallback(
     (kind: CanvasNodeType, at?: { x: number; y: number }, opts?: Record<string, unknown>) => {
       const def = kindByDocumentType(kind);
@@ -269,7 +269,7 @@ export function useCanvasScene({
     }, null, "now");
   }, [apply]);
 
-  // ---- in-place edits (save "debounced") ----
+  // in-place edits (save "debounced")
   const updateNodeData = useCallback(
     (id: string, patch: Record<string, unknown>) => {
       apply(
@@ -284,7 +284,7 @@ export function useCanvasScene({
     [apply],
   );
 
-  // ---- ghost lifecycle (transient: save "none" until committed) ----
+  // ghost lifecycle (transient: save "none" until committed)
   const addTransient = useCallback(
     (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
       apply(
@@ -321,7 +321,7 @@ export function useCanvasScene({
     );
   }, [apply]);
 
-  // ---- ReactFlow delta pipeline ----
+  // ReactFlow delta pipeline
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       apply((nds) => {
@@ -353,7 +353,7 @@ export function useCanvasScene({
     [apply],
   );
 
-  // ---- composed factories (identity-stable; core is stable verbs) ----
+  // composed factories (identity-stable; core is stable verbs)
   const core = useMemo<SceneCore>(
     () => ({
       reactFlowInstance,
@@ -415,7 +415,7 @@ export function useCanvasScene({
     [tab],
   );
 
-  // ---- assemble the scene (fresh every render: nodes/edges change) ----
+  // assemble the scene (fresh every render: nodes/edges change)
   const scene: CanvasScene = {
     nodes,
     edges,

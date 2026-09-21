@@ -13,8 +13,6 @@ export type { EditorController } from "./lib/controller";
 
 export {
   parseFrontmatter,
-  serializeFrontmatterValue,
-  surgicalEdit,
   editFrontmatter,
   initFrontmatterWasm,
 } from "./lib/frontmatter";

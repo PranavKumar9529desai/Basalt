@@ -16,9 +16,11 @@ export { contextMenuExtension } from "./input/context-menu";
 
 export type { EditorConfig } from "./types";
 
-export type { EditorExtensionGroups } from "./editor";
+export type { EditorExtensionGroups } from "./editor-groups";
 export {
   createEditorExtensionGroups,
+} from "./editor-groups";
+export {
   createEditorExtensions,
   readingExtensions,
   readingModeExtras,

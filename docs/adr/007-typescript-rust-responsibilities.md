@@ -41,7 +41,7 @@ Basalt runs Rust via Tauri IPC. The question of what belongs in TypeScript vs Ru
 > If it responds to a user gesture and completes in one event loop tick → TypeScript.
 
 Never make N serial Tauri `invoke()` calls where one batched call works. The
-frontend currently calls the singular `open_file`/`save_file` pair; the
+frontend currently calls the singular `open_note`/`save_note` pair; the
 batched `open_files`/`save_files` commands exist in Rust but are not yet
 consumed.
 

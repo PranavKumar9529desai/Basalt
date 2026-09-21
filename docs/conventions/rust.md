@@ -6,14 +6,15 @@ The Tauri backend lives in `apps/tauri/src-tauri/` (`src/lib.rs`, `src/commands/
 for IPC handlers, `src/core/` for shared infrastructure, `src/error.rs` for the
 command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
 `basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
-`basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-plugin-host`, `basalt-plugin-sdk`)
-hold the compute. These rules keep the boundary between the two explicit and consistent.
+`basalt-canvas`, `basalt-drawing`, `basalt-kanban`) hold the compute; the WASM
+plugin host + SDK live in `plugins/host` and `plugins/sdk`. These rules keep the
+boundary between the two explicit and consistent.
 
 
 ### 11.1 Where thiserror goes
 
 - **Domain crates** own a `thiserror` enum per fallible concern — e.g.
-  `basalt_parser::ParseError`, `basalt_vault::path_utils::PathError`. These are
+  `basalt_parser::ParseError`, `basalt_types::path_utils::PathError`. These are
   rich, matchable types with `#[error("...")]` `Display` impls (thiserror).
 - **The command layer** collapses every failure into ONE enum,
   `AppError` (`src/error.rs`), with an `AppResult<T>` alias. Commands return
@@ -31,7 +32,7 @@ Match the failure, not the message. Pick the most specific `AppError` variant:
   the mutex name (e.g. `AppError::LockPoisoned("vault")`), never `.unwrap()`
 - `InvalidVaultPath(io::Error)` — vault root could not be canonicalized
 - `Validation(String)` — a path/name/value failed validation (also wraps
-  `basalt_vault::path_utils::PathError`)
+  `basalt_types::path_utils::PathError`)
 - `Query(String)` / `Search(String)` — DQL / search failed (also wrap
   `basalt_parser::ParseError`)
 - `Io(String)` — a filesystem operation failed

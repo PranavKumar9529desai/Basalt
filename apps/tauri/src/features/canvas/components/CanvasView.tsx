@@ -158,6 +158,7 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
             anchor={ctxMenu?.anchor ?? null}
             onClose={() => setCtxMenu(null)}
             onAddTextCard={scene.creators.handleAddTextCard}
+            onAddNote={() => setIsNotePickerOpen(true)}
             onDeleteSelection={scene.deleteSelection}
             onGroupSelection={scene.groupSelection}
             onPaste={() => void scene.clipboard.paste()}

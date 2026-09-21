@@ -134,28 +134,35 @@ Four layers. Dependencies flow downward only. No cycles.
 ```
 apps/tauri/src/
 ├── app-shell/              ← Layout composition (thin glue)
+│   ├── Boot.tsx            ← One-time boot + two-tier cache load
 │   ├── Ribbon.tsx            (far-left quick-access bar; Obsidian lexicon)
 │   ├── SideDock.tsx          (generic registry-driven side dock)
 │   ├── ThemeProvider.tsx
 │   ├── Shell.tsx            ← Workspace grid + header band
 │   ├── Overlays.tsx          (lazy modals / context menus)
-│   ├── registrations.ts     ← registerView()/leaf registry entries
-│   └── views/               ← Registered dock views (FileExplorer, Backlinks,
-│                              Tags, AssetsView, CalendarView, TableControls)
+│   ├── registrations.ts     ← viewRegistry()/leafRegistry entries (ADR-018)
+│   └── views/               ← Registered dock views (FileExplorer, Search,
+│                              Bookmarks, Backlinks, Tags, CalendarView, AssetsView)
 ├── shared/                 ← Cross-feature orchestration
 │   ├── useWorkspace.ts     (useWorkspace — app state for views)
-│   ├── Boot.tsx            ← One-time boot + two-tier cache load
 │   ├── AppProvider.tsx     (useWorkspace + app context for views)
-│   ├── ViewHeader.tsx      (per-leaf chrome band)
+│   ├── LeafHeader.tsx      (per-leaf chrome band)
 │   ├── clipboardService.ts (session clipboard, rich paste)
-│   ├── tabCommands.ts      (tab commands needing active-note state)
-│   └── commands/           (editorCommands, tableCommands, devBenchmarks)
+│   └── commands/           (editorCommands, workspaceCommands, tableCommands,
+│                            dockCommands, devBenchmarks)
 ├── features/               ← Business logic (zero cross-feature imports)
-│  ├── editor/  search/  settings/  tabs/  vault/  graph/  tasks/
-│  ├── canvas/  drawing/  calendar/  templates/  export/  assets/
-│  └── plugins/
-├── routes/                 ← TanStack Router (2 routes max)
+│  ├── editor/  search/  settings/  tabs/  vault/  graph/  tasks/  plugins/
+│  └── canvas/  drawing/  calendar/  kanban/  templates/  export/  assets/
+├── routes/                 ← TanStack Router (exactly 1 route: "/")
 └── main.tsx
+
+plugins/                   ← WASM plugin ecosystem (ADR-054/056/057), OUTSIDE crates/
+├── sdk/                    (guest SDK crate — canonical WIT + generate_plugin!)
+├── host/                   (wasmtime host crate — workspace member)
+├── template/               (copy-me starter for new plugins)
+├── examples/               (first-party guest plugins: clipper, views, metrics,
+│                            pomodoro, leaf-lab — standalone builds)
+└── harness/rogue/          (T18 security-harness attack guests)
 ```
 
 ---
@@ -344,8 +351,8 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add canvas compute (Rust)             | `crates/basalt-canvas/`                    |
 | Add search/indexing compute           | `crates/basalt-search/`                    |
 | Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`         |
-| Add plugin host runtime / lifecycle   | `crates/basalt-plugin-host/`               |
-| Add plugin guest SDK bindings         | `crates/basalt-plugin-sdk/`                |
+| Add plugin host runtime / lifecycle   | `plugins/host/`                           |
+| Add plugin guest SDK bindings         | `plugins/sdk/`                            |
 | Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`   |
 
 

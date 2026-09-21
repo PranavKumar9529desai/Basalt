@@ -5,7 +5,7 @@ import type { LeafServices } from "@workspace/views";
  * Resolve a wikilink/embed target by name: the bare name first, then the
  * `.md` stem as fallback. Returns the found note or undefined.
  */
-export function resolveLinkedNote(
+function resolveLinkedNote(
   linkName: string,
   services: Pick<LeafServices, "findNote">,
 ): { name: string; path: string } | undefined {

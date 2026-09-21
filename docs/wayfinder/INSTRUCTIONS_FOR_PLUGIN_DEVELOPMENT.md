@@ -55,7 +55,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # Path to the Basalt Plugin SDK
-basalt-plugin-sdk = { path = "../../crates/basalt-plugin-sdk" }
+basalt-plugin-sdk = { path = "../sdk" }
 wit-bindgen = "0.62"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -218,7 +218,7 @@ cp manifest.json <vault_path>/.basalt/plugins/<plugin_id>/manifest.json
 
 When instructed to work on a ticket (e.g. **T15 — Web Clipper & Media Note Taker**):
 1. **Read the Ticket**: Inspect `docs/wayfinder/tickets/<TICKET_ID>.md`.
-2. **Setup Crate**: Create the plugin crate under `crates/<plugin-name>` (or your designated plugins worktree) with `Cargo.toml` and `manifest.json`.
+2. **Setup Crate**: Create the plugin crate under `plugins/<plugin-name>` (or a separate worktree) with `Cargo.toml` and `manifest.json`.
 3. **Implement Logic**: Write `src/lib.rs` utilizing the WIT interfaces described above.
 4. **Compile & Fix Lints**: Run `cargo build --target wasm32-wasip2 --release` and resolve any type or borrowing issues.
 5. **Verify Capabilities**: Ensure every host API invoked has its corresponding capability declared in `manifest.json`.

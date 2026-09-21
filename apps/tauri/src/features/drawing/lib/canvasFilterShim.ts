@@ -25,9 +25,7 @@
  * through native untouched. Chrome and healthy WebKit builds are unaffected.
  */
 
-// ---------------------------------------------------------------------------
-// Pure transform math (unit-testable, no canvas required)
-// ---------------------------------------------------------------------------
+// Pure transform math (unit-testable, no canvas required).
 
 /** CSS 180° hue-rotation matrix (row-major) — values from upstream cssHueRotate. */
 export const HUE_ROTATE_180: readonly number[] = [
@@ -91,9 +89,7 @@ function clamp255(v: number): number {
   return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
-// ---------------------------------------------------------------------------
-// Runtime feature detection
-// ---------------------------------------------------------------------------
+// Runtime feature detection.
 
 /** Is the native canvas filter present but silently non-functional (WebKit)? */
 export function isCanvasFilterBroken(): boolean {
@@ -119,9 +115,7 @@ export function isCanvasFilterBroken(): boolean {
   return px[0] < 100;
 }
 
-// ---------------------------------------------------------------------------
-// Shim state (per-context)
-// ---------------------------------------------------------------------------
+// Shim state (per-context).
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -143,9 +137,7 @@ function getFilterState(ctx: Ctx): FilterState {
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Installation
-// ---------------------------------------------------------------------------
+// Installation.
 
 let installed = false;
 
@@ -272,9 +264,7 @@ function deviceDestRect(
   return { x: rx, y: ry, w: rw, h: rh };
 }
 
-// ---------------------------------------------------------------------------
-// Module init — runs once on first import of the drawing feature
-// ---------------------------------------------------------------------------
+// Module init — runs once on first import of the drawing feature.
 
 if (typeof document !== "undefined" && isCanvasFilterBroken()) {
   installCanvasFilterShim();

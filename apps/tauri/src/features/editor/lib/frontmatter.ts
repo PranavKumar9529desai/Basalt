@@ -21,7 +21,7 @@ export { initFrontmatterWasm } from "./frontmatter-wasm";
 export const parseFrontmatter: ParseFrontmatterFn = (text) =>
   parseFrontmatterSync(text);
 
-export function serializeFrontmatterValue(value: FrontmatterValue): string {
+function serializeFrontmatterValue(value: FrontmatterValue): string {
   switch (value.type) {
     case "null":
       return '""';
@@ -49,7 +49,7 @@ export function serializeFrontmatterValue(value: FrontmatterValue): string {
  * The model comes from the (per-view) model the editor keeps fresh on the
  * same transaction — no global "active view" indirection.
  */
-export function surgicalEdit(
+function surgicalEdit(
   view: EditorView,
   key: string,
   value?: FrontmatterValue,

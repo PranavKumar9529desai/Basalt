@@ -71,7 +71,7 @@ export function sortSections(
 }
 
 /** React hook: all registered sections in nav order. */
-export function useSections(): SettingSectionDef[] {
+function useSections(): SettingSectionDef[] {
   const sections = useSettingsRegistry((s) => s.sections);
   return sortSections(sections);
 }

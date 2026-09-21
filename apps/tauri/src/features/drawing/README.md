@@ -47,8 +47,8 @@ pane's already-correct, already-theme-driven pixels show through.
 The live feature is colour-free, but a downloaded PNG/SVG should carry a
 solid, theme-matching background. Exports therefore support a background mode:
 
-- `"none"` (default; used by `DrawingEmbed`) — transparent background; the note
-  or editor surface shows through so drawings melt into their context.
+- `"none"` (default) — transparent background; the note or editor surface
+  shows through so drawings melt into their context.
 - `"theme"` (used by the pane's SVG/PNG download actions) — bakes the live
   `--sat-surface-1` token into the file.
 

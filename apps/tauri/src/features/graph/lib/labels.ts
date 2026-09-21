@@ -1,4 +1,4 @@
-import { basename } from "./filters";
+import { basename } from "@workspace/ui";
 import { LABEL_CAP, LABEL_SCALE, NODE_R } from "./geometry";
 
 const LABEL_CULL_MARGIN_X = 120;

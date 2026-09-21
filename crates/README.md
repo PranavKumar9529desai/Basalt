@@ -26,10 +26,16 @@ basalt-types ─────────────────── leaf: sha
 
 ### Workspace membership
 
-The 10 `basalt-*` crates live in the root `[workspace]`. `crates/basalt-wasm/` is
-a **standalone directory** containing two bridge crates, each with its own
-`[workspace]` — `cargo build --target wasm32-unknown-unknown` inside a bridge
-does not pull the host workspace (ADR-009).
+`crates/` holds the 10 domain crates, all members of the root `[workspace]`
+(which also includes `plugins/host`, `plugins/sdk`, and `apps/tauri/src-tauri`).
+`crates/basalt-wasm/` is a **standalone directory** containing two bridge
+crates, each with its own `[workspace]` — `cargo build
+--target wasm32-unknown-unknown` inside a bridge does not pull the host
+workspace (ADR-009).
+
+The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
+(sdk, host, template, examples, harness) and is documented in the
+[`plugins/README.md`](../plugins/README.md).
 
 | Crate | Purpose |
 |---|---|
@@ -67,7 +73,7 @@ crates/basalt-<name>/
 ```
 
 **Variances by crate:**
-- No `benches/`: `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-task` (has an empty `benches/` dir), `basalt-wasm/*`
+- No `benches/`: `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-task`, `basalt-wasm/*`
 - Has `tests/`: `basalt-tables` (full integration suite), `basalt-kanban` (fixture round-trip), `basalt-drawing` (Excalidraw round-trip harness)
 
 ### Module patterns

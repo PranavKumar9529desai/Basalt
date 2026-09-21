@@ -12,7 +12,7 @@
 // This module is loaded ONLY as a worker entry (`new Worker(new URL(...))` in
 // hooks/use-graph-engine.ts) — main-thread code imports its message types with
 // `import type`, which the compiler erases.
-import init from "./graph_sim.wasm?init";
+import init from "../components/graph_sim.wasm?init";
 import type { GraphFrame } from "../types";
 
 type GraphExports = {
@@ -32,13 +32,13 @@ type GraphExports = {
   memory: WebAssembly.Memory;
 };
 
-// --- Worker protocol types (imported by the engine with `import type`) ------
+// Worker protocol types (imported by the engine with `import type`).
 
 export type GraphWorkerMessage =
   | GraphFrame
   | { action: "error"; message: string };
 
-// --- Worker implementation ------------------------------------------------
+// Worker implementation.
 
 let instance: WebAssembly.Instance | null = null;
 let ex: GraphExports | null = null;

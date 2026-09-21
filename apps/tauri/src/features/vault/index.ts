@@ -7,22 +7,11 @@ export type { UseVaultControllerReturn } from "./hooks/useVaultController";
 export { useVaultController } from "./hooks/useVaultController";
 export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export { useVaultMutations } from "./hooks/useVaultMutations";
-export type { UseVaultTreeReturn } from "./hooks/useVaultTree";
 export { findNoteByName, useVaultTree } from "./hooks/useVaultTree";
 export { copyPathsAs } from "./lib/copyActions";
-export type { CopyAsFormat } from "./lib/copyActions";
-export type { UseIndexingProgressReturn } from "./hooks/useIndexingProgress";
-export { useIndexingProgress } from "./hooks/useIndexingProgress";
 export type {
   BacklinkEntry,
   BootResult,
-  CreateNoteResult,
   DraggedFile,
-  FileChangeEvent,
   FlatTreeNode,
-  IndexingCompletePayload,
-  IndexingProgressPayload,
-  LinkSuggestion,
-  NodeKind,
-  SaveStatus,
 } from "./types";

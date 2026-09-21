@@ -23,7 +23,7 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { usePersistedGraphState } from "../lib/persistedState";
-import { basename } from "../lib/filters";
+import { basename } from "@workspace/ui";
 
 export function Graph({ tab }: LeafProps) {
   const services = useLeafServices();

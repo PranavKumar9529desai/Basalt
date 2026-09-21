@@ -33,7 +33,7 @@ basalt-task = { path = "../../../crates/basalt-task" }
 basalt-canvas = { path = "../../../crates/basalt-canvas" }
 basalt-drawing = { path = "../../../crates/basalt-drawing" }
 basalt-kanban = { path = "../../../crates/basalt-kanban" }
-basalt-plugin-host = { path = "../../../crates/basalt-plugin-host" }
+basalt-plugin-host = { path = "../../../plugins/host" }
 thiserror = "2"
 # Range/206 parsing for the loopback media server (ADR-034 part A) — already
 # a transitive dep of tauri; promoted to allow direct use.

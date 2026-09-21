@@ -69,6 +69,9 @@ function makeConfig() {
 }
 
 describe("isolation benchmark", () => {
+  // Perf test: 8 variants x 1024-char doc x 20 keystrokes + warmup. A real
+  // benchmark run, not a unit assertion — under full-suite memory pressure it
+  // can exceed vitest's 15s default, so it gets an explicit ceiling.
   it("runs all variants without throwing (repro: silent failure)", () => {
     const view = makeView();
     const g = createEditorExtensionGroups(makeConfig());
@@ -99,7 +102,7 @@ describe("isolation benchmark", () => {
         warmup: 5,
       }),
     ).not.toThrow();
-  });
+  }, 60_000);
 
   it("records a throwing variant as an error row and keeps measuring", () => {
     const view = makeView();

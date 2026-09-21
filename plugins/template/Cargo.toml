@@ -1,0 +1,16 @@
+[package]
+name = "basalt-plugin-template"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Starter template for Basalt WebAssembly plugins"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+basalt-plugin-sdk = { path = "../sdk" }
+wit-bindgen = "0.62"
+
+# Plugins are standalone WASM components, isolated from the root workspace
+[workspace]

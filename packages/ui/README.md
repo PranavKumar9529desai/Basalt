@@ -27,8 +27,7 @@ They MAY contain:
 
 `package.json` exposes deep import paths — every module is importable on its
 own for tree-shaking. The root barrel (`src/index.ts`) re-exports **only
-utilities and hooks**; components are never imported from `@workspace/ui`
-itself.
+utilities**; components are never imported from `@workspace/ui` itself.
 
 ```
 src/
@@ -36,7 +35,6 @@ src/
 │   ├── ui/             # Flat shadcn/Base UI primitives (do not manually edit)
 │   └── <feature>/      # Feature-group components — folder with an index.ts barrel
 ├── lib/                # cn, path utils, media classification
-├── hooks/              # useClickOutside, useMediaQuery, useResizeObserver
 └── styles/             # globals.css + editor.css (theme tokens, editor chrome)
         ── imported once by apps/tauri/src/main.tsx; do not import per-component
 ```
@@ -92,16 +90,20 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 | `icons/` | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives |
 | `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps` exported as `CommandItem`) — search palette built on `cmdk` |
 | `confirm-dialog/` | `ConfirmDialog` (+ `ConfirmDialogProps`) |
-| `input-dialog/` | `InputDialog` (+ `InputDialogProps`) |
 | `palette-shell/` | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`, `PaletteShellFooterHint`), `PaletteCloseButton`, `HighlightedText` (+ props types) — the floating command-palette frame |
 | `indexing-toast/` | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast |
-| `brand/` | `BasaltMark`, `BasaltLogo`, `BasaltWordmark` (+ props/size/variant types) |
+| `brand/` | `BasaltMark`, `BasaltWordmark` (+ props/size/variant types) |
 
-## Utilities & Hooks (`@workspace/ui` root barrel)
+## Utilities (root barrel)
 
 ```ts
 // src/index.ts — the only root-barrel exports
 cn(...inputs)                                    // clsx + tailwind-merge
+basename, extensionOf, segmentsOf, stemOf,        // path utils (lib/paths.ts)
+  isMarkdownPath, isCanvasPath, isDrawingPath,
+  normalizePath, pathWithoutExt
+classifyMediaExtension(ext)                      // lib/media.ts
+formatSize(bytes)                                // lib/format.ts
 ```
 
 Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
@@ -136,7 +138,8 @@ import { DockPanel } from "@workspace/ui/components/dock";
 import { cn, basename, classifyMediaExtension } from "@workspace/ui";
 ```
 
-The `./hooks` subpath was removed — the root barrel is the only hook surface.
+The package ships no hooks — stateful tab/tree behaviour lives in the app
+layer (`apps/tauri/src/`) on top of these primitives.
 
 
 Don't import `@workspace/ui`-internal modules by relative path from outside

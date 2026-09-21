@@ -35,11 +35,16 @@ interface NodeBounds {
 }
 
 function getNodeBounds(node: CanvasXYNode): NodeBounds {
-  const measuredWidth = (node as any).measured?.width;
-  const measuredHeight = (node as any).measured?.height;
+  const n = node as unknown as {
+    measured?: { width?: number; height?: number };
+    width?: number;
+    height?: number;
+  };
+  const measuredWidth = n.measured?.width;
+  const measuredHeight = n.measured?.height;
 
-  const nodeWidth = (node as any).width;
-  const nodeHeight = (node as any).height;
+  const nodeWidth = n.width;
+  const nodeHeight = n.height;
 
   const styleWidth =
     typeof node.style?.width === "number"

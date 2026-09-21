@@ -37,7 +37,7 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   return p;
 }
 
-export interface NoteIOUi {
+interface NoteIOUi {
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
   /** Active tab's save state (saved | saving | unsaved | conflict). */

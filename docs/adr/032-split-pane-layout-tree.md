@@ -188,7 +188,7 @@ function PaneRenderer({ node, renderLeaf }) {
 | Drag tab between panes  | Same as move, triggered by drop handler                                 |
 | Resize                  | Update `size` ratios on sash drag end                                   |
 
-The palette commands (`shared/tabCommands.ts`) pass the renderer-correct
+The palette commands (`shared/commands/workspaceCommands.ts`) pass the renderer-correct
 orientation — `pane:split-right` → `"horizontal"` (columns), `pane:split-down`
 → `"vertical"` (rows) — matching `edgeToSplit` (left/right edges →
 `"horizontal"`, top/bottom → `"vertical"`).

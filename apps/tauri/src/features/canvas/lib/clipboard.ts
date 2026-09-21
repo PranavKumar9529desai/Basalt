@@ -17,7 +17,7 @@ import type { MutableRefObject } from "react";
 export { classifyFileType, fileUriToPath };
 
 /** Key for canvas node snapshots in the feature-local typed store. */
-export const CANVAS_NODES_KEY = "canvas:nodes" as const;
+const CANVAS_NODES_KEY = "canvas:nodes" as const;
 
 /** Offset applied on every paste so repeated pastes cascade (Obsidian-style). */
 export const CANVAS_PASTE_OFFSET = 80;
@@ -27,20 +27,18 @@ export interface CanvasClipboardSnapshot {
   doc: CanvasDocument;
 }
 
-// ---------- Feature-local typed store ----------
-
+// Feature-local typed store.
 const typed = new Map<string, unknown>();
 
-export function writeCanvasTyped(key: string, value: unknown): void {
+function writeCanvasTyped(key: string, value: unknown): void {
   typed.set(key, value);
 }
 
-export function readCanvasTyped<T = unknown>(key: string): T | null {
+function readCanvasTyped<T = unknown>(key: string): T | null {
   return (typed.get(key) as T | undefined) ?? null;
 }
 
-// ---------- Snapshot (copy) ----------
-
+// Snapshot (copy).
 /** Snapshot the current selection as a versioned canvas document. Returns
  *  null when nothing is selected (caller then falls back to the default
  *  copy behavior). */
@@ -99,8 +97,7 @@ export function remapSnapshotForPaste(
   return { nodes, edges };
 }
 
-// ---------- OS clipboard payload ----------
-
+// OS clipboard payload.
 /** True when the event target is a place where Ctrl+C/V must mean text
  *  (an input or editable — e.g. the link-node URL field or the card editor). */
 export function isEditableTarget(target: EventTarget | null): boolean {
@@ -132,7 +129,7 @@ export interface PasteOsReader {
 
 /** Browser/Tauri default reader: `navigator.clipboard.read()` covers images
  *  and `text/uri-list`; readText covers plain text. */
-export const navigatorPasteOsReader: PasteOsReader = {
+const navigatorPasteOsReader: PasteOsReader = {
   async readText() {
     try {
       return await navigator.clipboard.readText();
@@ -219,8 +216,7 @@ export async function readPastePayload(
   };
 }
 
-// ---------- Content intake (drop + paste) ----------
-
+// Content intake (drop + paste).
 /** Normalized external content — the shape both drop and paste feed the
  *  intake router. Sources (DragEvent, paste payload, file-tree drop) are
  *  each reduced to these kinds; the router then claims them by node kind
@@ -257,7 +253,7 @@ export function externalFromDragEvent(e: {
 }
 
 /** Paste payload → external content, in routing order (image, uris, text). */
-export function externalFromPastePayload(p: PastePayload): ExternalContent[] {
+function externalFromPastePayload(p: PastePayload): ExternalContent[] {
   const items: ExternalContent[] = [];
   if (p.image) {
     items.push({ kind: "image", name: p.image.name, bytes: p.image.bytes });
@@ -270,7 +266,7 @@ export function externalFromPastePayload(p: PastePayload): ExternalContent[] {
 
 /** Insertion point for intake without an explicit position: the pane center
  *  in flow coordinates. */
-export function flowCenterOf(instance: ReactFlowInstance): XYPosition {
+function flowCenterOf(instance: ReactFlowInstance): XYPosition {
   return instance.screenToFlowPosition({
     x: window.innerWidth / 2,
     y: window.innerHeight / 2,
@@ -293,24 +289,18 @@ export async function routeExternalContent(
   }
 }
 
-// ---------- OS text writer seam ----------
-
+// OS text writer seam.
 /** How the feature writes plain text to the OS clipboard. Overridable via
  *  setOsTextWriter for tests (mirror of PasteOsReader). */
 export type OsTextWriter = (text: string) => Promise<void>;
 
 let osTextWriter: OsTextWriter = (text) => osWriteText(text);
 
-export function setOsTextWriter(writer: OsTextWriter): void {
-  osTextWriter = writer;
-}
-
-export function writeCanvasPlainText(text: string): Promise<void> {
+function writeCanvasPlainText(text: string): Promise<void> {
   return osTextWriter(text);
 }
 
-// ---------- Clipboard orchestration (scene-facing) ----------
-
+// Clipboard orchestration (scene-facing).
 /** Copy/paste against a live scene. Reads the render-fresh nodes/edges via
  *  sceneRef; appends via the scene funnel (saves). */
 export interface CanvasClipboard {

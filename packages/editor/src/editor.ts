@@ -24,13 +24,6 @@ import {
 } from "./editor-groups";
 import { createBasaltGrammar } from "./syntax/registry";
 
-export {
-  basaltMarkdownExtensions,
-  commonBlockWidgetExtensions,
-  createEditorExtensionGroups,
-  type EditorExtensionGroups,
-} from "./editor-groups";
-
 /**
  * The full production extension stack. Order here is behavior — groups are
  * composed in the same order the monolithic list used to be.

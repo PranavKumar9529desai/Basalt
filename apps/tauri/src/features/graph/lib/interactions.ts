@@ -2,7 +2,7 @@
 // click/drag/zoom/hover handlers + hit testing over the spatial grid. The
 // engine (hooks/use-graph-engine) owns the refs/state and builds these handlers
 // once per mount via `createInteractions`.
-import { basename } from "./filters";
+import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
 import { zoomAt } from "./geometry";
 import type { GraphFrame } from "../types";

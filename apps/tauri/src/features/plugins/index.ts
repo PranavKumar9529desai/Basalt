@@ -5,18 +5,13 @@ export { PluginViewHost } from "./components/PluginViewHost";
 export { usePlugins } from "./hooks/usePlugins";
 export {
   dispatchPluginEvent,
-  listPlugins,
-  pluginPromptResult,
   runPluginCommand,
-  setPluginEnabled,
 } from "./lib/api";
 export { usePluginsStore } from "./store";
 export type {
   PluginCommandRegistration,
   PluginEditorExtensionRegistration,
   PluginEventMessage,
-  PluginInfo,
-  PluginLeafInfo,
   PluginLeafRegistration,
   PluginModalPayload,
   PluginNoticePayload,
@@ -24,6 +19,5 @@ export type {
   PluginPromptPayload,
   PluginRibbonRegistration,
   PluginStatusBarRegistration,
-  PluginStatus,
   PluginViewRegistration,
 } from "./types";

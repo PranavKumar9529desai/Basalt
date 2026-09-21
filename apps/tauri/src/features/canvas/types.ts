@@ -1,42 +1,41 @@
-export type CanvasColor = string;
-
-export interface NodeBase {
+// Canvas document model (JSON Canvas v1.0 subset — ADR-035). The node union
+// is discriminated on `type`; rendering/copy surfaces consume it via mapper.
+interface BaseNode {
   id: string;
   x: number;
   y: number;
   width: number;
   height: number;
-  color?: CanvasColor;
+  color?: string;
 }
 
-export interface TextNode extends NodeBase {
+interface TextNode extends BaseNode {
   type: "text";
   text: string;
 }
 
-export interface FileNode extends NodeBase {
+interface FileNode extends BaseNode {
   type: "file";
   file: string;
   subpath?: string;
 }
 
-export interface LinkNode extends NodeBase {
+interface LinkNode extends BaseNode {
   type: "link";
   url: string;
 }
 
-export interface GroupNode extends NodeBase {
+interface GroupNode extends BaseNode {
   type: "group";
   label?: string;
   background?: string;
   backgroundStyle?: "cover" | "ratio" | "repeat";
 }
 
-
 export type CanvasNode = TextNode | FileNode | LinkNode | GroupNode;
 
 export type Side = "top" | "right" | "bottom" | "left";
-export type EndShape = "none" | "arrow";
+type EndShape = "none" | "arrow";
 
 export interface CanvasEdge {
   id: string;
@@ -46,7 +45,7 @@ export interface CanvasEdge {
   toNode: string;
   toSide?: Side;
   toEnd?: EndShape;
-  color?: CanvasColor;
+  color?: string;
   label?: string;
 }
 

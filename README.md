@@ -19,21 +19,33 @@ packages/              ← Primitives (no Tauri, no business state, no IPC)
 └── benchmarks/        ← Unified benchmark kernel + declarative specs (ADR-053)
 
 apps/tauri/src/
-├── features/          ← Business logic (vault, tabs, editor, search, settings, graph)
+├── features/          ← Business logic (vault, tabs, editor, search, settings, graph,
+│                          canvas, drawing, kanban, tasks, templates, calendar, …)
 ├── shared/            ← Cross-feature orchestration
 ├── app-shell/         ← Layout composition (thin glue)
-└── routes/            ← TanStack Router (2 routes max)
+└── routes/            ← TanStack Router — exactly 1 route ("/")
 
-crates/                ← Rust compute
-├── basalt-types/      ← Shared domain types (AST, metadata, frontmatter, search)
-├── basalt-vault/      ← Vault indexing, cache, filesystem watcher
-├── basalt-parser/     ← CommonMark → AST, metadata extraction, frontmatter, link rewrite
-├── basalt-graph/      ← Note graph, backlinks, force-directed layout
-├── basalt-search/    ← Tantivy full-text + Nucleo fuzzy search
-├── basalt-tables/     ← DQL query execution, event tables (ADR-027)
-└── basalt-wasm/       ← Standalone WASM bridges
+crates/                ← Rust compute — 10 domain crates (see crates/README.md)
+├── basalt-types/      ← Shared domain types (metadata, frontmatter, tasks, value, paths)
+├── basalt-parser/     ← Zero-AST metadata scanning, frontmatter, link rewrite, DQL grammar
+├── basalt-graph/      ← Wiki-link/tag note graph + force layout (ADR-021)
+├── basalt-task/       ← Task line grammar (checkbox ⇄ status, priority, DQL signifiers)
+├── basalt-vault/      ← In-memory vault, parallel indexing, binary cache, watcher, snapshots
+├── basalt-tables/     ← DQL query execution + task queries (ADR-027/028)
+├── basalt-search/     ← Tantivy full-text + Nucleo fuzzy search (ADR-008)
+├── basalt-canvas/     ← JSON Canvas 1.0 format (standalone, ADR-035)
+├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-047)
+├── basalt-kanban/     ← Obsidian kanban-plugin format (standalone, ADR-050)
+└── basalt-wasm/       ← Standalone WASM bridges (own workspaces)
     ├── frontmatter-wasm/  ← C-ABI keystroke-path frontmatter parser (ADR-022)
     └── graph-wasm/        ← C-ABI graph force-layout sim for GraphWorker (ADR-021)
+
+plugins/              ← WASM plugin ecosystem (see plugins/README.md)
+├── sdk/              ← Guest SDK — canonical WIT + generate_plugin! macro (ADR-054)
+├── host/             ← wasmtime host — capability-gated runtime, discovery (root workspace member)
+├── template/         ← Copy-me starter for new plugins
+├── examples/         ← First-party showcase guests (clipper, views, metrics, pomodoro, leaf-lab)
+└── harness/rogue/    ← T18 security-harness attack guests
 ```
 
 > Each package and crate has its own `README.md` documenting its public API.

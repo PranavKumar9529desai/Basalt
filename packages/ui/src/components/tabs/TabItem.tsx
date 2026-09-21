@@ -147,7 +147,6 @@ export const TabItem = memo(function TabItem({
                 onPointerDown={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
                 aria-label="Close tab"
-                title="Close tab"
               >
                 <IconX size={12} />
               </Button>

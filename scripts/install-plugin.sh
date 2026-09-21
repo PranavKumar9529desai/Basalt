@@ -5,7 +5,7 @@
 # it shows up in Settings -> Community Plugins. The host only discovers
 # plugins at boot from `<vault>/.basalt/plugins/<id>/{manifest.json,plugin.wasm}`,
 # and discovery REQUIRES the directory name to equal the manifest `id`
-# (basalt-plugin-host/src/discovery.rs). Do NOT hand-place plugins elsewhere
+# (plugins/host/src/discovery.rs). Do NOT hand-place plugins elsewhere
 # or rename install dirs. Pairs with the authoring guide
 # docs/wayfinder/INSTRUCTIONS_FOR_PLUGIN_DEVELOPMENT.md.
 #

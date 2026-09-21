@@ -7,11 +7,9 @@ import {
   IconLayoutGrid,
   IconNote,
   IconTrash,
-  IconColorSwatch,
   IconEdit,
   IconBorderCornerRounded,
   IconClipboard,
-  IconCopy,
 } from "@tabler/icons-react";
 import {
   ContextMenu as MenuRoot,
@@ -30,6 +28,7 @@ export interface CanvasContextMenuProps {
   anchor: { x: number; y: number } | null;
   onClose: () => void;
   onAddTextCard: (wx: number, wy: number) => void;
+  onAddNote: () => void;
   onDeleteSelection: () => void;
   onGroupSelection: () => void;
   onPaste?: () => void;
@@ -41,6 +40,7 @@ export function CanvasContextMenu({
   anchor,
   onClose,
   onAddTextCard,
+  onAddNote,
   onDeleteSelection,
   onGroupSelection,
   onPaste,
@@ -76,7 +76,7 @@ export function CanvasContextMenu({
             </ContextMenuItem>
             <ContextMenuItem
               onClick={() => {
-                // TODO: open note picker
+                onAddNote();
                 onClose();
               }}
             >
@@ -98,33 +98,6 @@ export function CanvasContextMenu({
 
         {target.kind === "node" && (
           <>
-            <ContextMenuItem
-              onClick={() => {
-                // TODO: open inline editor
-                onClose();
-              }}
-            >
-              <IconEdit size={15} stroke={1.5} />
-              Edit
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => {
-                // TODO: open color picker
-                onClose();
-              }}
-            >
-              <IconColorSwatch size={15} stroke={1.5} />
-              Change color
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => {
-                // TODO: duplicate node
-                onClose();
-              }}
-            >
-              <IconCopy size={15} stroke={1.5} />
-              Duplicate
-            </ContextMenuItem>
             <ContextMenuItem
               onClick={() => {
                 onGroupSelection();

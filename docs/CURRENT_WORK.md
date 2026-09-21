@@ -141,7 +141,7 @@ rows (n=0) instead of hanging. TTI 1008ms webview / 1345ms est (no-vault boot).
 
 Shipped in order:
 
-- **Phase 0 host** — canonical WIT (`crates/basalt-plugin-sdk/wit/plugin.wit`,
+- **Phase 0 host** — canonical WIT (`plugins/sdk/wit/plugin.wit`,
   single source of truth), SDK `generate_plugin!()`, `basalt-plugin-host`
   wasmtime engine (capability-gated host fns, T1 subscriptions, epoch
   interruption, per-store memory limits, discovery + topo-sort), deep
@@ -178,7 +178,7 @@ Shipped in order:
 
 ## Completed — Track 2: custom leaf showcase plugin (2026-09-18)
 
-`crates/basalt-plugin-leaf-lab` proves the ADR-057 custom-leaf contract end-to-end
+`plugins/examples/leaf-lab` proves the ADR-057 custom-leaf contract end-to-end
 from the guest side — no host feature code:
 
 - `ui::register_leaf("basalt.leaflab.dashboard", …)` at init → host records it in
@@ -188,7 +188,7 @@ from the guest side — no host feature code:
   `basalt.leaflab:leaf:basalt.leaflab.dashboard` channel every tick — exactly the
   channel `shared/PluginLeafHost` renders; commands increment/reset a persisted
   counter and refresh the note count on demand (never on the tick path).
-- **Verified**: `crates/basalt-plugin-host/tests/leaf_lab_guest.rs` boots the real
+- **Verified**: `plugins/host/tests/leaf_lab_guest.rs` boots the real
   guest and asserts registration → snapshot → command mutation → tick-driven
   re-emit → disable detach; installed into `~/Documents/obsidian` via
   `scripts/install-plugin.sh --force`. Guest unit tests + a no-extension leaf
@@ -208,7 +208,7 @@ from the guest side — no host feature code:
 
 The three T15/T16 gaps from Track 2 landed as a clean-cut 0.2.0 world, end to end:
 
-- **WIT** (`crates/basalt-plugin-sdk/wit/plugin.wit`) — `package basalt:plugin@0.2.0`;
+- **WIT** (`plugins/sdk/wit/plugin.wit`) — `package basalt:plugin@0.2.0`;
   `ui::open-leaf` (ownership-gated — a plugin may only open its own leaf via
   `owner_of_leaf`); `ui::prompt` (placeholder + title, guest blocks on the
   result). A `clock` interface was prototyped and then dropped: one function of
