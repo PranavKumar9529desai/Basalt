@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+echo "== pre-push: frozen lockfile =="
+bun install --frozen-lockfile
+
+echo "== pre-push: lint =="
+bun run lint
+
+echo "== pre-push: type-check =="
+(cd apps/tauri && bunx tsc --noEmit)
+
+echo "== pre-push: build =="
+(cd apps/tauri && bun run build)
+
+echo "== pre-push: vitest =="
+bun run test
+
+echo "== pre-push: wasm32-wasip2 target =="
+rustup target add wasm32-wasip2
+
+echo "== pre-push: clippy + cargo test =="
+bun run lint:rust
