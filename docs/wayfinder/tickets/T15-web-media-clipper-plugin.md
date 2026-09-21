@@ -11,7 +11,7 @@ map: ../plugin-system-map.md
 
 ## Goal
 
-Build and compile a flagship showcase plugin (`crates/basalt-plugin-clipper`) that functions as a high-utility Web Clipper and YouTube/Media companion note taker for Basalt.
+Build and compile a flagship showcase plugin (`plugins/examples/clipper`) that functions as a high-utility Web Clipper and YouTube/Media companion note taker for Basalt.
 
 ## APIs & Capabilities Covered
 
@@ -51,8 +51,8 @@ Build and compile a flagship showcase plugin (`crates/basalt-plugin-clipper`) th
 
 ## Resolution
 
-(2026-09-18) Implemented as `crates/basalt-plugin-clipper` (scaffolded from
-`crates/basalt-plugin-template`). Three commands registered:
+(2026-09-18) Implemented as `plugins/examples/clipper` (scaffolded from
+`plugins/template`). Three commands registered:
 `clipper:clip-youtube` (YouTube oEmbed via `net::http-request`, note under
 `Clips/YouTube - {title}.md` with `title`/`author`/`url`/`clipped_at`/
 `type: youtube` frontmatter, thumbnail + player link + `## Notes` /

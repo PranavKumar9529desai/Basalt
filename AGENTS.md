@@ -362,6 +362,20 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 
 - 🚫 **NEVER** add a `Co-Authored-By` trailer (or any auto-generated trailer such as `Co-Authored-By: ...`) to commit messages. This is a hard, user-mandated rule — commit messages must carry **no trailers**. When asked to commit, write the message body yourself and omit trailers entirely.
 
+### Default workflow — the review loop
+
+Every finished change follows this order, in sequence:
+
+1. **Commit** the change (message per the rules above)
+2. **Code review** — run the `code-review` skill on the commit
+3. **Ponytail audit** — run the `ponytail-audit` skill
+4. **Ponytail review** — run the `ponytail-review` skill
+
+Follow-up fixes to a change still in review keep their own commits, and the
+review ground truth is always the latest commit in the sequence. Trivial
+fix commits (doc-only typo/path corrections) skip the review loop and commit
+directly.
+
 ---
 
 ## Agent skills

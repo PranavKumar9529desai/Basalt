@@ -33,7 +33,7 @@ Three key architectural hurdles prevented dynamic custom leaves:
 - Custom strings (e.g. `"tldraw"`, `"threejs-viewer"`) deserialize into `LeafKind::Custom(String)` without crashing metadata indexing or graph cache snapshots.
 
 ### 2.2 Canonical WIT Contract (`ui::register-leaf`)
-`crates/basalt-plugin-sdk/wit/plugin.wit` gains leaf registration:
+`plugins/sdk/wit/plugin.wit` gains leaf registration:
 ```wit
 interface ui {
     /// Register a custom leaf type (main workspace tab/pane surface).
@@ -67,4 +67,4 @@ interface ui {
 - **Positive:** Any plugin can declare custom file extensions and open dedicated full-pane tab leaves.
 - **Positive:** Backward compatible — all built-in leaves (`markdown`, `drawing`, `canvas`, `kanban`) work identically.
 - **Positive:** Sandboxed lifecycle — disabling a plugin cleanly detaches its custom leaves and unregisters extension associations.
-- **Verification:** Tested via unit tests in `basalt-types`, `basalt-plugin-host`, `leaf-registry.test.ts`, and `resolveLeafType.test.ts`. End-to-end guest-side proof landed with Track 2: `basalt-plugin-leaf-lab` (a showcase guest) registers a custom leaf and streams live JSON onto the `<plugin-id>:leaf:<leaf-type>` channel; `basalt-plugin-host/tests/leaf_lab_guest.rs` boots it and asserts registration → snapshot → tick-driven re-emit → disable detach. Known 0.1.0 gap surfaced by that showcase: no `ui::open-leaf`, so a plugin cannot open its own registered leaf — scheduled for the 0.2.0 world bump.
+- **Verification:** Tested via unit tests in `basalt-types`, `basalt-plugin-host`, `leaf-registry.test.ts`, and `resolveLeafType.test.ts`. End-to-end guest-side proof landed with Track 2: `basalt-plugin-leaf-lab` (a showcase guest) registers a custom leaf and streams live JSON onto the `<plugin-id>:leaf:<leaf-type>` channel; `plugins/host/tests/leaf_lab_guest.rs` boots it and asserts registration → snapshot → tick-driven re-emit → disable detach. Known 0.1.0 gap surfaced by that showcase: no `ui::open-leaf`, so a plugin cannot open its own registered leaf — scheduled for the 0.2.0 world bump.

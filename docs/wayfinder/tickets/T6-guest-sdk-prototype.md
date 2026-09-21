@@ -69,8 +69,8 @@ asserted; the guest SDK is mechanically sound.
 - `verify/` — the wasmtime host + assertions
 
 The corrected WIT at `docs/research/plugin-systems/wit/plugin.wit` is the
-Phase 0 source; copying it into `crates/basalt-plugin-host/` and
-`crates/basalt-plugin-sdk/` starts implementation.
+Phase 0 source; copying it into `plugins/host/` and
+`plugins/sdk/` starts implementation.
 
 ## Context pointer
 

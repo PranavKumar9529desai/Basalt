@@ -34,10 +34,10 @@ Wire the `EventsPort` and implement the T1 event delivery pass so that `host.eve
 ## Resolution
 
 Resolved (2026-09-17).
-1. `crates/basalt-plugin-host/src/host.rs`:
+1. `plugins/host/src/host.rs`:
    - Resolved `PluginExports.handle_event`.
    - Implemented `PluginHost::dispatch_event(&mut self, event, payload)` delivering sequentially to all subscribers with epoch arming and fault-isolation.
-   - Tested e2e in `crates/basalt-plugin-host/tests/host_e2e.rs` with the real compiled Pomodoro guest (`tick:second` event decrements remaining timer from 1500 to 1499 in storage).
+   - Tested e2e in `plugins/host/tests/host_e2e.rs` with the real compiled Pomodoro guest (`tick:second` event decrements remaining timer from 1500 to 1499 in storage).
 2. `apps/tauri/src-tauri/src/core/plugins/ports.rs`:
    - Implemented `AppEventsPort`:
      - Emits `plugin://event` to webview via `app_handle.emit`.

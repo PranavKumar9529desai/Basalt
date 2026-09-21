@@ -13,7 +13,7 @@ map: ../plugin-system-map.md
 Replace `PluginId = String` with a proper newtype (`PluginId(String)` or similar) per ADR-030 §12.3 standards debt. Currently `PluginId` is a type alias in `types.rs`, not a newtype.
 
 **Scope:**
-- `crates/basalt-plugin-host/src/types.rs` — change `pub type PluginId = String` to `pub struct PluginId(String)` with `Deref<Target=str>`, `Display`, `Serialize`/`Deserialize`, `From<String>`, `AsRef<str>`.
+- `plugins/host/src/types.rs` — change `pub type PluginId = String` to `pub struct PluginId(String)` with `Deref<Target=str>`, `Display`, `Serialize`/`Deserialize`, `From<String>`, `AsRef<str>`.
 - Update all call sites in the host crate (discovery, host, host_functions, registry_adapter, capabilities).
 - Update the IPC type in `commands/plugins.rs` (serde serialization must produce the same JSON string).
 - No frontend change needed — TS sees a string either way.

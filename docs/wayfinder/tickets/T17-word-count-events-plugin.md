@@ -11,7 +11,7 @@ resolved: 2026-09-18
 
 ## Resolution
 
-Built `crates/basalt-plugin-metrics` from the template. Purely reactive — no
+Built `plugins/examples/metrics` from the template. Purely reactive — no
 commands registered, no `vault:write` capability. Subscribes via
 `events::on("vault:modify")` + `events::on("tick:second")`; on modify it takes
 the note path from the payload, `vault::read-note`s it, counts words, computes
@@ -39,7 +39,7 @@ this env).
 
 ## Goal
 
-Build a purely reactive, event-driven observer plugin (`crates/basalt-plugin-metrics`) that responds to vault modification events and scheduler ticks without user-initiated commands.
+Build a purely reactive, event-driven observer plugin (`plugins/examples/metrics`) that responds to vault modification events and scheduler ticks without user-initiated commands.
 
 ## APIs & Capabilities Covered
 

@@ -11,7 +11,7 @@ resolved: 2026-09-18
 
 ## Resolution
 
-Built `crates/basalt-plugin-views` from the template. Registers the
+Built `plugins/examples/views` from the template. Registers the
 `basalt.views.dock` side dock view ("Plugin Dock View", icon
 `layout-sidebar`) plus five workspace commands — `add-item`, `toggle-last`,
 `list`, `clear`, `sync` — backed by `storage:kv` items (`item.<n>` JSON +
@@ -40,7 +40,7 @@ revision, out of scope here.
 
 ## Goal
 
-Build and compile a dedicated views showcase plugin (`crates/basalt-plugin-views`) that proves plugins can register both **Side Dock Views** (sidebar panels) and **Main Workspace Pane Views** (primary tab leaves in the main grid), combined with persistent `storage:kv` state.
+Build and compile a dedicated views showcase plugin (`plugins/examples/views`) that proves plugins can register both **Side Dock Views** (sidebar panels) and **Main Workspace Pane Views** (primary tab leaves in the main grid), combined with persistent `storage:kv` state.
 
 ## APIs & Capabilities Covered
 
