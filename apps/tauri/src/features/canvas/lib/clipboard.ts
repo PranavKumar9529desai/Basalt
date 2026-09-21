@@ -289,17 +289,6 @@ export async function routeExternalContent(
   }
 }
 
-// OS text writer seam.
-/** How the feature writes plain text to the OS clipboard. Overridable via
- *  setOsTextWriter for tests (mirror of PasteOsReader). */
-export type OsTextWriter = (text: string) => Promise<void>;
-
-let osTextWriter: OsTextWriter = (text) => osWriteText(text);
-
-function writeCanvasPlainText(text: string): Promise<void> {
-  return osTextWriter(text);
-}
-
 // Clipboard orchestration (scene-facing).
 /** Copy/paste against a live scene. Reads the render-fresh nodes/edges via
  *  sceneRef; appends via the scene funnel (saves). */
@@ -320,7 +309,7 @@ export function createCanvasClipboard(opts: {
     const snapshot = buildCanvasSnapshot(scene.nodes, scene.edges);
     if (!snapshot) return;
     writeCanvasTyped(CANVAS_NODES_KEY, snapshot);
-    void writeCanvasPlainText(plainTextOfDocument(snapshot.doc)).catch(() => {});
+    void osWriteText(plainTextOfDocument(snapshot.doc)).catch(() => {});
   };
 
   const paste = async (): Promise<void> => {

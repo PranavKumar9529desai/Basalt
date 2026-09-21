@@ -56,7 +56,7 @@ src/
 │   ├── activeEditor.ts       # Active editor controller state tracking
 │   ├── mediaServer.ts        # ADR-034 loopback HTTP server for embed media on Linux
 │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
-│   ├── clipboardService.ts   # Session clipboard + rich paste (ADR-049/055)
+│   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-049)
 │   ├── resolveLeafType.ts    # Path/frontmatter → leaf type (ADR-052/057)
 │   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-056)
 │   ├── usePluginBridge.tsx   # Plugin host ↔ feature seams

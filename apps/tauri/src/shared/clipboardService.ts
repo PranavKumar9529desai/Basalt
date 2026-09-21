@@ -5,7 +5,6 @@
  * (system clipboard, survives restart) plus image read/write via the
  * native plugin.
  */
-// ---------- OS clipboard via Tauri plugin ----------
 
 let _pluginReady = false;
 type ClipboardPlugin = typeof import("@tauri-apps/plugin-clipboard-manager");
@@ -126,7 +125,7 @@ async function osWriteImage(data: Uint8Array | ArrayBuffer): Promise<void> {
   // Web fallback — not commonly needed (canvas copy-image).
 }
 
-// ---------- Service interface ----------
+// Service interface.
 
 export interface ClipboardService {
   readText(): Promise<string>;
@@ -136,7 +135,7 @@ export interface ClipboardService {
   writeImage(data: Uint8Array | ArrayBuffer): Promise<void>;
 }
 
-// ---------- Implementation ----------
+// Implementation.
 
 class ClipboardServiceImpl implements ClipboardService {
   async readText(): Promise<string> {

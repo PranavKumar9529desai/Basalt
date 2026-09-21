@@ -20,8 +20,6 @@ export type SettingControlType =
   | "number" // Number input
   | "dropdown" // Select dropdown
   | "slider" // Range slider
-  | "button" // Single button
-  | "button-group" // Multiple buttons (e.g. Log in + Sign up)
   | "color"; // Accent color swatch picker
 
 export interface SettingOption {
@@ -29,15 +27,8 @@ export interface SettingOption {
   value: string;
 }
 
-export interface SettingButtonSpec {
-  text: string;
-  variant?: "default" | "outline" | "secondary" | "destructive" | "ghost";
-  onClick: () => void | Promise<void>;
-  disabled?: boolean;
-}
-
 export interface SettingItemSpec {
-  /** Unique store key in the settings store (optional for stateless action buttons). */
+  /** Unique store key in the settings store. */
   key?: string;
   /** Setting title. */
   name: string;
@@ -57,10 +48,6 @@ export interface SettingItemSpec {
   min?: number;
   max?: number;
   step?: number;
-  /** Button specification for "button" type. */
-  button?: SettingButtonSpec;
-  /** Button array for "button-group" type. */
-  buttons?: SettingButtonSpec[];
   /** Keywords to assist search indexing. */
   keywords?: string[];
   /** Disabled state or predicate. */

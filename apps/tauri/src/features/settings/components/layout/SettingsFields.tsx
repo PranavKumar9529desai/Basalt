@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { useSettingsStore, writeSetting } from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
 import {
-  SettingButton,
   SettingColor,
   SettingDropdown,
   SettingInput,
@@ -157,18 +156,6 @@ function SettingRow({ spec, query }: { spec: SettingItemSpec; query: string }) {
           step={spec.step ?? 1}
           disabled={disabled}
         />
-      );
-      break;
-    case "button":
-      control = spec.button ? <SettingButton button={spec.button} /> : null;
-      break;
-    case "button-group":
-      control = (
-        <div className="flex items-center gap-2">
-          {(spec.buttons ?? []).map((b, i) => (
-            <SettingButton key={`${b.text}-${i}`} button={b} />
-          ))}
-        </div>
       );
       break;
     case "color":
