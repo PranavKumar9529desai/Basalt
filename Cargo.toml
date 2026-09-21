@@ -16,6 +16,9 @@ members = [
   "apps/tauri/src-tauri",
 ]
 
+[profile.dev]
+debug = "line-tables-only" # shrink debug test binaries; wasmtime+tauri links OOM the CI runner tmpfs
+
 [profile.release]
 opt-level = 3 # Optimize for maximum execution speed, auto-vectorization and loop unrolling
 lto = "fat" # Full Link-Time Optimization across all crates and dependencies
