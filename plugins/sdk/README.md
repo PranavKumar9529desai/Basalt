@@ -31,7 +31,7 @@ edition = "2021"
 crate-type = ["cdylib"]
 
 [dependencies]
-basalt-plugin-sdk = { path = "../sdk" }   # one level deeper (plugins/examples/*) → ../../sdk
+basalt-plugin-sdk = { path = "../sdk" }
 wit-bindgen = "0.62"
 
 [workspace]

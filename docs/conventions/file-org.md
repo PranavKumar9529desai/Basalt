@@ -36,11 +36,12 @@ apps/tauri/src/
 ├── features/                      # Business logic, one dir per domain, zero cross-imports
 │   ├── editor/
 │   │   ├── components/            # Host, EditorView, InlineTitle, ScrollContainer, StatusLine,
-│   │   │                          #   ContextMenu, ConflictBanner, PasteAsPicker, CommandPalette
+│   │   │                          #   ContextMenu, ConflictBanner, PasteAsPicker, CommandPalette,
+│   │   │                          #   frontmatter.wasm
 │   │   ├── controller/            # EditorController (+ test)
 │   │   ├── hooks/                 # useEditor, useNoteIO, useLatestRef
 │   │   ├── lib/                   # saveManager, reconcile, pruneCache, registry, frontmatter,
-│   │   │                          #   htmlToMarkdown, pasteAsPicker (+ tests), frontmatter.wasm
+│   │   │                          #   htmlToMarkdown, pasteAsPicker (+ tests)
 │   │   ├── store/                 # activeNote, renameSignal, tableCursor (index barrel)
 │   │   ├── types.ts, index.ts
 │   ├── tabs/
