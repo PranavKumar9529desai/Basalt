@@ -11,7 +11,7 @@ map: ../plugin-system-map.md
 
 ## Goal
 
-Build an automated security test harness and a rogue guest component (`crates/basalt-plugin-rogue`) to verify that the host's sandbox, path canonicalization, capability gates, and epoch limits cannot be breached.
+Build an automated security test harness and a rogue guest component (`plugins/harness/rogue`) to verify that the host's sandbox, path canonicalization, capability gates, and epoch limits cannot be breached.
 
 ## Security Vectors Tested
 
@@ -31,14 +31,14 @@ Build an automated security test harness and a rogue guest component (`crates/ba
 
 ## Verification
 
-- Automated integration test in `crates/basalt-plugin-host/tests/security_harness.rs`.
+- Automated integration test in `plugins/host/tests/security_harness.rs`.
 - Every attack vector asserted to fail safely with isolated error logs.
 
 ## Resolution
 
 Implemented and green (`cargo test -p basalt-plugin-host`, 29a80075).
 
-- **Rogue guest** `crates/basalt-plugin-rogue` (committed 35c50df8): two builds —
+- **Rogue guest** `plugins/harness/rogue` (committed 35c50df8): two builds —
   default (`basalt.rogue`, caps `ui:register`+`vault:read`) and `--features
   minimal` (`basalt.rogue-min`, caps `ui:register` only). Commands:
   ping/read-legit/write-attempt/storage-attempt/net-attempt/traverse-rel/
