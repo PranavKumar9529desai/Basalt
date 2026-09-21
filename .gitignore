@@ -9,6 +9,9 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 .worktrees/
 .omp/
 
+# Orphan lockfile — apps/* are root-workspace members, root bun.lock is authoritative
+/apps/tauri/bun.lock
+
 # Local scratch vaults (test data, not part of the repo)
 /Excalidraw/
 /local/
