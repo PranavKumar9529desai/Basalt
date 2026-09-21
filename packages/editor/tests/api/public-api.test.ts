@@ -69,7 +69,6 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expect(editor.handleTagsInLine).toBeTypeOf("function");
   });
 
-
   it("keeps consumer-facing type exports (compile-time)", () => {
     // apps/tauri imports these types from the barrel — a rename or drop
     // here fails this check at build time, not at runtime.
@@ -148,5 +147,5 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(pluginRuntime.buildPluginExtensions).toBeTypeOf("function");
     expect(pluginRuntime.parsePluginExtension).toBeTypeOf("function");
     expect(pluginRuntime.pluginBlockWidgetSpec).toBeTypeOf("function");
-   });
- });
+  });
+});

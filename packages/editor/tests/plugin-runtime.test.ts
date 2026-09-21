@@ -58,14 +58,14 @@ describe("plugin-runtime — parsePluginExtension", () => {
     const json = JSON.stringify({
       tag: "x-name",
       className: "cm-plugin-x-name",
-      template: "<div class=\"card\">{{body}}</div>",
+      template: '<div class="card">{{body}}</div>',
     });
     const parsed = parsePluginExtension("block-widget", json);
     expect(parsed).toEqual({
       kind: "block-widget",
       tag: "x-name",
       className: "cm-plugin-x-name",
-      template: "<div class=\"card\">{{body}}</div>",
+      template: '<div class="card">{{body}}</div>',
     });
   });
 

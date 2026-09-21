@@ -187,7 +187,9 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
         const keys = Object.keys(s.previewCache);
         const nextCache =
           keys.length >= PREVIEW_CACHE_MAX
-            ? Object.fromEntries(keys.slice(1).map((k) => [k, s.previewCache[k]]))
+            ? Object.fromEntries(
+                keys.slice(1).map((k) => [k, s.previewCache[k]]),
+              )
             : { ...s.previewCache };
         nextCache[path] = text;
         return {

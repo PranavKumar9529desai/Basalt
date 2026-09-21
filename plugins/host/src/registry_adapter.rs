@@ -2,8 +2,8 @@
 //! `ui.*` / `editor.*` calls into the ADR-018 registries via ports.
 
 use crate::types::{PluginId, PluginLeafInfo};
-use std::sync::Mutex;
 use std::collections::HashMap;
+use std::sync::Mutex;
 
 /// A plugin contribution targeting a registered id — the mapping key, plus the
 /// owning plugin so disable can detach everything in one pass.
@@ -49,7 +49,10 @@ impl SubscriptionRegistry {
 
     /// Drop all subscriptions of a plugin (deinit/disable — T1 cleanup).
     pub fn remove_plugin(&self, plugin: &PluginId) {
-        self.subs.lock().expect("registry mutex poisoned").remove(plugin);
+        self.subs
+            .lock()
+            .expect("registry mutex poisoned")
+            .remove(plugin);
     }
 
     /// Plugins currently subscribed to `name`, for the event delivery pass.
@@ -110,7 +113,11 @@ impl ContributionRegistry {
 
     /// Which plugin owns this command, if any.
     pub fn owner_of_command(&self, command_id: &str) -> Option<PluginId> {
-        self.commands.lock().expect("registry mutex poisoned").get(command_id).cloned()
+        self.commands
+            .lock()
+            .expect("registry mutex poisoned")
+            .get(command_id)
+            .cloned()
     }
 
     /// Command ids a plugin registered — surfaces the plugin's palette

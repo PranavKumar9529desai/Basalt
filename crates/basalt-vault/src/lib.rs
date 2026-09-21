@@ -3,15 +3,18 @@ pub mod cache;
 pub mod indexer;
 pub mod leaf;
 pub use leaf::classify_leaf;
-pub mod snapshot;
 pub mod links;
+pub mod snapshot;
 pub mod tree;
 pub mod vault;
 pub mod watcher;
 pub use asset_index::{AssetAuditReport, AssetIndex, AssetInfo, FileType};
 pub use cache::{VaultCache, CACHE_VERSION};
 pub use indexer::{incremental_reindex, prepare_note_batch, PreparedNote};
-pub use snapshot::{build_graph_snapshot, encode_graph_snapshot_binary, GraphNodeMeta, GraphSnapshot, GraphSnapshotError};
 pub use links::{BacklinkContext, BacklinkMention};
+pub use snapshot::{
+    build_graph_snapshot, encode_graph_snapshot_binary, GraphNodeMeta, GraphSnapshot,
+    GraphSnapshotError,
+};
 pub use tree::{build_flat_tree, fast_scan_flat_tree, FlatTreeNode, NodeKind};
 pub use vault::Vault;

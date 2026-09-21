@@ -16,9 +16,8 @@ export interface CommunityPluginRoster {
   togglePlugin: (id: string, enabled: boolean) => Promise<void>;
 }
 
-export const CommunityPluginContext = createContext<CommunityPluginRoster | null>(
-  null,
-);
+export const CommunityPluginContext =
+  createContext<CommunityPluginRoster | null>(null);
 
 export function useCommunityPlugins(): CommunityPluginRoster {
   const roster = useContext(CommunityPluginContext);

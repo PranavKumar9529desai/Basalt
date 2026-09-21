@@ -41,10 +41,10 @@ src/
 
 ### Convention: Folder vs Flat
 
-| Rule                             | When to use                                                |
-| -------------------------------- | ---------------------------------------------------------- |
-| **Folder** (`dock/`, `tabs/`)    | Multi-file components (types, subcomponents, index barrel) |
-| **File** (`ui/button.tsx`)       | Atomic shadcn/Base UI primitives                            |
+| Rule                          | When to use                                                |
+| ----------------------------- | ---------------------------------------------------------- |
+| **Folder** (`dock/`, `tabs/`) | Multi-file components (types, subcomponents, index barrel) |
+| **File** (`ui/button.tsx`)    | Atomic shadcn/Base UI primitives                           |
 
 Every feature folder MUST have an `index.ts` barrel that re-exports the public API.
 
@@ -55,55 +55,61 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 Atomic shadcn/Base UI wrappers generated per [ADR-003](#footnotes). Do not
 hand-edit; regenerate from shadcn when a primitive needs updating.
 
-| File | Exports |
-| --- | --- |
-| `badge.tsx` | `Badge`, `badgeVariants` |
-| `button.tsx` | `Button`, `buttonVariants` |
-| `calendar.tsx` | `Calendar`, `CalendarDayButton` |
-| `checkbox.tsx` | `Checkbox`, `CheckboxRoot`, `CheckboxIndicator` |
-| `command.tsx` | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`, `commandInputClassName` |
-| `context-menu.tsx` | `ContextMenu` + trigger/content/item/checkbox-item/radio-item/label/separator/shortcut/group/portal/sub/sub-content/sub-trigger/radio-group |
-| `dialog.tsx` | `Dialog` + close/content/description/footer/header/overlay/portal/title/trigger |
-| `dialog-frame.tsx` | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog` |
-| `dropdown-menu.tsx` | `DropdownMenu` + trigger/portal/content/group/label/item/checkbox-item/radio-group/radio-item/separator/sub/sub-trigger/sub-content/shortcut |
-| `input.tsx` | `Input` |
-| `label.tsx` | `Label` |
-| `popover.tsx` | `Popover` + trigger/content/description/header/title |
-| `scroll-area.tsx` | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar` |
-| `select.tsx` | `Select`, `SelectRoot`, `SelectTrigger`, `SelectValue`, `SelectIcon`, `SelectPortal`, `SelectPositioner`, `SelectPopup`, `SelectList`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
-| `separator.tsx` | `Separator` |
-| `slider.tsx` | `Slider`, `SliderRoot`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb` |
-| `switch.tsx` | `Switch`, `SwitchRoot`, `SwitchThumb` |
-| `tabs.tsx` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants` |
-| `textarea.tsx` | `Textarea` |
-| `tooltip.tsx` | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` |
+| File                | Exports                                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `badge.tsx`         | `Badge`, `badgeVariants`                                                                                                                                                                     |
+| `button.tsx`        | `Button`, `buttonVariants`                                                                                                                                                                   |
+| `calendar.tsx`      | `Calendar`, `CalendarDayButton`                                                                                                                                                              |
+| `checkbox.tsx`      | `Checkbox`, `CheckboxRoot`, `CheckboxIndicator`                                                                                                                                              |
+| `command.tsx`       | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`, `commandInputClassName`                     |
+| `context-menu.tsx`  | `ContextMenu` + trigger/content/item/checkbox-item/radio-item/label/separator/shortcut/group/portal/sub/sub-content/sub-trigger/radio-group                                                  |
+| `dialog.tsx`        | `Dialog` + close/content/description/footer/header/overlay/portal/title/trigger                                                                                                              |
+| `dialog-frame.tsx`  | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog`                                                                                                                |
+| `dropdown-menu.tsx` | `DropdownMenu` + trigger/portal/content/group/label/item/checkbox-item/radio-group/radio-item/separator/sub/sub-trigger/sub-content/shortcut                                                 |
+| `input.tsx`         | `Input`                                                                                                                                                                                      |
+| `label.tsx`         | `Label`                                                                                                                                                                                      |
+| `popover.tsx`       | `Popover` + trigger/content/description/header/title                                                                                                                                         |
+| `scroll-area.tsx`   | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar`                                                                                                                                              |
+| `select.tsx`        | `Select`, `SelectRoot`, `SelectTrigger`, `SelectValue`, `SelectIcon`, `SelectPortal`, `SelectPositioner`, `SelectPopup`, `SelectList`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
+| `separator.tsx`     | `Separator`                                                                                                                                                                                  |
+| `slider.tsx`        | `Slider`, `SliderRoot`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb`                                                                                                     |
+| `switch.tsx`        | `Switch`, `SwitchRoot`, `SwitchThumb`                                                                                                                                                        |
+| `tabs.tsx`          | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`                                                                                                                         |
+| `textarea.tsx`      | `Textarea`                                                                                                                                                                                   |
+| `tooltip.tsx`       | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`                                                                                                                             |
 
 ### Feature components (folders with barrels)
 
-| Folder | Public API |
-| --- | --- |
-| `dock/` | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockHeader` (+ `DockAction`, `DockHeaderActions`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-051. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
-| `file-tree/` | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes** |
-| `ribbon/` | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`) |
-| `tabs/` | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabChrome`, `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support |
-| `header-band/` | `HeaderBandRule` (+ `HeaderBandRuleProps`) — the 40px unified header band cut-through |
-| `icons/` | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives |
-| `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps` exported as `CommandItem`) — search palette built on `cmdk` |
-| `confirm-dialog/` | `ConfirmDialog` (+ `ConfirmDialogProps`) |
-| `palette-shell/` | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`, `PaletteShellFooterHint`), `PaletteCloseButton`, `HighlightedText` (+ props types) — the floating command-palette frame |
-| `indexing-toast/` | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast |
-| `brand/` | `BasaltMark`, `BasaltWordmark` (+ props/size/variant types) |
+| Folder             | Public API                                                                                                                                                                                                                                                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dock/`            | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockHeader` (+ `DockAction`, `DockHeaderActions`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-051. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
+| `file-tree/`       | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes**                                                                                                                                        |
+| `ribbon/`          | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`)                                                                                                                                                                                           |
+| `tabs/`            | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabChrome`, `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support                                                                                                                                  |
+| `header-band/`     | `HeaderBandRule` (+ `HeaderBandRuleProps`) — the 40px unified header band cut-through                                                                                                                                                                                                                                                                 |
+| `icons/`           | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives                                                                                                                                                                                                                                                                   |
+| `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps` exported as `CommandItem`) — search palette built on `cmdk`                                                                                                                                                                                                                             |
+| `confirm-dialog/`  | `ConfirmDialog` (+ `ConfirmDialogProps`)                                                                                                                                                                                                                                                                                                              |
+| `palette-shell/`   | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`, `PaletteShellFooterHint`), `PaletteCloseButton`, `HighlightedText` (+ props types) — the floating command-palette frame                                                                                                                                                   |
+| `indexing-toast/`  | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast                                                                                                                                                                                                                                                                 |
+| `brand/`           | `BasaltMark`, `BasaltWordmark` (+ props/size/variant types)                                                                                                                                                                                                                                                                                           |
 
 ## Utilities (root barrel)
 
 ```ts
 // src/index.ts — the only root-barrel exports
-cn(...inputs)                                    // clsx + tailwind-merge
-basename, extensionOf, segmentsOf, stemOf,        // path utils (lib/paths.ts)
-  isMarkdownPath, isCanvasPath, isDrawingPath,
-  normalizePath, pathWithoutExt
-classifyMediaExtension(ext)                      // lib/media.ts
-formatSize(bytes)                                // lib/format.ts
+cn(...inputs); // clsx + tailwind-merge
+(basename,
+  extensionOf,
+  segmentsOf,
+  stemOf, // path utils (lib/paths.ts)
+  isMarkdownPath,
+  isCanvasPath,
+  isDrawingPath,
+  normalizePath,
+  pathWithoutExt);
+classifyMediaExtension(ext); // lib/media.ts
+formatSize(bytes); // lib/format.ts
 ```
 
 Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
@@ -121,7 +127,6 @@ Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
 Media (`lib/media.ts`):
 
 - `classifyMediaExtension(ext)` → `"image" | "audio" | "video" | "pdf" | "other"` — the single authoritative copy; embed widgets and asset resolvers import this rather than re-implement
-
 
 ## Usage
 
@@ -141,7 +146,6 @@ import { cn, basename, classifyMediaExtension } from "@workspace/ui";
 The package ships no hooks — stateful tab/tree behaviour lives in the app
 layer (`apps/tauri/src/`) on top of these primitives.
 
-
 Don't import `@workspace/ui`-internal modules by relative path from outside
 this package — use the exports map above (`./components/*`, `./lib/*`, and
 the folder barrels).
@@ -159,17 +163,17 @@ the folder barrels).
 
 ## Vocabulary
 
-| Term | At the UI layer |
-| --- | --- |
-| **view** | A side-dock panel hosted by the shell (`viewRegistry`) — `DockPanel` is the generic container |
-| **leaf** | The content type a tab renders — belongs to shell registrations, never to this package |
-| **tab** | An open item in the tab strip — `TabItemData`, `TabsBar` |
-| **pane** | A tab container — only leaks in as `dataPaneId` on tab pills |
-| **dock** | The collapsible side panel host — `components/dock/`, **not** `sidebar/` |
-| **ribbon** | Far-left quick-access bar — `Ribbon`, `RibbonItem` |
-| **header band** | The 40px top row — `HeaderBandRule` |
+| Term            | At the UI layer                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| **view**        | A side-dock panel hosted by the shell (`viewRegistry`) — `DockPanel` is the generic container |
+| **leaf**        | The content type a tab renders — belongs to shell registrations, never to this package        |
+| **tab**         | An open item in the tab strip — `TabItemData`, `TabsBar`                                      |
+| **pane**        | A tab container — only leaks in as `dataPaneId` on tab pills                                  |
+| **dock**        | The collapsible side panel host — `components/dock/`, **not** `sidebar/`                      |
+| **ribbon**      | Far-left quick-access bar — `Ribbon`, `RibbonItem`                                            |
+| **header band** | The 40px top row — `HeaderBandRule`                                                           |
 
-This package ships the *chrome* for these concepts; the registries and state
+This package ships the _chrome_ for these concepts; the registries and state
 (`viewRegistry`, `leafRegistry`, tab stores) live in the shell
 (`apps/tauri`).
 

@@ -58,7 +58,7 @@ The core abstraction is the `Plugin<R: Runtime>` trait:
 
 trait Plugin<R: Runtime> {
     fn name(&self) -> &'static str;
-    
+
     // Optional hooks (all have defaults):
     fn initialize(&mut self, app: &AppHandle<R>, config: JsonValue) -> Result<(), Box<dyn Error>>;
     fn initialization_script(&self) -> Option<String>;
@@ -120,13 +120,13 @@ Plugins initialize in the order they are registered with `.plugin()`. The `setup
 
 ### Lifecycle Hooks
 
-| Hook | When | Purpose |
-|------|------|---------|
-| `setup` | Plugin initialization | Register state, spawn background tasks, access config |
-| `on_navigation` | Webview navigates to a URL | Validate/block navigation (return `false` to cancel) |
-| `on_webview_ready` | New webview/window created | Per-window initialization, event listeners |
-| `on_event` | Event loop events (`RunEvent`) | Handle `ExitRequested`, `Exit`, window events, etc. |
-| `on_drop` | Plugin deconstructed | Cleanup resources, flush state to disk |
+| Hook               | When                           | Purpose                                               |
+| ------------------ | ------------------------------ | ----------------------------------------------------- |
+| `setup`            | Plugin initialization          | Register state, spawn background tasks, access config |
+| `on_navigation`    | Webview navigates to a URL     | Validate/block navigation (return `false` to cancel)  |
+| `on_webview_ready` | New webview/window created     | Per-window initialization, event listeners            |
+| `on_event`         | Event loop events (`RunEvent`) | Handle `ExitRequested`, `Exit`, window events, etc.   |
+| `on_drop`          | Plugin deconstructed           | Cleanup resources, flush state to disk                |
 
 ### State Management
 
@@ -171,20 +171,21 @@ Builder::<R, Config>::new("my-plugin")
 
 Tauri plugins can hook into virtually every system capability. The official plugins workspace provides ~29 plugins:
 
-| Category | Plugins | Example |
-|----------|---------|---------|
-| **File System** | `fs` | Scoped file read/write with ACL permissions |
-| **Networking** | `http`, `websocket`, `localhost` | HTTP client, WebSocket, localhost dev server |
-| **System** | `shell`, `process`, `autostart`, `single-instance` | Spawn processes, system startup, single instance |
-| **Storage** | `store`, `sql`, `stronghold` | Key-value store, SQLite, encrypted DB |
-| **UI** | `dialog`, `notification`, `opener`, `positioner`, `window-state` | Native dialogs, notifications, window positioning |
-| **Platform** | `clipboard`, `global-shortcut`, `deep-link`, `updater` | Clipboard, hotkeys, URL scheme handling, OTA updates |
-| **Mobile** | `barcode-scanner`, `biometric`, `geolocation`, `haptics`, `nfc` | Camera scanning, fingerprint auth, GPS, haptic feedback |
-| **Core** | `core:path`, `core:event`, `core:window`, `core:app`, `core:resources`, `core:menu`, `core:tray` | Path resolution, events, windows, menus, tray |
+| Category        | Plugins                                                                                          | Example                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| **File System** | `fs`                                                                                             | Scoped file read/write with ACL permissions             |
+| **Networking**  | `http`, `websocket`, `localhost`                                                                 | HTTP client, WebSocket, localhost dev server            |
+| **System**      | `shell`, `process`, `autostart`, `single-instance`                                               | Spawn processes, system startup, single instance        |
+| **Storage**     | `store`, `sql`, `stronghold`                                                                     | Key-value store, SQLite, encrypted DB                   |
+| **UI**          | `dialog`, `notification`, `opener`, `positioner`, `window-state`                                 | Native dialogs, notifications, window positioning       |
+| **Platform**    | `clipboard`, `global-shortcut`, `deep-link`, `updater`                                           | Clipboard, hotkeys, URL scheme handling, OTA updates    |
+| **Mobile**      | `barcode-scanner`, `biometric`, `geolocation`, `haptics`, `nfc`                                  | Camera scanning, fingerprint auth, GPS, haptic feedback |
+| **Core**        | `core:path`, `core:event`, `core:window`, `core:app`, `core:resources`, `core:menu`, `core:tray` | Path resolution, events, windows, menus, tray           |
 
 ### Plugin-Specific Capabilities (Examples)
 
 A plugin can:
+
 - **Expose IPC commands**: `#[command]` functions callable from JS via `invoke('plugin:<name>|<cmd>')`
 - **Emit/listen events**: Global and webview-scoped events via `Emitter`/`Listener` traits
 - **Inject JS initialization scripts**: `initialization_script()` runs after global object creation
@@ -216,19 +217,19 @@ This generates `allow-upload`, `deny-upload`, `allow-download`, `deny-download` 
 
 ### Major Changes from v1 to v2
 
-| Aspect | Tauri v1 | Tauri v2 |
-|--------|----------|----------|
-| **Access Control** | Static `allowlist` in `tauri.conf.json` | Dynamic **permissions** + **scopes** + **capabilities** |
-| **Mobile Support** | None | Swift (iOS) + Kotlin (Android) plugins |
-| **Permission Model** | Binary allow/deny per API surface | Fine-grained per-command ACL with scope enforcement |
-| **Capability Files** | None | `src-tauri/capabilities/*.json` — attach permissions to windows/webviews |
-| **Scoped Access** | None | `CommandScope<T>` / `GlobalScope<T>` for parameter-level restrictions |
-| **App Commands** | Registered in `invoke_handler`, all allowed | App commands also respect ACL via `AppManifest::commands` in `build.rs` |
-| **Binary Payloads** | Not supported | `tauri::ipc::Response` / `InvokeBody::Raw` for zero-copy binary transfer |
-| **Streaming** | Limited | `tauri::ipc::Channel<T>` for efficient data streaming |
-| **IPC Protocol** | `postMessage`-only | `ipc://localhost` custom protocol (primary) + `postMessage` fallback |
-| **Invoke Protection** | None | `Tauri-Invoke-Key` header prevents unauthorized frame invocation |
-| **Isolation Pattern** | Basic | Full isolation mode (brownfield/isolation CSP patterns) |
+| Aspect                | Tauri v1                                    | Tauri v2                                                                 |
+| --------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| **Access Control**    | Static `allowlist` in `tauri.conf.json`     | Dynamic **permissions** + **scopes** + **capabilities**                  |
+| **Mobile Support**    | None                                        | Swift (iOS) + Kotlin (Android) plugins                                   |
+| **Permission Model**  | Binary allow/deny per API surface           | Fine-grained per-command ACL with scope enforcement                      |
+| **Capability Files**  | None                                        | `src-tauri/capabilities/*.json` — attach permissions to windows/webviews |
+| **Scoped Access**     | None                                        | `CommandScope<T>` / `GlobalScope<T>` for parameter-level restrictions    |
+| **App Commands**      | Registered in `invoke_handler`, all allowed | App commands also respect ACL via `AppManifest::commands` in `build.rs`  |
+| **Binary Payloads**   | Not supported                               | `tauri::ipc::Response` / `InvokeBody::Raw` for zero-copy binary transfer |
+| **Streaming**         | Limited                                     | `tauri::ipc::Channel<T>` for efficient data streaming                    |
+| **IPC Protocol**      | `postMessage`-only                          | `ipc://localhost` custom protocol (primary) + `postMessage` fallback     |
+| **Invoke Protection** | None                                        | `Tauri-Invoke-Key` header prevents unauthorized frame invocation         |
+| **Isolation Pattern** | Basic                                       | Full isolation mode (brownfield/isolation CSP patterns)                  |
 
 ### The New ACL System (Permissions, Scopes, Capabilities)
 
@@ -263,6 +264,7 @@ Capabilities can be **platform-specific** (desktop vs mobile) and can target **r
 ### Mobile Plugin Development
 
 v2 plugins can include:
+
 - **Android**: Kotlin library with `@Command` annotations
 - **iOS**: Swift package with `Plugin` subclass
 - **Rust mobile code**: Platform-specific Rust via `#[cfg(mobile)]`
@@ -278,20 +280,21 @@ The plugin lifecycle on mobile adds `on_android_activity_resumed`, `on_android_b
 ### Official Plugins (29 in plugins-workspace)
 
 The official `tauri-apps/plugins-workspace` repository maintains all official plugins. These are the most commonly used. Each follows the pattern of:
+
 - A Rust crate under `plugins/{name}/`
 - An NPM package under `packages/api-plugin-{name}/`
 - Permission files under `permissions/`
 
 ### Notable Community Projects
 
-| Project | Stars | Description |
-|---------|-------|-------------|
-| **Kunkun** ([kunkun.sh](https://kunkun.sh/)) | — | Raycast-like launcher using Tauri + iframe/web-worker/Deno for JS extensions |
-| **Orbis** ([cyberpath-HQ/orbis](https://github.com/cyberpath-HQ/orbis)) | 9★ | WASM-sandboxed plugins on Tauri backend, schema-driven UI |
-| **Omni** ([Omni-App-AI/Omni](https://github.com/Omni-App-AI/Omni)) | 5★ | AI agent with 25+ integrations + sandboxed WASM plugins |
-| **QuickPeach** ([quickpeach-plugin-host](https://github.com/Quickpeach/quickpeach-plugin-host)) | 0★ | Typed plugin host crate: manifest, permissions, storage, lifecycle hooks |
-| **tauri-wasm** ([p1mo/tauri-wasm](https://github.com/p1mo/tauri-wasm)) | 22★ | WASM bindings for Tauri v2 API & plugins |
-| **Aurora Terminal** | 1★ | Tauri terminal with WASM/Lua plugin system |
+| Project                                                                                         | Stars | Description                                                                  |
+| ----------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------- |
+| **Kunkun** ([kunkun.sh](https://kunkun.sh/))                                                    | —     | Raycast-like launcher using Tauri + iframe/web-worker/Deno for JS extensions |
+| **Orbis** ([cyberpath-HQ/orbis](https://github.com/cyberpath-HQ/orbis))                         | 9★    | WASM-sandboxed plugins on Tauri backend, schema-driven UI                    |
+| **Omni** ([Omni-App-AI/Omni](https://github.com/Omni-App-AI/Omni))                              | 5★    | AI agent with 25+ integrations + sandboxed WASM plugins                      |
+| **QuickPeach** ([quickpeach-plugin-host](https://github.com/Quickpeach/quickpeach-plugin-host)) | 0★    | Typed plugin host crate: manifest, permissions, storage, lifecycle hooks     |
+| **tauri-wasm** ([p1mo/tauri-wasm](https://github.com/p1mo/tauri-wasm))                          | 22★   | WASM bindings for Tauri v2 API & plugins                                     |
+| **Aurora Terminal**                                                                             | 1★    | Tauri terminal with WASM/Lua plugin system                                   |
 
 ### Common Plugin Pattern
 
@@ -378,6 +381,7 @@ This was a suggestion, not an endorsement — dynamic loading via `libloading` i
 ### Developer-Time Composition (What Tauri Plugins ARE For)
 
 Tauri plugins are designed for **developer-time composition**: the app developer chooses which plugins to include at compile time. This is similar to:
+
 - CMake/webpack plugins (build-time tooling)
 - Electron modules (npm dependencies bundled at build)
 - Cargo features (conditional compilation)
@@ -415,17 +419,17 @@ The complete message flow from JS `invoke()` to Rust command:
 
 ```javascript
 // Primary: custom protocol (Linux/macOS/Windows)
-fetch(window.__TAURI_INTERNALS__.convertFileSrc(cmd, 'ipc'), {
-    method: 'POST',
-    body: data,
-    headers  // Tauri-Callback, Tauri-Error, Tauri-Invoke-Key
+fetch(window.__TAURI_INTERNALS__.convertFileSrc(cmd, "ipc"), {
+  method: "POST",
+  body: data,
+  headers, // Tauri-Callback, Tauri-Error, Tauri-Invoke-Key
 }).then((response) => {
-    // Tauri-Response header: 'ok' | 'error'
-    // Content-Type: application/json | text/plain | (binary)
-    const callbackId = response.headers.get('Tauri-Response') === 'ok' 
-        ? callback : error;
-    // parse response body → runCallback(callbackId, data)
-})
+  // Tauri-Response header: 'ok' | 'error'
+  // Content-Type: application/json | text/plain | (binary)
+  const callbackId =
+    response.headers.get("Tauri-Response") === "ok" ? callback : error;
+  // parse response body → runCallback(callbackId, data)
+});
 
 // Fallback: postMessage (Android / CSP failures)
 window.ipc.postMessage(data);
@@ -457,9 +461,10 @@ response.headers_mut().insert(
 ### Plugin Command Naming
 
 From JS, plugin commands are invoked as:
+
 ```typescript
-import { invoke } from '@tauri-apps/api/core';
-await invoke('plugin:my-plugin|my_command', { arg: 'value' });
+import { invoke } from "@tauri-apps/api/core";
+await invoke("plugin:my-plugin|my_command", { arg: "value" });
 ```
 
 The `plugin:{name}|{cmd}` format routes to the correct plugin's `invoke_handler`.
@@ -507,14 +512,15 @@ extern "C" {
 
 Tauri has **no official support** for hosting WASM modules as plugins on the Rust side. However, several community projects demonstrate this pattern:
 
-| Project | Approach |
-|---------|----------|
-| [Orbis](https://github.com/cyberpath-HQ/orbis) | WASM-sandboxed plugins on Tauri backend |
-| [Omni](https://github.com/Omni-App-AI/Omni) | WASM-sandboxed AI agent plugins |
+| Project                                                                    | Approach                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------- |
+| [Orbis](https://github.com/cyberpath-HQ/orbis)                             | WASM-sandboxed plugins on Tauri backend     |
+| [Omni](https://github.com/Omni-App-AI/Omni)                                | WASM-sandboxed AI agent plugins             |
 | [tauri-plugin-wasmrpc](https://github.com/truelidatu/tauri-plugin-wasmrpc) | WASM frontend ↔ Tauri via tarpc + WebSocket |
-| [Aurora Terminal](https://github.com/Aurora-Link-Org/Aurora-Terminal) | WASM/Lua plugin system |
+| [Aurora Terminal](https://github.com/Aurora-Link-Org/Aurora-Terminal)      | WASM/Lua plugin system                      |
 
 The typical architecture:
+
 1. Load WASM module via `wasmtime` or `wasmer` at runtime
 2. Define a shared WASM interface (WIT/WASI or custom ABI)
 3. Host provides API bridge (commands for filesystem, networking, UI)
@@ -532,17 +538,17 @@ Compared to an Obsidian-style system where end-users install community plugins a
 
 ### Critical Gaps
 
-| Gap | Obsidian/VS Code | Tauri |
-|-----|------------------|-------|
-| **Runtime plugin loading** | Plugins loaded from filesystem at startup | Plugins compiled into binary at build time |
-| **Plugin sandbox/isolation** | Extensions in separate process (VS Code) or renderer (Obsidian) | Plugins run as full Rust code in main process |
-| **Stable plugin ABI** | JS/TS (V8 stable ABI) | Rust has no stable ABI; dlopen fragile |
-| **Activation events** | Lazy load on first use of feature | All plugins loaded during `App::setup` |
-| **User permission prompts** | "This plugin would like to..." (Obsidian community plugins) | Permissions are static config files, not user-facing |
-| **Marketplace/discovery** | Built-in marketplace (VS Code, Obsidian) | No built-in marketplace API |
-| **Extension UI contributions** | `registerView()`, `addCommand()`, `addSettingTab()` | No equivalent — menu/tray/window are developer-configured |
-| **Hot reload** | Extensions can be reloaded | Requires app restart |
-| **Dependency isolation** | Each extension has own `node_modules` | Shared Rust binary dependencies |
+| Gap                            | Obsidian/VS Code                                                | Tauri                                                     |
+| ------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------- |
+| **Runtime plugin loading**     | Plugins loaded from filesystem at startup                       | Plugins compiled into binary at build time                |
+| **Plugin sandbox/isolation**   | Extensions in separate process (VS Code) or renderer (Obsidian) | Plugins run as full Rust code in main process             |
+| **Stable plugin ABI**          | JS/TS (V8 stable ABI)                                           | Rust has no stable ABI; dlopen fragile                    |
+| **Activation events**          | Lazy load on first use of feature                               | All plugins loaded during `App::setup`                    |
+| **User permission prompts**    | "This plugin would like to..." (Obsidian community plugins)     | Permissions are static config files, not user-facing      |
+| **Marketplace/discovery**      | Built-in marketplace (VS Code, Obsidian)                        | No built-in marketplace API                               |
+| **Extension UI contributions** | `registerView()`, `addCommand()`, `addSettingTab()`             | No equivalent — menu/tray/window are developer-configured |
+| **Hot reload**                 | Extensions can be reloaded                                      | Requires app restart                                      |
+| **Dependency isolation**       | Each extension has own `node_modules`                           | Shared Rust binary dependencies                           |
 
 ### Specific Technical Barriers
 
@@ -574,18 +580,18 @@ Given Tauri's constraints, an app-level plugin system would need to be built **o
 
 **Source**: [VS Code Extension Host](https://code.visualstudio.com/api/advanced-topics/extension-host.md)
 
-| Aspect | VS Code | Tauri |
-|--------|---------|-------|
-| **Runtime** | Separate Node.js process (`ExtensionHost`) | Same process as main app |
-| **Extension language** | JavaScript/TypeScript | Rust + JS/TS (npm) |
-| **Activation** | Lazy (on `activationEvents`) | Eager (all at startup) |
-| **Sandbox** | Process isolation from renderer | None |
-| **Permission model** | Implicit (Node.js access to FS/shell) | Explicit ACL (permissions + scopes + capabilities) |
-| **Extension location** | UI (`extensionKind: ["ui"]`) or workspace | Compile-time only |
-| **API surface** | Typed `vscode.*` namespace | Typed JS API + Rust commands |
-| **Marketplace** | Built-in | None |
-| **Contribution points** | Views, commands, menus, keybindings, debuggers, etc. | No equivalent |
-| **Platform support** | Desktop, Remote, Web | Desktop + Mobile (iOS/Android) |
+| Aspect                  | VS Code                                              | Tauri                                              |
+| ----------------------- | ---------------------------------------------------- | -------------------------------------------------- |
+| **Runtime**             | Separate Node.js process (`ExtensionHost`)           | Same process as main app                           |
+| **Extension language**  | JavaScript/TypeScript                                | Rust + JS/TS (npm)                                 |
+| **Activation**          | Lazy (on `activationEvents`)                         | Eager (all at startup)                             |
+| **Sandbox**             | Process isolation from renderer                      | None                                               |
+| **Permission model**    | Implicit (Node.js access to FS/shell)                | Explicit ACL (permissions + scopes + capabilities) |
+| **Extension location**  | UI (`extensionKind: ["ui"]`) or workspace            | Compile-time only                                  |
+| **API surface**         | Typed `vscode.*` namespace                           | Typed JS API + Rust commands                       |
+| **Marketplace**         | Built-in                                             | None                                               |
+| **Contribution points** | Views, commands, menus, keybindings, debuggers, etc. | No equivalent                                      |
+| **Platform support**    | Desktop, Remote, Web                                 | Desktop + Mobile (iOS/Android)                     |
 
 VS Code's extension model is the gold standard for desktop extensibility. Its key innovations (process isolation, lazy activation, typed API, contribution points) have no Tauri equivalents.
 
@@ -593,30 +599,30 @@ VS Code's extension model is the gold standard for desktop extensibility. Its ke
 
 **Source**: [Obsidian API README](https://github.com/obsidianmd/obsidian-api/blob/master/README.md), [Obsidian Getting Started](https://docs.obsidian.md/Plugins/Getting+started)
 
-| Aspect | Obsidian | Tauri |
-|--------|----------|-------|
-| **Plugin structure** | `manifest.json` + `main.js` | Cargo crate + npm package |
-| **Language** | JavaScript/TypeScript only | Rust + JS/TS |
-| **Runtime** | Same renderer process | Same Rust process |
-| **Sandbox** | None (full Node.js access) | None |
-| **Discovery** | Community plugin browser + code review | None |
-| **Install flow** | User clicks "Install" → download + enable | Requires app rebuild |
-| **Lifecycle** | `onload()` / `onunload()` hooks | `setup` / `on_drop` |
-| **UI extension** | `registerView()`, `addCommand()`, `addSettingTab()`, `addRibbonIcon()`, `addStatusBarItem()` | None |
-| **Event system** | `app.on()`, `this.registerEvent()`, `this.registerDomEvent()` | `app.emit()` / `app.listen()` |
-| **Data persistence** | `this.loadData()` / `this.saveData()` | `app.manage()` (in-memory) or `store` plugin |
-| **Security review** | Required for community plugins | N/A (no community plugins) |
+| Aspect               | Obsidian                                                                                     | Tauri                                        |
+| -------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **Plugin structure** | `manifest.json` + `main.js`                                                                  | Cargo crate + npm package                    |
+| **Language**         | JavaScript/TypeScript only                                                                   | Rust + JS/TS                                 |
+| **Runtime**          | Same renderer process                                                                        | Same Rust process                            |
+| **Sandbox**          | None (full Node.js access)                                                                   | None                                         |
+| **Discovery**        | Community plugin browser + code review                                                       | None                                         |
+| **Install flow**     | User clicks "Install" → download + enable                                                    | Requires app rebuild                         |
+| **Lifecycle**        | `onload()` / `onunload()` hooks                                                              | `setup` / `on_drop`                          |
+| **UI extension**     | `registerView()`, `addCommand()`, `addSettingTab()`, `addRibbonIcon()`, `addStatusBarItem()` | None                                         |
+| **Event system**     | `app.on()`, `this.registerEvent()`, `this.registerDomEvent()`                                | `app.emit()` / `app.listen()`                |
+| **Data persistence** | `this.loadData()` / `this.saveData()`                                                        | `app.manage()` (in-memory) or `store` plugin |
+| **Security review**  | Required for community plugins                                                               | N/A (no community plugins)                   |
 
 ### Tauri Plugins vs Native Desktop Plugin Systems
 
-| System | Plugin format | Runtime loading | Isolation | ABI stability |
-|--------|---------------|-----------------|-----------|---------------|
-| **Tauri** | Rust crate + npm | No (compile-time) | None | No (Rust has no stable ABI) |
-| **Qt** | C++ shared library | Yes (`QPluginLoader`) | Process (optional) | Requires ABI compatibility |
-| **Firefox WebExtension** | JS/HTML/CSS (XPI) | Yes | Yes (process isolation) | Stable WebExtension API |
-| **Emacs** | Emacs Lisp | Yes | None | N/A (interpreted) |
-| **Neovim** | Lua / VimScript | Yes | None | Stable API |
-| **VS Code** | JS/TS package | Yes (lazy) | Yes (process isolation) | Stable `vscode.*` API |
+| System                   | Plugin format      | Runtime loading       | Isolation               | ABI stability               |
+| ------------------------ | ------------------ | --------------------- | ----------------------- | --------------------------- |
+| **Tauri**                | Rust crate + npm   | No (compile-time)     | None                    | No (Rust has no stable ABI) |
+| **Qt**                   | C++ shared library | Yes (`QPluginLoader`) | Process (optional)      | Requires ABI compatibility  |
+| **Firefox WebExtension** | JS/HTML/CSS (XPI)  | Yes                   | Yes (process isolation) | Stable WebExtension API     |
+| **Emacs**                | Emacs Lisp         | Yes                   | None                    | N/A (interpreted)           |
+| **Neovim**               | Lua / VimScript    | Yes                   | None                    | Stable API                  |
+| **VS Code**              | JS/TS package      | Yes (lazy)            | Yes (process isolation) | Stable `vscode.*` API       |
 
 ---
 

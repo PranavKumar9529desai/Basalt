@@ -18,4 +18,3 @@ export {
 } from "./lib/paths";
 export { classifyMediaExtension } from "./lib/media";
 export { formatSize } from "./lib/format";
-

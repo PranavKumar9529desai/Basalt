@@ -89,10 +89,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     };
 
     return (
-      <div
-        style={{ ...style, height: TREE_ROW_HEIGHT }}
-        className="px-2"
-      >
+      <div style={{ ...style, height: TREE_ROW_HEIGHT }} className="px-2">
         <div
           className={cn(
             "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden",

@@ -64,7 +64,12 @@ describe("scene.ts isSceneDirty", () => {
     };
     const next: SceneSnapshot = {
       elements: [e1],
-      appState: { scrollX: 100, scrollY: 50, zoom: { value: 1.5 }, gridSize: 20 },
+      appState: {
+        scrollX: 100,
+        scrollY: 50,
+        zoom: { value: 1.5 },
+        gridSize: 20,
+      },
       files: {},
     };
     expect(isSceneDirty(prev, next)).toBe(false);
@@ -73,8 +78,12 @@ describe("scene.ts isSceneDirty", () => {
   it("returns true when element is added or removed", () => {
     const e1 = createStubElement("e1");
     const e2 = createStubElement("e2");
-    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1, e2]))).toBe(true);
-    expect(isSceneDirty(createSnapshot([e1, e2]), createSnapshot([e1]))).toBe(true);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1, e2]))).toBe(
+      true,
+    );
+    expect(isSceneDirty(createSnapshot([e1, e2]), createSnapshot([e1]))).toBe(
+      true,
+    );
   });
 
   it("returns true when element id, version, nonce, or isDeleted changes", () => {
@@ -83,13 +92,19 @@ describe("scene.ts isSceneDirty", () => {
     expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e2]))).toBe(true);
 
     const e1NewVer = createStubElement("e1", 2, 100);
-    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewVer]))).toBe(true);
+    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewVer]))).toBe(
+      true,
+    );
 
     const e1NewNonce = createStubElement("e1", 1, 101);
-    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewNonce]))).toBe(true);
+    expect(
+      isSceneDirty(createSnapshot([e1]), createSnapshot([e1NewNonce])),
+    ).toBe(true);
 
     const e1Deleted = createStubElement("e1", 1, 100, true);
-    expect(isSceneDirty(createSnapshot([e1]), createSnapshot([e1Deleted]))).toBe(true);
+    expect(
+      isSceneDirty(createSnapshot([e1]), createSnapshot([e1Deleted])),
+    ).toBe(true);
   });
 
   it("returns true when gridSize changes", () => {

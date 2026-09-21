@@ -7,9 +7,7 @@ import { embedMediaPlugin, EMBED_MEDIA_THEME } from "./input/embed-media";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
-import {
-  frontmatterBlockWidgetGroup,
-} from "./block-widgets/frontmatter-block";
+import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
 import { readingLinkHandler } from "./preview/links";
 import { renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";

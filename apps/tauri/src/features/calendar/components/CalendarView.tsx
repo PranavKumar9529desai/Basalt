@@ -136,12 +136,17 @@ export function CalendarView({
           root: "w-full",
           months: "w-full flex flex-col gap-2",
           month: "w-full flex flex-col gap-2",
-          month_caption: "h-7 text-xs font-semibold text-[var(--sat-text-primary)] px-7",
+          month_caption:
+            "h-7 text-xs font-semibold text-[var(--sat-text-primary)] px-7",
           nav: "h-7",
-          button_previous: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          button_next: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          weekdays: "flex w-full justify-between text-[10px] text-[var(--sat-text-muted)]",
-          weekday: "flex-1 text-center font-normal uppercase text-[10px] text-[var(--sat-text-muted)]",
+          button_previous:
+            "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          button_next:
+            "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          weekdays:
+            "flex w-full justify-between text-[10px] text-[var(--sat-text-muted)]",
+          weekday:
+            "flex-1 text-center font-normal uppercase text-[10px] text-[var(--sat-text-muted)]",
           week: "flex w-full mt-0.5",
           day: "flex-1 aspect-square p-0",
           week_number: "text-[10px] text-[var(--sat-text-muted)] opacity-60",

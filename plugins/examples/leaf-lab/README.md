@@ -19,12 +19,12 @@ At `init()` the guest:
 
 ## Commands
 
-| Command                          | Effect                                        |
-| -------------------------------- | --------------------------------------------- |
-| `basalt.leaflab:open-dashboard`  | opens the dashboard via `ui::open-leaf`       |
-| `basalt.leaflab:increment`       | bump the persisted counter, re-emit snapshot  |
-| `basalt.leaflab:reset`           | zero the counter, re-emit snapshot            |
-| `basalt.leaflab:heartbeat`       | recompute the vault note count (on demand), re-emit |
+| Command                         | Effect                                              |
+| ------------------------------- | --------------------------------------------------- |
+| `basalt.leaflab:open-dashboard` | opens the dashboard via `ui::open-leaf`             |
+| `basalt.leaflab:increment`      | bump the persisted counter, re-emit snapshot        |
+| `basalt.leaflab:reset`          | zero the counter, re-emit snapshot                  |
+| `basalt.leaflab:heartbeat`      | recompute the vault note count (on demand), re-emit |
 
 ## WIT 0.2.0 gaps this crate surfaced
 

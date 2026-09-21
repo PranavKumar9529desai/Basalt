@@ -7,7 +7,11 @@ import {
 import { lazy, Suspense } from "react";
 import type { PreviewDeps } from "../features/search";
 import { PasteAsPicker } from "../features/editor";
-import { PluginModalDialog, PluginNoticeContainer, PluginPromptDialog } from "../features/plugins";
+import {
+  PluginModalDialog,
+  PluginNoticeContainer,
+  PluginPromptDialog,
+} from "../features/plugins";
 import { IndexingProgressToast } from "../features/vault";
 import { CommunityPluginProvider } from "../shared";
 

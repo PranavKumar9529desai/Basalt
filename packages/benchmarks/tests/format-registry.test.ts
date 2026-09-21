@@ -18,12 +18,16 @@ describe("formatBenchmarkReport", () => {
   it("renders every stat column", () => {
     const md = formatBenchmarkReport("Search modal", [row()]);
     expect(md).toContain("| tier | phase | n | mean | p50 | p95 | max |");
-    expect(md).toContain("| 25k | keystroke | 20 | 1.50 | 1.20 | 3.10 | 8.40 |");
+    expect(md).toContain(
+      "| 25k | keystroke | 20 | 1.50 | 1.20 | 3.10 | 8.40 |",
+    );
     expect(md).toContain("# Search modal — benchmark");
   });
 
   it("adds commitP50 column only when a row carries it", () => {
-    const md = formatBenchmarkReport("Search modal", [row({ commitP50Ms: 0.9 })]);
+    const md = formatBenchmarkReport("Search modal", [
+      row({ commitP50Ms: 0.9 }),
+    ]);
     expect(md).toContain("commitP50");
     expect(md).toContain("| 25k | keystroke | 0.90 | 20 |");
   });

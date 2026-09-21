@@ -44,4 +44,4 @@ Compare against the app's boot budget (ADR-046 two-tier boot: warm boot targets 
 
 ## Context pointer
 
-* 2026-09-16: T5 closed — warm 10-plugin load 14 ms vs < 20 ms warm TTI budget (fits; keep load off hot path), cold 470 ms one-time, call round trip 1.38 µs, epoch free. AOT recommended not required (2.7×, version-stamped). Report: `docs/research/plugin-systems/plugin-host-benchmark.md`.
+- 2026-09-16: T5 closed — warm 10-plugin load 14 ms vs < 20 ms warm TTI budget (fits; keep load off hot path), cold 470 ms one-time, call round trip 1.38 µs, epoch free. AOT recommended not required (2.7×, version-stamped). Report: `docs/research/plugin-systems/plugin-host-benchmark.md`.

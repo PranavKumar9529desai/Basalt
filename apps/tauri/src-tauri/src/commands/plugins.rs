@@ -80,4 +80,3 @@ pub fn plugin_ui_prompt_result(
     state.plugin_prompts.resolve(prompt_id, value);
     Ok(())
 }
-

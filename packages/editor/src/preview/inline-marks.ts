@@ -24,7 +24,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
     textDecorationColor: "var(--sat-editor-accent, var(--sat-accent-primary))",
   },
   ".cm-live-highlight": {
-    backgroundColor: "var(--sat-highlight-bg, color-mix(in srgb, var(--sat-accent-primary) 25%, transparent))",
+    backgroundColor:
+      "var(--sat-highlight-bg, color-mix(in srgb, var(--sat-accent-primary) 25%, transparent))",
     color: "var(--sat-highlight-color, inherit)",
     borderRadius: "var(--sat-radius-sm, 2px)",
     padding: "0 0.15rem",
@@ -35,7 +36,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   },
   ".cm-live-tag": {
     display: "inline-block",
-    backgroundColor: "var(--sat-tag-bg, color-mix(in srgb, var(--sat-accent-primary) 12%, transparent))",
+    backgroundColor:
+      "var(--sat-tag-bg, color-mix(in srgb, var(--sat-accent-primary) 12%, transparent))",
     color: "var(--sat-tag-color, var(--sat-accent-primary))",
     borderRadius: "9999px",
     padding: "0.15rem 0.65rem",
@@ -45,7 +47,8 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   },
   ".cm-live-tag:hover": {
     cursor: "pointer",
-    backgroundColor: "var(--sat-tag-hover-bg, color-mix(in srgb, var(--sat-accent-primary) 20%, transparent))",
+    backgroundColor:
+      "var(--sat-tag-hover-bg, color-mix(in srgb, var(--sat-accent-primary) 20%, transparent))",
   },
   ".cm-live-strong": {
     fontWeight: "700",

@@ -60,7 +60,8 @@ const BORDER_ONLY = /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║═
 /** Blockquote bar the terminal renders for a flattened `>` quote. */
 const QUOTE_BAR = /^▎[ \t]*/;
 /** Assistant/tool message prefixes: ⏺⏵⎿●○◉◆◇. */
-const MESSAGE_PREFIX = /^[\u23fa\u23f5\u23bf\u25cf\u25cb\u25c9\u25c6\u25c7]+[ \t]*/;
+const MESSAGE_PREFIX =
+  /^[\u23fa\u23f5\u23bf\u25cf\u25cb\u25c9\u25c6\u25c7]+[ \t]*/;
 /** `cat -n` / `nl -ba` gutter: `1\t`, `42│`, `12|`. */
 const GUTTER_TAB = /^\s*\d+\t/;
 const GUTTER_PIPE = /^\s*\d+\s*[│|]/;
@@ -124,7 +125,11 @@ function separateMessageRuns(lines: string[]): string[] {
   for (const l of lines) {
     const m = l.match(MESSAGE_PREFIX);
     if (m) {
-      if (out.length > 0 && out[out.length - 1].trim() !== "" && !lastPrefixed) {
+      if (
+        out.length > 0 &&
+        out[out.length - 1].trim() !== "" &&
+        !lastPrefixed
+      ) {
         out.push("");
       }
       out.push(l.slice(m[0].length));
@@ -265,10 +270,7 @@ function tidyBlankRuns(lines: string[]): string[] {
  * Clean pasted text before it enters a note. `format: true` reconstructs the
  * markdown a terminal flattening destroyed; always strips terminal artifacts.
  */
-export function cleanPaste(
-  text: string,
-  opts: CleanPasteOptions = {},
-): string {
+export function cleanPaste(text: string, opts: CleanPasteOptions = {}): string {
   const { format = false } = opts;
   if (!text) return text;
 

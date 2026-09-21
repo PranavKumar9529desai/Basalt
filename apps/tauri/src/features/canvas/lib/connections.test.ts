@@ -55,7 +55,9 @@ type ConnectEndEvent = Parameters<Handler["onConnectEnd"]>[0];
 /** FinalConnectionState is never read by createGhostHandlers (gesture state
  *  lives in connectingNodeRef + the event target), so a minimal cast is all
  *  the fixture needs. */
-const connState = { isValid: true } as unknown as Parameters<Handler["onConnectEnd"]>[1];
+const connState = { isValid: true } as unknown as Parameters<
+  Handler["onConnectEnd"]
+>[1];
 
 /** Drag ends over empty pane space — the gesture that spawns the ghost. */
 function paneEnd(x: number, y: number): ConnectEndEvent {

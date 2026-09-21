@@ -118,8 +118,7 @@ pub fn start_fused_indexing(
             // Double-buffer: parse batch N+1 on the pool while batch N is
             // inserted; depth 2 preserves the bounded pipeline.
             let mut chunks = paths.chunks(index_batch_size());
-            let mut pending: Option<Vec<PreparedNote>> =
-                chunks.next().map(prepare_note_batch);
+            let mut pending: Option<Vec<PreparedNote>> = chunks.next().map(prepare_note_batch);
 
             while let Some(prepared_batch) = pending.take() {
                 if generation_arc.load(Ordering::Relaxed) != generation {

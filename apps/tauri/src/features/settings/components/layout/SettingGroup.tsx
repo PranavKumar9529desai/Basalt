@@ -13,7 +13,11 @@ export interface SettingGroupProps {
  * `setting-items`, ADR-037 §2). Renders rows as a single rounded card
  * with internal hairlines; the owning list spaces cards (`space-y-6`).
  */
-export function SettingGroup({ heading, description, children }: SettingGroupProps) {
+export function SettingGroup({
+  heading,
+  description,
+  children,
+}: SettingGroupProps) {
   return (
     <div>
       {heading && (

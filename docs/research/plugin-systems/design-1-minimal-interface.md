@@ -36,7 +36,7 @@ contribution routing, CM6 extension assembly — is **behind the seam**.
 
 One crate: `crates/basalt-plugin-host`. It is the only thing the shell imparts
 knowledge from; the only other consumer of its types is the frontend mirror
-package (`packages/plugins`), which imports the *data* types, never the
+package (`packages/plugins`), which imports the _data_ types, never the
 implementation.
 
 ```rust
@@ -84,7 +84,7 @@ an un-booted host is not a valid state (there is nothing to hold or cancel),
 so `new` folds into `boot` — construction and activation are one atomic act
 returning `Result<Self>`. `shutdown` folds into `Drop` — teardown is
 deterministic resource release and Rust already calls `Drop` for free; a
-`shutdown()` method exists only if teardown must be *reversible*, which a
+`shutdown()` method exists only if teardown must be _reversible_, which a
 plugin host never is.
 
 Counted strictly: **2 named methods + `Drop`**; if `Drop` is not counted as
@@ -171,24 +171,24 @@ Invariants on the batch, by construction:
 **`BootError` — environment-level only.** Plugin-level failures never reach
 `boot()`'s `Result`; they ride the batch.
 
-| Error | Meaning |
-|---|---|
-| `AlreadyBooted` | `boot()` called twice — shell programming error |
-| `VaultUnavailable` | vault capability gave no root |
-| `Engine` | wasmtime engine/compile setup failed (config, cache dir) |
-| `Io` | `.basalt/plugins` unreadable (missing = `Ok`, zero plugins) |
+| Error              | Meaning                                                     |
+| ------------------ | ----------------------------------------------------------- |
+| `AlreadyBooted`    | `boot()` called twice — shell programming error             |
+| `VaultUnavailable` | vault capability gave no root                               |
+| `Engine`           | wasmtime engine/compile setup failed (config, cache dir)    |
+| `Io`               | `.basalt/plugins` unreadable (missing = `Ok`, zero plugins) |
 
 **`InvokeError` — serialized to the frontend with a stable `kind` string.**
 
-| Error | Meaning |
-|---|---|
-| `NotReady` | `invoke` before the host finished booting |
-| `UnknownPlugin` / `Disabled` | routing guard |
-| `UnknownCommand` | command id not in that plugin's registered table |
-| `CapabilityDenied` | capability-granter refused a host import |
+| Error                           | Meaning                                                           |
+| ------------------------------- | ----------------------------------------------------------------- |
+| `NotReady`                      | `invoke` before the host finished booting                         |
+| `UnknownPlugin` / `Disabled`    | routing guard                                                     |
+| `UnknownCommand`                | command id not in that plugin's registered table                  |
+| `CapabilityDenied`              | capability-granter refused a host import                          |
 | `GuestTrap { plugin, message }` | wasm trap — message is the plugin's, never trusted beyond display |
-| `BudgetExceeded` | epoch deadline / fuel exhausted (infinite loop cut) |
-| `Io` | tier-3 persistence failure |
+| `BudgetExceeded`                | epoch deadline / fuel exhausted (infinite loop cut)               |
+| `Io`                            | tier-3 persistence failure                                        |
 
 ### 1.5 Ordering (the lifecycle, as callers experience it)
 
@@ -245,8 +245,8 @@ not grow.
   budgets; a runaway plugin is cut by `BudgetExceeded`, never by OOM.
 - **Editor round-trips cost one sink hop + one invoke hop** (`Editor` relay).
   Editor ops are user-initiated, not per-keystroke — acceptable; if a plugin
-  ever needs hot-path editor sync, a dedicated channel can be added *inside
-  the sink* without changing the seam.
+  ever needs hot-path editor sync, a dedicated channel can be added _inside
+  the sink_ without changing the seam.
 
 ---
 
@@ -294,9 +294,9 @@ in the shell.
 
 ```ts
 // The frontend seam: one commit function, one client, one generic view.
-commitContributions(batch);            // -> viewRegistry/leafRegistry/commandService/settingsRegistry
-pluginClient.listPlugins();            // -> PluginInfo[]        (Community plugins pane)
-pluginClient.setEnabled(id, enabled);  // -> void                (toggle, live)
+commitContributions(batch); // -> viewRegistry/leafRegistry/commandService/settingsRegistry
+pluginClient.listPlugins(); // -> PluginInfo[]        (Community plugins pane)
+pluginClient.setEnabled(id, enabled); // -> void                (toggle, live)
 runPluginCommand(plugin, command, args); // -> invoke('plugin_invoke', RunCommand…)
 ```
 
@@ -330,7 +330,7 @@ type appears in the shell's vocabulary.
    plugin benefits. (Runtime research §4, §8.)
 3. **Per-plugin isolation** — each plugin is a fresh `Store` with
    `WasiCtxBuilder` (no stdio inheritance, no inherited env, plugin data dir
-   preopened read-write *only* when the `storage` capability is granted),
+   preopened read-write _only_ when the `storage` capability is granted),
    `ResourceTable`, and a `CapabilityGranter`. Guest memory, tables, and
    leased resources die with the store.
 4. **WIT host functions** — `wasmtime::component::bindgen!` glue
@@ -355,7 +355,7 @@ type appears in the shell's vocabulary.
    specs** (view extensions, decorations, keymaps as versioned data), the
    Module forwards them in the batch, and `editorBridge` compiles them into
    CM6 `Extension` objects on the frontend. The graph-wasm lesson that
-   transfers is *flat, versioned, pointer-free descriptors*; literal
+   transfers is _flat, versioned, pointer-free descriptors_; literal
    linear-memory sharing with the webview would require an in-browser
    runtime, which conflicts with the WASI 0.2 + wasmtime-in-Rust + vault
    constraints — see §5.
@@ -396,7 +396,7 @@ type appears in the shell's vocabulary.
   crate, any DI container. The Module's only external-facing types are its
   own; its only couplings are the narrow capability traits.
 - **The WIT files are the source of truth.** Host bindings are generated
-  inside the Module; a future guest SDK is generated from the *same* files —
+  inside the Module; a future guest SDK is generated from the _same_ files —
   one contract, two generated sides (runtime research §2, §9).
 - **Adapters live in `src-tauri`, one per capability trait:** `VaultApiImpl`
   wraps `basalt_vault::Vault` and registers plugin writes into
@@ -418,20 +418,20 @@ type appears in the shell's vocabulary.
 
 ### Where leverage is high (the depth this interface buys)
 
-| Leverage | Consequence |
-|---|---|
+| Leverage                                                                                                      | Consequence                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | One `boot()` = discovery + validation + engine + isolation + capabilities + lifecycle + persistence + routing | The shell cannot get plugin handling wrong: there is no plugin handling for it to write. Any future hardening (net policy, path scoping, new caps) is a field or an adapter, never a caller change. |
-| Per-plugin failure isolation | A broken third-party plugin becomes a `PluginReport`, not a bricked app — the opposite of Obsidian's gate-the-app startup and untrusted-JS-in-the-DOM model (research §3, §7). |
-| Capability enforcement centralized behind the seam | The one place that must be audited is one place. Vault-or-nothing in v1 keeps the granter minimal; path scoping later is internal. |
-| Engine/cache/epoch tuned once | Every plugin gets incremental-compile restarts, pooling allocator, and infinite-loop protection for free. |
-| Contributions ride existing registries | Zero new UI surface at the shell; ADR-018/036/037 vocabulary and behavior are reused as-is — the plugin story is the architecture, not a bolt-on. |
-| `boot`/`invoke`/`Drop` only | The seam is documentable in one page; a new engineer's correct first move is the same as the veteran's. |
+| Per-plugin failure isolation                                                                                  | A broken third-party plugin becomes a `PluginReport`, not a bricked app — the opposite of Obsidian's gate-the-app startup and untrusted-JS-in-the-DOM model (research §3, §7).                      |
+| Capability enforcement centralized behind the seam                                                            | The one place that must be audited is one place. Vault-or-nothing in v1 keeps the granter minimal; path scoping later is internal.                                                                  |
+| Engine/cache/epoch tuned once                                                                                 | Every plugin gets incremental-compile restarts, pooling allocator, and infinite-loop protection for free.                                                                                           |
+| Contributions ride existing registries                                                                        | Zero new UI surface at the shell; ADR-018/036/037 vocabulary and behavior are reused as-is — the plugin story is the architecture, not a bolt-on.                                                   |
+| `boot`/`invoke`/`Drop` only                                                                                   | The seam is documentable in one page; a new engineer's correct first move is the same as the veteran's.                                                                                             |
 
 ### Where leverage is thin (honest costs)
 
 - **The `Editor` relay pays two hops** (sink out, invoke in) for editor
   ops, and guest commands cross as opaque JSON strings rather than WIT
-  structs. The WIT *shape* is checked; the command *payload* is
+  structs. The WIT _shape_ is checked; the command _payload_ is
   schema-versioned JSON. Accepted: commands are user-initiated and rare;
   the alternative (rich WIT types per command) bloats the world and the
   plugin SDK. Mitigation: versioned spec types mirrored in TS.
@@ -444,7 +444,7 @@ type appears in the shell's vocabulary.
 - **C-ABI-in-the-webview (graph-wasm precedent) does not transfer
   literally.** graph-wasm shares linear memory because it runs in-browser.
   This host is wasmtime-in-Rust per the WASI 0.2 + WIT + vault constraints,
-  so the CM6 bridge crosses as *typed data, not memory*. The seam defines a
+  so the CM6 bridge crosses as _typed data, not memory_. The seam defines a
   versioned `EditorExtension` descriptor either way; whichever side lowers
   it is an implementation choice behind the seam. The deviation is
   deliberate and flagged: literal C-ABI sharing would forfeit WASI, the

@@ -12,9 +12,7 @@ import {
 import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 import { IconCalendar } from "@tabler/icons-react";
 
-import {
-  FileExplorerView,
-} from "./views/FileExplorer";
+import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
 import { BookmarksView } from "./views/BookmarksView";
 import { IconBookmark, IconSearch } from "@tabler/icons-react";

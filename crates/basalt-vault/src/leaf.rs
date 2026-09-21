@@ -58,7 +58,10 @@ mod tests {
 
     #[test]
     fn plain_md_is_markdown() {
-        assert_eq!(classify_leaf(Path::new("notes.md"), Some(PLAIN_MD)), LeafKind::Markdown);
+        assert_eq!(
+            classify_leaf(Path::new("notes.md"), Some(PLAIN_MD)),
+            LeafKind::Markdown
+        );
     }
 
     #[test]
@@ -93,7 +96,10 @@ mod tests {
 
     #[test]
     fn canvas_and_raw_drawing_are_extension_truth() {
-        assert_eq!(classify_leaf(Path::new("board.canvas"), Some("plain text")), LeafKind::Canvas);
+        assert_eq!(
+            classify_leaf(Path::new("board.canvas"), Some("plain text")),
+            LeafKind::Canvas
+        );
         assert_eq!(
             classify_leaf(Path::new("sketch.excalidraw"), Some("plain text")),
             LeafKind::Drawing
@@ -102,7 +108,10 @@ mod tests {
 
     #[test]
     fn unindexed_md_defaults_to_markdown() {
-        assert_eq!(classify_leaf(Path::new("notes.md"), None), LeafKind::Markdown);
+        assert_eq!(
+            classify_leaf(Path::new("notes.md"), None),
+            LeafKind::Markdown
+        );
         // Provisional hint: excalidraw.md suffix says drawing until content arrives.
         assert_eq!(
             classify_leaf(Path::new("foo.excalidraw.md"), None),

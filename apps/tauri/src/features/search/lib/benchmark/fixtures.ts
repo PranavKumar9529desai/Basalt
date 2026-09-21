@@ -112,7 +112,9 @@ export const DEFAULT_TIERS: TierSpec[] = [
 
 const BASE_SEED = 0x9e3779b9;
 
-export function buildResults(spec: TierSpec): Array<FileMatch & { content: string }> {
+export function buildResults(
+  spec: TierSpec,
+): Array<FileMatch & { content: string }> {
   const files: Array<FileMatch & { content: string }> = [];
   for (let f = 0; f < spec.files; f++) {
     const rand = mulberry32(BASE_SEED + f * 17);

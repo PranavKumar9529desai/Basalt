@@ -121,9 +121,8 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       reset: (ctx) => {
         const leaf = ctx.leaf!;
         leaf.api.updateScene({
-          elements: Array.from(
-            { length: leaf.size },
-            (_, i) => rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
+          elements: Array.from({ length: leaf.size }, (_, i) =>
+            rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
           ) as unknown as readonly ExcalidrawElement[],
         });
       },
@@ -132,14 +131,12 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
         // updateScene REPLACES the element list — merge existing + batch so
         // install measures "add to the loaded scene", not a full swap.
         const existing = leaf.api.getSceneElements();
-        const additional = Array.from(
-          { length: leaf.size },
-          (_, i) =>
-            rect(
-              existing.length + i,
-              (i % 40) * 130 + 6000,
-              Math.floor(i / 40) * 110 + 3000,
-            ),
+        const additional = Array.from({ length: leaf.size }, (_, i) =>
+          rect(
+            existing.length + i,
+            (i % 40) * 130 + 6000,
+            Math.floor(i / 40) * 110 + 3000,
+          ),
         );
         leaf.api.updateScene({
           elements: [

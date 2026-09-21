@@ -17,10 +17,7 @@ import { describe, expect, it, afterEach } from "vitest";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
-import {
-  WidgetType,
-  type DecorationSet,
-} from "@codemirror/view";
+import { WidgetType, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNodeRef, Tree } from "@lezer/common";
 import {
   blockWidgetSpecsFacet,
@@ -80,9 +77,7 @@ function stateFor(doc: string, ...extensions: Extension[]): EditorState {
 }
 
 function treeOf(state: EditorState): Tree {
-  return (
-    ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state)
-  );
+  return ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state);
 }
 
 function nodeNames(tree: Tree): Set<string> {

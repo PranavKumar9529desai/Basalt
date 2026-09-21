@@ -6,7 +6,7 @@
  * The ONLY Tauri-touching seam in the benchmark framework; the kernel
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
-*/
+ */
 import { invoke } from "@tauri-apps/api/core";
 import type { BenchServices } from "@workspace/benchmarks";
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
@@ -95,7 +95,9 @@ export function disposeBenchPane(): void {
   originalPane = null;
   if (seed) {
     // The seed's tab already closed with the split; delete its file.
-    void invoke<boolean>("delete_paths", { paths: [seed.path] }).catch(() => {});
+    void invoke<boolean>("delete_paths", { paths: [seed.path] }).catch(
+      () => {},
+    );
   }
 }
 

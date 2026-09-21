@@ -178,7 +178,9 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
               aria-activedescendant={
-                selectedMatch ? `search-result-${searchSelectedIndex}` : undefined
+                selectedMatch
+                  ? `search-result-${searchSelectedIndex}`
+                  : undefined
               }
               aria-autocomplete="list"
               placeholder="Search in vault…"

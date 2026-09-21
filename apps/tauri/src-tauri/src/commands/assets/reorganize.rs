@@ -8,9 +8,9 @@ use crate::app_state::AppState;
 use crate::commands::common::{register_self_writes, strip_asset_ext};
 use crate::error::{AppError, AppResult};
 
-use basalt_parser::link_rewrite::{rewrite_wikilinks_asset, AssetRename};
 use super::save::file_mtime_date;
 use super::ReorganizeResult;
+use basalt_parser::link_rewrite::{rewrite_wikilinks_asset, AssetRename};
 
 /// Bulk-reorganize all existing attachments according to the current
 /// `attachmentOrganization` and `attachmentNaming` settings.
@@ -304,7 +304,10 @@ fn reorganize_assets_impl(
                 if !content.contains(old_target.as_ref()) {
                     continue;
                 }
-                let next = rewrite_wikilinks_asset(&content, &AssetRename::new(old_target.as_ref(), new_target.as_ref()));
+                let next = rewrite_wikilinks_asset(
+                    &content,
+                    &AssetRename::new(old_target.as_ref(), new_target.as_ref()),
+                );
                 if next == content {
                     continue;
                 }

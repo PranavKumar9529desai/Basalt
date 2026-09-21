@@ -3,7 +3,6 @@ use basalt_vault::Vault;
 
 use crate::query::QueryResult;
 
-
 use super::filter::{matches_prepared, prepare_filter, PreparedFilter};
 use super::rows::{task_columns, task_to_row};
 use super::sort::sort_tasks;

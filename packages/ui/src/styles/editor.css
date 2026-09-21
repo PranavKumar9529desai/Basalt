@@ -255,7 +255,8 @@
   border-radius: var(--sat-radius-md, 6px);
   padding: 8px 12px;
   max-width: 320px;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--sat-text-primary) 12%, transparent);
+  box-shadow: 0 4px 16px
+    color-mix(in srgb, var(--sat-text-primary) 12%, transparent);
   font-family: var(--sat-font-sans);
   font-size: 0.85em;
   z-index: 50;

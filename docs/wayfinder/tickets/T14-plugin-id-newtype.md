@@ -13,6 +13,7 @@ map: ../plugin-system-map.md
 Replace `PluginId = String` with a proper newtype (`PluginId(String)` or similar) per ADR-030 §12.3 standards debt. Currently `PluginId` is a type alias in `types.rs`, not a newtype.
 
 **Scope:**
+
 - `plugins/host/src/types.rs` — change `pub type PluginId = String` to `pub struct PluginId(String)` with `Deref<Target=str>`, `Display`, `Serialize`/`Deserialize`, `From<String>`, `AsRef<str>`.
 - Update all call sites in the host crate (discovery, host, host_functions, registry_adapter, capabilities).
 - Update the IPC type in `commands/plugins.rs` (serde serialization must produce the same JSON string).
@@ -23,6 +24,7 @@ Replace `PluginId = String` with a proper newtype (`PluginId(String)` or similar
 ## Resolution
 
 **Resolved 2026-09-17.** The premise was already stale on `main` — the newtype landed earlier (`d6b0b27`/`819116d`/`7c20dbd`). What remained:
+
 - Added `Deref<Target = str>` + `AsRef<str>` to `PluginId` in `types.rs` (25 insertions, one file).
 - Zero public or internal call-site changes — discovery/host/host_functions/registry_adapter/capabilities already construct via `PluginId::from`/`.into()` and compare via the existing `PartialEq<String>`/`PartialEq<&str>`.
 - Serde stays `#[serde(transparent)]` → wire shape is a plain JSON string, unchanged for the frontend.

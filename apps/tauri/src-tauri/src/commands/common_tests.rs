@@ -48,10 +48,9 @@ mod untitled_name_tests {
     #[test]
     fn untitled_sequence_start() {
         let dir = test_dir("empty");
-        let name = first_available_untitled_name(&dir, |d, n| {
-            Ok(d.join(format!("{n}.md")).exists())
-        })
-        .unwrap();
+        let name =
+            first_available_untitled_name(&dir, |d, n| Ok(d.join(format!("{n}.md")).exists()))
+                .unwrap();
         assert_eq!(name, "Untitled");
     }
 
@@ -60,10 +59,9 @@ mod untitled_name_tests {
         let dir = test_dir("skip");
         std::fs::write(dir.join("Untitled.md"), "").unwrap();
         std::fs::write(dir.join("Untitled 1.md"), "").unwrap();
-        let name = first_available_untitled_name(&dir, |d, n| {
-            Ok(d.join(format!("{n}.md")).exists())
-        })
-        .unwrap();
+        let name =
+            first_available_untitled_name(&dir, |d, n| Ok(d.join(format!("{n}.md")).exists()))
+                .unwrap();
         assert_eq!(name, "Untitled 2");
     }
 
@@ -78,9 +76,8 @@ mod untitled_name_tests {
             };
             std::fs::write(dir.join(format!("{n}.md")), "").unwrap();
         }
-        let result = first_available_untitled_name(&dir, |d, n| {
-            Ok(d.join(format!("{n}.md")).exists())
-        });
+        let result =
+            first_available_untitled_name(&dir, |d, n| Ok(d.join(format!("{n}.md")).exists()));
         assert!(result.is_err());
     }
 }

@@ -20,9 +20,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, LogPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch,
-    NoopVault, PluginConfig,
-    PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
+    EventsPort, LogPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault,
+    PluginConfig, PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
 };
 use basalt_plugin_host::PluginHost;
 
@@ -169,9 +168,8 @@ fn has_plugin(plugins_dir: &Path) -> bool {
 fn package_pomodoro(plugins_dir: &Path) -> Result<(), String> {
     let root = workspace_root();
     let guest_manifest = root.join("plugins/examples/pomodoro/Cargo.toml");
-    let wasm = root.join(
-        "plugins/examples/pomodoro/target/wasm32-wasip2/release/basalt_plugin_pomodoro.wasm",
-    );
+    let wasm = root
+        .join("plugins/examples/pomodoro/target/wasm32-wasip2/release/basalt_plugin_pomodoro.wasm");
     if !wasm.exists() {
         println!("[smoke] building pomodoro guest (wasm32-wasip2, release)...");
         let status = Command::new("cargo")

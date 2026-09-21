@@ -103,7 +103,10 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
           (_, i) => ({
             id: `install-${base + i}`,
             type: "canvasText",
-            position: { x: (i % 50) * 320 + 10, y: Math.floor(i / 50) * 190 + 10 },
+            position: {
+              x: (i % 50) * 320 + 10,
+              y: Math.floor(i / 50) * 190 + 10,
+            },
             // Explicit dims like the fixture nodes (nodeKinds TEXT_SIZE) — no
             // style means ReactFlow DOM-measures each node via ResizeObserver,
             // the loop error + pathological slow install reps (bench:canvas).

@@ -14,15 +14,11 @@ import { Input } from "@workspace/ui/components/ui/input";
 import type { AssetInfo } from "../../assets/types";
 import { formatSize } from "@workspace/ui";
 
-
-
 export interface AssetPickerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelect: (asset: AssetInfo) => void;
 }
-
-
 
 const FILTER_TYPES = ["all", "image", "video", "audio", "document"] as const;
 

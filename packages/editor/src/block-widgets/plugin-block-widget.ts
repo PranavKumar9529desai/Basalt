@@ -137,7 +137,8 @@ const span = (model: PluginBlockModel): { from: number; to: number } | null =>
 const render = (
   model: PluginBlockModel,
   _state: EditorState,
-): PluginBlockWidget | null => (model.active ? null : new PluginBlockWidget(model));
+): PluginBlockWidget | null =>
+  model.active ? null : new PluginBlockWidget(model);
 
 /** Build a `BlockWidgetSpec` from a plugin's declarative `block-widget` payload. */
 export function pluginBlockWidgetSpec(

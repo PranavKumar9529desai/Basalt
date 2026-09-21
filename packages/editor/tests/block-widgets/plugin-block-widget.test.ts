@@ -52,7 +52,10 @@ describe("pluginBlockWidgetSpec", () => {
       });
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse?.(state, mockNode("FencedCode", fenceFrom, fenceTo));
+      const model = spec.parse?.(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      );
       expect(model).not.toBeNull();
       expect(model!.active).toBe(false);
     });
@@ -68,7 +71,10 @@ describe("pluginBlockWidgetSpec", () => {
       });
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse?.(state, mockNode("FencedCode", fenceFrom, fenceTo));
+      const model = spec.parse?.(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      );
       expect(model).toBeNull();
     });
 
@@ -80,7 +86,10 @@ describe("pluginBlockWidgetSpec", () => {
       const state = EditorState.create({ doc });
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse?.(state, mockNode("FencedCode", fenceFrom, fenceTo));
+      const model = spec.parse?.(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      );
       expect(model).toBeNull();
     });
 
@@ -97,7 +106,10 @@ describe("pluginBlockWidgetSpec", () => {
       });
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse?.(state, mockNode("FencedCode", fenceFrom, fenceTo));
+      const model = spec.parse?.(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      );
       expect(model?.active).toBe(true);
     });
 
@@ -114,7 +126,10 @@ describe("pluginBlockWidgetSpec", () => {
       });
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse?.(state, mockNode("FencedCode", fenceFrom, fenceTo));
+      const model = spec.parse?.(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      );
       expect(model?.active).toBe(false);
     });
   });
@@ -124,7 +139,14 @@ describe("pluginBlockWidgetSpec", () => {
       const state = EditorState.create({ doc: "" });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
 
-      const modelActive = { html: "<div></div>", tag: "x-card", className: "", from: 0, to: 10, active: true };
+      const modelActive = {
+        html: "<div></div>",
+        tag: "x-card",
+        className: "",
+        from: 0,
+        to: 10,
+        active: true,
+      };
       const modelInactive = { ...modelActive, active: false };
 
       expect(spec.span!(modelActive, state)).toBeNull();
@@ -137,7 +159,14 @@ describe("pluginBlockWidgetSpec", () => {
       const state = EditorState.create({ doc: "```x-card\nfoo\n```" });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
 
-      const modelActive = { html: "<div></div>", tag: "x-card", className: "", from: 0, to: 10, active: true };
+      const modelActive = {
+        html: "<div></div>",
+        tag: "x-card",
+        className: "",
+        from: 0,
+        to: 10,
+        active: true,
+      };
       const modelInactive = { ...modelActive, active: false };
 
       expect(spec.render!(modelActive, state)).toBeNull();
@@ -160,7 +189,10 @@ describe("pluginBlockWidgetSpec", () => {
         extensions: [renderModeFacet.of("live")],
       });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
-      const model = spec.parse!(state, mockNode("FencedCode", fenceFrom, fenceTo))!;
+      const model = spec.parse!(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      )!;
       const widget = spec.render!(model, state)!;
 
       const el = widget.toDOM(new EditorView({ state, parent: document.body }));
@@ -182,8 +214,14 @@ describe("pluginBlockWidgetSpec", () => {
         selection: { anchor: paraFrom },
         extensions: [renderModeFacet.of("live")],
       });
-      const spec = pluginBlockWidgetSpec({ tag: "x-card", className: "my-card" });
-      const model = spec.parse!(state, mockNode("FencedCode", fenceFrom, fenceTo))!;
+      const spec = pluginBlockWidgetSpec({
+        tag: "x-card",
+        className: "my-card",
+      });
+      const model = spec.parse!(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      )!;
       const widget = spec.render!(model, state)!;
       const el = widget.toDOM(new EditorView({ state, parent: document.body }));
       expect(el.className).toBe("cm-plugin-block my-card");
@@ -203,9 +241,12 @@ describe("pluginBlockWidgetSpec", () => {
       });
       const spec = pluginBlockWidgetSpec({
         tag: "x-card",
-        template: "<div class=\"wrap\">{{body}}</div>",
+        template: '<div class="wrap">{{body}}</div>',
       });
-      const model = spec.parse!(state, mockNode("FencedCode", fenceFrom, fenceTo))!;
+      const model = spec.parse!(
+        state,
+        mockNode("FencedCode", fenceFrom, fenceTo),
+      )!;
       const widget = spec.render!(model, state)!;
       const el = widget.toDOM(new EditorView({ state, parent: document.body }));
       expect(el.querySelector(".wrap")).not.toBeNull();

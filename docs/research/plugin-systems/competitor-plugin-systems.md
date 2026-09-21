@@ -6,29 +6,29 @@
 
 ## 1. Logseq
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ✅ Yes — full, well-documented plugin API |
-| **Technology** | JavaScript / TypeScript (npm package `@logseq/libs`) |
-| **Platform** | Electron (ClojureScript backend); also web app |
+| Aspect                  | Details                                              |
+| ----------------------- | ---------------------------------------------------- |
+| **Has Plugin System?**  | ✅ Yes — full, well-documented plugin API            |
+| **Technology**          | JavaScript / TypeScript (npm package `@logseq/libs`) |
+| **Platform**            | Electron (ClojureScript backend); also web app       |
 | **Plugin Distribution** | Built-in marketplace; manual "Load unpacked" for dev |
-| **Docs** | https://plugins-doc.logseq.com/ |
-| **Samples** | https://github.com/logseq/logseq-plugin-samples |
-| **License** | AGPL-3.0 |
+| **Docs**                | https://plugins-doc.logseq.com/                      |
+| **Samples**             | https://github.com/logseq/logseq-plugin-samples      |
+| **License**             | AGPL-3.0                                             |
 
 ### API Surface
 
 Logseq plugins run in **sandboxed webviews** (iframes) and communicate with the host via a message-passing bridge. The SDK exposes namespaced APIs:
 
-| Namespace | Purpose |
-|---|---|
-| `logseq.Editor` | CRUD blocks, navigate pages, register slash commands, intercept editor events |
-| `logseq.App` | App-level events, show notifications, prompt user input |
-| `logseq.DB` | Query the graph database (read-only access to notes, pages, blocks) |
-| `logseq.UI` | Show side panels, modal dialogs, custom panels in the sidebar |
-| `logseq.Assets` | Read/write files in the graph's assets folder |
-| `logseq.FileStorage` | Persistent file storage for plugin data |
-| `logseq.Git` | Git operations on the graph (for versioning integrations) |
+| Namespace            | Purpose                                                                       |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `logseq.Editor`      | CRUD blocks, navigate pages, register slash commands, intercept editor events |
+| `logseq.App`         | App-level events, show notifications, prompt user input                       |
+| `logseq.DB`          | Query the graph database (read-only access to notes, pages, blocks)           |
+| `logseq.UI`          | Show side panels, modal dialogs, custom panels in the sidebar                 |
+| `logseq.Assets`      | Read/write files in the graph's assets folder                                 |
+| `logseq.FileStorage` | Persistent file storage for plugin data                                       |
+| `logseq.Git`         | Git operations on the graph (for versioning integrations)                     |
 
 ### Capabilities
 
@@ -52,13 +52,13 @@ Logseq plugins run in **sandboxed webviews** (iframes) and communicate with the 
 
 ## 2. Notion
 
-| Aspect | Details |
-|---|---|
+| Aspect                 | Details                                                        |
+| ---------------------- | -------------------------------------------------------------- |
 | **Has Plugin System?** | ❌ No in-app plugin system; REST API for external integrations |
-| **Technology** | REST API (any language); OAuth 2.0 / personal access tokens |
-| **Platform** | SaaS web app; native mobile |
-| **Docs** | https://developers.notion.com/ |
-| **License** | Proprietary |
+| **Technology**         | REST API (any language); OAuth 2.0 / personal access tokens    |
+| **Platform**           | SaaS web app; native mobile                                    |
+| **Docs**               | https://developers.notion.com/                                 |
+| **License**            | Proprietary                                                    |
 
 ### Integration Model
 
@@ -89,31 +89,31 @@ Notion does not have in-editor plugins. Instead, it provides:
 
 ## 3. Joplin
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ✅ Yes — TypeScript plugin system |
-| **Technology** | TypeScript; plugins run in sandboxed webviews |
-| **Platform** | Electron (desktop); React Native (mobile); Joplin Server (web) |
-| **Plugin Distribution** | Built-in plugin repository; manual install from `.jpl` files |
-| **Docs** | https://joplinapp.org/help/api/overview |
-| **Generator** | `generator-joplin` (Yeoman-based scaffolding) |
-| **License** | AGPL-3.0 |
+| Aspect                  | Details                                                        |
+| ----------------------- | -------------------------------------------------------------- |
+| **Has Plugin System?**  | ✅ Yes — TypeScript plugin system                              |
+| **Technology**          | TypeScript; plugins run in sandboxed webviews                  |
+| **Platform**            | Electron (desktop); React Native (mobile); Joplin Server (web) |
+| **Plugin Distribution** | Built-in plugin repository; manual install from `.jpl` files   |
+| **Docs**                | https://joplinapp.org/help/api/overview                        |
+| **Generator**           | `generator-joplin` (Yeoman-based scaffolding)                  |
+| **License**             | AGPL-3.0                                                       |
 
 ### API Surface
 
 Joplin plugins are npm packages that get compiled to a single `.jpl` file. The API (`joplin.plugins`) provides:
 
-| Namespace | Purpose |
-|---|---|
-| `joplin.data` | CRUD on notes, folders, tags, resources, and other data items |
-| `joplin.commands` | Register and execute editor commands |
-| `joplin.settings` | Register plugin settings (with UI in preferences) |
-| `joplin.dialogs` | Create custom dialogs (HTML-based) |
-| `joplin.views` | Register sidebar panels, editor panels (content rendered in webviews) |
-| `joplin.contentScripts` | Inject content scripts into the markdown editor |
-| `joplin.fs` | Read/write files in the plugin's data directory |
-| `joplin.workspace` | Monitor active editor, selection changes |
-| `joplin.search` | Full-text search across notes |
+| Namespace               | Purpose                                                               |
+| ----------------------- | --------------------------------------------------------------------- |
+| `joplin.data`           | CRUD on notes, folders, tags, resources, and other data items         |
+| `joplin.commands`       | Register and execute editor commands                                  |
+| `joplin.settings`       | Register plugin settings (with UI in preferences)                     |
+| `joplin.dialogs`        | Create custom dialogs (HTML-based)                                    |
+| `joplin.views`          | Register sidebar panels, editor panels (content rendered in webviews) |
+| `joplin.contentScripts` | Inject content scripts into the markdown editor                       |
+| `joplin.fs`             | Read/write files in the plugin's data directory                       |
+| `joplin.workspace`      | Monitor active editor, selection changes                              |
+| `joplin.search`         | Full-text search across notes                                         |
 
 ### Capabilities
 
@@ -137,13 +137,13 @@ Joplin plugins are npm packages that get compiled to a single `.jpl` file. The A
 
 ## 4. Typora
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ❌ No plugin system |
-| **Technology** | N/A |
-| **Platform** | Native (Electron-based internally, but distributed as closed-source binary) |
-| **Docs** | https://support.typora.io/ |
-| **License** | Proprietary (paid, $14.99 one-time) |
+| Aspect                 | Details                                                                     |
+| ---------------------- | --------------------------------------------------------------------------- |
+| **Has Plugin System?** | ❌ No plugin system                                                         |
+| **Technology**         | N/A                                                                         |
+| **Platform**           | Native (Electron-based internally, but distributed as closed-source binary) |
+| **Docs**               | https://support.typora.io/                                                  |
+| **License**            | Proprietary (paid, $14.99 one-time)                                         |
 
 ### Extension Model
 
@@ -165,13 +165,13 @@ Typora offers **zero extensibility** by design:
 
 ## 5. Mark Text
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ❌ No plugin system |
-| **Technology** | N/A |
-| **Platform** | Electron (TypeScript) |
-| **Docs** | https://marktext.me/ |
-| **License** | MIT |
+| Aspect                 | Details               |
+| ---------------------- | --------------------- |
+| **Has Plugin System?** | ❌ No plugin system   |
+| **Technology**         | N/A                   |
+| **Platform**           | Electron (TypeScript) |
+| **Docs**               | https://marktext.me/  |
+| **License**            | MIT                   |
 
 ### Extension Model
 
@@ -192,12 +192,12 @@ Mark Text is a WYSIWYG markdown editor with:
 
 ## 6. Bear
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ❌ No plugin system |
-| **Technology** | N/A |
-| **Platform** | Native (Swift/SwiftUI) — macOS and iOS only |
-| **License** | Proprietary (freemium) |
+| Aspect                 | Details                                     |
+| ---------------------- | ------------------------------------------- |
+| **Has Plugin System?** | ❌ No plugin system                         |
+| **Technology**         | N/A                                         |
+| **Platform**           | Native (Swift/SwiftUI) — macOS and iOS only |
+| **License**            | Proprietary (freemium)                      |
 
 ### Extension Model
 
@@ -220,12 +220,12 @@ Bear provides:
 
 ## 7. Craft
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ❌ No plugin system |
-| **Technology** | N/A |
-| **Platform** | Native (Swift/UIKit) — macOS, iOS, iPadOS, web |
-| **License** | Proprietary (freemium) |
+| Aspect                 | Details                                        |
+| ---------------------- | ---------------------------------------------- |
+| **Has Plugin System?** | ❌ No plugin system                            |
+| **Technology**         | N/A                                            |
+| **Platform**           | Native (Swift/UIKit) — macOS, iOS, iPadOS, web |
+| **License**            | Proprietary (freemium)                         |
 
 ### Extension Model
 
@@ -249,13 +249,13 @@ Craft offers:
 
 ## 8. AnyType
 
-| Aspect | Details |
-|---|---|
+| Aspect                 | Details                                              |
+| ---------------------- | ---------------------------------------------------- |
 | **Has Plugin System?** | ⚠️ Extensible via gRPC API (not traditional plugins) |
-| **Technology** | gRPC (protobuf); TypeScript client |
-| **Platform** | Electron (TypeScript); local-first, P2P |
-| **License** | Any Source Available License 1.0 (open code) |
-| **Repo** | https://github.com/anyproto/anytype-ts |
+| **Technology**         | gRPC (protobuf); TypeScript client                   |
+| **Platform**           | Electron (TypeScript); local-first, P2P              |
+| **License**            | Any Source Available License 1.0 (open code)         |
+| **Repo**               | https://github.com/anyproto/anytype-ts               |
 
 ### Extension Model
 
@@ -286,12 +286,12 @@ AnyType exposes a **gRPC middleware API** that allows programmatic interaction:
 
 ## 9. Heptabase
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ❌ No plugin system |
-| **Technology** | N/A |
-| **Platform** | Web (Electron wrapper); proprietary |
-| **License** | Proprietary (paid subscription) |
+| Aspect                 | Details                             |
+| ---------------------- | ----------------------------------- |
+| **Has Plugin System?** | ❌ No plugin system                 |
+| **Technology**         | N/A                                 |
+| **Platform**           | Web (Electron wrapper); proprietary |
+| **License**            | Proprietary (paid subscription)     |
 
 ### Extension Model
 
@@ -314,14 +314,14 @@ Heptabase has **no extension mechanism**:
 
 ## 10. Zettlr
 
-| Aspect | Details |
-|---|---|
+| Aspect                 | Details                                                   |
+| ---------------------- | --------------------------------------------------------- |
 | **Has Plugin System?** | ⚠️ Limited extensibility via snippets and custom commands |
-| **Technology** | TypeScript (Electron); snippet-based extensibility |
-| **Platform** | Electron |
-| **License** | GPL-3.0 |
-| **Repo** | https://github.com/Zettlr/Zettlr |
-| **Stars** | 13,500+ |
+| **Technology**         | TypeScript (Electron); snippet-based extensibility        |
+| **Platform**           | Electron                                                  |
+| **License**            | GPL-3.0                                                   |
+| **Repo**               | https://github.com/Zettlr/Zettlr                          |
+| **Stars**              | 13,500+                                                   |
 
 ### Extension Model
 
@@ -344,14 +344,14 @@ Zettlr's extensibility is modest but academic-focused:
 
 ## 11. Trilium Notes
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ⚠️ Scripting-based extensibility (not traditional plugins) |
-| **Technology** | JavaScript (backend); CKEditor5 (editor) |
-| **Platform** | Self-hosted (Node.js server + Electron/Java desktop); web-based |
-| **License** | AGPL-3.0 |
-| **Repo** | https://github.com/TriliumNext/Trilium |
-| **Stars** | 37,800+ |
+| Aspect                 | Details                                                         |
+| ---------------------- | --------------------------------------------------------------- |
+| **Has Plugin System?** | ⚠️ Scripting-based extensibility (not traditional plugins)      |
+| **Technology**         | JavaScript (backend); CKEditor5 (editor)                        |
+| **Platform**           | Self-hosted (Node.js server + Electron/Java desktop); web-based |
+| **License**            | AGPL-3.0                                                        |
+| **Repo**               | https://github.com/TriliumNext/Trilium                          |
+| **Stars**              | 37,800+                                                         |
 
 ### Extension Model
 
@@ -384,14 +384,14 @@ Trilium provides powerful extensibility via **scripts embedded in notes**:
 
 ## 12. Dendron
 
-| Aspect | Details |
-|---|---|
-| **Has Plugin System?** | ✅ VS Code extension + "Pods" extensibility |
-| **Technology** | TypeScript (VS Code extension) |
-| **Platform** | VS Code / VSCodium extension |
-| **License** | Apache-2.0 |
-| **Repo** | https://github.com/dendronhq/dendron |
-| **Status** | ⚠️ **Maintenance mode only** — active development has ceased |
+| Aspect                 | Details                                                      |
+| ---------------------- | ------------------------------------------------------------ |
+| **Has Plugin System?** | ✅ VS Code extension + "Pods" extensibility                  |
+| **Technology**         | TypeScript (VS Code extension)                               |
+| **Platform**           | VS Code / VSCodium extension                                 |
+| **License**            | Apache-2.0                                                   |
+| **Repo**               | https://github.com/dendronhq/dendron                         |
+| **Status**             | ⚠️ **Maintenance mode only** — active development has ceased |
 
 ### Extension Model
 
@@ -419,20 +419,20 @@ Dendron inherits VS Code's extension model and adds its own:
 
 ### Summary Table
 
-| App | Plugin System? | Language | Distribution | In-Editor Extensibility |
-|---|---|---|---|---|
-| **Logseq** | ✅ Full | JavaScript/TS | Marketplace | ✅ Commands, UI, data |
-| **Joplin** | ✅ Full | TypeScript | Repository | ✅ Commands, UI, data |
-| **Dendron** | ✅ VS Code-based | TypeScript | VS Code Marketplace | ✅ Via VS Code API + Pods |
-| **Trilium** | ⚠️ Scripting | JavaScript | In-note scripts | ⚠️ Custom widgets, backend JS |
-| **AnyType** | ⚠️ gRPC | Protobuf/TS | Internal API only | ❌ No in-editor UI |
-| **Zettlr** | ⚠️ Snippets | TypeScript | N/A | ⚠️ Text snippets only |
-| **Notion** | ❌ API-only | REST (any) | External services | ❌ No in-editor extensibility |
-| **Typora** | ❌ None | N/A | N/A | ❌ CSS themes only |
-| **Mark Text** | ❌ None | N/A | N/A | ❌ CSS themes only |
-| **Bear** | ❌ None | N/A | N/A | ❌ x-callback-url only |
-| **Craft** | ❌ None | N/A | N/A | ❌ AppleScript only |
-| **Heptabase** | ❌ None | N/A | N/A | ❌ Nothing |
+| App           | Plugin System?   | Language      | Distribution        | In-Editor Extensibility       |
+| ------------- | ---------------- | ------------- | ------------------- | ----------------------------- |
+| **Logseq**    | ✅ Full          | JavaScript/TS | Marketplace         | ✅ Commands, UI, data         |
+| **Joplin**    | ✅ Full          | TypeScript    | Repository          | ✅ Commands, UI, data         |
+| **Dendron**   | ✅ VS Code-based | TypeScript    | VS Code Marketplace | ✅ Via VS Code API + Pods     |
+| **Trilium**   | ⚠️ Scripting     | JavaScript    | In-note scripts     | ⚠️ Custom widgets, backend JS |
+| **AnyType**   | ⚠️ gRPC          | Protobuf/TS   | Internal API only   | ❌ No in-editor UI            |
+| **Zettlr**    | ⚠️ Snippets      | TypeScript    | N/A                 | ⚠️ Text snippets only         |
+| **Notion**    | ❌ API-only      | REST (any)    | External services   | ❌ No in-editor extensibility |
+| **Typora**    | ❌ None          | N/A           | N/A                 | ❌ CSS themes only            |
+| **Mark Text** | ❌ None          | N/A           | N/A                 | ❌ CSS themes only            |
+| **Bear**      | ❌ None          | N/A           | N/A                 | ❌ x-callback-url only        |
+| **Craft**     | ❌ None          | N/A           | N/A                 | ❌ AppleScript only           |
+| **Heptabase** | ❌ None          | N/A           | N/A                 | ❌ Nothing                    |
 
 ### Technology Trends
 
@@ -465,11 +465,13 @@ Based on the successful examples (Logseq, Joplin, Obsidian):
 ### The Gap for Basalt
 
 Most Markdown editors either:
+
 - Have **no plugin system at all** (majority)
 - Have a **JS/TS plugin system** (Logseq, Joplin) that's sandboxed in webviews
 - Leverage **VS Code's extension API** (Dendron)
 
 If Basalt is Electron-based (or web-based), a **TypeScript plugin system with a stable, versioned API** is the clear choice. The key differentiator could be:
+
 - A plugin system that works on **desktop AND web**
 - **Real-time collaboration** awareness in the plugin API
 - **First-class AI/LLM integration** points for plugins

@@ -253,7 +253,8 @@ export function runIsolationBenchmark(
     } catch (err) {
       results.push({
         variant: variant.name,
-        error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+        error:
+          err instanceof Error ? `${err.name}: ${err.message}` : String(err),
       });
       try {
         view.setState(originalState);
@@ -292,8 +293,7 @@ export function formatBenchmarkReport(
     ? "|---|---|---|---|---|---|---|---|"
     : "|---|---|---|---|---|---|---|";
   const lines = rows.map((r) => {
-    if (r.error)
-      return `| ${r.variant ?? "?"} | **ERROR: ${r.error}** |`;
+    if (r.error) return `| ${r.variant ?? "?"} | **ERROR: ${r.error}** |`;
     return hasVariants
       ? `| ${r.variant} | ${(r.sizeBytes! / 1024).toFixed(0)} | ${r.setDocMs!.toFixed(1)} | ${r.meanMs!.toFixed(2)} | ${r.p50Ms!.toFixed(2)} | ${r.p95Ms!.toFixed(2)} | ${r.maxMs!.toFixed(2)} | ${r.samples} |`
       : `| ${(r.sizeBytes! / 1024).toFixed(0)} | ${r.setDocMs!.toFixed(1)} | ${r.meanMs!.toFixed(2)} | ${r.p50Ms!.toFixed(2)} | ${r.p95Ms!.toFixed(2)} | ${r.maxMs!.toFixed(2)} | ${r.samples} |`;

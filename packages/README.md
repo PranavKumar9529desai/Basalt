@@ -5,16 +5,16 @@ primitives layer — no Tauri IPC, no business state.
 
 ## Package Overview
 
-| Package                                   | Responsibility                                                                  | Tauri? |
-| ----------------------------------------- | ------------------------------------------------------------------------------- | ------ |
-| [`@workspace/ui`](./ui)                   | Visual components. Props in, DOM out.                                           | Never  |
-| [`@workspace/editor`](./editor)           | CodeMirror 6 markdown surface — live preview, reading mode, block widgets (one Lezer grammar, ADR-033) | Never |
-| [`@workspace/views`](./views)             | View/leaf registries + LeafServices, the app-object seam for leaves (ADR-018)   | Never  |
-| [`@workspace/commands`](./commands)       | CommandService — global command registry (commands.json metadata + runtime callbacks) | Never |
-| [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey rules, when-clause evaluation, dispatch to command or action | Never |
-| [`@workspace/theme`](./theme)             | SAT token pipeline — tokens/ → `--sat-*` CSS vars + theme registry (`./manifest` only) | Never |
-| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/Tauri (ADR-021, ADR-044) | Never |
-| [`@workspace/benchmarks`](./benchmarks)   | Frontend benchmark framework — SurfaceSpec contract + restoration kernel (ADR-053) | Never |
+| Package                                   | Responsibility                                                                                         | Tauri? |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------ |
+| [`@workspace/ui`](./ui)                   | Visual components. Props in, DOM out.                                                                  | Never  |
+| [`@workspace/editor`](./editor)           | CodeMirror 6 markdown surface — live preview, reading mode, block widgets (one Lezer grammar, ADR-033) | Never  |
+| [`@workspace/views`](./views)             | View/leaf registries + LeafServices, the app-object seam for leaves (ADR-018)                          | Never  |
+| [`@workspace/commands`](./commands)       | CommandService — global command registry (commands.json metadata + runtime callbacks)                  | Never  |
+| [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey rules, when-clause evaluation, dispatch to command or action                | Never  |
+| [`@workspace/theme`](./theme)             | SAT token pipeline — tokens/ → `--sat-*` CSS vars + theme registry (`./manifest` only)                 | Never  |
+| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/Tauri (ADR-021, ADR-044)              | Never  |
+| [`@workspace/benchmarks`](./benchmarks)   | Frontend benchmark framework — SurfaceSpec contract + restoration kernel (ADR-053)                     | Never  |
 
 ## Dependency Map
 

@@ -46,7 +46,9 @@ function PropertyRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded px-1.5 py-0.5 hover:bg-[var(--sat-surface-3)] transition-colors">
-      <span className="text-[12px] text-[var(--sat-text-muted)] shrink-0">{label}</span>
+      <span className="text-[12px] text-[var(--sat-text-muted)] shrink-0">
+        {label}
+      </span>
       <span
         className={
           accent

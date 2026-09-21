@@ -164,4 +164,3 @@ pub fn create_untitled_canvas(
         name,
     })
 }
-

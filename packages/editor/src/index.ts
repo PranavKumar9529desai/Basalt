@@ -17,9 +17,7 @@ export { contextMenuExtension } from "./input/context-menu";
 export type { EditorConfig } from "./types";
 
 export type { EditorExtensionGroups } from "./editor-groups";
-export {
-  createEditorExtensionGroups,
-} from "./editor-groups";
+export { createEditorExtensionGroups } from "./editor-groups";
 export {
   createEditorExtensions,
   readingExtensions,
@@ -34,10 +32,12 @@ export {
   refreshTaskQueryWidgets,
   refreshBlockWidgets,
 } from "./block-widgets/task-query-widget";
-export type { TaskQuery, TaskRowActionFn } from "./block-widgets/task-query-widget";
+export type {
+  TaskQuery,
+  TaskRowActionFn,
+} from "./block-widgets/task-query-widget";
 
 export { requestPreviewRebuild } from "./preview/live-preview";
-
 
 export { buildTaskLine } from "./lib/task-line";
 

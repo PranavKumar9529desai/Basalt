@@ -76,7 +76,11 @@ describe("T4 — decoration spec produces real CM6 decorations", () => {
     const extensions = buildPluginExtensions({
       pluginId: "deco-test",
       extensions: [
-        { kind: "decoration", ranges: [[0, 5]], class: "plugin-test-highlight" },
+        {
+          kind: "decoration",
+          ranges: [[0, 5]],
+          class: "plugin-test-highlight",
+        },
       ],
     });
 
@@ -108,7 +112,10 @@ describe("T4 — keymap spec registers bindings", () => {
     const extensions = buildPluginExtensions({
       pluginId: "keymap-test",
       extensions: [
-        { kind: "keymap", bindings: [{ key: "Mod-d", command: "plugin:toggle" }] },
+        {
+          kind: "keymap",
+          bindings: [{ key: "Mod-d", command: "plugin:toggle" }],
+        },
       ],
     });
 

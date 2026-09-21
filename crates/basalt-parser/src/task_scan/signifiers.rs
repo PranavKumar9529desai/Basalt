@@ -10,8 +10,6 @@ use basalt_types::task::{
 use basalt_types::{TaskData, TaskPriority};
 use chrono::NaiveDate;
 
-
-
 pub(crate) fn scan_signifiers(
     input: &str,
     bytes: &[u8],
@@ -263,9 +261,7 @@ pub(crate) fn has_at(bytes: &[u8], j: usize, end: usize, pat: &str) -> bool {
 
 /// Whether any signifier emoji starts at `p` (boundary verified by caller).
 pub(crate) fn is_signifier_at(bytes: &[u8], p: usize, end: usize) -> bool {
-    SIGNIFIER_EMOJIS
-        .iter()
-        .any(|s| has_at(bytes, p, end, s))
+    SIGNIFIER_EMOJIS.iter().any(|s| has_at(bytes, p, end, s))
 }
 
 #[inline]

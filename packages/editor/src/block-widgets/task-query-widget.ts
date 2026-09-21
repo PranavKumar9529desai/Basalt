@@ -370,4 +370,3 @@ export const taskQueryBlockSpec: BlockWidgetSpec<TaskBlockSpecModel> = {
   span,
   render: renderWidget,
 };
-

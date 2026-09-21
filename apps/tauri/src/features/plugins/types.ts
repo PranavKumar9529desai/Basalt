@@ -104,4 +104,3 @@ export interface PluginEditorExtensionRegistration {
   specKind: string;
   jsonPayload: string;
 }
-

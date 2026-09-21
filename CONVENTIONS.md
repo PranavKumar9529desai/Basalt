@@ -62,36 +62,36 @@ features/tabs/hooks/useTabs.ts  ← internal, not imported cross-feature
 One concept = one word. These terms are reserved; do not introduce synonyms
 ("strip", "bar", "group", "session") for concepts that already have a name.
 
-| Term            | Means                                       | Canonical examples                                  |
-| --------------- | ------------------------------------------- | --------------------------------------------------- |
-| **view**        | A side-dock panel (ADR-018 / VS Code sense) | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
-| **leaf**        | The content type a tab renders              | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
-| **tab**         | An open item in the tab strip               | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
-| **pane**        | A tab container in the split-layout tree (ADR-032) | `PaneId`, `LayoutNode`, `ROOT_PANE_ID` |
-| **ribbon**      | Far-left quick-access bar                   | `Ribbon`, `RibbonItem`                              |
-| **dock**        | Collapsible side panel host                 | `SideDock`                                          |
-| **header band** | The 40px top row of the workspace grid      | `HeaderBandRule`                                    |
-| **active note** | The note open in the focused tab            | `useActiveNoteStore`                                |
-| **benchmark entry** | A measurable leaf surface registered for the bench kernel | `registerBenchmark({ id: "graph", … })` |
-| **surface**    | A leaf surface the bench kernel measures (modal/view/note/direct) | `SurfaceSpec`, `SurfaceKind`     |
-| **spec**       | A surface's declarative benchmark definition | `searchBenchSpec`, `graphBenchSpec`           |
-| **driver**     | The kernel's execution of one entry (rep pacing, gating, cleanup) | `runSurface`, `runEntry`          |
-| **kind**       | Surface restoration class (modal/view/note/direct) | `kind: "view"` in a registration        |
-| **tier**       | One fixture scale a surface runs (one run each) | `tiers: [{ id: "vault", … }]`              |
-| **fixture**    | The input a tier builds (real vault, synthetic doc, direct fn) | `build: async () => ({ size: 2000 })` |
-| **phase**      | One measured step of a spec (mount + interactions) | `{ id: "drag", run(ctx) }`                |
-| **mount phase** | The spec's first phase: open the leaf, resolve when interactive | `{ kind: "mount", id: "open-cold" }` |
-| **rep**        | One measured iteration of a phase (warmup + reps per phase) | `reps?: number`, `ctx.i` parity          |
-| **step**       | One kernel-measured commit/paint (sync or async) | `step(fn)`, `stepAsync(fn)`              |
-| **stat row**   | Per-phase statistics (n, commitP50/mean/p50/p95/max) | `StatRow`, `formatBenchmarkReport`       |
-| **plugin**     | A WASM component in `.basalt/plugins/<id>/` (ADR-054) | `.basalt/plugins/pomodoro/`, `PluginId`  |
-| **plugin host**| The deep Rust module managing discovery & sandbox lifecycle | `PluginHost::boot()`, `PluginHost`     |
-| **WIT world**  | Versioned typed contract defining guest imports & exports | `basalt:plugin/plugin@0.1.0`, `plugin.wit` |
-| **capability** | Manifest-declared permission token enforced at the host seam | `"vault:read"`, `"editor:cm6"`, `"net:http"` |
-| **guest SDK**  | Crate exporting WIT-generated bindings + author helpers | `basalt-plugin-sdk`, `generate_plugin!` |
-| **plugin port**| Host-side Rust trait seam decoupling host from app | `VaultPort`, `StoragePort`, `NetPort` |
-| **plugin adapter** | App-side concrete implementation of a plugin port | `AppVaultPort`, `AppStoragePort`      |
-| **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment |
+| Term                     | Means                                                                     | Canonical examples                                  |
+| ------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------- |
+| **view**                 | A side-dock panel (ADR-018 / VS Code sense)                               | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
+| **leaf**                 | The content type a tab renders                                            | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
+| **tab**                  | An open item in the tab strip                                             | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
+| **pane**                 | A tab container in the split-layout tree (ADR-032)                        | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
+| **ribbon**               | Far-left quick-access bar                                                 | `Ribbon`, `RibbonItem`                              |
+| **dock**                 | Collapsible side panel host                                               | `SideDock`                                          |
+| **header band**          | The 40px top row of the workspace grid                                    | `HeaderBandRule`                                    |
+| **active note**          | The note open in the focused tab                                          | `useActiveNoteStore`                                |
+| **benchmark entry**      | A measurable leaf surface registered for the bench kernel                 | `registerBenchmark({ id: "graph", … })`             |
+| **surface**              | A leaf surface the bench kernel measures (modal/view/note/direct)         | `SurfaceSpec`, `SurfaceKind`                        |
+| **spec**                 | A surface's declarative benchmark definition                              | `searchBenchSpec`, `graphBenchSpec`                 |
+| **driver**               | The kernel's execution of one entry (rep pacing, gating, cleanup)         | `runSurface`, `runEntry`                            |
+| **kind**                 | Surface restoration class (modal/view/note/direct)                        | `kind: "view"` in a registration                    |
+| **tier**                 | One fixture scale a surface runs (one run each)                           | `tiers: [{ id: "vault", … }]`                       |
+| **fixture**              | The input a tier builds (real vault, synthetic doc, direct fn)            | `build: async () => ({ size: 2000 })`               |
+| **phase**                | One measured step of a spec (mount + interactions)                        | `{ id: "drag", run(ctx) }`                          |
+| **mount phase**          | The spec's first phase: open the leaf, resolve when interactive           | `{ kind: "mount", id: "open-cold" }`                |
+| **rep**                  | One measured iteration of a phase (warmup + reps per phase)               | `reps?: number`, `ctx.i` parity                     |
+| **step**                 | One kernel-measured commit/paint (sync or async)                          | `step(fn)`, `stepAsync(fn)`                         |
+| **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                      | `StatRow`, `formatBenchmarkReport`                  |
+| **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-054)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
+| **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle               | `PluginHost::boot()`, `PluginHost`                  |
+| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin/plugin@0.1.0`, `plugin.wit`          |
+| **capability**           | Manifest-declared permission token enforced at the host seam              | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
+| **guest SDK**            | Crate exporting WIT-generated bindings + author helpers                   | `basalt-plugin-sdk`, `generate_plugin!`             |
+| **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |
+| **plugin adapter**       | App-side concrete implementation of a plugin port                         | `AppVaultPort`, `AppStoragePort`                    |
+| **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment              |
 
 Rules for every new component, hook, store, and file:
 
@@ -252,16 +252,16 @@ An agent that drifts from the structure gets a hard error at lint time, not a
 code-review comment. This is deliberate — the structure is load-bearing for
 future agents, so it is enforced, not recommended.
 
-| Rule | What it catches | When it fires |
-| ---- | --------------- | ------------- |
-| `basalt/no-cross-feature-imports` | `features/A` importing `features/B` internals | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt) |
-| `basalt/no-upward-layer-imports` | `features/` importing `shared/`, `app-shell/`, `routes/` | In any `features/<name>/` file whose relative import resolves upward |
-| `basalt/no-deep-feature-imports` | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt) |
-| `basalt/packages-no-tauri` | `packages/*` importing `@tauri-apps/*` | In any `packages/` file with a `@tauri-apps/*` import |
-| `basalt/no-base-ui-imports-in-apps` | Direct `@base-ui/react/*` in the app | In `apps/tauri/src/` |
-| `basalt/no-raw-button-in-apps` | Raw `<button>` where shadcn `Button` is required | In `apps/tauri/src/` (inline-disable comments for the documented exempt chrome) |
-| `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6) | Any identifier matching the banned patterns, minus data-compat exemptions |
-| `import/no-cycle` | Module cycle > 20 hops | Project module graph, multi-file |
+| Rule                                                   | What it catches                                                                                                          | When it fires                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `basalt/no-cross-feature-imports`                      | `features/A` importing `features/B` internals                                                                            | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt)                |
+| `basalt/no-upward-layer-imports`                       | `features/` importing `shared/`, `app-shell/`, `routes/`                                                                 | In any `features/<name>/` file whose relative import resolves upward                                                            |
+| `basalt/no-deep-feature-imports`                       | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt) |
+| `basalt/packages-no-tauri`                             | `packages/*` importing `@tauri-apps/*`                                                                                   | In any `packages/` file with a `@tauri-apps/*` import                                                                           |
+| `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                     | In `apps/tauri/src/`                                                                                                            |
+| `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                         | In `apps/tauri/src/` (inline-disable comments for the documented exempt chrome)                                                 |
+| `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                           | Any identifier matching the banned patterns, minus data-compat exemptions                                                       |
+| `import/no-cycle`                                      | Module cycle > 20 hops                                                                                                   | Project module graph, multi-file                                                                                                |
 
 **Implication for agents:** never "fix" an architecture violation in code-only
 silence — the fix is to route the import/name through the canonical surface the

@@ -85,9 +85,7 @@ type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
 /// Lock the plugin host slot for an operation. Single seam for every
 /// app-side `with_host*` / guest-call entry point (acquired inside a blocking
 /// closure, never across an await).
-fn lock_host_slot(
-    slot: &HostSlot,
-) -> AppResult<MutexGuard<'_, Option<(String, PluginHost)>>> {
+fn lock_host_slot(slot: &HostSlot) -> AppResult<MutexGuard<'_, Option<(String, PluginHost)>>> {
     slot.lock().map_err(|_| AppError::LockPoisoned("plugins"))
 }
 
@@ -101,9 +99,9 @@ pub fn execute_command_unlocked(slot: &HostSlot, command_id: &str) -> AppResult<
         let (_, host) = guard
             .as_mut()
             .ok_or_else(|| AppError::Other("plugin host not booted".into()))?;
-        let owner = host.command_owner(command_id).ok_or_else(|| {
-            AppError::Other(format!("no plugin owns command `{command_id}`"))
-        })?;
+        let owner = host
+            .command_owner(command_id)
+            .ok_or_else(|| AppError::Other(format!("no plugin owns command `{command_id}`")))?;
         host.take_guest_call(&owner).map_err(AppError::from)?
     };
     let run = call.run_command(command_id);

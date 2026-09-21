@@ -11,8 +11,12 @@ describe("<StatusBar />", () => {
   });
 
   it("renders live word count and character count for active note", () => {
-    useActiveNoteStore.getState().setActiveNote({ path: "/vault/test.md", name: "test.md" });
-    useActiveNoteStore.getState().setDocStats({ words: 1250, characters: 8400 });
+    useActiveNoteStore
+      .getState()
+      .setActiveNote({ path: "/vault/test.md", name: "test.md" });
+    useActiveNoteStore
+      .getState()
+      .setDocStats({ words: 1250, characters: 8400 });
 
     render(<StatusBar />);
     expect(screen.getByText("1,250 words")).toBeInTheDocument();

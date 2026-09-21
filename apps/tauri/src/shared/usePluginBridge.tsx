@@ -215,7 +215,15 @@ export function usePluginBridge(): void {
 
     // Clean up inactive plugins from workbench store slices
     cleanupInactivePlugins(activePluginIds);
-  }, [plugins, cleanupInactivePlugins, dockOpenView, registerCommandOnce, registerViewOnce, registerLeafOnce, runCommand]);
+  }, [
+    plugins,
+    cleanupInactivePlugins,
+    dockOpenView,
+    registerCommandOnce,
+    registerViewOnce,
+    registerLeafOnce,
+    runCommand,
+  ]);
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
@@ -244,55 +252,43 @@ export function usePluginBridge(): void {
         "plugin://registry/command",
         (event) => {
           const { commandId, title, pluginId } = event.payload;
-          registerCommandOnce(
-            commandId,
-            title,
-            pluginId || "Plugins",
-            () => runCommand(commandId),
+          registerCommandOnce(commandId, title, pluginId || "Plugins", () =>
+            runCommand(commandId),
           );
         },
       ),
     );
 
     track(
-      listen<PluginViewRegistration>(
-        "plugin://registry/view",
-        (event) => {
-          const reg = event.payload;
-          let map = pluginViews.get(reg.pluginId);
-          if (!map) {
-            map = new Map();
-            pluginViews.set(reg.pluginId, map);
-          }
-          map.set(reg.viewId, reg);
-          registerViewOnce(reg);
-        },
-      ),
+      listen<PluginViewRegistration>("plugin://registry/view", (event) => {
+        const reg = event.payload;
+        let map = pluginViews.get(reg.pluginId);
+        if (!map) {
+          map = new Map();
+          pluginViews.set(reg.pluginId, map);
+        }
+        map.set(reg.viewId, reg);
+        registerViewOnce(reg);
+      }),
     );
 
     track(
-      listen<PluginLeafRegistration>(
-        "plugin://registry/leaf",
-        (event) => {
-          const reg = event.payload;
-          let map = pluginLeaves.get(reg.pluginId);
-          if (!map) {
-            map = new Map();
-            pluginLeaves.set(reg.pluginId, map);
-          }
-          map.set(reg.leafType, reg);
-          registerLeafOnce(reg);
-        },
-      ),
+      listen<PluginLeafRegistration>("plugin://registry/leaf", (event) => {
+        const reg = event.payload;
+        let map = pluginLeaves.get(reg.pluginId);
+        if (!map) {
+          map = new Map();
+          pluginLeaves.set(reg.pluginId, map);
+        }
+        map.set(reg.leafType, reg);
+        registerLeafOnce(reg);
+      }),
     );
 
     track(
-      listen<PluginRibbonRegistration>(
-        "plugin://registry/ribbon",
-        (event) => {
-          addRibbonItem(event.payload);
-        },
-      ),
+      listen<PluginRibbonRegistration>("plugin://registry/ribbon", (event) => {
+        addRibbonItem(event.payload);
+      }),
     );
 
     track(
@@ -305,48 +301,34 @@ export function usePluginBridge(): void {
     );
 
     track(
-      listen<PluginModalPayload>(
-        "plugin://modal",
-        (event) => {
-          openModal(event.payload);
-        },
-      ),
+      listen<PluginModalPayload>("plugin://modal", (event) => {
+        openModal(event.payload);
+      }),
     );
 
     track(
-      listen<PluginPromptPayload>(
-        "plugin://ui/prompt",
-        (event) => {
-          openPrompt(event.payload);
-        },
-      ),
+      listen<PluginPromptPayload>("plugin://ui/prompt", (event) => {
+        openPrompt(event.payload);
+      }),
     );
 
     track(
-      listen<PluginOpenLeafPayload>(
-        "plugin://ui/open-leaf",
-        (event) => {
-          const leafType = event.payload.leafType;
-          if (!leafRegistry.get(leafType)) {
-            console.warn(
-              `[plugins] open-leaf for unregistered leaf ${leafType}`,
-            );
-            return;
-          }
-          openView(leafType, {
-            title: leafRegistry.get(leafType)?.name ?? leafType,
-          });
-        },
-      ),
+      listen<PluginOpenLeafPayload>("plugin://ui/open-leaf", (event) => {
+        const leafType = event.payload.leafType;
+        if (!leafRegistry.get(leafType)) {
+          console.warn(`[plugins] open-leaf for unregistered leaf ${leafType}`);
+          return;
+        }
+        openView(leafType, {
+          title: leafRegistry.get(leafType)?.name ?? leafType,
+        });
+      }),
     );
 
     track(
-      listen<PluginNoticePayload>(
-        "plugin://notice",
-        (event) => {
-          addNotice(event.payload.message, event.payload.timeoutMs);
-        },
-      ),
+      listen<PluginNoticePayload>("plugin://notice", (event) => {
+        addNotice(event.payload.message, event.payload.timeoutMs);
+      }),
     );
 
     track(
@@ -359,12 +341,9 @@ export function usePluginBridge(): void {
     );
 
     track(
-      listen<PluginEventMessage>(
-        "plugin://event",
-        (event) => {
-          pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
-        },
-      ),
+      listen<PluginEventMessage>("plugin://event", (event) => {
+        pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
+      }),
     );
 
     return () => {
@@ -382,5 +361,18 @@ export function usePluginBridge(): void {
         leafRegistry.unregister(leafType);
       }
     };
-  }, [addNotice, addRibbonItem, setStatusBarItem, addEditorExtension, openModal, openPrompt, dockOpenView, openView, registerCommandOnce, registerViewOnce, registerLeafOnce, runCommand]);
+  }, [
+    addNotice,
+    addRibbonItem,
+    setStatusBarItem,
+    addEditorExtension,
+    openModal,
+    openPrompt,
+    dockOpenView,
+    openView,
+    registerCommandOnce,
+    registerViewOnce,
+    registerLeafOnce,
+    runCommand,
+  ]);
 }

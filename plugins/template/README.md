@@ -7,13 +7,17 @@ Starter template for authoring a WebAssembly plugin for the **Basalt** workspace
 ## Quick Start for Developers & AI Agents
 
 ### 1. Copy the Template
+
 Copy this directory into your plugin crate (e.g., `plugins/myplugin` or a separate worktree):
+
 ```bash
 cp -r plugins/template plugins/myplugin
 ```
 
 ### 2. Configure `manifest.json`
+
 Update `manifest.json` with your plugin's metadata and required capabilities:
+
 ```json
 {
   "id": "basalt.myplugin",
@@ -34,6 +38,7 @@ Update `manifest.json` with your plugin's metadata and required capabilities:
 ```
 
 ### 3. Implement Plugin Logic (`src/lib.rs`)
+
 Write your plugin logic using the `basalt_plugin_sdk::generate_plugin!()` macro and implement the `Guest` trait.
 
 ```rust
@@ -71,15 +76,20 @@ export!(Plugin);
 ```
 
 ### 4. Build the Component
+
 Compile targeting WebAssembly System Interface (`wasm32-wasip2`):
+
 ```bash
 cargo build --target wasm32-wasip2 --release
 ```
+
 The compiled binary will be produced at:
 `target/wasm32-wasip2/release/basalt_plugin_<name>.wasm`
 
 ### 5. Install into Basalt
+
 To test in Basalt, place the binary and manifest in your active vault:
+
 ```bash
 mkdir -p <vault>/.basalt/plugins/basalt.myplugin/
 cp target/wasm32-wasip2/release/basalt_plugin_myplugin.wasm <vault>/.basalt/plugins/basalt.myplugin/plugin.wasm
@@ -91,6 +101,7 @@ cp manifest.json <vault>/.basalt/plugins/basalt.myplugin/manifest.json
 ## Key Recipes & Patterns
 
 ### Recipe A: Making HTTPS Requests (`net:http`)
+
 ```rust
 use basalt::plugin::net;
 
@@ -105,6 +116,7 @@ fn fetch_json(url: &str) -> Result<String, String> {
 ```
 
 ### Recipe B: Creating Notes with Structured Frontmatter (`vault:write`)
+
 ```rust
 use basalt::plugin::vault;
 
@@ -113,13 +125,14 @@ fn create_clip_note(title: &str, url: &str, content: &str) -> Result<(), String>
     let markdown = format!(
         "---\ntitle: \"{title}\"\nsource: \"{url}\"\nclipped: true\n---\n\n# {title}\n\n{content}\n"
     );
-    
+
     // create_note automatically creates parent directories if needed
     vault::create_note(&filename, &markdown)
 }
 ```
 
 ### Recipe C: Persistent Key-Value Storage (`storage:kv`)
+
 ```rust
 use basalt::plugin::storage;
 
@@ -133,6 +146,7 @@ fn load_preference(key: &str) -> Option<String> {
 ```
 
 ### Recipe D: Subscribing to Vault Events
+
 ```rust
 use basalt::plugin::events;
 
@@ -151,7 +165,9 @@ fn handle_event(name: String, payload: String) {
 ---
 
 ## Cleanroom Rule for AI Agents
+
 When building a plugin, **do NOT** read or depend on Basalt internal crates. Rely purely on:
+
 1. `basalt-plugin-sdk`
 2. `wit-bindgen = "0.62"`
 3. Standard third-party Rust crates (`serde`, `serde_json`, etc.)

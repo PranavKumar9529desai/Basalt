@@ -17,11 +17,11 @@ Source of truth is the three token layers in `tokens/`, each a JSON object
 whose keys become CSS variable names and whose values may reference earlier
 layers with `{dotted.path}` references:
 
-| Layer      | File             | Purpose                                                                                |
-| ---------- | ---------------- | -------------------------------------------------------------------------------------- |
-| **Base**   | `base.json`      | Raw values — hex colors, px sizes, font stacks. Doubles as the **default dark theme** emitted into `:root {}`. |
-| **Semantic** | `semantic.json` | Named roles — `surface.1 = {palette.surface1}`. Describes what a token is _for_.         |
-| **Component** | `component.json` | Context-specific tokens — `editor.heading1`, `graph.node`, `syntax.keyword`.            |
+| Layer         | File             | Purpose                                                                                                        |
+| ------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Base**      | `base.json`      | Raw values — hex colors, px sizes, font stacks. Doubles as the **default dark theme** emitted into `:root {}`. |
+| **Semantic**  | `semantic.json`  | Named roles — `surface.1 = {palette.surface1}`. Describes what a token is _for_.                               |
+| **Component** | `component.json` | Context-specific tokens — `editor.heading1`, `graph.node`, `syntax.keyword`.                                   |
 
 `build.ts` (the `build:tokens` script, `bun run build.ts`):
 
@@ -60,25 +60,25 @@ dashes: `surface.1` → `--sat-surface-1`, `primaryDarker` →
 `--sat-excalidraw-primary-darker`; single-word runs such as `surface1` keep
 their casing):
 
-| Prefix                | Source      | Purpose                                                        |
-| --------------------- | ----------- | -------------------------------------------------------------- |
-| `--sat-palette-*`     | base        | Raw palette values (hex colors incl. code syntax palette). Emitted but not consumed directly by components[^palette]. |
-| `--sat-radius-*`      | base        | Border radius scale (`sm`,`md`,`lg`,`pill`)                    |
-| `--sat-spacing-*`     | base        | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                       |
-| `--sat-shadow-*`      | base        | Box-shadow scale (`sm`,`md`,`lg`)                              |
-| `--sat-font-*`        | base        | Font stacks (`sans`, `mono`)                                   |
-| `--sat-surface-*`     | semantic    | Background layers (`1`,`2`,`3`)                                |
-| `--sat-text-*`        | semantic    | Text (`primary`,`muted`,`inverse`)                             |
-| `--sat-accent-*`      | semantic    | Brand/action (`primary`,`strong`)                              |
-| `--sat-border-*`      | semantic    | Structural border (`default`)                                  |
-| `--sat-state-*`       | semantic    | Semantic states (`success`,`warning`,`danger`,`info`)          |
-| `--sat-focus-*`       | semantic    | Focus indicator (`ring`)                                       |
-| `--sat-editor-*`      | semantic + component | Editor surface (caret, background, headings 1–7, title, section labels, property rows, code blocks, popovers, inline/blockquote) |
-| `--sat-layout-*`      | component   | Layout chrome (surface roles, border/divider, shadow + radius mappings) |
-| `--sat-graph-*`       | component   | Graph view (background, node, tag, attachment, edge, label, hover states) |
-| `--sat-excalidraw-*`  | component   | Drawing canvas (primary + derived mixes, select/focus highlights) |
-| `--sat-syntax-*`      | component   | Code syntax highlighting (keyword, string, number, comment, … 21 roles) |
-| `--sat-control-*`     | component   | Interactive controls (`focus-ring`)                            |
+| Prefix               | Source               | Purpose                                                                                                                          |
+| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `--sat-palette-*`    | base                 | Raw palette values (hex colors incl. code syntax palette). Emitted but not consumed directly by components[^palette].            |
+| `--sat-radius-*`     | base                 | Border radius scale (`sm`,`md`,`lg`,`pill`)                                                                                      |
+| `--sat-spacing-*`    | base                 | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                                                                                         |
+| `--sat-shadow-*`     | base                 | Box-shadow scale (`sm`,`md`,`lg`)                                                                                                |
+| `--sat-font-*`       | base                 | Font stacks (`sans`, `mono`)                                                                                                     |
+| `--sat-surface-*`    | semantic             | Background layers (`1`,`2`,`3`)                                                                                                  |
+| `--sat-text-*`       | semantic             | Text (`primary`,`muted`,`inverse`)                                                                                               |
+| `--sat-accent-*`     | semantic             | Brand/action (`primary`,`strong`)                                                                                                |
+| `--sat-border-*`     | semantic             | Structural border (`default`)                                                                                                    |
+| `--sat-state-*`      | semantic             | Semantic states (`success`,`warning`,`danger`,`info`)                                                                            |
+| `--sat-focus-*`      | semantic             | Focus indicator (`ring`)                                                                                                         |
+| `--sat-editor-*`     | semantic + component | Editor surface (caret, background, headings 1–7, title, section labels, property rows, code blocks, popovers, inline/blockquote) |
+| `--sat-layout-*`     | component            | Layout chrome (surface roles, border/divider, shadow + radius mappings)                                                          |
+| `--sat-graph-*`      | component            | Graph view (background, node, tag, attachment, edge, label, hover states)                                                        |
+| `--sat-excalidraw-*` | component            | Drawing canvas (primary + derived mixes, select/focus highlights)                                                                |
+| `--sat-syntax-*`     | component            | Code syntax highlighting (keyword, string, number, comment, … 21 roles)                                                          |
+| `--sat-control-*`    | component            | Interactive controls (`focus-ring`)                                                                                              |
 
 `tokens/schema.json` is a JSON Schema of the token file shape, but it only
 enumerates the base-layer families (`palette`, `radius`, `spacing`, `shadow`,
@@ -129,12 +129,17 @@ scheme" dropdown ([ADR-037](../../docs/adr/037-settings-system-architecture.md))
 tokens, so shadcn components resolve through the token system ([ADR-003](../../docs/adr/003-shadcn-radix-over-raw-html.md)):
 
 ```css
---background: var(--sat-surface-1);        --foreground: var(--sat-text-primary);
---card: var(--sat-surface-2);              --primary: var(--sat-accent-primary);
---muted: var(--sat-surface-3);             --accent: var(--sat-editor-popover-active-bg);
---destructive: var(--sat-state-danger);    --border: var(--sat-layout-border);
---input: var(--sat-layout-border);         --ring: var(--sat-control-focus-ring);
---radius: var(--sat-layout-radius-md);     /* …plus popover/secondary overrides */
+--background: var(--sat-surface-1);
+--foreground: var(--sat-text-primary);
+--card: var(--sat-surface-2);
+--primary: var(--sat-accent-primary);
+--muted: var(--sat-surface-3);
+--accent: var(--sat-editor-popover-active-bg);
+--destructive: var(--sat-state-danger);
+--border: var(--sat-layout-border);
+--input: var(--sat-layout-border);
+--ring: var(--sat-control-focus-ring);
+--radius: var(--sat-layout-radius-md); /* …plus popover/secondary overrides */
 ```
 
 Bridge aliases are defined once in `:root` and inherit across theme blocks via
@@ -146,6 +151,7 @@ the var indirection, so themes never override the bridge names themselves.
 The package is `private` / `workspace:*`-consumed; the token/theme sources are
 not runtime exports.
 
-[^palette]: Known limitation (ADR-002): `--sat-palette-*` exists as scaffolding
-for themes sharing one palette entry across roles; components consume the
-semantic/component layers.
+[^palette]:
+    Known limitation (ADR-002): `--sat-palette-*` exists as scaffolding
+    for themes sharing one palette entry across roles; components consume the
+    semantic/component layers.

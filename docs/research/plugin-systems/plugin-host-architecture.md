@@ -16,6 +16,7 @@ Basalt needs a plugin system that lets third-party code extend the workspace. Th
 - **Zed's model** (WASM Component Model, wasmtime, WIT worlds) provides hard memory isolation, typed contracts, and proven production use — the emerging gold standard for Rust desktop apps.
 
 Basalt should adopt the **Zed model** because:
+
 1. We already have WASM infrastructure (`crates/basalt-wasm/` with `graph-wasm` and `frontmatter-wasm`).
 2. We already implemented most popular Obsidian features natively (DQL, kanban, drawing, tasks, graph, templates, calendar). Plugins are for the **long tail** — integrations, custom views, editor extensions — not recreating the ecosystem.
 3. WASM gives us **security for free**: plugins literally cannot escape their WIT imports.
@@ -24,15 +25,15 @@ Basalt should adopt the **Zed model** because:
 
 ## 2. What We Already Have
 
-| Infrastructure | Location | Relevance |
-|---|---|---|
-| Registry-driven shell (ADR-018) | `app-shell/registrations.ts`, `viewRegistry`, `leafRegistry`, `commandService` | Plugins register through identical path as first-party features |
-| Core plugin architecture (ADR-036) | `features/*/`, `commands/*/` | The `registerView`, `addCommand`, `addRibbonIcon`, `addSettingTab` surfaces already exist |
-| Three-tier settings (ADR-037) | Tier 3: `.basalt/plugins/<id>/data.json` | Plugin private storage already designed |
-| WASM bridges | `crates/basalt-wasm/` (graph-wasm, frontmatter-wasm) | C-ABI WASM bridge pattern proven; wasmtime already a dependency |
-| CM6 editor | `packages/editor/` with block-widget kernel (ADR-019/022/029) | Extension points: CM6 `Extension` objects, `Compartment` for mode switching |
-| Vault API | `crates/basalt-vault/` | Structured read/write through `Vault` type |
-| Search index | `crates/basalt-search/` (Tantivy + Nucleo) | Query API for plugins |
+| Infrastructure                     | Location                                                                       | Relevance                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Registry-driven shell (ADR-018)    | `app-shell/registrations.ts`, `viewRegistry`, `leafRegistry`, `commandService` | Plugins register through identical path as first-party features                           |
+| Core plugin architecture (ADR-036) | `features/*/`, `commands/*/`                                                   | The `registerView`, `addCommand`, `addRibbonIcon`, `addSettingTab` surfaces already exist |
+| Three-tier settings (ADR-037)      | Tier 3: `.basalt/plugins/<id>/data.json`                                       | Plugin private storage already designed                                                   |
+| WASM bridges                       | `crates/basalt-wasm/` (graph-wasm, frontmatter-wasm)                           | C-ABI WASM bridge pattern proven; wasmtime already a dependency                           |
+| CM6 editor                         | `packages/editor/` with block-widget kernel (ADR-019/022/029)                  | Extension points: CM6 `Extension` objects, `Compartment` for mode switching               |
+| Vault API                          | `crates/basalt-vault/`                                                         | Structured read/write through `Vault` type                                                |
+| Search index                       | `crates/basalt-search/` (Tantivy + Nucleo)                                     | Query API for plugins                                                                     |
 
 ---
 
@@ -158,15 +159,15 @@ pub struct PluginContext<'a> {
 
 ## 4. Comparison
 
-| Dimension | Design 1 (Minimal) | Design 2 (Flexible) | Design 3 (Common) |
-|---|---|---|---|
-| **Entry points** | 2 | 15 | 5 |
-| **Depth** | Maximum | Shallow | High |
-| **Leverage** | Highest per call site | Lowest | High + escape hatch |
-| **Runtime control** | None | Full | Enable/disable only |
-| **Error isolation** | Binary (all-or-nothing) | Per-plugin | Per-plugin (skips + logs) |
-| **Learning curve** | Trivial | Steep | Trivial for common case |
-| **Testing** | One mock, one test | Many mocks, many tests | Mock for boot, focused tests for enable/disable |
+| Dimension           | Design 1 (Minimal)      | Design 2 (Flexible)    | Design 3 (Common)                               |
+| ------------------- | ----------------------- | ---------------------- | ----------------------------------------------- |
+| **Entry points**    | 2                       | 15                     | 5                                               |
+| **Depth**           | Maximum                 | Shallow                | High                                            |
+| **Leverage**        | Highest per call site   | Lowest                 | High + escape hatch                             |
+| **Runtime control** | None                    | Full                   | Enable/disable only                             |
+| **Error isolation** | Binary (all-or-nothing) | Per-plugin             | Per-plugin (skips + logs)                       |
+| **Learning curve**  | Trivial                 | Steep                  | Trivial for common case                         |
+| **Testing**         | One mock, one test      | Many mocks, many tests | Mock for boot, focused tests for enable/disable |
 
 ---
 
@@ -244,14 +245,14 @@ The `PluginHost` is a deep module. Inside it, the implementation is composed of 
 
 ### Internal modules (all private, tested through `PluginHost`'s interface):
 
-| Module | Responsibility | Seam (for tests) | Dependencies |
-|---|---|---|---|
-| `PluginDiscovery` | Scan `.basalt/plugins/`, parse manifests, validate WIT worlds, topological sort by dependencies | Internal — test with mock filesystem | Category 2 (local-substitutable: in-memory FS) |
-| `PluginLifecycle` | Per-plugin state machine (Loaded→Initialized→Running→Disabled→Unloaded), error isolation, dependency-ordered init/teardown | Internal — test with stub WASM modules | Category 1 (in-process) |
-| `WasmtimeEngine` | Shared engine, component compilation/caching, per-plugin Store creation, epoch interruption | Internal — test with minimal WIT components | Category 1 (in-process) |
-| `HostFunctions` | WIT-generated host function implementations that delegate to ports | Internal — test with mock ports | Category 1 + Category 3 (ports for vault, registries) |
-| `RegistryAdapter` | Bridges plugin WIT calls to existing registries (viewRegistry, commandService, etc.) | Internal — test with mock registries | Category 3 (cross-seam to webview registries) |
-| `CapabilityEnforcer` | Checks plugin manifest capabilities against granted set, rejects unauthorized WIT calls | Internal — test with capability sets | Category 1 (in-process) |
+| Module               | Responsibility                                                                                                             | Seam (for tests)                            | Dependencies                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
+| `PluginDiscovery`    | Scan `.basalt/plugins/`, parse manifests, validate WIT worlds, topological sort by dependencies                            | Internal — test with mock filesystem        | Category 2 (local-substitutable: in-memory FS)        |
+| `PluginLifecycle`    | Per-plugin state machine (Loaded→Initialized→Running→Disabled→Unloaded), error isolation, dependency-ordered init/teardown | Internal — test with stub WASM modules      | Category 1 (in-process)                               |
+| `WasmtimeEngine`     | Shared engine, component compilation/caching, per-plugin Store creation, epoch interruption                                | Internal — test with minimal WIT components | Category 1 (in-process)                               |
+| `HostFunctions`      | WIT-generated host function implementations that delegate to ports                                                         | Internal — test with mock ports             | Category 1 + Category 3 (ports for vault, registries) |
+| `RegistryAdapter`    | Bridges plugin WIT calls to existing registries (viewRegistry, commandService, etc.)                                       | Internal — test with mock registries        | Category 3 (cross-seam to webview registries)         |
+| `CapabilityEnforcer` | Checks plugin manifest capabilities against granted set, rejects unauthorized WIT calls                                    | Internal — test with capability sets        | Category 1 (in-process)                               |
 
 ---
 
@@ -424,6 +425,7 @@ world basalt-plugin {
 5. **Option types for optional params**: `list-notes(dir: option<string>)` — callers pass `null` for "all notes".
 
 ### T6 prototype findings (2026-09-16) — WIT corrections
+
     The above WIT block was validated by building a real sample plugin
     (throwaway `tmp-plugin-sdk/`, gitignored). The corrected WIT is preserved
     at `docs/research/plugin-systems/wit/plugin.wit` and MUST be the source
@@ -476,6 +478,7 @@ Toolchain proven: `wit-bindgen = "0.62"` + `crate-type = ["cdylib"]` +
 ```
 
 The `capabilities` array is the **capability manifest**. The host:
+
 1. Reads it at discovery time.
 2. Validates it against the allowed capability set (what the WIT world supports).
 3. Passes a `CapabilityGranter` to the per-plugin Store that only grants declared capabilities.
@@ -501,12 +504,12 @@ EditorController adds it to the shared extension Compartment
 
 **Extension kinds** (declarative, not arbitrary CM6 code):
 
-| Kind | What it does | JSON payload |
-|---|---|---|
-| `decoration` | Marks text with CSS classes or widgets | `{ from, to, class?, widget? }` |
-| `state-field` | Adds state to the editor (read by other extensions) | `{ state, effects }` |
-| `view-plugin` | Adds a view-layer behavior (scroll handler, etc.) | `{ plugin }` |
-| `keymap` | Adds keyboard shortcuts | `{ key, command }` |
+| Kind          | What it does                                        | JSON payload                    |
+| ------------- | --------------------------------------------------- | ------------------------------- |
+| `decoration`  | Marks text with CSS classes or widgets              | `{ from, to, class?, widget? }` |
+| `state-field` | Adds state to the editor (read by other extensions) | `{ state, effects }`            |
+| `view-plugin` | Adds a view-layer behavior (scroll handler, etc.)   | `{ plugin }`                    |
+| `keymap`      | Adds keyboard shortcuts                             | `{ key, command }`              |
 
 This is deliberately **not** arbitrary CM6 extension code. Plugins describe _what_ they want (a decoration, a keymap binding), and the host constructs the real CM6 `Extension`. This keeps plugins in the WASM sandbox — they can't inject arbitrary JavaScript into the webview.
 
@@ -603,6 +606,7 @@ apps/tauri/src/
 ## 12. Migration Path
 
 ### Phase 0: Foundation (this ADR)
+
 - `crates/basalt-plugin-host/` with `PluginHost` interface
 - WIT world definition (`plugin.wit`)
 - Wasmtime engine with component cache
@@ -612,26 +616,31 @@ apps/tauri/src/
 - `boot()` + `shutdown()` + `plugins()` working end-to-end
 
 ### Phase 1: Editor Extensions
+
 - HostFunctions for `editor::register_extension`
 - CM6 extension bridge (WASM → declarative spec → CM6 Extension)
 - `decoration` + `keymap` extension kinds
 
 ### Phase 2: Full UI
+
 - HostFunctions for `ui::register_view` (dock panels)
 - HostFunctions for `ui::add_ribbon_icon`, `ui::add_status_bar`
 - CM6 `state-field` + `view-plugin` extension kinds
 
 ### Phase 3: Network + Search
+
 - HostFunctions for `net::http_request`
 - HostFunctions for `search::query`
 - Capability enforcement for gated calls
 
 ### Phase 4: JS Plugin Support
+
 - Javy or QuickJS→WASM compilation pipeline
 - `basalt-plugin-js/` guest SDK for JS/TS authors
 - Same WIT world, different compilation target
 
 ### Phase 5: Marketplace
+
 - Plugin registry (GitHub-based, like Obsidian)
 - In-app discovery and install
 - Auto-update mechanism
@@ -642,15 +651,15 @@ apps/tauri/src/
 
 Following the "interface is the test surface" principle:
 
-| Module | Test approach | Why |
-|---|---|---|
-| `PluginHost` | Integration test: boot with mock plugins, verify registries populated | Tests the whole depth through the public interface |
-| `PluginDiscovery` | Unit test with in-memory filesystem + mock manifests | Category 2 dependency — local-substitutable |
-| `PluginLifecycle` | Unit test with stub WASM modules (minimal WIT components) | Category 1 — in-process |
-| `WasmtimeEngine` | Unit test with minimal WIT component | Category 1 — in-process |
-| `HostFunctions` | Unit test with mock ports (mock vault, mock registries) | Category 3 — ports at the seam |
-| `RegistryAdapter` | Unit test with mock registries | Category 3 — cross-seam |
-| `CapabilityEnforcer` | Unit test with capability sets | Category 1 — in-process |
+| Module               | Test approach                                                         | Why                                                |
+| -------------------- | --------------------------------------------------------------------- | -------------------------------------------------- |
+| `PluginHost`         | Integration test: boot with mock plugins, verify registries populated | Tests the whole depth through the public interface |
+| `PluginDiscovery`    | Unit test with in-memory filesystem + mock manifests                  | Category 2 dependency — local-substitutable        |
+| `PluginLifecycle`    | Unit test with stub WASM modules (minimal WIT components)             | Category 1 — in-process                            |
+| `WasmtimeEngine`     | Unit test with minimal WIT component                                  | Category 1 — in-process                            |
+| `HostFunctions`      | Unit test with mock ports (mock vault, mock registries)               | Category 3 — ports at the seam                     |
+| `RegistryAdapter`    | Unit test with mock registries                                        | Category 3 — cross-seam                            |
+| `CapabilityEnforcer` | Unit test with capability sets                                        | Category 1 — in-process                            |
 
 **No tests past the interface.** The internal modules are tested through `PluginHost`'s public methods. Internal seams are for the module's own tests, not exposed.
 
@@ -658,13 +667,13 @@ Following the "interface is the test surface" principle:
 
 ## 14. Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| WIT world API breaks plugins on update | High — ecosystem fragmentation | Versioned WIT worlds (`basalt:plugin@0.1.0`, `@0.2.0`). Host accepts multiple versions. Deprecation window. |
-| CM6 extension bridge too restrictive | Medium — limits what plugins can do in editor | Start with declarative specs (decorations, keymaps). Add `view-plugin` kind in v0.2. Worst case: a `custom-render` kind that renders a React component in a CM6 widget. |
-| Wasmtime cold start too slow | Low — incremental compilation cache, pooling allocator | AOT precompilation during build. Benchmark at 10+ plugins. Zed proved this works at scale. |
-| Plugin ecosystem too small | Medium — no plugins = no value | Ship with 3-5 first-party "showcase" plugins (Zotero, Notion sync, Pomodoro timer). The registry architecture makes first-party plugins identical to community ones. |
-| WASM plugin authors need Rust | High — limits contributor pool | Phase 4 adds JS support via Javy. In the meantime, the WIT contract is simple enough that Rust plugins are ~50 lines for a command + settings plugin. |
+| Risk                                   | Impact                                                 | Mitigation                                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WIT world API breaks plugins on update | High — ecosystem fragmentation                         | Versioned WIT worlds (`basalt:plugin@0.1.0`, `@0.2.0`). Host accepts multiple versions. Deprecation window.                                                             |
+| CM6 extension bridge too restrictive   | Medium — limits what plugins can do in editor          | Start with declarative specs (decorations, keymaps). Add `view-plugin` kind in v0.2. Worst case: a `custom-render` kind that renders a React component in a CM6 widget. |
+| Wasmtime cold start too slow           | Low — incremental compilation cache, pooling allocator | AOT precompilation during build. Benchmark at 10+ plugins. Zed proved this works at scale.                                                                              |
+| Plugin ecosystem too small             | Medium — no plugins = no value                         | Ship with 3-5 first-party "showcase" plugins (Zotero, Notion sync, Pomodoro timer). The registry architecture makes first-party plugins identical to community ones.    |
+| WASM plugin authors need Rust          | High — limits contributor pool                         | Phase 4 adds JS support via Javy. In the meantime, the WIT contract is simple enough that Rust plugins are ~50 lines for a command + settings plugin.                   |
 
 ---
 

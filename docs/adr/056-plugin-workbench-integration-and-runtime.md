@@ -28,10 +28,10 @@ A naive approach would create separate OOP registry classes for every UI element
 
 Extension surfaces are divided strictly by their operational nature:
 
-| Surface Type | Scope | Mechanism | Rationale |
-| :--- | :--- | :--- | :--- |
-| **Executable Code Registries** | `viewRegistry`, `commandService` | Module-level Registry | Maps a string ID to heavy executable JS/React components or callbacks. Evaluated at registration time. |
-| **Dynamic Workbench State** | Ribbon items, Status bar widgets, Modal dialogs | Zustand Store Slices (`usePluginsStore`) | Fast-updating, transient UI data (e.g. Pomodoro timer ticking text). Avoids class sprawl and gives instant React reactivity. |
+| Surface Type                   | Scope                                           | Mechanism                                | Rationale                                                                                                                    |
+| :----------------------------- | :---------------------------------------------- | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| **Executable Code Registries** | `viewRegistry`, `commandService`                | Module-level Registry                    | Maps a string ID to heavy executable JS/React components or callbacks. Evaluated at registration time.                       |
+| **Dynamic Workbench State**    | Ribbon items, Status bar widgets, Modal dialogs | Zustand Store Slices (`usePluginsStore`) | Fast-updating, transient UI data (e.g. Pomodoro timer ticking text). Avoids class sprawl and gives instant React reactivity. |
 
 ### 2. Deep Shared Orchestrator (`shared/pluginBridge.ts`)
 
@@ -44,6 +44,7 @@ Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`
 ### 3. Dynamic Reactive Views (`PluginViewHost`)
 
 `packages/views`' `PluginViewStub` is replaced by `PluginViewHost.tsx` in `shared/`:
+
 - Acts as a dynamic container rendering guest-supplied data.
 - Subscribes to `${pluginId}:view:${viewId}` on the webview event bus.
 - Emits `${pluginId}:view-mounted` and `${pluginId}:view-unmounted` to signal guest lifecycle.
@@ -57,6 +58,7 @@ Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`
 ### 5. Declarative CM6 Extension Reconstructor
 
 Plugins contribute editor behaviors without executing code inside the webview editor thread:
+
 - **Spec Format:** `{ kind: "decoration" | "keymap" | "state-field" | "view-plugin" | "block-widget", jsonPayload: string }`. (`plugin-runtime.ts` implements the four core kinds; the ADR's earliest draft named a `gutter` kind that was never built.)
 - **CM6 Runtime (`packages/editor/src/plugin-runtime.ts`):** Compiles JSON AST specs into native CodeMirror 6 `Extension`s — `Decoration.mark`/`Decoration.widget` ranges, `keymap.of()`, computed line decorations, and a lifecycle view plugin.
 - **Compartment Isolation:** The editor mounts a dedicated `pluginExtensionsCompartment = new Compartment()`. Reconfiguration dispatches dynamic updates without restarting the editor state.
@@ -65,8 +67,8 @@ Plugins contribute editor behaviors without executing code inside the webview ed
 
 A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and render the block as a host-owned widget. This rides the existing single-renderer architecture (ADR-029) and the block-widget kernel (ADR-022 rule 14) — **no grammar, WIT, or fence-tag change**:
 
-- **Matching rule:** the spec's `tag` must equal the first info token of the opening fence on a plain `FencedCode` node — parsed in one synchronous `parse` pass inside the widget tree walk, never async IPC. Built-in tags stay reserved: `dql`, `mermaid`, `tasks`, `math` claim their own typed nodes *before* `FencedCode`, so a plugin can never hijack them. Tag comparison is lowercased.
-- **Renderer contract (MVP):** the plugin supplies at most a `className` (scoping class on the wrapper) and an optional sanitized HTML `template` with a `{{body}}` placeholder. The host renders the *escaped* raw block body into the template (or a default preformatted body), then runs the assembled HTML through `sanitizeHtml` before insertion. **Note content cannot inject markup** — the body is text-escaped, the template is DOMPurified, and both live in the renderer, not in plugin code.
+- **Matching rule:** the spec's `tag` must equal the first info token of the opening fence on a plain `FencedCode` node — parsed in one synchronous `parse` pass inside the widget tree walk, never async IPC. Built-in tags stay reserved: `dql`, `mermaid`, `tasks`, `math` claim their own typed nodes _before_ `FencedCode`, so a plugin can never hijack them. Tag comparison is lowercased.
+- **Renderer contract (MVP):** the plugin supplies at most a `className` (scoping class on the wrapper) and an optional sanitized HTML `template` with a `{{body}}` placeholder. The host renders the _escaped_ raw block body into the template (or a default preformatted body), then runs the assembled HTML through `sanitizeHtml` before insertion. **Note content cannot inject markup** — the body is text-escaped, the template is DOMPurified, and both live in the renderer, not in plugin code.
 - **Fail-harmlessly guarantee:** an empty/malformed payload or a mismatched tag returns `null` and falls through to the plain code block, consistent with the safe-editor promise below.
 - **Editing contract:** like the HTML/mermaid widgets, live mode renders the widget only while the caret is outside the block; clicking it moves the caret inside and reveals the raw fenced source. Diffs through the block widget kernel (`registry.ts`) and per-surface `renderModeFacet`, so widgets work on open editors immediately — the compartment rebuilds decorations on spec change.
 - **Phase 2 (deferred, no spec change):** live event-driven widget updates, per-plugin host renderer components (by widget id), and iframe-in-block surfaces (ADR-057 `PluginLeafHost` container as an embed target). A host renderer registry would extend the same `PluginBlockWidgetConfig` shape without breaking the declarative contract.

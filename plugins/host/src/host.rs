@@ -162,16 +162,15 @@ impl GuestCall {
     /// Run `handle-command` on the loaned store.
     pub fn run_command(&mut self, command_id: &str) -> GuestRun {
         self.arm_epoch();
-        match self.instance.get_typed_func::<(String,), ()>(
-            &mut self.store,
-            self.exports.handle_command,
-        ) {
-            Ok(handle_command) => match handle_command.call(&mut self.store, (command_id.to_string(),))
+        match self
+            .instance
+            .get_typed_func::<(String,), ()>(&mut self.store, self.exports.handle_command)
+        {
+            Ok(handle_command) => match handle_command
+                .call(&mut self.store, (command_id.to_string(),))
             {
                 Ok(()) => GuestRun::Done,
-                Err(e) => {
-                    GuestRun::Trapped(format!("plugin `{}`: handle-command: {e:#}", self.id))
-                }
+                Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-command: {e:#}", self.id)),
             },
             Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-command: {e:#}", self.id)),
         }
@@ -181,18 +180,15 @@ impl GuestCall {
     /// [`GuestCall::run_command`]).
     pub fn run_event(&mut self, event: &str, payload: &str) -> GuestRun {
         self.arm_epoch();
-        match self.instance.get_typed_func::<(String, String), ()>(
-            &mut self.store,
-            self.exports.handle_event,
-        ) {
-            Ok(handle_event) => match handle_event.call(
-                &mut self.store,
-                (event.to_string(), payload.to_string()),
-            ) {
+        match self
+            .instance
+            .get_typed_func::<(String, String), ()>(&mut self.store, self.exports.handle_event)
+        {
+            Ok(handle_event) => match handle_event
+                .call(&mut self.store, (event.to_string(), payload.to_string()))
+            {
                 Ok(()) => GuestRun::Done,
-                Err(e) => {
-                    GuestRun::Trapped(format!("plugin `{}`: handle-event: {e:#}", self.id))
-                }
+                Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-event: {e:#}", self.id)),
             },
             Err(e) => GuestRun::Trapped(format!("plugin `{}`: handle-event: {e:#}", self.id)),
         }
@@ -546,9 +542,9 @@ impl PluginHost {
     /// release the lock during the call, so a blocking port call (`ui::prompt`)
     /// cannot stall the rest of the host.
     pub fn execute_command(&mut self, command_id: &str) -> Result<()> {
-        let owner = self.command_owner(command_id).ok_or_else(|| {
-            PluginError::Host(format!("no plugin owns command `{command_id}`"))
-        })?;
+        let owner = self
+            .command_owner(command_id)
+            .ok_or_else(|| PluginError::Host(format!("no plugin owns command `{command_id}`")))?;
         let mut call = self.take_guest_call(&owner)?;
         let run = call.run_command(command_id);
         let result = match &run {

@@ -228,8 +228,6 @@ Tauri or app internals into the host crate. Avoid: port impl, plugin bridge.
 constructed on the webview side. Plugins never inject arbitrary JavaScript
 into the editor.
 
-
-
 ## Paste model (ADR-049, ADR-055)
 
 **paste mode**: Rich-paste flavor (ADR-049) — `smart`, `keep-formatting`, or

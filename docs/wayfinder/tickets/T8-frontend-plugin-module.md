@@ -13,6 +13,7 @@ map: ../plugin-system-map.md
 Build `apps/tauri/src/features/plugins/` — the frontend feature module for WASM plugins. This is the React/TypeScript side that talks to the three existing Tauri IPC commands.
 
 **What exists today:**
+
 - 3 Tauri commands in `commands/plugins.rs`: `list_plugins`, `set_plugin_enabled`, `run_plugin_command`
 - `CommunityPluginsSection.tsx` — dead stub in settings
 - No IPC wrappers, no store, no hooks on the TS side
@@ -28,6 +29,7 @@ Build `apps/tauri/src/features/plugins/` — the frontend feature module for WAS
 4. **Barrel** (`index.ts`) — exports store, hooks, types. Following CONVENTIONS: named exports only, no `export default`.
 
 **Where it fits in the architecture:**
+
 - `features/plugins/` — business logic, state, IPC. No UI components here (UI goes in `app-shell/views/` or settings sections).
 - Imports from: `@tauri-apps/api/core` (invoke), shared path utils.
 - Exports to: `shared/` (if cross-feature wiring needed), settings sections, command palette.

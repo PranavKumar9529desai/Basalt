@@ -24,27 +24,27 @@ Exported surface: a barrel (`src/index.ts`, pinned exactly by
 
 ### Barrel — value exports (exact list)
 
-```ts
+````ts
 import {
-  attachScrollHeader,        // ADR-023 title slot into .cm-scroller
-  activeNoteTitle,           // title of the focused (else first) markdown editor
-  buildTaskLine,             // canonical "- [x] …" line (Rust serializer mirror)
-  clearQueryCache,           // drop cached DQL results (vault reindex)
-  clearTaskQueryCache,       // drop cached ```tasks results
-  contextMenuExtension,      // right-click state capture, no UI
+  attachScrollHeader, // ADR-023 title slot into .cm-scroller
+  activeNoteTitle, // title of the focused (else first) markdown editor
+  buildTaskLine, // canonical "- [x] …" line (Rust serializer mirror)
+  clearQueryCache, // drop cached DQL results (vault reindex)
+  clearTaskQueryCache, // drop cached ```tasks results
+  contextMenuExtension, // right-click state capture, no UI
   createEditorExtensionGroups, // extensions partitioned for isolation benchmark
-  createEditorExtensions,    // the full production stack
-  findActiveMarkdownEditor,  // focused (else first visible) EditorView
-  handleTagsInLine,          // #tag marks for one line, skips code blocks
-  readingExtensions,         // full reading-mode stack (ADR-029)
-  readingModeExtras,         // reading-only pieces for the mode compartment
-  refreshBlockWidgets,       // refresh live tasks + DQL widgets in place
-  refreshTaskQueryWidgets,   // refresh live ```tasks widgets in place
-  renderModeReading,         // extension: force full render ("reading" facet)
-  requestPreviewRebuild,     // one synchronous preview rebuild (WASM boot race)
-  sanitizeHtml,              // DOMPurify strict allow-list (the XSS boundary)
+  createEditorExtensions, // the full production stack
+  findActiveMarkdownEditor, // focused (else first visible) EditorView
+  handleTagsInLine, // #tag marks for one line, skips code blocks
+  readingExtensions, // full reading-mode stack (ADR-029)
+  readingModeExtras, // reading-only pieces for the mode compartment
+  refreshBlockWidgets, // refresh live tasks + DQL widgets in place
+  refreshTaskQueryWidgets, // refresh live ```tasks widgets in place
+  renderModeReading, // extension: force full render ("reading" facet)
+  requestPreviewRebuild, // one synchronous preview rebuild (WASM boot race)
+  sanitizeHtml, // DOMPurify strict allow-list (the XSS boundary)
 } from "@workspace/editor";
-```
+````
 
 Type exports: `EditorConfig`, `EditorExtensionGroups`, `ContextMenuState`,
 `TaskQuery`, `QueryResult`, `TaskRowActionFn` (compile-time-pinned in
@@ -70,7 +70,7 @@ contract — new external imports must update both `src/index.ts` and the test.
 - `readingExtensions(config)` / `readingModeExtras(config)` — both take the
   same **inline** config shape (there is no `ReadingConfig` type):
   `{ runQuery?, runTasksQuery?, onOpenLink?, onOpenTag?, openExternalLink?,
-  resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
+resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
   [Single renderer](#single-renderer-adr-029).
 - `contextMenuExtension(onContextMenu: (state: ContextMenuState) => void)` —
   captures right-click position + selection (`{ from, to, text, isWord }`)
@@ -95,19 +95,19 @@ contract — new external imports must update both `src/index.ts` and the test.
 
 ### Subpaths (`package.json` `exports`)
 
-| Subpath | Surface (pinned by `public-api.test.ts`) |
-| ------- | ---------------------------------------- |
-| `/table-mutations` | `insertRowAbove/insertRowBelow/deleteRow/insertColumnLeft/insertColumnRight/deleteColumn` |
-| `/table-navigation` | `tablePositionAtCursor` |
-| `/task-signifiers` | `parseTaskSignifiers`, `cycleStatus`, `statusToCheckboxChar`, `statusFromCheckboxChar` |
-| `/paste-extension` | `cleanPaste`, `RGBA_PASTE_DIMS_TYPE`, `FORMAT_PASTE_MARKER`, `PasteRichChoice` |
-| `/live-preview` | `livePreviewField`, `getBlockWidgetModel` |
-| `/types` | `EditorConfig`, `FrontmatterModel`, `FetchLinksFn`, `FetchTagsFn`, paste/frontmatter types |
-| `/active-editor` | `findActiveMarkdownEditor` |
+| Subpath             | Surface (pinned by `public-api.test.ts`)                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `/table-mutations`  | `insertRowAbove/insertRowBelow/deleteRow/insertColumnLeft/insertColumnRight/deleteColumn`      |
+| `/table-navigation` | `tablePositionAtCursor`                                                                        |
+| `/task-signifiers`  | `parseTaskSignifiers`, `cycleStatus`, `statusToCheckboxChar`, `statusFromCheckboxChar`         |
+| `/paste-extension`  | `cleanPaste`, `RGBA_PASTE_DIMS_TYPE`, `FORMAT_PASTE_MARKER`, `PasteRichChoice`                 |
+| `/live-preview`     | `livePreviewField`, `getBlockWidgetModel`                                                      |
+| `/types`            | `EditorConfig`, `FrontmatterModel`, `FetchLinksFn`, `FetchTagsFn`, paste/frontmatter types     |
+| `/active-editor`    | `findActiveMarkdownEditor`                                                                     |
 | `/editor-benchmark` | `editorBenchmarkState`, `runTypingBenchmark`, `runIsolationBenchmark`, `formatBenchmarkReport` |
-| `/watchdog` | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport` |
-| `/note-open-trace` | `noteOpenTrace` note-open benchmark tracing (type `NoteOpenTraceMark`) |
-| `/test-utils` | `makeCollector` (preview-walk test collector) |
+| `/watchdog`         | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport`                    |
+| `/note-open-trace`  | `noteOpenTrace` note-open benchmark tracing (type `NoteOpenTraceMark`)                         |
+| `/test-utils`       | `makeCollector` (preview-walk test collector)                                                  |
 
 The `registerBlockWidget`, `registerSyntaxManifest`, and facet seams
 (`resolveAssetFacet`, …) live in **internal** modules
@@ -127,12 +127,12 @@ surfaces (`editor-groups.ts:72`, `editor.ts`).
 
 ```ts
 interface SyntaxManifest {
-  id: string;          // e.g. "wikilink", "frontmatter", "dql"
+  id: string; // e.g. "wikilink", "frontmatter", "dql"
   description: string; // why a custom node is/isn't needed
   nodeNames: string[]; // Lezer nodes this syntax addresses in the ONE parser
   grammar?: MarkdownConfig[]; // custom configs, ONLY for parser collisions
   hiddenMarks?: string[]; // delimiter nodes live-preview hides/mutes
-  fixtures: string[];  // real docs — the mandatory coverage-test gate
+  fixtures: string[]; // real docs — the mandatory coverage-test gate
 }
 ```
 
@@ -164,12 +164,12 @@ the runtime registration surface. The registries are internal modules
 (relative imports within this package); the public surface is the `@workspace/editor`
 barrel only:
 
-| Module (internal) | Register / read | What it opens |
-| ------- | --------------- | ------------- |
-| `src/block-widgets/registry.ts` | `registerBlockWidget(spec)` | render any node as an interactive/`dim` widget via the single live-preview walk |
-| `src/syntax/registry.ts` | `registerSyntaxManifest(manifest)` | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
-| `src/syntax/registry.ts` | `registerFencedBlockTag(tag, nodeName)` | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050) |
-| `src/facets.ts` | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour |
+| Module (internal)               | Register / read                                              | What it opens                                                                                 |
+| ------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `src/block-widgets/registry.ts` | `registerBlockWidget(spec)`                                  | render any node as an interactive/`dim` widget via the single live-preview walk               |
+| `src/syntax/registry.ts`        | `registerSyntaxManifest(manifest)`                           | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
+| `src/syntax/registry.ts`        | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050)                    |
+| `src/facets.ts`                 | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour                                                   |
 
 The live-preview walk routes plugin contributions on every surface: unknown
 node types get a block-widget pass in `dispatchNodeCategory`'s default arm,
@@ -181,16 +181,16 @@ editors are created. Unregister counterparts (`unregisterFencedBlockTag`,
 
 **Precedence is declared per parser, not by list order:**
 
-| Syntax | Precedence | Why |
-| ------ | ---------- | --- |
-| `==highlight==` | `after: "Emphasis"` | base emphasis wins the opener at the same position (`highlight.ts:50`) |
-| `$…$` inline math | `after: "Emphasis"` | `_$x$_` → Emphasis wraps InlineMath (`math.ts:59`) |
-| `![[…]]` embed | `before: "Image"` | `Image` would swallow `![` (`wiki-links.ts:62`) |
-| `[[…]]` wikilink | `before: "Link"` | base link parser would steal `[[` (`wiki-links.ts:56`) |
-| frontmatter `---` | `before: "HorizontalRule"` | HR parser would steal the opener (`frontmatter.ts:20`) |
-| tagged fences | `before: "FencedCode"` | re-emit fences before the base block parser (`fenced-blocks.ts:80`) |
-| `$$…$$` block math | `before: "FencedCode"` | idem (`math.ts:118`) |
-| task statuses | `after: "SetextHeading"`, `before: "TaskList"` | one parser for all six statuses (`task-status.ts:49`) |
+| Syntax             | Precedence                                     | Why                                                                    |
+| ------------------ | ---------------------------------------------- | ---------------------------------------------------------------------- |
+| `==highlight==`    | `after: "Emphasis"`                            | base emphasis wins the opener at the same position (`highlight.ts:50`) |
+| `$…$` inline math  | `after: "Emphasis"`                            | `_$x$_` → Emphasis wraps InlineMath (`math.ts:59`)                     |
+| `![[…]]` embed     | `before: "Image"`                              | `Image` would swallow `![` (`wiki-links.ts:62`)                        |
+| `[[…]]` wikilink   | `before: "Link"`                               | base link parser would steal `[[` (`wiki-links.ts:56`)                 |
+| frontmatter `---`  | `before: "HorizontalRule"`                     | HR parser would steal the opener (`frontmatter.ts:20`)                 |
+| tagged fences      | `before: "FencedCode"`                         | re-emit fences before the base block parser (`fenced-blocks.ts:80`)    |
+| `$$…$$` block math | `before: "FencedCode"`                         | idem (`math.ts:118`)                                                   |
+| task statuses      | `after: "SetextHeading"`, `before: "TaskList"` | one parser for all six statuses (`task-status.ts:49`)                  |
 
 **Coverage gate:** `registry.test.ts` parses every `fixture` and asserts each
 declared `nodeNames` entry appears — the mandatory contract that caught the
@@ -292,15 +292,15 @@ Widget roster (registered via `blockWidgetSpecsFacet` /
 `registerBlockWidget` in `block-widgets/registry.ts`, dispatched from the
 live-preview walk):
 
-| Widget | Node | Module |
-| ------ | ---- | ------ |
+| Widget                 | Node              | Module                                                                |
+| ---------------------- | ----------------- | --------------------------------------------------------------------- |
 | Frontmatter properties | `YAMLFrontMatter` | `block-widgets/frontmatter-block.ts` (+ `frontmatter/` widget domain) |
-| Sanitized HTML blocks | `HTMLBlock` | `block-widgets/html-block.ts` |
-| Rich tables | `Table` | `block-widgets/table-widget.ts` (+ `table-*.ts`) |
-| Mermaid diagrams | `Mermaid` | `block-widgets/mermaid-widget.ts` |
-| Math / KaTeX | `BlockMath` | `block-widgets/math-widget.ts` |
-| DQL results | `DqlQuery` | `block-widgets/dql-widget.ts` |
-| Task queries | `TasksQuery` | `block-widgets/task-query-widget.ts` |
+| Sanitized HTML blocks  | `HTMLBlock`       | `block-widgets/html-block.ts`                                         |
+| Rich tables            | `Table`           | `block-widgets/table-widget.ts` (+ `table-*.ts`)                      |
+| Mermaid diagrams       | `Mermaid`         | `block-widgets/mermaid-widget.ts`                                     |
+| Math / KaTeX           | `BlockMath`       | `block-widgets/math-widget.ts`                                        |
+| DQL results            | `DqlQuery`        | `block-widgets/dql-widget.ts`                                         |
+| Task queries           | `TasksQuery`      | `block-widgets/task-query-widget.ts`                                  |
 
 `commonBlockWidgetExtensions(config?)` (`editor-groups.ts:104`) registers the
 HTML/table/mermaid/math widgets plus themes unconditionally, and adds DQL

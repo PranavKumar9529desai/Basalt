@@ -74,13 +74,16 @@ describe("cleanPaste — format pass (Ctrl/Cmd+Shift+V)", () => {
   });
 
   it("removes spinner and truncation chrome lines", () => {
-    const input = "✻ Cogitating… (esc to interrupt)\nreal content\n… +47 lines (ctrl+o to expand)";
+    const input =
+      "✻ Cogitating… (esc to interrupt)\nreal content\n… +47 lines (ctrl+o to expand)";
     expect(cleanPaste(input, { format: true })).toBe("real content");
   });
 
   it("separates duplicated message prefixes from their content", () => {
     const input = "⏺ first note\n\n⏵ second note";
-    expect(cleanPaste(input, { format: true })).toBe("first note\n\nsecond note");
+    expect(cleanPaste(input, { format: true })).toBe(
+      "first note\n\nsecond note",
+    );
   });
 
   it("reflows wrapped prose without touching blocks or fences", () => {
@@ -93,7 +96,9 @@ describe("cleanPaste — format pass (Ctrl/Cmd+Shift+V)", () => {
 
   it("newlines survive clean-markdown round trips", () => {
     const input = "a\n\nb\n\nc";
-    const out = cleanPaste(cleanPaste(input, { format: true }), { format: true });
+    const out = cleanPaste(cleanPaste(input, { format: true }), {
+      format: true,
+    });
     expect(out).toBe(input);
   });
 });

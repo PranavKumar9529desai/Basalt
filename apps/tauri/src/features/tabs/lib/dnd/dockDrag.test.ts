@@ -37,27 +37,47 @@ describe("resolveDropTarget", () => {
   ];
 
   it("reorders inside the origin group's strip", () => {
-    const target = resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 40, 60);
+    const target = resolveDropTarget(
+      dock,
+      20,
+      dockGroupStripSpans,
+      "g1",
+      40,
+      60,
+    );
     expect(target).toEqual({ kind: "reorder", groupId: "g1", index: 1 });
   });
 
   it("merges onto another group's strip with a gap index", () => {
-    const target = resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 100, 260);
+    const target = resolveDropTarget(
+      dock,
+      20,
+      dockGroupStripSpans,
+      "g1",
+      100,
+      260,
+    );
     expect(target).toEqual({ kind: "merge", groupId: "g2", index: 2 });
   });
 
   it("splits before/after in the dock's edge bands", () => {
-    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 5)).toEqual({
+    expect(
+      resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 5),
+    ).toEqual({
       kind: "split",
       position: "before",
     });
-    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 395)).toEqual({
+    expect(
+      resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 395),
+    ).toEqual({
       kind: "split",
       position: "after",
     });
   });
 
   it("resolves to null in the unowned gap between groups", () => {
-    expect(resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 120)).toBeNull();
+    expect(
+      resolveDropTarget(dock, 20, dockGroupStripSpans, "g1", 10, 120),
+    ).toBeNull();
   });
 });

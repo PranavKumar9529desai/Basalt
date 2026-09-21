@@ -94,7 +94,6 @@ export function isDrawingPath(path: string): boolean {
   return /\.excalidraw\.md$/i.test(path) || /\.excalidraw$/i.test(path);
 }
 
-
 /**
  * Normalizes a path to forward slashes and strips leading/trailing slashes.
  */

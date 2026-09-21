@@ -18,7 +18,13 @@ function cells(row: StatRow): string[] {
   if (row.tier !== undefined) cells_.push(row.tier);
   cells_.push(row.phase);
   if (row.commitP50Ms !== undefined) cells_.push(row.commitP50Ms.toFixed(2));
-  cells_.push(String(row.n), row.meanMs.toFixed(2), row.p50Ms.toFixed(2), row.p95Ms.toFixed(2), row.maxMs.toFixed(2));
+  cells_.push(
+    String(row.n),
+    row.meanMs.toFixed(2),
+    row.p50Ms.toFixed(2),
+    row.p95Ms.toFixed(2),
+    row.maxMs.toFixed(2),
+  );
   if (row.note !== undefined) cells_.push(row.note);
   return cells_;
 }
@@ -72,9 +78,7 @@ export function formatBenchmarkReport(
 }
 
 /** Combined report for `dev:bench:all` (benchmarks-summary.md). */
-export function formatBenchmarkSummary(
-  sections: BenchmarkSection[],
-): string {
+export function formatBenchmarkSummary(sections: BenchmarkSection[]): string {
   const body: string[] = [];
   for (const s of sections) {
     body.push(`## ${s.name} (\`${s.id}\`)`, "", table(s.rows), "");

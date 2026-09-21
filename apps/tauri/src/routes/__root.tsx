@@ -3,7 +3,6 @@ import { KeybindingListener, KeybindingProvider } from "@workspace/keybindings";
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip";
 import { CommandPalette } from "../features/editor";
 
-
 export const Route = createRootRoute({
   component: () => (
     <KeybindingProvider>

@@ -92,7 +92,8 @@ export class FrameRenderer {
   pickNode(cssX: number, cssY: number): number {
     const gl = this.gl;
     if (this.buffers.nodeCount === 0) return -1;
-    if (cssX < 0 || cssX >= this.cssW || cssY < 0 || cssY >= this.cssH) return -1;
+    if (cssX < 0 || cssX >= this.cssW || cssY < 0 || cssY >= this.cssH)
+      return -1;
     const W = Math.max(1, Math.round(this.cssW * this.dpr));
     const H = Math.max(1, Math.round(this.cssH * this.dpr));
     // (GL origin is bottom-left; the canvas overlay reports top-left.)
@@ -103,7 +104,12 @@ export class FrameRenderer {
     );
 
     // Allocate/reallocate the pick FBO at device size (dpr, resize).
-    if (!this.pickFbo || !this.pickTex || this.pickW !== W || this.pickH !== H) {
+    if (
+      !this.pickFbo ||
+      !this.pickTex ||
+      this.pickW !== W ||
+      this.pickH !== H
+    ) {
       if (this.pickFbo) gl.deleteFramebuffer(this.pickFbo);
       if (this.pickTex) gl.deleteTexture(this.pickTex);
       this.pickFbo = this.createPickFbo(W, H, gl);

@@ -6,7 +6,6 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-
     "./task-signifiers": "./src/input/task-signifiers.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
     "./table-navigation": "./src/input/table-navigation.ts",
@@ -29,13 +28,13 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.0",
     "@codemirror/commands": "^6.8.0",
-    "@workspace/ui": "workspace:*",
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/language": "^6.10.8",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.36.2",
+    "@workspace/ui": "workspace:*",
     "dompurify": "^3.4.14",
     "katex": "^0.16.11",
     "mermaid": "^11.4.0"

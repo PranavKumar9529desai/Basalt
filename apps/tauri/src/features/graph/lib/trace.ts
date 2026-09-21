@@ -54,25 +54,33 @@ export async function writeGraphTraceReport(): Promise<void> {
     "",
     "| rep | stages (cumulative ms from mount-start) |",
     "|---|---|",
-    ...(coldOpenRows.length > 0 ? coldOpenRows : ["| - | no cold-open rows recorded |"]),
+    ...(coldOpenRows.length > 0
+      ? coldOpenRows
+      : ["| - | no cold-open rows recorded |"]),
     "",
     "## 2. Pan Interaction Telemetry (Target: 16.67ms 60 FPS — paint measured in bench-graph.md)",
     "",
     "| rep | dispatchMs | edgeMs | nodeMs | arrowMs | nodes | edges | notes |",
     "|---|---|---|---|---|---|---|---|",
-    ...(panRows.length > 0 ? panRows : ["| - | - | - | - | - | - | - | no pan rows recorded |"]),
+    ...(panRows.length > 0
+      ? panRows
+      : ["| - | - | - | - | - | - | - | no pan rows recorded |"]),
     "",
     "## 3. Zoom Interaction Telemetry (Target: 16.67ms 60 FPS — paint measured in bench-graph.md)",
     "",
     "| rep | dispatchMs | edgeMs | nodeMs | arrowMs | nodes | edges | notes |",
     "|---|---|---|---|---|---|---|---|",
-    ...(zoomRows.length > 0 ? zoomRows : ["| - | - | - | - | - | - | - | no zoom rows recorded |"]),
+    ...(zoomRows.length > 0
+      ? zoomRows
+      : ["| - | - | - | - | - | - | - | no zoom rows recorded |"]),
     "",
     "## 4. Drag & GPU Pick Telemetry",
     "",
     "| rep | pickNodeMs | pickedNodeId | pinDispatchMs | workerRoundTripMs | totalMs |",
     "|---|---|---|---|---|---|",
-    ...(dragRows.length > 0 ? dragRows : ["| - | - | - | - | - | - | no drag rows recorded |"]),
+    ...(dragRows.length > 0
+      ? dragRows
+      : ["| - | - | - | - | - | - | no drag rows recorded |"]),
     "",
   ].join("\n");
 

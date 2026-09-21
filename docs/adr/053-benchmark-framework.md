@@ -1,6 +1,6 @@
 # ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel
 
-**Decision (TL;DR):** Every measurable leaf surface (search modal, graph view, canvas, drawing, editor typing) ships a declarative `SurfaceSpec` — contributors describe *what* to measure (`tiers` of fixtures, ordered `phases` incl. one mount phase, `mount`/`unmount` seams) — while a single kernel (`packages/benchmarks`) owns *how*: rep/warmup pacing, paint-frame gating, per-phase stats (commit/mean/p50/p95/max), error containment, and kind-derived restoration staircases (unmount leaf → delete fixture file → close tab). Surfaces register entries through one app-layer registry; `dev:bench:<id>` / `dev:bench:all` palette commands (DEV / `VITE_BENCH=1` gated) run them against the live app and write Markdown reports to `/tmp/basalt-reports/`.
+**Decision (TL;DR):** Every measurable leaf surface (search modal, graph view, canvas, drawing, editor typing) ships a declarative `SurfaceSpec` — contributors describe _what_ to measure (`tiers` of fixtures, ordered `phases` incl. one mount phase, `mount`/`unmount` seams) — while a single kernel (`packages/benchmarks`) owns _how_: rep/warmup pacing, paint-frame gating, per-phase stats (commit/mean/p50/p95/max), error containment, and kind-derived restoration staircases (unmount leaf → delete fixture file → close tab). Surfaces register entries through one app-layer registry; `dev:bench:<id>` / `dev:bench:all` palette commands (DEV / `VITE_BENCH=1` gated) run them against the live app and write Markdown reports to `/tmp/basalt-reports/`.
 
 **Status:** Accepted (2026-09-15)
 **Date:** 2026-09-15
@@ -12,9 +12,9 @@
 
 ## 1. Context & Motivation
 
-Basalt's performance bar is "Obsidian, then beat it" at **super-large vault scale (≥25k notes; AGENTS.md §6)**. ADR-017 built Criterion for Rust crates; ADR-019/020 gated editor typing latency. But every *frontend leaf surface* — each one a first-class citizen of the workbench — had no unified measurement story:
+Basalt's performance bar is "Obsidian, then beat it" at **super-large vault scale (≥25k notes; AGENTS.md §6)**. ADR-017 built Criterion for Rust crates; ADR-019/020 gated editor typing latency. But every _frontend leaf surface_ — each one a first-class citizen of the workbench — had no unified measurement story:
 
-1. **Six ad-hoc measurement paths.** Editor typing had a package-owned benchmark suite; search had a bespoke `runner.ts`; graph, canvas, and drawing had *nothing* — the "almost non-usable at 25k" graph report was a human impression, not a number.
+1. **Six ad-hoc measurement paths.** Editor typing had a package-owned benchmark suite; search had a bespoke `runner.ts`; graph, canvas, and drawing had _nothing_ — the "almost non-usable at 25k" graph report was a human impression, not a number.
 2. **No common vocabulary.** "Tier", "warmup", "rep", "phase", "paint" meant different things in each runner; statistics came in different row shapes, so nothing compared across surfaces.
 3. **No shared restoration contract.** Each runner leaked state differently — graph leaves kept workers and persisted cameras alive; canvas/drawing left fixture files behind; a throw mid-run poisoned later runs.
 4. **DEV-gating was ad hoc.** Bench code had to stay out of plain prod bundles (`if (import.meta.env.DEV || __VITE_BENCH__)`), but nothing enforced the tree-shake boundary.
@@ -23,36 +23,36 @@ The graph at 25k — the single highest-impact unmeasured surface — is why thi
 
 ### 1.1 Design options considered
 
-| Option | Shape | Verdict |
-|---|---|---|
-| **(a) Declarative spec on a kernel (chosen)** | Contributor writes `SurfaceSpec { mount, unmount, tiers, phases, reps }`; kernel owns pacing, gating, stats, cleanup | ✅ One contract to learn; the kernel is unit-testable against fakes; contributors describe intent, not timing bookkeeping |
-| (b) Fully imperative per-surface runner | Each surface hand-rolls warmup/rep/stats/paint-gating | ❌ Sixth copy of the same bookkeeping; drift guaranteed |
-| (c) Pure web-standard harness (web-vitals-style) | Zero Tauri knowledge in the harness | ❌ Can't open tabs/panels, write fixtures, or reset graph workspace state — the app-layer lease is the point |
-| (d) Rust-side benchmark commands | Measure rendering from outside the process | ❌ Can't see React commits or dispatches; the surfaces are FE-owned |
+| Option                                           | Shape                                                                                                                | Verdict                                                                                                                   |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **(a) Declarative spec on a kernel (chosen)**    | Contributor writes `SurfaceSpec { mount, unmount, tiers, phases, reps }`; kernel owns pacing, gating, stats, cleanup | ✅ One contract to learn; the kernel is unit-testable against fakes; contributors describe intent, not timing bookkeeping |
+| (b) Fully imperative per-surface runner          | Each surface hand-rolls warmup/rep/stats/paint-gating                                                                | ❌ Sixth copy of the same bookkeeping; drift guaranteed                                                                   |
+| (c) Pure web-standard harness (web-vitals-style) | Zero Tauri knowledge in the harness                                                                                  | ❌ Can't open tabs/panels, write fixtures, or reset graph workspace state — the app-layer lease is the point              |
+| (d) Rust-side benchmark commands                 | Measure rendering from outside the process                                                                           | ❌ Can't see React commits or dispatches; the surfaces are FE-owned                                                       |
 
 ### 1.2 The one contract
 
 ```ts
 interface SurfaceSpec<Leaf, Fixture> {
   mount(h: MountHook, fixture: Fixture): Promise<Leaf>; // resolve ONLY when interactive
-  unmount(leaf: Leaf): void | Promise<void>;            // leaf-scoped teardown
-  tiers: TierDef<Fixture>[];                            // fixture builders, one run each
-  phases: PhaseDef[];                                   // [mount, ...interactions]
-  reps?: number;                                        // default 3 (warmup 1)
+  unmount(leaf: Leaf): void | Promise<void>; // leaf-scoped teardown
+  tiers: TierDef<Fixture>[]; // fixture builders, one run each
+  phases: PhaseDef[]; // [mount, ...interactions]
+  reps?: number; // default 3 (warmup 1)
 }
 ```
 
-Phases are `{ id, run(ctx), note? }` (sync → commit+paint stats; async → paint-only rows once the promise resolves *after* the effect's visible frame) plus the single required mount phase. Four kinds drive restoration: `modal` (no platform cleanup), `view` (close tab), `note` (delete fixture file + close tab), `direct` (run a function, no leaf).
+Phases are `{ id, run(ctx), note? }` (sync → commit+paint stats; async → paint-only rows once the promise resolves _after_ the effect's visible frame) plus the single required mount phase. Four kinds drive restoration: `modal` (no platform cleanup), `view` (close tab), `note` (delete fixture file + close tab), `direct` (run a function, no leaf).
 
 ## 2. Surface drivers
 
-| Entry | Kind | Measures (on the 25k vault unless noted) |
-|---|---|---|
-| `search` | modal | open-cold, install results, nav-same/cross-file, keystroke |
-| `editor-typing` | direct | CodeMirror dispatch + extension-group install (package-owned bench folded into row stats) |
-| `graph` | view | open-cold (worker boot + snapshot + first painted frame), pan, zoom, drag (GPU pick + worker pin round-trip), layout-settle (alpha ≤ 0.03) — **real vault, no synthetic graph** |
-| `canvas` | note | open-cold, install (addNodes + save-now), drag (snap scan), pan/zoom — 200/2000-card JSON Canvas fixtures |
-| `drawing` | note | open-cold, install (updateScene), pan, zoom — 200/2000-element `.excalidraw` fixtures |
+| Entry           | Kind   | Measures (on the 25k vault unless noted)                                                                                                                                        |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`        | modal  | open-cold, install results, nav-same/cross-file, keystroke                                                                                                                      |
+| `editor-typing` | direct | CodeMirror dispatch + extension-group install (package-owned bench folded into row stats)                                                                                       |
+| `graph`         | view   | open-cold (worker boot + snapshot + first painted frame), pan, zoom, drag (GPU pick + worker pin round-trip), layout-settle (alpha ≤ 0.03) — **real vault, no synthetic graph** |
+| `canvas`        | note   | open-cold, install (addNodes + save-now), drag (snap scan), pan/zoom — 200/2000-card JSON Canvas fixtures                                                                       |
+| `drawing`       | note   | open-cold, install (updateScene), pan, zoom — 200/2000-element `.excalidraw` fixtures                                                                                           |
 
 Graph uses the live vault as its only tier — a synthetic 25k graph would measure the wrong raw material (the real snapshot decode + rebuild path is the reported pain). Canvas/drawing scale to 2000 cards/elements, the pathological real-world ceiling for those file types.
 

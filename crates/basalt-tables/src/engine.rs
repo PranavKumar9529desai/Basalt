@@ -8,9 +8,7 @@ use basalt_vault::Vault;
 
 use crate::query::QueryResult;
 
-use crate::expr::{
-    collect_query_projection, eval_expr, eval_to_typed, field_value, EvalCtx,
-};
+use crate::expr::{collect_query_projection, eval_expr, eval_to_typed, field_value, EvalCtx};
 use crate::grouping::group_rows;
 use crate::output::{execute_list_query, execute_table_query, expr_text};
 use crate::page_row::{build_page_rows_projected, PageRow};
@@ -100,8 +98,6 @@ type DescHeapNode = HeapNode<true>;
 /// Execute a DQL query against the vault's indexed metadata.
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
     let plan = basalt_parser::parse_query(dql)?;
-
-
 
     // 1. Column projection analysis & predicate push-down
     let (projected_keys, needs_tags, needs_links) = collect_query_projection(&plan);

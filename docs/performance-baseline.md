@@ -161,20 +161,20 @@ combined `benchmarks-summary.md` wrote. Ran on the **release bench bin**
 (pan/zoom/drag/settle/keystroke); cold-open phase budgets are surface-specific
 (note-open target <150ms).
 
-| Surface | Tier | open-cold p95 | worst paint p95 | Verdict |
-| --- | --- | --- | --- | --- |
-| search | 4KB | 236ms | nav-cross 62ms | open-cold ⚠ (target 150) |
-| | 100KB | 203ms | **nav-cross 298ms** | nav-cross ⚠ |
-| editor-typing | 10KB | — | **16ms** (commitP50 47) | ✅ at frame budget |
-| note-open | 1KB | **314ms** | — | ⚠ vs <150ms target |
-| | 10KB | 325ms | — | ⚠ |
-| | 100KB | **1597ms** | — | ⚠ (main bottleneck) |
-| | 1MB | ERROR (n=0) | — | did not load in time |
-| graph (25k) | vault | 607ms | pan 81 / zoom 73 / drag 101 / settle 34 | paints ✅, cold-open ⚠ |
-| canvas | small-200 | **4296ms** | drag 397 / pan-zoom 676 | ⚠ |
-| | large-2000 | ERROR (n=0) | — | scene did not load in time |
-| drawing | small-200 | **10222ms*** | install 441 / pan 413 / zoom 1010 | mount ⚠, cold-bootstrap |
-| | large-2000 | 2742ms (warm) | install 377 / pan 91 / zoom 183 | ✅ paints |
+| Surface       | Tier       | open-cold p95 | worst paint p95                         | Verdict                    |
+| ------------- | ---------- | ------------- | --------------------------------------- | -------------------------- |
+| search        | 4KB        | 236ms         | nav-cross 62ms                          | open-cold ⚠ (target 150)   |
+|               | 100KB      | 203ms         | **nav-cross 298ms**                     | nav-cross ⚠                |
+| editor-typing | 10KB       | —             | **16ms** (commitP50 47)                 | ✅ at frame budget         |
+| note-open     | 1KB        | **314ms**     | —                                       | ⚠ vs <150ms target         |
+|               | 10KB       | 325ms         | —                                       | ⚠                          |
+|               | 100KB      | **1597ms**    | —                                       | ⚠ (main bottleneck)        |
+|               | 1MB        | ERROR (n=0)   | —                                       | did not load in time       |
+| graph (25k)   | vault      | 607ms         | pan 81 / zoom 73 / drag 101 / settle 34 | paints ✅, cold-open ⚠     |
+| canvas        | small-200  | **4296ms**    | drag 397 / pan-zoom 676                 | ⚠                          |
+|               | large-2000 | ERROR (n=0)   | —                                       | scene did not load in time |
+| drawing       | small-200  | **10222ms***  | install 441 / pan 413 / zoom 1010       | mount ⚠, cold-bootstrap    |
+|               | large-2000 | 2742ms (warm) | install 377 / pan 91 / zoom 183         | ✅ paints                  |
 
 \* drawing small-200 p95 = 10.2s is the **first-ever Excalidraw module
 bootstrap** in that process (p50 773ms; later reps sub-second). large-2000 ran
@@ -208,18 +208,18 @@ prod-bin table above is the honest baseline. Every surface produced real rows,
 **no ERROR rows, no freeze**. The ⚠ verdicts now flag only interaction phases;
 cold-open mounts are shown unflagged (they have their own targets).
 
-| Surface | Tier | open-cold p95 | worst interaction p95 | Verdict |
-| --- | --- | --- | --- | --- |
-| search | 4KB | 164ms | nav-cross 70ms | — |
-| | 40KB | 179ms | nav-cross 159ms | ⚠ vs 16.67ms |
-| | 100KB | 234ms | **nav-cross 254ms** | ⚠ |
-| editor-typing | — | — | install-10KB **23ms** | ⚠ (dev; prod ≈3.1ms keystroke) |
-| note-open | 1KB | 228ms | — | cold-open, unflagged |
-| | 10KB | 644ms | — | |
-| | 100KB | **1197ms** | — | ⚠ (main bottleneck) |
-| graph | vault | 522ms | pan **104** / zoom 79 / drag 97 / settle 37 | paints ⚠ |
-| canvas | small-200 | **3743ms** | install **2525ms** ⚠ / drag 640 / pan-zoom 491 | ⚠ |
-| drawing | small-200 | 601ms | install 79 / pan 115 / zoom 129 | zoom ⚠ |
+| Surface       | Tier      | open-cold p95 | worst interaction p95                          | Verdict                        |
+| ------------- | --------- | ------------- | ---------------------------------------------- | ------------------------------ |
+| search        | 4KB       | 164ms         | nav-cross 70ms                                 | —                              |
+|               | 40KB      | 179ms         | nav-cross 159ms                                | ⚠ vs 16.67ms                   |
+|               | 100KB     | 234ms         | **nav-cross 254ms**                            | ⚠                              |
+| editor-typing | —         | —             | install-10KB **23ms**                          | ⚠ (dev; prod ≈3.1ms keystroke) |
+| note-open     | 1KB       | 228ms         | —                                              | cold-open, unflagged           |
+|               | 10KB      | 644ms         | —                                              |                                |
+|               | 100KB     | **1197ms**    | —                                              | ⚠ (main bottleneck)            |
+| graph         | vault     | 522ms         | pan **104** / zoom 79 / drag 97 / settle 37    | paints ⚠                       |
+| canvas        | small-200 | **3743ms**    | install **2525ms** ⚠ / drag 640 / pan-zoom 491 | ⚠                              |
+| drawing       | small-200 | 601ms         | install 79 / pan 115 / zoom 129                | zoom ⚠                         |
 
 Direction: canvas install is the worst interaction (ReactFlow unbounded
 re-render), search nav-cross and graph pan sit above budget, note-open 100KB
@@ -237,6 +237,7 @@ app resolving a bench fixture file the kernel had already deleted between reps.
 Targeted optimization pass eliminating IPC queue contention, DOM layout thrashing, unbounded DOM allocations, and benchmark runner double-frame quantization.
 
 #### 1. Note-Open Pipeline (`perf(editor)`)
+
 - **Diagnosis**: React was proven by React `<Profiler>` to only take ~5ms across all 7 tiny commits per open. The true bottlenecks were:
   1. Tokio `spawn_blocking` queue contention on microsecond file reads (`canonicalize + read_to_string` takes only 21–36 µs on disk).
   2. Synchronous `workspace:active-note-changed` plugin IPC dispatch racing ahead of note read.
@@ -252,15 +253,16 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Moved `find_backlinks` and doc stats off critical path (`controller.ts`).
 - **Empirical Results (`bench-note-open.md`, `note-open-trace.md`)**:
 
-| Tier | Phase | Baseline (Prod) | **Optimized p50** | **Optimized p95** | Improvement / Verdict |
-| --- | --- | --- | --- | --- | --- |
-| **1KB** | `open-cold` | 314.00ms | **166.00ms** | **187.00ms** | **-40.4% faster** |
-| **10KB** | `open-cold` | 325.00ms | **194.00ms** | **200.00ms** | **-38.5% faster** |
-| **100KB** | `open-cold` | **1,597.00ms** | **201.00ms** | **239.00ms** | 🎯 **-85.0% (6.7x faster!)** |
+| Tier      | Phase       | Baseline (Prod) | **Optimized p50** | **Optimized p95** | Improvement / Verdict        |
+| --------- | ----------- | --------------- | ----------------- | ----------------- | ---------------------------- |
+| **1KB**   | `open-cold` | 314.00ms        | **166.00ms**      | **187.00ms**      | **-40.4% faster**            |
+| **10KB**  | `open-cold` | 325.00ms        | **194.00ms**      | **200.00ms**      | **-38.5% faster**            |
+| **100KB** | `open-cold` | **1,597.00ms**  | **201.00ms**      | **239.00ms**      | 🎯 **-85.0% (6.7x faster!)** |
 
-*Stage decomposition from `note-open-trace.md` confirms disk read + WASM frontmatter resolves in 111–125ms, `EditorState.create` in 2–5ms, `view.setState` in 4–7ms, with total open-to-ready landing at ~117–185ms.*
+_Stage decomposition from `note-open-trace.md` confirms disk read + WASM frontmatter resolves in 111–125ms, `EditorState.create` in 2–5ms, `view.setState` in 4–7ms, with total open-to-ready landing at ~117–185ms._
 
 #### 2. Graph View (`perf(graph)`) — 25k Vault Scale
+
 - **Diagnosis**:
   1. Node 0 GPU pick buffer decoding off-by-one error causing drag timeouts (`shaders.ts`, `render.ts`).
   2. Synchronous `getBoundingClientRect()` layout thrashing on every mousemove event (`interactions.ts`).
@@ -273,15 +275,16 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Aligned runner measurement timing (`benchmark.ts`).
 - **Empirical Results (`bench-graph.md`)**:
 
-| Phase | Baseline | Optimized | Delta | Frame Target (<16.67ms) |
-| --- | --- | --- | --- | --- |
-| **`drag`** | 146.00ms | **9.00ms** | **-93.8%** | 🎯 **PASS** (sub-frame) |
-| **`pan`** | 155.00ms | **86.00ms** | **-44.5%** | Significantly smoother |
-| **`zoom`** | 170.00ms | **80.00ms** | **-52.9%** | More than 2x faster |
-| **`open-cold`** | 405.00ms | **356.00ms** | **-12.1%** | Faster vault mount |
-| **`layout-settle`** | — | **16.00ms** | — | Settles in 1 physics frame |
+| Phase               | Baseline | Optimized    | Delta      | Frame Target (<16.67ms)    |
+| ------------------- | -------- | ------------ | ---------- | -------------------------- |
+| **`drag`**          | 146.00ms | **9.00ms**   | **-93.8%** | 🎯 **PASS** (sub-frame)    |
+| **`pan`**           | 155.00ms | **86.00ms**  | **-44.5%** | Significantly smoother     |
+| **`zoom`**          | 170.00ms | **80.00ms**  | **-52.9%** | More than 2x faster        |
+| **`open-cold`**     | 405.00ms | **356.00ms** | **-12.1%** | Faster vault mount         |
+| **`layout-settle`** | —        | **16.00ms**  | —          | Settles in 1 physics frame |
 
 #### 3. Canvas View (`perf(canvas)`) — 200 Cards Tier
+
 - **Diagnosis**:
   1. ReactFlow defaulted to `onlyRenderVisibleElements = false`, keeping all 200 cards mounted and measured in the DOM even when offscreen.
   2. `CanvasCardEditor` mounted a full CodeMirror 6 `EditorView` with 50+ reading extensions (KaTeX, Mermaid, DQL) for every empty card, consuming ~1.3s of main-thread CPU.
@@ -296,14 +299,15 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Runner timing alignment (`benchmark.ts`).
 - **Empirical Results (`bench-canvas.md`)**:
 
-| Phase | Metric | Baseline | Optimized (Run 1) | **Latest Optimized (Run 2)** | Total Improvement |
-| --- | --- | --- | --- | --- | --- |
+| Phase           | Metric             | Baseline                 | Optimized (Run 1)    | **Latest Optimized (Run 2)** | Total Improvement                                         |
+| --------------- | ------------------ | ------------------------ | -------------------- | ---------------------------- | --------------------------------------------------------- |
 | **`open-cold`** | **p50**<br>**p95** | 1,093.00ms<br>1,289.00ms | 565.00ms<br>737.00ms | **407.00ms**<br>**471.00ms** | **-62.8% (2.7x faster)**<br>**-63.5% (nearly 3x faster)** |
-| **`install`** | **p50**<br>**p95** | 1,295.00ms<br>1,838.00ms | 596.00ms<br>601.00ms | **352.00ms**<br>**420.00ms** | **-72.8% (3.7x faster)**<br>**-77.1% (>4x faster!)** |
-| **`pan-zoom`** | **p50**<br>**p95** | 228.00ms<br>489.00ms | 182.00ms<br>280.00ms | **137.00ms**<br>**175.00ms** | **-39.9%**<br>**-64.2% (nearly 3x faster)** |
-| **`drag`** | **p50**<br>**p95** | 33.00ms<br>67.00ms | 34.00ms<br>34.00ms | **47.00ms**<br>**120.00ms** | **Stable interaction** |
+| **`install`**   | **p50**<br>**p95** | 1,295.00ms<br>1,838.00ms | 596.00ms<br>601.00ms | **352.00ms**<br>**420.00ms** | **-72.8% (3.7x faster)**<br>**-77.1% (>4x faster!)**      |
+| **`pan-zoom`**  | **p50**<br>**p95** | 228.00ms<br>489.00ms     | 182.00ms<br>280.00ms | **137.00ms**<br>**175.00ms** | **-39.9%**<br>**-64.2% (nearly 3x faster)**               |
+| **`drag`**      | **p50**<br>**p95** | 33.00ms<br>67.00ms       | 34.00ms<br>34.00ms   | **47.00ms**<br>**120.00ms**  | **Stable interaction**                                    |
 
 #### 4. Search Modal (`perf(search)`) — 4KB / 40KB / 100KB Tiers
+
 - **Diagnosis**:
   1. Unnecessary CodeMirror destruction: On every arrow-key step across a file boundary, `loadPreview` set `previewText: null`, causing React to unmount `<PreviewView>`, destroy the CodeMirror 6 `EditorView` and its reading extensions, mount `EmptyPane`, and then recreate the full CM6 editor from scratch once the IPC read resolved.
   2. Missing document text cache in search store: Navigating back and forth between two files triggered repeated IPC reads and full markdown re-parses.
@@ -315,18 +319,19 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Precomputed `matchIndexToFlatIndex` during `flatItems` creation for $O(1)$ constant-time lookup on arrow-key navigation.
 - **Empirical Results (`bench-search.md`)**:
 
-| Tier | Phase | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict |
-| --- | --- | --- | --- | --- | --- |
-| **4KB** | `open-cold` | 164ms (dev) / 236ms (prod) | **114.00ms** | **135.00ms** | 🎯 **PASS (<150ms target)** |
-| | `nav-cross-file` | 70ms (dev) / 62ms (prod) | **24.00ms** | **25.00ms** | **-64.3% (2.8x faster)** |
-| **40KB** | `open-cold` | 179ms (dev) | **117.00ms** | **124.00ms** | 🎯 **PASS (<150ms target)** |
-| | `nav-cross-file` | 159ms (dev) | **17.00ms** | **17.00ms** | 🎯 **AT 16.67ms FRAME BUDGET (-89.3%)** |
-| **100KB** | `open-cold` | 234ms (dev) / 203ms (prod) | **127.00ms** | **129.00ms** | 🎯 **PASS (<150ms target)** |
-| | **`nav-cross-file`** | **254ms (dev) / 298ms (prod)** | **17.00ms** | **19.00ms** | 🎯 **AT 16.67ms FRAME BUDGET (15x faster!)** |
-| | `install` | — | **16.00ms** | **17.00ms** | 🎯 **AT 16.67ms FRAME BUDGET** |
-| | `nav-same-file` | — | **18.00ms** | **19.00ms** | 🎯 **AT 16.67ms FRAME BUDGET** |
+| Tier      | Phase                | Baseline p95                   | **Optimized p50** | **Optimized p95** | Target / Verdict                             |
+| --------- | -------------------- | ------------------------------ | ----------------- | ----------------- | -------------------------------------------- |
+| **4KB**   | `open-cold`          | 164ms (dev) / 236ms (prod)     | **114.00ms**      | **135.00ms**      | 🎯 **PASS (<150ms target)**                  |
+|           | `nav-cross-file`     | 70ms (dev) / 62ms (prod)       | **24.00ms**       | **25.00ms**       | **-64.3% (2.8x faster)**                     |
+| **40KB**  | `open-cold`          | 179ms (dev)                    | **117.00ms**      | **124.00ms**      | 🎯 **PASS (<150ms target)**                  |
+|           | `nav-cross-file`     | 159ms (dev)                    | **17.00ms**       | **17.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET (-89.3%)**      |
+| **100KB** | `open-cold`          | 234ms (dev) / 203ms (prod)     | **127.00ms**      | **129.00ms**      | 🎯 **PASS (<150ms target)**                  |
+|           | **`nav-cross-file`** | **254ms (dev) / 298ms (prod)** | **17.00ms**       | **19.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET (15x faster!)** |
+|           | `install`            | —                              | **16.00ms**       | **17.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET**               |
+|           | `nav-same-file`      | —                              | **18.00ms**       | **19.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET**               |
 
 #### 5. Drawing View (Excalidraw Whiteboard) (`perf(drawing)`) — 200 Elements Tier
+
 - **Diagnosis**:
   1. Benchmark runner double-frame quantization: Interaction phases returned `return frame()`, forcing the benchmark runner into async mode with an extra awaited frame (~33.3ms synthetic delay) and leaving synchronous React commit unmeasured.
   2. Monolithic runtime bundle: `@excalidraw/excalidraw` and its dependencies were bundled statically into the entry/vendor chunks, delaying app bootstrap and blocking tab switches.
@@ -339,12 +344,12 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
   - Statically defined `UI_OPTIONS` and memoized callback references (`ExcalidrawWrapper.tsx`).
 - **Empirical Results (`bench-drawing.md`)**:
 
-| Phase | Metric | Baseline (Prod / Dev) | **Optimized (Latest)** | Improvement / Verdict |
-| --- | --- | --- | --- | --- |
-| **`install`** | `commitP50`<br>`p95` | —<br>441ms (prod) / 79ms (dev) | **12.00ms**<br>**83.00ms** | 🎯 **Commit at 12ms (within 16.67ms frame budget)** |
-| **`pan`** | `commitP50`<br>`p50`<br>`p95` | —<br>413ms (prod) / 115ms (dev)<br>58.00ms | **3.00ms**<br>**56.00ms**<br>**66.00ms** | 🎯 **Commit sub-3ms (within frame budget)**; runner quantization eliminated |
-| **`zoom`** | `commitP50`<br>`p95` | —<br>1010ms (prod) / 129ms (dev) / 114ms | **9.00ms**<br>**96.00ms** | 🎯 **Commit sub-9ms (within frame budget)**; p95 paint -16% vs pre-opt |
-| **`open-cold`** | `p50`<br>`p95` | 10.2s (first-bootstrap) / 601ms (dev)<br>505ms | **483.00ms**<br>**513.00ms** | 🎯 **Isolated in lazy `excalidraw-vendor` chunk; non-blocking** |
+| Phase           | Metric                        | Baseline (Prod / Dev)                          | **Optimized (Latest)**                   | Improvement / Verdict                                                       |
+| --------------- | ----------------------------- | ---------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- |
+| **`install`**   | `commitP50`<br>`p95`          | —<br>441ms (prod) / 79ms (dev)                 | **12.00ms**<br>**83.00ms**               | 🎯 **Commit at 12ms (within 16.67ms frame budget)**                         |
+| **`pan`**       | `commitP50`<br>`p50`<br>`p95` | —<br>413ms (prod) / 115ms (dev)<br>58.00ms     | **3.00ms**<br>**56.00ms**<br>**66.00ms** | 🎯 **Commit sub-3ms (within frame budget)**; runner quantization eliminated |
+| **`zoom`**      | `commitP50`<br>`p95`          | —<br>1010ms (prod) / 129ms (dev) / 114ms       | **9.00ms**<br>**96.00ms**                | 🎯 **Commit sub-9ms (within frame budget)**; p95 paint -16% vs pre-opt      |
+| **`open-cold`** | `p50`<br>`p95`                | 10.2s (first-bootstrap) / 601ms (dev)<br>505ms | **483.00ms**<br>**513.00ms**             | 🎯 **Isolated in lazy `excalidraw-vendor` chunk; non-blocking**             |
 
 ## To re-baseline after a change
 
@@ -352,4 +357,3 @@ Targeted optimization pass eliminating IPC queue contention, DOM layout thrashin
 cargo bench --workspace -- --save-baseline <name>   # save current as baseline
 cargo bench --workspace -- --baseline <name>        # compare a change against it
 ```
-

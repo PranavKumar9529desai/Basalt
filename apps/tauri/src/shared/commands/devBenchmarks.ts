@@ -40,7 +40,6 @@ let watchdogActive = false;
 // and race the report chain. Reject instead.
 let benchRunInProgress = false;
 if (import.meta.env.DEV || __VITE_BENCH__) {
-
   const report = async (
     fileName: string,
     title: string,
@@ -233,9 +232,8 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     };
     const flushTraces = async () => {
       if (e.id === "note-open") {
-        const { writeNoteOpenTraceReport } = await import(
-          "../benchmarks/noteOpen"
-        );
+        const { writeNoteOpenTraceReport } =
+          await import("../benchmarks/noteOpen");
         await Promise.resolve(writeNoteOpenTraceReport()).catch((err) =>
           console.error("[benchmarks] note-open trace write failed:", err),
         );
@@ -294,7 +292,9 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   }
 
   // Developer / console shortcut: run a single surface benchmark without dev:bench:all
-  (window as unknown as { runBench?: (id: string) => void }).runBench = (id: string) => {
+  (window as unknown as { runBench?: (id: string) => void }).runBench = (
+    id: string,
+  ) => {
     commandService.execute(`dev:bench:${id}`);
   };
 

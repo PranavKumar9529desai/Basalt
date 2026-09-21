@@ -30,7 +30,9 @@ describe("LeafRegistry (ADR-018, ADR-057)", () => {
     });
 
     expect(registry.leafTypeForPath("model.gltf")).toBe("threejs-viewer");
-    expect(registry.leafTypeForPath("path/to/asset.glb")).toBe("threejs-viewer");
+    expect(registry.leafTypeForPath("path/to/asset.glb")).toBe(
+      "threejs-viewer",
+    );
     expect(registry.leafTypeForPath("mesh.obj")).toBe("threejs-viewer");
     expect(registry.leafTypeForPath("note.md")).toBeNull();
   });

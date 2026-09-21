@@ -1,8 +1,5 @@
 import type { FrontmatterModel } from "@workspace/editor/types";
-import type {
-  QueryResult,
-  TaskQuery,
-} from "@workspace/editor";
+import type { QueryResult, TaskQuery } from "@workspace/editor";
 
 export interface Highlight {
   start: number;

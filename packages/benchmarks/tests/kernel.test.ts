@@ -4,15 +4,26 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { frame, type BenchServices, type StatRow } from "../src";
-import { runSurface, validateSpec, type MountHook, type SurfaceSpec } from "../src";
+import {
+  runSurface,
+  validateSpec,
+  type MountHook,
+  type SurfaceSpec,
+} from "../src";
 
 const services: BenchServices = {
-  openFixtureTab: vi.fn(async (_name: string, _content: string) => "fixture.md"),
+  openFixtureTab: vi.fn(
+    async (_name: string, _content: string) => "fixture.md",
+  ),
   deleteFixtureTab: vi.fn(async () => {}),
-  openViewTab: vi.fn(async (_leafType: string, _title: string) => "tab:view://x"),
+  openViewTab: vi.fn(
+    async (_leafType: string, _title: string) => "tab:view://x",
+  ),
   openStored: vi.fn(async (_path: string) => "tab:stored"),
   closeTab: vi.fn(async () => {}),
-  writeFixtureFile: vi.fn(async (_name: string, _content: string) => "fixture.md"),
+  writeFixtureFile: vi.fn(
+    async (_name: string, _content: string) => "fixture.md",
+  ),
 };
 
 function entry(spec: SurfaceSpec<unknown, unknown>) {
@@ -23,7 +34,9 @@ function entry(spec: SurfaceSpec<unknown, unknown>) {
   };
 }
 
-function spec(overrides: Partial<SurfaceSpec<unknown, unknown>> = {}): SurfaceSpec<unknown, unknown> {
+function spec(
+  overrides: Partial<SurfaceSpec<unknown, unknown>> = {},
+): SurfaceSpec<unknown, unknown> {
   return {
     mount: vi.fn(async () => {
       await frame();
@@ -130,7 +143,10 @@ describe("runSurface — restoration staircase", () => {
     const s = spec({
       mount: vi.fn(async (h: MountHook) => {
         await h.writeFixtureFile("stored.md", "content");
-        await h.openStored("stored.md", { leafType: "markdown", title: "stored" });
+        await h.openStored("stored.md", {
+          leafType: "markdown",
+          title: "stored",
+        });
         await frame();
         return { open: true };
       }),
@@ -210,10 +226,17 @@ describe("runSurface — restoration staircase", () => {
       },
     });
     expect(run.failed).toBe(false);
-    expect(events).toEqual(["tier-start:t1", "tier-end:t1", "tier-start:t2", "tier-end:t2"]);
+    expect(events).toEqual([
+      "tier-start:t1",
+      "tier-end:t1",
+      "tier-start:t2",
+      "tier-end:t2",
+    ]);
     expect(run.rows.map((r) => r.tier)).toEqual(["t1", "t2"]);
     // Every tier's rows carry the phase kind the summary verdict uses.
-    expect(run.rows.every((r) => r.kind === "mount" || r.kind === "interaction")).toBe(true);
+    expect(
+      run.rows.every((r) => r.kind === "mount" || r.kind === "interaction"),
+    ).toBe(true);
   });
 
   it("a throwing mount also runs the staircase (unmount skipped, files closed)", async () => {
@@ -445,7 +468,16 @@ describe("runSurface — direct", () => {
         name: "Editor",
         load: async () => ({
           run: async () => ({
-            rows: [{ phase: "keystroke", n: 5, meanMs: 1, p50Ms: 1, p95Ms: 2, maxMs: 3 }],
+            rows: [
+              {
+                phase: "keystroke",
+                n: 5,
+                meanMs: 1,
+                p50Ms: 1,
+                p95Ms: 2,
+                maxMs: 3,
+              },
+            ],
             notes: ["typed 100 chars"],
           }),
         }),
@@ -470,7 +502,10 @@ describe("validateSpec", () => {
     expect(() =>
       validateSpec({
         ...base,
-        phases: [{ id: "poke", run: () => {} }, { kind: "mount", id: "open" }],
+        phases: [
+          { id: "poke", run: () => {} },
+          { kind: "mount", id: "open" },
+        ],
       }),
     ).toThrow(/must precede/);
   });
@@ -479,7 +514,10 @@ describe("validateSpec", () => {
     expect(() =>
       validateSpec({
         ...base,
-        phases: [{ id: "poke", run: () => {} }, { id: "poke", run: () => {} }],
+        phases: [
+          { id: "poke", run: () => {} },
+          { id: "poke", run: () => {} },
+        ],
       }),
     ).toThrow(/unique/);
   });
@@ -494,7 +532,9 @@ describe("validateSpec", () => {
         ],
       }),
     ).toThrow(/unique/);
-    expect(() => validateSpec({ ...base, tiers: [] })).toThrow(/at least one tier/);
+    expect(() => validateSpec({ ...base, tiers: [] })).toThrow(
+      /at least one tier/,
+    );
   });
 
   it("accepts a mount-only spec", () => {
@@ -531,7 +571,14 @@ describe("runSurface — spec validation is wired in", () => {
 describe("stepAsync rows stay within StatRow shape", () => {
   it("error rows carry ERROR in note and zero stats", async () => {
     const s = spec({
-      tiers: [{ id: "t1", build: async () => { throw new Error("build fail"); } }],
+      tiers: [
+        {
+          id: "t1",
+          build: async () => {
+            throw new Error("build fail");
+          },
+        },
+      ],
     });
     const run = await runSurface(entry(s), services);
     const row: StatRow = run.rows[0];

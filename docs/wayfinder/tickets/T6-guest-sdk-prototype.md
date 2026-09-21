@@ -74,4 +74,4 @@ Phase 0 source; copying it into `plugins/host/` and
 
 ## Context pointer
 
-* 2026-09-16: T6 closed — the guest SDK is wit-bindgen + a plain wasm32-wasip2 build (no cargo-component), an 80.7 KB sample counter proves the full lifecycle against a wasmtime-48 host; corrected WIT at `docs/research/plugin-systems/wit/plugin.wit` is the Phase 0 source (see map).
+- 2026-09-16: T6 closed — the guest SDK is wit-bindgen + a plain wasm32-wasip2 build (no cargo-component), an 80.7 KB sample counter proves the full lifecycle against a wasmtime-48 host; corrected WIT at `docs/research/plugin-systems/wit/plugin.wit` is the Phase 0 source (see map).

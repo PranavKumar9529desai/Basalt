@@ -191,7 +191,11 @@ function stateFieldSpecToExtension(spec: StateFieldSpec): Extension {
         const line = doc.line(i);
         regex.lastIndex = 0;
         if (regex.test(line.text)) {
-          builder.add(line.from, line.from, Decoration.line({ class: lineClass }));
+          builder.add(
+            line.from,
+            line.from,
+            Decoration.line({ class: lineClass }),
+          );
         }
       }
       return builder.finish();
@@ -222,7 +226,9 @@ export function buildPluginExtensions(
     ? bundleOrSpecs
     : bundleOrSpecs.extensions;
 
-  const decoSpecs = specs.filter((e): e is DecorationSpec => e.kind === "decoration");
+  const decoSpecs = specs.filter(
+    (e): e is DecorationSpec => e.kind === "decoration",
+  );
   const exts: Extension[] = [];
 
   for (const spec of specs) {

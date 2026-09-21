@@ -130,9 +130,9 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
       // so this measures input → list/preview response, not Rust search.)
       settleMs: 220,
       run: (ctx) => {
-        useSearchStore.getState().setSearchQuery(
-          TYPE_PREFIXES[ctx.i % TYPE_PREFIXES.length],
-        );
+        useSearchStore
+          .getState()
+          .setSearchQuery(TYPE_PREFIXES[ctx.i % TYPE_PREFIXES.length]);
       },
     },
   ],

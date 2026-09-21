@@ -12,17 +12,16 @@ pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
 pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult};
 pub use task::{
-    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
-    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
-    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID, TaskData, TaskPriority, TaskStatus,
+    TaskData, TaskPriority, TaskStatus, DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE,
+    DATE_SCHEDULED, DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST,
+    PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 pub mod path_utils;
 pub mod value;
 pub mod wikilink;
 
-
 pub use path_utils::{
-    is_canvas_path, is_note_path, is_drawing_path, is_md_path, mtime_secs, resolve_creation_path,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, mtime_secs, resolve_creation_path,
     stem_lower, stem_of, PathError,
 };
 pub use value::{

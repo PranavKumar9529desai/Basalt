@@ -95,7 +95,7 @@ canvas leaf (ADR-035). Gates green at each commit: `bun run lint`,
    types round-trip verbatim, no data loss), `lib/mapper.ts` registry-driven
    (kanban-style passthrough), `lib/clipboard.ts` intake router
    (`routeExternalContent` over explicit `ExternalContent` union; DragEvent
-   + paste extractors).
+   - paste extractors).
 2. **Hook collapse (commit `b1a0eaf`)** — five state hooks
    (useCanvasState/Persistence/Guidelines/Selection/Clipboard) funneled into
    one `useCanvasScene`; players re-keyed to SceneCore; `CanvasContext`
@@ -193,7 +193,7 @@ from the guest side — no host feature code:
   re-emit → disable detach; installed into `~/Documents/obsidian` via
   `scripts/install-plugin.sh --force`. Guest unit tests + a no-extension leaf
   registry test.
-- **Surface the 0.2.0 gaps (expected):** (a) no way to *open* the leaf — WIT has
+- **Surface the 0.2.0 gaps (expected):** (a) no way to _open_ the leaf — WIT has
   `register-leaf` but no `ui::open-leaf` and no core command lists custom leaves
   (`basalt.leaflab:open-dashboard` is a canary that reports this); (c) no prompt.
   Both feed the world bump. A wall-clock import was considered and rejected —
@@ -248,5 +248,6 @@ Frontier is currently **empty** — T7–T18 closed, Tracks 1–2 shipped, WIT 0
 world bump landed, ADR-054/056/057 current.
 
 **Next candidates (unblocked):**
+
 1. **Track 1 Phase 2** — host renderer-by-id, live event-driven widget updates,
    iframe embeds. **Parked** until a real plugin needs it (no speculative build).

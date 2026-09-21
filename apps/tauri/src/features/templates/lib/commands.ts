@@ -6,8 +6,6 @@ import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
 import { useTemplatePickerStore } from "../store";
 
-
-
 /**
  * Read a template and insert its expanded content into the active editor.
  * `{{title}}` resolves from the active note's first H1.

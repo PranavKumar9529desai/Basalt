@@ -26,10 +26,12 @@ export function StatusBar() {
         {activeNote && docStats && (
           <div className="flex items-center gap-3 text-[11px] text-[var(--sat-text-muted)] font-normal">
             <span data-testid="status-word-count">
-              {docStats.words.toLocaleString()} {docStats.words === 1 ? "word" : "words"}
+              {docStats.words.toLocaleString()}{" "}
+              {docStats.words === 1 ? "word" : "words"}
             </span>
             <span data-testid="status-character-count">
-              {docStats.characters.toLocaleString()} {docStats.characters === 1 ? "character" : "characters"}
+              {docStats.characters.toLocaleString()}{" "}
+              {docStats.characters === 1 ? "character" : "characters"}
             </span>
           </div>
         )}

@@ -36,11 +36,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     let a_str = root.join("a.md").to_string_lossy().to_string();
     let a_content = format!("Logo: ![[{old_target}]]\n");
     std::fs::write(&a_str, &a_content).unwrap();
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note(&a_str, &a_content);
+    state.vault.write().unwrap().add_note(&a_str, &a_content);
 
     // Settings: organization=by_note, naming={original_name}
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();

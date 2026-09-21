@@ -54,10 +54,11 @@ describe("canvas intake router", () => {
 
   it("routes pasted file paths to a file card", async () => {
     const { scene, addNodes } = fakeScene();
-    await routeExternalContent(
-      [{ kind: "path", path: "Notes/My note.md" }],
-      { scene, tab: { path: "x.canvas" }, at: { x: 0, y: 0 } },
-    );
+    await routeExternalContent([{ kind: "path", path: "Notes/My note.md" }], {
+      scene,
+      tab: { path: "x.canvas" },
+      at: { x: 0, y: 0 },
+    });
 
     const nodes = addNodes.mock.calls[0][0] as ScenesNodes;
     expect(nodes).toHaveLength(1);
@@ -81,7 +82,9 @@ describe("canvas intake router", () => {
       { path: "/a.md", name: "a.md" },
       { path: "/b.png", name: "b.png" },
     ] as unknown as FileList;
-    const items = externalFromDragEvent({ dataTransfer: { files } as DataTransfer });
+    const items = externalFromDragEvent({
+      dataTransfer: { files } as DataTransfer,
+    });
     expect(items).toEqual([
       { kind: "path", path: "/a.md" },
       { kind: "path", path: "/b.png" },

@@ -30,4 +30,4 @@ Timing sub-question: ship alongside Phase 0 (grows the author pool immediately) 
 
 ## Context pointer
 
-* 2026-09-16: T2 closed — WASM-only plugins (any `wasm32-wasip2` language, Rust recommended); no JS authoring path. Javy/QuickJS rejected: core-module output, void-void exports, one-shot invocation incompatible with stateful plugin lifecycle. AI-assisted Rust authoring makes the JS path unnecessary.
+- 2026-09-16: T2 closed — WASM-only plugins (any `wasm32-wasip2` language, Rust recommended); no JS authoring path. Javy/QuickJS rejected: core-module output, void-void exports, one-shot invocation incompatible with stateful plugin lifecycle. AI-assisted Rust authoring makes the JS path unnecessary.

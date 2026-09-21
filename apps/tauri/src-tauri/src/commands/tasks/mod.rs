@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use basalt_search::SearchState;
+use basalt_tables::QueryResult;
 use basalt_tables::{
     collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
 };
@@ -18,7 +19,6 @@ use basalt_task::{
     build_task_line, next_in_cycle, parse_task_line, priority_from_name, status_from_name,
     status_symbol, OwnedSignifiers, TaskLineParts, DEFAULT_STATUS_CYCLE,
 };
-use basalt_tables::QueryResult;
 use basalt_vault::Vault;
 use serde::Deserialize;
 use tauri::State;

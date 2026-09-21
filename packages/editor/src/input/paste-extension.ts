@@ -208,7 +208,12 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       //    decline (null → default plain paste) or, in "always" mode, wrap a
       //    bare URL with no selection (`[url](url)`). Format paste skips the
       //    wrap — it's a deliberate "paste as text" gesture.
-      if (!isFormatted && plain && urlLinkFormatter && looksLikeUri(plain.trim())) {
+      if (
+        !isFormatted &&
+        plain &&
+        urlLinkFormatter &&
+        looksLikeUri(plain.trim())
+      ) {
         const { from, to } = view.state.selection.main;
         const selected = view.state.sliceDoc(from, to);
         const insert = urlLinkFormatter(plain.trim(), selected);

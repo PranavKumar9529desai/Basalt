@@ -224,7 +224,9 @@ export const createPersistenceSlice: StateCreator<
       Boolean(tabs[tabId]),
     );
     const pane: LegacyFlatPane = {
-      id: (firstPane?.id as LegacyFlatPaneId) ?? (ROOT_PANE_ID as LegacyFlatPaneId),
+      id:
+        (firstPane?.id as LegacyFlatPaneId) ??
+        (ROOT_PANE_ID as LegacyFlatPaneId),
       tabIds,
       activeTabId:
         firstPane?.activeTabId && tabs[firstPane.activeTabId]

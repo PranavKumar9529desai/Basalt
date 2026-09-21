@@ -138,15 +138,15 @@ TTI instrumentation (ADR-017) is spread across two sides:
 
 ## 4. Where state lives
 
-| Concern                       | Home                                                   | Notes                                                                              |
-| ----------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                     |
-| Vault tree / CRUD / selection | `features/vault/`                                      | `useVaultTree`, `useVaultController`, `useVaultMutations`                          |
-| Tabs + persistence            | `features/tabs/store/`                                 | `core.ts` (layout tree: panes + tabs, ADR-032) + `persistence.ts` (debounced save) |
-| Active note + stats           | `features/editor/store.ts`                             | `useActiveNoteStore` — **stats only, never content**                               |
-| Search + switcher             | `features/search/store.ts`                             | Seq guards against out-of-order IPC                                                |
-| Settings                      | `features/settings/`                                   | `useSetting(key)` selector + settings-section registry                             |
-| Command/keybinding registries | `packages/commands`, `packages/keybindings`            | `KeybindingProvider` + `KeybindingListener`; `commandService` read by `CommandPalette` |
+| Concern                       | Home                                                | Notes                                                                                  |
+| ----------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                         |
+| Vault tree / CRUD / selection | `features/vault/`                                   | `useVaultTree`, `useVaultController`, `useVaultMutations`                              |
+| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-032) + `persistence.ts` (debounced save)     |
+| Active note + stats           | `features/editor/store.ts`                          | `useActiveNoteStore` — **stats only, never content**                                   |
+| Search + switcher             | `features/search/store.ts`                          | Seq guards against out-of-order IPC                                                    |
+| Settings                      | `features/settings/`                                | `useSetting(key)` selector + settings-section registry                                 |
+| Command/keybinding registries | `packages/commands`, `packages/keybindings`         | `KeybindingProvider` + `KeybindingListener`; `commandService` read by `CommandPalette` |
 
 ---
 
@@ -205,13 +205,13 @@ commands/
 
 ## 6. Registries — the ADR-018 spine
 
-| Registry            | Package file                     | Entries                                     | Rendered by                                   |
-| ------------------- | -------------------------------- | ------------------------------------------- | --------------------------------------------- |
-| `viewRegistry`      | `packages/views/src/registry.ts` | 7 views: `file-explorer`, `search`, `bookmarks` (left); `backlinks`, `tags`, `calendar`, `assets` (right) | `app-shell/SideDock.tsx` (generic)            |
-| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 5 leaves: `markdown`, `canvas`, `graph`, `drawing`, `kanban` (lazy-loaded except markdown) | tab content resolution in `Shell`             |
-| `commandService`    | `packages/commands`              | editor/search/settings/tab commands         | `CommandPalette` (reads `commandService` directly) |
-| `keybindingService` | `packages/keybindings`           | `keybindings.json` rules + `when` clauses   | `KeybindingListener` (single window listener) |
-| Settings sections   | `features/settings/lib/registry.ts` | `settingsRegistry.register(...)` (ADR-037)  | `SettingsModal`                               |
+| Registry            | Package file                          | Entries                                                                                                   | Rendered by                                        |
+| ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `viewRegistry`      | `packages/views/src/registry.ts`      | 7 views: `file-explorer`, `search`, `bookmarks` (left); `backlinks`, `tags`, `calendar`, `assets` (right) | `app-shell/SideDock.tsx` (generic)                 |
+| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 5 leaves: `markdown`, `canvas`, `graph`, `drawing`, `kanban` (lazy-loaded except markdown)                | tab content resolution in `Shell`                  |
+| `commandService`    | `packages/commands`                   | editor/search/settings/tab commands                                                                       | `CommandPalette` (reads `commandService` directly) |
+| `keybindingService` | `packages/keybindings`                | `keybindings.json` rules + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
+| Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-037)                                                                | `SettingsModal`                                    |
 
 **If you're adding a view or leaf:** register it in
 `app-shell/registrations.ts`. That is the entire wiring step — the shell

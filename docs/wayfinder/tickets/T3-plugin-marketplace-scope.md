@@ -32,4 +32,4 @@ Sub-questions: who reviews (automated scan only vs a human gate), what safety si
 
 ## Context pointer
 
-* 2026-09-16: T3 closed — local ZIP install v1 + registry format designed-but-not-shipped (no hosted marketplace), automated sandbox scan only (no human gate), capability summary + network badge in-app, background check + manual apply for updates, manifest metadata incl. `min-basalt-version` and `caps`.
+- 2026-09-16: T3 closed — local ZIP install v1 + registry format designed-but-not-shipped (no hosted marketplace), automated sandbox scan only (no human gate), capability summary + network badge in-app, background check + manual apply for updates, manifest metadata incl. `min-basalt-version` and `caps`.

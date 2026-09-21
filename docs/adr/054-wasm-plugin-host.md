@@ -81,16 +81,16 @@ This refines the original five-method sketch (2026-09-16) after implementation c
 
 The world is the single source of truth for the plugin contract; host and guest bindings are generated from it. Versioned via the WIT package (`basalt:plugin@0.1.0`); a host refuses components whose world it cannot satisfy.
 
-| Interface | Functions | Gated by |
-|---|---|---|
-| `vault` | read-note, list-notes, path-exists, write-note, create-note, delete-note, rename-note | write ops: `vault:write` |
-| `metadata` | frontmatter, all-tags, backlinks, outgoing-links | — |
-| `editor` | register-extension(declarative spec) | `editor:cm6` |
-| `ui` | register-view, register-command, execute-command, add-ribbon-icon, add-status-bar, show-notice, show-modal, add-setting-tab | `ui:register` |
-| `net` | http-request | `net:http` |
-| `storage` | get, set, delete, keys (Tier 3 `.basalt/plugins/<id>/data.json`) | `storage:kv` |
-| `search` | query | `search:query` |
-| `logging` | log-info, log-warn, log-error | — |
+| Interface  | Functions                                                                                                                   | Gated by                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `vault`    | read-note, list-notes, path-exists, write-note, create-note, delete-note, rename-note                                       | write ops: `vault:write` |
+| `metadata` | frontmatter, all-tags, backlinks, outgoing-links                                                                            | —                        |
+| `editor`   | register-extension(declarative spec)                                                                                        | `editor:cm6`             |
+| `ui`       | register-view, register-command, execute-command, add-ribbon-icon, add-status-bar, show-notice, show-modal, add-setting-tab | `ui:register`            |
+| `net`      | http-request                                                                                                                | `net:http`               |
+| `storage`  | get, set, delete, keys (Tier 3 `.basalt/plugins/<id>/data.json`)                                                            | `storage:kv`             |
+| `search`   | query                                                                                                                       | `search:query`           |
+| `logging`  | log-info, log-warn, log-error                                                                                               | —                        |
 
 Design choices: string paths over resource handles (no stale-handle class); `result<T, string>` for fallible ops; `option<T>` for optional params; CM6 extensions as **declarative JSON specs**, not arbitrary editor code (see below).
 
@@ -121,7 +121,7 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 - ~~**Phase 4 (JS authors)** — Javy-style JS→WASM pipeline; same WIT world, different compilation target.~~ **Dropped 2026-09-16 by T2 decision** (wayfinder ticket): WASM-only plugins, no JS authoring path. Core plugins already cover the common feature set, AI-assisted Rust authoring lowers the bar for community plugins, and Javy's output (core modules, void-void exports, one-shot invocation) is incompatible with the component-model world and stateful plugin lifecycle. Any `wasm32-wasip2`-targeting language works with the same WIT world.
 - **Phase 5 (marketplace)** — GitHub-based registry, in-app discovery/install/update (Obsidian model).
 
-**On phase ordering (2026-09-17).** The WIT world is a *single versioned contract*: a guest component declares all its interfaces at compile time, so shipping world `0.1.0` with only the Phase 0 host functions would force a world bump the moment `editor`/`ui`/`net`/`search` landed — recompiling every guest. Phase 0 therefore implements the **full host-function surface** (capability-gated and inert until a guest calls it), while Phases 1–3 deliver the *app-side integration* each interface needs: the CM6 bridge, dock/ribbon/status rendering, and the T1 event-delivery pass. Phase labels track app-side integration, not the presence of host stubs.
+**On phase ordering (2026-09-17).** The WIT world is a _single versioned contract_: a guest component declares all its interfaces at compile time, so shipping world `0.1.0` with only the Phase 0 host functions would force a world bump the moment `editor`/`ui`/`net`/`search` landed — recompiling every guest. Phase 0 therefore implements the **full host-function surface** (capability-gated and inert until a guest calls it), while Phases 1–3 deliver the _app-side integration_ each interface needs: the CM6 bridge, dock/ribbon/status rendering, and the T1 event-delivery pass. Phase labels track app-side integration, not the presence of host stubs.
 
 ## Non-goals
 

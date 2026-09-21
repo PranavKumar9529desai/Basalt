@@ -84,9 +84,7 @@ export function registerCanvasNodeKind<
   nodeTypesCache = null;
 }
 
-export function kindByDocumentType(
-  type: string,
-): CanvasNodeKind | undefined {
+export function kindByDocumentType(type: string): CanvasNodeKind | undefined {
   return kinds.find((k) => k.documentType === type);
 }
 
@@ -279,10 +277,16 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
       opts?.fileType as "image" | "audio" | "file" | undefined,
     ),
   accepts: (content) =>
-    content.kind === "image" || content.kind === "uri" || content.kind === "path",
+    content.kind === "image" ||
+    content.kind === "uri" ||
+    content.kind === "path",
   createFromPayload: async (content, ctx) => {
     if (content.kind === "image") {
-      const relPath = await saveImage(content.name, content.bytes, ctx.tab.path);
+      const relPath = await saveImage(
+        content.name,
+        content.bytes,
+        ctx.tab.path,
+      );
       if (!relPath) return [];
       return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), relPath, "image")];
     }
@@ -293,7 +297,11 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
         if (res?.rel_path) {
           const fileType = classifyFileType(res.rel_path);
           nodes.push(
-            makeFileNode(centeredAt(ctx, FILE_SIZE[fileType]), res.rel_path, fileType),
+            makeFileNode(
+              centeredAt(ctx, FILE_SIZE[fileType]),
+              res.rel_path,
+              fileType,
+            ),
           );
         }
       }

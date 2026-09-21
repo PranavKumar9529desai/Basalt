@@ -178,5 +178,5 @@ export function dispatchNodeCategory(
       handleMarkHidingNode(node, ctx, collector);
       return false;
     }
-}
+  }
 }

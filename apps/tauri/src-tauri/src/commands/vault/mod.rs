@@ -92,8 +92,7 @@ pub fn get_graph(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
         .vault
         .read()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
-    let snapshot =
-        basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
+    let snapshot = basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
     let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
     Ok(tauri::ipc::Response::new(bytes))
 }

@@ -7,9 +7,5 @@
   "description": "Pomodoro timer with commands, status bar, and notifications",
   "author": "Basalt",
   "homepage": "https://github.com/PranavKumar9529desai/Basalt",
-  "capabilities": [
-    "ui:register",
-    "storage:kv",
-    "vault:read"
-  ]
+  "capabilities": ["ui:register", "storage:kv", "vault:read"]
 }

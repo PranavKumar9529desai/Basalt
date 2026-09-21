@@ -19,9 +19,9 @@ Leaf-kind resolution (what opens a file: markdown / drawing / canvas / kanban) w
 1. **Frontend** (`apps/tauri/src/shared/resolveLeafType.ts` + `leafRegistry.leafTypeForPath`): longest-extension match (`.excalidraw.md` beats `.md`, `.canvas` → canvas), short-circuiting without consulting Rust for any non-`.md` result.
 2. **Backend** (`resolve_note_kind` command): reads the file and applies marker classification — `is_drawing_content` (Excalidraw shell / raw JSON), `is_kanban_content` (`kanban-plugin:` frontmatter).
 
-The two agreed on everything except one class: **`.md`-suffixed files with a drawing extension** (`.excalidraw.md`). A plain-markdown file named `foo.excalidraw.md` opened as a drawing by extension while the vault indexed it as markdown — and, worse, *saving it from the drawing view would rewrite the plain content into an Excalidraw shell*. The codebase's own doc comments stated the intended rule ("the marker is the judge; the extension is a fast path") — the FE short-circuit was the lone violator.
+The two agreed on everything except one class: **`.md`-suffixed files with a drawing extension** (`.excalidraw.md`). A plain-markdown file named `foo.excalidraw.md` opened as a drawing by extension while the vault indexed it as markdown — and, worse, _saving it from the drawing view would rewrite the plain content into an Excalidraw shell_. The codebase's own doc comments stated the intended rule ("the marker is the judge; the extension is a fast path") — the FE short-circuit was the lone violator.
 
-A second drift of the same family: **the indexer indexed `.md` and `.canvas` but not `.excalidraw`** (`prepare_note_batch` has only those two arms), while `is_note_path` already included drawing and the indexed tree (`build_flat_tree`) filters `note_paths()` by `is_note_path`. Standalone `.excalidraw` files therefore never entered the graph cache and silently disappeared from the *indexed* tree (the fast-scan tree already included them — a deeper inconsistency between the two tree builders' file sets).
+A second drift of the same family: **the indexer indexed `.md` and `.canvas` but not `.excalidraw`** (`prepare_note_batch` has only those two arms), while `is_note_path` already included drawing and the indexed tree (`build_flat_tree`) filters `note_paths()` by `is_note_path`. Standalone `.excalidraw` files therefore never entered the graph cache and silently disappeared from the _indexed_ tree (the fast-scan tree already included them — a deeper inconsistency between the two tree builders' file sets).
 
 ### 1.2 The vault had no leaf-kind concept at all
 
@@ -31,13 +31,13 @@ A second drift of the same family: **the indexer indexed `.md` and `.canvas` but
 
 Every open path routes through `resolveLeafType` or a store fallback (`leafTypeForPath`):
 
-| Surface | Payload | Today | After ADR |
-|---|---|---|---|
-| File tree (`useWorkspace.onFileOpen`) | fast-scan tree, no metadata | extension + Rust for `.md` | same, plus `.excalidraw.md` now content-classified (`leafKind` consumed when present) |
-| Search / wikilink / backlinks (`AppProvider.openNote`) | none | extension + Rust for `.md` | same, `.excalidraw.md` content-classified |
-| Graph click (`Graph.tsx`) | `GraphNodeMeta` | extension + Rust | **indexed `leaf_kind` consumed directly — zero IPC** |
-| Tab restore | persisted `leafType` (workspace.json) | stored | stored (unchanged) |
-| Instant-create (`loadNote`) | new `.md` | markdown | markdown (correct by construction) |
+| Surface                                                | Payload                               | Today                      | After ADR                                                                             |
+| ------------------------------------------------------ | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------- |
+| File tree (`useWorkspace.onFileOpen`)                  | fast-scan tree, no metadata           | extension + Rust for `.md` | same, plus `.excalidraw.md` now content-classified (`leafKind` consumed when present) |
+| Search / wikilink / backlinks (`AppProvider.openNote`) | none                                  | extension + Rust for `.md` | same, `.excalidraw.md` content-classified                                             |
+| Graph click (`Graph.tsx`)                              | `GraphNodeMeta`                       | extension + Rust           | **indexed `leaf_kind` consumed directly — zero IPC**                                  |
+| Tab restore                                            | persisted `leafType` (workspace.json) | stored                     | stored (unchanged)                                                                    |
+| Instant-create (`loadNote`)                            | new `.md`                             | markdown                   | markdown (correct by construction)                                                    |
 
 The `resolve_note_kind` command is the backend authority, but it re-reads the file from disk on every ambiguous open. With leaf kind indexed, most of those reads disappear.
 
@@ -53,7 +53,7 @@ Decision table, in order:
 
 1. `.md`-suffixed path **with content**: drawing marker → `drawing`; else kanban marker → `kanban`; else `markdown`. Content is truth — a plain `foo.excalidraw.md` is markdown, a renamed board `board.md` is kanban.
 2. `.md`-suffixed path **without content** (unindexed): `.excalidraw.md` suffix → `drawing` (provisional hint), else `markdown`.
-3. `.canvas`: `canvas` — the format *is* the extension contract; no content sniffing (JSON Canvas).
+3. `.canvas`: `canvas` — the format _is_ the extension contract; no content sniffing (JSON Canvas).
 4. `.excalidraw`: `drawing` — same, extension-deterministic.
 5. Anything else: `markdown` (attachments have no document leaf).
 

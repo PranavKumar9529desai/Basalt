@@ -14,6 +14,7 @@ map: ../plugin-system-map.md
 Wire the `EventsPort` and implement the T1 event delivery pass so that `host.events.emit()` in a plugin actually reaches other plugins' `handle-event` exports.
 
 **What exists:**
+
 - Host-side: `events::Host` impl in `host_functions.rs` — `emit` enforces namespacing, records into `SubscriptionRegistry`; `on` records subscriptions. `subscribers_of(event)` returns subscribed plugin ids. All working.
 - Missing: nothing drives the delivery. When plugin A calls `emit("a:hello", payload)`, the host records it but never calls `handle-event` on subscribers.
 
@@ -34,6 +35,7 @@ Wire the `EventsPort` and implement the T1 event delivery pass so that `host.eve
 ## Resolution
 
 Resolved (2026-09-17).
+
 1. `plugins/host/src/host.rs`:
    - Resolved `PluginExports.handle_event`.
    - Implemented `PluginHost::dispatch_event(&mut self, event, payload)` delivering sequentially to all subscribers with epoch arming and fault-isolation.

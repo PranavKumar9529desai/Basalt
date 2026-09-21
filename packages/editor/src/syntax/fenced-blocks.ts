@@ -154,7 +154,9 @@ export function createFencedBlocksExtension(
       const infoFrom = line.skipSpace(fenceEnd);
       const infoTo = skipSpaceBack(line.text, line.text.length, infoFrom);
       const tag =
-        infoFrom < infoTo ? line.text.slice(infoFrom, infoTo).toLowerCase() : "";
+        infoFrom < infoTo
+          ? line.text.slice(infoFrom, infoTo).toLowerCase()
+          : "";
       const nodeName = tags[tag];
       if (!nodeName) return false;
 

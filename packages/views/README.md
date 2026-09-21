@@ -128,31 +128,31 @@ object.
 
 Required members:
 
-| Member                      | Purpose                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `openNote(path)`            | Open a note in a (preview) tab — wikilinks, backlinks, search                    |
-| `markTabDirty(id, b)`       | Flip a tab's dirty flag in the tabs store                                        |
-| `findNote(name)`            | Resolve a wikilink target / note name to `{name, path}`, or `undefined`          |
-| `getOpenTabIds()`           | Snapshot (`Set`) of every open tab id, across all panes (per-tab cache pruning)  |
-| `getOpenTabPaths()`         | Snapshot (`Set`) of every open tab note path (path-based pruning)                |
-| `getTabInfo(id)`            | Live `{path, title}` for a tab id, or `null` if closed                           |
-| `onTabStructureChanged(cb)` | Subscribe to structural tab mutations (open/close/pin/rename); returns unsubscribe |
-| `activeNote`                | Active note `{path, name}` or `null` (e.g. graph's local-graph root)             |
-| `openPinned(note, opts?)`   | Open a note as a pinned (non-preview) tab; returns tab id. `opts.activate?`      |
+| Member                      | Purpose                                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `openNote(path)`            | Open a note in a (preview) tab — wikilinks, backlinks, search                                                           |
+| `markTabDirty(id, b)`       | Flip a tab's dirty flag in the tabs store                                                                               |
+| `findNote(name)`            | Resolve a wikilink target / note name to `{name, path}`, or `undefined`                                                 |
+| `getOpenTabIds()`           | Snapshot (`Set`) of every open tab id, across all panes (per-tab cache pruning)                                         |
+| `getOpenTabPaths()`         | Snapshot (`Set`) of every open tab note path (path-based pruning)                                                       |
+| `getTabInfo(id)`            | Live `{path, title}` for a tab id, or `null` if closed                                                                  |
+| `onTabStructureChanged(cb)` | Subscribe to structural tab mutations (open/close/pin/rename); returns unsubscribe                                      |
+| `activeNote`                | Active note `{path, name}` or `null` (e.g. graph's local-graph root)                                                    |
+| `openPinned(note, opts?)`   | Open a note as a pinned (non-preview) tab; returns tab id. `opts.activate?`                                             |
 | `renameNote(tab, newName)`  | Rename the note behind a tab; returns `Promise<RenameResult>` (repoints path/title, refreshes tree, rewrites wikilinks) |
 
 Optional members — leaves MUST tolerate their absence (`resolveLeafType`
 excepted: the shell always provides it; only unit tests may omit services):
 
-| Member                    | Purpose                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
+| Member                             | Purpose                                                                                                                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resolveLeafType(path, leafKind?)` | Resolve the leaf type for a path (`Promise<string>`), ADR-052 — indexed `leafKind` fast path, else extension fast path, backend resolution as judge for `.md`; falls back to `"markdown"` |
-| `resolveAsset(target)`    | Resolve an embed target (`![[target]]`) to a loadable asset URL; `null` when unresolvable  |
-| `openSearch(query)`       | Open search with a pre-filled query                                                        |
-| `getPastePolicy()`        | Paste policy read at paste time (Files & links settings): `{defaultPasteMode, pastedUrlMode}` |
-| `onToggleTask(action)`    | Toggle a ` ```tasks ` row's checkbox at `(path, line)` (`TaskRowActionFn`)                 |
-| `onEditTask(action)`      | Open the task-edit modal for a ` ```tasks ` row at `(path, line)` (`TaskRowActionFn`)      |
-| `readPasteImage()`        | Read an image from the OS clipboard (`Promise<PastedImageData \| null>`), drawing-canvas paste fallback (ADR-049) |
+| `resolveAsset(target)`             | Resolve an embed target (`![[target]]`) to a loadable asset URL; `null` when unresolvable                                                                                                 |
+| `openSearch(query)`                | Open search with a pre-filled query                                                                                                                                                       |
+| `getPastePolicy()`                 | Paste policy read at paste time (Files & links settings): `{defaultPasteMode, pastedUrlMode}`                                                                                             |
+| `onToggleTask(action)`             | Toggle a ` ```tasks ` row's checkbox at `(path, line)` (`TaskRowActionFn`)                                                                                                                |
+| `onEditTask(action)`               | Open the task-edit modal for a ` ```tasks ` row at `(path, line)` (`TaskRowActionFn`)                                                                                                     |
+| `readPasteImage()`                 | Read an image from the OS clipboard (`Promise<PastedImageData \| null>`), drawing-canvas paste fallback (ADR-049)                                                                         |
 
 ```ts
 function useLeafServices(): LeafServices {

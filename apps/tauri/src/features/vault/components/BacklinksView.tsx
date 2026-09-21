@@ -97,10 +97,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       >
         {backlinks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <LinkIcon
-              size={24}
-              className="text-[var(--sat-text-muted)]"
-            />
+            <LinkIcon size={24} className="text-[var(--sat-text-muted)]" />
             <p className="text-xs text-[var(--sat-text-muted)] text-center">
               No notes link here yet.
             </p>
@@ -170,10 +167,14 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                                     type="button"
                                     variant="ghost"
                                     size="xs"
-                                    onClick={() => onOpenNote(entry.path, m.line)}
+                                    onClick={() =>
+                                      onOpenNote(entry.path, m.line)
+                                    }
                                     className="w-full justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
                                   >
-                                    <span className="truncate">{m.excerpt}</span>
+                                    <span className="truncate">
+                                      {m.excerpt}
+                                    </span>
                                   </Button>
                                 }
                               />

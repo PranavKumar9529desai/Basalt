@@ -44,9 +44,8 @@ fn validate_versions(
     config: &PluginConfig,
 ) -> std::result::Result<(), String> {
     if !manifest.min_basalt_version.trim().is_empty() {
-        let req_app = parse_version(&manifest.min_basalt_version).ok_or_else(|| {
-            format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version)
-        })?;
+        let req_app = parse_version(&manifest.min_basalt_version)
+            .ok_or_else(|| format!("invalid minBasaltVersion `{}`", manifest.min_basalt_version))?;
         let current_app = parse_version(&config.app_version).unwrap_or(Version::new(0, 2, 0));
         if req_app > current_app {
             return Err(format!(

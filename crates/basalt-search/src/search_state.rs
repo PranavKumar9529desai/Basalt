@@ -7,9 +7,7 @@ use basalt_vault::Vault;
 use crate::error::SearchError;
 use crate::nucleo_scorer::NucleoScorer;
 use crate::tantivy::TantivyIndex;
-use basalt_types::{
-    is_canvas_path, mtime_secs, stem_of, FileResult, SearchContentResult,
-};
+use basalt_types::{is_canvas_path, mtime_secs, stem_of, FileResult, SearchContentResult};
 
 type Result<T> = std::result::Result<T, SearchError>;
 

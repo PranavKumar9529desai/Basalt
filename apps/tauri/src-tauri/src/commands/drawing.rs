@@ -8,11 +8,11 @@ use super::common::{
     resolve_vault_path,
 };
 use crate::app_state::AppState;
+use crate::error::{AppError, AppResult};
 use basalt_drawing::{
     atomic_write_file, create_drawing_file, is_drawing_content, parse_drawing_content,
     serialize_drawing_content, DrawingPayload, EMPTY_DRAWING_JSON,
 };
-use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
 pub struct CreateDrawingResult {

@@ -10,8 +10,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault,
-    PluginConfig, PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
+    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault, PluginConfig,
+    PluginContext, PluginId, PluginStatus, RegistryAdapter, StoragePort,
 };
 use basalt_plugin_host::PluginHost;
 use parking_lot::Mutex;
@@ -79,9 +79,15 @@ impl EventsPort for RecordingEvents {
 
 struct StderrLog;
 impl basalt_plugin_host::types::LogPort for StderrLog {
-    fn info(&self, m: &str) { eprintln!("[test info] {m}"); }
-    fn warn(&self, m: &str) { eprintln!("[test warn] {m}"); }
-    fn error(&self, m: &str) { eprintln!("[test error] {m}"); }
+    fn info(&self, m: &str) {
+        eprintln!("[test info] {m}");
+    }
+    fn warn(&self, m: &str) {
+        eprintln!("[test warn] {m}");
+    }
+    fn error(&self, m: &str) {
+        eprintln!("[test error] {m}");
+    }
 }
 
 /// Context wired to the recording ports for one test.
@@ -115,9 +121,8 @@ fn workspace_root() -> PathBuf {
 fn guest_component() -> PathBuf {
     let root = workspace_root();
     let manifest = root.join("plugins/examples/pomodoro/Cargo.toml");
-    let wasm = root.join(
-        "plugins/examples/pomodoro/target/wasm32-wasip2/release/basalt_plugin_pomodoro.wasm",
-    );
+    let wasm = root
+        .join("plugins/examples/pomodoro/target/wasm32-wasip2/release/basalt_plugin_pomodoro.wasm");
     if !wasm.exists() {
         let status = Command::new("cargo")
             .args([

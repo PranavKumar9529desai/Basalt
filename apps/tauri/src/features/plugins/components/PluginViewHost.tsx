@@ -29,7 +29,10 @@ export function PluginViewHost({
 
     listen<PluginEventMessage>("plugin://event", (event) => {
       if (event.payload.pluginId === pluginId) {
-        if (event.payload.name === channel1 || event.payload.name === channel2) {
+        if (
+          event.payload.name === channel1 ||
+          event.payload.name === channel2
+        ) {
           try {
             setData(JSON.parse(event.payload.payload));
           } catch {
@@ -37,9 +40,11 @@ export function PluginViewHost({
           }
         }
       }
-    }).then((unlisten) => {
-      unlistenFn = unlisten;
-    }).catch(() => {});
+    })
+      .then((unlisten) => {
+        unlistenFn = unlisten;
+      })
+      .catch(() => {});
 
     return () => {
       if (unlistenFn) unlistenFn();
@@ -63,7 +68,9 @@ export function PluginViewHost({
       {data !== null ? (
         <div className="flex flex-col gap-2 text-xs">
           {typeof data === "string" ? (
-            <p className="text-[var(--sat-text-secondary)] whitespace-pre-wrap">{data}</p>
+            <p className="text-[var(--sat-text-secondary)] whitespace-pre-wrap">
+              {data}
+            </p>
           ) : Array.isArray(data) ? (
             <ul className="space-y-1">
               {data.map((item, i) => (
@@ -71,7 +78,9 @@ export function PluginViewHost({
                   key={i}
                   className="p-2 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)]"
                 >
-                  {typeof item === "object" ? JSON.stringify(item) : String(item)}
+                  {typeof item === "object"
+                    ? JSON.stringify(item)
+                    : String(item)}
                 </li>
               ))}
             </ul>

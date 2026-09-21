@@ -69,9 +69,9 @@ describe("canvas node-kind registry", () => {
   });
 
   it("routes plain text to the text kind", () => {
-    expect(
-      kindForContent({ kind: "text", text: "hello" })?.documentType,
-    ).toBe("text");
+    expect(kindForContent({ kind: "text", text: "hello" })?.documentType).toBe(
+      "text",
+    );
   });
 
   it("routes URLs to the link kind, not the earlier-registered text kind", () => {

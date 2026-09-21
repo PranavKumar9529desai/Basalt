@@ -111,7 +111,8 @@ export const CALLOUT_COLORS: Record<
     icon: "var(--sat-callout-bug-icon, var(--sat-state-danger))",
   },
   example: {
-    border: "var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
+    border:
+      "var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
     bg: "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
     icon: "var(--sat-callout-example-icon, var(--sat-accent-strong, var(--sat-accent-primary)))",
   },

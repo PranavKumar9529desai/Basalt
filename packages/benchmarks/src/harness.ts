@@ -89,7 +89,8 @@ export function collectStats(
 ): Pick<StatRow, "commitP50Ms" | "meanMs" | "p50Ms" | "p95Ms" | "maxMs"> {
   const sortedP = [...paints].sort((a, b) => a - b);
   const sortedC = [...commits].sort((a, b) => a - b);
-  const mean = paints.reduce((acc, v) => acc + v, 0) / Math.max(1, paints.length);
+  const mean =
+    paints.reduce((acc, v) => acc + v, 0) / Math.max(1, paints.length);
   return {
     commitP50Ms: percentile(sortedC, 0.5),
     meanMs: mean,

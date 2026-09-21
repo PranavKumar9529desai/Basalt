@@ -21,6 +21,7 @@ Basalt plugins run as isolated WASM components using Wasmtime. The `basalt-plugi
 ## Minimal Example
 
 ### `Cargo.toml`
+
 ```toml
 [package]
 name = "my-plugin"
@@ -38,6 +39,7 @@ wit-bindgen = "0.62"
 ```
 
 ### `src/lib.rs`
+
 ```rust
 use basalt_plugin_sdk::generate_plugin;
 
@@ -71,16 +73,16 @@ export!(MyPlugin);
 
 ## Supported Interfaces & Capabilities
 
-| Module | Purpose | Required Capability |
-| :--- | :--- | :--- |
-| `vault` | Reading, writing, listing, renaming notes | `vault:read`, `vault:write` |
-| `net` | Outbound HTTP/HTTPS network requests | `net:http` |
-| `storage` | Persistent key-value storage (`.basalt/plugins/<id>/data.json`) | `storage:kv` |
-| `ui` | Commands, notices, side-dock views, status bar | `ui:register` |
-| `events` | Subscribing to and emitting events | None / ID Prefix |
-| `metadata` | Frontmatter, backlinks, tags | `metadata:read` |
-| `search` | Full-text vault search | `search:query` |
-| `logging` | Info, warn, error host logging | None |
+| Module     | Purpose                                                         | Required Capability         |
+| :--------- | :-------------------------------------------------------------- | :-------------------------- |
+| `vault`    | Reading, writing, listing, renaming notes                       | `vault:read`, `vault:write` |
+| `net`      | Outbound HTTP/HTTPS network requests                            | `net:http`                  |
+| `storage`  | Persistent key-value storage (`.basalt/plugins/<id>/data.json`) | `storage:kv`                |
+| `ui`       | Commands, notices, side-dock views, status bar                  | `ui:register`               |
+| `events`   | Subscribing to and emitting events                              | None / ID Prefix            |
+| `metadata` | Frontmatter, backlinks, tags                                    | `metadata:read`             |
+| `search`   | Full-text vault search                                          | `search:query`              |
+| `logging`  | Info, warn, error host logging                                  | None                        |
 
 ---
 
@@ -89,4 +91,5 @@ export!(MyPlugin);
 ```bash
 cargo build --target wasm32-wasip2 --release
 ```
+
 Output: `target/wasm32-wasip2/release/<crate_name>.wasm`

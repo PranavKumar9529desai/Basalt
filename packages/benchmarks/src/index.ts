@@ -13,11 +13,7 @@
  *    renderMeasure.ts — pure per-region render-cost window recorder, the kth
  *                       consumer-safe bracket any bench can reuse
  */
-export {
-  validateSpec,
-  runSurface,
-  stepAsync,
-} from "./kernel";
+export { validateSpec, runSurface, stepAsync } from "./kernel";
 export {
   frame,
   settle,
@@ -31,10 +27,7 @@ export {
   formatBenchmarkSummary,
   type BenchmarkSection,
 } from "./format";
-export {
-  registerBenchmark,
-  getBenchmarks,
-} from "./registry";
+export { registerBenchmark, getBenchmarks } from "./registry";
 export {
   renderMeasure,
   formatRenderWindow,

@@ -34,8 +34,9 @@ const makeServices = (): LeafServices => {
 
 const wrapper =
   (services: LeafServices) =>
-  ({ children }: { children: ReactNode }) =>
-    <LeafServicesProvider services={services}>{children}</LeafServicesProvider>;
+  ({ children }: { children: ReactNode }) => (
+    <LeafServicesProvider services={services}>{children}</LeafServicesProvider>
+  );
 
 const TAB = { id: "tab-1", path: "notes/n.md", title: "n" };
 

@@ -18,9 +18,9 @@
 //!   (`set_priority_if_none` / `set_date_if_none`).
 
 use basalt_types::task::{
-    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
-    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
-    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID, TaskPriority, TaskStatus,
+    TaskPriority, TaskStatus, DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED,
+    DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW,
+    PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 
 // ---------------------------------------------------------------------------
@@ -308,8 +308,6 @@ fn is_date_emoji(emoji: &str) -> bool {
     ]
     .contains(&emoji)
 }
-
-
 
 /// `YYYY-MM-DD` (strict, calendar-valid).
 fn is_iso_date(s: &str) -> bool {

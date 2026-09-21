@@ -9,4 +9,3 @@ declare module "*.wasm?init" {
 // Prod-benchmark flag (vite.config.ts `define`): literal `true`/`false` at
 // build time so plain prod builds prune benchmark registrations entirely.
 declare const __VITE_BENCH__: boolean;
-

@@ -47,10 +47,9 @@ fn read_path_probe() {
     let path = dir.path().join("probe-100kb.md");
 
     // Same shape as the bench fixture: 100KB of realistic markdown.
-    let para = "Some realistic markdown with #tags, [[wikilinks]], **bold**, and `code` on a line.\n";
-    let content: String = std::iter::repeat(para)
-        .take((100 * 1024 / para.len()) + 1)
-        .collect();
+    let para =
+        "Some realistic markdown with #tags, [[wikilinks]], **bold**, and `code` on a line.\n";
+    let content: String = para.repeat((100 * 1024 / para.len()) + 1);
     assert!(content.len() >= 100 * 1024);
     std::fs::write(&path, &content).unwrap();
 

@@ -18,20 +18,20 @@
 
 ## Results
 
-| Benchmark | Median | Notes |
-|---|---|---|
-| **Compile, cold**, 10 components, fresh engine | **375.9 ms** | Every-launch no-cache cost |
-| Compile, warm incremental cache, same engine | 9.70 ms | 39× faster than cold |
-| Compile, warm disk cache, fresh engine ("restart") | 10.27 ms | Disk cache ≈ in-memory incremental |
-| AOT: precompile + serialize, 10 components | 372.0 ms | Build-time cost only |
-| AOT: deserialize on fresh engine, 10 components | 3.58 ms | 2.7× faster than warm-compile path |
-| **Instantiate**, 1 plugin, default allocator | 27.5 µs | Store + instantiate |
-| Instantiate, 1 plugin, pooling allocator | 23.5 µs | Pooling saves ~15% |
-| **Host→guest→host→guest round trip** (`greet` incl. host `log`) | **1.38 µs** | Full typed WIT call w/ String lift+lower |
-| Epoch: `busy(3M)` with epoch off, no ticker | 1.39 ms | Baseline CPU-bound work |
-| Epoch: `busy(3M)` with 100 ms ticker | 1.32 ms | No measurable overhead |
+| Benchmark                                                              | Median       | Notes                                                 |
+| ---------------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| **Compile, cold**, 10 components, fresh engine                         | **375.9 ms** | Every-launch no-cache cost                            |
+| Compile, warm incremental cache, same engine                           | 9.70 ms      | 39× faster than cold                                  |
+| Compile, warm disk cache, fresh engine ("restart")                     | 10.27 ms     | Disk cache ≈ in-memory incremental                    |
+| AOT: precompile + serialize, 10 components                             | 372.0 ms     | Build-time cost only                                  |
+| AOT: deserialize on fresh engine, 10 components                        | 3.58 ms      | 2.7× faster than warm-compile path                    |
+| **Instantiate**, 1 plugin, default allocator                           | 27.5 µs      | Store + instantiate                                   |
+| Instantiate, 1 plugin, pooling allocator                               | 23.5 µs      | Pooling saves ~15%                                    |
+| **Host→guest→host→guest round trip** (`greet` incl. host `log`)        | **1.38 µs**  | Full typed WIT call w/ String lift+lower              |
+| Epoch: `busy(3M)` with epoch off, no ticker                            | 1.39 ms      | Baseline CPU-bound work                               |
+| Epoch: `busy(3M)` with 100 ms ticker                                   | 1.32 ms      | No measurable overhead                                |
 | **Cumulative boot, 10 plugins**, warm (pooling+incremental+disk cache) | **13.97 ms** | Compile-from-cache + instantiate ×10 + one greet each |
-| Cumulative boot, 10 plugins, cold (fresh engine, no cache) | 469.8 ms | One-time per install/version |
+| Cumulative boot, 10 plugins, cold (fresh engine, no cache)             | 469.8 ms     | One-time per install/version                          |
 
 ## Answers to the ticket's two questions
 
@@ -82,7 +82,7 @@ keeps cold first-install acceptable since that compile already happens off-path.
   already configured; also bounds worst-case memory).
 - **Disk cache ≈ in-memory incremental cache** (10.27 vs 9.70 ms). The production
   engine (`pooling + incremental + disk cache`) is redundant in cache tier but
-  harmless; the disk tier is what makes *restart* fast, so keep it.
+  harmless; the disk tier is what makes _restart_ fast, so keep it.
 - **wasmtime 48 API notes** (for Phase 0, recorded from this bench + T6):
   instance names are versioned (`basalt:bench/host@0.1.0`); exports nest under
   the interface instance and need `ComponentExportIndex` drill-down; typed func
@@ -96,6 +96,6 @@ keeps cold first-install acceptable since that compile already happens off-path.
 
 Single machine (this laptop), single guest shape (~80 KB, 2 exports). Plugin
 size/export-count effects on compile time scale roughly linearly with code size;
-the 25k-vault rule (AGENTS.md §6) applies to *host* work (registry registration,
+the 25k-vault rule (AGENTS.md §6) applies to _host_ work (registry registration,
 vault adapters) which this microbenchmark does not model — re-measure once
 Phase 0's registry adapter is real rather than assuming these numbers transfer.

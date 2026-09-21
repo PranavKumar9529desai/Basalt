@@ -55,20 +55,20 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 
 ## Tickets
 
-| Ticket | Type | Blocked by | Status |
-|---|---|---|---|
-| [T7 — Vault + Storage port wiring](tickets/T7-vault-storage-port.md) | task | — | **closed** |
-| [T8 — Frontend plugin module](tickets/T8-frontend-plugin-module.md) | task | — | **closed** |
-| [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md) | task | T7 | **closed** |
-| [T10 — Events port + delivery pass](tickets/T10-events-delivery.md) | task | T7 | **closed** |
-| [T11 — NetPort](tickets/T11-net-port.md) | task | — | **closed** |
-| [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md) | task | T8 | **closed** |
-| [T13 — Settings contribution path](tickets/T13-settings-contribution.md) | grilling | T9 | **closed** |
-| [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md) | task | — | **closed** |
-| [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md) | task | — | **closed** |
-| [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task | — | **closed** |
-| [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md) | task | — | **closed** |
-| [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md) | task | — | **closed** |
+| Ticket                                                                                 | Type     | Blocked by | Status     |
+| -------------------------------------------------------------------------------------- | -------- | ---------- | ---------- |
+| [T7 — Vault + Storage port wiring](tickets/T7-vault-storage-port.md)                   | task     | —          | **closed** |
+| [T8 — Frontend plugin module](tickets/T8-frontend-plugin-module.md)                    | task     | —          | **closed** |
+| [T9 — Registry adapter + command palette](tickets/T9-registry-command-palette.md)      | task     | T7         | **closed** |
+| [T10 — Events port + delivery pass](tickets/T10-events-delivery.md)                    | task     | T7         | **closed** |
+| [T11 — NetPort](tickets/T11-net-port.md)                                               | task     | —          | **closed** |
+| [T12 — CommunityPluginsSection](tickets/T12-community-plugins-ui.md)                   | task     | T8         | **closed** |
+| [T13 — Settings contribution path](tickets/T13-settings-contribution.md)               | grilling | T9         | **closed** |
+| [T14 — PluginId newtype](tickets/T14-plugin-id-newtype.md)                             | task     | —          | **closed** |
+| [T15 — Web Clipper & Media Note Taker](tickets/T15-web-media-clipper-plugin.md)        | task     | —          | **closed** |
+| [T16 — Workspace Views (Side Dock + Main Pane)](tickets/T16-workspace-views-plugin.md) | task     | —          | **closed** |
+| [T17 — Word Count event observer](tickets/T17-word-count-events-plugin.md)             | task     | —          | **closed** |
+| [T18 — Security sandbox test harness](tickets/T18-security-sandbox-harness.md)         | task     | —          | **closed** |
 
 **Frontier** (unblocked, open): none — T7–T18, Tracks 1–2, and the WIT 0.2.0 world bump all closed (see `docs/CURRENT_WORK.md`). Track 1 Phase 2 stays deliberately parked.
 

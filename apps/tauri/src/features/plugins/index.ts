@@ -3,10 +3,7 @@ export { PluginNoticeContainer } from "./components/PluginNoticeContainer";
 export { PluginPromptDialog } from "./components/PluginPromptDialog";
 export { PluginViewHost } from "./components/PluginViewHost";
 export { usePlugins } from "./hooks/usePlugins";
-export {
-  dispatchPluginEvent,
-  runPluginCommand,
-} from "./lib/api";
+export { dispatchPluginEvent, runPluginCommand } from "./lib/api";
 export { usePluginsStore } from "./store";
 export type {
   PluginCommandRegistration,

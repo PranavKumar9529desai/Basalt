@@ -33,13 +33,11 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
       "border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease",
   },
   ".cm-task-checkbox:hover": {
-    borderColor:
-      "var(--sat-editor-task-accent, var(--sat-accent-primary))",
+    borderColor: "var(--sat-editor-task-accent, var(--sat-accent-primary))",
   },
   ".cm-task-checkbox:focus-within": {
     outline: "none",
-    borderColor:
-      "var(--sat-control-focus-ring, var(--sat-accent-primary))",
+    borderColor: "var(--sat-control-focus-ring, var(--sat-accent-primary))",
     boxShadow:
       "0 0 0 3px color-mix(in srgb, var(--sat-control-focus-ring, var(--sat-accent-primary)) 22%, transparent)",
   },

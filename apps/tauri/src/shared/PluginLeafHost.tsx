@@ -93,7 +93,9 @@ export function PluginLeafHost({
                     key={i}
                     className="p-2 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)]"
                   >
-                    {typeof item === "object" ? JSON.stringify(item) : String(item)}
+                    {typeof item === "object"
+                      ? JSON.stringify(item)
+                      : String(item)}
                   </li>
                 ))}
               </ul>
@@ -108,9 +110,7 @@ export function PluginLeafHost({
             <p className="font-medium text-[var(--sat-text-secondary)]">
               Dynamic Leaf Container
             </p>
-            <span className="text-[11px] opacity-70">
-              Target: {tab.path}
-            </span>
+            <span className="text-[11px] opacity-70">Target: {tab.path}</span>
             <span className="text-[10px] opacity-60">
               Channel: {pluginId}:leaf:{leafType}
             </span>

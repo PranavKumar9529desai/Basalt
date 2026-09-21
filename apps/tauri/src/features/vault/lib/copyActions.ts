@@ -12,8 +12,6 @@ export interface CopyNode {
   name: string;
 }
 
-
-
 /**
  * Build the clipboard text for a Copy As format. Vault-name-dependent formats
  * (URL) need the vault root to derive the vault name.

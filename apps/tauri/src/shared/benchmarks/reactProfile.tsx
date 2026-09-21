@@ -28,7 +28,13 @@ const drainRender: ProfilerOnRender = (
   renderMeasure.sample({ id, actualDuration });
 };
 
-export function RenderProbe({ id, children }: { id: string; children: ReactNode }) {
+export function RenderProbe({
+  id,
+  children,
+}: {
+  id: string;
+  children: ReactNode;
+}) {
   if (!import.meta.env.DEV && !__VITE_BENCH__) return <>{children}</>;
   return (
     <Profiler id={id} onRender={drainRender}>

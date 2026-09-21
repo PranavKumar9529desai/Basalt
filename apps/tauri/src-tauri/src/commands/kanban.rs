@@ -14,8 +14,8 @@ use super::common::{
     index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
 };
 use crate::app_state::AppState;
-use basalt_drawing::atomic_write_file;
 use crate::error::{AppError, AppResult};
+use basalt_drawing::atomic_write_file;
 
 #[derive(Serialize)]
 pub struct CreateKanbanResult {

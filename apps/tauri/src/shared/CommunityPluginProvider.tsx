@@ -9,11 +9,7 @@ import { usePlugins } from "../features/plugins";
  * wiring lives here (shared/ owns all orchestration, CONVENTIONS §2.3);
  * app-shell mounts it around the settings modal.
  */
-export function CommunityPluginProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function CommunityPluginProvider({ children }: { children: ReactNode }) {
   const roster = usePlugins();
   return (
     <CommunityPluginContext.Provider value={roster}>

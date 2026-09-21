@@ -24,11 +24,7 @@ import { resolveCanvasColor } from "../lib/colors";
 import { CardHandles } from "./CardHandles";
 import { useCanvas } from "../lib/CanvasContext";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
-import {
-  classifyMediaExtension,
-  extensionOf,
-  stemOf,
-} from "@workspace/ui";
+import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
 
 function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const canvas = useCanvas();

@@ -11,9 +11,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use basalt_plugin_host::types::{
-    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault,
-    PluginConfig, PluginContext, PluginId, PluginLeafInfo, PluginStatus, RegistryAdapter,
-    StoragePort,
+    EventsPort, NoopEditor, NoopMetadata, NoopNet, NoopPrompt, NoopSearch, NoopVault, PluginConfig,
+    PluginContext, PluginId, PluginLeafInfo, PluginStatus, RegistryAdapter, StoragePort,
 };
 use basalt_plugin_host::PluginHost;
 use parking_lot::Mutex;
@@ -155,9 +154,8 @@ fn workspace_root() -> PathBuf {
 fn guest_component() -> PathBuf {
     let root = workspace_root();
     let manifest = root.join("plugins/examples/leaf-lab/Cargo.toml");
-    let wasm = root.join(
-        "plugins/examples/leaf-lab/target/wasm32-wasip2/release/basalt_plugin_leaf_lab.wasm",
-    );
+    let wasm = root
+        .join("plugins/examples/leaf-lab/target/wasm32-wasip2/release/basalt_plugin_leaf_lab.wasm");
     if !wasm.exists() {
         let status = Command::new("cargo")
             .args([

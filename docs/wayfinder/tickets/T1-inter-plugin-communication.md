@@ -33,4 +33,4 @@ Scope sub-question: do core plugins (first-party features, ADR-036) also emit on
 
 ## Context pointer
 
-* 2026-09-16: T1 closed — event bus (in-memory, live-only, JSON payloads), core plugins emit on the same bus, host-enforced `domain:`/`plugin-id:` namespacing, host-side subscription cleanup. No declared API surfaces in v1.
+- 2026-09-16: T1 closed — event bus (in-memory, live-only, JSON payloads), core plugins emit on the same bus, host-enforced `domain:`/`plugin-id:` namespacing, host-side subscription cleanup. No declared API surfaces in v1.

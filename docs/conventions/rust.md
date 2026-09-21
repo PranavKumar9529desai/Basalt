@@ -10,7 +10,6 @@ command error type). Domain crates under `crates/` (`basalt-types`, `basalt-pars
 plugin host + SDK live in `plugins/host` and `plugins/sdk`. These rules keep the
 boundary between the two explicit and consistent.
 
-
 ### 11.1 Where thiserror goes
 
 - **Domain crates** own a `thiserror` enum per fallible concern — e.g.
@@ -202,7 +201,7 @@ Canonical locations for known shared utilities:
 | `mtime_secs(path) → Option<u64>`    | `basalt-types`               | Used by vault, search             |
 | `is_md_path(path) → bool`           | `basalt-types`               | Used by vault (5 places), search  |
 | `is_canvas_path(path) → bool`       | `basalt-types`               | Used by vault (3 places), search  |
-| `is_note_path(path) → bool`          | `basalt-types`               | Union of md + canvas + drawing     |
+| `is_note_path(path) → bool`         | `basalt-types`               | Union of md + canvas + drawing    |
 | Frontmatter fence bounds            | `basalt-parser::frontmatter` | One detector, consumed by all     |
 | Wikilink `[[…]]` scanner            | `basalt-parser`              | One grammar, all consumers import |
 | TypedValue comparison               | `basalt-types::value`        | Type owns its operations (§12.9)  |

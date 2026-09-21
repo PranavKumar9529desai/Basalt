@@ -51,8 +51,6 @@ export function buildCanvasSnapshot(
   return { v: 1, doc: mapToCanvasDocument(selected, edges) };
 }
 
-
-
 /** Plain-text form of a snapshot: file nodes as `[[wikilink]]` (extension
  *  removed), links as URLs, text nodes as their content. Pasting a canvas
  *  copy into a note thus inserts usable links. */
@@ -109,7 +107,6 @@ export function isEditableTarget(target: EventTarget | null): boolean {
     target.tagName === "TEXTAREA"
   );
 }
-
 
 export interface PastePayload {
   /** First image on the clipboard (raw encoded bytes). */
@@ -326,7 +323,10 @@ export function createCanvasClipboard(opts: {
       return;
     }
     const payload = await readPastePayload(null);
-    await routeExternalContent(externalFromPastePayload(payload), { scene, tab });
+    await routeExternalContent(externalFromPastePayload(payload), {
+      scene,
+      tab,
+    });
   };
 
   return { copy, paste };

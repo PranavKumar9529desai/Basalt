@@ -151,11 +151,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
     let c_str = root.join("c.md").to_string_lossy().to_string();
     let c_content = format!("Logo: ![[{embed_target}]]\n");
     std::fs::write(&c_str, &c_content).unwrap();
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note(&c_str, &c_content);
+    state.vault.write().unwrap().add_note(&c_str, &c_content);
 
     // Simulate by_note settings.
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();

@@ -37,56 +37,82 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     opacity: "1",
   },
   ".cm-line.cm-live-callout-note": {
-    borderLeft: "4px solid var(--sat-callout-note-border, var(--sat-accent-primary))",
-    backgroundColor: "var(--sat-callout-note-bg, color-mix(in srgb, var(--sat-accent-primary) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-note-border, var(--sat-accent-primary))",
+    backgroundColor:
+      "var(--sat-callout-note-bg, color-mix(in srgb, var(--sat-accent-primary) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-abstract": {
-    borderLeft: "4px solid var(--sat-callout-abstract-border, var(--sat-state-info))",
-    backgroundColor: "var(--sat-callout-abstract-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-abstract-border, var(--sat-state-info))",
+    backgroundColor:
+      "var(--sat-callout-abstract-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-info": {
-    borderLeft: "4px solid var(--sat-callout-info-border, var(--sat-state-info))",
-    backgroundColor: "var(--sat-callout-info-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-info-border, var(--sat-state-info))",
+    backgroundColor:
+      "var(--sat-callout-info-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-todo": {
-    borderLeft: "4px solid var(--sat-callout-todo-border, var(--sat-state-info))",
-    backgroundColor: "var(--sat-callout-todo-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-todo-border, var(--sat-state-info))",
+    backgroundColor:
+      "var(--sat-callout-todo-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-tip": {
-    borderLeft: "4px solid var(--sat-callout-tip-border, var(--sat-state-info))",
-    backgroundColor: "var(--sat-callout-tip-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-tip-border, var(--sat-state-info))",
+    backgroundColor:
+      "var(--sat-callout-tip-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-success": {
-    borderLeft: "4px solid var(--sat-callout-success-border, var(--sat-state-success))",
-    backgroundColor: "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-success-border, var(--sat-state-success))",
+    backgroundColor:
+      "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-question": {
-    borderLeft: "4px solid var(--sat-callout-question-border, var(--sat-state-warning))",
-    backgroundColor: "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-question-border, var(--sat-state-warning))",
+    backgroundColor:
+      "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-warning": {
-    borderLeft: "4px solid var(--sat-callout-warning-border, var(--sat-state-warning))",
-    backgroundColor: "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-warning-border, var(--sat-state-warning))",
+    backgroundColor:
+      "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-failure": {
-    borderLeft: "4px solid var(--sat-callout-failure-border, var(--sat-state-danger))",
-    backgroundColor: "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-failure-border, var(--sat-state-danger))",
+    backgroundColor:
+      "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-danger": {
-    borderLeft: "4px solid var(--sat-callout-danger-border, var(--sat-state-danger))",
-    backgroundColor: "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-danger-border, var(--sat-state-danger))",
+    backgroundColor:
+      "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-bug": {
-    borderLeft: "4px solid var(--sat-callout-bug-border, var(--sat-state-danger))",
-    backgroundColor: "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-bug-border, var(--sat-state-danger))",
+    backgroundColor:
+      "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-example": {
-    borderLeft: "4px solid var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
-    backgroundColor: "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
+    backgroundColor:
+      "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-quote": {
-    borderLeft: "4px solid var(--sat-callout-quote-border, var(--sat-text-muted))",
-    backgroundColor: "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
+    borderLeft:
+      "4px solid var(--sat-callout-quote-border, var(--sat-text-muted))",
+    backgroundColor:
+      "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
   },
 });
 

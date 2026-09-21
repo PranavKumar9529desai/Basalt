@@ -65,7 +65,11 @@ interface ViewPluginSpec {
   }>;
 }
 
-export type ExtensionSpec = DecorationSpec | KeymapSpec | StateFieldSpec | ViewPluginSpec;
+export type ExtensionSpec =
+  | DecorationSpec
+  | KeymapSpec
+  | StateFieldSpec
+  | ViewPluginSpec;
 
 interface PluginExtensionSpecs {
   pluginId: string;
@@ -76,7 +80,10 @@ interface PluginExtensionSpecs {
 // 2. BRIDGE — spec → real CM6 Extension
 // ─────────────────────────────────────────────────────────────────────
 
-const pluginDecorationSpecsFacet = Facet.define<DecorationSpec[], DecorationSpec[]>({
+const pluginDecorationSpecsFacet = Facet.define<
+  DecorationSpec[],
+  DecorationSpec[]
+>({
   combine: (v) => v.flat(),
 });
 
@@ -110,7 +117,11 @@ function decorationSpecToExtension(spec: DecorationSpec): Extension {
           if (s !== spec || !s.widget) continue;
           for (const [from, _to] of s.ranges) {
             const deco = Decoration.widget({
-              widget: new PluginWidget(s.widget.html, s.widget.tag, s.widget.width),
+              widget: new PluginWidget(
+                s.widget.html,
+                s.widget.tag,
+                s.widget.width,
+              ),
               side: s.side ?? 1,
             });
             builder.add(from, from, deco);
@@ -193,7 +204,9 @@ function viewPluginSpecToExtension(spec: ViewPluginSpec): Extension {
  * Main bridge: convert a full plugin spec bundle into CM6 Extensions.
  * This is what the host calls when a plugin calls `register_extension(spec_json)`.
  */
-export function buildPluginExtensions(bundle: PluginExtensionSpecs): Extension[] {
+export function buildPluginExtensions(
+  bundle: PluginExtensionSpecs,
+): Extension[] {
   const decoSpecs = bundle.extensions.filter(
     (e): e is DecorationSpec => e.kind === "decoration",
   );
@@ -209,7 +222,9 @@ export function buildPluginExtensions(bundle: PluginExtensionSpecs): Extension[]
         return viewPluginSpecToExtension(spec);
       default: {
         const _exhaustive: never = spec;
-        console.warn(`[plugin-bridge] unknown spec kind: ${JSON.stringify(_exhaustive)}`);
+        console.warn(
+          `[plugin-bridge] unknown spec kind: ${JSON.stringify(_exhaustive)}`,
+        );
         return [];
       }
     }
@@ -239,7 +254,10 @@ const dataviewHighlight: PluginExtensionSpecs = {
     },
     {
       kind: "decoration",
-      ranges: [[120, 185], [340, 410]],
+      ranges: [
+        [120, 185],
+        [340, 410],
+      ],
       class: "plugin-dataview-result",
     },
   ],

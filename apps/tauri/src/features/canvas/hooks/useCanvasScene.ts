@@ -33,10 +33,7 @@ import {
 import { mapToCanvasDocument, mapToXYFlow } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
 import { EMPTY_GUIDELINES, type GuidelinesState } from "../lib/guidelines";
-import {
-  kindByDocumentType,
-  type CanvasNodeType,
-} from "../lib/nodeKinds";
+import { kindByDocumentType, type CanvasNodeType } from "../lib/nodeKinds";
 import type { CanvasScene, SaveMode, SceneCore } from "../lib/scene";
 import { registerCanvasFileDrop } from "../lib/canvasDrop";
 
@@ -175,7 +172,11 @@ export function useCanvasScene({
 
   // structural verbs (save "now")
   const addNode = useCallback(
-    (kind: CanvasNodeType, at?: { x: number; y: number }, opts?: Record<string, unknown>) => {
+    (
+      kind: CanvasNodeType,
+      at?: { x: number; y: number },
+      opts?: Record<string, unknown>,
+    ) => {
       const def = kindByDocumentType(kind);
       if (!def) return;
       const center = reactFlowInstance.screenToFlowPosition({
@@ -200,7 +201,11 @@ export function useCanvasScene({
   );
   const resetNodes = useCallback(
     (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
-      apply(() => xyNodes, () => xyEdges ?? [], "none");
+      apply(
+        () => xyNodes,
+        () => xyEdges ?? [],
+        "none",
+      );
     },
     [apply],
   );
@@ -240,33 +245,37 @@ export function useCanvasScene({
   }, [apply]);
 
   const groupSelection = useCallback(() => {
-    apply((nds) => {
-      const selected = nds.filter((n) => n.selected);
-      if (selected.length === 0) return nds;
-      const left = Math.min(...selected.map((n) => n.position.x));
-      const top = Math.min(...selected.map((n) => n.position.y));
-      const right = Math.max(
-        ...selected.map((n) => n.position.x + resolveSize(n).width),
-      );
-      const bottom = Math.max(
-        ...selected.map((n) => n.position.y + resolveSize(n).height),
-      );
-      const PADDING = 24;
-      return [
-        ...nds,
-        {
-          id: `group-${Date.now()}`,
-          type: "canvasGroup" as const,
-          position: { x: left - PADDING, y: top - PADDING },
-          style: {
-            width: Math.max(120, right - left + PADDING * 2),
-            height: Math.max(80, bottom - top + PADDING * 2),
-            zIndex: -1,
+    apply(
+      (nds) => {
+        const selected = nds.filter((n) => n.selected);
+        if (selected.length === 0) return nds;
+        const left = Math.min(...selected.map((n) => n.position.x));
+        const top = Math.min(...selected.map((n) => n.position.y));
+        const right = Math.max(
+          ...selected.map((n) => n.position.x + resolveSize(n).width),
+        );
+        const bottom = Math.max(
+          ...selected.map((n) => n.position.y + resolveSize(n).height),
+        );
+        const PADDING = 24;
+        return [
+          ...nds,
+          {
+            id: `group-${Date.now()}`,
+            type: "canvasGroup" as const,
+            position: { x: left - PADDING, y: top - PADDING },
+            style: {
+              width: Math.max(120, right - left + PADDING * 2),
+              height: Math.max(80, bottom - top + PADDING * 2),
+              zIndex: -1,
+            },
+            data: { label: "Group" },
           },
-          data: { label: "Group" },
-        },
-      ];
-    }, null, "now");
+        ];
+      },
+      null,
+      "now",
+    );
   }, [apply]);
 
   // in-place edits (save "debounced")
@@ -289,7 +298,10 @@ export function useCanvasScene({
     (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
       apply(
         (nds) => [...nds.filter((n) => !n.id.startsWith("ghost-")), ...xyNodes],
-        (eds) => [...eds.filter((e) => !e.id.startsWith("ghost-")), ...(xyEdges ?? [])],
+        (eds) => [
+          ...eds.filter((e) => !e.id.startsWith("ghost-")),
+          ...(xyEdges ?? []),
+        ],
         "none",
       );
     },
@@ -324,20 +336,30 @@ export function useCanvasScene({
   // ReactFlow delta pipeline
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
-      apply((nds) => {
-        const { nextChanges, hasSnapChange, guidelines: nextGuidelines } =
-          applySnapChanges(changes, nds);
-        if (nextGuidelines) setGuidelines(nextGuidelines);
-        if (
-          !hasSnapChange &&
-          changes.some((c) => c.type === "position" && !c.dragging)
-        ) {
-          setGuidelines(EMPTY_GUIDELINES);
-        }
-        const nextNodes = applyNodeChanges(nextChanges, nds) as CanvasXYNode[];
-        syncDimensions(nextNodes, changes);
-        return nextNodes;
-      }, null, shouldTriggerSave(changes) ? "debounced" : "none");
+      apply(
+        (nds) => {
+          const {
+            nextChanges,
+            hasSnapChange,
+            guidelines: nextGuidelines,
+          } = applySnapChanges(changes, nds);
+          if (nextGuidelines) setGuidelines(nextGuidelines);
+          if (
+            !hasSnapChange &&
+            changes.some((c) => c.type === "position" && !c.dragging)
+          ) {
+            setGuidelines(EMPTY_GUIDELINES);
+          }
+          const nextNodes = applyNodeChanges(
+            nextChanges,
+            nds,
+          ) as CanvasXYNode[];
+          syncDimensions(nextNodes, changes);
+          return nextNodes;
+        },
+        null,
+        shouldTriggerSave(changes) ? "debounced" : "none",
+      );
     },
     [apply],
   );
@@ -399,14 +421,11 @@ export function useCanvasScene({
     const dom = containerRef.current;
     if (!dom) return;
     return registerCanvasFileDrop(paneId, dom, ({ x, y, filePath }) => {
-      void routeExternalContent(
-        [{ kind: "path", path: filePath }],
-        {
-          scene: core,
-          tab,
-          at: reactFlowInstance.screenToFlowPosition({ x, y }),
-        },
-      );
+      void routeExternalContent([{ kind: "path", path: filePath }], {
+        scene: core,
+        tab,
+        at: reactFlowInstance.screenToFlowPosition({ x, y }),
+      });
     });
   }, [paneId, reactFlowInstance, tab, core]);
 

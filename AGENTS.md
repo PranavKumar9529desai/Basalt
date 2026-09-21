@@ -14,18 +14,18 @@ correctness — a bloated context window degrades an agent's recall (the
 "context rot" / lost-in-the-middle effects) and stale docs actively poison
 decisions.
 
-| File                                                             | Load when…                                                               | Always loaded?      |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------- |
-| **`AGENTS.md`** (this file)                                      | Every session                                                            | ✅ yes — keep lean  |
-| [`CONVENTIONS.md`](./CONVENTIONS.md)                             | **Every session — pre-flight** (mandatory before planning/editing code)  | ✅ yes — mandatory  |
-| [`root README.md`](./README.md)                                  | Human orientation / quick start                                          | ⚠️ on demand        |
-| [`apps/tauri/AGENTS.md`](apps/tauri/AGENTS.md)                   | Working inside `apps/tauri/` (app-layer rules)                           | ⚠️ auto via nesting |
-| [`docs/CURRENT_WORK.md`](./docs/CURRENT_WORK.md)                 | Starting a session — the active workstream handoff                       | ✅ every session    |
-| [`docs/RELEASE.md`](./docs/RELEASE.md)                           | Release / CI work — triggers, cost model, macOS-tag-only rule, checklist | ⚠️ on demand        |
-| [`docs/adr/018-*.md`](docs/adr/018-registry-driven-workbench.md) | Registry / shell / leaf / pane work (the architectural spine)            | ⚠️ on demand        |
-| [`CONTEXT.md`](./CONTEXT.md)                                     | Domain vocabulary — naming anything new                                  | ⚠️ on demand        |
-| [`docs/obsidian-ui-alignment.md`](./docs/obsidian-ui-alignment.md)| Matching Obsidian UI, extracting app.css, debugging editor CSS           | ⚠️ on demand        |
-| [`docs/README.md`](./docs/README.md)                             | Finding any doc                                                          | ⚠️ on demand        |
+| File                                                               | Load when…                                                               | Always loaded?      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------- |
+| **`AGENTS.md`** (this file)                                        | Every session                                                            | ✅ yes — keep lean  |
+| [`CONVENTIONS.md`](./CONVENTIONS.md)                               | **Every session — pre-flight** (mandatory before planning/editing code)  | ✅ yes — mandatory  |
+| [`root README.md`](./README.md)                                    | Human orientation / quick start                                          | ⚠️ on demand        |
+| [`apps/tauri/AGENTS.md`](apps/tauri/AGENTS.md)                     | Working inside `apps/tauri/` (app-layer rules)                           | ⚠️ auto via nesting |
+| [`docs/CURRENT_WORK.md`](./docs/CURRENT_WORK.md)                   | Starting a session — the active workstream handoff                       | ✅ every session    |
+| [`docs/RELEASE.md`](./docs/RELEASE.md)                             | Release / CI work — triggers, cost model, macOS-tag-only rule, checklist | ⚠️ on demand        |
+| [`docs/adr/018-*.md`](docs/adr/018-registry-driven-workbench.md)   | Registry / shell / leaf / pane work (the architectural spine)            | ⚠️ on demand        |
+| [`CONTEXT.md`](./CONTEXT.md)                                       | Domain vocabulary — naming anything new                                  | ⚠️ on demand        |
+| [`docs/obsidian-ui-alignment.md`](./docs/obsidian-ui-alignment.md) | Matching Obsidian UI, extracting app.css, debugging editor CSS           | ⚠️ on demand        |
+| [`docs/README.md`](./docs/README.md)                               | Finding any doc                                                          | ⚠️ on demand        |
 
 Rules for keeping this lean:
 
@@ -351,10 +351,9 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add canvas compute (Rust)             | `crates/basalt-canvas/`                    |
 | Add search/indexing compute           | `crates/basalt-search/`                    |
 | Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`         |
-| Add plugin host runtime / lifecycle   | `plugins/host/`                           |
-| Add plugin guest SDK bindings         | `plugins/sdk/`                            |
+| Add plugin host runtime / lifecycle   | `plugins/host/`                            |
+| Add plugin guest SDK bindings         | `plugins/sdk/`                             |
 | Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`   |
-
 
 ---
 

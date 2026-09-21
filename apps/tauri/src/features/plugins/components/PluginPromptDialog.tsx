@@ -56,7 +56,9 @@ export function PluginPromptDialog() {
             placeholder={prompt.placeholder ?? undefined}
           />
           <DialogFooter className="mt-4">
-            <Button type="button" variant="sat-ghost" onClick={cancel}>Cancel</Button>
+            <Button type="button" variant="sat-ghost" onClick={cancel}>
+              Cancel
+            </Button>
             <Button
               type="submit"
               variant="sat-primary"

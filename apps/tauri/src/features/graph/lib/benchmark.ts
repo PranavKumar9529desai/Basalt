@@ -159,7 +159,11 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         dispatchMouse(leaf.canvas, "mouseup", x1, y1);
         const dispatchMs = (performance.now() - t0).toFixed(2);
         graphTrace.recordPan(
-          formatRenderRow(panRepCounter++, dispatchMs, leaf.renderStats?.() ?? null),
+          formatRenderRow(
+            panRepCounter++,
+            dispatchMs,
+            leaf.renderStats?.() ?? null,
+          ),
         );
       },
       note: "camera pan + 25k re-raster",
@@ -186,7 +190,11 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         );
         const dispatchMs = (performance.now() - t0).toFixed(2);
         graphTrace.recordZoom(
-          formatRenderRow(zoomRepCounter++, dispatchMs, leaf.renderStats?.() ?? null),
+          formatRenderRow(
+            zoomRepCounter++,
+            dispatchMs,
+            leaf.renderStats?.() ?? null,
+          ),
         );
       },
       note: "wheel zoom + 25k re-raster",
@@ -210,7 +218,11 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         let targetSy = H / 2;
         let bestDist = Infinity;
         for (let i = 0; i < f.nodeCount; i++) {
-          const [sx, sy] = toScreen(f.positions[i * 2], f.positions[i * 2 + 1], v);
+          const [sx, sy] = toScreen(
+            f.positions[i * 2],
+            f.positions[i * 2 + 1],
+            v,
+          );
           if (sx >= 40 && sx <= W - 40 && sy >= 40 && sy <= H - 40) {
             const dist = Math.hypot(sx - W / 2, sy - H / 2);
             if (dist < bestDist) {

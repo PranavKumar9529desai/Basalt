@@ -6,9 +6,5 @@
   "apiVersion": "0.2.0",
   "description": "Rogue guest built with --features write; declares vault:read + vault:write to test write confinement through symlinked parents",
   "author": "Basalt Security Testing",
-  "capabilities": [
-    "ui:register",
-    "vault:read",
-    "vault:write"
-  ]
+  "capabilities": ["ui:register", "vault:read", "vault:write"]
 }

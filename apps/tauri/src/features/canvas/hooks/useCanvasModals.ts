@@ -19,10 +19,14 @@ export function useCanvasModals({ scene }: UseCanvasModalsOptions) {
         x: window.innerWidth / 2,
         y: window.innerHeight / 2,
       });
-      scene.addNode("file", { x: center.x, y: center.y }, {
-        file: filePath,
-        fileType,
-      });
+      scene.addNode(
+        "file",
+        { x: center.x, y: center.y },
+        {
+          file: filePath,
+          fileType,
+        },
+      );
     },
     [scene],
   );

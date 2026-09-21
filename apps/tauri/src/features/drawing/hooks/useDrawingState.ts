@@ -62,25 +62,21 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     });
   }, []);
 
-  const {
-    isLoaded,
-    markLoaded,
-    saveNow,
-    triggerSave,
-  } = useDebouncedDocument<DrawingSavePayload>({
-    tab,
-    debounceMs: 400,
-    serialize: () => ({
-      dataJson: viewMode === "raw" ? "" : buildSceneJson(),
-      rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
-    }),
-    persist: ({ dataJson, rawMarkdown: raw }) =>
-      invoke("save_drawing", {
-        path: tab.path,
-        dataJson,
-        rawMarkdown: raw,
+  const { isLoaded, markLoaded, saveNow, triggerSave } =
+    useDebouncedDocument<DrawingSavePayload>({
+      tab,
+      debounceMs: 400,
+      serialize: () => ({
+        dataJson: viewMode === "raw" ? "" : buildSceneJson(),
+        rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
       }),
-  });
+      persist: ({ dataJson, rawMarkdown: raw }) =>
+        invoke("save_drawing", {
+          path: tab.path,
+          dataJson,
+          rawMarkdown: raw,
+        }),
+    });
 
   /** Load drawing on mount or path change. */
   useEffect(() => {

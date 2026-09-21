@@ -32,6 +32,7 @@ DOM setup). The prototype lives at `packages/editor/src/prototypes/plugin-bridge
 with a 6-test suite in `tests/api/plugin-bridge.test.ts`.
 
 **Schema** (`ExtensionSpec` discriminated union on `kind`):
+
 - `decoration` — CSS class on ranges, or a widget at a point range. Read via
   `pluginDecorationSpecsFacet` (facet-fed compute, same pattern as ADR-022's
   block-widget kernel — single-pass decoration).

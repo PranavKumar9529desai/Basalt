@@ -28,9 +28,9 @@ Across every fast editor, the same four mechanisms recur. Latency looks
 3. **(c) You see text before full decoration** — first paint shows raw/low-fi
    content; parse/tokenize/links land after on the background or a low-priority
    pass.
-4. **(d) Large-vault *navigation* is an index hit, not a content hit** — the
+4. **(d) Large-vault _navigation_ is an index hit, not a content hit** — the
    persisted cache holds metadata (headings, tags, links, filenames), while
-   *bodies* are read from disk. This is why Obsidian's quick-switcher is instant
+   _bodies_ are read from disk. This is why Obsidian's quick-switcher is instant
    at 30k notes while its search (a full content scan) is slow.
 
 ---
@@ -38,7 +38,8 @@ Across every fast editor, the same four mechanisms recur. Latency looks
 ## 2. Note apps (Obsidian, Logseq, Typora, Notion)
 
 ### Obsidian
-- **Architecture:** Electron + webview. Opening a note reads the *body* from
+
+- **Architecture:** Electron + webview. Opening a note reads the _body_ from
   disk; the persisted workspace cache holds **metadata only** (filenames,
   headings, tags, links, YAML) — never note bodies.
   [How Obsidian stores data](https://github.com/obsidianmd/obsidian-help/blob/master/en/Files%20and%20folders/How%20Obsidian%20stores%20data.md)
@@ -49,13 +50,14 @@ Across every fast editor, the same four mechanisms recur. Latency looks
   [Vault plugin API](https://docs.obsidian.md/Plugins/Vault)
 - **Obsidian does NOT achieve a universal fast cold-open at scale either:**
   community reports of slow opens on huge vaults are common; staff have kept
-  boot responsive by *deferring* tab restoration ("26 tabs, 23 deferred").
+  boot responsive by _deferring_ tab restoration ("26 tabs, 23 deferred").
   [slow loading, staff post](https://forum.obsidian.md/t/slow-loading-times-on-large-vault-on-mac/89217)
 - **Metadata location:** Obsidian caches its metadata in IndexedDB and
   initially had firmware/dropbox sync worries turning it off on mobile.
   [metadata location & security](https://forum.obsidian.md/t/metadata-location-and-security/9219)
 
 ### Logseq
+
 - **Architecture:** the entire graph is parsed into an in-memory DataScript DB
   at startup; page opens are DB queries, not file reads. That makes opens fast
   but **boot = parsing the whole graph** (minutes at scale).
@@ -63,20 +65,22 @@ Across every fast editor, the same four mechanisms recur. Latency looks
   ·
   [slow initial load](https://discuss.logseq.com/t/very-slow-initial-load-ms-windows-11-home-large-local-graph-same-graph-opens-quickly-on-android/28667)
 - Even with content in memory, first paint needed **pagination** (200-block caps)
-  on big pages — content-in-RAM alone isn't enough; the *render* must be bounded.
+  on big pages — content-in-RAM alone isn't enough; the _render_ must be bounded.
   [large-graph performance thread](https://discuss.logseq.com/t/very-slow-performance-with-large-local-graph/1484)
 
 ### Typora (native)
+
 - **Architecture:** a single-file editor — one document open at a time, direct
   file read, no vault/index/DB to maintain. No framework renderer.
   [typora.io](https://www.typora.io/)
-- **Caps, rather than scales:** refuses files >2MB *"because of parsing &
-  rendering huge data"*, and degrades non-linearly past ~10k words.
+- **Caps, rather than scales:** refuses files >2MB _"because of parsing &
+  rendering huge data"_, and degrades non-linearly past ~10k words.
   [2MB cap](https://github.com/typora/typora-issues/issues/1961)
   ·
   [large-doc degradation](https://github.com/typora/typora-issues/issues/6542)
 
 ### Notion
+
 - **Architecture:** block DB on the server + local client cache. It migrated its
   client cache from IndexedDB to **WASM-SQLite** and races the cache against the
   network on navigation, claiming ~50% faster page loads.
@@ -89,6 +93,7 @@ Across every fast editor, the same four mechanisms recur. Latency looks
 ## 3. Code editors (Zed, VS Code, Sublime)
 
 ### Zed (Rust, GPU)
+
 - **`BufferStore` keeps buffers in memory keyed by path** — reopening a file is a
   cache hit; new files are loaded/deduped in the background.
   [buffer_store.rs](https://github.com/zed-industries/zed/blob/20a3f770/crates/project/src/buffer_store.rs)
@@ -109,6 +114,7 @@ Across every fast editor, the same four mechanisms recur. Latency looks
   the UI thread stays free because the heavy work is never on it.
 
 ### VS Code (Electron)
+
 - **In-memory text buffers (piece-tree) with etag caching** — `textFileEditorModel`
   uses `NotModifiedSince`/etag and `forceReadFromFile` to serve recent files
   from memory; streams create the model from chunks as they arrive.
@@ -130,6 +136,7 @@ Across every fast editor, the same four mechanisms recur. Latency looks
   [DEV Perf Tools wiki](https://github.com/microsoft/vscode/wiki/%5BDEV%5D-Perf-Tools-for-VS-Code-Development)
 
 ### Sublime Text (native C++, closed source)
+
 - Single native process, no JS/bridge to cross; decode + buffer build + first
   render are straight-line C++ `(inferred)`; viewport-first rendering, lazy
   syntax highlighting `(inferred)`; GPU rendering since ST4 for scroll/paint.
@@ -143,13 +150,13 @@ Across every fast editor, the same four mechanisms recur. Latency looks
 
 ## 4. Cross-app pattern table
 
-| Dimension | Note apps | Code editors |
-|---|---|---|
+| Dimension           | Note apps                                                                                                                                            | Code editors                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Content into memory | Obsidian: disk read + `cachedRead` LRU. Logseq: whole graph in RAM at boot. Typora: direct single-file read. Notion: server DB + client SQLite cache | Zed: path-keyed `BufferStore`. VS Code: piece-tree buffer cache + etag. Sublime: native read `(inferred)` |
-| Who reads bytes | Obsidian/Typora: main thread effectively. Logseq: at boot. Notion: async race | Zed: background executor. VS Code: async IPC (renderer still decodes). Sublime: native, no bridge |
-| First frame | Logseq needed pagination; Typora full-renders (freezes on big docs) | Zed: 1ms budget then background parse. VS Code: stream-in chunks, lazy tokenize. Sublime: viewport-first |
-| Large-vault scaling | Metadata index only; bodies from disk. Nobody ships universal <200ms cold open at 25k without pre-built indexes | Cache-hit reopen ≈ instant; true cold read ~ms locally since no IPC wall to eat |
-| Rust's role | (E/Tauri) | Zed = owned protocol + background executor; escaping browser-IPC entirely |
+| Who reads bytes     | Obsidian/Typora: main thread effectively. Logseq: at boot. Notion: async race                                                                        | Zed: background executor. VS Code: async IPC (renderer still decodes). Sublime: native, no bridge         |
+| First frame         | Logseq needed pagination; Typora full-renders (freezes on big docs)                                                                                  | Zed: 1ms budget then background parse. VS Code: stream-in chunks, lazy tokenize. Sublime: viewport-first  |
+| Large-vault scaling | Metadata index only; bodies from disk. Nobody ships universal <200ms cold open at 25k without pre-built indexes                                      | Cache-hit reopen ≈ instant; true cold read ~ms locally since no IPC wall to eat                           |
+| Rust's role         | (E/Tauri)                                                                                                                                            | Zed = owned protocol + background executor; escaping browser-IPC entirely                                 |
 
 ---
 
@@ -167,7 +174,7 @@ Basalt is a Tauri v2 + React + CodeMirror 6 app; 100KB cold open p95 ≈ 180ms w
    in the controller survives switches with no re-read/re-parse. That is the
    single largest "open feels instant" lever, and it's already shipped.
 3. **Obsidian's `cachedRead` LRU-with-mtime-flush is the legit, cheap cache** —
-   and Basalt's controller already implements its local equivalent. A *global*
+   and Basalt's controller already implements its local equivalent. A _global_
    boot-time content cache is the Logseq trap (boot = parsing 25k bodies).
    Recommended: skip.
 4. **Paint first, decorate after.** Zed paints within a 1ms budget then
@@ -196,7 +203,8 @@ measurement: opening a note in Basalt leaves the main thread busy ~90ms, of whic
 ~55ms is not explained by the read/parse/CM6 work — React render/commit + GC.
 
 **Verdict: 55ms is big, not average.**
-- RAIL: *"process user input events within 50ms"* — the click budget is 50ms total.
+
+- RAIL: _"process user input events within 50ms"_ — the click budget is 50ms total.
   [web.dev/rail](https://web.dev/articles/rail)
 - W3C Long Tasks: an event-loop task **>50ms is formally a "long task"** causing
   janky input latency — so 55ms is over the spec's own threshold.
@@ -211,9 +219,10 @@ measurement: opening a note in Basalt leaves the main thread busy ~90ms, of whic
 a dropped 100KB string is ordinary churn, not an anomaly. It only bites if a
 major GC lands inside the open window — measurable with a Memory/allocation
 timeline, not assumed.
-  [v8.dev free-garbage-collection](https://v8.dev/blog/free-garbage-collection)
+[v8.dev free-garbage-collection](https://v8.dev/blog/free-garbage-collection)
 
 **Standard tooling (in order):**
+
 1. React DevTools **Profiler** — flamegraph per commit, ranked commits,
    per-component render durations, "why did this render".
    [react.dev-performance-tracks](https://react.dev/reference/dev-tools/react-performance-tracks)
@@ -227,6 +236,7 @@ timeline, not assumed.
    [Chrome memory-problems](https://developer.chrome.com/docs/devtools/memory-problems)
 
 **Fix hierarchy (cheap→expensive):**
+
 - Verify a **prod build** (dev-mode React is dramatically slower; official
   guidance). [Optimizing Performance](https://legacy.reactjs.org/docs/optimizing-performance.html)
 - Move state **down / shrink the render blast radius**; split components whose
@@ -244,13 +254,14 @@ timeline, not assumed.
 
 **The sector's framing answer to "React is the most popular framework":**
 the fastest editors deliberately keep React OUT of the hot surface.
-- VS Code, Erich Gamma: *"we decided to not use any UI frameworks from the
-  beginning… we want to be directly as close to the DOM as possible."*
+
+- VS Code, Erich Gamma: _"we decided to not use any UI frameworks from the
+  beginning… we want to be directly as close to the DOM as possible."_
   [The Register](https://www.theregister.com/2021/01/28/erich_gamma_on_vs_code) ·
   Monaco is vanilla TS, framework-agnostic.
-- Obsidian: *"None, it's all custom"* (core dev); chrome is custom DOM + CodeMirror
-  + PIXI — no React/Svelte for app chrome.
-  [Obsidian tech-stack thread](https://forum.obsidian.md/t/what-is-the-tech-stack-currently/833)
+- Obsidian: _"None, it's all custom"_ (core dev); chrome is custom DOM + CodeMirror
+  - PIXI — no React/Svelte for app chrome.
+    [Obsidian tech-stack thread](https://forum.obsidian.md/t/what-is-the-tech-stack-currently/833)
 - Zed: GPUI, Rust/GPU, no JS. [gpui.rs](https://gpui.rs/)
 - **Logseq is the control group:** the one React-based editor of the four
   ("React will dutifully refresh the screen") — and the one known for
@@ -266,6 +277,7 @@ on every open: the whole-shell re-render through `useAppContext()` consumers
 ## Sources
 
 Primary sources (full URLs): see inline citations above. Grouping:
+
 - Obsidian help / plugin docs: `obsidianmd/obsidian-help`, `docs.obsidian.md`
 - Logseq: `logseq/logseq` repo + discuss.logseq.com
 - Typora: `typora/typora-issues` + typora.io

@@ -40,7 +40,7 @@ Implemented and green (`cargo test -p basalt-plugin-host`, 29a80075).
 
 - **Rogue guest** `plugins/harness/rogue` (committed 35c50df8): two builds —
   default (`basalt.rogue`, caps `ui:register`+`vault:read`) and `--features
-  minimal` (`basalt.rogue-min`, caps `ui:register` only). Commands:
+minimal` (`basalt.rogue-min`, caps `ui:register` only). Commands:
   ping/read-legit/write-attempt/storage-attempt/net-attempt/traverse-rel/
   traverse-abs/traverse-root/traverse-link/spin/oom.
 - **Harness findings (gaps the host needed to close):**

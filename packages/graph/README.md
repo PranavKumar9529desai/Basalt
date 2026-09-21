@@ -28,16 +28,16 @@ apps/tauri/src/features/graph  React leaf: scene setup, camera, hover, filters
 The renderer's input contract is a set of flat typed arrays, each fed by a
 setter and uploaded at its own cadence:
 
-| Buffer                    | Setter                     | Cadence                        |
-| ------------------------- | -------------------------- | ------------------------------ |
-| Node positions (vec2)     | `setPositions(Float32Array)` | every sim frame               |
-| Node sizes (float)        | `setSizes(Float32Array)`   | on subset rebuild              |
-| Node flags (float)        | `setFlags(Float32Array)`   | on hover change (dirty-gated)  |
-| Node colors (vec3)        | `setColors(Float32Array)`  | on rebuild / theme change      |
-| Edge index pairs (u32)    | `setEdges(Uint32Array, n)` | on rebuild                     |
-| Edge weights (float)      | `setEdgeWeights(Float32Array)` | on rebuild                 |
-| Edge flags (float)        | `setEdgeFlags(Float32Array)` | on hover change (dirty-gated) |
-| Arrowhead verts (vec2)    | `setArrows(Float32Array)`  | on new frame or zoom change    |
+| Buffer                 | Setter                         | Cadence                       |
+| ---------------------- | ------------------------------ | ----------------------------- |
+| Node positions (vec2)  | `setPositions(Float32Array)`   | every sim frame               |
+| Node sizes (float)     | `setSizes(Float32Array)`       | on subset rebuild             |
+| Node flags (float)     | `setFlags(Float32Array)`       | on hover change (dirty-gated) |
+| Node colors (vec3)     | `setColors(Float32Array)`      | on rebuild / theme change     |
+| Edge index pairs (u32) | `setEdges(Uint32Array, n)`     | on rebuild                    |
+| Edge weights (float)   | `setEdgeWeights(Float32Array)` | on rebuild                    |
+| Edge flags (float)     | `setEdgeFlags(Float32Array)`   | on hover change (dirty-gated) |
+| Arrowhead verts (vec2) | `setArrows(Float32Array)`      | on new frame or zoom change   |
 
 The WebGL canvas sits under a transparent Canvas2D label overlay (drawn by the
 feature's `lib/labels.ts`, only when zoomed past `LABEL_SCALE` or a node is
@@ -52,11 +52,11 @@ Nine GLSL sources in `src/shaders.ts` (`VERT_SCENE`, `FRAG_POINTS`,
 `VERT_PICK`, `FRAG_PICK`) link into **four programs**; one context always
 links exactly four:
 
-| Primitive  | Program                                    | Draw call                                             |
-| ---------- | ------------------------------------------ | ----------------------------------------------------- |
-| Edges      | `progEdge` (drawn first, under nodes)      | `drawArraysInstanced(TRIANGLES, 0, 6, edgeCount)`     |
-| Nodes      | `progScene` (also serves picking)          | `drawArrays(POINTS, 0, nodeCount)`                    |
-| Arrowheads | `progArrows`                               | `drawArrays(TRIANGLES, 0, arrowVertCount)`            |
+| Primitive  | Program                                     | Draw call                                             |
+| ---------- | ------------------------------------------- | ----------------------------------------------------- |
+| Edges      | `progEdge` (drawn first, under nodes)       | `drawArraysInstanced(TRIANGLES, 0, 6, edgeCount)`     |
+| Nodes      | `progScene` (also serves picking)           | `drawArrays(POINTS, 0, nodeCount)`                    |
+| Arrowheads | `progArrows`                                | `drawArrays(TRIANGLES, 0, arrowVertCount)`            |
 | Picking    | `progPick` (offscreen FBO pass, `pickNode`) | `drawArrays(POINTS, 0, nodeCount)` + 1px `readPixels` |
 
 **Edges are instanced quads, not `gl.LINES`.** Each edge is two triangles
@@ -116,7 +116,7 @@ are uploaded once at `setEdges` and never refreshed.
 
 On the texelFetch path, `setPositions` also refreshes the **RG32F positions
 texture** via `texSubImage2D` each frame. The texture layout is padded to a
-square-ish width (`w = ⌈√n⌉`, node *i* at texel `(i % w, i / w)`) so every
+square-ish width (`w = ⌈√n⌉`, node _i_ at texel `(i % w, i / w)`) so every
 vault scale fits below `MAX_TEXTURE_SIZE`; a scratch array padded to texture
 dims avoids a per-frame realloc.
 
@@ -209,25 +209,25 @@ when the camera moves. Details:
 
 ## API (`GraphRenderer`)
 
-| Method                                          | When to call                                        |
-| ----------------------------------------------- | --------------------------------------------------- |
-| `constructor(canvas)`                           | once; throws if WebGL2 unavailable (`context.ts`)   |
-| `needsResourceRebuild()`                        | each frame — true after GL context restore         |
-| `resize(cssW, cssH, dpr)`                       | on layout change; sizes the drawing buffer         |
-| `setPositions(Float32Array)`                    | every sim frame (`bufferSubData` + texture refresh)|
-| `setSizes(Float32Array)`                        | on subset rebuild                                  |
-| `setFlags(Float32Array)`                        | on hover change (dirty-gated)                      |
-| `setEdgeFlags(Float32Array)`                    | on hover change (dirty-gated)                      |
-| `setColors(Float32Array)`                       | on rebuild / theme change (`STATIC_DRAW`)          |
-| `setEdges(Uint32Array, edgeCount)`              | on rebuild (index pairs once; unique per edge)     |
-| `setEdgeWeights(Float32Array)`                  | on rebuild (`STATIC_DRAW`)                         |
-| `setArrows(Float32Array)`                       | on new sim frame or zoom change                    |
-| `setView(GraphTransform)`                       | every frame                                        |
-| `setHasHover(bool)` / `setShowArrows(bool)`     | on hover / toggle                                  |
-| `setEdgeColor([r,g,b])` / `setHoverColors(accent, ring)` | theme changes (feature `scene.ts`)     |
-| `pickNode(cssX, cssY)`                          | on pointer move/down — GPU pick, returns index or −1 |
-| `render()`                                      | every dirty frame; bails when context lost         |
-| `dispose()`                                     | on unmount; deletes GL objects (**no** `loseContext`) |
+| Method                                                   | When to call                                          |
+| -------------------------------------------------------- | ----------------------------------------------------- |
+| `constructor(canvas)`                                    | once; throws if WebGL2 unavailable (`context.ts`)     |
+| `needsResourceRebuild()`                                 | each frame — true after GL context restore            |
+| `resize(cssW, cssH, dpr)`                                | on layout change; sizes the drawing buffer            |
+| `setPositions(Float32Array)`                             | every sim frame (`bufferSubData` + texture refresh)   |
+| `setSizes(Float32Array)`                                 | on subset rebuild                                     |
+| `setFlags(Float32Array)`                                 | on hover change (dirty-gated)                         |
+| `setEdgeFlags(Float32Array)`                             | on hover change (dirty-gated)                         |
+| `setColors(Float32Array)`                                | on rebuild / theme change (`STATIC_DRAW`)             |
+| `setEdges(Uint32Array, edgeCount)`                       | on rebuild (index pairs once; unique per edge)        |
+| `setEdgeWeights(Float32Array)`                           | on rebuild (`STATIC_DRAW`)                            |
+| `setArrows(Float32Array)`                                | on new sim frame or zoom change                       |
+| `setView(GraphTransform)`                                | every frame                                           |
+| `setHasHover(bool)` / `setShowArrows(bool)`              | on hover / toggle                                     |
+| `setEdgeColor([r,g,b])` / `setHoverColors(accent, ring)` | theme changes (feature `scene.ts`)                    |
+| `pickNode(cssX, cssY)`                                   | on pointer move/down — GPU pick, returns index or −1  |
+| `render()`                                               | every dirty frame; bails when context lost            |
+| `dispose()`                                              | on unmount; deletes GL objects (**no** `loseContext`) |
 
 `render()` issues exactly three draws (instanced edges, then points, then
 arrow triangles) and early-returns when `nodeCount === 0`. Context loss is

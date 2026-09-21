@@ -19,9 +19,8 @@ registerBenchmark({
     // Dynamic import: spec bodies stay out of plain prod bundles — the
     // chunk is only emitted as a lazy split and never fetched unless a
     // bench command runs (commands themselves are DEV/__VITE_BENCH__ gated).
-    const { searchBenchSpec } = await import(
-      "../../features/search/lib/benchmark"
-    );
+    const { searchBenchSpec } =
+      await import("../../features/search/lib/benchmark");
     return searchBenchSpec;
   },
 });
@@ -30,9 +29,8 @@ registerBenchmark({
   id: "editor-typing",
   name: "Editor typing",
   load: async () => {
-    const { runTypingBenchmark } = await import(
-      "@workspace/editor/editor-benchmark"
-    );
+    const { runTypingBenchmark } =
+      await import("@workspace/editor/editor-benchmark");
     const { getActiveView } = await import("../commands/editorCommands");
     return {
       run: async () => {
@@ -60,7 +58,6 @@ registerBenchmark({
       },
     };
   },
-
 });
 
 registerBenchmark({
@@ -79,7 +76,8 @@ registerBenchmark({
   // no vault open, open-cold times out and the kernel surfaces an ERROR row
   // instead of crashing `dev:bench:all`.
   load: async () => {
-    const { graphBenchSpec } = await import("../../features/graph/lib/benchmark");
+    const { graphBenchSpec } =
+      await import("../../features/graph/lib/benchmark");
     return graphBenchSpec;
   },
 });
@@ -88,17 +86,18 @@ registerBenchmark({
   id: "canvas",
   name: "Canvas",
   load: async () => {
-    const { canvasBenchSpec } = await import("../../features/canvas/lib/benchmark");
+    const { canvasBenchSpec } =
+      await import("../../features/canvas/lib/benchmark");
     return canvasBenchSpec;
   },
 });
-
 
 registerBenchmark({
   id: "drawing",
   name: "Drawing",
   load: async () => {
-    const { drawingBenchSpec } = await import("../../features/drawing/lib/benchmark");
+    const { drawingBenchSpec } =
+      await import("../../features/drawing/lib/benchmark");
     return drawingBenchSpec;
   },
 });

@@ -1,6 +1,11 @@
 import { create } from "zustand";
 
-import { listPlugins, pluginPromptResult, runPluginCommand, setPluginEnabled } from "./lib/api";
+import {
+  listPlugins,
+  pluginPromptResult,
+  runPluginCommand,
+  setPluginEnabled,
+} from "./lib/api";
 import type {
   PluginEditorExtensionRegistration,
   PluginInfo,

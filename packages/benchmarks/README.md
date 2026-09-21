@@ -16,10 +16,10 @@ A surface contributor writes exactly one thing — a `SurfaceSpec`:
 ```ts
 interface SurfaceSpec<Leaf, Fixture> {
   mount(h: MountHook, fixture: Fixture): Promise<Leaf>; // resolve only when interactive
-  unmount(leaf: Leaf): void | Promise<void>;            // leaf-scoped teardown
-  tiers: TierDef<Fixture>[];                            // one run per tier
-  phases: PhaseDef<Leaf, Fixture>[];                    // [mount, ...interactions]
-  reps?: number;                                        // see "rep" below
+  unmount(leaf: Leaf): void | Promise<void>; // leaf-scoped teardown
+  tiers: TierDef<Fixture>[]; // one run per tier
+  phases: PhaseDef<Leaf, Fixture>[]; // [mount, ...interactions]
+  reps?: number; // see "rep" below
 }
 ```
 
@@ -32,7 +32,7 @@ Spec anatomy, bottom-up:
 - **phase** — one measured step of the spec:
   - **mount phase** (`{ kind: "mount", id, note?, reps? }`) — MUST be first.
     The kernel remounts per **rep**: `unmount → settle → TIMED mount ·
-    (resolve-when-interactive) → first painted frame`, so worker boot / file
+(resolve-when-interactive) → first painted frame`, so worker boot / file
     load / first paint land inside the measured window. After the last rep the
     leaf stays mounted for the interaction phases.
   - **interaction phase** (`{ id, run(ctx), note?, reps?, reset?, settleMs? }`)
@@ -153,8 +153,7 @@ effect — covered by the package's unit tests against pure fakes.
 - Async interaction phases carry no `commitP50` — their rows are paint-only.
 - Mount `open-cold` is paint-only too (modal open is a paint problem, not a
   commit problem)[^2].
-- `reps` precedence: per-phase `reps` → run option → spec-level `reps` →
-  20. Warmup defaults to 6 and is never measured.
+- `reps` precedence: per-phase `reps` → run option → spec-level `reps` → 20. Warmup defaults to 6 and is never measured.
 - Per-rep platform cleanup is the kernel's, not the driver's — a driver must
   never delete its own fixtures (the mount phase deletes between reps to
   guarantee a genuine cold open).
@@ -163,12 +162,15 @@ effect — covered by the package's unit tests against pure fakes.
 - A phase whose `run` mutates the leaf and declares no `reset` will fold
   heterogeneous samples into one row — the kernel cannot detect it for you.
 
-[^1]: No workspace dependencies; only `react`/`react-dom` as peers
+[^1]:
+    No workspace dependencies; only `react`/`react-dom` as peers
     (`flushSync` for commit timing).
 
-[^2]: ADR-053 — Unified Frontend Benchmark Architecture
+[^2]:
+    ADR-053 — Unified Frontend Benchmark Architecture
     (`../../docs/adr/053-benchmark-framework.md`), extends ADR-017
     (`../../docs/adr/017-benchmark-infrastructure.md`).
 
-[^3]: ADR-020 — Desktop-Tier Performance Architecture
+[^3]:
+    ADR-020 — Desktop-Tier Performance Architecture
     (`../../docs/adr/020-desktop-tier-performance.md`).

@@ -70,12 +70,16 @@ export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
     throw new Error("[benchmarks] spec must declare mount() and unmount()");
   }
   if (spec.tiers.length === 0 || spec.phases.length === 0) {
-    throw new Error("[benchmarks] spec must declare at least one tier and phase");
+    throw new Error(
+      "[benchmarks] spec must declare at least one tier and phase",
+    );
   }
   const tierIds = new Set<string>();
   for (const t of spec.tiers) {
     if (!t.id || tierIds.has(t.id)) {
-      throw new Error(`[benchmarks] tier ids must be unique, non-empty; got "${t.id}"`);
+      throw new Error(
+        `[benchmarks] tier ids must be unique, non-empty; got "${t.id}"`,
+      );
     }
     tierIds.add(t.id);
   }
@@ -83,7 +87,9 @@ export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
   let interactionSeen = false;
   for (const p of spec.phases) {
     if (!p.id || seen.has(p.id)) {
-      throw new Error(`[benchmarks] phase ids must be unique, non-empty; got "${p.id}"`);
+      throw new Error(
+        `[benchmarks] phase ids must be unique, non-empty; got "${p.id}"`,
+      );
     }
     seen.add(p.id);
     if (p.reps !== undefined && p.reps < 1) {
@@ -91,7 +97,9 @@ export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
     }
     if (isMountPhase(p)) {
       if (interactionSeen) {
-        throw new Error(`[benchmarks] mount phase "${p.id}" must precede all interaction phases`);
+        throw new Error(
+          `[benchmarks] mount phase "${p.id}" must precede all interaction phases`,
+        );
       }
     } else {
       interactionSeen = true;
@@ -112,7 +120,13 @@ export async function runSurface(
   if ("run" in loaded) {
     try {
       const { rows, notes } = await loaded.run();
-      return { id: entry.id, name: entry.name, rows, notes: notes ?? [], failed: false };
+      return {
+        id: entry.id,
+        name: entry.name,
+        rows,
+        notes: notes ?? [],
+        failed: false,
+      };
     } catch (err) {
       return {
         id: entry.id,
@@ -193,7 +207,7 @@ async function runSurfaceSpec(
       // Open an EXISTING fixture file (creation was the fixture stanza's, so
       // its cost stays out of the timed window). Tab is closed between mount
       // reps + at tier end; the file (a writeFixtureFile resource, tracked in
-      // opened.files) is deleted once per tier, not per rep. 
+      // opened.files) is deleted once per tier, not per rep.
       openStored: async (path, opts) => {
         const tabId = await services.openStored(path, opts);
         opened.tabIds.push(tabId);
@@ -293,7 +307,14 @@ async function runSurfaceSpec(
     await settle();
   }
 
-  return { id: entry.id, name: entry.name, rows, notes, failed, error: failure };
+  return {
+    id: entry.id,
+    name: entry.name,
+    rows,
+    notes,
+    failed,
+    error: failure,
+  };
 }
 
 interface MountOutcome {
@@ -362,7 +383,9 @@ async function runMountPhase(
         try {
           await services.deleteFixtureTab(path);
         } catch (err) {
-          notes.push(`deleteFixtureTab "${path}" (mount rep ${i}): ${message(err)}`);
+          notes.push(
+            `deleteFixtureTab "${path}" (mount rep ${i}): ${message(err)}`,
+          );
         }
       }
       for (const tabId of openedTabs) {
@@ -448,7 +471,11 @@ async function runInteractionPhase(
       const r = phase.run(ctx);
       asyncMode = r instanceof Promise;
       const done = Promise.resolve(r);
-      await withTimeout(done, timeoutMs, `"${phase.id}" classification rep ${i}`);
+      await withTimeout(
+        done,
+        timeoutMs,
+        `"${phase.id}" classification rep ${i}`,
+      );
       await frame();
       if (measured) paints.push(performance.now() - t0);
     } else if (asyncMode) {

@@ -26,7 +26,7 @@ packages/commands/
 
 ```ts
 import {
-  commandService,   // singleton
+  commandService, // singleton
   CommandService,
   type Command,
   type CommandMetadata,
@@ -35,15 +35,15 @@ import {
 
 ### Service methods
 
-| Method | Purpose |
-| ------ | ------- |
+| Method                                          | Purpose                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `registerCommand(id, callback, checkCallback?)` | Attach a callback to an id declared in `commands.json`; merges JSON metadata with the runtime callback |
-| `register(cmd)`                                  | Raw registration with a complete `Command` object (bypasses the metadata lookup) |
-| `unregister(id)`                                 | Remove a registered command |
-| `execute(id)`                                    | Run the command's callback if registered and its `checkCallback` passes |
-| `hasCommand(id)`                                 | O(1) existence check — used by the keybinding hot path |
-| `getCommands()`                                  | Registered commands whose `checkCallback` (if any) passes |
-| `getMetadata()`                                  | Static metadata, verbatim from `commands.json` |
+| `register(cmd)`                                 | Raw registration with a complete `Command` object (bypasses the metadata lookup)                       |
+| `unregister(id)`                                | Remove a registered command                                                                            |
+| `execute(id)`                                   | Run the command's callback if registered and its `checkCallback` passes                                |
+| `hasCommand(id)`                                | O(1) existence check — used by the keybinding hot path                                                 |
+| `getCommands()`                                 | Registered commands whose `checkCallback` (if any) passes                                              |
+| `getMetadata()`                                 | Static metadata, verbatim from `commands.json`                                                         |
 
 ## Registering Commands
 
@@ -118,7 +118,7 @@ plain call, not a returned disposer.
   `category?`, `icon?` (icon-name string, resolved via `icons.ts`),
   `iconSize?`
 - `Command` — metadata plus resolved `icon?: React.ReactNode`, `callback:
-  () => void | Promise<void>`, `checkCallback?: () => boolean`
+() => void | Promise<void>`, `checkCallback?: () => boolean`
 
 See [ADR-018](../../docs/adr/018-registry-driven-workbench.md) — registry-driven
 workbench: `commandService` is part of the architectural spine

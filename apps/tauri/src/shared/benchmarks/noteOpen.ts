@@ -60,7 +60,9 @@ function appendRepRow(reactSummary: string) {
   if (marks.length === 0) return;
   const base = marks[0].t;
   const starve =
-    lastStarveMs === null ? "" : ` — starve-to-idle +${lastStarveMs.toFixed(0)}`;
+    lastStarveMs === null
+      ? ""
+      : ` — starve-to-idle +${lastStarveMs.toFixed(0)}`;
   const react = reactSummary ? ` — ${reactSummary}` : "";
   traceRows.push(
     `| rep ${traceRep} | ${marks
@@ -174,7 +176,10 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
   },
 
   tiers: [
-    { id: "1KB", build: async () => ({ size: 1024, name: "bench-note-1kb.md" }) },
+    {
+      id: "1KB",
+      build: async () => ({ size: 1024, name: "bench-note-1kb.md" }),
+    },
     {
       id: "10KB",
       build: async () => ({ size: 10 * 1024, name: "bench-note-10kb.md" }),

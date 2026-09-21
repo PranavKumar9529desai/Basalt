@@ -121,7 +121,10 @@ export function useAssetsActions() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [assets, audit] = await Promise.all([fetchAssets(), fetchAssetAudit()]);
+      const [assets, audit] = await Promise.all([
+        fetchAssets(),
+        fetchAssetAudit(),
+      ]);
       setAssets(assets);
       setAuditReport(audit);
     } catch (err) {

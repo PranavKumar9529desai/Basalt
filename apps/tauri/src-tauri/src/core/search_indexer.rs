@@ -2,9 +2,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use basalt_vault::{prepare_note_batch, PreparedNote};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use basalt_vault::{prepare_note_batch, PreparedNote};
 
 use crate::app_state::AppState;
 use crate::core::indexing::index_batch_size;

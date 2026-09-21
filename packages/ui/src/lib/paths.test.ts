@@ -80,7 +80,6 @@ describe("paths utility", () => {
       expect(isDrawingPath("board.canvas")).toBe(false);
       expect(isDrawingPath("")).toBe(false);
     });
-
   });
 
   describe("normalizePath", () => {

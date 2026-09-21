@@ -49,6 +49,7 @@ Pattern: mirror `workspace.rs`'s load-modify-save (`load_workspace`/`save_worksp
 - Verification: `cargo check` app clean (only pre-existing `vault_arc` warning), `cargo test -p tauri --lib` 76 pass, `cargo test -p basalt-plugin-host` 15+2 pass, `bun run lint` clean.
 
 **Deferred / noted:**
+
 - `rename_note` does NOT rewrite wikilinks (needs full command-level rename from `commands/notes/rename.rs` — config+settings+`&AppState`; not cheap to pull into the port). land when a plugin actually renames.
 - MetadataPort (`Vault::metadata/all_tags/backlink_sources`) and SearchPort (`SearchState::search_files`) remain Noop — thin wrappers, no decision needed; port trait already exists.
 - Request-header forwarding at the WIT host (`host_functions.rs:283`) still `// Phase 1` — app side forwards, WIT host drops.
