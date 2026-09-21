@@ -1,6 +1,6 @@
 # ADR-049: Clipboard Service Architecture — VS Code Model
 
-**Decision (TL;DR):** Clipboard service: VS Code model, typed session clipboard, rich paste
+**Decision (TL;DR):** Clipboard service: VS Code model, OS clipboard + rich paste
 
 **Status:** Accepted; Phases 1–6 implemented (2026-09-12)  
 **Date:** 2026-09-12  
@@ -33,35 +33,24 @@ feature reaching directly at the OS clipboard.
 Adopt the **VS Code three-layer clipboard model**:
 
 ```
-Layer 1: ClipboardService (OS + in-memory typed)   shared/clipboardService.ts
-Layer 2: Paste pipeline (MIME-type dispatch)       packages/editor/input, features/canvas
-Layer 3: Feature copy/paste handlers               features/vault, features/canvas, editor commands
+Layer 1: ClipboardService (OS)                       shared/clipboardService.ts
+Layer 2: Paste pipeline (MIME-type dispatch)         packages/editor/input, features/canvas
+Layer 3: Feature copy/paste handlers                 features/vault, features/canvas, editor commands
 ```
 
 1. **Single `ClipboardService`** in `shared/` (cross-feature infrastructure,
    imported by vault, editor, canvas, shell — never duplicated per feature):
-   - _System clipboard_ (`readText`/`writeText`, `readImage`/`writeImage`) via
-     `@tauri-apps/plugin-clipboard-manager` — persists across restarts.
-   - _Typed session clipboard_ (`writeTyped`/`readTyped`/`clearTyped`/
-     `clearAllTyped`) — in-memory, **session-only**, cleared on boot
-     (`Boot.tsx` calls `clearAllTyped()` so stale cut/canvas state never
-     survives a restart).
-   - **Hash invalidation**: on every `writeText`, store a hash of the OS text;
-     on `readTyped`, re-read and compare — if the OS clipboard changed
-     externally the typed state is stale → `clearAllTyped()`. Mirrors VS Code's
-     `BrowserClipboardService.computeResourcesStateHash()`.
-2. **Typed keys** (registered constants `CLIPBOARD_KEYS`): `vault:files`
-   (cut/copy paths), `canvas:nodes` (node/edge JSON snapshot + offset so a copy
-   duplicates into any canvas and repeats cascade), `editor:selection`.
-3. **Paste pipelines dispatch on MIME type** (editor = CM6
+   OS clipboard access only — `readText`/`writeText`, `writeHtml`,
+   `readImage`/`writeImage` — via `@tauri-apps/plugin-clipboard-manager` and
+   the Tauri webview `navigator.clipboard`. Persists across restarts. Feature
+   copy state (file-tree cut/copy, canvas node snapshot) stays in feature-owned
+   in-memory state, not in the shared service.
+2. **Paste pipelines dispatch on MIME type** (editor = CM6
    `domEventHandlers({ paste })`; canvas = `@xyflow/react`):
    `image/*` → `save_attachment` + insert `![[relPath]]` (or image node);
    `text/html` → convert to Markdown; `text/uri-list` → file path → save+embed,
    or URL → link; `text/plain` → insert as-is. All editor operations land as a
    **single undo step**.
-4. **File-tree clipboard** replaces `useVaultClipboard` React state: cut/copy
-   stored in the typed session clipboard, with a **copy-as** submenu (relative
-   path / wikilink / markdown).
 
 ---
 
@@ -71,9 +60,9 @@ Layer 3: Feature copy/paste handlers               features/vault, features/canv
   now handles images, files, HTML, URLs, and plain text.
 - Canvas copy/paste is JSON-snapshot based and frame-correct across sheets;
   OS-channel paste (image/file/URL → nodes) round-trips with notes.
-- Session-only typed state is a deliberate discard-on-restart choice (matches
-  Obsidian file-tree copy, which is also in-memory only). User-facing text
-  copies always go through the OS clipboard.
+- Feature copy state is deliberately in-memory only (matches Obsidian file-tree
+  copy, which is also in-memory only). User-facing text copies always go
+  through the OS clipboard, so they survive restarts.
 - Phases 5–6 are **complete**: `defaultPasteMode` (smart/keep/plain) and
   `pastedUrlMode` (always/smart/never) Files & Links settings drive the
   unified paste pipeline; `save_attachment` supports `flat`/`by_note`/

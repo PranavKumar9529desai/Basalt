@@ -75,8 +75,9 @@ apps/tauri/src/
 │   ├── graph/                     # Graph leaf (imports useLeafServices from @workspace/views —
 │   │   ├── components/            # Graph, GraphControls, GraphContextMenu (+ graph_sim.wasm)
 │   │   ├── hooks/use-graph-engine/# hook, camera, scene, draw, theme, interactions, loader, rebuild
-│   │   ├── lib/                   # filters, labels, geometry, excerpt, persistedState, themeColors,
-│   │   │                          #   graphWorker, spatialGrid
+│   │   ├── lib/                   # filters, geometry, labels, excerpt, graphWorker, graphData,
+│   │   │                          #   localGraph, nodeScale, trace, benchState, benchmark,
+│   │   │                          #   persistedState, themeColors
 │   │   ├── types.ts, index.ts
 │   ├── tasks/                     # Native task management (ADR-048)
 │   │   ├── components/            # CreateTaskModal/, query-block/ (toolbar, rowMenu, islands)
