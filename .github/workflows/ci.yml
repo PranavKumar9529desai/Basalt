@@ -61,7 +61,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --jobs 1
 
   build:
     name: Package (${{ matrix.platform }})
