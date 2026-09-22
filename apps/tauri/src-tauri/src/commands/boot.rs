@@ -123,6 +123,7 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
                 "invoke_wait_on_preboot_us".into(),
                 lock_start.elapsed().as_micros() as u64,
             );
+            stamp_ui_marks(&mut pre.timings);
             log_boot_timeline(&pre.status, &pre.timings);
             return Ok(pre);
         }
@@ -136,8 +137,20 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
         "invoke_wait_on_preboot_us".into(),
         lock_start.elapsed().as_micros() as u64,
     );
+    stamp_ui_marks(&mut result.timings);
     log_boot_timeline(&result.status, &result.timings);
     Ok(result)
+}
+
+/// Spawn-anchored UI bring-up marks for the TTI report (see lib.rs).
+/// Inserted at invoke time so the cached-preboot path reports them too.
+fn stamp_ui_marks(timings: &mut std::collections::HashMap<String, u64>) {
+    if let Some(t) = crate::SETUP_ENTER.get() {
+        timings.insert("rust:setup_enter".into(), t.elapsed().as_micros() as u64);
+    }
+    if let Some(t) = crate::WINDOW_SHOWN.get() {
+        timings.insert("rust:window_shown".into(), t.elapsed().as_micros() as u64);
+    }
 }
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative

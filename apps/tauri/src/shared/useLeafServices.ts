@@ -3,12 +3,9 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import {
-  buildPluginExtensions,
-  clearTaskQueryCache,
-  parsePluginExtension,
-  refreshTaskQueryWidgets,
+  pluginRuntime,
   type ExtensionSpec,
-} from "@workspace/editor";
+} from "../features/editor";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
@@ -114,7 +111,12 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     if (next) {
       // Task writes are self-write suppressed at the vault event boundary.
       // Reconcile task widgets explicitly so the next render cannot reuse a
-      // pre-toggle query result.
+      // pre-toggle query result. Lazy import: @workspace/editor's static
+      // graph (CodeMirror vendor) is off the boot path — this path only
+      // runs from inside an open editor, where the chunk is already loaded.
+      const { clearTaskQueryCache, refreshTaskQueryWidgets } = await import(
+        "@workspace/editor"
+      );
       clearTaskQueryCache();
       refreshTaskQueryWidgets();
     }
@@ -122,13 +124,17 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
   }, []);
 
   const getPluginExtensions = useCallback(() => {
+    // Null only before the lazy editor chunk has evaluated — and the sole
+    // caller (EditorController) lives in that chunk, so this is exact.
+    const rt = pluginRuntime();
+    if (!rt) return [];
     const raw = usePluginsStore.getState().editorExtensions;
     const specs: ExtensionSpec[] = [];
     for (const item of raw) {
-      const parsed = parsePluginExtension(item.specKind, item.jsonPayload);
+      const parsed = rt.parsePluginExtension(item.specKind, item.jsonPayload);
       if (parsed) specs.push(parsed);
     }
-    return buildPluginExtensions(specs, {
+    return rt.buildPluginExtensions(specs, {
       onCommand: (commandId) => {
         commandService.execute(commandId);
       },

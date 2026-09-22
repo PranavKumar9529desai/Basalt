@@ -11,6 +11,7 @@
     "./table-navigation": "./src/input/table-navigation.ts",
     "./table-mutations": "./src/input/table-mutations.ts",
     "./editor-benchmark": "./src/perf/benchmark.ts",
+    "./benchmark-state": "./src/perf/benchmarkState.ts",
     "./watchdog": "./src/perf/watchdog.ts",
     "./note-open-trace": "./src/perf/note-open-trace.ts",
     "./live-preview": "./src/preview/live-preview.ts",

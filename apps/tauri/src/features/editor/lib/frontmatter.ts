@@ -4,7 +4,6 @@ import {
   type FrontmatterValue,
   type ParseFrontmatterFn,
 } from "@workspace/editor/types";
-import { getBlockWidgetModel } from "@workspace/editor/live-preview";
 import { parseFrontmatterSync } from "./frontmatter-wasm";
 
 // Re-export the loader so EditorView can await wasm before
@@ -54,6 +53,24 @@ function surgicalEdit(
   key: string,
   value?: FrontmatterValue,
   newKey?: string,
+): void {
+  // Lazy: @workspace/editor/live-preview is the full reading-mode engine
+  // (themes, scheduler, CM state) — it must not ride the boot chunk just for
+  // this rare property-panel edit. Import() dedupes; queued .then callbacks
+  // run in call order, so rapid edits stay ordered.
+  void import("@workspace/editor/live-preview").then(
+    ({ getBlockWidgetModel }) => {
+      surgicalEditWithModel(view, key, value, newKey, getBlockWidgetModel);
+    },
+  );
+}
+
+function surgicalEditWithModel(
+  view: EditorView,
+  key: string,
+  value: FrontmatterValue | undefined,
+  newKey: string | undefined,
+  getBlockWidgetModel: typeof import("@workspace/editor/live-preview")["getBlockWidgetModel"],
 ): void {
   const model = getBlockWidgetModel<FrontmatterModel>(view, "frontmatter");
   if (!model) return;

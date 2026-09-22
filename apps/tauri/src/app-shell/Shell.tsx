@@ -49,7 +49,6 @@ import {
 import { usePreviewDeps } from "../shared/usePreviewDeps";
 import { ttiMark } from "./tti";
 import { setTaskContext } from "../features/tasks";
-import "../features/search";
 import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
@@ -109,7 +108,20 @@ function Workspace() {
 
   // Derive keybinding contexts (editorFocused) from the active-editor
   // authority — single owner, so pane churn can't leave stale flags.
-  useEffect(() => startEditorContextSync(), []);
+  // Also: pull the editor/table command registrations (and, in bench builds,
+  // the dev benchmark harness) off the boot critical path. They register via
+  // side effects when their chunk evaluates; the palette cannot open before
+  // first paint, so registration in the post-paint window is invisible.
+  useEffect(() => {
+    startEditorContextSync();
+    void import("../shared/commands/editorCommands");
+    void import("../shared/commands/tableCommands");
+    void import("../features/tasks/lib/commands");
+    void import("../features/templates/lib/commands");
+    if (import.meta.env.DEV || __VITE_BENCH__) {
+      void import("../shared/commands/devBenchmarks");
+    }
+  }, []);
 
   // Tasks feature resolves the active note path outside React (commands).
   // Re-inject whenever the active note changes so closures stay fresh.

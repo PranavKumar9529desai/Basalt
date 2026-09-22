@@ -2,11 +2,14 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   type EditorExtensionGroups,
+  buildPluginExtensions,
   contextMenuExtension,
   createEditorExtensionGroups,
+  parsePluginExtension,
   readingModeExtras,
   requestPreviewRebuild,
 } from "@workspace/editor";
+import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import type { LeafServices, LeafTabInfo } from "@workspace/views";
 import { pruneClosedTabCaches, evictLruStates } from "../../lib/pruneCache";
@@ -19,6 +22,11 @@ import { taskStatusChar } from "./helpers";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { useActiveNoteStore, computeDocStats } from "../../store/activeNote";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
+
+// Install the plugin-extension runtime as soon as the (lazy) editor chunk
+// evaluates — shared/useLeafServices reads it synchronously and is the only
+// consumer (constructor + compartment reconfigure).
+installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
 
 /**
  * Single owner of the EditorView and the per-tab caching layer.

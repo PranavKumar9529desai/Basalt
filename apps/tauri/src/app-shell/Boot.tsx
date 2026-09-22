@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { BootResult } from "../features/vault";
 import { initSettings } from "../features/settings";
 import { useTabPersistence } from "../features/tabs";
-import { ttiMark, writeTtiReport } from "./tti";
+import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { Shell } from "./Shell";
 
 interface BootProps {
@@ -57,6 +57,12 @@ export function Boot({ boot }: BootProps) {
     ttiMark("show_resolved");
     let inner = 0;
     const outer = requestAnimationFrame(() => {
+      // rAF fires pre-layout, so frame1_start here marks the render-frame
+      // begin; forceLayoutFlush moves first-frame style+layout onto the
+      // measured path, splitting the commit→paint window (tti.ts rows).
+      ttiMark("frame1_start");
+      forceLayoutFlush();
+      ttiMark("frame1_layout");
       inner = requestAnimationFrame(() => {
         ttiMark("workspace_painted");
         void writeTtiReport({
@@ -65,13 +71,17 @@ export function Boot({ boot }: BootProps) {
           timings: boot.timings,
         });
         // Overlay chunks (search/quick-switcher/settings) are lazy — pull
-        // them from disk during idle so first open is instant.
+        // them from disk during idle so first open is instant. Import the
+        // leaf modules directly: the feature barrels are entry-resident, and
+        // dynamically importing them would pin every re-export in the entry.
         const idle =
           window.requestIdleCallback ??
           ((cb: () => void) => setTimeout(cb, 200));
         idle(() => {
-          void import("../features/search");
-          void import("../features/settings");
+          void import("../features/search/components/QuickSwitcher");
+          void import("../features/search/components/SearchModal");
+          void import("../features/settings/lib/commands");
+          void import("../features/settings/lib/registrations");
         });
       });
     });

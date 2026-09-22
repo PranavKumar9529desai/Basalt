@@ -39,6 +39,14 @@ export function ttiMark(name: string): void {
   if (marks[name] === undefined) marks[name] = performance.now();
 }
 
+/** Force a synchronous style+layout of the committed DOM (read side-effect
+ * only). rAF callbacks run pre-layout, so timing around this call materialises
+ * the first frame's style+layout cost that would otherwise stay lazy until
+ * paint — it splits the commit→paint window into layout vs paint. */
+export function forceLayoutFlush(): void {
+  void document.documentElement.offsetHeight;
+}
+
 export interface TtiBootMeta {
   status: string;
   note_count: number;
@@ -84,6 +92,9 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   // nav start ≈ the inline-script stamp (index.html). Falls back to js_entry
   // when the script is absent (e.g. unit tests).
   const bootStart = window.__basaltStart ?? m("js_entry");
+  const nav = performance.getEntriesByType("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
   const rows: { phase: string; ms: number }[] = [];
   const push = (phase: string, ms: number | undefined) => {
     if (ms !== undefined && Number.isFinite(ms)) rows.push({ phase, ms });
@@ -94,6 +105,19 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       "webview: nav → js_entry (bundle fetch+eval)",
       m("js_entry") - bootStart,
     );
+  if (nav?.responseEnd) {
+    // Split the bundle window at the document-response boundary: everything
+    // before responseEnd is network; after it, the module graph fetch+eval.
+    push("nav: start → responseEnd (network to HTML)", nav.responseEnd);
+    push(
+      "nav: responseEnd → js_entry (scripts fetch+eval)",
+      m("js_entry") - nav.responseEnd,
+    );
+    push(
+      "nav: DCL → loadEvent",
+      nav.loadEventEnd - nav.domContentLoadedEventEnd,
+    );
+  }
   if (has("js_entry", "loader_start"))
     push("webview: js entry → loader start", m("loader_start") - m("js_entry"));
   if (has("js_entry", "pending_shown"))
@@ -126,6 +150,24 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       "window: Shell committed → first painted frame",
       m("workspace_painted") - m("shell_committed"),
     );
+  // Split that window into scheduling, style+layout, and paint+composite
+  // (marks produced by Boot.tsx's rAF chain + forceLayoutFlush).
+  if (
+    has("shell_committed", "frame1_start", "frame1_layout", "workspace_painted")
+  ) {
+    push(
+      "ws: Shell committed → frame1 start (sched+effects)",
+      m("frame1_start") - m("shell_committed"),
+    );
+    push(
+      "ws: frame1 style+layout (forced flush)",
+      m("frame1_layout") - m("frame1_start"),
+    );
+    push(
+      "ws: frame1 layout → painted (paint+composite)",
+      m("workspace_painted") - m("frame1_layout"),
+    );
+  }
   if (has("show_resolved", "workspace_painted"))
     push(
       "window: shown → first painted frame",
@@ -182,9 +224,10 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   }
 
   // Which scripts cost the most (dev: unbundled modules; prod: chunks).
-  const scripts = (
-    performance.getEntriesByType("resource") as PerformanceResourceTiming[]
-  )
+  const resources = performance.getEntriesByType(
+    "resource",
+  ) as PerformanceResourceTiming[];
+  const scripts = resources
     .filter(
       (r) =>
         r.initiatorType === "script" ||
@@ -192,9 +235,6 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     )
     .sort((a, b) => b.transferSize - a.transferSize)
     .slice(0, 8);
-  const nav = performance.getEntriesByType("navigation")[0] as
-    | PerformanceNavigationTiming
-    | undefined;
 
   const lines = [
     "# Boot / TTI report",
@@ -222,6 +262,11 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     "",
     `- domContentLoadedEventEnd: ${nav?.domContentLoadedEventEnd?.toFixed(0) ?? "n/a"} ms`,
     `- loadEventEnd: ${nav?.loadEventEnd?.toFixed(0) ?? "n/a"} ms`,
+    `- resource timing entries: ${resources.length}${
+      resources.length === 0
+        ? " (none — custom-protocol build omits resource timing; nav-timing rows above are authoritative)"
+        : ""
+    }`,
     "",
     "| script | KiB | fetch ms |",
     "|---|---|---|",

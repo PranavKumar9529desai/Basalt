@@ -1,8 +1,10 @@
 import "./benchmarks/registrations";
 
-import "./commands/editorCommands";
-import "./commands/tableCommands";
-import "./commands/devBenchmarks";
+// editorCommands / tableCommands / devBenchmarks are NOT statically imported
+// here: editorCommands pulls the CodeMirror vendor graph (+ paste pipeline),
+// which has no reason to sit on the boot critical path — palette entries are
+// user-triggered and cannot fire before first paint. They load from
+// app-shell/Shell.tsx right after the first painted frame (idle prefetch).
 import "./commands/workspaceCommands"; // side-effect: tabs/pane/editor/graph/kanban commands
 
 export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";

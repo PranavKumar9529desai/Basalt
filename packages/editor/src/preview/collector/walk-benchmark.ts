@@ -2,7 +2,7 @@
  * Live Preview — DEV-only walk benchmark logging.
  */
 import type { EditorState } from "@codemirror/state";
-import { editorBenchmarkState } from "../../perf/benchmark";
+import { editorBenchmarkState } from "../../perf/benchmarkState";
 import { renderModeFacet } from "../render-mode";
 
 /**

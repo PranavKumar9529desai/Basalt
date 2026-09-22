@@ -1,7 +1,9 @@
 import "./lib/commands";
 
-export { QuickSwitcher } from "./components/QuickSwitcher";
-export { SearchModal } from "./components/SearchModal";
+// Component re-exports (QuickSwitcher/SearchModal) are intentionally NOT
+// here: Overlays lazy-imports the component modules directly. Re-exporting
+// them from an entry-resident barrel (store consumers above) forces them —
+// and their preview CodeMirror graph — into the boot chunk.
 export { useSearchStore } from "./store";
 export type {
   ContextLine,

@@ -34,6 +34,72 @@ function resolveTailwindSources(): Plugin {
 }
 export default defineConfig(async () => ({
   plugins: [
+      // Rollup still emits BARE side-effect imports of editor-controller +
+      // codemirror-vendor into the entry (verified: zero source-level value
+      // edges, zero implicit deps, unmapped in sourcemap — chunk-header
+      // generation only). Bare = no bindings, so stripping the statements
+      // cannot break resolution; those chunks still load on first editor
+      // open via the lazy EditorView dynamic import (+ its __vitePreload
+      // deps). Filter chunk.imports too so index.html stops emitting
+      // modulepreload links for them (html plugin reads this list later in
+      // generateBundle — this plugin is first in the array).
+      {
+        name: "sever-entry-preload-edges",
+        generateBundle(_opts, bundle) {
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+            chunk.imports = chunk.imports.filter(
+              (f) => !/^assets\/(editor-controller|codemirror-vendor)-/.test(f),
+            );
+            const stripped = chunk.code
+              .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
+              .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "");
+            if (stripped !== chunk.code) chunk.code = stripped;
+          }
+        },
+      },
+    process.env.BUILD_DEBUG_CHUNKS && {
+          name: "debug-chunk-edges",
+          generateBundle(_opts, bundle) {
+            for (const [name, chunk] of Object.entries(bundle)) {
+              if (chunk.type !== "chunk") continue;
+              if (chunk.isEntry)
+                console.log(
+                  "ENTRY_IMPORTS",
+                  chunk.fileName,
+                  "->",
+                  (chunk.imports || []).join(","),
+                );
+              console.log("IMPLICIT", chunk.fileName, "before:", (chunk.implicitlyLoadedBefore || []).join(","), "after:", (chunk.implicitlyLoadedAfter || []).join(","));
+              if (!chunk.isEntry) continue;
+              for (const mod of chunk.moduleIds) {
+                const info = this.getModuleInfo(mod);
+                if (!info) continue;
+                const implicitHits = [...(info.implicitlyLoadedBefore || []), ...(info.implicitlyLoadedAfter || [])]
+                  .map((id) => id.replace(/^.*Basalt\//, ""))
+                  .filter((id) => /editor-controller|codemirror-vendor|components\/EditorView/.test(id));
+                if (implicitHits.length)
+                  console.log("IMPLICIT_MOD", mod.replace(/^.*Basalt\//, ""), "->", implicitHits.join(","));
+              }
+              const entryMods = new Set(chunk.moduleIds);
+              const chunkOf = new Map();
+              for (const [n2, c2] of Object.entries(bundle))
+                if (c2.type === "chunk")
+                  for (const m of c2.moduleIds) chunkOf.set(m, n2);
+              for (const mod of chunk.moduleIds) {
+                const info = this.getModuleInfo(mod);
+                if (!info) continue;
+                for (const dep of info.importedIds || []) {
+                  if (entryMods.has(dep)) continue;
+                  const home = chunkOf.get(dep) || "(none)";
+                  if (home !== name)
+                    console.log("EDGE", mod.replace(/^.*Basalt\//, ""), "->", dep.replace(/^.*Basalt\//, ""), "in", home);
+                }
+              }
+            }
+          },
+        },
+    
     resolveTailwindSources(),
     tailwindcss(),
     TanStackRouterVite(),
@@ -95,6 +161,41 @@ export default defineConfig(async () => ({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Vite's virtual `vite/preload-helper` module backs EVERY dynamic
+          // import (`__vitePreload`). It is not under node_modules, and if
+          // left to default placement Rollup co-hosts it inside a fat manual
+          // chunk (observed: excalidraw-vendor) — the entry must statically
+          // import it, dragging the whole chunk onto the boot critical path.
+          // Keep it in a dedicated micro-chunk.
+          if (id.includes("vite/preload-helper")) return "vite-preload";
+          // EditorController cluster: despite its only importer being the
+          // lazy EditorView chunk, Rollup hoists it (and through it the whole
+          // packages/editor engine + ~322 kB of @lezer/@codemirror lang
+          // tables) into the entry chunk. Force it into its own chunk so the
+          // boot critical path only sees it if a real static entry edge
+          // remains (verify with: grep -oE 'from"\\./[a-zA-Z0-9_-]+\\.js"'
+          // on the emitted index-*.js).
+          if (
+            /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache|saveManager|pasteAsPicker)/.test(
+              id,
+            )
+          )
+            return "editor-controller";
+          // Shared deps of BOTH the entry graph and editor-controller.
+          // Rollup otherwise absorbs shared unassigned modules INTO the
+          // forced editor-controller chunk and makes the entry statically
+          // import from it (observed: path utils, activeNote store,
+          // pluginRuntime, frontmatter, zustand, tailwind-merge — a 14-name
+          // entry→editor-controller edge that kept codemirror-vendor on the
+          // modulepreload critical path). Bucket them separately: entry and
+          // editor-controller both import this tiny chunk instead.
+          if (
+            /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts/.test(id) ||
+            /[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts/.test(id) ||
+            /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm))/.test(id) ||
+            /[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]/.test(id)
+          )
+            return "app-shared";
           if (!id.includes("node_modules")) return undefined;
           // Precise matches — a broad `includes("react")` would sweep
           // @tanstack/react-* and friends into the React chunk.
@@ -129,11 +230,15 @@ export default defineConfig(async () => ({
             )
           )
             return "excalidraw-vendor";
-          // UI component primitives
+          // UI component primitives. dompurify (ADR-026 HTML sanitizer via
+          // preview/html-sanitize.ts) is statically imported by the entry
+          // graph — it must never co-host in a feature vendor chunk for the
+          // same reason as vite-preload-helper above.
           if (
             /[\\/]node_modules[\\/](@base-ui|@radix-ui|@floating-ui)[\\/]/.test(
               id,
-            )
+            ) ||
+            /[\\/]node_modules[\\/]dompurify[\\/]/.test(id)
           )
             return "ui-vendor";
           // TanStack Router & Virtualizer

@@ -6,7 +6,6 @@ import {
 } from "@workspace/ui/components/file-tree";
 import { lazy, Suspense } from "react";
 import type { PreviewDeps } from "../features/search";
-import { PasteAsPicker } from "../features/editor";
 import {
   PluginModalDialog,
   PluginNoticeContainer,
@@ -19,23 +18,46 @@ import { CommunityPluginProvider } from "../shared";
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open; we also
 // idle-prefetch them after boot so even that latency disappears.
+//
+// IMPORTANT: import the COMPONENT module directly, not the feature barrel.
+// Each barrel is also statically imported by boot code (store/initSettings/
+// setTaskContext), and a dynamic import of an entry-resident module forces
+// ALL of its re-exports into the entry chunk — which is how QuickSwitcher,
+// SettingsModal sections and the preview CodeMirror graph used to ride in.
 const QuickSwitcher = lazy(() =>
-  import("../features/search").then((m) => ({ default: m.QuickSwitcher })),
+  import("../features/search/components/QuickSwitcher").then((m) => ({
+    default: m.QuickSwitcher,
+  })),
 );
 const SearchModal = lazy(() =>
-  import("../features/search").then((m) => ({ default: m.SearchModal })),
+  import("../features/search/components/SearchModal").then((m) => ({
+    default: m.SearchModal,
+  })),
 );
 const SettingsModal = lazy(() =>
-  import("../features/settings").then((m) => ({ default: m.SettingsModal })),
+  import("../features/settings/components/SettingsModal").then((m) => ({
+    default: m.SettingsModal,
+  })),
 );
 const ExportDialog = lazy(() =>
-  import("../features/export").then((m) => ({ default: m.ExportDialog })),
+  import("../features/export/components/ExportDialog").then((m) => ({
+    default: m.ExportDialog,
+  })),
 );
 const TemplatePicker = lazy(() =>
-  import("../features/templates").then((m) => ({ default: m.TemplatePicker })),
+  import("../features/templates/components/Picker").then((m) => ({
+    default: m.TemplatePicker,
+  })),
 );
 const CreateTaskModal = lazy(() =>
-  import("../features/tasks").then((m) => ({ default: m.CreateTaskModal })),
+  import("../features/tasks/components/create-task-modal").then((m) => ({
+    default: m.CreateTaskModal,
+  })),
+);
+const PasteAsPicker = lazy(() =>
+  import("../features/editor/components/PasteAsPicker").then((m) => ({
+    default: m.PasteAsPicker,
+  })),
 );
 
 interface TaskModalProps {
@@ -136,9 +158,9 @@ export function Overlays({
         <ExportDialog previewDeps={previewDeps} />
         <TemplatePicker />
         <CreateTaskModal getActivePath={taskModal.getActivePath} />
+        <PasteAsPicker />
       </Suspense>
 
-      <PasteAsPicker />
       <IndexingProgressToast />
       <PluginNoticeContainer />
       <PluginModalDialog />

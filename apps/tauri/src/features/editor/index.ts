@@ -10,6 +10,12 @@ export {
 } from "./store";
 export { editorControllerRegistry } from "./lib/registry";
 export type { EditorController } from "./lib/controller";
+export {
+  pluginRuntime,
+  installPluginRuntime,
+  type PluginRuntime,
+  type ExtensionSpec,
+} from "./lib/pluginRuntime";
 
 export {
   parseFrontmatter,

@@ -12,7 +12,7 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
-import { editorBenchmarkState } from "../../perf/benchmark";
+import { editorBenchmarkState } from "../../perf/benchmarkState";
 import { logWalkBenchmark } from "./walk-benchmark";
 import { noteOpenTrace } from "../../perf/note-open-trace";
 import { renderModeFacet } from "../render-mode";

@@ -23,6 +23,13 @@ pub use app_state::AppState;
 /// first invoke arrives. Read via [`process_uptime_ms`].
 pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// TTI decomposition marks (reported as `rust:setup_enter` / `rust:window_shown`):
+/// how much of spawn→invoke is Tauri/GTK bring-up vs webview load — the 516ms
+/// pre-webview gap is otherwise one opaque number.
+pub static SETUP_ENTER: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// First Focused(true) — the window is on screen (visible=true + compositor ack).
+pub static WINDOW_SHOWN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 /// Milliseconds since the process started, or `None` if the anchor was not
 /// initialized (should never happen — `run()` sets it first).
 pub fn process_uptime_ms() -> Option<u64> {
@@ -64,7 +71,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                let _ = WINDOW_SHOWN.set(std::time::Instant::now());
+            }
+        })
         .setup(move |app| {
+            let _ = SETUP_ENTER.set(std::time::Instant::now());
             let handle = app.handle().clone();
             use tauri::Manager;
             if let Ok(mut g) = app.state::<AppState>().app_handle.write() {

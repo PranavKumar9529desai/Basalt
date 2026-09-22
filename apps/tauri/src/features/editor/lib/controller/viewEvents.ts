@@ -1,6 +1,6 @@
 import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { editorBenchmarkState } from "@workspace/editor/editor-benchmark";
+import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
 import type { LeafTabInfo } from "@workspace/views";
 
 /**

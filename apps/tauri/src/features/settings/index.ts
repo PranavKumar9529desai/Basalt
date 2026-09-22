@@ -1,9 +1,10 @@
-import "./lib/commands";
-import "./lib/registrations";
-
+// lib/commands + lib/registrations are NOT imported here: this barrel is on
+// the boot-critical path (initSettings, useSetting, AppearanceEffects), and
+// the registrations pull every settings section (Hotkeys, Plugins, …) into
+// the entry chunk. Boot idle-prefetches both modules after first paint;
+// Overlays lazy-imports SettingsModal directly.
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
-export { SettingsModal } from "./components/SettingsModal";
 export { useSettingsModalStore } from "./store";
 export {
   getSetting,

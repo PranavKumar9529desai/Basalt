@@ -21,14 +21,7 @@ import {
 
 import { useTaskModalStore } from "../store";
 
-/** Shell-injected context: resolves the active note path outside React. */
-let taskContext: { getActivePath: () => string | null } = {
-  getActivePath: () => null,
-};
-
-export function setTaskContext(ctx: typeof taskContext): void {
-  taskContext = ctx;
-}
+import { getTaskContext } from "./taskContext";
 
 /** Local-time ISO date (YYYY-MM-DD) for tomorrow. */
 function isoTomorrow(): string {
@@ -126,7 +119,7 @@ export function registerTaskCommands() {
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
-    const path = taskContext.getActivePath();
+    const path = getTaskContext().getActivePath();
     if (!path) return;
     const line = view.state.doc.lineAt(marker.from).number;
     useTaskModalStore.getState().openEdit({ path, line });
