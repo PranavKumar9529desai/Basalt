@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The document surface a file opens as — the single wire type for leaf-kind
 /// classification (ADR-052, ADR-057).
@@ -7,16 +7,38 @@ use serde::{Deserialize, Serialize};
 /// for non-markdown files, frontmatter/content markers for `.md` files, or plugin-registered
 /// dynamic kinds. The frontend consumes this value (from `FileMetadata`, tree, or graph snapshot)
 /// and never derives it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+///
+/// Serde is hand-written: a bare `Custom(String)` + `untagged` forces
+/// `deserialize_any`, which bincode rejects — every `VaultCache::load` then
+/// failed and each boot took the cold-reindex path. Plain-string wire keeps
+/// the JSON shape (`"markdown"` / `"tldraw"`) and works with bincode.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub enum LeafKind {
     #[default]
     Markdown,
     Drawing,
     Canvas,
     Kanban,
-    #[serde(untagged)]
     Custom(String),
+}
+
+impl Serialize for LeafKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for LeafKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        Ok(match s.as_str() {
+            "markdown" => LeafKind::Markdown,
+            "drawing" => LeafKind::Drawing,
+            "canvas" => LeafKind::Canvas,
+            "kanban" => LeafKind::Kanban,
+            _ => LeafKind::Custom(s),
+        })
+    }
 }
 
 impl LeafKind {
@@ -54,6 +76,20 @@ mod tests {
                 serde_json::from_str::<LeafKind>(&format!("\"{s}\"")).unwrap(),
                 kind
             );
+        }
+    }
+
+    #[test]
+    fn bincode_roundtrips_without_deserialize_any() {
+        for kind in [
+            LeafKind::Markdown,
+            LeafKind::Drawing,
+            LeafKind::Canvas,
+            LeafKind::Kanban,
+            LeafKind::Custom("tldraw".into()),
+        ] {
+            let bytes = bincode::serialize(&kind).unwrap();
+            assert_eq!(bincode::deserialize::<LeafKind>(&bytes).unwrap(), kind);
         }
     }
 }

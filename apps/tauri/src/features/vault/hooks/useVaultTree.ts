@@ -74,6 +74,10 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
+  // Slim boot: `boot` omits the tree (~5 MB JSON) so first paint is not blocked.
+  // Hydrate once post-mount when the seed is empty (vault is already set —
+  // Shell only mounts AppProvider when vault_path exists).
+  const didHydrateRef = useRef(false);
 
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
@@ -168,6 +172,16 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   // The Rust watcher emits `vault://file-changed` whenever a .md file is
   // created, modified, or deleted.  We re-fetch the full tree so the sidebar
   // always reflects the real file system without any manual "re-index".
+  useEffect(() => {
+    // Slim-boot hydrate: `boot` returns an empty tree so the ~5 MB IPC stays
+    // off the first-paint path. Fetch once after mount; subsequent refreshes
+    // come from the watcher. Skip when seed already had rows (set_vault path).
+    if (!didHydrateRef.current && initialTree.length === 0) {
+      didHydrateRef.current = true;
+      void refreshTree();
+    }
+  }, [initialTree, refreshTree]);
+
   useEffect(() => {
     const unlistenPromise = listen<FileChangeEvent>(
       "vault://file-changed",

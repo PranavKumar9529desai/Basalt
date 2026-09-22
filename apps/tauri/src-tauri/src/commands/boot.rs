@@ -125,7 +125,7 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
             );
             stamp_ui_marks(&mut pre.timings);
             log_boot_timeline(&pre.status, &pre.timings);
-            return Ok(pre);
+            return Ok(slim(pre));
         }
         // None: preboot never ran (e.g. thread spawn failed) — fall through.
     }
@@ -139,7 +139,19 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
     );
     stamp_ui_marks(&mut result.timings);
     log_boot_timeline(&result.status, &result.timings);
-    Ok(result)
+    Ok(slim(result))
+}
+
+/// Strip the flat tree from the `boot` IPC response. A 25k-row tree is ~5 MB
+/// of JSON — serialize + WebKit IPC + JS parse alone measured ~198 ms on the
+/// invoke critical path (no-vault control: 19 ms). The sidebar hydrates via
+/// `get_vault_tree` after first paint (`useVaultTree` refresh on empty seed).
+/// `set_vault` still returns the full tree — vault-switch is not on the TTI path.
+fn slim(mut r: BootResult) -> BootResult {
+    r.timings
+        .insert("tree_rows_omitted".into(), r.tree.len() as u64);
+    r.tree = Vec::new();
+    r
 }
 
 /// Spawn-relative UI bring-up marks for the TTI report (see lib.rs).

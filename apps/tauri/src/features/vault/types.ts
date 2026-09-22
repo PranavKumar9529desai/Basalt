@@ -90,15 +90,16 @@ export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 
 /**
  * Returned by both `boot` and `set_vault`.
- * The `tree` field lets the frontend populate the sidebar in a single
- * round-trip without a separate `get_vault_tree` call on startup.
+ * `boot` omits `tree` (slim IPC — ~5 MB at 25k notes blocked first paint);
+ * the sidebar hydrates via `get_vault_tree` after mount. `set_vault` still
+ * returns the full tree so a vault switch paints immediately.
  */
 export interface BootResult {
   vault_path: string | null;
   note_count: number;
   /** One of: "no_vault" | "loaded_cache" | "incremental" | "full_index" */
   status: string;
-  /** Pre-sorted flat tree, empty when status === "no_vault". */
+  /** Pre-sorted flat tree; empty on the `boot` response (hydrate via get_vault_tree). */
   tree: FlatTreeNode[];
   /** Persisted settings from config.json (Tier 1: global) */
   settings: Record<string, unknown>;

@@ -325,6 +325,14 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
           `| process_to_invoke | ${(meta.timings.process_to_invoke / 1000).toFixed(2)} |`,
         ]
       : []),
+    ...(meta.timings?.invoke_wait_on_preboot_us !== undefined
+      ? [
+          `| invoke_wait_on_preboot (mutex only) | ${(meta.timings.invoke_wait_on_preboot_us / 1000).toFixed(2)} |`,
+        ]
+      : []),
+    ...(meta.timings?.tree_rows_omitted !== undefined
+      ? [`| tree_rows_omitted (slim boot) | ${meta.timings.tree_rows_omitted} rows |`]
+      : []),
     "",
     "## Navigation & top scripts",
     "",

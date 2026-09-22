@@ -11,7 +11,10 @@ pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
 
 /// Current cache format version. Bump this whenever the serialized layout
 /// changes in a breaking way so old caches are automatically discarded.
-pub const CACHE_VERSION: u32 = 3;
+/// v4: `LeafKind` is a plain string on the wire (was untagged enum, which
+/// bincode could never deserialize — every v3 load failed). Old v3 files
+/// are rejected at the header, never fed to the deserializer.
+pub const CACHE_VERSION: u32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {

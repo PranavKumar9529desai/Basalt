@@ -434,3 +434,34 @@ _Stage decomposition from `note-open-trace.md` confirms disk read + WASM frontma
 cargo bench --workspace -- --save-baseline <name>   # save current as baseline
 cargo bench --workspace -- --baseline <name>        # compare a change against it
 ```
+
+
+## Cold-start TTI — slim boot (2026-09-22)
+
+Root cause of the old 198 ms `invoke(boot)` wait: the response shipped the full
+25k-node flat tree (~5 MB JSON). `boot` now returns a **slim** result
+(`slim()` strips `tree`, records `tree_rows_omitted`); the sidebar hydrates via
+`get_vault_tree` after first paint (`useVaultTree` effect on empty seed).
+
+Prod-bin, cold_boot, 25014 notes. Run 1 had a search-index rebuild (LockBusy
+wipe); **run 2 is the clean sample** below. Shell→paint remains noisy on this
+WebKit/WM stack (run1 551 ms vs run2 396 ms vs pre-change 229 ms).
+
+| metric | before | after (run 2) |
+|---|---|---|
+| loader: invoke(boot) round-trip | 198 ms | **61 ms** |
+| invoke_wait_on_preboot (mutex only) | (not shown) | **0.00 ms** |
+| tree_rows_omitted | — | **25015 rows** |
+| react: boot resolved → Shell committed | — | 176 ms |
+| Shell committed → painted | 229 ms | 396 ms (run1 551) |
+| └ frame1 start (sched+effects) | 187 ms | 224 ms |
+| └ frame1 layout → painted | 42 ms | 172 ms |
+| TTI (webview) | 968 ms | **1092 ms** (run1 1489) |
+| TTI (process est.) | 1422 ms | **1507 ms** (run1 2665) |
+
+Verdict: invoke payload fix lands (−137 ms, mutex wait 0). First-paint path
+did **not** get the hoped-for ~190 ms back — empty-tree Shell mount still pays
+~224 ms in effects + ~172 ms paint (platform floor + non-tree mounts dominate).
+Webview TTI still over the 800 ms target.
+
+Report: `/tmp/basalt-reports/tti-report.md`.
