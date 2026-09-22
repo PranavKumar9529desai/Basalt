@@ -20,7 +20,7 @@ pub mod tasks;
 pub mod templates;
 pub mod vault;
 
-pub use boot::{boot, set_vault};
+pub use boot::{boot, get_tti_marks, set_vault};
 pub use dev::write_dev_report;
 pub use query::run_query;
 

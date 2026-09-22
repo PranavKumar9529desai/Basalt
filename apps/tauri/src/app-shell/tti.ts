@@ -201,10 +201,66 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   if (m("workspace_painted") !== undefined)
     push("TTI (webview): nav start → painted", m("workspace_painted"));
 
+  // Late marks (page_load_finished, focus) can land after `boot` returns —
+  // refresh spawn-relative UI marks at report-write time.
+  try {
+    const fresh = await invoke<Record<string, number>>("get_tti_marks");
+    if (meta.timings) Object.assign(meta.timings, fresh);
+  } catch {
+    // older backend without the command — keep boot-time stamps
+  }
+
+  const rust = (name: string): number | undefined => {
+    const us = meta.timings?.[`rust:${name}`];
+    return us === undefined ? undefined : us / 1000;
+  };
+  const setupEnter = rust("setup_enter");
+  const setupExit = rust("setup_exit");
+  const windowReady = rust("window_ready");
+  const pageLoadStarted = rust("page_load_started");
+  const pageLoadFinished = rust("page_load_finished");
+  const windowMapped = rust("window_mapped");
+  const windowShown = rust("window_shown");
   const processToInvokeMs = meta.timings?.process_to_invoke
     ? meta.timings.process_to_invoke / 1000
     : undefined;
-  // process_to_invoke is now stamped at the boot command handler entry (true
+  const gap = (
+    label: string,
+    from: number | undefined,
+    to: number | undefined,
+  ) => {
+    if (from !== undefined && to !== undefined && to >= from)
+      push(label, to - from);
+  };
+  gap("rust: spawn → setup_enter (plugins+builder+window ctor)", 0, setupEnter);
+  gap("rust: setup_enter → setup_exit (setup body)", setupEnter, setupExit);
+  gap("rust: setup_exit → window_ready", setupExit, windowReady);
+  gap(
+    "rust: window_ready → page_load_started (WebKit nav start)",
+    windowReady,
+    pageLoadStarted,
+  );
+  gap(
+    "rust: page_load_started → page_load_finished (document load)",
+    pageLoadStarted,
+    pageLoadFinished,
+  );
+  gap(
+    "rust: page_load_finished → window_mapped (compositor map)",
+    pageLoadFinished,
+    windowMapped,
+  );
+  gap(
+    "rust: window_mapped → window_shown (focus)",
+    windowMapped,
+    windowShown,
+  );
+  gap(
+    "rust: window_shown → boot invoke (JS loader tail)",
+    windowShown,
+    processToInvokeMs,
+  );
+  // process_to_invoke is stamped at the boot command handler entry (true
   // spawn → webview-invoke arrival), so this estimate is exact.
   if (
     processToInvokeMs !== undefined &&
@@ -252,11 +308,23 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     "",
     "## Rust boot phases (from BootResult.timings)",
     "",
+    "`setup_*` / `page_load_*` / `window_*` are spawn-relative (since PROCESS_START);",
+    "other `rust:*` rows are phase durations. Gaps in End-to-end are the actionable split.",
+    "",
     "| phase | ms |",
     "|---|---|",
     ...Object.entries(meta.timings ?? {})
       .filter(([k]) => k.startsWith("rust:"))
+      .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, us]) => `| ${k.slice(5)} | ${(us / 1000).toFixed(2)} |`),
+    "",
+    "| process_to_invoke (spawn→boot invoke) | ms |",
+    "|---|---|",
+    ...(meta.timings?.process_to_invoke !== undefined
+      ? [
+          `| process_to_invoke | ${(meta.timings.process_to_invoke / 1000).toFixed(2)} |`,
+        ]
+      : []),
     "",
     "## Navigation & top scripts",
     "",

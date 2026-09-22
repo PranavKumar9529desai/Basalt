@@ -23,12 +23,28 @@ pub use app_state::AppState;
 /// first invoke arrives. Read via [`process_uptime_ms`].
 pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
-/// TTI decomposition marks (reported as `rust:setup_enter` / `rust:window_shown`):
-/// how much of spawn→invoke is Tauri/GTK bring-up vs webview load — the 516ms
-/// pre-webview gap is otherwise one opaque number.
+/// TTI decomposition marks — each is an Instant; boot reports them spawn-relative
+/// via `duration_since(PROCESS_START)`. Together they split the opaque
+/// spawn→invoke gap into: plugins/builder → setup → window ready → page load → focus.
 pub static SETUP_ENTER: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// setup() callback returned (preboot thread spawned).
+pub static SETUP_EXIT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// Main webview window handle available inside setup().
+pub static WINDOW_READY: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// First webview navigation started (WebKit beginning to load the document).
+pub static PAGE_LOAD_STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// First webview navigation finished (document loaded).
+pub static PAGE_LOAD_FINISHED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// First Resized/Moved — compositor mapped the window (often before focus).
+pub static WINDOW_MAPPED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// First Focused(true) — the window is on screen (visible=true + compositor ack).
 pub static WINDOW_SHOWN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Spawn-relative µs for a stamp Instant (boot report rows).
+pub fn since_spawn(at: &std::time::Instant) -> Option<u64> {
+    let start = PROCESS_START.get()?;
+    Some(at.duration_since(*start).as_micros() as u64)
+}
 
 /// Milliseconds since the process started, or `None` if the anchor was not
 /// initialized (should never happen — `run()` sets it first).
@@ -41,11 +57,11 @@ use commands::{
     create_note, create_task, create_untitled_canvas, create_untitled_drawing,
     create_untitled_kanban, create_untitled_note, delete_file, delete_paths, dispatch_plugin_event,
     get_asset_audit, get_assets, get_backlinks, get_graph, get_settings, get_tag_counts,
-    get_task_line, get_tasks, get_vault_tree, get_workspace, list_plugins, list_templates,
-    media_server_url, move_paths, open_canvas, open_daily_note, open_files, open_note,
-    open_vault_dialog, parse_canvas, parse_drawing, parse_frontmatter, plugin_ui_prompt_result,
-    read_drawing, read_kanban, read_template, reindex_vault, rename_note, rename_path,
-    reorganize_assets, resolve_note_kind, resolve_path, run_plugin_command, run_query,
+    get_task_line, get_tasks, get_tti_marks, get_vault_tree, get_workspace, list_plugins,
+    list_templates, media_server_url, move_paths, open_canvas, open_daily_note, open_files,
+    open_note, open_vault_dialog, parse_canvas, parse_drawing, parse_frontmatter,
+    plugin_ui_prompt_result, read_drawing, read_kanban, read_template, reindex_vault, rename_note,
+    rename_path, reorganize_assets, resolve_note_kind, resolve_path, run_plugin_command, run_query,
     save_attachment, save_canvas, save_drawing, save_files, save_kanban, save_note, search_content,
     search_files, serialize_drawing, set_plugin_enabled, set_setting, set_vault, set_workspace_key,
     toggle_task, update_task, write_dev_report,
@@ -72,8 +88,26 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
         .on_window_event(|_window, event| {
-            if matches!(event, tauri::WindowEvent::Focused(true)) {
-                let _ = WINDOW_SHOWN.set(std::time::Instant::now());
+            match event {
+                tauri::WindowEvent::Focused(true) => {
+                    let _ = WINDOW_SHOWN.set(std::time::Instant::now());
+                }
+                // First geometry event ≈ compositor map; focus can lag the WM.
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                    let _ = WINDOW_MAPPED.set(std::time::Instant::now());
+                }
+                _ => {}
+            }
+        })
+        .on_page_load(|_, payload| {
+            let now = std::time::Instant::now();
+            match payload.event() {
+                tauri::webview::PageLoadEvent::Started => {
+                    let _ = PAGE_LOAD_STARTED.set(now);
+                }
+                tauri::webview::PageLoadEvent::Finished => {
+                    let _ = PAGE_LOAD_FINISHED.set(now);
+                }
             }
         })
         .setup(move |app| {
@@ -83,6 +117,9 @@ pub fn run() {
             if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
                 *g = Some(handle.clone());
             }
+            if app.get_webview_window("main").is_some() {
+                let _ = WINDOW_READY.set(std::time::Instant::now());
+            }
             // Speculative parallel boot (ADR-020 move 1): run the full boot
             // pipeline while the webview loads. The `boot` invoke serves the
             // cached result — see commands::boot::run_preboot.
@@ -91,6 +128,7 @@ pub fn run() {
                     .name("preboot".into())
                     .spawn(move || commands::boot::run_preboot(handle))?;
             }
+            let _ = SETUP_EXIT.set(std::time::Instant::now());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -98,6 +136,7 @@ pub fn run() {
             set_vault,
             set_setting,
             get_settings,
+            get_tti_marks,
             reindex_vault,
             get_vault_tree,
             open_vault_dialog,

@@ -142,15 +142,42 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
     Ok(result)
 }
 
-/// Spawn-anchored UI bring-up marks for the TTI report (see lib.rs).
-/// Inserted at invoke time so the cached-preboot path reports them too.
+/// Spawn-relative UI bring-up marks for the TTI report (see lib.rs).
+/// Values are time since PROCESS_START (µs), not elapsed-since-mark —
+/// stamped at invoke so the cached-preboot path reports them too.
 fn stamp_ui_marks(timings: &mut std::collections::HashMap<String, u64>) {
-    if let Some(t) = crate::SETUP_ENTER.get() {
-        timings.insert("rust:setup_enter".into(), t.elapsed().as_micros() as u64);
+    for (key, us) in collect_ui_marks() {
+        timings.insert(key, us);
     }
-    if let Some(t) = crate::WINDOW_SHOWN.get() {
-        timings.insert("rust:window_shown".into(), t.elapsed().as_micros() as u64);
+}
+
+/// Current spawn-relative UI marks (µs since PROCESS_START). Safe to call
+/// again at report-write time — page_load/focus can land after `boot` returns.
+pub fn collect_ui_marks() -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    for (key, mark) in [
+        ("rust:setup_enter", &crate::SETUP_ENTER),
+        ("rust:setup_exit", &crate::SETUP_EXIT),
+        ("rust:window_ready", &crate::WINDOW_READY),
+        ("rust:page_load_started", &crate::PAGE_LOAD_STARTED),
+        ("rust:page_load_finished", &crate::PAGE_LOAD_FINISHED),
+        ("rust:window_mapped", &crate::WINDOW_MAPPED),
+        ("rust:window_shown", &crate::WINDOW_SHOWN),
+    ] {
+        if let Some(t) = mark.get() {
+            if let Some(us) = crate::since_spawn(t) {
+                out.push((key.to_string(), us));
+            }
+        }
     }
+    out
+}
+
+/// TTI report helper: re-read UI marks after first paint so late events
+/// (`page_load_finished`, focus) appear even when they beat the `boot` return.
+#[tauri::command]
+pub fn get_tti_marks() -> HashMap<String, u64> {
+    collect_ui_marks().into_iter().collect()
 }
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative

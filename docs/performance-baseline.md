@@ -152,6 +152,83 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
   preboot expected −150 ms+ off launch.
 - **Search target** (AGENTS.md): < 150 ms on 5k notes.
 
+## Cold-start TTI — prod bin, gap stamps (2026-09-22)
+
+Release `bun run build:app` binary (`target/release/tauri`). Spawn-relative
+Rust marks + gap rows in `tti-report.md`. **Dev numbers are inflated — measure
+prod only.** Target: **<800 ms** TTI (ADR-020).
+
+### Without vault (`no_vault`, 2 warm runs)
+
+| phase                                              | run 1  | run 2  | notes                                        |
+| -------------------------------------------------- | ------ | ------ | -------------------------------------------- |
+| spawn → setup_enter (plugins+builder+window ctor)  | 478 ms | 208 ms | high variance; plugin init + GTK window      |
+| setup body (preboot spawn)                         | 0.1 ms | 0.1 ms | free — not the pole                          |
+| window_ready → page_load_started (WebKit nav start)| 194 ms | 740 ms | **biggest + most variable** — web process    |
+| page_load_started → finished (document load)       | 77 ms  | 41 ms  |                                              |
+| window_mapped → focus                              | 197 ms | 545 ms | WM/compositor; partially outside our control |
+| focus → boot invoke (JS loader tail)               | 225 ms | 417 ms | overlaps webview path                        |
+| process_to_invoke (spawn → boot invoke)            | 903 ms | 1174 ms |                                             |
+| loader: invoke(boot) wait                          | 19 ms  | 45 ms  | preboot ready — near ideal                   |
+| Shell committed → painted (first frame)            | ~30–40 ms (shown→paint) | | React mount, empty tree          |
+| TTI webview (nav → painted)                        | **325 ms** | **394 ms** | ✅ <800                              |
+| **TTI process est. (spawn → painted)**             | **995 ms** | **1315 ms** | ⚠ run 2 noise; run 1 close           |
+
+Spawn-relative marks (run 1 / run 2): `setup_enter` 478/208 · `window_ready`
+478/208 · `window_mapped` 481/212 · `page_load_started` 672/948 ·
+`page_load_finished` 749/989 · `window_shown` 678/757.
+
+### With vault (`cold_boot`, 25,014 notes, 1 run)
+
+| phase                                              | with vault | without vault (run 1) | delta / verdict              |
+| -------------------------------------------------- | ---------- | --------------------- | ---------------------------- |
+| spawn → setup_enter                                | 251 ms     | 478 ms                | OK — not vault-related       |
+| setup body                                         | 0.2 ms     | 0.1 ms                | OK                           |
+| window_ready → page_load_started (WebKit)          | 199 ms     | 194 ms                | OK — same as no-vault        |
+| page_load_started → finished                       | 204 ms     | 77 ms                 | slightly up                  |
+| window_mapped → focus                              | 196 ms     | 197 ms                | OK                           |
+| focus → boot invoke                                | 467 ms     | 225 ms                | up — longer JS/loader tail   |
+| **process_to_invoke**                              | **921 ms** | 903 ms                | ~same as no-vault            |
+| **Rust boot_total (preboot thread)**               | **337 ms** | —                     | overlaps webview (good)      |
+| └ fast_scan_flat_tree                              | 161 ms     | —                     |                              |
+| └ vault_load_or_index                              | 94 ms      | —                     |                              |
+| └ search_init_fast + watcher_setup                 | 48 + 60 ms | —                     |                              |
+| **loader: invoke(boot) wait**                      | **198 ms** | **19 ms**             | ⚠ **should be ~0** — preboot lock/IPC? |
+| **Shell committed → painted**                      | **229 ms** | **~30–40 ms**         | ⚠ **25k tree first paint**   |
+| └ Shell committed → frame1 start (sched+effects)   | **187 ms** | —                     | ⚠ React effects on vault tree |
+| └ frame1 layout → painted                          | 42 ms      | —                     | paint itself is fine         |
+| TTI webview (nav → painted)                        | **968 ms** | **325 ms**            | ⚠ **+643 ms vs no-vault**    |
+| **TTI process est. (spawn → painted)**             | **1422 ms** | **995 ms**           | ⚠ **worst; over 800 target** |
+
+Headline with-vault marks: `setup_enter 251 · window_ready 251 · window_mapped
+258 · page_load_started 450 · page_load_finished 655 · window_shown 454 ·
+process_to_invoke 921`.
+
+### Where the with-vault time goes (work on this)
+
+Spawn / plugins / GTK / WebKit nav-start are **the same as no-vault** — do
+**not** chase those for the vault case. The vault-only regression is entirely
+in the webview tail after `boot` returns:
+
+1. **`invoke(boot)` wait 198 ms (no-vault: 19 ms)** — preboot `boot_total`
+   is 337 ms and starts at setup (~251 ms), so it should finish (~588 ms)
+   before invoke (~921 ms). 198 ms of wait means either the PREBOOT mutex is
+   still held, cold_boot does extra work on the invoke path, or IPC queue
+   delay. **First investigate.**
+2. **Shell committed → painted 229 ms (no-vault: ~30–40 ms)** — 187 ms is
+   React sched+effects mounting the 25k flat tree on first paint. **Second:
+   defer/virtualize initial tree paint** (skeleton / incremental hydrate).
+3. Status was **`cold_boot`** not `loaded_cache` — a warm re-run after
+   indexing should shrink `fast_scan`/`vault_load`; re-measure before
+   optimizing those phases.
+
+**Not the problem (with vault):** spawn→setup (251 ms), setup body (0.2 ms),
+WebKit nav start (199 ms), focus lag (196 ms).
+
+**No-vault-only cuts (still open):** WebKit `window_ready → page_load_started`
+variance (194–740 ms), defer `opener`/`dialog`/`clipboard` off spawn→setup,
+prefer `window_mapped` over focus for TTI math.
+
 ## Frontend surface baselines — `dev:bench` suite (ADR-053), prod bin, 2026-09-19
 
 First complete `dev:bench:all` — every surface ran, including drawing, and the
