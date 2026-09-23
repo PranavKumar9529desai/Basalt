@@ -91,3 +91,36 @@ export async function exportSceneToBlob(
     mimeType: "image/png",
   });
 }
+
+/**
+ * Render a saved drawing file to an SVG string for in-note embeds
+ * (`![[drawing]]`). Loads the scene via the same `read_drawing` command
+ * the drawing leaf uses, then renders offscreen with a transparent
+ * background so the preview melts into the note. Returns null when the
+ * drawing can't load (missing file, empty scene) — callers fall back to
+ * the link chip, so embeds never break the note.
+ */
+export async function getDrawingSvgPreview(
+  loadDrawing: (path: string) => Promise<{
+    data_json: string;
+  }>,
+  path: string,
+): Promise<string | null> {
+  try {
+    const payload = await loadDrawing(path);
+    const scene = JSON.parse(payload.data_json) as {
+      elements?: readonly ExcalidrawElementStub[];
+      appState?: Partial<ExcalidrawAppStateStub>;
+      files?: Record<string, unknown>;
+    };
+    const elements = (scene.elements ?? []).filter((e) => !e.isDeleted);
+    if (elements.length === 0) return null;
+    const svg = await exportSceneToSvg(elements, scene.appState, scene.files, {
+      background: "none",
+    });
+    return new XMLSerializer().serializeToString(svg);
+  } catch (err) {
+    console.error("Failed to render drawing preview:", err);
+    return null;
+  }
+}

@@ -220,6 +220,12 @@ export interface EditorConfig {
    */
   resolveAsset?: (target: string) => string | null;
   /**
+   * Render a saved drawing file to an SVG string for `![[drawing]]` embeds.
+   * Returns null when the drawing can't load — the embed falls back to the
+   * link chip. Injected so `packages/editor` stays pure.
+   */
+  getDrawingSvg?: (path: string) => Promise<string | null>;
+  /**
    * Called when the cursor enters/leaves a markdown table or moves within one.
    * Used by the table controls sidebar to enable/disable buttons.
    */

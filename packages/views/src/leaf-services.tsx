@@ -45,6 +45,10 @@ export interface LeafServices {
   /** Resolve an embed target (`![[target]]`) to a loadable asset URL.
    *  Returns `null` when the target is not a resolvable file. */
   resolveAsset?: (target: string) => string | null;
+  /** Render a saved drawing file to an SVG string for `![[drawing]]`
+   *  embeds. Returns null when the drawing can't load — callers fall back
+   *  to the link chip. Optional — leaves must tolerate its absence. */
+  getDrawingSvg?: (path: string) => Promise<string | null>;
   /** Open search with a pre-filled query (tag pills, future operators).
    * Optional — leaves must tolerate absent search. */
   openSearch?: (query: string) => void;

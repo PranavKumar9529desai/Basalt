@@ -62,6 +62,10 @@ import {
 import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
 import { mathBlockSpec } from "./block-widgets/math-widget";
 import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
+import {
+  drawingBlockSpec,
+  DRAWING_WIDGET_THEME,
+} from "./block-widgets/drawing-widget";
 import { tableRawModeField } from "./block-widgets/table-state";
 import { embedRawModeField } from "./input/embed-state";
 import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
@@ -70,7 +74,7 @@ import {
   type BlockWidgetSpec,
 } from "./block-widgets/registry";
 import type { EditorConfig } from "./types";
-import { resolveAssetFacet } from "./facets";
+import { resolveAssetFacet, drawingSvgFacet } from "./facets";
 
 /** The ONE grammar list for the editor (ADR-033) — base snapshot, folded from
  * the syntax registry's manifests at module load. Editor builders call
@@ -133,6 +137,9 @@ export function commonBlockWidgetExtensions(config?: {
     // Math (KaTeX) block widget + theme
     blockWidgetSpecsFacet.of(mathBlockSpec as BlockWidgetSpec),
     MATH_WIDGET_THEME,
+    // Drawing embeds (`![[drawing]]` → rendered SVG) + theme
+    blockWidgetSpecsFacet.of(drawingBlockSpec as BlockWidgetSpec),
+    DRAWING_WIDGET_THEME,
   ];
   if (config?.runQuery || config?.onOpenLink) {
     // DQL query block widget — renders ```dql code blocks as live table/list/task views.
@@ -234,6 +241,7 @@ export function createEditorExtensionGroups(
       // (ADR-034 part C); the reading-mode path re-feeds this inside
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
+      drawingSvgFacet.of(config.getDrawingSvg),
     ],
     suggestions: [
       SUGGESTIONS_THEME,

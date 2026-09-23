@@ -1,11 +1,12 @@
 import type { LeafServices, PastedImageData } from "@workspace/views";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import {
   pluginRuntime,
   type ExtensionSpec,
 } from "../features/editor";
+import { getDrawingSvgPreview } from "../features/drawing";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
@@ -193,13 +194,18 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
+      getDrawingSvg: (path: string): Promise<string | null> =>
+        getDrawingSvgPreview(
+          (p: string) =>
+            invoke<{ data_json: string }>("read_drawing", { path: p }),
+          path,
+        ),
       onToggleTask,
       onEditTask: editTaskRow,
       getPluginExtensions,
       subscribePluginExtensions,
       emitLifecycleEvent,
       // Read at call time (not memoized) so the drawing canvas's paste
-      // fallback sees the freshest clipboard, never a stale snapshot.
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
         if (!read) return null;

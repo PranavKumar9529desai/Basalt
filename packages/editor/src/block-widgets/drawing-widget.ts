@@ -1,0 +1,155 @@
+import type { EditorState } from "@codemirror/state";
+import type { SyntaxNodeRef } from "@lezer/common";
+import { EditorView, WidgetType } from "@codemirror/view";
+import { isDrawingPath } from "@workspace/ui";
+import { renderModeFacet } from "../preview/render-mode";
+import { drawingSvgFacet } from "../facets";
+import { createCodeToggleButton } from "./code-toggle-button";
+import { notifyEditorOfSizeChange } from "./utils";
+import { embedTargetFromWikiLink } from "../input/embed-utils";
+import { isEmbedInRawMode } from "../input/embed-state";
+import type { BlockWidgetSpec } from "./registry";
+
+/** Module-level SVG cache. Key = drawing target path. */
+const drawingSvgCache = new Map<string, string>();
+
+/** Exported so apps/tauri can clear on vault reload or theme change. */
+export function clearDrawingCache(): void {
+  drawingSvgCache.clear();
+}
+
+class DrawingWidget extends WidgetType {
+  constructor(
+    private readonly target: string,
+    private readonly path: string,
+    private readonly from: number,
+    private readonly isLive: boolean,
+  ) {
+    super();
+  }
+
+  eq(other: DrawingWidget): boolean {
+    return this.target === other.target && this.from === other.from;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement("div");
+    wrapper.className = "cm-embed-drawing";
+
+    if (this.isLive) {
+      const codeBtn = createCodeToggleButton(view, (v) => {
+        v.dispatch({ selection: { anchor: this.from } });
+      });
+      wrapper.appendChild(codeBtn);
+    }
+
+    const cached = drawingSvgCache.get(this.path);
+    if (cached) {
+      const holder = document.createElement("div");
+      holder.className = "cm-embed-drawing-svg";
+      holder.innerHTML = cached;
+      wrapper.appendChild(holder);
+      return wrapper;
+    }
+
+    const placeholder = document.createElement("div");
+    placeholder.className = "cm-embed-drawing-loading";
+    placeholder.textContent = "Loading drawing…";
+    wrapper.appendChild(placeholder);
+    void this.renderAsync(wrapper, placeholder, view);
+    return wrapper;
+  }
+
+  private async renderAsync(
+    wrapper: HTMLElement,
+    placeholder: HTMLElement,
+    view: EditorView,
+  ): Promise<void> {
+    try {
+      const getDrawingSvg = view.state.facet(drawingSvgFacet);
+      if (!getDrawingSvg) return;
+      const svg = await getDrawingSvg(this.path);
+      if (!view.dom.isConnected) return;
+      if (!svg) return;
+      drawingSvgCache.set(this.path, svg);
+      placeholder.remove();
+      const holder = document.createElement("div");
+      holder.className = "cm-embed-drawing-svg";
+      holder.innerHTML = svg;
+      wrapper.appendChild(holder);
+      notifyEditorOfSizeChange(wrapper, view);
+    } catch {
+      // Placeholder stays — the embed never breaks the note.
+    }
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+interface DrawingModel {
+  target: string;
+  path: string;
+  from: number;
+  to: number;
+}
+
+const matches = (node: SyntaxNodeRef): boolean => node.type.name === "WikiLink";
+
+const parse = (
+  state: EditorState,
+  node: SyntaxNodeRef,
+): DrawingModel | null => {
+  const embed = embedTargetFromWikiLink(state, node);
+  if (!embed || !isDrawingPath(embed.target)) return null;
+  if (isEmbedInRawMode(state, embed.from, embed.to)) return null;
+  if (!state.facet(drawingSvgFacet)) return null;
+  return { target: embed.target, path: embed.target, from: embed.from, to: embed.to };
+};
+
+const span = (model: DrawingModel): { from: number; to: number } => ({
+  from: model.from,
+  to: model.to,
+});
+
+const render = (
+  model: DrawingModel,
+  state: EditorState,
+): DrawingWidget | null => {
+  if (state.facet(renderModeFacet) === "source") return null;
+  return new DrawingWidget(
+    model.target,
+    model.path,
+    model.from,
+    state.facet(renderModeFacet) === "live",
+  );
+};
+
+export const drawingBlockSpec: BlockWidgetSpec<DrawingModel> = {
+  id: "drawing",
+  matches,
+  parse,
+  span,
+  render,
+};
+
+/** Theme for drawing embeds. */
+export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
+  ".cm-embed-drawing": {
+    position: "relative",
+    margin: "8px 0",
+    borderRadius: "8px",
+    overflow: "hidden",
+  },
+  ".cm-embed-drawing-svg svg": {
+    width: "100%",
+    height: "auto",
+    display: "block",
+  },
+  ".cm-embed-drawing-loading": {
+    padding: "16px",
+    fontSize: "12px",
+    opacity: "0.6",
+  },
+});

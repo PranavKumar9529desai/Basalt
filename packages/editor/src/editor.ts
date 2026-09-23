@@ -12,6 +12,7 @@ import { readingLinkHandler } from "./preview/links";
 import { renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";
 import {
+  drawingSvgFacet,
   openExternalLinkFacet,
   openTagFacet,
   resolveAssetFacet,
@@ -113,6 +114,7 @@ export function readingModeExtras(config: {
   onOpenTag?: EditorConfig["onOpenTag"];
   openExternalLink?: EditorConfig["openExternalLink"];
   resolveAsset?: EditorConfig["resolveAsset"];
+  getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
 }): Extension[] {
   return [
@@ -131,7 +133,7 @@ export function readingModeExtras(config: {
       onOpenLink: config.onOpenLink,
     }),
     resolveAssetFacet.of(config.resolveAsset),
-    openTagFacet.of(config.onOpenTag),
+    drawingSvgFacet.of(config.getDrawingSvg),
     openExternalLinkFacet.of(config.openExternalLink),
     EMBED_MEDIA_THEME,
     embedMediaPlugin,

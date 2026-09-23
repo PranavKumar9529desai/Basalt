@@ -3,9 +3,10 @@
  *
  * Cross-feature orchestration (shared layer): the drop target is decided at
  * pointerup by hit-testing the element under the cursor, then routed to the
- * owning feature — an editor pane (wikilink at the caret) or the canvas (a
- * new file node). Receivers are looked up at execution time via a lazy
- * dynamic import, so @xyflow/react is never pulled into the startup bundle.
+ * owning feature — an editor pane (wikilink at the caret), the canvas (a
+ * new file node), or a drawing (a linked card). Receivers are looked up at
+ * execution time via a lazy dynamic import, so @xyflow/react is never
+ * pulled into the startup bundle.
  */
 import type { EditorView } from "@codemirror/view";
 import { editorControllerRegistry } from "../../features/editor";
@@ -58,6 +59,11 @@ export async function dispatchFileDrop(
     // Lazy: load @xyflow (canvas) only when a drop actually claims it.
     const { canvasFileDropAt } = await import("../../features/canvas");
     return canvasFileDropAt(x, y, file.path);
+  }
+
+  if (el.closest(".basalt-drawing")) {
+    const { drawingFileDrop } = await import("../../features/drawing");
+    return drawingFileDrop(file.path);
   }
 
   return false;

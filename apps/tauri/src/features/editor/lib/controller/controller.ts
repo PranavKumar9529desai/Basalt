@@ -186,6 +186,7 @@ export class EditorController {
       onToggleTask: this.toggleTask,
       onEditTask: this.services.onEditTask,
       resolveAsset: this.services.resolveAsset,
+      getDrawingSvg: this.services.getDrawingSvg,
       onTableCursorChange,
     });
   }
@@ -284,6 +285,7 @@ export class EditorController {
               onOpenTag: this.handleOpenTag,
               openExternalLink: this.openExternalLink,
               resolveAsset: this.services.resolveAsset,
+              getDrawingSvg: this.services.getDrawingSvg,
               parseFrontmatter: this.io.parseFrontmatter,
             }),
           ),

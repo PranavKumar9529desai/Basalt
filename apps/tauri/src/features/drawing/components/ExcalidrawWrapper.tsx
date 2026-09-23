@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import "./drawing-chrome.css";
@@ -20,8 +20,65 @@ import type {
   ExcalidrawSceneData,
 } from "../types";
 import { CANVAS_BG } from "../lib/scene";
+import { loadDefaultLibraries } from "../lib/defaultLibraries";
 import { useLeafServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
+
+/** Prefix for note links set on text elements (`element.link`). */
+export const DRAWING_NOTE_LINK_PREFIX = "basalt://note/" as const;
+
+/** `[[target]]` / `[[target|alias]]` anywhere in a text element's content. */
+export const DRAWING_WIKI_LINK_RE = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/;
+
+/**
+ * Once per session: the first wrapper mount merges vendored shape packs
+ * into Excalidraw's library; Excalidraw's own IndexedDB persistence keeps
+ * them afterwards, so later mounts skip the merge.
+ */
+let librariesSeeded = false;
+
+/**
+ * Seed the library panel with the vendored shape packs. Never throws —
+ * a broken pack must not stop the drawing from opening.
+ */
+export async function seedDefaultLibraries(
+  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
+): Promise<void> {
+  if (librariesSeeded) return;
+  librariesSeeded = true;
+  try {
+    const libraryItems = loadDefaultLibraries();
+    if (libraryItems.length > 0) {
+      await api.updateLibrary({ libraryItems, merge: true, prompt: false });
+    }
+  } catch (err) {
+    console.error("Failed to seed drawing libraries:", err);
+  }
+}
+
+/**
+ * Decorate text elements whose content parses as a `[[wiki]]` link with a
+ * clickable `element.link`. Pure function over the elements array — returns
+ * the original array when nothing needs decorating.
+ */
+export function decorateWikiLinks(
+  elements: readonly ExcalidrawElementStub[],
+): readonly ExcalidrawElementStub[] {
+  let changed = false;
+  const next = elements.map((el) => {
+    if (el.type !== "text" || typeof el.text !== "string") return el;
+    const link = el.link as unknown;
+    if (typeof link === "string" && link.length > 0) return el;
+    const match = DRAWING_WIKI_LINK_RE.exec(el.text);
+    if (!match) return el;
+    changed = true;
+    return {
+      ...el,
+      link: `${DRAWING_NOTE_LINK_PREFIX}${match[1].trim()}`,
+    };
+  });
+  return changed ? next : elements;
+}
 
 export interface ExcalidrawWrapperProps {
   initialData: Partial<ExcalidrawSceneData> | null;
@@ -64,7 +121,9 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   onApiReady,
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
-  const { readPasteImage } = useLeafServices();
+  const { readPasteImage, openNote, findNote } = useLeafServices();
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const decoratingRef = useRef(false);
 
   /**
    * Paste fallback: Excalidraw's own clipboard paths run first and only call
@@ -78,6 +137,37 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       handleDrawingPaste({ event, pasteData, readPasteImage }),
     [readPasteImage],
   );
+
+  const handleApiReady = useCallback(
+    (api: ExcalidrawImperativeAPI) => {
+      apiRef.current = api;
+      void seedDefaultLibraries(api);
+      onApiReady?.(api);
+    },
+    [onApiReady],
+  );
+
+  const handleLinkOpen = useCallback(
+    (
+      element: Parameters<NonNullable<ExcalidrawProps["onLinkOpen"]>>[0],
+    ) => {
+      const link = element.link;
+      if (
+        typeof link !== "string" ||
+        !link.startsWith(DRAWING_NOTE_LINK_PREFIX)
+      ) {
+        return;
+      }
+      const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
+      const found = findNote(target);
+      openNote(found?.path ?? target);
+    },
+    [findNote, openNote],
+  );
+
+  // File-tree drops arrive via shared/file-dnd at pointerup (the tree uses
+  // a pointer-ghost drag, not native HTML5 DnD — see dispatchFileDrop).
+  // Native drops (images) keep Excalidraw's built-in handler untouched.
 
   /**
    * Keep Excalidraw's theme (grid dots, element dark-filtering, chrome class)
@@ -106,8 +196,21 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
 
   const handleChange = useCallback<NonNullable<ExcalidrawProps["onChange"]>>(
     (elements, appState, files) => {
+      const stubs = elements as unknown as readonly ExcalidrawElementStub[];
+      const decorated = decorateWikiLinks(stubs);
+      if (decorated !== stubs && !decoratingRef.current) {
+        decoratingRef.current = true;
+        try {
+          apiRef.current?.updateScene({
+            elements: decorated as unknown as readonly ExcalidrawElement[],
+            captureUpdate: "NEVER",
+          });
+        } finally {
+          decoratingRef.current = false;
+        }
+      }
       onChange(
-        elements as unknown as readonly ExcalidrawElementStub[],
+        decorated,
         appState as unknown as Partial<ExcalidrawAppStateStub>,
         files as unknown as Record<string, unknown>,
       );
@@ -118,11 +221,12 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   return (
     <div className="basalt-drawing relative w-full h-full overflow-hidden">
       <Excalidraw
-        excalidrawAPI={onApiReady}
+        excalidrawAPI={handleApiReady}
         initialData={memoizedInitialData}
         theme={theme}
         onPaste={onPaste}
         onChange={handleChange}
+        onLinkOpen={handleLinkOpen}
         UIOptions={UI_OPTIONS}
       />
     </div>

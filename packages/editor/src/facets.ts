@@ -26,3 +26,10 @@ export const openTagFacet = Facet.define<
   ((tag: string) => void) | undefined,
   ((tag: string) => void) | undefined
 >({ combine: (values) => values[0] });
+
+/** Render a saved drawing file to an SVG string for `![[drawing]]` embeds.
+ * Injected by the feature layer so `packages/editor` stays pure. */
+export const drawingSvgFacet = Facet.define<
+  ((path: string) => Promise<string | null>) | undefined,
+  ((path: string) => Promise<string | null>) | undefined
+>({ combine: (values) => values[0] });
