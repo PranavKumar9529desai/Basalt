@@ -5,14 +5,7 @@ import {
   themes,
 } from "@workspace/theme/manifest";
 import type React from "react";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useContext, useLayoutEffect, useMemo } from "react";
 import { setSetting, useSetting } from "../features/settings";
 
 type ThemeContextValue = {
@@ -83,45 +76,25 @@ interface ThemeProviderProps {
  * 2. Sync to DOM `data-theme` attribute (useLayoutEffect — before paint)
  */
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
+  // Single source of truth: the settings store. The old local `themeId`
+  // state + two sync effects ping-ponged with the store (each side
+  // "correcting" the other on every render → maximum update depth).
+  // Deriving here keeps DOM/localStorage in sync without writing back.
   const storeTheme = useSetting("theme");
+  const themeId: ThemeId =
+    storeTheme && themes.some((t) => t.id === storeTheme)
+      ? (storeTheme as ThemeId)
+      : initialThemeId;
 
-  const [themeId, setThemeId] = useState<ThemeId>(initialThemeId);
-
-  /**
-   * Step 1: when the settings store hydrates from the Rust boot result,
-   * override the local state if the backend value differs. Guarded on
-   * inequality: an unconditional set re-renders every store write (even
-   * our own Step-2 echo), and with a non-canonical store value the two
-   * steps ping-pong forever (maximum update depth).
-   */
-  useEffect(() => {
-    if (
-      storeTheme &&
-      storeTheme !== themeId &&
-      themes.some((t) => t.id === storeTheme)
-    ) {
-      setThemeId(storeTheme as ThemeId);
-    }
-  }, [storeTheme, themeId]);
-
-  /**
-   * Step 2: whenever themeId changes, sync it everywhere —
-   * DOM attribute (for CSS), localStorage (for next cold start),
-   * and the Rust backend (durable persistence via settings store).
-   * useLayoutEffect: the attribute must be set BEFORE the browser paints
-   * (same principle as Boot.tsx initSettings) or the first frame renders
-   * with a stale/wrong theme.
-   */
   useLayoutEffect(() => {
     document.documentElement.setAttribute("data-theme", themeId);
     window.localStorage.setItem(STORAGE_KEY, themeId);
-    if (storeTheme !== themeId) setSetting("theme", themeId);
-  }, [themeId, storeTheme]);
+  }, [themeId]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       themeId,
-      setTheme: (id) => setThemeId(id),
+      setTheme: (id) => setSetting("theme", id),
       themes,
     }),
     [themeId],
