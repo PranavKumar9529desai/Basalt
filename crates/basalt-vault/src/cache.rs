@@ -95,24 +95,64 @@ impl VaultCache {
     }
 
     /// Load and deserialize a binary cache from `cache_path`.
-    /// Returns `None` if the file is missing, unreadable, or has an invalid
-    /// magic header or version number (so the caller falls back to a full index).
+    /// Returns `None` if the file is missing (silent — first run), or logs a
+    /// `[cache] reject …` reason and returns `None` for any present-but-unusable
+    /// file (bad magic/version, bincode failure) so the caller falls back to a
+    /// full index with a greppable cause.
     pub fn load(cache_path: &Path) -> Option<Self> {
-        let file = std::fs::File::open(cache_path).ok()?;
+        // Loud on present-but-unusable, silent on first-run absence: every
+        // `None` here costs the caller a full cold reindex, so the reason
+        // must be greppable in the `tauri dev` terminal.
+        let file = match std::fs::File::open(cache_path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) => {
+                eprintln!("[cache] reject {}: open failed: {e}", cache_path.display());
+                return None;
+            }
+        };
         let mut reader = std::io::BufReader::new(file);
         let mut magic = [0u8; 4];
-        reader.read_exact(&mut magic).ok()?;
+        if reader.read_exact(&mut magic).is_err() {
+            eprintln!("[cache] reject {}: unreadable header", cache_path.display());
+            return None;
+        }
         if &magic != CACHE_MAGIC {
+            eprintln!("[cache] reject {}: bad magic", cache_path.display());
             return None;
         }
         let mut version_bytes = [0u8; 4];
-        reader.read_exact(&mut version_bytes).ok()?;
-        let version = u32::from_le_bytes(version_bytes);
-        if version != CACHE_VERSION {
+        if reader.read_exact(&mut version_bytes).is_err() {
+            eprintln!(
+                "[cache] reject {}: unreadable version",
+                cache_path.display()
+            );
             return None;
         }
-        let cache: VaultCache = bincode::deserialize_from(&mut reader).ok()?;
+        let version = u32::from_le_bytes(version_bytes);
+        if version != CACHE_VERSION {
+            eprintln!(
+                "[cache] reject {}: version {version} != {CACHE_VERSION}",
+                cache_path.display()
+            );
+            return None;
+        }
+        let cache: VaultCache = match bincode::deserialize_from(&mut reader) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!(
+                    "[cache] reject {}: bincode failed: {e}",
+                    cache_path.display()
+                );
+                return None;
+            }
+        };
         if cache.version != CACHE_VERSION {
+            eprintln!(
+                "[cache] reject {}: inner version {} != {CACHE_VERSION}",
+                cache_path.display(),
+                cache.version
+            );
             return None;
         }
         Some(cache)

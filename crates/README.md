@@ -46,7 +46,7 @@ The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 | `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-035) |
 | `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support. Standalone — no basalt deps (ADR-047) |
 | `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-050) |
-| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 3`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
+| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 4`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
 | `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-027, 028, 045, 048) |
 | `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-008) |
 | `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-009, 020, 021, 022, 044) |

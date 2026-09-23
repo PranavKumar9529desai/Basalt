@@ -48,7 +48,7 @@ dependency (`ignore`, via `WalkBuilder`) is gated with
   documents, returns the updated mtime map).
 - **`VaultCache`** — `build(vault_path, vault)` / `save(cache_path)` /
   `load(cache_path)`; bincode-serialized vault + mtime map with a `"BSLT"`
-  magic, versioned (`CACHE_VERSION = 3`) so stale caches auto-discard
+  magic, versioned (`CACHE_VERSION = 4`) so stale caches auto-discard
   (ADR-042).
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after
