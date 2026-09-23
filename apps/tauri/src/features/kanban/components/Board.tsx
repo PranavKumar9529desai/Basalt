@@ -4,10 +4,11 @@
  * sort in a horizontal SortableContext; each lane owns its vertical card
  * SortableContext. The DragOverlay renders the lifted card/column preview —
  * the original element stays in the layout (dimmed), so a drag never
- * "disappears" a card.
+ * "disappears" a card. A trailing "+ New lane" affordance appends lanes;
+ * on add the strip smooth-scrolls to reveal it.
  */
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -16,6 +17,7 @@ import {
 import type { KanbanBoard as BoardModel } from "../types";
 import { laneIndexFromId } from "../lib/dnd";
 import type { KanbanDnd } from "../hooks/useKanbanDnd";
+import { AddLane } from "./AddLane";
 import { CardPreview } from "./CardPreview";
 import { Lane } from "./Lane";
 import { LanePreview } from "./LanePreview";
@@ -24,7 +26,13 @@ export interface BoardProps {
   board: BoardModel;
   onToggle: (laneIndex: number, entryIndex: number) => void;
   onRename: (laneIndex: number, entryIndex: number, title: string) => void;
+  onRenameLane: (laneIndex: number, title: string) => void;
   onAddCard: (laneIndex: number, title: string) => void;
+  onAddLane: (title: string) => void;
+  /** Index of a just-created lane: its header opens in edit mode. */
+  freshLaneIndex: number | null;
+  /** Clear the fresh-lane flag once the new lane has been revealed. */
+  onFreshConsumed: () => void;
   onArchiveCard: (laneIndex: number, entryIndex: number) => void;
   onDeleteCard: (laneIndex: number, entryIndex: number) => void;
   dnd: KanbanDnd;
@@ -37,7 +45,11 @@ export function Board({
   board,
   onToggle,
   onRename,
+  onRenameLane,
   onAddCard,
+  onAddLane,
+  freshLaneIndex,
+  onFreshConsumed,
   onArchiveCard,
   onDeleteCard,
   dnd,
@@ -46,6 +58,17 @@ export function Board({
   hideTags,
 }: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // New lane extends the w-max strip past the viewport edge — reveal it,
+  // then clear the flag so a later rename doesn't reopen the editor.
+  useEffect(() => {
+    if (freshLaneIndex == null) return;
+    scrollRef.current?.scrollTo({
+      left: scrollRef.current.scrollWidth,
+      behavior: "smooth",
+    });
+    onFreshConsumed();
+  }, [freshLaneIndex, board.lanes.length, onFreshConsumed]);
 
   const overlay =
     dnd.activeDrag?.kind === "card" ? (
@@ -87,6 +110,8 @@ export function Board({
                   onRename={(entryIndex, title) =>
                     onRename(laneIndex, entryIndex, title)
                   }
+                  onRenameLane={onRenameLane}
+                  autoEditLane={laneIndex === freshLaneIndex}
                   onAddCard={(title) => onAddCard(laneIndex, title)}
                   onArchiveCard={(entryIndex) =>
                     onArchiveCard(laneIndex, entryIndex)
@@ -97,6 +122,7 @@ export function Board({
                 />
               );
             })}
+            <AddLane onAdd={onAddLane} laneWidth={laneWidth} />
           </div>
         </SortableContext>
         <DragOverlay dropAnimation={null} zIndex={50}>

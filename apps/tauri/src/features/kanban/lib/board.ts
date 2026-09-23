@@ -223,6 +223,48 @@ function updateCard(
   );
 }
 
+/** Rebuild a lane heading from its title + WIP limit (`## Title (n)\n`). */
+export function laneHeading(title: string, wipLimit: number | null): string {
+  return `## ${title}${wipLimit != null ? ` (${wipLimit})` : ""}\n`;
+}
+
+/**
+ * Rename a lane: single-line titles only (newlines stripped), empty or
+ * unchanged titles return the board untouched (no save). Rebuilds the
+ * verbatim heading so the `(n)` WIP suffix survives the rename.
+ */
+export function renameLane(
+  board: KanbanBoard,
+  laneIndex: number,
+  title: string,
+): KanbanBoard {
+  const clean = title.replace(/\r?\n/g, " ").trim();
+  const lane = board.lanes[laneIndex];
+  if (!lane || !clean || clean === lane.title) return board;
+  return mapBoard(board, (lanes) =>
+    lanes.map((l, li) =>
+      li !== laneIndex
+        ? l
+        : { ...l, title: clean, heading: laneHeading(clean, l.wip_limit) },
+    ),
+  );
+}
+
+/** Append an empty lane; blank titles fall back to "New lane". */
+export function addLane(board: KanbanBoard, title = "New lane"): KanbanBoard {
+  const clean = title.replace(/\r?\n/g, " ").trim() || "New lane";
+  const lane: Lane = {
+    heading: laneHeading(clean, null),
+    title: clean,
+    wip_limit: null,
+    should_mark_complete: false,
+    collapsed: false,
+    prelude: [],
+    entries: [],
+  };
+  return { ...board, lanes: [...board.lanes, lane] };
+}
+
 /** Reorder lanes: move the lane at `from` to position `to` (both 0-based). */
 export function moveLane(
   board: KanbanBoard,

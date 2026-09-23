@@ -29,6 +29,9 @@ export interface LaneProps {
   overLaneId: string | null;
   onToggle: (entryIndex: number) => void;
   onRename: (entryIndex: number, title: string) => void;
+  onRenameLane: (laneIndex: number, title: string) => void;
+  /** Open the header editor on mount (just-created lane). */
+  autoEditLane?: boolean;
   onAddCard: (title: string) => void;
   onArchiveCard: (entryIndex: number) => void;
   onDeleteCard: (entryIndex: number) => void;
@@ -44,6 +47,8 @@ export function Lane({
   overLaneId,
   onToggle,
   onRename,
+  onRenameLane,
+  autoEditLane,
   onAddCard,
   onArchiveCard,
   onDeleteCard,
@@ -73,7 +78,12 @@ export function Lane({
         isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}
     >
-      <ColumnHeader lane={lane} />
+      <ColumnHeader
+        lane={lane}
+        laneIndex={laneIndex}
+        onRenameLane={onRenameLane}
+        autoEdit={autoEditLane}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1.5">

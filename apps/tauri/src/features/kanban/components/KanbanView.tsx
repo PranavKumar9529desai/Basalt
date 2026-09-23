@@ -5,15 +5,17 @@
  * pointermove and commits through the identical `applyMutation` seam.
  */
 
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { LeafProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,
+  addLane,
   archiveCard,
   createCard,
   deleteArchivedCard,
   removeCard,
+  renameLane,
   restoreArchivedCard,
   toggleCard,
   updateCardTitle,
@@ -29,6 +31,9 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
   const { laneWidth, newCardPosition, hideDates, hideTags } =
     useBoardPrefsStore();
   const dnd = useKanbanDnd({ board, applyMutation });
+  // Just-created lane: Board reveals it, opens its header editor, then clears
+  // the flag via onFreshConsumed.
+  const [freshLaneIndex, setFreshLaneIndex] = useState<number | null>(null);
 
   if (!isLoaded) {
     return (
@@ -58,10 +63,19 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
     applyMutation((b) => updateCardTitle(b, laneIndex, entryIndex, title));
   };
 
+  const handleRenameLane = (laneIndex: number, title: string) => {
+    applyMutation((b) => renameLane(b, laneIndex, title));
+  };
+
   const handleAddCard = (laneIndex: number, title: string) => {
     applyMutation((b) =>
       addCard(b, laneIndex, createCard(title), newCardPosition),
     );
+  };
+
+  const handleAddLane = (title: string) => {
+    setFreshLaneIndex(board.lanes.length);
+    applyMutation((b) => addLane(b, title));
   };
 
   const handleArchive = (laneIndex: number, entryIndex: number) => {
@@ -87,7 +101,11 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
           board={board}
           onToggle={handleToggle}
           onRename={handleRename}
+          onRenameLane={handleRenameLane}
           onAddCard={handleAddCard}
+          onAddLane={handleAddLane}
+          freshLaneIndex={freshLaneIndex}
+          onFreshConsumed={() => setFreshLaneIndex(null)}
           onArchiveCard={handleArchive}
           onDeleteCard={handleDelete}
           laneWidth={laneWidth}

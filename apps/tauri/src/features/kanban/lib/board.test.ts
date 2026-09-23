@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addCard,
+  addLane,
   archiveCard,
   cardAt,
   cardCount,
@@ -16,6 +17,7 @@ import {
   moveCard,
   moveLane,
   removeCard,
+  renameLane,
   restoreArchivedCard,
   toggleCard,
   updateCardTitle,
@@ -218,6 +220,56 @@ describe("moveLane", () => {
       "In Progress",
       "Done",
     ]);
+  });
+});
+describe("renameLane", () => {
+  it("renames the title and rebuilds the heading, keeping the WIP suffix", () => {
+    const board = renameLane(makeBoard(), 0, "Backlog");
+    expect(board.lanes[0].title).toBe("Backlog");
+    expect(board.lanes[0].heading).toBe("## Backlog (5)\n");
+    expect(board.lanes[0].wip_limit).toBe(5);
+  });
+
+  it("leaves lanes without a WIP limit suffix-free", () => {
+    const board = renameLane(makeBoard(), 2, "Shipped");
+    expect(board.lanes[2].heading).toBe("## Shipped\n");
+  });
+
+  it("returns the board untouched for empty, blank, or unchanged titles", () => {
+    const prev = makeBoard();
+    expect(renameLane(prev, 0, "")).toBe(prev);
+    expect(renameLane(prev, 0, "   ")).toBe(prev);
+    expect(renameLane(prev, 0, "To Do")).toBe(prev);
+  });
+
+  it("strips newlines and trims surrounding whitespace", () => {
+    const board = renameLane(makeBoard(), 1, "  In\nReview\r\n");
+    expect(board.lanes[1].title).toBe("In Review");
+    expect(board.lanes[1].heading).toBe("## In Review (2)\n");
+  });
+
+  it("keeps the lane entries in place", () => {
+    const prev = makeBoard();
+    const board = renameLane(prev, 0, "Backlog");
+    expect(board.lanes[0].entries).toEqual(prev.lanes[0].entries);
+  });
+});
+
+describe("addLane", () => {
+  it("appends an empty lane with a verbatim heading", () => {
+    const board = addLane(makeBoard(), "Ideas");
+    expect(board.lanes).toHaveLength(4);
+    const lane = board.lanes[3];
+    expect(lane.title).toBe("Ideas");
+    expect(lane.heading).toBe("## Ideas\n");
+    expect(lane.entries).toEqual([]);
+    expect(lane.wip_limit).toBeNull();
+  });
+
+  it("falls back to New lane for blank titles", () => {
+    const board = addLane(makeBoard(), "   ");
+    expect(board.lanes[3].title).toBe("New lane");
+    expect(board.lanes[3].heading).toBe("## New lane\n");
   });
 });
 
