@@ -57,7 +57,7 @@ export function useThemeObserver(ctx: EngineContext): void {
     });
     ro.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["style", "class"],
+      attributeFilter: ["style", "class", "data-theme"],
     });
     return () => ro.disconnect();
     // ctx is composed solely of stable refs/setters — never identity-changes.

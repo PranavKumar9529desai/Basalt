@@ -63,15 +63,15 @@
     "taskAccent": "{palette.taskAccent}"
   },
   "graph": {
-    "background": "{editor.background}",
-    "node": "{accent.primary}",
-    "tag": "{accent.primary}",
-    "attachment": "{text.muted}",
-    "edge": "{text.muted}",
-    "label": "{text.primary}",
-    "hoverFill": "{accent.primary}",
-    "hoverRing": "{text.primary}",
-    "hoverEdge": "{accent.primary}"
+    "background": "var(--sat-editor-background)",
+    "node": "var(--sat-accent-primary)",
+    "tag": "var(--sat-accent-primary)",
+    "attachment": "var(--sat-text-muted)",
+    "edge": "var(--sat-text-muted)",
+    "label": "var(--sat-text-primary)",
+    "hoverFill": "var(--sat-accent-primary)",
+    "hoverRing": "var(--sat-text-primary)",
+    "hoverEdge": "var(--sat-accent-primary)"
   },
   "excalidraw": {
     "primary": "{accent.primary}",
