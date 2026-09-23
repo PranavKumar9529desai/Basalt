@@ -89,14 +89,20 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
 
   /**
    * Step 1: when the settings store hydrates from the Rust boot result,
-   * override the local state if the backend value differs.  The backend
-   * is always the source of truth.
+   * override the local state if the backend value differs. Guarded on
+   * inequality: an unconditional set re-renders every store write (even
+   * our own Step-2 echo), and with a non-canonical store value the two
+   * steps ping-pong forever (maximum update depth).
    */
   useEffect(() => {
-    if (storeTheme && themes.some((t) => t.id === storeTheme)) {
+    if (
+      storeTheme &&
+      storeTheme !== themeId &&
+      themes.some((t) => t.id === storeTheme)
+    ) {
       setThemeId(storeTheme as ThemeId);
     }
-  }, [storeTheme]);
+  }, [storeTheme, themeId]);
 
   /**
    * Step 2: whenever themeId changes, sync it everywhere —
@@ -109,8 +115,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   useLayoutEffect(() => {
     document.documentElement.setAttribute("data-theme", themeId);
     window.localStorage.setItem(STORAGE_KEY, themeId);
-    setSetting("theme", themeId);
-  }, [themeId]);
+    if (storeTheme !== themeId) setSetting("theme", themeId);
+  }, [themeId, storeTheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
