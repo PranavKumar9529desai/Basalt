@@ -40,7 +40,7 @@ export function SettingDropdown({
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner sideOffset={4} align="start">
-          <Select.Popup>
+          <Select.Popup className="z-[60]">
             <Select.List>
               {options.map((option) => (
                 <Select.Item key={option.value} value={option.value}>
