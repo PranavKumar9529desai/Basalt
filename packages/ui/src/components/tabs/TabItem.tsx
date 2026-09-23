@@ -1,3 +1,5 @@
+import "./tab-chrome.css";
+
 import { IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
