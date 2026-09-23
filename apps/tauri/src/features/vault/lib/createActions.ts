@@ -50,6 +50,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      leafType: "canvas",
     });
     await refreshTree();
   };
@@ -65,6 +66,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      leafType: "drawing",
     });
     await refreshTree();
   };
@@ -79,6 +81,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      leafType: "kanban",
     });
     await refreshTree();
   };

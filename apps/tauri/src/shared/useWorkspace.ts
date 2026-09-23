@@ -104,11 +104,17 @@ export function useWorkspace({
 
   // loadNote only depends on stable store actions — never changes.
   const loadNote = useCallback(
-    (note: { path: string; name: string; renameOnOpen?: boolean }) => {
+    (note: {
+      path: string;
+      name: string;
+      renameOnOpen?: boolean;
+      leafType?: string;
+    }) => {
       const tabId = openInPreview({
         path: note.path,
         title: note.name,
         renameOnOpen: note.renameOnOpen,
+        leafType: note.leafType,
       });
       setTabTitle(tabId, note.name);
     },

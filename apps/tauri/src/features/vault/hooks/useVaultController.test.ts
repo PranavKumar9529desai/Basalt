@@ -274,6 +274,31 @@ describe("useVaultController", () => {
       expect(refreshTree).toHaveBeenCalled();
     });
   });
+  describe("createKanbanInstant", () => {
+    it("loads the fresh board with the kanban leaf type so it opens as a board", async () => {
+      const { result, editor, refreshTree } = setup({
+        treeNodes: [node("dir/a.md", "file", 1)],
+        editor: {
+          selected: { path: "dir/a.md", name: "a" },
+          loadNote: vi.fn(),
+          closeNote: vi.fn(),
+        },
+        mutations: makeMutations({
+          createUntitledKanban: vi
+            .fn()
+            .mockResolvedValue({ path: "dir/Untitled.md", name: "Untitled" }),
+        }),
+      });
+      await act(async () => result.current.createKanbanInstant());
+      expect(editor.loadNote).toHaveBeenCalledWith({
+        name: "Untitled",
+        path: "dir/Untitled.md",
+        renameOnOpen: true,
+        leafType: "kanban",
+      });
+      expect(refreshTree).toHaveBeenCalled();
+    });
+  });
 
   describe("startFolderInline", () => {
     it("seeds a folder ghost under the selected note's parent", () => {

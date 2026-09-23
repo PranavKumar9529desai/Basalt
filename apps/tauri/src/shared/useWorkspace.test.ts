@@ -35,7 +35,12 @@ import { invoke } from "@tauri-apps/api/core";
 interface EditorInterface {
   activeNote: { path: string; name: string } | null;
   activeNoteTab: TabModel | null;
-  openInPreview: (opts: { path: string; title: string }) => string;
+  openInPreview: (opts: {
+    path: string;
+    title: string;
+    leafType?: string;
+    renameOnOpen?: boolean;
+  }) => string;
   openPinned: (opts: { path: string; title: string }) => string;
   setTabTitle: (tabId: string, title: string) => void;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
@@ -44,7 +49,14 @@ type MockEditor = Omit<
   EditorInterface,
   "openInPreview" | "openPinned" | "setTabTitle" | "closeTab"
 > & {
-  openInPreview: Mock<(opts: { path: string; title: string }) => string>;
+  openInPreview: Mock<
+    (opts: {
+      path: string;
+      title: string;
+      leafType?: string;
+      renameOnOpen?: boolean;
+    }) => string
+  >;
   openPinned: Mock<(opts: { path: string; title: string }) => string>;
   setTabTitle: Mock<(tabId: string, title: string) => void>;
   closeTab: Mock<(tabId: string, opts: { force: boolean }) => void>;
@@ -56,6 +68,7 @@ interface CapturedControllerOpts {
       path: string;
       name: string;
       renameOnOpen?: boolean;
+      leafType?: string;
     }) => void;
     closeNote: () => void;
   };
@@ -174,6 +187,22 @@ describe("useWorkspace", () => {
         path: "a/b.md",
         title: "b",
         renameOnOpen: true,
+      });
+    });
+    it("forwards an explicit leafType to openInPreview (instant-create routing)", () => {
+      const { editor, controllerOpts } = setup();
+      editor.openInPreview.mockReturnValue("tab-1");
+      controllerOpts.editor.loadNote({
+        path: "Untitled.md",
+        name: "Untitled",
+        renameOnOpen: true,
+        leafType: "kanban",
+      });
+      expect(editor.openInPreview).toHaveBeenCalledWith({
+        path: "Untitled.md",
+        title: "Untitled",
+        renameOnOpen: true,
+        leafType: "kanban",
       });
     });
   });
