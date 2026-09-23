@@ -69,27 +69,40 @@ mid-session theme switches keep grid and chrome consistent. Only the background
 needs no handling; the rest of Excalidraw's theming still keys off its own
 light/dark mode.
 
-## WebKit canvas-filter shim (`lib/canvasFilterShim.ts`)
+## Dark mode without the fullscreen filter (`lib/darkCanvasColors.ts`)
 
-Excalidraw 0.18.1 implements dark mode by CSS-inverting the whole canvas
-(`--theme-filter: invert(93%) hue-rotate(180deg)`) and then counter-inverting
-image elements so they stay readable (`ctx.filter = "invert(100%) hue-rotate(180deg) saturate(1.25)"`).
-`CanvasRenderingContext2D.filter` is silently disabled in WebKitGTK / WKWebView
-(Tauri's Linux and macOS webviews), so the counter-invert no-ops and images
-render as colour negatives. Chrome/WebView2 are unaffected.
+Upstream 0.18.1 renders dark mode by painting light colors and inverting the
+WHOLE canvas bitmap per repaint
+(`.excalidraw.theme--dark canvas { filter: invert(93%) hue-rotate(180deg) }`).
+On software compositing that filter costs tens of ms per frame during every
+stroke/drag/select — benchmarked paint p95 68–102ms on a 200-element scene
+vs 43–58ms with the filter off (`bench-drawing.md`, 2026-09-23), while our
+React commit stays 5–17ms. Documented upstream for years: excalidraw#2346
+(frame drops dragging selections on blank canvas in dark mode), #9166
+(shapes displayed with delay), #4616 (pen at 27 FPS, proposal to ditch filter
+dark mode), obsidian-excalidraw#2520 (filter cost in complex CSS hosts).
 
-The shim feature-detects the broken filter at runtime and, only then, patches
-the 2D context to apply just that counter-invert (a pixel transform after
-`drawImage`; safes/restores tracked, dest rect mapped through `getTransform()`
-for dpr/zoom). It intercepts exactly one filter string, so every other
-assignment — including the dark `THEME_FILTER` export path — passes through
-native untouched. Upstream fixed this in excalidraw/excalidraw #10578, but that
-is not in any released `@excalidraw/excalidraw`; it shipped only to `@next` and
-the Obsidian Excalidraw plugin 2.20.0. On the next upgrade the shim should be
-reprobed, then deleted.
+We keep the transparent canvas (background merge is ours, untouched) and drop
+only the filter: `drawing-chrome.css` sets `filter: none` on the dark canvas,
+and `lib/darkCanvasColors.ts` maps element colors to the SAME values at
+`strokeStyle`/`fillStyle` set time (same invert+rotate math, ~100ns per set).
+Pixel-identical output, stored scene data untouched (Obsidian-compatible),
+theme reads live per set (toggle-safe). Detached export canvases have no
+`.excalidraw` ancestor, so SVG/PNG export behaves exactly as before. Images
+render raw (correct colors) — the old counter-invert shim died with the
+filter and was deleted.
+
+Upstream's own fix is excalidraw#10578 (off CSS filters, master only — NOT in
+the 0.18.1 stable we pin; related image bugs #6516, #9704 closed against it).
+
+**What to watch for (future):** a stable `@excalidraw/excalidraw` release
+containing filter-free interactive dark mode.
+**Removal criteria:** on that upgrade, delete `lib/darkCanvasColors.ts` (+ its
+test) and the `filter: none` rule — then verify dark strokes, images, and
+SVG/PNG export.
 
 Known leaves on WebKit: dark-mode **export** (PNG via `exportToBlob`) still
-mixes raw images with the theme filter (#8365) — out of scope for the shim.
+mixes raw images with the theme filter (#8365) — out of scope for this module.
 
 ## Known boundaries
 

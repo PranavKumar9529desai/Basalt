@@ -26,7 +26,30 @@
  *
  * The canvas itself is transparent (lib/scene.ts); this file only tones the
  * floating chrome, never the drawing surface.
+ *
+ * The auto-appearing properties panel (`.selected-shape-actions`, both full
+ * and compact modes) stays hidden: it pops in on every select/shape-create,
+ * shifting focus and committing ~100 DOM nodes per selection. Obsidian parity
+ * — no format panel on select. The hamburger menu is a sibling and unaffected.
  */
+.basalt-drawing .excalidraw .selected-shape-actions {
+  display: none;
+}
+
+/*
+ * Dark-mode filter kill (Option B backport — see README §dark-mode).
+ *
+ * Upstream 0.18.1 renders dark mode with a fullscreen
+ * `invert(93%) hue-rotate(180deg)` filter on the canvas element, re-applied
+ * on every repaint (~50ms/frame here). Element colors are mapped to the same
+ * values at strokeStyle/fillStyle set time instead
+ * (lib/darkCanvasColors.ts), so the filter is pure overhead: drop it.
+ * Specificity (0,3,1) beats upstream `.excalidraw.theme--dark canvas`
+ * (0,2,1). Small chrome (swatches etc.) keeps its own filter — untouched.
+ */
+.basalt-drawing .excalidraw.theme--dark canvas {
+  filter: none;
+}
 .basalt-drawing .excalidraw,
 .basalt-drawing .excalidraw.theme--dark {
   --color-primary: var(--sat-excalidraw-primary);

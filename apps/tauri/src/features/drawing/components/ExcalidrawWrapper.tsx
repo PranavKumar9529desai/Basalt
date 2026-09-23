@@ -6,7 +6,7 @@ import "./drawing-chrome.css";
 // counter-invert (@excalidraw/excalidraw 0.18.1 relies on ctx.filter, which
 // is silently disabled in WebKitGTK/WKWebView — images render as negatives).
 // No-op on Chromium, where the native filter works.
-import "../lib/canvasFilterShim";
+import "../lib/darkCanvasColors";
 import type {
   AppState,
   BinaryFiles,

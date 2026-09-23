@@ -43,9 +43,26 @@ export default defineConfig(async () => ({
       // deps). Filter chunk.imports too so index.html stops emitting
       // modulepreload links for them (html plugin reads this list later in
       // generateBundle — this plugin is first in the array).
+      //
+      // The same spurious bare edges land in LAZY leaf chunks (verified via
+      // Rollup's own module graph: zero static/dynamic importers from the
+      // drawing graph into either vendor chunk — the statements carry no
+      // bindings any leaf code could reference). For non-entry chunks the
+      // strip is guarded per chunk: drop a bare vendor import only when no
+      // module in the chunk lists the target in its static importedIds, so
+      // a leaf that genuinely side-effect-imports editor code keeps it.
       {
         name: "sever-entry-preload-edges",
         generateBundle(_opts, bundle) {
+          const chunkOf = new Map<string, string>();
+          for (const [name, c] of Object.entries(bundle)) {
+            if (c.type !== "chunk") continue;
+            for (const m of c.moduleIds) chunkOf.set(m, name);
+          }
+          const spuriousVendor = (f: string) =>
+            /^assets\/(editor-controller|codemirror-vendor)-[^/]+\.js$/.test(
+              f,
+            );
           for (const chunk of Object.values(bundle)) {
             if (chunk.type !== "chunk" || !chunk.isEntry) continue;
             chunk.imports = chunk.imports.filter(
@@ -55,6 +72,30 @@ export default defineConfig(async () => ({
               .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
               .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "");
             if (stripped !== chunk.code) chunk.code = stripped;
+          }
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== "chunk" || chunk.isEntry) continue;
+            const genuinelyImported = new Set<string>();
+            for (const mod of chunk.moduleIds) {
+              const info = this.getModuleInfo(mod);
+              for (const dep of info?.importedIds ?? []) {
+                const home = chunkOf.get(dep);
+                if (home) genuinelyImported.add(home);
+              }
+            }
+            const dropped = chunk.imports.filter(
+              (f) => spuriousVendor(f) && !genuinelyImported.has(f),
+            );
+            if (dropped.length === 0) continue;
+            chunk.imports = chunk.imports.filter((f) => !dropped.includes(f));
+            for (const f of dropped) {
+              const base = f.replace(/^assets\//, "");
+              const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              chunk.code = chunk.code.replace(
+                new RegExp(`import"\\./${escaped}";?`, "g"),
+                "",
+              );
+            }
           }
         },
       },
@@ -220,12 +261,42 @@ export default defineConfig(async () => ({
           )
             return "codemirror-vendor";
           if (/[\\/]node_modules[\\/]@tabler[\\/]/.test(id)) return "icons";
-          // Canvas graph and layout dependencies — isolated from main note view
-          if (/[\\/]node_modules[\\/](@xyflow|d3-|internmap)[\\/]/.test(id))
+          // Canvas graph engine + the d3 family it renders with — isolated
+          // from main note view. The d3 match is deliberately anchor-free
+          // (substring, not node_modules-anchored): the shared d3 modules
+          // reach the graph through paths the anchored rule never sees
+          // (mermaid's prebundled dist maps), which previously stranded them
+          // in mermaid-vendor and made every canvas open drag the 3MB
+          // mermaid bundle. Must precede the mermaid-vendor rule below so
+          // the graph's d3 wins over mermaid's.
+          if (
+            /[\\/]node_modules[\\/](@xyflow|classcat|internmap)[\\/]/.test(
+              id,
+            ) ||
+            /d3-(array|axis|color|delaunay|dispatch|drag|ease|format|hierarchy|interpolate|path|sankey|scale|scale-chromatic|selection|shape|time|time-format|timer|transition|zoom)|delaunator|robust-predicates/.test(
+              id,
+            )
+          )
             return "xyflow-vendor";
+          // Mermaid conversion engine — imported DYNAMICALLY by Excalidraw's
+          // TTD dialog (`await import("@excalidraw/mermaid-to-excalidraw")`)
+          // and statically by the editor's mermaid widget. Must precede the
+          // excalidraw-vendor rule: a broad `@excalidraw` match drags all of
+          // mermaid core + dagre + elk into the drawing chunk (observed
+          // 4.8MB/552 modules) and cross-links the drawing closure onto the
+          // editor/codemirror/xyflow chunks via shared deps, so every drawing
+          // open preloads ~6MB it never uses.
+          if (
+            /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]/.test(
+              id,
+            ) ||
+            /[\\/]node_modules[\\/](mermaid|@mermaid-js)[\\/]/.test(id)
+          )
+            return "mermaid-vendor";
           // Excalidraw whiteboard runtime & dependencies — isolated from main note view
           if (
-            /[\\/]node_modules[\\/](@excalidraw|roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]/.test(
+            /[\\/]node_modules[\\/]@excalidraw[\\/]excalidraw[\\/]/.test(id) ||
+            /[\\/]node_modules[\\/](roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]/.test(
               id,
             )
           )

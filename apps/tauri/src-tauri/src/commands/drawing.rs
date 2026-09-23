@@ -1,11 +1,15 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 
+use basalt_search::SearchState;
+use basalt_vault::Vault;
 use serde::Serialize;
 use tauri::State;
 
 use super::common::{
-    ensure_inside_vault, first_available_untitled_name, index_upsert, register_self_writes,
-    resolve_vault_path,
+    ensure_inside_vault, first_available_untitled_name, index_upsert, index_upsert_on,
+    register_self_writes, register_self_writes_on, resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -62,16 +66,52 @@ pub fn read_drawing(path: String, state: State<AppState>) -> AppResult<DrawingPa
     Ok(parse_drawing_content(&content))
 }
 
+/// Owned handles for the drawing write path — lets `save_drawing` run off
+/// the WebView's main thread inside `spawn_blocking` (same pattern as the
+/// task write commands).
+struct DrawingWriteState {
+    vault: Arc<RwLock<Vault>>,
+    search: Arc<RwLock<Option<SearchState>>>,
+    self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+impl DrawingWriteState {
+    fn from_state(state: &AppState) -> Self {
+        Self {
+            vault: state.vault.clone(),
+            search: state.search.clone(),
+            self_writes: state.self_writes.clone(),
+        }
+    }
+}
+
 /// Write drawing content atomically to disk and synchronize vault cache and search index.
+///
+/// Runs off the main thread — the drawing autosave fires on a 400ms cadence
+/// while drawing, and its file IO + vault-cache + search-index work must
+/// never stall the renderer or other IPC.
 #[tauri::command]
-pub fn save_drawing(
+pub async fn save_drawing(
     path: String,
     data_json: String,
     raw_markdown: Option<String>,
-    state: State<AppState>,
+    state: State<'_, AppState>,
 ) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
+    let st = DrawingWriteState::from_state(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        save_drawing_blocking(abs, data_json, raw_markdown, st)
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("drawing save task failed: {e}")))?
+}
 
+fn save_drawing_blocking(
+    abs: PathBuf,
+    data_json: String,
+    raw_markdown: Option<String>,
+    st: DrawingWriteState,
+) -> AppResult<()> {
     // Never let a drawing scene overwrite a plain note: require the drawing
     // extension fast path or an existing file that actually carries the marker.
     let existing = std::fs::read_to_string(&abs).ok();
@@ -92,9 +132,9 @@ pub fn save_drawing(
         serialize_drawing_content(&data_json, existing.as_deref())
     };
 
-    register_self_writes(&state, std::slice::from_ref(&abs));
+    register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs));
     if let Err(e) = atomic_write_file(&abs, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
+        if let Ok(mut guard) = st.self_writes.lock() {
             guard.remove(&abs);
         }
         return Err(AppError::Io(format!("failed to write drawing file: {e}")));
@@ -102,13 +142,13 @@ pub fn save_drawing(
 
     let abs_str = abs.to_string_lossy().to_string();
     {
-        let mut vault = state
+        let mut vault = st
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         vault.add_note(&abs_str, &content);
     }
-    index_upsert(&state, &abs_str, &content);
+    index_upsert_on(&st.search, &abs_str, &content);
 
     Ok(())
 }
@@ -195,7 +235,43 @@ pub fn create_untitled_drawing(
 
 #[cfg(test)]
 mod tests {
+    use super::super::common::tests::temp_vault;
     use super::*;
+
+    #[test]
+    fn test_save_drawing_blocking_round_trip() {
+        let (root, state) = temp_vault();
+        let abs = root.join("sketch.excalidraw.md");
+        let scene = r##"{"type":"excalidraw","version":2,"source":"basalt","elements":[{"type":"rectangle","id":"r1","x":10,"y":20,"width":100,"height":80,"isDeleted":false}],"appState":{"viewBackgroundColor":"transparent"},"files":{}}"##;
+
+        save_drawing_blocking(
+            abs.clone(),
+            scene.to_string(),
+            None,
+            DrawingWriteState::from_state(&state),
+        )
+        .expect("blocking save failed");
+
+        let content = std::fs::read_to_string(&abs).expect("saved file missing");
+        assert!(is_drawing_content(&content));
+        let reparsed = parse_drawing_content(&content);
+        assert_eq!(reparsed.data_json.trim(), scene.trim());
+        assert_eq!(reparsed.text_elements, Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_save_drawing_blocking_rejects_plain_note() {
+        let (root, state) = temp_vault();
+        let abs = root.join("a.md");
+        let err = save_drawing_blocking(
+            abs,
+            EMPTY_DRAWING_JSON.to_string(),
+            None,
+            DrawingWriteState::from_state(&state),
+        )
+        .expect_err("plain-note overwrite must be rejected");
+        assert!(matches!(err, AppError::Validation(_)));
+    }
 
     #[test]
     fn test_valid_drawing_extension() {
