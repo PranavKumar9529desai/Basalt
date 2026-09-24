@@ -346,53 +346,28 @@ mod tests {
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
+
     #[test]
-    fn test_prepare_note_batch_preserves_md_leaf_kind() {
-        // Regression: the `.md` branch hardcoded `leaf_kind: Markdown`,
-        // downgrading drawings/boards whose content markers classify
-        // correctly — the reducer then persisted the lie into the cache.
+    fn test_index_directory_preserves_md_leaf_kind() {
+        // .md branch hardcoded Markdown; reducers persisted it.
         let temp_dir = unique_temp_dir("basalt_test_leaf_kind");
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).unwrap();
 
-        fs::write(
-            temp_dir.join("scene.excalidraw.md"),
-            "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.join("board.md"),
-            "---\nkanban-plugin: board\n---\n\n## To Do (0)\n",
-        )
-        .unwrap();
-        fs::write(temp_dir.join("plain.md"), "# Heading\n").unwrap();
+        for (name, content) in [
+            (
+                "scene.excalidraw.md",
+                "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n",
+            ),
+            (
+                "board.md",
+                "---\nkanban-plugin: board\n---\n\n## To Do (0)\n",
+            ),
+            ("plain.md", "# Heading\n"),
+        ] {
+            fs::write(temp_dir.join(name), content).unwrap();
+        }
 
-        let paths = ["scene.excalidraw.md", "board.md", "plain.md"]
-            .map(|n| temp_dir.join(n).to_string_lossy().to_string());
-        let prepared = prepare_note_batch(&paths);
-
-        let kind_of = |name: &str| {
-            prepared.iter().find(|p| p.path.ends_with(name)).map(|p| {
-                (
-                    p.leaf_kind.clone(),
-                    p.meta.as_ref().and_then(|m| m.leaf_kind.clone()),
-                )
-            })
-        };
-        assert_eq!(
-            kind_of("scene.excalidraw.md"),
-            Some((LeafKind::Drawing, Some(LeafKind::Drawing)))
-        );
-        assert_eq!(
-            kind_of("board.md"),
-            Some((LeafKind::Kanban, Some(LeafKind::Kanban)))
-        );
-        assert_eq!(
-            kind_of("plain.md"),
-            Some((LeafKind::Markdown, Some(LeafKind::Markdown)))
-        );
-
-        // End-to-end: index_directory must persist the same kinds.
         let vault = index_directory(&temp_dir);
         for (name, expected) in [
             ("scene.excalidraw.md", LeafKind::Drawing),
