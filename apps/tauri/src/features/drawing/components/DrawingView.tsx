@@ -83,6 +83,24 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
     }
   }, []);
 
+  const handleLoadLibraryFromUrl = useCallback(async () => {
+    const url = window.prompt("Enter .excalidrawlib URL:");
+    if (!url) return;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const library = await response.json();
+      const items = Array.isArray(library) ? library : library.items;
+      if (!Array.isArray(items)) throw new Error("Invalid library format");
+      if (apiRef.current?.updateLibrary) {
+        await apiRef.current.updateLibrary({ libraryItems: items, merge: true, prompt: false });
+      }
+    } catch (err) {
+      console.error("Failed to load library:", err);
+      window.alert(`Failed to load library: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, []);
+
   if (!isLoaded) {
     return (
       <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
@@ -99,6 +117,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
         onExportSvg={handleExportSvg}
         onExportPng={handleExportPng}
         onZoomToFit={handleZoomToFit}
+        onLoadLibraryFromUrl={handleLoadLibraryFromUrl}
       />
 
       {viewMode === "canvas" ? (

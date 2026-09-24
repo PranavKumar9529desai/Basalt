@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import {
   IconCode,
   IconDownload,
+  IconLink,
   IconMaximize,
   IconPalette,
   IconPhoto,
@@ -31,6 +32,7 @@ export interface DrawingHeaderActionsProps {
   onExportSvg: () => void;
   onExportPng: () => void;
   onZoomToFit?: () => void;
+  onLoadLibraryFromUrl?: () => void;
 }
 
 const ICON_BTN =
@@ -48,6 +50,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
   onExportSvg,
   onExportPng,
   onZoomToFit,
+  onLoadLibraryFromUrl,
 }: DrawingHeaderActionsProps) {
   const [panelOpen, setPanelOpen] = useState(false);
 
@@ -126,6 +129,19 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
                   <IconPhoto size={13} />
                   <span>PNG</span>
                 </DropdownMenuItem>
+              </DropdownMenuGroup>
+
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+                  Library
+                </DropdownMenuLabel>
+                {onLoadLibraryFromUrl && (
+                  <DropdownMenuItem onClick={onLoadLibraryFromUrl}>
+                    <IconLink size={13} />
+                    <span>Load from URL</span>
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
             </>
           )}
