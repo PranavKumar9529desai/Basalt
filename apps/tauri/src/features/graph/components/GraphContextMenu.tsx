@@ -10,6 +10,7 @@ export interface GraphMenuTarget {
 interface GraphContextMenuProps {
   menu: GraphMenuTarget | null;
   isTag?: boolean;
+  isFolder?: boolean;
   onOpen: (full: number) => void;
   onOpenInNewTab: (full: number) => void;
   onCenter: (full: number) => void;
@@ -23,6 +24,7 @@ interface GraphContextMenuProps {
 export const GraphContextMenu: FC<GraphContextMenuProps> = ({
   menu,
   isTag,
+  isFolder,
   onOpen,
   onOpenInNewTab,
   onCenter,
@@ -75,16 +77,18 @@ export const GraphContextMenu: FC<GraphContextMenuProps> = ({
             className="justify-start w-full"
             onClick={() => onOpen(menu.full)}
           >
-            Open
+            {isFolder ? "Reveal in Files" : "Open"}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onOpenInNewTab(menu.full)}
-          >
-            Open in New Tab
-          </Button>
+          {!isFolder && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start w-full"
+              onClick={() => onOpenInNewTab(menu.full)}
+            >
+              Open in New Tab
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"

@@ -48,15 +48,16 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const [noteContent, setNoteContent] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Resolved note absolute path
-  const resolvedNote = useMemo(() => {
-    if (!services || !isMarkdown) return null;
-    return services.findNote(filePath);
-  }, [services, filePath, isMarkdown]);
+  const resolvedTarget = useMemo(
+    () => (services && isMarkdown ? services.findLinkTarget(filePath) : null),
+    [services, filePath, isMarkdown],
+  );
+  const resolvedNote = resolvedTarget?.type === "note" ? resolvedTarget : null;
+  const isFolder = resolvedTarget?.type === "folder";
 
   // Load note text if it's markdown
   useEffect(() => {
-    if (!isMarkdown || !filePath) return;
+    if (!isMarkdown || !filePath || isFolder) return;
 
     let isMounted = true;
     const targetPath = resolvedNote?.path || filePath;
@@ -78,7 +79,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     return () => {
       isMounted = false;
     };
-  }, [isMarkdown, filePath, resolvedNote]);
+  }, [isMarkdown, filePath, isFolder, resolvedNote]);
 
   // Resolved media URL (images, video, audio)
   const mediaUrl = useMemo(() => {
@@ -89,8 +90,11 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const handleOpenNote = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (!services || !filePath) return;
-    const abs = resolvedNote?.path || filePath;
-    services.openNote(abs);
+    if (resolvedTarget?.type === "folder") {
+      services.revealFolder(resolvedTarget.relPath);
+      return;
+    }
+    services.openNote(resolvedTarget?.path ?? filePath);
   };
 
   const fileName = stemOf(filePath) || filePath;

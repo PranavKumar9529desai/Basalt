@@ -93,6 +93,31 @@ describe("decodeBinaryGraphSnapshot", () => {
     expect(Array.from(decoded.edge_weights as Float32Array)).toEqual(weights);
   });
 
+  it("preserves folder node metadata", () => {
+    const nodes: GraphNodeMeta[] = [
+      {
+        path: "note.md",
+        tags: [],
+        is_attachment: false,
+        is_tag: false,
+        is_folder: false,
+        cluster: 0,
+      },
+      {
+        path: "Projects",
+        tags: [],
+        is_attachment: false,
+        is_tag: false,
+        is_folder: true,
+        cluster: 0,
+      },
+    ];
+    const data = snapshotToGraphData(
+      decodeBinaryGraphSnapshot(createTestBinarySnapshot(nodes, [0, 1], [5])),
+    );
+    expect(data.isFolder).toEqual([false, true]);
+  });
+
   it("throws error on invalid magic bytes", () => {
     const buffer = new ArrayBuffer(32);
     expect(() => decodeBinaryGraphSnapshot(buffer)).toThrow(

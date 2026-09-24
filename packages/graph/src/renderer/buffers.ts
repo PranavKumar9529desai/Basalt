@@ -67,6 +67,7 @@ export class BufferSet {
   colorBuf: WebGLBuffer;
   flagBuf: WebGLBuffer;
   sizeBuf: WebGLBuffer;
+  shapeBuf: WebGLBuffer;
   edgeEndpointsBuf: WebGLBuffer;
   edgeWeightBuf: WebGLBuffer;
   edgeCornerBuf: WebGLBuffer;
@@ -101,6 +102,7 @@ export class BufferSet {
   private posCap = 0;
   private flagCap = 0;
   private sizeCap = 0;
+  private shapeCap = 0;
   private edgeEndpointsCap = 0;
   private edgeFlagCap = 0;
   private arrowCap = 0;
@@ -112,6 +114,7 @@ export class BufferSet {
     this.colorBuf = gl.createBuffer()!;
     this.flagBuf = gl.createBuffer()!;
     this.sizeBuf = gl.createBuffer()!;
+    this.shapeBuf = gl.createBuffer()!;
     this.edgeEndpointsBuf = gl.createBuffer()!;
     this.edgeWeightBuf = gl.createBuffer()!;
     this.edgeCornerBuf = gl.createBuffer()!;
@@ -162,6 +165,9 @@ export class BufferSet {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sizeBuf);
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.shapeBuf);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     return vao;
   }
@@ -325,6 +331,18 @@ export class BufferSet {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, sizes);
   }
 
+  setShapes(shapes: Float32Array): void {
+    const gl = this.gl;
+    this.ensureCapacity(
+      this.shapeBuf,
+      shapes.byteLength,
+      () => this.shapeCap,
+      (v) => (this.shapeCap = v),
+    );
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.shapeBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, shapes);
+  }
+
   setEdges(edges: Uint32Array, edgeCount: number): void {
     this.edgePairs = edges;
     this.edgeCount = edgeCount;
@@ -405,6 +423,7 @@ export class BufferSet {
     gl.deleteBuffer(this.colorBuf);
     gl.deleteBuffer(this.flagBuf);
     gl.deleteBuffer(this.sizeBuf);
+    gl.deleteBuffer(this.shapeBuf);
     gl.deleteBuffer(this.edgeEndpointsBuf);
     gl.deleteBuffer(this.edgeWeightBuf);
     gl.deleteBuffer(this.edgeCornerBuf);

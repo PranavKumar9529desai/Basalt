@@ -32,6 +32,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     edgeFlagsDirty: ctx.edgeFlagsDirtyRef,
     hoverEdgeFull: ctx.hoverEdgeFullRef,
     isTag: ctx.isTagRef,
+    isFolder: ctx.isFolderRef,
     paths: ctx.pathsRef,
     renderer: ctx.rendererRef,
     excerptCache: ctx.excerptCacheRef,

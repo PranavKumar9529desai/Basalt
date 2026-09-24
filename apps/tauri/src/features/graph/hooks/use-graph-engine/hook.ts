@@ -84,6 +84,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     wrapRef: ctx.wrapRef,
     pathsRef: ctx.pathsRef,
     leafKindsRef: ctx.leafKindsRef,
+    isFolderRef: ctx.isFolderRef,
     viewRef: ctx.viewRef,
     hover: ctx.hover,
     preview: ctx.preview,

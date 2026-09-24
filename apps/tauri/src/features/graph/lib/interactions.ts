@@ -19,6 +19,7 @@ export interface HoverState {
   title: string;
   full: number;
   isTag: boolean;
+  isFolder: boolean;
 }
 
 export interface MenuState {
@@ -26,6 +27,7 @@ export interface MenuState {
   y: number;
   full: number;
   isTag: boolean;
+  isFolder: boolean;
 }
 
 type ViewTransformLike = {
@@ -52,6 +54,7 @@ export interface InteractionsContext {
   edgeFlagsDirty: Ref<boolean>;
   hoverEdgeFull: Ref<number>;
   isTag: Ref<boolean[]>;
+  isFolder: Ref<boolean[]>;
   paths: Ref<string[]>;
   renderer: Ref<GraphRenderer | null>;
   excerptCache: Ref<Map<string, string>>;
@@ -139,9 +142,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     if (performance.now() - ctx.lastWheel.current < 150) return;
     const hit = hitTest(sx, sy);
     const prevFull =
-      ctx.hover.current >= 0
-        ? ctx.activeMap.current[ctx.hover.current]
-        : -1;
+      ctx.hover.current >= 0 ? ctx.activeMap.current[ctx.hover.current] : -1;
     const hitFull = hit >= 0 ? ctx.activeMap.current[hit] : -1;
     ctx.hover.current = hit;
     if (hit >= 0 && hitFull !== undefined) {
@@ -175,12 +176,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         }
       }
       const isTag = ctx.isTag.current[full] ?? false;
+      const isFolder = ctx.isFolder.current[full] ?? false;
       const title = isTag
         ? `#${ctx.paths.current[full] ?? ""}`
         : basename(ctx.paths.current[full] ?? "");
-      ctx.setHover({ x: px, y: py, title, full, isTag });
+      ctx.setHover({ x: px, y: py, title, full, isTag, isFolder });
       if (hitFull === prevFull && prevFull >= 0) return;
-      if (isTag) {
+      if (isTag || isFolder) {
         ctx.hoverFull.current = -1;
         ctx.setPreview(null);
       } else if (ctx.hoverFull.current !== full) {
@@ -335,6 +337,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         y: my,
         full: ctx.activeMap.current[hit],
         isTag: ctx.isTag.current[ctx.activeMap.current[hit]],
+        isFolder: ctx.isFolder.current[ctx.activeMap.current[hit]],
       });
     } else {
       ctx.setMenu(null);

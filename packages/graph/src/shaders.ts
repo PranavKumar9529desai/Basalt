@@ -22,8 +22,10 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 layout(location = 3) in float aSize;
+layout(location = 4) in float aFolder;
 out vec3 vColor;
 out float vFlag;
+out float vFolder;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -39,12 +41,14 @@ void main() {
   gl_PointSize = clamp(aSize * uScale, 2.0, 22.0) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
+  vFolder = aFolder;
 }`;
 
 export const FRAG_POINTS = `#version 300 es
 precision highp float;
 in vec3 vColor;
 in float vFlag;
+in float vFolder;
 uniform float uHasHover;
 uniform vec3 uAccent;
 uniform vec3 uRing;
@@ -56,6 +60,9 @@ void main() {
   // reads as a blurry star with lit quad corners; this stays a crisp circle
   // down to the 2px point-size clamp.
   float mask = texture(uSprite, gl_PointCoord).r;
+  vec2 p = abs(gl_PointCoord - vec2(0.5)) * 2.0;
+  float square = 1.0 - smoothstep(0.92, 1.0, max(p.x, p.y));
+  mask = mix(mask, square, vFolder);
   float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
   float a = mask;
   vec3 col = vColor;
@@ -65,7 +72,7 @@ void main() {
       a = mask * 0.08;
     } else if (vFlag > 1.5) {
       // Hovered node: accent fill + a bright ring hugging the node edge.
-      bool ring = r > 0.84;
+      bool ring = mix(r, max(p.x, p.y), vFolder) > 0.84;
       col = ring ? uRing : uAccent;
     }
   }
@@ -250,7 +257,9 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 layout(location = 3) in float aSize;
+layout(location = 4) in float aFolder;
 out float vId;
+out float vFolder;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -265,17 +274,22 @@ void main() {
   // forgiving on small nodes.
   gl_PointSize = (clamp(aSize * uScale, 2.0, 22.0) + 5.0) * uDpr;
   vId = float(gl_VertexID);
+  vFolder = aFolder;
 }`;
 
 export const FRAG_PICK = `#version 300 es
 precision highp float;
 in float vId;
+in float vFolder;
 uniform sampler2D uSprite;
 out vec4 frag;
 void main() {
   // Only the drawn disc picks — the sprite's outer fringe (alpha < 0.5)
   // doesn't grab hover, matching the visible node radius.
-  if (texture(uSprite, gl_PointCoord).r < 0.5) discard;
+  float mask = texture(uSprite, gl_PointCoord).r;
+  vec2 p = abs(gl_PointCoord - vec2(0.5)) * 2.0;
+  float square = 1.0 - smoothstep(0.92, 1.0, max(p.x, p.y));
+  if (mix(mask, square, vFolder) < 0.5) discard;
   // Encode 1-based node ID so node 0 is not (0,0,0) (which is cleared background).
   int id = int(vId) + 1;
   frag = vec4(

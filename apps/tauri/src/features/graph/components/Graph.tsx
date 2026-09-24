@@ -33,8 +33,12 @@ export function Graph({ tab }: LeafProps) {
   // change, but these callbacks themselves are stable. Mount the worker +
   // renderer ONCE: remounting would reset camera + layout and rerun the whole
   // force sim every time the user switches notes.
-  const openNoteRef = useRef(services.openNote);
-  openNoteRef.current = services.openNote;
+  const openNoteRef = useRef<(path: string) => void>(() => {});
+  openNoteRef.current = (path) => {
+    const target = services.findLinkTarget(path);
+    if (target?.type === "folder") services.revealFolder(target.relPath);
+    else services.openNote(target?.path ?? path);
+  };
 
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState(false);
@@ -73,6 +77,7 @@ export function Graph({ tab }: LeafProps) {
     wrapRef,
     pathsRef,
     leafKindsRef,
+    isFolderRef,
     viewRef,
     hover,
     preview,
@@ -146,6 +151,7 @@ export function Graph({ tab }: LeafProps) {
   };
 
   const openInNewTab = (full: number) => {
+    if (isFolderRef.current[full]) return;
     const path = pathsRef.current[full];
     if (!path) return;
     services
@@ -156,7 +162,7 @@ export function Graph({ tab }: LeafProps) {
   };
   const handleMenuOpen = (full: number) => {
     const path = pathsRef.current[full];
-    if (path) services.openNote(path);
+    if (path) openNoteRef.current(path);
     closeMenu();
   };
   const handleMenuOpenInNewTab = (full: number) => {
@@ -306,12 +312,12 @@ export function Graph({ tab }: LeafProps) {
             <div
               style={{
                 fontWeight: 600,
-                marginBottom: hover.isTag || !preview ? 0 : 4,
+                marginBottom: hover.isTag || hover.isFolder || !preview ? 0 : 4,
               }}
             >
               {hover.title}
             </div>
-            {!hover.isTag && preview && preview.excerpt && (
+            {!hover.isTag && !hover.isFolder && preview && preview.excerpt && (
               <div
                 style={{
                   opacity: 0.85,
@@ -331,6 +337,7 @@ export function Graph({ tab }: LeafProps) {
         <GraphContextMenu
           menu={menu}
           isTag={menu?.isTag ?? false}
+          isFolder={menu?.isFolder ?? false}
           onOpen={handleMenuOpen}
           onOpenInNewTab={handleMenuOpenInNewTab}
           onCenter={handleMenuCenter}

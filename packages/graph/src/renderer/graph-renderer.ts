@@ -64,6 +64,10 @@ export class GraphRenderer {
     this.buffers.setSizes(sizes);
   }
 
+  setShapes(shapes: Float32Array): void {
+    this.buffers.setShapes(shapes);
+  }
+
   setEdges(edges: Uint32Array, edgeCount: number): void {
     this.buffers.setEdges(edges, edgeCount);
   }

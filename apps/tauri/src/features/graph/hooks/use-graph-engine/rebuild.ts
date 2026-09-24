@@ -61,6 +61,9 @@ export function initRebuild(ctx: EngineContext): void {
     const renderer = ctx.rendererRef.current;
     if (!renderer) return;
     renderer.setSizes(subset.sizes);
+    renderer.setShapes(
+      Float32Array.from(map, (full) => (ctx.isFolderRef.current[full] ? 1 : 0)),
+    );
     renderer.setColors(buildColorArray(map, buildColorContext(ctx)));
     renderer.setEdges(Uint32Array.from(subset.edges), subset.edges.length / 2);
     renderer.setEdgeWeights(Float32Array.from(subset.edgeWeights));
