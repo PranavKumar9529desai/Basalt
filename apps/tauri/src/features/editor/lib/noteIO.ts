@@ -68,6 +68,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       try {
         return await invoke<LinkSuggestion[]>("autocomplete_links", {
           prefix: query,
+          includeFolders: true,
         });
       } catch {
         return [];

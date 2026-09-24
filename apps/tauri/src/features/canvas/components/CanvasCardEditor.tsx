@@ -75,12 +75,12 @@ export function CanvasCardEditor({
 
   const onFetchLinks = useCallback(async (query: string) => {
     try {
-      return await invoke<Array<{ name: string; path: string }>>(
-        "autocomplete_links",
-        {
-          prefix: query,
-        },
-      );
+      return await invoke<
+        Array<{ name: string; path: string; type: "note" | "folder" }>
+      >("autocomplete_links", {
+        prefix: query,
+        includeFolders: true,
+      });
     } catch {
       return [];
     }

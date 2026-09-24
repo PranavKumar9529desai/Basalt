@@ -1,6 +1,7 @@
 //! Note lifecycle commands: create, rename (with wikilink rewriting), backlinks,
 //! and autocomplete.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Serialize;
@@ -10,10 +11,11 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_md_path, first_available_untitled_name, resolve_parent_dir, write_markdown_note,
+    canonical_md_path, canonical_vault_path, first_available_untitled_name, resolve_parent_dir,
+    write_markdown_note,
 };
 use basalt_types::path_utils::resolve_creation_path;
-use basalt_vault::BacklinkContext;
+use basalt_vault::{BacklinkContext, Vault};
 mod rename;
 mod rename_attachments;
 pub use rename::rename_note;
@@ -47,9 +49,52 @@ pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<Back
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkSuggestionType {
+    Note,
+    Folder,
+}
+
+#[derive(Serialize)]
 pub struct LinkSuggestion {
     pub name: String,
     pub path: String,
+    #[serde(rename = "type")]
+    pub target_type: LinkSuggestionType,
+}
+
+fn folder_suggestions(vault: &Vault, root: &Path, prefix: &str) -> Vec<(String, String)> {
+    let mut folders = HashSet::new();
+    for path in vault.note_paths() {
+        let Ok(relative) = Path::new(&path).strip_prefix(root) else {
+            continue;
+        };
+        let mut parent = relative.parent();
+        while let Some(folder) = parent {
+            if folder.as_os_str().is_empty() {
+                break;
+            }
+            folders.insert(folder.to_string_lossy().replace('\\', "/"));
+            parent = folder.parent();
+        }
+    }
+
+    let prefix = prefix.to_lowercase();
+    let mut matches: Vec<String> = folders
+        .into_iter()
+        .filter(|folder| {
+            let name = folder.rsplit('/').next().unwrap_or(folder);
+            folder.to_lowercase().starts_with(&prefix) || name.to_lowercase().starts_with(&prefix)
+        })
+        .collect();
+    matches.sort();
+    matches
+        .into_iter()
+        .map(|folder| {
+            let path = root.join(&folder).to_string_lossy().to_string();
+            (folder, path)
+        })
+        .collect()
 }
 
 /// Return note names and paths whose filename starts with `prefix`, ranked by
@@ -57,18 +102,38 @@ pub struct LinkSuggestion {
 #[tauri::command]
 pub fn autocomplete_links(
     prefix: String,
+    include_folders: Option<bool>,
     state: State<AppState>,
 ) -> AppResult<Vec<LinkSuggestion>> {
+    let vault_root = if include_folders.unwrap_or(false) {
+        Some(canonical_vault_path(&state)?)
+    } else {
+        None
+    };
     let vault = state
         .vault
         .read()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
 
-    Ok(vault
+    let mut suggestions: Vec<LinkSuggestion> = vault
         .link_suggestions(&prefix)
         .into_iter()
-        .map(|(name, path)| LinkSuggestion { name, path })
-        .collect())
+        .map(|(name, path)| LinkSuggestion {
+            name,
+            path,
+            target_type: LinkSuggestionType::Note,
+        })
+        .collect();
+    if let Some(root) = vault_root {
+        suggestions.extend(folder_suggestions(&vault, &root, &prefix).into_iter().map(
+            |(name, path)| LinkSuggestion {
+                name,
+                path,
+                target_type: LinkSuggestionType::Folder,
+            },
+        ));
+    }
+    Ok(suggestions)
 }
 
 /// Return all tags in the vault that start with `prefix`.
@@ -179,6 +244,7 @@ pub fn create_untitled_note(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use basalt_types::path_utils::resolve_creation_path;
     #[test]
     fn test_valid_note_creation_path() {
@@ -226,6 +292,26 @@ mod tests {
         let valid_deep = "a".repeat(255);
         assert!(resolve_creation_path(&vault, None, &valid_deep, false).is_ok());
     }
+    #[test]
+    fn folder_suggestions_match_full_and_bare_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Projects/Active/note.md");
+        let mut vault = Vault::new();
+        vault.add_note(path.to_str().unwrap(), "");
+
+        assert_eq!(
+            folder_suggestions(&vault, dir.path(), "Projects/Act"),
+            vec![(
+                "Projects/Active".to_string(),
+                dir.path()
+                    .join("Projects/Active")
+                    .to_string_lossy()
+                    .to_string()
+            )]
+        );
+        assert_eq!(folder_suggestions(&vault, dir.path(), "active").len(), 1);
+    }
+
     #[test]
     fn test_untitled_name_sequence() {
         // Verify the name generation logic in isolation.
