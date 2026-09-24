@@ -21,7 +21,8 @@ pub mod value;
 pub mod wikilink;
 
 pub use path_utils::{
-    is_canvas_path, is_drawing_path, is_md_path, is_note_path, mtime_secs, resolve_creation_path,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path, is_searchable_path,
+    mtime_secs, resolve_creation_path,
     stem_lower, stem_of, parse_frontmatter_timestamps, PathError,
 };
 pub use value::{

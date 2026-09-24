@@ -420,6 +420,7 @@ dependencies = [
 name = "basalt-vault"
 version = "0.1.0"
 dependencies = [
+ "basalt-canvas",
  "basalt-drawing",
  "basalt-graph",
  "basalt-kanban",

@@ -1,4 +1,4 @@
-use basalt_types::is_note_path;
+use basalt_types::is_searchable_path;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ impl VaultWatcher {
         match event.kind {
             EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_) => {
                 for path in event.paths {
-                    if is_note_path(&path) {
+                    if is_searchable_path(&path) {
                         pending.insert(path);
                     }
                 }

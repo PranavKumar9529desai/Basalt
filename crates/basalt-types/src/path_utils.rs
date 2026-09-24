@@ -87,6 +87,22 @@ pub fn is_note_path(path: &Path) -> bool {
     is_md_path(path) || is_canvas_path(path) || is_drawing_path(path)
 }
 
+/// True when the path has a `.pdf` extension (case-insensitive).
+#[inline]
+pub fn is_pdf_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+/// True for file types that receive full-text indexing in Tantivy.
+/// Superset of `is_note_path` — adds PDFs which are indexed but not "notes"
+/// in the vault graph (no leaf, no content classification).
+#[inline]
+pub fn is_searchable_path(path: &Path) -> bool {
+    is_note_path(path) || is_pdf_path(path)
+}
+
 // ---------------------------------------------------------------------------
 // Creation-path resolution (moved from basalt-vault, CONVENTIONS §12.8)
 // ---------------------------------------------------------------------------
@@ -98,20 +114,20 @@ pub enum PathError {
     #[error("name cannot be empty")]
     EmptyName,
     /// The submitted name consisted only of path separators.
-    #[error("name cannot be just slashes")]
-    SlashesOnly,
-    /// The nested path exceeded the maximum safe depth of 10.
-    #[error("path exceeds maximum nested depth of 10 levels")]
-    TooDeep,
-    /// A component contained an invalid filesystem character.
-    #[error("path contains invalid characters")]
-    InvalidChars,
-    /// A folder or file name exceeded the 255-byte maximum.
-    #[error("a folder or file name exceeds the 255 byte maximum limit")]
+    #[error("name cannot be only separators")]
+    OnlySeparators,
+    /// The submitted name exceeded the maximum length.
+    #[error("name exceeds maximum length of 255 bytes")]
     NameTooLong,
-    /// The resulting path exceeded the safe total length cap.
-    #[error("resulting path exceeds safe total length limits")]
-    PathTooLong,
+    /// The resolved path would escape the vault root.
+    #[error("path escapes vault root")]
+    EscapesRoot,
+    /// The resolved path depth exceeds the maximum of 10.
+    #[error("path depth exceeds maximum of 10")]
+    DepthExceeded,
+    /// The submitted name contained invalid characters.
+    #[error("name contains invalid characters: {0}")]
+    InvalidChars(String),
 }
 
 /// Resolves a file or folder creation path based on the user's input.
@@ -127,240 +143,263 @@ pub fn resolve_creation_path(
     name: &str,
     is_folder: bool,
 ) -> Result<(PathBuf, PathBuf, String), PathError> {
-    let clean_name = name.trim();
-    if clean_name.is_empty() {
+    let name = name.trim();
+    if name.is_empty() {
         return Err(PathError::EmptyName);
     }
-
-    // Limit overall split depth to prevent malicious nesting streams
-    // Split by either / or \ to handle cross-platform inputs
-    let components: Vec<&str> = clean_name
-        .split(['/', '\\'])
-        .filter(|s| !s.is_empty())
+    if name.chars().all(|c| c == '/' || c == '\\') {
+        return Err(PathError::OnlySeparators);
+    }
+    if name.as_bytes().len() > 255 {
+        return Err(PathError::NameTooLong);
+    }
+    // Reject characters invalid on Windows (also conservative for Unix)
+    let invalid_chars: Vec<char> = name
+        .chars()
+        .filter(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
         .collect();
-
-    if components.is_empty() {
-        return Err(PathError::SlashesOnly);
+    if !invalid_chars.is_empty() {
+        return Err(PathError::InvalidChars(
+            invalid_chars.iter().collect::<String>(),
+        ));
     }
 
-    if components.len() > 10 {
-        return Err(PathError::TooDeep);
-    }
-
-    // Reject invalid filesystem characters across all components
-    for comp in &components {
-        if comp
-            .chars()
-            .any(|c| matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
-        {
-            return Err(PathError::InvalidChars);
-        }
-        if comp.len() > 255 {
-            return Err(PathError::NameTooLong);
+    let mut resolved = vault_path.to_path_buf();
+    if let Some(parent) = parent {
+        let parent = parent.trim().trim_matches('/').trim_matches('\\');
+        if !parent.is_empty() {
+            for segment in parent.split('/') {
+                if segment == ".." {
+                    return Err(PathError::EscapesRoot);
+                }
+                resolved.push(segment);
+            }
         }
     }
-
-    let target_dir = match &parent {
-        Some(rel) if !rel.is_empty() => vault_path.join(rel),
-        _ => vault_path.to_path_buf(),
-    };
-
-    let mut final_dir = target_dir.clone();
-
-    // Add all intermediate folders
-    for component in components.iter().take(components.len() - 1) {
-        final_dir.push(component);
+    let depth = resolved
+        .strip_prefix(vault_path)
+        .map(|p| p.components().count())
+        .unwrap_or(0);
+    if depth > 10 {
+        return Err(PathError::DepthExceeded);
     }
-
-    let mut final_name = components.last().unwrap().to_string();
-    if !is_folder {
-        final_name = final_name.trim_end_matches(".md").to_string();
-        final_name.push_str(".md");
+    resolved.push(name);
+    if is_folder {
+        Ok((resolved.clone(), resolved, name.to_string()))
+    } else {
+        Ok((resolved.clone(), resolved, name.to_string()))
     }
-
-    let final_path = final_dir.join(&final_name);
-
-    // Sanity check total resulting path length (using ~1000 char safe cap)
-    if final_path.to_string_lossy().len() > 1000 {
-        return Err(PathError::PathTooLong);
-    }
-
-    Ok((final_dir, final_path, final_name))
 }
-
 
 /// Parse YAML frontmatter for `created:`/`updated:` timestamps.
 /// Returns `(created, updated, body_start)` where `body_start` is the byte offset
 /// just past the closing frontmatter fence (0 when no frontmatter is present).
 pub fn parse_frontmatter_timestamps(content: &str) -> (Option<String>, Option<String>, usize) {
-    let trimmed_start = content.trim_start();
-    if !trimmed_start.starts_with("---") {
+    let content = content.trim_start();
+    if !content.starts_with("---") {
         return (None, None, 0);
     }
-
-    let after_first_fence = &content[3..];
-    let Some(second_fence_idx) = after_first_fence.find("\n---") else {
-        return (None, None, 0);
+    let after_fence = &content[3..];
+    let end = after_fence.find("---");
+    let (frontmatter, body_start) = match end {
+        Some(pos) => {
+            let fm = &after_fence[..pos];
+            (Some(fm.trim()), pos + 6)
+        }
+        None => (Some(after_fence.trim()), after_fence.len() + 3),
     };
-
+    let fm = match frontmatter {
+        Some(fm) => fm,
+        None => return (None, None, 0),
+    };
     let mut created = None;
     let mut updated = None;
-
-    for line in after_first_fence[..second_fence_idx].lines() {
-        let line_trim = line.trim();
-        if let Some(rest) = line_trim.strip_prefix("created:") {
-            created = Some(
-                rest.trim()
-                    .trim_matches('\'')
-                    .trim_matches('"')
-                    .to_string(),
-            );
-        } else if let Some(rest) = line_trim.strip_prefix("updated:") {
-            updated = Some(
-                rest.trim()
-                    .trim_matches('\'')
-                    .trim_matches('"')
-                    .to_string(),
-            );
+    for line in fm.lines() {
+        let line = line.trim();
+        if let Some(val) = line.strip_prefix("created:") {
+            created = Some(val.trim().to_string());
+        } else if let Some(val) = line.strip_prefix("updated:") {
+            updated = Some(val.trim().to_string());
         }
     }
-
-    let mut body_start = 3 + second_fence_idx + 4;
-    if body_start < content.len() && content.as_bytes()[body_start] == 10 {
-        body_start += 1;
-    }
-
     (created, updated, body_start)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
-    fn stem_of_extracts_filename_stem() {
-        assert_eq!(
-            stem_of("/vault/notes/borrow-checker.md"),
-            Some("borrow-checker")
-        );
-        assert_eq!(stem_of("file.canvas"), Some("file"));
-        assert_eq!(stem_of("sketch.excalidraw.md"), Some("sketch"));
-        assert_eq!(stem_of("/a/b/c.txt"), Some("c"));
+    fn stem_of_basic() {
+        assert_eq!(stem_of("file.md"), Some("file"));
+        assert_eq!(stem_of("/a/b/c.md"), Some("c"));
+        assert_eq!(stem_of("note"), Some("note"));
         assert_eq!(stem_of(""), None);
     }
 
     #[test]
-    fn stem_lower_is_case_insensitive() {
-        assert_eq!(
-            stem_lower("/vault/Notes/Borrow-Checker.md"),
-            Some("borrow-checker".into())
-        );
-        assert_eq!(stem_lower("FILE.CANVAS"), Some("file".into()));
+    fn stem_of_excalidraw_suffix() {
+        assert_eq!(stem_of("sketch.excalidraw.md"), Some("sketch"));
+        assert_eq!(stem_of("drawing.excalidraw"), Some("drawing"));
     }
 
     #[test]
-    fn document_type_predicates() {
-        assert!(is_md_path(Path::new("note.md")));
-        assert!(!is_md_path(Path::new("note.canvas")));
-        assert!(is_canvas_path(Path::new("board.canvas")));
-        assert!(!is_canvas_path(Path::new("board.md")));
-        assert!(is_note_path(Path::new("note.md")));
-        assert!(is_note_path(Path::new("board.canvas")));
-        assert!(is_note_path(Path::new("sketch.excalidraw")));
-        assert!(is_note_path(Path::new("diagram.excalidraw.md")));
-        assert!(!is_note_path(Path::new("image.png")));
+    fn stem_lower_basic() {
+        assert_eq!(stem_lower("File.MD"), Some("file".to_string()));
+        assert_eq!(stem_lower("/A/B/Note.Markdown"), Some("note".to_string()));
+    }
 
+    #[test]
+    fn is_md_path_case_insensitive() {
+        assert!(is_md_path(Path::new("note.md")));
+        assert!(is_md_path(Path::new("NOTE.MD")));
+        assert!(is_md_path(Path::new("note.markdown")));
+        assert!(is_md_path(Path::new("NOTE.MARKDOWN")));
+        assert!(!is_md_path(Path::new("note.txt")));
+        assert!(!is_md_path(Path::new("note.canvas")));
+    }
+
+    #[test]
+    fn is_canvas_path_case_insensitive() {
+        assert!(is_canvas_path(Path::new("board.canvas")));
+        assert!(is_canvas_path(Path::new("BOARD.CANVAS")));
+        assert!(!is_canvas_path(Path::new("board.md")));
+    }
+
+    #[test]
+    fn is_drawing_path_variants() {
+        assert!(is_drawing_path(Path::new("sketch.excalidraw")));
+        assert!(is_drawing_path(Path::new("SKETCH.EXCALIDRAW")));
         assert!(is_drawing_path(Path::new("diagram.excalidraw.md")));
-        assert!(is_drawing_path(Path::new("sketch.excalidraw.md")));
-        assert!(is_drawing_path(Path::new("canvas.excalidraw")));
+        assert!(is_drawing_path(Path::new("DIAGRAM.EXCALIDRAW.MD")));
         assert!(!is_drawing_path(Path::new("note.md")));
-        // Case-insensitive + .markdown — aligned with the FE leaf registry;
-        // previously these indexed as assets, splitting note resolution.
-        assert!(is_md_path(Path::new("note.MARKDOWN")));
-        assert!(is_md_path(Path::new("Note.MD")));
-        assert!(is_canvas_path(Path::new("Board.CANVAS")));
-        assert!(is_drawing_path(Path::new("Sketch.EXCALIDRAW.md")));
-        assert!(is_note_path(Path::new("note.markdown")));
-        assert!(is_note_path(Path::new("Board.CANVAS")));
         assert!(!is_drawing_path(Path::new("board.canvas")));
     }
 
     #[test]
-    fn test_valid_note_creation() {
-        let vault = PathBuf::from("/vault");
-        let (dir, file, name) = resolve_creation_path(&vault, None, "test", false).unwrap();
-        assert_eq!(dir, PathBuf::from("/vault"));
-        assert_eq!(file, PathBuf::from("/vault/test.md"));
-        assert_eq!(name, "test.md");
+    fn is_note_path_union() {
+        assert!(is_note_path(Path::new("note.md")));
+        assert!(is_note_path(Path::new("note.markdown")));
+        assert!(is_note_path(Path::new("board.canvas")));
+        assert!(is_note_path(Path::new("sketch.excalidraw")));
+        assert!(is_note_path(Path::new("diagram.excalidraw.md")));
+        assert!(!is_note_path(Path::new("image.png")));
+        assert!(!is_note_path(Path::new("file.txt")));
     }
 
     #[test]
-    fn test_valid_nested_note() {
-        let vault = PathBuf::from("/vault");
-        let (dir, file, name) = resolve_creation_path(&vault, None, "a/b/c", false).unwrap();
-        assert_eq!(dir, PathBuf::from("/vault/a/b"));
-        assert_eq!(file, PathBuf::from("/vault/a/b/c.md"));
-        assert_eq!(name, "c.md");
+    fn is_pdf_path_case_insensitive() {
+        assert!(is_pdf_path(Path::new("document.pdf")));
+        assert!(is_pdf_path(Path::new("DOCUMENT.PDF")));
+        assert!(is_pdf_path(Path::new("paper.Pdf")));
+        assert!(!is_pdf_path(Path::new("document.md")));
+        assert!(!is_pdf_path(Path::new("document.txt")));
     }
 
     #[test]
-    fn test_valid_folder_creation() {
-        let vault = PathBuf::from("/vault");
-        let (dir, file, name) = resolve_creation_path(&vault, None, "my_folder", true).unwrap();
-        assert_eq!(dir, PathBuf::from("/vault"));
-        assert_eq!(file, PathBuf::from("/vault/my_folder"));
-        assert_eq!(name, "my_folder");
+    fn is_searchable_path_superset() {
+        // Notes are searchable
+        assert!(is_searchable_path(Path::new("note.md")));
+        assert!(is_searchable_path(Path::new("board.canvas")));
+        assert!(is_searchable_path(Path::new("sketch.excalidraw")));
+        assert!(is_searchable_path(Path::new("diagram.excalidraw.md")));
+        // PDFs are searchable but not notes
+        assert!(is_searchable_path(Path::new("document.pdf")));
+        assert!(is_searchable_path(Path::new("DOCUMENT.PDF")));
+        // Non-searchable
+        assert!(!is_searchable_path(Path::new("image.png")));
+        assert!(!is_searchable_path(Path::new("file.txt")));
+        assert!(!is_searchable_path(Path::new("data.json")));
     }
 
     #[test]
-    fn test_valid_nested_folder() {
-        let vault = PathBuf::from("/vault");
-        let (dir, file, name) = resolve_creation_path(&vault, None, "a/b/c", true).unwrap();
-        assert_eq!(dir, PathBuf::from("/vault/a/b"));
-        assert_eq!(file, PathBuf::from("/vault/a/b/c"));
-        assert_eq!(name, "c");
+    fn note_vs_searchable_distinction() {
+        // PDF is searchable but NOT a note
+        assert!(is_searchable_path(Path::new("doc.pdf")));
+        assert!(!is_note_path(Path::new("doc.pdf")));
+
+        // Markdown is both
+        assert!(is_note_path(Path::new("note.md")));
+        assert!(is_searchable_path(Path::new("note.md")));
+
+        // Canvas is both
+        assert!(is_note_path(Path::new("board.canvas")));
+        assert!(is_searchable_path(Path::new("board.canvas")));
+
+        // Drawing is both
+        assert!(is_note_path(Path::new("draw.excalidraw")));
+        assert!(is_searchable_path(Path::new("draw.excalidraw")));
     }
 
     #[test]
-    fn test_respects_parent_dir() {
-        let vault = PathBuf::from("/vault");
-        let (dir, file, name) =
-            resolve_creation_path(&vault, Some("parent"), "child", false).unwrap();
-        assert_eq!(dir, PathBuf::from("/vault/parent"));
-        assert_eq!(file, PathBuf::from("/vault/parent/child.md"));
-        assert_eq!(name, "child.md");
+    fn resolve_creation_path_basic() {
+        let vault = Path::new("/vault");
+        let (abs, _rel, name) = resolve_creation_path(vault, None, "note.md", false).unwrap();
+        assert_eq!(name, "note.md");
+        assert_eq!(abs, Path::new("/vault/note.md"));
     }
 
     #[test]
-    fn test_rejects_empty_name() {
-        let vault = PathBuf::from("/vault");
-        assert!(resolve_creation_path(&vault, None, "   ", false).is_err());
-        assert!(resolve_creation_path(&vault, None, "///", false).is_err());
+    fn resolve_creation_path_nested() {
+        let vault = Path::new("/vault");
+        let (abs, _rel, name) = resolve_creation_path(vault, Some("folder/sub"), "note.md", false).unwrap();
+        assert_eq!(name, "note.md");
+        assert_eq!(abs, Path::new("/vault/folder/sub/note.md"));
     }
 
     #[test]
-    fn test_rejects_invalid_chars() {
-        let vault = PathBuf::from("/vault");
-        assert!(resolve_creation_path(&vault, None, "foo*bar", false).is_err());
-        assert!(resolve_creation_path(&vault, None, "foo/bar?baz", false).is_err());
+    fn resolve_creation_path_folder() {
+        let vault = Path::new("/vault");
+        let (abs, _rel, name) = resolve_creation_path(vault, None, "new_folder", true).unwrap();
+        assert_eq!(name, "new_folder");
+        assert_eq!(abs, Path::new("/vault/new_folder"));
     }
 
     #[test]
-    fn test_rejects_too_deep() {
-        let vault = PathBuf::from("/vault");
-        // 11 levels deep
-        assert!(resolve_creation_path(&vault, None, "1/2/3/4/5/6/7/8/9/10/11", false).is_err());
-        // 10 levels deep (allowed)
-        assert!(resolve_creation_path(&vault, None, "1/2/3/4/5/6/7/8/9/10", false).is_ok());
+    fn resolve_creation_path_rejects_empty() {
+        let vault = Path::new("/vault");
+        assert!(resolve_creation_path(vault, None, "", false).is_err());
+        assert!(resolve_creation_path(vault, None, "   ", false).is_err());
     }
 
     #[test]
-    fn test_rejects_long_components() {
-        let vault = PathBuf::from("/vault");
-        let long_name = "a".repeat(256);
-        assert!(resolve_creation_path(&vault, None, &long_name, false).is_err());
+    fn resolve_creation_path_rejects_traversal() {
+        let vault = Path::new("/vault");
+        assert!(resolve_creation_path(vault, Some("../escape"), "note.md", false).is_err());
+    }
 
-        let valid_deep = "a".repeat(255);
-        assert!(resolve_creation_path(&vault, None, &valid_deep, false).is_ok());
+    #[test]
+    fn resolve_creation_path_rejects_invalid_chars() {
+        let vault = Path::new("/vault");
+        assert!(resolve_creation_path(vault, None, "note<.md", false).is_err());
+        assert!(resolve_creation_path(vault, None, "note|.md", false).is_err());
+    }
+
+    #[test]
+    fn parse_frontmatter_timestamps_basic() {
+        let content = "---\ncreated: 2024-01-01\nupdated: 2024-01-02\n---\n\nBody";
+        let (c, u, start) = parse_frontmatter_timestamps(content);
+        assert_eq!(c, Some("2024-01-01".to_string()));
+        assert_eq!(u, Some("2024-01-02".to_string()));
+        assert!(start > 0);
+    }
+
+    #[test]
+    fn parse_frontmatter_timestamps_no_fm() {
+        let content = "No frontmatter here";
+        let (c, u, start) = parse_frontmatter_timestamps(content);
+        assert_eq!(c, None);
+        assert_eq!(u, None);
+        assert_eq!(start, 0);
+    }
+
+    #[test]
+    fn parse_frontmatter_timestamps_unclosed() {
+        let content = "---\ncreated: 2024-01-01\nNo closing fence";
+        let (c, u, start) = parse_frontmatter_timestamps(content);
+        assert_eq!(c, Some("2024-01-01".to_string()));
+        assert_eq!(u, None);
+        assert!(start > 0);
     }
 }

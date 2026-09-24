@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::{is_md_path, is_note_path, LeafKind};
+use basalt_types::{is_md_path, is_searchable_path, LeafKind};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_leaf;
@@ -57,7 +57,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     let mut paths: Vec<String> = vault
         .note_paths()
         .into_iter()
-        .filter(|p| is_note_path(Path::new(p)) && Path::new(p).exists())
+        .filter(|p| is_searchable_path(Path::new(p)) && Path::new(p).exists())
         .collect();
     paths.sort_unstable();
 
@@ -144,7 +144,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         let Some(ft) = entry.file_type() else {
             continue;
         };
-        if ft.is_file() && is_note_path(path) {
+        if ft.is_file() && is_searchable_path(path) {
             let parts: Vec<&str> = rel_str.split('/').collect();
             // Fast scan reads no content: emit the deterministic kind for
             // non-`.md` paths, and NOTHING for `.md` — a content marker
