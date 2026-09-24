@@ -182,11 +182,10 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     observer.observe(el, { attributes: true, attributeFilter: ["data-theme"] });
     return () => observer.disconnect();
   }, []);
-  // Drop the global dark-surface flag when the only drawing leaf unmounts.
-  // (Not refcounted: with two dark leaves open, one unmount resets it until
-  // the other re-renders — cache repaints only occur on theme change, and
-  // both leaves share the app theme. See darkCanvasColors.ts header.)
-  useEffect(() => () => setDarkCanvasMapping(false), []);
+  // No unmount reset: StrictMode's simulated unmount fires cleanup between
+  // the two mount passes, flipping the flag false while Excalidraw paints
+  // real cache canvases. Every mounted wrapper re-syncs the flag each render
+  // (light theme sets false), and with zero wrappers mounted nothing paints.
 
   const memoizedInitialData = useMemo(() => {
     if (!initialData) return null;
