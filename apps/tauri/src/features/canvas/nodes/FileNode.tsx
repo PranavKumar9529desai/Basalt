@@ -43,18 +43,19 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
 
   const ext = extensionOf(filePath);
   const mediaType = classifyMediaExtension(ext);
-  const isMarkdown = ext === "md" || ext === "" || mediaType === "other";
 
   // Note content state
   const [noteContent, setNoteContent] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const resolvedTarget = useMemo(
-    () => (services && isMarkdown ? services.findLinkTarget(filePath) : null),
-    [services, filePath, isMarkdown],
+    () => services?.findLinkTarget(filePath) ?? null,
+    [services, filePath],
   );
   const resolvedNote = resolvedTarget?.type === "note" ? resolvedTarget : null;
   const isFolder = resolvedTarget?.type === "folder";
+  const isMarkdown =
+    !isFolder && (ext === "md" || ext === "" || mediaType === "other");
 
   // Load note text if it's markdown
   useEffect(() => {
@@ -98,7 +99,10 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     services.openNote(resolvedTarget?.path ?? filePath);
   };
 
-  const fileName = stemOf(filePath) || filePath;
+  const fileName =
+    resolvedTarget?.type === "folder"
+      ? resolvedTarget.name
+      : stemOf(filePath) || filePath;
 
   return (
     <div className="group relative w-full h-full">
