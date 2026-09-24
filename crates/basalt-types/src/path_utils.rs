@@ -188,6 +188,51 @@ pub fn resolve_creation_path(
     Ok((final_dir, final_path, final_name))
 }
 
+
+/// Parse YAML frontmatter for `created:`/`updated:` timestamps.
+/// Returns `(created, updated, body_start)` where `body_start` is the byte offset
+/// just past the closing frontmatter fence (0 when no frontmatter is present).
+pub fn parse_frontmatter_timestamps(content: &str) -> (Option<String>, Option<String>, usize) {
+    let trimmed_start = content.trim_start();
+    if !trimmed_start.starts_with("---") {
+        return (None, None, 0);
+    }
+
+    let after_first_fence = &content[3..];
+    let Some(second_fence_idx) = after_first_fence.find("\n---") else {
+        return (None, None, 0);
+    };
+
+    let mut created = None;
+    let mut updated = None;
+
+    for line in after_first_fence[..second_fence_idx].lines() {
+        let line_trim = line.trim();
+        if let Some(rest) = line_trim.strip_prefix("created:") {
+            created = Some(
+                rest.trim()
+                    .trim_matches('\'')
+                    .trim_matches('"')
+                    .to_string(),
+            );
+        } else if let Some(rest) = line_trim.strip_prefix("updated:") {
+            updated = Some(
+                rest.trim()
+                    .trim_matches('\'')
+                    .trim_matches('"')
+                    .to_string(),
+            );
+        }
+    }
+
+    let mut body_start = 3 + second_fence_idx + 4;
+    if body_start < content.len() && content.as_bytes()[body_start] == 10 {
+        body_start += 1;
+    }
+
+    (created, updated, body_start)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -10,115 +10,15 @@
 //! The crate is self-contained: no Tauri, no business state.
 
 pub mod obsidian;
+pub mod payload;
+pub mod text;
 
 pub use obsidian::create_drawing_file;
 pub use obsidian::serialize_obsidian_markdown;
+pub use payload::{DrawingPayload, EMPTY_DRAWING_JSON};
+pub use text::extract_text_elements_from_json;
 
-use std::collections::HashSet;
-use std::io::Write;
-use std::path::Path;
-
-use serde::{Deserialize, Serialize};
-use tempfile::NamedTempFile;
-
-/// Structured payload returned by [`parse_drawing_content`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct DrawingPayload {
-    /// Raw JSON scene string — either the hybrid file's embedded scene or the
-    /// direct `.excalidraw` JSON (decompressed when the source was compressed).
-    pub data_json: String,
-    /// Extracted plain-text lines from the drawing elements for markdown search/graph indexing.
-    pub text_elements: Vec<String>,
-    /// Full raw markdown content of the file.
-    pub raw_markdown: String,
-    /// ISO-8601 created timestamp from frontmatter if present.
-    pub created: Option<String>,
-    /// ISO-8601 updated timestamp from frontmatter if present.
-    pub updated: Option<String>,
-}
-
-/// Fallback empty Excalidraw scene JSON. The canvas is transparent so the
-/// editor surface colour shows through (see apps/tauri drawing lib/scene.ts).
-pub const EMPTY_DRAWING_JSON: &str = r##"{"type":"excalidraw","version":2,"source":"basalt","elements":[],"appState":{"viewBackgroundColor":"transparent","gridSize":20},"files":{}}"##;
-
-/// Extract non-empty text values from active (non-deleted) text elements in an Excalidraw JSON payload.
-pub fn extract_text_elements_from_json(data_json: &str) -> Vec<String> {
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(data_json) else {
-        return Vec::new();
-    };
-
-    let Some(elements) = val.get("elements").and_then(|e| e.as_array()) else {
-        return Vec::new();
-    };
-
-    let mut result = Vec::new();
-    let mut seen = HashSet::new();
-
-    for elem in elements {
-        let is_deleted = elem
-            .get("isDeleted")
-            .and_then(|d| d.as_bool())
-            .unwrap_or(false);
-        if is_deleted {
-            continue;
-        }
-
-        if let Some(text_str) = elem.get("text").and_then(|t| t.as_str()) {
-            for line in text_str.lines() {
-                let trimmed = line.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
-                }
-            }
-        }
-    }
-
-    result
-}
-
-/// Parse YAML frontmatter for `created:`/`updated:` timestamps.
-/// Returns `(created, updated, body_start)` where `body_start` is the byte offset
-/// just past the closing frontmatter fence (0 when no frontmatter is present).
-fn parse_frontmatter(content: &str) -> (Option<String>, Option<String>, usize) {
-    let trimmed_start = content.trim_start();
-    if !trimmed_start.starts_with("---") {
-        return (None, None, 0);
-    }
-
-    let after_first_fence = &content[3..];
-    let Some(second_fence_idx) = after_first_fence.find("\n---") else {
-        return (None, None, 0);
-    };
-
-    let mut created = None;
-    let mut updated = None;
-
-    for line in after_first_fence[..second_fence_idx].lines() {
-        let line_trim = line.trim();
-        if let Some(rest) = line_trim.strip_prefix("created:") {
-            created = Some(
-                rest.trim()
-                    .trim_matches('\'')
-                    .trim_matches('\"')
-                    .to_string(),
-            );
-        } else if let Some(rest) = line_trim.strip_prefix("updated:") {
-            updated = Some(
-                rest.trim()
-                    .trim_matches('\'')
-                    .trim_matches('\"')
-                    .to_string(),
-            );
-        }
-    }
-
-    let mut body_start = 3 + second_fence_idx + 4;
-    if body_start < content.len() && content.as_bytes()[body_start] == b'\n' {
-        body_start += 1;
-    }
-
-    (created, updated, body_start)
-}
+use basalt_types::parse_frontmatter_timestamps;
 
 /// Parse a drawing file's string content (Obsidian Excalidraw plugin shell
 /// `.excalidraw.md`, or raw `.excalidraw` JSON).
@@ -136,7 +36,7 @@ pub fn parse_drawing_content(content: &str) -> DrawingPayload {
         };
     }
 
-    let (created, updated, _) = parse_frontmatter(content);
+    let (created, updated, _) = parse_frontmatter_timestamps(content);
 
     // Obsidian Excalidraw plugin hybrid (`.excalidraw.md`): `# Excalidraw Data` +
     // fenced `## Drawing` scene block (plain or LZString-compressed).
@@ -187,9 +87,9 @@ pub fn is_drawing_content(content: &str) -> bool {
 
 /// Serialize a scene into the Obsidian Excalidraw shell, choosing the writer
 /// by what exists on disk:
-/// - no existing file → a brand-new shell file ([`create_drawing_file`])
+/// - no existing file → a brand-new shell file ([create_drawing_file])
 /// - existing Obsidian-shell file → surgical in-place update
-///   ([`serialize_obsidian_markdown`]: only the `## Drawing` block changes)
+///   ([serialize_obsidian_markdown]: only the `## Drawing` block changes)
 pub fn serialize_drawing_content(data_json: &str, existing_markdown: Option<&str>) -> String {
     match existing_markdown {
         None => obsidian::create_drawing_file(data_json),
@@ -198,21 +98,6 @@ pub fn serialize_drawing_content(data_json: &str, existing_markdown: Option<&str
         }
         Some(_) => obsidian::create_drawing_file(data_json),
     }
-}
-
-/// Atomically write content to disk via a temporary file in the same directory,
-/// preventing file corruption or partial writes.
-pub fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    if !parent.exists() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    let mut temp = NamedTempFile::new_in(parent)?;
-    temp.write_all(content.as_bytes())?;
-    temp.flush()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -294,16 +179,5 @@ mod tests {
         let parsed = parse_drawing_content(json);
         assert_eq!(parsed.data_json, json);
         assert_eq!(parsed.text_elements, vec!["Hello World".to_string()]);
-    }
-
-    #[test]
-    fn test_atomic_write_file() {
-        let dir = tempfile::tempdir().expect("tempdir failed");
-        let file_path = dir.path().join("test.excalidraw.md");
-        let content = "# Test Drawing\n";
-
-        atomic_write_file(&file_path, content).expect("atomic write failed");
-        let read_back = std::fs::read_to_string(&file_path).expect("read failed");
-        assert_eq!(read_back, content);
     }
 }

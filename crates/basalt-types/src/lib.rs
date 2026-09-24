@@ -22,7 +22,7 @@ pub mod wikilink;
 
 pub use path_utils::{
     is_canvas_path, is_drawing_path, is_md_path, is_note_path, mtime_secs, resolve_creation_path,
-    stem_lower, stem_of, PathError,
+    stem_lower, stem_of, parse_frontmatter_timestamps, PathError,
 };
 pub use value::{
     compare_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed, yaml_to_typed_pairs,
