@@ -5,6 +5,7 @@ import type {
 } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawElementStub, ExcalidrawAppStateStub } from "../types";
 import { CANVAS_BG, darkModePreInvert, getSurfaceColor } from "./scene";
+import { withDarkCanvasMappingSuspended } from "./darkCanvasColors";
 
 /**
  * How the exported image should treat its background.
@@ -67,11 +68,16 @@ export async function exportSceneToSvg(
   opts: ExportSceneOptions = {},
 ): Promise<SVGSVGElement> {
   const { exportToSvg } = await import("@excalidraw/excalidraw");
-  return exportToSvg({
-    elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
-    appState: exportAppState(appState, opts.background ?? "none"),
-    files: (files || {}) as unknown as BinaryFiles,
-  });
+  // Excalidraw's export engine applies its own dark inversion via ctx.filter
+  // in bootstrapCanvas; our setter mapping must be off for those canvases or
+  // every color double-inverts. Held across the async pipeline.
+  return withDarkCanvasMappingSuspended(() =>
+    exportToSvg({
+      elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
+      appState: exportAppState(appState, opts.background ?? "none"),
+      files: (files || {}) as unknown as BinaryFiles,
+    }),
+  );
 }
 
 /**
@@ -84,12 +90,16 @@ export async function exportSceneToBlob(
   opts: ExportSceneOptions = {},
 ): Promise<Blob> {
   const { exportToBlob } = await import("@excalidraw/excalidraw");
-  return exportToBlob({
-    elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
-    appState: exportAppState(appState, opts.background ?? "none"),
-    files: (files || {}) as unknown as BinaryFiles,
-    mimeType: "image/png",
-  });
+  // Same suspension as exportSceneToSvg: export canvases self-darken via
+  // ctx.filter and must never receive mapped colors.
+  return withDarkCanvasMappingSuspended(() =>
+    exportToBlob({
+      elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
+      appState: exportAppState(appState, opts.background ?? "none"),
+      files: (files || {}) as unknown as BinaryFiles,
+      mimeType: "image/png",
+    }),
+  );
 }
 
 /**

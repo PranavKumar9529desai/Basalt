@@ -85,15 +85,36 @@ dark mode), obsidian-excalidraw#2520 (filter cost in complex CSS hosts).
 We keep the transparent canvas (background merge is ours, untouched) and drop
 only the filter: `drawing-chrome.css` sets `filter: none` on the dark canvas,
 and `lib/darkCanvasColors.ts` maps element colors to the SAME values at
-`strokeStyle`/`fillStyle` set time (same invert+rotate math, ~100ns per set).
-Pixel-identical output, stored scene data untouched (Obsidian-compatible),
-theme reads live per set (toggle-safe). Detached export canvases have no
-`.excalidraw` ancestor, so SVG/PNG export behaves exactly as before. Images
-render raw (correct colors) — the old counter-invert shim died with the
-filter and was deleted.
+`strokeStyle`/`fillStyle` set time — the exact invert(93%) + hue-rotate(180°)
+math, memoized per distinct color string (~100ns per set after warm). The
+math is verified **byte-for-byte against upstream's own golden values**
+(excalidraw#10578's `colors.test.ts` expectations — including the
+counter-intuitive ones: `#ffffff` → `#121212`, `#ff0000` → `#ff9090` — are
+pinned in our test suite). Stored scene data stays untouched
+(Obsidian-compatible).
 
-Upstream's own fix is excalidraw#10578 (off CSS filters, master only — NOT in
-the 0.18.1 stable we pin; related image bugs #6516, #9704 closed against it).
+**Two Excalidraw canvas classes must map, and both do:**
+- The attached live surface — gated on its `.excalidraw.theme--dark`
+  container class, read live per set (toggle-safe, sibling-leaf-safe).
+- Excalidraw's detached per-element **cache canvases**
+  (`generateElementCanvas` — used for static rects/arrows/freedraw/bound
+  text). They have NO `.excalidraw` ancestor, so the wrapper
+  (`ExcalidrawWrapper.tsx`) syncs a global `darkSurface` flag during its
+  render pass — before Excalidraw's subtree paints. Cache canvases
+  regenerate whenever the theme flips, so the flag is toggle-safe. This is
+  what fixes the muted-statically-shapes / correct-active-element split.
+
+**Exports stay raw by design:** Excalidraw's own export engine darkens its
+canvases via `ctx.filter` in bootstrapCanvas, so mapped colors there would
+double-invert. `withDarkCanvasMappingSuspended` brackets both
+`exportSceneToSvg` and `exportSceneToBlob` (`lib/export.ts`, async-aware) —
+SVG/PNG downloads and `![[drawing]]` embeds behave exactly as before the
+interception existed.
+
+Upstream's own fix is excalidraw#10578 (off CSS filters, merged 2026-01-04 —
+JS color inversion in `packages/common/src/colors.ts` + `renderElement.ts`,
+the same math we implement; master only — NOT in the 0.18.1 stable we pin,
+and no release has shipped it as of 2026-09).
 
 **What to watch for (future):** a stable `@excalidraw/excalidraw` release
 containing filter-free interactive dark mode.
@@ -108,6 +129,14 @@ mixes raw images with the theme filter (#8365) — out of scope for this module.
 
 - Grid dots are Excalidraw's hardcoded per-theme colours (not token-derived);
   subtle on dark surfaces. Only fixable by forking upstream.
+- Named/hsl colors pass through unmapped (Excalidraw normalizes element
+  colors to hex/rgb before they reach the setter; upstream parses any CSS
+  color via tinycolor2 — no consumer for that breadth in Basalt today).
+- The `darkSurface` flag is a boolean, not refcounted: with two drawing
+  leaves open, unmounting one resets it until the other re-renders. Cache
+  repaints only occur on theme change in the remaining leaf, and all leaves
+  share one app theme, so the window is empty in practice (see module
+  header in `darkCanvasColors.ts`).
 - Floating chrome (toolbars, dialogs, the library panel) is toned by the
   `drawing-chrome.css` bridge: Excalidraw's `--color-primary*`/accent vars
   map to `--sat-excalidraw-*` theme tokens (orange on dark themes, blue on

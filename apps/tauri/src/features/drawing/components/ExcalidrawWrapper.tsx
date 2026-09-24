@@ -2,11 +2,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import "./drawing-chrome.css";
-// WebKit canvas-filter polyfill: re-applies Excalidraw's dark-mode image
-// counter-invert (@excalidraw/excalidraw 0.18.1 relies on ctx.filter, which
-// is silently disabled in WebKitGTK/WKWebView — images render as negatives).
-// No-op on Chromium, where the native filter works.
-import "../lib/darkCanvasColors";
+// WebKit canvas-filter polyfill: importing this installs the
+// strokeStyle/fillStyle interception that re-applies Excalidraw's dark-mode
+// color mapping on engines where ctx.filter is silently disabled
+// (WebKitGTK/WKWebView); no-op on Chromium. The render-phase flag sync
+// (setDarkCanvasMapping) tells it when a dark surface is mounted so the
+// detached per-element cache canvases map too.
+import { setDarkCanvasMapping } from "../lib/darkCanvasColors";
 import type {
   AppState,
   BinaryFiles,
@@ -180,6 +182,11 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     observer.observe(el, { attributes: true, attributeFilter: ["data-theme"] });
     return () => observer.disconnect();
   }, []);
+  // Drop the global dark-surface flag when the only drawing leaf unmounts.
+  // (Not refcounted: with two dark leaves open, one unmount resets it until
+  // the other re-renders — cache repaints only occur on theme change, and
+  // both leaves share the app theme. See darkCanvasColors.ts header.)
+  useEffect(() => () => setDarkCanvasMapping(false), []);
 
   const memoizedInitialData = useMemo(() => {
     if (!initialData) return null;
@@ -217,6 +224,12 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     },
     [onChange],
   );
+
+  // Render-phase sync — MUST run before Excalidraw's subtree paints: its
+  // detached per-element cache canvases are (re)generated inside the render
+  // commit, before any effect runs, and repaint whenever the theme flips.
+  // Idempotent, so StrictMode double-render is harmless.
+  setDarkCanvasMapping(theme === "dark");
 
   return (
     <div className="basalt-drawing relative w-full h-full overflow-hidden">

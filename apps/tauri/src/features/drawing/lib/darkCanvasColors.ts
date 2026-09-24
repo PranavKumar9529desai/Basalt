@@ -10,22 +10,44 @@
  * colors to the SAME values at `strokeStyle`/`fillStyle` set time instead:
  * same color math, ~100ns per set, no per-frame bitmap pass.
  *
+ * The math is the exact CSS filter chain, verified against upstream's own
+ * golden values (excalidraw#10578 merged Jan 2026 — `applyDarkModeFilter` in
+ * `packages/common/src/colors.ts`; master only, absent from the 0.18.1 we
+ * pin). Our tests pin the same expected values, so output stays pixel-
+ * identical to Excalidraw's official dark mode until we can upgrade past it.
+ *
+ * Two Excalidraw canvas classes exist and both must map:
+ * - Attached canvases (the live drawing surface) — gated on their
+ *   `.excalidraw.theme--dark` container class, read live per set.
+ * - Detached per-element cache canvases (`generateElementCanvas`) — created
+ *   once per element with NO `.excalidraw` ancestor, so the wrapper syncs a
+ *   global `darkSurface` flag during its render pass (before Excalidraw
+ *   paints). Cache canvases regenerate whenever the theme flips, so the flag
+ *   is toggle-safe.
+ *
+ * Exports are the exception: Excalidraw's own export engine darkens its
+ * canvases via `ctx.filter` in bootstrapCanvas, so mapped colors there would
+ * double-invert. `withDarkCanvasMappingSuspended` brackets every export and
+ * paints raw; SVG/PNG downloads and `![[drawing]]` embeds behave exactly as
+ * before the interception existed.
+ *
  * Why this is safe:
- * - Output is pixel-identical (same invert+rotate math as the CSS filter).
+ * - Output is pixel-identical to the CSS filter (and to upstream #10578).
  * - Stored scene data is untouched (mapping is render-time only), so files
  *   stay Obsidian-compatible.
- * - Theme reads are live per set, so toggling light/dark needs no cache bust.
- * - Detached canvases (SVG/PNG export) have no `.excalidraw` ancestor, so
- *   exports behave exactly as before.
+ * - Results are memoized per input string — a scene has a handful of
+ *   distinct colors, so the map stays tiny and sets stay ~100ns.
  * - Non-string styles (gradients/patterns) and unparseable values pass
  *   through untouched.
  *
- * Upstream: excalidraw#2346, #9166, #4616 (filter lag reports),
- * obsidian-excalidraw#2520 (filter cost in complex CSS hosts),
- * excalidraw#10578 (upstream's own move off CSS filters — master only,
- * NOT in the 0.18.1 stable we pin).
- * REMOVE this module (+ its test + the `filter: none` rule) when we upgrade
- * past filter-based dark mode.
+ * Known boundaries:
+ * - Named/hsl colors are not parsed (Excalidraw normalizes element colors to
+ *   hex/rgb; upstream parses any CSS color via tinycolor2 — no consumer for
+ *   that breadth in Basalt today).
+ * - The dark-surface flag is a plain boolean, not refcounted: with multiple
+ *   drawing leaves mounted, unmounting one resets the flag unless another
+ *   wrapper re-renders. Cache repaints only happen on theme change in the
+ *   remaining leaf, and all leaves share one app theme — see README.
  */
 
 interface Rgb {
@@ -45,16 +67,22 @@ function clampByte(v: number): number {
 }
 
 /**
- * CSS `invert(93%)`: out = 0.93 * (255 - v) + v.
+ * CSS `invert(93%)` exactly as the spec and tinycolor's cssInvert compute it:
+ * out = 0.93 * (255 - v) + 0.07 * v. (Not `0.93*(255-v)+v` — that earlier
+ * variant kept white white; the real filter turns white #ffffff into
+ * #121212, and upstream's golden tests pin that.)
  * Then CSS `hue-rotate(180deg)` (cos = -1, sin = 0) applied left-to-right.
  * Grayscale is preserved by the rotation, so black maps to light gray and
- * white stays white — matching the filtered appearance exactly.
+ * white maps to dark gray — matching the filtered appearance exactly.
  */
 export function applyDarkFilter(r: number, g: number, b: number): Rgb {
-  const inv = (v: number) => 0.93 * (255 - v) + v;
-  const ir = inv(r);
-  const ig = inv(g);
-  const ib = inv(b);
+  const inv = (v: number) => 0.93 * (255 - v) + 0.07 * v;
+  // Round at the invert stage exactly like upstream's cssInvert, so every
+  // golden value matches byte-for-byte (full-precision rotation drifts ±1 on
+  // hue-rotated channels, e.g. #0000ff: #ceceff vs #cdcdff).
+  const ir = clampByte(inv(r));
+  const ig = clampByte(inv(g));
+  const ib = clampByte(inv(b));
   return {
     r: clampByte(-0.574 * ir + 1.43 * ig + 0.144 * ib),
     g: clampByte(0.426 * ir + 0.43 * ig + 0.144 * ib),
@@ -103,6 +131,9 @@ function toHexByte(v: number): string {
   return clampByte(v).toString(16).padStart(2, "0");
 }
 
+/** Memoized mapped output per input string (scenes have ~5–30 distinct colors). */
+const colorCache = new Map<string, string>();
+
 /**
  * Map a canvas color to its dark-canvas equivalent. Returns null when the
  * value must be left alone (`transparent`, named colors, gradients, garbage).
@@ -111,16 +142,75 @@ function toHexByte(v: number): string {
  */
 export function mapColorForDarkCanvas(value: unknown): string | null {
   if (typeof value !== "string") return null;
+  const cached = colorCache.get(value);
+  if (cached !== undefined) return cached;
   const parsed = parseCssColor(value);
   if (!parsed) return null;
   const mapped = applyDarkFilter(parsed.r, parsed.g, parsed.b);
+  let out: string;
   if (parsed.alpha < 1) {
-    return `rgba(${mapped.r}, ${mapped.g}, ${mapped.b}, ${parsed.alpha})`;
+    out = `rgba(${mapped.r}, ${mapped.g}, ${mapped.b}, ${parsed.alpha})`;
+  } else if (parsed.family === "rgb") {
+    out = `rgb(${mapped.r}, ${mapped.g}, ${mapped.b})`;
+  } else {
+    out = `#${toHexByte(mapped.r)}${toHexByte(mapped.g)}${toHexByte(mapped.b)}`;
   }
-  if (parsed.family === "rgb") {
-    return `rgb(${mapped.r}, ${mapped.g}, ${mapped.b})`;
+  colorCache.set(value, out);
+  return out;
+}
+
+/**
+ * True while a dark drawing surface is mounted. Synced by the drawing
+ * wrapper during render (never in effects — cache canvases repaint inside
+ * Excalidraw's render commit, before any effect runs).
+ */
+let darkSurface = false;
+
+export function setDarkCanvasMapping(active: boolean): void {
+  darkSurface = active;
+}
+
+/**
+ * Depth counter for export brackets. Excalidraw's export engine paints its
+ * own canvases with `ctx.filter` dark inversion in bootstrapCanvas; while the
+ * counter is above zero, mapping is fully disabled so exports paint raw.
+ */
+let exportSuspendCount = 0;
+
+/**
+ * Run `run` with dark-color mapping suspended. Async-aware: the suspension
+ * stays active until the returned promise settles, because exportToSvg/
+ * exportToBlob paint inside their async pipeline.
+ */
+export function withDarkCanvasMappingSuspended<T>(run: () => T): T {
+  exportSuspendCount += 1;
+  try {
+    const out = run();
+    if (out instanceof Promise) {
+      return out.finally(() => {
+        exportSuspendCount -= 1;
+      }) as T;
+    }
+    exportSuspendCount -= 1;
+    return out;
+  } catch (err) {
+    exportSuspendCount -= 1;
+    throw err;
   }
-  return `#${toHexByte(mapped.r)}${toHexByte(mapped.g)}${toHexByte(mapped.b)}`;
+}
+
+/**
+ * Pure gating logic (exported for tests). Detached contexts (per-element
+ * cache canvases) map while a dark surface is mounted and no export is in
+ * flight; attached contexts additionally require their container to be dark.
+ */
+export function mappingDecision(
+  detached: boolean,
+  containerDark: boolean,
+): boolean {
+  if (exportSuspendCount > 0) return false;
+  if (!darkSurface) return false;
+  return detached || containerDark;
 }
 
 interface ContextScope {
@@ -144,14 +234,17 @@ function scopeFor(
   return scope;
 }
 
-/** True only for attached Excalidraw canvases while THEIR container is dark. */
+/** Attached canvases gate on their container class; detached ones on the flag. */
 function mappingActive(ctx: CanvasRenderingContext2D): boolean {
   const scope = scopeFor(ctx);
-  return (
-    scope !== null &&
-    scope.container !== null &&
-    scope.container.classList.contains("theme--dark")
-  );
+  if (scope === null) return false;
+  if (scope.container !== null) {
+    return mappingDecision(
+      false,
+      scope.container.classList.contains("theme--dark"),
+    );
+  }
+  return mappingDecision(true, false);
 }
 
 type StyleProp = "strokeStyle" | "fillStyle";

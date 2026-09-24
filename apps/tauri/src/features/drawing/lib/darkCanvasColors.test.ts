@@ -1,10 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   applyDarkFilter,
   installDarkCanvasColors,
   mapColorForDarkCanvas,
+  mappingDecision,
   parseCssColor,
+  setDarkCanvasMapping,
+  withDarkCanvasMappingSuspended,
 } from "./darkCanvasColors";
+
+/**
+ * Golden values are taken verbatim from upstream's own suite at the merged
+ * #10578 commit (packages/common/src/colors.test.ts, 2026-01-04) — the
+ * authoritative "CSS filter in JS" implementation. If upstream changes its
+ * expectations, these are the values to re-sync (then delete this module).
+ */
 
 describe("applyDarkFilter math", () => {
   it("maps black to light gray (invert 93% preserves gray through hue-rotate)", () => {
@@ -12,23 +22,49 @@ describe("applyDarkFilter math", () => {
     expect(applyDarkFilter(0, 0, 0)).toEqual({ r: 237, g: 237, b: 237 });
   });
 
-  it("keeps white white", () => {
-    expect(applyDarkFilter(255, 255, 255)).toEqual({
-      r: 255,
-      g: 255,
-      b: 255,
-    });
+  it("maps white to near-black — the real invert(93%), not a keep-white pass", () => {
+    // #ffffff -> #121212 upstream; the old `0.93*(255-v)+v` variant wrongly
+    // kept white white and drifted from the CSS filter for light colors.
+    expect(applyDarkFilter(255, 255, 255)).toEqual({ r: 18, g: 18, b: 18 });
   });
 
   it("turns red pale-cyan like the CSS filter does", () => {
-    // Hand-computed from invert(93%) then hue-rotate(180deg) matrices.
-    expect(applyDarkFilter(255, 0, 0)).toEqual({ r: 227, g: 245, b: 245 });
+    expect(applyDarkFilter(255, 0, 0)).toEqual({ r: 255, g: 144, b: 144 });
+  });
+
+  it("turns green mid-green", () => {
+    expect(applyDarkFilter(0, 255, 0)).toEqual({ r: 0, g: 143, b: 0 });
+  });
+
+  it("turns blue light-purple", () => {
+    expect(applyDarkFilter(0, 0, 255)).toEqual({ r: 205, g: 205, b: 255 });
   });
 
   it("clamps out-of-range channels", () => {
     const out = applyDarkFilter(-10, 300, 128);
     expect(out.r).toBeGreaterThanOrEqual(0);
     expect(out.g).toBeLessThanOrEqual(255);
+  });
+});
+
+describe("upstream golden parity (excalidraw#10578 colors.test.ts)", () => {
+  it("matches every upstream opaque expectation", () => {
+    expect(mapColorForDarkCanvas("#000000")).toBe("#ededed");
+    expect(mapColorForDarkCanvas("#ffffff")).toBe("#121212");
+    expect(mapColorForDarkCanvas("#ff0000")).toBe("#ff9090");
+    expect(mapColorForDarkCanvas("#00ff00")).toBe("#008f00");
+    expect(mapColorForDarkCanvas("#0000ff")).toBe("#cdcdff");
+    expect(mapColorForDarkCanvas("#f00")).toBe("#ff9090");
+    expect(mapColorForDarkCanvas("#ff0000ff")).toBe("#ff9090");
+    expect(mapColorForDarkCanvas("rgb(255, 0, 0)")).toBe("rgb(255, 144, 144)");
+  });
+
+  it("round-trips upstream's alpha case (rgba 0.5 stays 0.5)", () => {
+    // Upstream emits 8-char hex; we keep the input family with the same
+    // alpha — identical painted pixels.
+    expect(mapColorForDarkCanvas("rgba(255, 0, 0, 0.5)")).toBe(
+      "rgba(255, 144, 144, 0.5)",
+    );
   });
 });
 
@@ -55,15 +91,18 @@ describe("parseCssColor", () => {
 });
 
 describe("mapColorForDarkCanvas", () => {
-  it("maps hex to hex", () => {
+  it("maps hex to hex and memoizes per input string", () => {
     expect(mapColorForDarkCanvas("#000000")).toBe("#ededed");
-    expect(mapColorForDarkCanvas("#ffffff")).toBe("#ffffff");
+    expect(mapColorForDarkCanvas("#ffffff")).toBe("#121212");
+    // Repeated calls hit the cache; distinct inputs stay distinct.
+    expect(mapColorForDarkCanvas("#000000")).toBe("#ededed");
+    expect(mapColorForDarkCanvas("#ffffff")).toBe("#121212");
   });
 
   it("keeps the input family and alpha", () => {
-    expect(mapColorForDarkCanvas("rgb(255, 0, 0)")).toBe("rgb(227, 245, 245)");
+    expect(mapColorForDarkCanvas("rgb(255, 0, 0)")).toBe("rgb(255, 144, 144)");
     expect(mapColorForDarkCanvas("rgba(255, 0, 0, 0.5)")).toBe(
-      "rgba(227, 245, 245, 0.5)",
+      "rgba(255, 144, 144, 0.5)",
     );
   });
 
@@ -72,6 +111,72 @@ describe("mapColorForDarkCanvas", () => {
     expect(mapColorForDarkCanvas("red")).toBeNull();
     expect(mapColorForDarkCanvas(42)).toBeNull();
     expect(mapColorForDarkCanvas(null)).toBeNull();
+  });
+});
+
+describe("mappingDecision gating (cache-aware)", () => {
+  afterEach(() => {
+    setDarkCanvasMapping(false);
+  });
+
+  it("maps detached cache canvases only while a dark surface is mounted", () => {
+    expect(mappingDecision(true, false)).toBe(false);
+    setDarkCanvasMapping(true);
+    expect(mappingDecision(true, false)).toBe(true);
+  });
+
+  it("gates attached canvases on their container class", () => {
+    setDarkCanvasMapping(true);
+    expect(mappingDecision(false, true)).toBe(true);
+    expect(mappingDecision(false, false)).toBe(false);
+  });
+
+  it("never maps on a light surface, attached or detached", () => {
+    expect(mappingDecision(false, true)).toBe(false);
+    expect(mappingDecision(true, false)).toBe(false);
+  });
+
+  it("disables mapping entirely while an export is in flight (sync)", () => {
+    setDarkCanvasMapping(true);
+    withDarkCanvasMappingSuspended(() => {
+      expect(mappingDecision(true, false)).toBe(false);
+      expect(mappingDecision(false, true)).toBe(false);
+    });
+    expect(mappingDecision(true, false)).toBe(true);
+  });
+
+  it("holds the suspension across async work", async () => {
+    setDarkCanvasMapping(true);
+    await withDarkCanvasMappingSuspended(
+      () =>
+        new Promise<void>((resolve) => {
+          expect(mappingDecision(true, false)).toBe(false);
+          resolve();
+        }),
+    );
+    expect(mappingDecision(true, false)).toBe(true);
+  });
+
+  it("releases the suspension when the run throws", () => {
+    setDarkCanvasMapping(true);
+    expect(() =>
+      withDarkCanvasMappingSuspended(() => {
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    expect(mappingDecision(true, false)).toBe(true);
+  });
+
+  it("nests without leaking (counter, not boolean)", () => {
+    setDarkCanvasMapping(true);
+    withDarkCanvasMappingSuspended(() => {
+      withDarkCanvasMappingSuspended(() => {
+        setDarkCanvasMapping(true);
+        expect(mappingDecision(true, false)).toBe(false);
+      });
+      expect(mappingDecision(true, false)).toBe(false);
+    });
+    expect(mappingDecision(true, false)).toBe(true);
   });
 });
 
