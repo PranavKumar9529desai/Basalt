@@ -46,6 +46,7 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
   const tags = g.nodes.map((n) => n.tags);
   const attach = g.nodes.map((n) => n.is_attachment);
   const isTag = g.nodes.map((n) => n.is_tag);
+  const isFolder = g.nodes.map((n) => n.is_folder);
   const leafKinds = g.nodes.map((n) => n.leaf_kind ?? null);
   const edges =
     g.edges instanceof Uint32Array ? g.edges : Uint32Array.from(g.edges);
@@ -76,6 +77,7 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
     tags,
     attach,
     isTag,
+    isFolder,
     leafKinds,
     edges,
     edgeWeights,

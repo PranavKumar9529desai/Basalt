@@ -61,6 +61,7 @@ describe("decodeBinaryGraphSnapshot", () => {
         tags: ["tag1"],
         is_attachment: false,
         is_tag: false,
+        is_folder: false,
         cluster: 0,
       },
       {
@@ -68,6 +69,7 @@ describe("decodeBinaryGraphSnapshot", () => {
         tags: ["tag1", "tag2"],
         is_attachment: false,
         is_tag: false,
+        is_folder: false,
         cluster: 0,
       },
       {
@@ -75,6 +77,7 @@ describe("decodeBinaryGraphSnapshot", () => {
         tags: [],
         is_attachment: false,
         is_tag: true,
+        is_folder: false,
         cluster: 0,
       },
     ];
@@ -104,6 +107,7 @@ describe("decodeBinaryGraphSnapshot", () => {
         tags: ["t"],
         is_attachment: false,
         is_tag: false,
+        is_folder: false,
         cluster: 1,
       },
       {
@@ -111,6 +115,7 @@ describe("decodeBinaryGraphSnapshot", () => {
         tags: [],
         is_attachment: false,
         is_tag: false,
+        is_folder: false,
         cluster: 1,
       },
     ];

@@ -51,10 +51,25 @@ export interface DraggedFile {
   name: string;
 }
 
+/** Type of a wikilink/embed target — note or folder. */
+export type LinkTargetType = "note" | "folder";
+
+/** Resolved link target with enough info to open or reveal. */
+export interface LinkTarget {
+  type: LinkTargetType;
+  /** Vault-relative path (e.g. "Projects/Active" or "Notes/api.md"). */
+  path: string;
+  /** Display name (last path segment). */
+  name: string;
+  /** Same as path for folders; for notes, path without .md if needed. */
+  relPath: string;
+}
+
 /** Returned by `autocomplete_links` — used for wikilink completion only. */
 export interface LinkSuggestion {
   name: string;
   path: string;
+  type: LinkTargetType;
 }
 
 /**
