@@ -14,7 +14,10 @@ pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
 /// v4: `LeafKind` is a plain string on the wire (was untagged enum, which
 /// bincode could never deserialize — every v3 load failed). Old v3 files
 /// are rejected at the header, never fed to the deserializer.
-pub const CACHE_VERSION: u32 = 4;
+/// v5: `prepare_note_batch` no longer downgrades `.md` drawings/boards to
+/// `Markdown` — v4 caches carry poisoned `leaf_kind` values that unchanged
+/// mtimes would never reindex.
+pub const CACHE_VERSION: u32 = 5;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
