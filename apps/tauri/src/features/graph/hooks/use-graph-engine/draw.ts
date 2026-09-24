@@ -8,11 +8,7 @@
 //! array) just re-render with the new view. Hover hit-testing is GPU picking
 //! (renderer.pickNode), so there is no CPU spatial structure to maintain.
 
-import type { GraphRenderer } from "@workspace/graph";
 import type { EngineContext } from "./context";
-import { createRenderer } from "./scene";
-import { buildColorArray } from "../../lib/themeColors";
-import { buildColorContext } from "./theme";
 import { drawOverlayLabels } from "../../lib/labels";
 import { ARROW_EDGE_CAP, buildArrows } from "../../lib/geometry";
 import { project } from "./camera";
@@ -44,25 +40,6 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       const v = ctx.viewRef.current;
       let renderer = ctx.rendererRef.current;
       if (renderer) {
-        // Gesture LOD: while panning/dragging or inside the wheel burst,
-        // draw nodes only — edges + arrows ride the same gate, so the
-        // per-frame arrow CPU rebuild is skipped for free.
-        const gesturing =
-          ctx.dragRef.current !== null ||
-          ctx.panRef.current !== null ||
-          performance.now() - ctx.lastWheelRef.current < 150;
-        renderer.setShowEdges(!gesturing);
-        renderer.setShowArrows(!gesturing);
-        if (renderer.needsResourceRebuild()) {
-          // The GL context was lost/regrown — dispose and recreate the
-          // renderer with the current subset uploaded into it.
-          renderer.dispose();
-          renderer = reinitRenderer(ctx, glCanvas);
-          lastUploadedP = null;
-          if (!renderer) return;
-          renderer.setShowEdges(!gesturing);
-          renderer.setShowArrows(!gesturing);
-        }
         const positionsChanged = p !== lastUploadedP;
         if (positionsChanged) {
           renderer.setPositions(p);
@@ -136,33 +113,3 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   };
 }
 
-/**
- * Recreate the renderer after a resource rebuild (GL context regrow) and
- * re-upload the current subset: colors, edges, weights, hover flags. Note the
- * position upload is intentionally not repeated here — `startDrawLoop`'s
- * `lastUploadedP` tracks the same array, so the next draw skips it.
- */
-function reinitRenderer(
-  ctx: EngineContext,
-  glCanvas: HTMLCanvasElement | null,
-): GraphRenderer | null {
-  if (!glCanvas) return null;
-  const renderer = createRenderer(ctx, glCanvas);
-  renderer.resize(
-    glCanvas.clientWidth || 800,
-    glCanvas.clientHeight || 600,
-    window.devicePixelRatio || 1,
-  );
-  renderer.setSizes(ctx.sizesRef.current);
-  renderer.setColors(
-    buildColorArray(ctx.activeMapRef.current, buildColorContext(ctx)),
-  );
-  renderer.setEdges(
-    ctx.activeEdgesRef.current,
-    ctx.activeEdgesRef.current.length / 2,
-  );
-  renderer.setEdgeWeights(ctx.activeEdgeWeightsRef.current);
-  renderer.setFlags(ctx.flagsRef.current);
-  renderer.setEdgeFlags(ctx.edgeFlagsRef.current);
-  return renderer;
-}
