@@ -92,16 +92,12 @@ export interface ExcalidrawWrapperProps {
   onApiReady?: (api: ExcalidrawImperativeAPI) => void;
 }
 
-/** Detect light/dark from the document's data-theme attribute. */
+/** Read the binary mode signal written by ThemeProvider — never parse theme ids. */
 function detectTheme(): "light" | "dark" {
   if (typeof document === "undefined") return "dark";
-  const t = document.documentElement.dataset.theme ?? "";
-  if (["light", "latte", "solarized-light"].some((l) => t.includes(l)))
-    return "light";
-  if (t) return "dark";
-  return window.matchMedia("(prefers-color-scheme: light)").matches
-    ? "light"
-    : "dark";
+  const m = document.documentElement.dataset.themeMode;
+  if (m === "light") return "light";
+  return "dark";
 }
 
 const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
@@ -179,7 +175,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   useEffect(() => {
     const el = document.documentElement;
     const observer = new MutationObserver(() => setTheme(detectTheme()));
-    observer.observe(el, { attributes: true, attributeFilter: ["data-theme"] });
+    observer.observe(el, { attributes: true, attributeFilter: ["data-theme-mode"] });
     return () => observer.disconnect();
   }, []);
   // No unmount reset: StrictMode's simulated unmount fires cleanup between

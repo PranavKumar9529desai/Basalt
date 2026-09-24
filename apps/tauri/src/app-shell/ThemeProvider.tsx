@@ -1,5 +1,6 @@
 import {
   defaultThemeId,
+  themeMode,
   type ThemeId,
   type ThemeMeta,
   themes,
@@ -85,9 +86,9 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     storeTheme && themes.some((t) => t.id === storeTheme)
       ? (storeTheme as ThemeId)
       : initialThemeId;
-
   useLayoutEffect(() => {
     document.documentElement.setAttribute("data-theme", themeId);
+    document.documentElement.dataset.themeMode = themeMode(themeId);
     window.localStorage.setItem(STORAGE_KEY, themeId);
   }, [themeId]);
 

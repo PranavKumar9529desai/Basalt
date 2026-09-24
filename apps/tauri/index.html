@@ -14,6 +14,22 @@
       // module graph imports hoist/evaluate — to get the true bundle fetch+eval
       // cost, i.e. exactly how long the "Loading Basalt…" splash is visible.
       window.__basaltStart = performance.now();
+      // Pre-paint theme seed: set both attributes from the cached id before
+      // module eval so first paint carries the right theme. Id→mode pairs are
+      // hardcoded here; the runtime twin is themeMode() in
+      // @workspace/theme/manifest (ThemeProvider overwrites authoritatively
+      // on mount, so drift only costs one frame).
+      try {
+        var __id = window.localStorage.getItem("basalt.theme") || "dark";
+        var __mode =
+          __id === "light" ||
+          __id === "catppuccin-latte" ||
+          __id === "solarized-light"
+            ? "light"
+            : "dark";
+        document.documentElement.setAttribute("data-theme", __id);
+        document.documentElement.dataset.themeMode = __mode;
+      } catch (e) { /* private-mode: provider falls back on mount */ }
     </script>
     <style>
       html,

@@ -41,10 +41,9 @@ export function setRecolor(ctx: EngineContext): void {
 }
 
 /**
- * Re-derive theme colors when the theme changes (class/style mutations) and
- * reflect new edge/hover colors onto the renderer. Mirrors the original
- * mount-only effect; `ctx` is a bag of stable refs so the empty dep list is
- * intentional.
+ * Re-derive theme colors when the mode flips and reflect new edge/hover
+ * colors onto the renderer. Observes only the binary mode signal written by
+ * ThemeProvider; `readThemeColors` resolves the computed vars.
  */
 export function useThemeObserver(ctx: EngineContext): void {
   useEffect(() => {
@@ -57,7 +56,7 @@ export function useThemeObserver(ctx: EngineContext): void {
     });
     ro.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["style", "class", "data-theme"],
+      attributeFilter: ["data-theme-mode"],
     });
     return () => ro.disconnect();
     // ctx is composed solely of stable refs/setters — never identity-changes.
