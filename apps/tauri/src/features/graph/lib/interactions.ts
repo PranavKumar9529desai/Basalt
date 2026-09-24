@@ -77,9 +77,23 @@ export interface GraphHandlers {
   onUp: (e: MouseEvent) => void;
   onLeave: () => void;
   onContext: (e: MouseEvent) => void;
+  destroy: () => void;
 }
 
 export function createInteractions(ctx: InteractionsContext): GraphHandlers {
+  // Hover gate: mousemove bursts coalesce to one pick + sweep per frame.
+  // A pan gesture fires hundreds of moves/sec; each currently costs a GPU
+  // pick (full pick-FBO redraw + readPixels) plus O(n + E) flag sweeps.
+  let hoverRaf = 0;
+  let hoverX = -1;
+  let hoverY = -1;
+
+  const cancelHover = () => {
+    if (hoverRaf !== 0) {
+      cancelAnimationFrame(hoverRaf);
+      hoverRaf = 0;
+    }
+  };
   let cachedRect: DOMRect | null = null;
   const getRect = (): DOMRect => {
     if (!cachedRect) {
@@ -95,74 +109,60 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
 
   const hitTest = (sx: number, sy: number): number =>
     ctx.renderer.current?.pickNode(sx, sy) ?? -1;
-
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const [mx, my] = canvasCoords(e);
-    zoomAt(ctx.view.current, mx, my, e.deltaY);
-    ctx.lastWheel.current = performance.now();
+  const clearHoverVisuals = () => {
+    ctx.hover.current = -1;
+    ctx.setHover(null);
+    ctx.setPreview(null);
+    ctx.hoverFull.current = -1;
+    ctx.hoverFetch.current++;
+    if (ctx.flags.current.length > 0) ctx.flags.current.fill(0);
+    ctx.flagsDirty.current = true;
+    if (ctx.edgeFlags.current.length > 0) ctx.edgeFlags.current.fill(0);
+    ctx.edgeFlagsDirty.current = true;
+    ctx.hoverEdgeFull.current = -1;
+    ctx.renderer.current?.setHasHover(false);
     ctx.dirty.current = true;
+    ctx.canvas.style.cursor = "grab";
   };
-
-  const onDown = (e: MouseEvent) => {
-    if (e.button !== 0) return; // ignore right/middle — context menu handles those
-    ctx.setMenu(null);
-    const [mx, my] = canvasCoords(e);
-    ctx.down.current = { x: mx, y: my };
-    const hit = hitTest(mx, my);
-    if (hit >= 0) {
-      ctx.drag.current = { index: hit, moved: false };
-      ctx.canvas.style.cursor = "grabbing";
-    } else {
-      ctx.pan.current = { x: mx, y: my };
-      ctx.canvas.style.cursor = "grabbing";
-    }
-  };
-
-  const onMove = (e: MouseEvent) => {
-    const [mx, my] = canvasCoords(e);
-    if (ctx.drag.current) {
-      const [wx, wy] = ctx.toWorld(mx, my);
-      ctx.worker.current?.postMessage({
-        action: "pin",
-        index: ctx.drag.current.index,
-        x: wx,
-        y: wy,
-      });
-      ctx.drag.current.moved = true;
+  // Deferred hover body: runs at most once per frame with the latest coords.
+  // Null-guards the frame/renderer (rebuild or unmount may land between the
+  // event and this flush); compares full node ids so a same-subset-index
+  // after a rebuild does not keep a stale title.
+  const flushHover = (sx: number, sy: number) => {
+    const f = ctx.frame.current;
+    const renderer = ctx.renderer.current;
+    if (!f || !renderer || !ctx.canvas.isConnected) {
+      clearHoverVisuals();
       return;
     }
-    if (ctx.pan.current) {
-      const dx = mx - ctx.pan.current.x;
-      const dy = my - ctx.pan.current.y;
-      const v = ctx.view.current;
-      v.ox += dx;
-      v.oy += dy;
-      ctx.dirty.current = true;
-      ctx.pan.current = { x: mx, y: my };
-      return;
-    }
-    const hit = hitTest(mx, my);
-    const prevHover = ctx.hover.current;
+    if (ctx.drag.current || ctx.pan.current) return;
+    if (performance.now() - ctx.lastWheel.current < 150) return;
+    const hit = hitTest(sx, sy);
+    const prevFull =
+      ctx.hover.current >= 0
+        ? ctx.activeMap.current[ctx.hover.current]
+        : -1;
+    const hitFull = hit >= 0 ? ctx.activeMap.current[hit] : -1;
     ctx.hover.current = hit;
-    if (hit >= 0) {
-      const f = ctx.frame.current!;
+    if (hit >= 0 && hitFull !== undefined) {
       const [px, py] = ctx.toScreen(
         f.positions[hit * 2],
         f.positions[hit * 2 + 1],
       );
-      const full = ctx.activeMap.current[hit];
-      const nb = ctx.activeAdj.current[hit];
-      // Hover flags: hovered = 1, neighbor = 2, else 0.
+      const full = hitFull;
+      const nb = ctx.activeAdj.current[hit] ?? [];
       const fl = ctx.flags.current;
-      if (fl.length === ctx.activeMap.current.length) {
-        const nbSet = new Set(nb);
-        for (let i = 0; i < fl.length; i++) {
-          fl[i] = i === hit ? 1 : nbSet.has(i) ? 2 : 0;
+      const mapLen = ctx.activeMap.current.length;
+      if (fl.length === mapLen) {
+        for (let i = 0; i < fl.length; i++) fl[i] = 0;
+        fl[hit] = 1;
+        for (let k = 0; k < nb.length; k++) {
+          const j = nb[k];
+          if (j >= 0 && j < fl.length) fl[j] = 2;
         }
       }
       ctx.flagsDirty.current = true;
-      ctx.renderer.current?.setHasHover(true);
+      renderer.setHasHover(true);
       if (hit !== ctx.hoverEdgeFull.current) {
         ctx.hoverEdgeFull.current = hit;
         const ef = ctx.edgeFlags.current;
@@ -174,11 +174,12 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           ctx.edgeFlagsDirty.current = true;
         }
       }
-      const isTag = ctx.isTag.current[full];
+      const isTag = ctx.isTag.current[full] ?? false;
       const title = isTag
         ? `#${ctx.paths.current[full] ?? ""}`
         : basename(ctx.paths.current[full] ?? "");
       ctx.setHover({ x: px, y: py, title, full, isTag });
+      if (hitFull === prevFull && prevFull >= 0) return;
       if (isTag) {
         ctx.hoverFull.current = -1;
         ctx.setPreview(null);
@@ -208,19 +209,73 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         }
       }
       ctx.canvas.style.cursor = "pointer";
-    } else if (prevHover >= 0) {
-      ctx.flags.current.fill(0);
-      ctx.flagsDirty.current = true;
-      ctx.edgeFlags.current.fill(0);
-      ctx.edgeFlagsDirty.current = true;
-      ctx.hoverEdgeFull.current = -1;
-      ctx.renderer.current?.setHasHover(false);
-      ctx.setHover(null);
-      ctx.setPreview(null);
-      ctx.hoverFull.current = -1;
-      ctx.hoverFetch.current++;
-      if (hit !== prevHover) ctx.dirty.current = true;
-      ctx.canvas.style.cursor = "grab";
+    } else {
+      clearHoverVisuals();
+    }
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const [mx, my] = canvasCoords(e);
+    zoomAt(ctx.view.current, mx, my, e.deltaY);
+    ctx.lastWheel.current = performance.now();
+    ctx.dirty.current = true;
+  };
+
+  const onDown = (e: MouseEvent) => {
+    if (e.button !== 0) return; // ignore right/middle — context menu handles those
+    ctx.setMenu(null);
+    const [mx, my] = canvasCoords(e);
+    ctx.down.current = { x: mx, y: my };
+    const hit = hitTest(mx, my);
+    cancelHover();
+    if (ctx.hover.current >= 0) clearHoverVisuals();
+    if (hit >= 0) {
+      ctx.drag.current = { index: hit, moved: false };
+      ctx.canvas.style.cursor = "grabbing";
+    } else {
+      ctx.pan.current = { x: mx, y: my };
+      ctx.canvas.style.cursor = "grabbing";
+    }
+  };
+
+  // Drag pin + pan transform stay synchronous (the bench dispatches
+  // down/move/up back-to-back and reads stats without awaiting a frame);
+  // only the hover pick + sweeps are gated. Gesture start clears a stale
+  // tooltip synchronously so it never freezes mid-flight.
+  const onMove = (e: MouseEvent) => {
+    const [mx, my] = canvasCoords(e);
+    if (ctx.drag.current) {
+      const [wx, wy] = ctx.toWorld(mx, my);
+      ctx.worker.current?.postMessage({
+        action: "pin",
+        index: ctx.drag.current.index,
+        x: wx,
+        y: wy,
+      });
+      ctx.drag.current.moved = true;
+      return;
+    }
+    if (ctx.pan.current) {
+      const dx = mx - ctx.pan.current.x;
+      const dy = my - ctx.pan.current.y;
+      const v = ctx.view.current;
+      v.ox += dx;
+      v.oy += dy;
+      ctx.dirty.current = true;
+      ctx.pan.current = { x: mx, y: my };
+      return;
+    }
+    // Excerpt token bumped on the raw event so a queued A-flush cannot
+    // resolve under B's tooltip after a fast sweep.
+    ctx.hoverFetch.current++;
+    hoverX = mx;
+    hoverY = my;
+    if (hoverRaf === 0) {
+      hoverRaf = requestAnimationFrame(() => {
+        hoverRaf = 0;
+        flushHover(hoverX, hoverY);
+      });
     }
   };
 
@@ -245,10 +300,14 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.pan.current = null;
     ctx.down.current = null;
     ctx.canvas.style.cursor = "grab";
+    // Trailing restore: the draw loop is idle-unless-dirty, so the gesture's
+    // last edgeless frame would persist on a settled graph without this.
+    ctx.dirty.current = true;
   };
 
   const onLeave = () => {
     cachedRect = null;
+    cancelHover();
     ctx.hover.current = -1;
     ctx.setHover(null);
     ctx.setPreview(null);
@@ -281,6 +340,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       ctx.setMenu(null);
     }
   };
-
-  return { onWheel, onDown, onMove, onUp, onLeave, onContext };
+  return {
+    onWheel,
+    onDown,
+    onMove,
+    onUp,
+    onLeave,
+    onContext,
+    destroy: cancelHover,
+  };
 }

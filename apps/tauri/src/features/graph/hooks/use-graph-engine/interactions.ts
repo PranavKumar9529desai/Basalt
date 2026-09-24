@@ -59,6 +59,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
 
   return {
     destroy: () => {
+      handlers.destroy();
       glCanvas.removeEventListener("wheel", handlers.onWheel);
       glCanvas.removeEventListener("mousedown", handlers.onDown);
       window.removeEventListener("mousemove", handlers.onMove);

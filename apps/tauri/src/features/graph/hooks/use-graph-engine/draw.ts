@@ -44,6 +44,15 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       const v = ctx.viewRef.current;
       let renderer = ctx.rendererRef.current;
       if (renderer) {
+        // Gesture LOD: while panning/dragging or inside the wheel burst,
+        // draw nodes only — edges + arrows ride the same gate, so the
+        // per-frame arrow CPU rebuild is skipped for free.
+        const gesturing =
+          ctx.dragRef.current !== null ||
+          ctx.panRef.current !== null ||
+          performance.now() - ctx.lastWheelRef.current < 150;
+        renderer.setShowEdges(!gesturing);
+        renderer.setShowArrows(!gesturing);
         if (renderer.needsResourceRebuild()) {
           // The GL context was lost/regrown — dispose and recreate the
           // renderer with the current subset uploaded into it.
@@ -51,6 +60,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
           renderer = reinitRenderer(ctx, glCanvas);
           lastUploadedP = null;
           if (!renderer) return;
+          renderer.setShowEdges(!gesturing);
+          renderer.setShowArrows(!gesturing);
         }
         const positionsChanged = p !== lastUploadedP;
         if (positionsChanged) {
