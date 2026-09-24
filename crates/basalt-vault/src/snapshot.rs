@@ -12,7 +12,7 @@ use basalt_graph::NodeId;
 use basalt_types::LeafKind;
 use serde::Serialize;
 
-use crate::Vault;
+use crate::{NodeKind, Vault, build_flat_tree};
 
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
@@ -122,36 +122,11 @@ pub fn build_graph_snapshot(
         dense.insert(id, i as u32);
     }
 
-    // Collect all unique folder paths from the note paths
-    let folder_paths: Vec<String> = paths
-        .iter()
-        .flat_map(|p| {
-            Path::new(p)
-                .parent()
-                .and_then(|parent| parent.strip_prefix(root).ok())
-                .and_then(|p| p.to_str())
-                .map(|s| s.trim_start_matches('/').to_string())
-                .filter(|s| !s.is_empty())
-        })
+    let folder_paths: Vec<String> = build_flat_tree(vault, root)
+        .into_iter()
+        .filter(|node| node.kind == NodeKind::Folder)
+        .map(|node| node.rel_path)
         .collect();
-    // Also get intermediate parent folders
-    let mut all_folders: std::collections::HashSet<String> = folder_paths.iter().cloned().collect();
-    for p in &folder_paths {
-        let mut current = Path::new(p);
-        while let Some(parent) = current.parent() {
-            if let Some(parent_str) = parent.strip_prefix(root).ok().and_then(|p| p.to_str()) {
-                let ps = parent_str.trim_start_matches('/').to_string();
-                if !ps.is_empty() {
-                    all_folders.insert(ps);
-                }
-            } else {
-                break;
-            }
-            current = parent;
-        }
-    }
-    let mut folder_paths: Vec<String> = all_folders.into_iter().collect();
-    folder_paths.sort();
 
     // Add folder nodes
     let folder_start_idx = nodes.len();
@@ -160,6 +135,9 @@ pub fn build_graph_snapshot(
         let idx = (folder_start_idx + fi) as u32;
         // Register folder in resolver so `[[folder]]` resolves
         resolver.insert(fp.to_lowercase(), idx);
+        if let Some(base) = Path::new(fp).file_name().and_then(|name| name.to_str()) {
+            resolver.insert(base.to_lowercase(), idx);
+        }
         nodes.push(GraphNodeMeta {
             path: fp.clone(),
             tags: vec![],
@@ -192,7 +170,7 @@ pub fn build_graph_snapshot(
 
     // Build edges
     let mut pair_counts: HashMap<u64, u32> = HashMap::new();
-    
+
     // Note-to-note/tag edges (existing logic)
     for (src_id, targets) in vault.graph.iter_forward_links() {
         let Some(&u) = dense.get(&src_id) else {
@@ -230,35 +208,32 @@ pub fn build_graph_snapshot(
         }
     }
 
-    // Folder hierarchy edges (parent -> child folders)
     for fp in &folder_paths {
-        if let Some(parent) = Path::new(fp).parent() {
-            if let Some(parent_str) = parent.strip_prefix(root).ok().and_then(|p| p.to_str()) {
-                let parent_fp = parent_str.trim_start_matches('/').to_string();
-                if !parent_fp.is_empty() && folder_dense.contains_key(&parent_fp) {
-                    if let (Some(&u), Some(&v)) = (folder_dense.get(&parent_fp), folder_dense.get(fp)) {
-                        let key = (u as u64) << 32 | (v as u64);
-                        *pair_counts.entry(key).or_insert(0) += 10; // Strong spring for folder hierarchy
-                    }
-                }
-            }
-        }
+        let Some((parent, _)) = fp.rsplit_once('/') else {
+            continue;
+        };
+        let (Some(&parent_idx), Some(&folder_idx)) =
+            (folder_dense.get(parent), folder_dense.get(fp))
+        else {
+            continue;
+        };
+        let key = (parent_idx as u64) << 32 | folder_idx as u64;
+        *pair_counts.entry(key).or_insert(0) += 10;
     }
 
-    // Folder -> note edges (note's immediate parent folder)
-    for (i, p) in paths.iter().enumerate() {
-        let note_idx = i as u32;
-        if let Some(parent) = Path::new(p).parent() {
-            if let Some(parent_str) = parent.strip_prefix(root).ok().and_then(|p| p.to_str()) {
-                let parent_fp = parent_str.trim_start_matches('/').to_string();
-                if !parent_fp.is_empty() && folder_dense.contains_key(&parent_fp) {
-                    if let Some(&folder_idx) = folder_dense.get(&parent_fp) {
-                        let key = (folder_idx as u64) << 32 | (note_idx as u64);
-                        *pair_counts.entry(key).or_insert(0) += 5; // Medium spring for folder->note
-                    }
-                }
-            }
-        }
+    for (note_idx, path) in paths.iter().enumerate() {
+        let Ok(rel) = Path::new(path).strip_prefix(root) else {
+            continue;
+        };
+        let rel = rel.to_string_lossy();
+        let Some((parent, _)) = rel.rsplit_once('/') else {
+            continue;
+        };
+        let Some(&folder_idx) = folder_dense.get(parent) else {
+            continue;
+        };
+        let key = (folder_idx as u64) << 32 | note_idx as u64;
+        *pair_counts.entry(key).or_insert(0) += 5;
     }
 
     // Connection strength between two endpoints = number of resolved links
@@ -404,54 +379,62 @@ fn cc_clusters(node_count: usize, edges: &[u32]) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
     use std::fs;
-    use std::path::PathBuf;
-    use basalt_types::FileMetadata;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use tempfile::TempDir;
 
-    fn make_vault() -> (Vault, PathBuf) {
+    fn make_vault() -> (TempDir, Vault) {
         let dir = tempfile::tempdir().unwrap();
-        let vault_path = dir.path().to_path_buf();
         let mut vault = Vault::new();
-
-        // Helper to write a note
         let write_note = |vault: &mut Vault, rel: &str, content: &str| {
-            let path = vault_path.join(rel);
+            let path = dir.path().join(rel);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, content).unwrap();
-            vault.add_note(rel, content);
+            vault.add_note(path.to_str().unwrap(), content);
         };
 
-        write_note(&mut vault, "a.md", "[[b]]");
+        write_note(&mut vault, "a.md", "[[b]]\n[[folder/sub]]");
         write_note(&mut vault, "b.md", "");
         write_note(&mut vault, "folder/c.md", "[[a]]");
-        write_note(&mut vault, "folder/d.md", "");
         write_note(&mut vault, "folder/sub/e.md", "");
         write_note(&mut vault, "attach.png", "");
+        fs::create_dir(dir.path().join("empty")).unwrap();
 
-        (vault, vault_path)
+        (dir, vault)
     }
 
     #[test]
-    fn test_build_graph_snapshot_includes_folders() {
-        let (vault, vault_path) = make_vault();
-        let snap = build_graph_snapshot(&vault, &vault_path).unwrap();
-        
-        // Should have notes + folders + tags
-        let folder_nodes: Vec<_> = snap.nodes.iter().filter(|n| n.is_folder).collect();
-        assert!(!folder_nodes.is_empty(), "should have folder nodes");
-        
-        // Check specific folders exist
-        let folder_paths: std::collections::HashSet<_> = folder_nodes.iter().map(|n| n.path.as_str()).collect();
-        assert!(folder_paths.contains("folder"), "should have 'folder'");
-        assert!(folder_paths.contains("folder/sub"), "should have 'folder/sub'");
-        
-        // Folder nodes should have is_folder = true
-        for n in &folder_nodes {
-            assert!(n.is_folder, "folder node should have is_folder=true");
-            assert!(!n.is_tag, "folder should not be is_tag");
-            assert!(!n.is_attachment, "folder should not be attachment");
-        }
+    fn build_graph_snapshot_includes_folder_hierarchy_and_links() {
+        let (dir, vault) = make_vault();
+        let snapshot = build_graph_snapshot(&vault, dir.path()).unwrap();
+        let folder_paths: HashSet<&str> = snapshot
+            .nodes
+            .iter()
+            .filter(|node| node.is_folder)
+            .map(|node| node.path.as_str())
+            .collect();
+
+        assert!(folder_paths.contains("folder"));
+        assert!(folder_paths.contains("folder/sub"));
+        assert!(folder_paths.contains("empty"));
+
+        let node_index = |path: &str| {
+            snapshot
+                .nodes
+                .iter()
+                .position(|node| node.path == path || node.path.ends_with(path))
+                .unwrap() as u32
+        };
+        let edge_pairs: Vec<(u32, u32)> = snapshot
+            .edges
+            .chunks_exact(2)
+            .map(|pair| (pair[0], pair[1]))
+            .collect();
+
+        assert!(edge_pairs.contains(&(node_index("folder"), node_index("folder/sub"))));
+        assert!(edge_pairs.contains(&(node_index("folder"), node_index("c.md"))));
+        assert!(edge_pairs.contains(&(node_index("a.md"), node_index("folder/sub"))));
+        assert_eq!(snapshot.node_count as usize, snapshot.nodes.len());
     }
 
     #[test]
