@@ -31,6 +31,10 @@ describe("findLinkTarget", () => {
     );
   });
 
+  it("matches absolute folder paths", () => {
+    expect(findLinkTarget([folder], folder.path)?.type).toBe("folder");
+  });
+
   it("returns absolute note paths", () => {
     expect(findLinkTarget([note], "Active")?.path).toBe("/vault/Active.md");
   });

@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::Serialize;
 use tauri::State;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, FolderSuggestionCache};
 use crate::error::{AppError, AppResult};
 
 use super::common::{
@@ -14,7 +14,7 @@ use super::common::{
     write_markdown_note,
 };
 use basalt_types::path_utils::resolve_creation_path;
-use basalt_vault::{BacklinkContext, NodeKind, fast_scan_flat_tree};
+use basalt_vault::BacklinkContext;
 mod rename;
 mod rename_attachments;
 pub use rename::rename_note;
@@ -61,16 +61,20 @@ pub struct LinkSuggestion {
     #[serde(rename = "type")]
     pub target_type: LinkSuggestionType,
 }
-fn folder_suggestions(root: &Path, prefix: &str) -> Vec<(String, String)> {
+fn folder_suggestions(
+    root: &Path,
+    prefix: &str,
+    cache: &mut FolderSuggestionCache,
+) -> Vec<(String, String)> {
     let prefix = prefix.to_lowercase();
-    fast_scan_flat_tree(root)
-        .into_iter()
-        .filter(|node| node.kind == NodeKind::Folder)
-        .filter(|node| {
-            node.rel_path.to_lowercase().starts_with(&prefix)
-                || node.name.to_lowercase().starts_with(&prefix)
+    cache
+        .get_or_scan(root)
+        .iter()
+        .filter(|(folder, _)| {
+            let name = folder.rsplit('/').next().unwrap_or(folder);
+            folder.to_lowercase().starts_with(&prefix) || name.to_lowercase().starts_with(&prefix)
         })
-        .map(|node| (node.rel_path, node.path))
+        .cloned()
         .collect()
 }
 
@@ -102,8 +106,12 @@ pub fn autocomplete_links(
         })
         .collect();
     if let Some(root) = vault_root {
+        let mut cache = state
+            .folder_suggestions
+            .write()
+            .map_err(|_| AppError::LockPoisoned("folder suggestions"))?;
         suggestions.extend(
-            folder_suggestions(&root, &prefix)
+            folder_suggestions(&root, &prefix, &mut cache)
                 .into_iter()
                 .map(|(name, path)| LinkSuggestion {
                     name,
@@ -276,9 +284,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("Projects/Active")).unwrap();
         std::fs::create_dir_all(dir.path().join("Empty")).unwrap();
+        let mut cache = FolderSuggestionCache::default();
 
         assert_eq!(
-            folder_suggestions(dir.path(), "Projects/Act"),
+            folder_suggestions(dir.path(), "Projects/Act", &mut cache),
             vec![(
                 "Projects/Active".to_string(),
                 dir.path()
@@ -287,8 +296,11 @@ mod tests {
                     .to_string()
             )]
         );
-        assert_eq!(folder_suggestions(dir.path(), "active").len(), 1);
-        assert_eq!(folder_suggestions(dir.path(), "Empty").len(), 1);
+        assert_eq!(
+            folder_suggestions(dir.path(), "active", &mut cache).len(),
+            1
+        );
+        assert_eq!(folder_suggestions(dir.path(), "Empty", &mut cache).len(), 1);
     }
 
     #[test]

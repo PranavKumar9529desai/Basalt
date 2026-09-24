@@ -12,7 +12,7 @@ export type {
 } from "./block-widgets/task-query-widget";
 export type FetchLinksFn = (
   query: string,
-) => Promise<Array<{ name: string; path: string }>>;
+) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
 export type FetchTagsFn = (query: string) => Promise<string[]>;
 
 /**

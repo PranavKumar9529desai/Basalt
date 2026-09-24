@@ -160,14 +160,15 @@ export function useVaultController(
     contextMenu.menuState.target,
   ]);
 
+  const selectOne = selection.selectOne;
   const selectNode = useCallback(
     (relPath: string) => {
       const target = treeNodes.find((node) => node.relPath === relPath);
       if (!target) return;
       openFolder(relPath);
-      selection.selectOne(target.path);
+      selectOne(target.path);
     },
-    [openFolder, selection, treeNodes],
+    [openFolder, selectOne, treeNodes],
   );
 
   const {

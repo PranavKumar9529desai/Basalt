@@ -2,9 +2,44 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use basalt_search::SearchState;
-use basalt_vault::{watcher::VaultWatcher, Vault};
+use basalt_vault::{Vault, watcher::VaultWatcher};
+
+pub struct FolderSuggestionCache {
+    root: Option<PathBuf>,
+    scanned_at: Option<Instant>,
+    folders: Vec<(String, String)>,
+}
+
+impl FolderSuggestionCache {
+    pub fn get_or_scan(&mut self, root: &std::path::Path) -> &[(String, String)] {
+        let stale = self
+            .scanned_at
+            .is_none_or(|scanned_at| scanned_at.elapsed() > Duration::from_secs(2));
+        if self.root.as_deref() != Some(root) || stale {
+            self.folders = basalt_vault::fast_scan_flat_tree(root)
+                .into_iter()
+                .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
+                .map(|node| (node.rel_path, node.path))
+                .collect();
+            self.root = Some(root.to_path_buf());
+            self.scanned_at = Some(Instant::now());
+        }
+        &self.folders
+    }
+}
+
+impl Default for FolderSuggestionCache {
+    fn default() -> Self {
+        Self {
+            root: None,
+            scanned_at: None,
+            folders: Vec::new(),
+        }
+    }
+}
 
 /// Global application state shared across Tauri COMMANDS.
 pub struct AppState {
@@ -33,6 +68,7 @@ pub struct AppState {
     /// In-flight `ui::prompt` requests: parked by the prompt port when a guest
     /// blocks, completed by the `plugin_ui_prompt_result` command (webview).
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
+    pub folder_suggestions: RwLock<FolderSuggestionCache>,
 }
 
 impl Default for AppState {
@@ -47,6 +83,7 @@ impl Default for AppState {
             plugins: Arc::new(Mutex::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
+            folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
         }
     }
 }

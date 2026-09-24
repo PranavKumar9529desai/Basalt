@@ -104,7 +104,13 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return tc.tag[h % tc.tag.length];
   }
-  if (ctx.isFolder[full]) return tc.folder;
+  if (ctx.isFolder[full]) {
+    if (mode !== "folder") return tc.folder;
+    const path = ctx.paths[full] ?? "";
+    let hash = 0;
+    for (const char of path) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return tc.tag[hash % tc.tag.length];
+  }
   if (ctx.attach[full]) return tc.attachment;
   if (mode === "single") return tc.note;
   if (mode === "cluster" && ctx.clusterCount > 1) {

@@ -78,7 +78,8 @@ export function createSuggestionsPlugin(
             options: results.map(
               (res) =>
                 ({
-                  label: res.name,
+                  label:
+                    res.type === "folder" ? `Folder · ${res.name}` : res.name,
                   type: "text",
                   apply: (view, _completion, from, to) => {
                     // If closeBrackets already inserted ]], don't add more —
