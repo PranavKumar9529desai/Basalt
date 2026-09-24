@@ -84,6 +84,9 @@ export class GraphRenderer {
     this.frame.setHasHover(v);
   }
 
+  setShowEdges(v: boolean): void {
+    this.frame.setShowEdges(v);
+  }
   setShowArrows(v: boolean): void {
     this.frame.setShowArrows(v);
   }

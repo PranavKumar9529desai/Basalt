@@ -38,6 +38,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     hoverFetch: ctx.hoverFetchRef,
     hoverFull: ctx.hoverFullRef,
     dirty: ctx.dirtyRef,
+    lastWheel: ctx.lastWheelRef,
     worker: ctx.workerRef,
     openNote: ctx.openNoteRef,
     setMenu: ctx.setMenu,

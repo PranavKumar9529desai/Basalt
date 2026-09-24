@@ -19,6 +19,7 @@ export class FrameRenderer {
   private cssH = 600;
   private dpr = 1;
   private showArrows = true;
+  private showEdges = true;
   private hasHover = false;
   private view: GraphTransform = { scale: 1, ox: 0, oy: 0 };
 
@@ -71,6 +72,9 @@ export class FrameRenderer {
 
   setShowArrows(v: boolean): void {
     this.showArrows = v;
+  }
+  setShowEdges(v: boolean): void {
+    this.showEdges = v;
   }
   setEdgeColor(c: [number, number, number]): void {
     this.edgeColor = c;
@@ -197,7 +201,7 @@ export class FrameRenderer {
     // Edges (instanced variable-width quads; weight drives thickness). Drawn
     // first so nodes sit on top of their connections. TexelFetch path binds
     // the positions texture the vertex shader samples for endpoints.
-    if (this.buffers.edgeCount > 0) {
+    if (this.showEdges && this.buffers.edgeCount > 0) {
       gl.useProgram(this.progs.progEdge);
       gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uEdgeScale, v.scale);
@@ -273,3 +277,4 @@ export class FrameRenderer {
     this.pickH = 0;
   }
 }
+

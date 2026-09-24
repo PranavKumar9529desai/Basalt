@@ -58,6 +58,7 @@ export interface InteractionsContext {
   hoverFetch: Ref<number>;
   hoverFull: Ref<number>;
   dirty: Ref<boolean>;
+  lastWheel: Ref<number>;
   worker: Ref<Worker | null>;
   openNote: Ref<(path: string) => void>;
   setMenu: (menu: MenuState | null) => void;
@@ -99,6 +100,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     e.preventDefault();
     const [mx, my] = canvasCoords(e);
     zoomAt(ctx.view.current, mx, my, e.deltaY);
+    ctx.lastWheel.current = performance.now();
     ctx.dirty.current = true;
   };
 

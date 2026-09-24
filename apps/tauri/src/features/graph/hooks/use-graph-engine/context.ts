@@ -97,6 +97,8 @@ export interface EngineContext {
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
   lastArrowScaleRef: Ref<number>;
+  /** performance.now() of the last wheel event — shared gesture LOD clock. */
+  lastWheelRef: Ref<number>;
   dirtyRef: Ref<boolean>;
   excerptCacheRef: Ref<Map<string, string>>;
   hoverFetchRef: Ref<number>;
@@ -178,6 +180,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const sizesRef = useRef<Float32Array>(new Float32Array(0));
   const scaleInputsRef = useRef<Float32Array>(new Float32Array(0));
   const arrowOutRef = useRef(new Float32Array(0));
+  const lastWheelRef = useRef(Number.NEGATIVE_INFINITY);
   const lastArrowFrameRef = useRef<GraphFrame | null>(null);
   const lastArrowScaleRef = useRef(1);
   const dirtyRef = useRef(true);
@@ -233,6 +236,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     scaleInputsRef,
     arrowOutRef,
     lastArrowFrameRef,
+    lastWheelRef,
     lastArrowScaleRef,
     dirtyRef,
     excerptCacheRef,
