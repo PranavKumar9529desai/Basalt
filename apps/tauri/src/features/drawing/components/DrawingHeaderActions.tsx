@@ -12,6 +12,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
@@ -82,44 +83,50 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
           sideOffset={0}
           className="min-w-[160px] p-2"
         >
-          <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
-            Drawing
-          </DropdownMenuLabel>
-          <DropdownMenuItem onClick={onToggleViewMode}>
-            {viewMode === "canvas" ? (
-              <>
-                <IconCode size={13} />
-                <span>Raw Markdown</span>
-              </>
-            ) : (
-              <>
-                <IconPalette size={13} />
-                <span>Canvas</span>
-              </>
-            )}
-          </DropdownMenuItem>
-
-          {viewMode === "canvas" && onZoomToFit && (
-            <DropdownMenuItem onClick={onZoomToFit}>
-              <IconMaximize size={13} />
-              <span>Zoom to fit</span>
+          {/* Base UI Menu.GroupLabel throws MenuGroupRootContext outside a
+              Menu.Group - every label must sit in its own group. */}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+              Drawing
+            </DropdownMenuLabel>
+            <DropdownMenuItem onClick={onToggleViewMode}>
+              {viewMode === "canvas" ? (
+                <>
+                  <IconCode size={13} />
+                  <span>Raw Markdown</span>
+                </>
+              ) : (
+                <>
+                  <IconPalette size={13} />
+                  <span>Canvas</span>
+                </>
+              )}
             </DropdownMenuItem>
-          )}
+
+            {viewMode === "canvas" && onZoomToFit && (
+              <DropdownMenuItem onClick={onZoomToFit}>
+                <IconMaximize size={13} />
+                <span>Zoom to fit</span>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
 
           {viewMode === "canvas" && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
-                Export
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={onExportSvg}>
-                <IconDownload size={13} />
-                <span>SVG</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onExportPng}>
-                <IconPhoto size={13} />
-                <span>PNG</span>
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+                  Export
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={onExportSvg}>
+                  <IconDownload size={13} />
+                  <span>SVG</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onExportPng}>
+                  <IconPhoto size={13} />
+                  <span>PNG</span>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </>
           )}
         </DropdownMenuContent>
