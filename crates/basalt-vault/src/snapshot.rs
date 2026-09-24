@@ -122,10 +122,11 @@ pub fn build_graph_snapshot(
         dense.insert(id, i as u32);
     }
 
-    let folder_paths: Vec<String> = build_flat_tree(vault, root)
-        .into_iter()
+    let flat_tree = build_flat_tree(vault, root);
+    let folder_paths: Vec<String> = flat_tree
+        .iter()
         .filter(|node| node.kind == NodeKind::Folder)
-        .map(|node| node.rel_path)
+        .map(|node| node.rel_path.clone())
         .collect();
 
     // Add folder nodes
@@ -221,12 +222,16 @@ pub fn build_graph_snapshot(
         *pair_counts.entry(key).or_insert(0) += 10;
     }
 
-    for (note_idx, path) in paths.iter().enumerate() {
-        let Ok(rel) = Path::new(path).strip_prefix(root) else {
+    let note_indices: HashMap<&str, u32> = paths
+        .iter()
+        .enumerate()
+        .map(|(index, path)| (path.as_str(), index as u32))
+        .collect();
+    for node in flat_tree.iter().filter(|node| node.kind == NodeKind::File) {
+        let Some(&note_idx) = note_indices.get(node.path.as_str()) else {
             continue;
         };
-        let rel = rel.to_string_lossy();
-        let Some((parent, _)) = rel.rsplit_once('/') else {
+        let Some((parent, _)) = node.rel_path.rsplit_once('/') else {
             continue;
         };
         let Some(&folder_idx) = folder_dense.get(parent) else {

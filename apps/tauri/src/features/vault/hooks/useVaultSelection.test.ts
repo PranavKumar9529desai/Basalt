@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import type { FlatTreeNode } from "../types";
 import { useVaultSelectionState } from "./useVaultSelection";
-import { findLinkTarget } from "./useVaultTree";
+import { findLinkTarget } from "../lib/links";
 import { mouse, node } from "./testUtils";
 
 const A = node("a.md", "file", 0);

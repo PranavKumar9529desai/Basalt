@@ -58,6 +58,17 @@ export function FileTree({
     paddingEnd: 8,
   });
 
+  const selectedIndex =
+    selectedIds?.size === 1
+      ? nodes.findIndex((node) => selectedIds.has(node.id))
+      : -1;
+
+  useEffect(() => {
+    if (selectedIndex >= 0) {
+      virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
+    }
+  }, [selectedIndex, virtualizer]);
+
   return (
     <ScrollArea
       viewportRef={scrollRef}
@@ -80,17 +91,6 @@ export function FileTree({
         >
           {virtualizer.getVirtualItems().map((vItem) => {
             const node = nodes[vItem.index];
-            const selectedIndex =
-              selectedIds?.size === 1
-                ? nodes.findIndex((node) => selectedIds.has(node.id))
-                : -1;
-
-            useEffect(() => {
-              if (selectedIndex >= 0) {
-                virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
-              }
-            }, [selectedIndex]);
-
             return (
               <FileTreeNode
                 key={node.id}

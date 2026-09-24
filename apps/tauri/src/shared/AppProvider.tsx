@@ -68,7 +68,6 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     [treeNodes],
   );
 
-  // Find a link target (note or folder) by name — folders take precedence.
   const findLinkTargetFn = useCallback(
     (name: string) => findLinkTarget(treeNodes, name),
     [treeNodes],
@@ -148,8 +147,6 @@ const AppContext = createContext<AppContextValue | null>(null);
 interface WorkspaceActions {
   openNote: AppContextValue["openNote"];
   findNote: AppContextValue["findNote"];
-  findLinkTarget: AppContextValue["findLinkTarget"];
-  revealFolder: AppContextValue["revealFolder"];
   createNoteFromQuery: AppContextValue["createNoteFromQuery"];
 }
 
@@ -177,17 +174,9 @@ export function AppProvider({
     () => ({
       openNote: value.openNote,
       findNote: value.findNote,
-      findLinkTarget: value.findLinkTarget,
-      revealFolder: value.revealFolder,
       createNoteFromQuery: value.createNoteFromQuery,
     }),
-    [
-      value.openNote,
-      value.findNote,
-      value.findLinkTarget,
-      value.revealFolder,
-      value.createNoteFromQuery,
-    ],
+    [value.openNote, value.findNote, value.createNoteFromQuery],
   );
   return (
     <AppContext.Provider value={value}>

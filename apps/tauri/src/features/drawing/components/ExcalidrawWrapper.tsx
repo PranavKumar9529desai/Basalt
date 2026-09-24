@@ -157,9 +157,8 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       }
       const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
       const found = findLinkTarget(target);
-      if (!found) return;
-      if (found.type === "folder") revealFolder(found.relPath);
-      else openNote(found.path);
+      if (found?.type === "folder") revealFolder(found.relPath);
+      else openNote(found?.path ?? target);
     },
     [findLinkTarget, openNote, revealFolder],
   );

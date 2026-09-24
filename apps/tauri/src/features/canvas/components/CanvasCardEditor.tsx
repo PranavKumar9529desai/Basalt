@@ -96,10 +96,10 @@ export function CanvasCardEditor({
 
   const onOpenLink = useCallback(
     (target: string) => {
-      const resolved = services?.findLinkTarget(target);
-      if (!resolved) return;
-      if (resolved.type === "folder") services?.revealFolder(resolved.relPath);
-      else services?.openNote(resolved.path);
+      if (!services) return;
+      const resolved = services.findLinkTarget(target);
+      if (resolved?.type === "folder") services.revealFolder(resolved.relPath);
+      else services.openNote(resolved?.path ?? target);
     },
     [services],
   );
