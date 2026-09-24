@@ -6,6 +6,7 @@ import { segmentsOf } from "@workspace/ui";
 
 export interface ThemeColors {
   note: [number, number, number];
+  folder: [number, number, number];
   attachment: [number, number, number];
   tag: [number, number, number][];
   tagFill: [number, number, number];
@@ -17,6 +18,7 @@ export interface ThemeColors {
 
 export const FALLBACK_COLORS: ThemeColors = {
   note: [1, 0.416, 0],
+  folder: [0.35, 0.65, 1],
   attachment: [0.54, 0.58, 0.6],
   tag: [
     [0.3, 0.76, 1],
@@ -59,6 +61,7 @@ export function readThemeColors(): ThemeColors {
   };
   return {
     note: resolve("--sat-graph-node", "#ff6a00"),
+    folder: resolve("--sat-graph-folder", "#58a6ff"),
     attachment: resolve("--sat-graph-attachment", "#8b949e"),
     tag: [
       resolve("--sat-accent-primary", "#4cc2ff"),
@@ -80,6 +83,7 @@ export interface ColorContext {
   colors: ThemeColors;
   mode: GraphColorMode;
   isTag: boolean[];
+  isFolder: boolean[];
   paths: string[];
   attach: boolean[];
   cluster: Uint32Array;
@@ -100,6 +104,7 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return tc.tag[h % tc.tag.length];
   }
+  if (ctx.isFolder[full]) return tc.folder;
   if (ctx.attach[full]) return tc.attachment;
   if (mode === "single") return tc.note;
   if (mode === "cluster" && ctx.clusterCount > 1) {

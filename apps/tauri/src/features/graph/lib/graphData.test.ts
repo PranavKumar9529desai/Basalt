@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { decodeBinaryGraphSnapshot, snapshotToGraphData } from "./graphData";
 import type { GraphNodeMeta } from "../types";
+import { buildColorArray, FALLBACK_COLORS } from "./themeColors";
 
 describe("decodeBinaryGraphSnapshot", () => {
   function createTestBinarySnapshot(
@@ -116,6 +117,23 @@ describe("decodeBinaryGraphSnapshot", () => {
       decodeBinaryGraphSnapshot(createTestBinarySnapshot(nodes, [0, 1], [5])),
     );
     expect(data.isFolder).toEqual([false, true]);
+  });
+
+  it("colors folder nodes distinctly", () => {
+    const colors = buildColorArray([0, 1], {
+      colors: FALLBACK_COLORS,
+      mode: "single",
+      isTag: [false, false],
+      isFolder: [false, true],
+      paths: ["note.md", "Projects"],
+      attach: [false, false],
+      cluster: new Uint32Array(2),
+      clusterCount: 1,
+      tags: [[], []],
+    });
+    expect(colors[3]).toBeCloseTo(FALLBACK_COLORS.folder[0]);
+    expect(colors[4]).toBeCloseTo(FALLBACK_COLORS.folder[1]);
+    expect(colors[5]).toBeCloseTo(FALLBACK_COLORS.folder[2]);
   });
 
   it("throws error on invalid magic bytes", () => {

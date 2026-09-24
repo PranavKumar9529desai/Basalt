@@ -16,6 +16,7 @@ export function buildColorContext(ctx: EngineContext): ColorContext {
     colors: ctx.themeColorsRef.current,
     mode: ctx.controls.current.colorMode,
     isTag: ctx.isTagRef.current,
+    isFolder: ctx.isFolderRef.current,
     paths: ctx.pathsRef.current,
     attach: ctx.attachRef.current,
     cluster: ctx.clusterRef.current,
