@@ -109,6 +109,29 @@ describe("tabs core slice", () => {
       expect(Object.keys(store.getState().tabs)).toHaveLength(1);
     });
 
+    it("reconciles a stale leafType when the index lands after first open", () => {
+      const id = store
+        .getState()
+        .openInPreview({ path: "scene.excalidraw.md", leafType: "markdown" });
+      expect(store.getState().tabs[id].leafType).toBe("markdown");
+      const id2 = store
+        .getState()
+        .openInPreview({ path: "scene.excalidraw.md", leafType: "drawing" });
+      expect(id2).toBe(id);
+      expect(store.getState().tabs[id].leafType).toBe("drawing");
+    });
+
+    it("reconciles a stale leafType on pinned reopen", () => {
+      const id = store
+        .getState()
+        .openPinned({ path: "board.canvas", leafType: "markdown" });
+      const id2 = store
+        .getState()
+        .openPinned({ path: "board.canvas", leafType: "canvas" });
+      expect(id2).toBe(id);
+      expect(store.getState().tabs[id].leafType).toBe("canvas");
+    });
+
     it("re-finds a moved tab by path and keeps its original id (stranding guard)", () => {
       const id1 = store.getState().openInPreview({ path: "docs/old.md" });
       store

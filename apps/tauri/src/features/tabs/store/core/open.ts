@@ -83,6 +83,16 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
           },
         }));
       }
+      // Reconcile stale leaf kinds: the tab froze leafType at first open, but
+      // the index may have landed since (drawing first opened as markdown).
+      if (note.leafType && note.leafType !== existingTab.leafType) {
+        set((s) => ({
+          tabs: {
+            ...s.tabs,
+            [targetId]: { ...s.tabs[targetId], leafType: note.leafType },
+          },
+        }));
+      }
       if (activate) get().activateTab(targetId);
       return targetId;
     }
@@ -214,6 +224,16 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
           tabs: {
             ...s.tabs,
             [targetId]: { ...s.tabs[targetId], renameOnOpen: true },
+          },
+        }));
+      }
+      // Reconcile stale leaf kinds: the tab froze leafType at first open, but
+      // the index may have landed since (drawing first opened as markdown).
+      if (note.leafType && note.leafType !== existingTab.leafType) {
+        set((s) => ({
+          tabs: {
+            ...s.tabs,
+            [targetId]: { ...s.tabs[targetId], leafType: note.leafType },
           },
         }));
       }
