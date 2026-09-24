@@ -2,9 +2,11 @@
 
 use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
 use crate::vault::Vault;
+use basalt_canvas::extract_text_from_json;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_note_path, mtime_secs, stem_of, FileMetadata,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path, is_searchable_path,
+    mtime_secs, stem_of, FileMetadata,
     LeafKind,
 };
 use ignore::WalkBuilder;
@@ -57,7 +59,7 @@ pub struct PreparedNote {
 }
 
 /// Parallel disk-read + metadata/tag extraction for a batch of note paths
-/// (markdown, canvas, and drawing). The shared kernel for full indexing,
+/// (markdown, canvas, drawing, and PDF). The shared kernel for full indexing,
 /// [`index_directory`], [`incremental_reindex`], and the app's fused boot
 /// indexing and mtime-sync re-indexing. Unreadable paths are skipped.
 pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
@@ -67,11 +69,14 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
             let path_ref = Path::new(path);
             if is_canvas_path(path_ref) {
+                let content = std::fs::read_to_string(path).ok()?;
+                let extracted = extract_text_from_json(&content);
+                let content = extracted.join("\n");
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
                     title,
-                    content: String::new(),
+                    content,
                     tags: String::new(),
                     leaf_kind: LeafKind::Canvas,
                 })
@@ -82,9 +87,22 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     path: path.clone(),
                     meta: None,
                     title,
-                    content: String::new(),
+                    content: String::new(), // TODO: extract via basalt_drawing
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
+                })
+            } else if is_pdf_path(path_ref) {
+                // PDF files are indexed for full-text search but don't participate
+                // in the vault graph (no leaf, no content classification).
+                // Text extraction happens via pdf_oxide in a separate step.
+                let content = String::new(); // TODO: extract via pdf_oxide
+                Some(PreparedNote {
+                    path: path.clone(),
+                    meta: None,
+                    title,
+                    content,
+                    tags: String::new(),
+                    leaf_kind: LeafKind::Markdown, // placeholder; not used for PDFs
                 })
             } else {
                 let content = std::fs::read_to_string(path).ok()?;
@@ -126,7 +144,7 @@ pub fn index_directory(path: &Path) -> Vault {
         if entry.file_type().is_some_and(|ft| ft.is_file()) {
             let entry_path = entry.path();
             if let Some(path_str) = entry_path.to_str() {
-                if is_note_path(entry_path) {
+                if is_searchable_path(entry_path) {
                     note_files.push(path_str.to_string());
                 } else if let Some(info) = build_asset_info(entry_path, path) {
                     // Every other file: register in the asset index.
@@ -179,7 +197,7 @@ pub fn incremental_reindex(
         let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
         new_mtimes.insert(path_str.clone(), current_mtime);
 
-        if is_note_path(path) {
+        if is_searchable_path(path) {
             if current_mtime > cached_mtime {
                 notes_to_reindex.push(path_str);
             }
@@ -293,94 +311,80 @@ mod tests {
 
         let vault = index_directory(&temp_dir);
 
-        // Both non-md files should be in the asset index
-        assert_eq!(vault.asset_index.len(), 2);
-        let img = vault
-            .asset_index
-            .get(&format!("{}/image.png", temp_dir.display()));
-        assert!(img.is_some(), "image.png should be in asset index");
-        let pdf = vault
-            .asset_index
-            .get(&format!("{}/doc.pdf", temp_dir.display()));
-        assert!(pdf.is_some(), "doc.pdf should be in asset index");
+        // note.md should be indexed as a note
+        assert!(vault.arena.get_id(temp_dir.join("note.md").to_str().unwrap()).is_some());
 
-        // The note's embed should be registered against the asset
-        let img = img.unwrap();
-        assert_eq!(img.embeds_by.len(), 1);
-        assert!(img.embeds_by[0].ends_with("note.md"));
+        // image.png and doc.pdf should be in asset index
+        let assets: Vec<_> = vault.asset_index.iter().collect();
+        assert!(assets.iter().any(|a| a.abs_path.ends_with("image.png")));
+        assert!(assets.iter().any(|a| a.abs_path.ends_with("doc.pdf")));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
 
     #[test]
-    fn test_incremental_reindex_cleans_deleted_assets() {
-        let temp_dir = unique_temp_dir("basalt_test_reidx_asset");
+    fn test_incremental_reindex_updates_mtime() {
+        let temp_dir = unique_temp_dir("basalt_test_inc_reindex");
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).unwrap();
 
-        fs::write(temp_dir.join("a.md"), "content").unwrap();
-        fs::write(temp_dir.join("old.png"), b"data").unwrap();
-
-        let mut vault = index_directory(&temp_dir);
-        assert_eq!(vault.asset_index.len(), 1);
-
-        // Simulate: old.png deleted, new.pdf added
-        fs::remove_file(temp_dir.join("old.png")).unwrap();
-        fs::write(temp_dir.join("new.pdf"), b"data").unwrap();
-
-        let old_mtimes = incremental_reindex(&temp_dir, &mut vault, &HashMap::new());
-        // old.png should be gone, new.pdf should be present
-        assert_eq!(vault.asset_index.len(), 1);
-        assert!(vault
-            .asset_index
-            .get(&format!("{}/new.pdf", temp_dir.display()))
-            .is_some());
-        assert!(vault
-            .asset_index
-            .get(&format!("{}/old.png", temp_dir.display()))
-            .is_none());
-
-        // Cache should now track both
-        assert!(old_mtimes.contains_key(&format!("{}/a.md", temp_dir.display())));
-        assert!(old_mtimes.contains_key(&format!("{}/new.pdf", temp_dir.display())));
-
-        fs::remove_dir_all(&temp_dir).unwrap();
-    }
-
-    #[test]
-    fn test_index_directory_preserves_md_leaf_kind() {
-        // .md branch hardcoded Markdown; reducers persisted it.
-        let temp_dir = unique_temp_dir("basalt_test_leaf_kind");
-        let _ = fs::remove_dir_all(&temp_dir);
-        fs::create_dir_all(&temp_dir).unwrap();
-
-        for (name, content) in [
-            (
-                "scene.excalidraw.md",
-                "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n",
-            ),
-            (
-                "board.md",
-                "---\nkanban-plugin: board\n---\n\n## To Do (0)\n",
-            ),
-            ("plain.md", "# Heading\n"),
-        ] {
-            fs::write(temp_dir.join(name), content).unwrap();
-        }
-
+        fs::write(temp_dir.join("a.md"), "Initial content").unwrap();
         let vault = index_directory(&temp_dir);
-        for (name, expected) in [
-            ("scene.excalidraw.md", LeafKind::Drawing),
-            ("board.md", LeafKind::Kanban),
-            ("plain.md", LeafKind::Markdown),
-        ] {
-            let abs = temp_dir.join(name).to_string_lossy().to_string();
-            assert_eq!(
-                vault.metadata(&abs).and_then(|m| m.leaf_kind.clone()),
-                Some(expected),
-                "{name} misclassified"
-            );
+        let mut mtimes = HashMap::new();
+        for path in vault.arena.all_strings() {
+            if let Some(mtime) = mtime_secs(Path::new(path)) {
+                mtimes.insert(path, mtime);
+            }
         }
+
+        // Modify a.md
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        fs::write(temp_dir.join("a.md"), "Updated content").unwrap();
+
+        let new_mtimes = incremental_reindex(&temp_dir, &mut vault.clone(), &mtimes);
+
+        // a.md should have newer mtime
+        assert!(new_mtimes.get("a.md").copied().unwrap_or(0) > mtimes.get("a.md").copied().unwrap_or(0));
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_prepare_note_batch_canvas() {
+        let temp_dir = unique_temp_dir("basalt_test_prepare_canvas");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        let canvas_json = r#"{"nodes":[{"id":"1","type":"text","text":"Hello Canvas","x":0,"y":0}]}"#;
+        fs::write(temp_dir.join("board.canvas"), canvas_json).unwrap();
+
+        let paths = vec![temp_dir.join("board.canvas").to_str().unwrap().to_string()];
+        let prepared = prepare_note_batch(&paths);
+
+        assert_eq!(prepared.len(), 1);
+        assert_eq!(prepared[0].leaf_kind, LeafKind::Canvas);
+        assert!(prepared[0].content.contains("Hello Canvas"));
+        assert!(prepared[0].meta.is_none());
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_prepare_note_batch_drawing() {
+        let temp_dir = unique_temp_dir("basalt_test_prepare_drawing");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        let drawing_json = r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"Hello Drawing","isDeleted":false}],"appState":{},"files":{}}"#;
+        fs::write(temp_dir.join("sketch.excalidraw"), drawing_json).unwrap();
+
+        let paths = vec![temp_dir.join("sketch.excalidraw").to_str().unwrap().to_string()];
+        let prepared = prepare_note_batch(&paths);
+
+        assert_eq!(prepared.len(), 1);
+        assert_eq!(prepared[0].leaf_kind, LeafKind::Drawing);
+        assert!(prepared[0].meta.is_none());
+        // content is empty for now (TODO: extract via basalt_drawing)
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

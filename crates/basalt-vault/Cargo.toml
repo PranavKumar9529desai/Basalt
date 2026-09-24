@@ -8,6 +8,7 @@ basalt-types = { path = "../basalt-types" }
 basalt-parser = { path = "../basalt-parser" }
 basalt-graph = { path = "../basalt-graph" }
 basalt-drawing = { path = "../basalt-drawing" }
+basalt-canvas = { path = "../basalt-canvas" }
 basalt-kanban = { path = "../basalt-kanban" }
 bincode = "1.3"
 md5 = "0.7"
