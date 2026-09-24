@@ -65,7 +65,8 @@ export interface PreviewDeps {
   runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null. */
   resolveAsset: (target: string) => string | null;
-  /** Open a note linked from a preview (wikilink / DQL result / link). */
+  /** Render a saved drawing to SVG for `![[drawing]]` embeds, or null. */
+  getDrawingSvg?: (path: string) => Promise<string | null>;
   onOpenLink: (name: string) => void;
   /** Open an external http(s) link in the system browser (Tauri opener). */
   openExternalLink: (url: string) => void;

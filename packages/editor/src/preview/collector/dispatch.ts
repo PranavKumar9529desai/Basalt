@@ -123,12 +123,26 @@ export function dispatchNodeCategory(
       return true;
     }
 
-    case "WikiLink":
+    case "WikiLink": {
+      // Block widgets claim drawing embeds before the media/chip path:
+      // `![[drawing]]` replaces with the rendered SVG, everything else
+      // falls through to handleEmbedNode (media/chip) below.
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        models,
+        specs,
+      );
+      if (handled.found) frontmatter.found = true;
+      if (handled.widgeted) frontmatter.widgeted = true;
+      if (handled.widgeted) return true;
       if (handleEmbedNode(node, ctx, collector)) {
         return true;
       }
       handleInlineNode(node, collector);
       return false;
+    }
 
     case "InlineMath":
       if (handleInlineMathNode(node, ctx, collector)) {

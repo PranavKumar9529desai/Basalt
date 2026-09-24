@@ -38,6 +38,7 @@ export function usePreviewDeps(
           query,
         }),
       resolveAsset: leafServices.resolveAsset ?? (() => null),
+      getDrawingSvg: leafServices.getDrawingSvg,
       onOpenLink: (name: string) => {
         const target = findNote(name) ?? findNote(`${name}.md`);
         if (target) openNote(target.path);
@@ -46,6 +47,6 @@ export function usePreviewDeps(
         void openUrl(url);
       },
     }),
-    [leafServices.resolveAsset, findNote, openNote],
+    [leafServices.resolveAsset, leafServices.getDrawingSvg, findNote, openNote],
   );
 }

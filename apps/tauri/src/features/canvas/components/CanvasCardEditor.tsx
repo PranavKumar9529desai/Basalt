@@ -147,6 +147,7 @@ export function CanvasCardEditor({
       openExternalLink,
       runQuery,
       resolveAsset: services?.resolveAsset,
+      getDrawingSvg: services?.getDrawingSvg,
     };
 
     let extensions: Extension[];
@@ -227,6 +228,7 @@ export function CanvasCardEditor({
     openExternalLink,
     runQuery,
     services?.resolveAsset,
+    services?.getDrawingSvg,
     commit,
     cancel,
   ]);

@@ -62,6 +62,7 @@ export function readingExtensions(config: {
   onOpenTag?: EditorConfig["onOpenTag"];
   openExternalLink?: EditorConfig["openExternalLink"];
   resolveAsset?: EditorConfig["resolveAsset"];
+  getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
 }): Extension[] {
   return [
@@ -91,7 +92,7 @@ export function readingExtensions(config: {
     }),
     // Embed asset resolution facet.
     resolveAssetFacet.of(config.resolveAsset),
-    // Tag pills — open search prefilled with tag:<tag>.
+    drawingSvgFacet.of(config.getDrawingSvg),
     openTagFacet.of(config.onOpenTag),
     // External http/https links — system browser via injected opener.
     openExternalLinkFacet.of(config.openExternalLink),

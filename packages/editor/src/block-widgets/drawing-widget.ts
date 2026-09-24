@@ -7,7 +7,7 @@ import { drawingSvgFacet } from "../facets";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
 import { embedTargetFromWikiLink } from "../input/embed-utils";
-import { isEmbedInRawMode } from "../input/embed-state";
+import { isEmbedInRawMode, setEmbedRawMode } from "../input/embed-state";
 import type { BlockWidgetSpec } from "./registry";
 
 /** Module-level SVG cache. Key = drawing target path. */
@@ -23,13 +23,14 @@ class DrawingWidget extends WidgetType {
     private readonly target: string,
     private readonly path: string,
     private readonly from: number,
+    private readonly to: number,
     private readonly isLive: boolean,
   ) {
     super();
   }
 
   eq(other: DrawingWidget): boolean {
-    return this.target === other.target && this.from === other.from;
+    return this.target === other.target && this.from === other.from && this.to === other.to;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -38,7 +39,10 @@ class DrawingWidget extends WidgetType {
 
     if (this.isLive) {
       const codeBtn = createCodeToggleButton(view, (v) => {
-        v.dispatch({ selection: { anchor: this.from } });
+        v.dispatch({
+          effects: setEmbedRawMode.of({ from: this.from, to: this.to }),
+          selection: { anchor: this.from },
+        });
       });
       wrapper.appendChild(codeBtn);
     }
@@ -122,6 +126,7 @@ const render = (
     model.target,
     model.path,
     model.from,
+    model.to,
     state.facet(renderModeFacet) === "live",
   );
 };
