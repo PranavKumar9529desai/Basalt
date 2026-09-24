@@ -4,7 +4,7 @@
  *
  * Composed in shared/ because it wires four owners no single feature may
  * import: editor (parseFrontmatter), search (run_query / get_tasks IPC),
- * vault+workspace (findNote/openNote, resolveAsset), and the OS opener.
+ * vault+workspace (findLinkTarget/openNote/revealFolder, resolveAsset), and the OS opener.
  * Previously composed inline in app-shell/Shell.tsx — orchestration, so it
  * belongs here.
  *

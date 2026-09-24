@@ -4,20 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileChangeEvent, FlatTreeNode } from "../types";
 import { segmentsOf } from "@workspace/ui";
 
-/**
- * Find a file node by its display name (with or without .md extension).
- * Searches the flat tree — used by the editor to resolve wikilinks via
- * filename. Exported as a pure utility so callers don't need the hook.
- */
-export function findNoteByName(
-  treeNodes: FlatTreeNode[],
-  name: string,
-): FlatTreeNode | undefined {
-  return treeNodes.find(
-    (n) => n.kind === "file" && (n.name === name || n.name === `${name}.md`),
-  );
-}
-
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
   treeNodes: FlatTreeNode[];

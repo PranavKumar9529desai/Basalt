@@ -1,10 +1,6 @@
 import { useActiveNoteStore } from "../features/editor";
 import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
-import {
-  findLinkTarget,
-  findNoteByName,
-  useVaultTree,
-} from "../features/vault";
+import { findLinkTarget, useVaultTree } from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
 import { resolveLeafType } from "./resolveLeafType";
@@ -62,11 +58,6 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   });
 
   const selectNode = workspace.controller.selectNode;
-
-  const findNote = useCallback(
-    (name: string) => findNoteByName(treeNodes, name),
-    [treeNodes],
-  );
 
   const findLinkTargetFn = useCallback(
     (name: string) => findLinkTarget(treeNodes, name),
@@ -126,7 +117,6 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     activeNoteTab,
     activeNote,
     activeNoteBacklinks,
-    findNote,
     findLinkTarget: findLinkTargetFn,
     revealFolder,
     openNote,
@@ -146,7 +136,6 @@ const AppContext = createContext<AppContextValue | null>(null);
  */
 interface WorkspaceActions {
   openNote: AppContextValue["openNote"];
-  findNote: AppContextValue["findNote"];
   createNoteFromQuery: AppContextValue["createNoteFromQuery"];
 }
 
@@ -173,10 +162,9 @@ export function AppProvider({
   const actions = useMemo<WorkspaceActions>(
     () => ({
       openNote: value.openNote,
-      findNote: value.findNote,
       createNoteFromQuery: value.createNoteFromQuery,
     }),
-    [value.openNote, value.findNote, value.createNoteFromQuery],
+    [value.openNote, value.createNoteFromQuery],
   );
   return (
     <AppContext.Provider value={value}>

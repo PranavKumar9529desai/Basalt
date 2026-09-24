@@ -157,7 +157,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     () => ({
       openNote: ws.openNote,
       markTabDirty,
-      findNote: ws.findNote,
       activeNote: ws.activeNote,
       getOpenTabIds,
       getOpenTabPaths,
@@ -221,7 +220,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     [
       ws.openNote,
       markTabDirty,
-      ws.findNote,
       ws.activeNote,
       ws.treeNodes,
       getOpenTabIds,

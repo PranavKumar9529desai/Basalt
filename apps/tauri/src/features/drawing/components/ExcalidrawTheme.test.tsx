@@ -26,7 +26,6 @@ vi.mock("@workspace/views", () => ({
   useLeafServices: () => ({
     readPasteImage: async () => null,
     openNote: () => {},
-    findNote: () => undefined,
   }),
 }));
 
@@ -38,8 +37,7 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
   it("renders light Excalidraw theme from the mode signal without matchMedia", () => {
     // jsdom lacks matchMedia; stub to prove the wrapper never consults it.
     const matchMediaSpy = vi.fn();
-    window.matchMedia =
-      matchMediaSpy as unknown as typeof window.matchMedia;
+    window.matchMedia = matchMediaSpy as unknown as typeof window.matchMedia;
     document.documentElement.dataset.themeMode = "light";
     render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
     expect(holder.theme).toBe("light");

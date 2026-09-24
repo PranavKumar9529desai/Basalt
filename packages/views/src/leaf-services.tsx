@@ -20,8 +20,6 @@ export interface LeafServices {
   openNote: (path: string) => void;
   /** Flip a tab's dirty flag in the tabs store. */
   markTabDirty: (tabId: string, dirty: boolean) => void;
-  /** Resolve a note name (e.g. wikilink target) to a tree node. */
-  findNote: (name: string) => { name: string; path: string } | undefined;
   /** Resolve a link target (note or folder) by name. Folders take precedence. */
   findLinkTarget: (name: string) => LeafLinkTarget | undefined;
   /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */

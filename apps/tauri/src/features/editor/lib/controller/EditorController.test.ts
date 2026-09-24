@@ -47,7 +47,6 @@ function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
   return {
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
-    findNote: vi.fn(),
     findLinkTarget: vi.fn(),
     revealFolder: vi.fn(),
     getOpenTabIds: () => new Set(),

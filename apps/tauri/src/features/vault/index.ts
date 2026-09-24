@@ -7,7 +7,7 @@ export type { UseVaultControllerReturn } from "./hooks/useVaultController";
 export { useVaultController } from "./hooks/useVaultController";
 export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export { useVaultMutations } from "./hooks/useVaultMutations";
-export { findNoteByName, useVaultTree } from "./hooks/useVaultTree";
+export { useVaultTree } from "./hooks/useVaultTree";
 export { findLinkTarget } from "./lib/links";
 export { copyPathsAs } from "./lib/copyActions";
 export type {

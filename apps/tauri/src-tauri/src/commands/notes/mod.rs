@@ -1,7 +1,6 @@
 //! Note lifecycle commands: create, rename (with wikilink rewriting), backlinks,
 //! and autocomplete.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Serialize;
@@ -15,7 +14,7 @@ use super::common::{
     write_markdown_note,
 };
 use basalt_types::path_utils::resolve_creation_path;
-use basalt_vault::{BacklinkContext, Vault};
+use basalt_vault::{BacklinkContext, NodeKind, fast_scan_flat_tree};
 mod rename;
 mod rename_attachments;
 pub use rename::rename_note;
@@ -62,38 +61,16 @@ pub struct LinkSuggestion {
     #[serde(rename = "type")]
     pub target_type: LinkSuggestionType,
 }
-
-fn folder_suggestions(vault: &Vault, root: &Path, prefix: &str) -> Vec<(String, String)> {
-    let mut folders = HashSet::new();
-    for path in vault.note_paths() {
-        let Ok(relative) = Path::new(&path).strip_prefix(root) else {
-            continue;
-        };
-        let mut parent = relative.parent();
-        while let Some(folder) = parent {
-            if folder.as_os_str().is_empty() {
-                break;
-            }
-            folders.insert(folder.to_string_lossy().replace('\\', "/"));
-            parent = folder.parent();
-        }
-    }
-
+fn folder_suggestions(root: &Path, prefix: &str) -> Vec<(String, String)> {
     let prefix = prefix.to_lowercase();
-    let mut matches: Vec<String> = folders
+    fast_scan_flat_tree(root)
         .into_iter()
-        .filter(|folder| {
-            let name = folder.rsplit('/').next().unwrap_or(folder);
-            folder.to_lowercase().starts_with(&prefix) || name.to_lowercase().starts_with(&prefix)
+        .filter(|node| node.kind == NodeKind::Folder)
+        .filter(|node| {
+            node.rel_path.to_lowercase().starts_with(&prefix)
+                || node.name.to_lowercase().starts_with(&prefix)
         })
-        .collect();
-    matches.sort();
-    matches
-        .into_iter()
-        .map(|folder| {
-            let path = root.join(&folder).to_string_lossy().to_string();
-            (folder, path)
-        })
+        .map(|node| (node.rel_path, node.path))
         .collect()
 }
 
@@ -125,13 +102,15 @@ pub fn autocomplete_links(
         })
         .collect();
     if let Some(root) = vault_root {
-        suggestions.extend(folder_suggestions(&vault, &root, &prefix).into_iter().map(
-            |(name, path)| LinkSuggestion {
-                name,
-                path,
-                target_type: LinkSuggestionType::Folder,
-            },
-        ));
+        suggestions.extend(
+            folder_suggestions(&root, &prefix)
+                .into_iter()
+                .map(|(name, path)| LinkSuggestion {
+                    name,
+                    path,
+                    target_type: LinkSuggestionType::Folder,
+                }),
+        );
     }
     Ok(suggestions)
 }
@@ -295,12 +274,11 @@ mod tests {
     #[test]
     fn folder_suggestions_match_full_and_bare_names() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Projects/Active/note.md");
-        let mut vault = Vault::new();
-        vault.add_note(path.to_str().unwrap(), "");
+        std::fs::create_dir_all(dir.path().join("Projects/Active")).unwrap();
+        std::fs::create_dir_all(dir.path().join("Empty")).unwrap();
 
         assert_eq!(
-            folder_suggestions(&vault, dir.path(), "Projects/Act"),
+            folder_suggestions(dir.path(), "Projects/Act"),
             vec![(
                 "Projects/Active".to_string(),
                 dir.path()
@@ -309,7 +287,8 @@ mod tests {
                     .to_string()
             )]
         );
-        assert_eq!(folder_suggestions(&vault, dir.path(), "active").len(), 1);
+        assert_eq!(folder_suggestions(dir.path(), "active").len(), 1);
+        assert_eq!(folder_suggestions(dir.path(), "Empty").len(), 1);
     }
 
     #[test]

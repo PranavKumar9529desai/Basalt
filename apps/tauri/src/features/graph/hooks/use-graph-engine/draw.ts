@@ -97,6 +97,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
               : null,
           project: (wx, wy) => project(ctx, wx, wy),
           isTag: ctx.isTagRef.current,
+          isFolder: ctx.isFolderRef.current,
           paths: ctx.pathsRef.current,
           labelColor: ctx.themeColorsRef.current.label,
           scale: v.scale,
@@ -112,4 +113,3 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     destroy: () => cancelAnimationFrame(raf),
   };
 }
-

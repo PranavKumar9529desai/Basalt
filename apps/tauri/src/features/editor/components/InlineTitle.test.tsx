@@ -7,7 +7,6 @@ function makeServices(overrides: Partial<LeafServices> = {}): LeafServices {
   return {
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
-    findNote: vi.fn(),
     findLinkTarget: () => undefined,
     revealFolder: () => {},
     getOpenTabIds: () => new Set(),

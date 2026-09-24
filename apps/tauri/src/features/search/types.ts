@@ -52,7 +52,7 @@ export interface FileResult {
  * execution, embed media resolution, and clickable links.
  *
  * Populated by the shell where `parseFrontmatter` (editor), `resolveAsset`
- * (leaf services), and `openNote`/`findNote` (app context) coexist. The shell
+ * (leaf services), and `openNote`/`findLinkTarget` (app context) coexist. The shell
  * imports this type across the layer boundary (types-only), while the feature
  * never imports an upward layer.
  */

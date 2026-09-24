@@ -18,6 +18,7 @@ export interface OverlayLabelsOptions {
   neighbors: number[] | null;
   project: (wx: number, wy: number) => [number, number];
   isTag: boolean[];
+  isFolder: boolean[];
   paths: string[];
   labelColor: string;
   scale: number;
@@ -41,6 +42,7 @@ export function drawOverlayLabels(
     neighbors,
     project,
     isTag,
+    isFolder,
     paths,
     labelColor,
     scale,
@@ -73,7 +75,13 @@ export function drawOverlayLabels(
     const lbl = isTag[full]
       ? `#${paths[full] ?? ""}`
       : basename(paths[full] ?? "");
-    ctx.fillText(lbl, px + NODE_R + 2, py + 3);
+    const labelX = px + NODE_R + 2;
+    if (isFolder[full]) {
+      ctx.fillRect(labelX, py - 1, 6, 5);
+      ctx.fillText(lbl, labelX + 9, py + 3);
+    } else {
+      ctx.fillText(lbl, labelX, py + 3);
+    }
   }
   ctx.globalAlpha = 1;
 }

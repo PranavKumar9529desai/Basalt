@@ -8,6 +8,7 @@ import {
   IconVideo,
   IconVolume,
   IconFileCode,
+  IconFolder,
   IconAlertTriangle,
 } from "@tabler/icons-react";
 
@@ -119,7 +120,12 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
           onDoubleClick={handleOpenNote}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {isMarkdown ? (
+            {isFolder ? (
+              <IconFolder
+                size={15}
+                className="text-[var(--sat-state-info)] shrink-0"
+              />
+            ) : isMarkdown ? (
               <IconFileText
                 size={15}
                 className="text-[var(--sat-accent-primary)] shrink-0"
@@ -164,7 +170,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
             )}
           </div>
 
-          {isMarkdown && (
+          {(isMarkdown || isFolder) && (
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -174,13 +180,15 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
                     size="icon-xs"
                     onClick={handleOpenNote}
                     className="hover:bg-[var(--sat-surface-3)]"
-                    aria-label="Open note in tab"
+                    aria-label={isFolder ? "Reveal folder" : "Open note in tab"}
                   >
                     <IconExternalLink size={13} />
                   </Button>
                 }
               />
-              <TooltipContent>Open note in tab</TooltipContent>
+              <TooltipContent>
+                {isFolder ? "Reveal folder" : "Open note in tab"}
+              </TooltipContent>
             </Tooltip>
           )}
         </div>
@@ -189,7 +197,12 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
         <div
           className={`flex-1 overflow-auto w-full h-full flex flex-col ${isMarkdown ? "p-0" : "p-3"}`}
         >
-          {isMarkdown ? (
+          {isFolder ? (
+            <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
+              <IconFolder size={24} className="mb-1" />
+              <span>{fileName}</span>
+            </div>
+          ) : isMarkdown ? (
             loadError ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
                 <IconAlertTriangle
