@@ -217,3 +217,26 @@ fn rename_drawing_file_preserves_extension() {
         "old drawing file removed"
     );
 }
+#[test]
+fn rename_canvas_file_preserves_extension() {
+    let (root, state) = temp_vault();
+    let canvas_path = root.join("board.canvas");
+    let scene = r#"{"nodes":[],"edges":[]}"#;
+    std::fs::write(&canvas_path, scene).unwrap();
+    state
+        .vault
+        .write()
+        .unwrap()
+        .add_note(&canvas_path.to_string_lossy(), scene);
+
+    let res =
+        rename_note_impl(&canvas_path.to_string_lossy(), "renamed_board", &state, None).unwrap();
+
+    assert_eq!(res.name, "renamed_board");
+    assert!(res.path.ends_with("renamed_board.canvas"));
+    assert!(
+        root.join("renamed_board.canvas").exists(),
+        "file renamed with .canvas preserved"
+    );
+    assert!(!root.join("board.canvas").exists(), "old canvas removed");
+}

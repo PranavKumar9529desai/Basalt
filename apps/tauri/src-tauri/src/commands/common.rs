@@ -68,11 +68,14 @@ pub(super) fn index_remove(state: &AppState, path_str: &str) {
 
 pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {
     let p = Path::new(path);
-    let ext = p.extension().and_then(|e| e.to_str());
-    if ext != Some("md") && ext != Some("excalidraw") {
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas")) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "only .md and .excalidraw files are supported",
+            "only .md, .canvas and .excalidraw files are supported",
         ));
     }
     p.canonicalize()

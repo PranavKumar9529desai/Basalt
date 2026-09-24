@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeafTabInfo } from "@workspace/views";
 import { LeafHeader } from "./LeafHeader";
 import { createLeaf, useTabsStore } from "../features/tabs";
@@ -47,6 +47,48 @@ describe("LeafHeader", () => {
     expect(
       screen.getByText("Excalidraw / Drawing 2026-09-06 18.21.42"),
     ).toBeInTheDocument();
+  });
+
+  it("enters title edit mode on click and commits a rename on Enter", async () => {
+    const renameNote = vi
+      .fn()
+      .mockResolvedValue({ ok: true as const, path: "/vault/Board/Renamed.canvas" });
+    const canvasTab: LeafTabInfo = {
+      id: "tab:/vault/Board/Whiteboard.canvas",
+      path: "/vault/Board/Whiteboard.canvas",
+      title: "Whiteboard.canvas",
+      leafType: "canvas",
+    };
+    render(
+      <LeafHeader
+        tab={canvasTab}
+        vaultPath="/vault"
+        canRename
+        renameNote={renameNote}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename Board / Whiteboard" }));
+    const input = screen.getByRole("textbox", { name: "Note title" });
+    expect(input).toHaveValue("Whiteboard");
+    fireEvent.change(input, { target: { value: "Renamed" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Board / Whiteboard");
+    expect(renameNote).toHaveBeenCalledWith(
+      {
+        id: "tab:/vault/Board/Whiteboard.canvas",
+        path: "/vault/Board/Whiteboard.canvas",
+      },
+      "Renamed",
+    );
+  });
+
+  it("stays display-only without canRename (Shell gates markdown/graph)", () => {
+    render(<LeafHeader tab={tab} vaultPath="/vault" canRename={false} />);
+    expect(
+      screen.queryByRole("button", { name: "Rename DSA / Binary Search" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("DSA / Binary Search")).toBeInTheDocument();
   });
 
   it("handles back and forward navigation clicks when history is present", () => {

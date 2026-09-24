@@ -11,6 +11,7 @@ import {
 import { commandService } from "@workspace/commands";
 import { segmentsOf, stemOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import {
   Tooltip,
   TooltipTrigger,
@@ -24,8 +25,8 @@ import {
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
 import { cn } from "@workspace/ui/lib/utils";
-import type { LeafTabInfo } from "@workspace/views";
-import { useRef, useState } from "react";
+import type { LeafTabInfo, RenameResult } from "@workspace/views";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRenameSignalStore } from "../features/editor";
 import { useTabsStore } from "../features/tabs";
 
@@ -33,12 +34,13 @@ import { useTabsStore } from "../features/tabs";
  * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
  * workbench pane gets (Obsidian's tab header actions). Generic by design:
  * it reads no leaf internals, only the structural tab record, so it works
- * for markdown, graph, and any future leaf type.
+ * for markdown, canvas, drawing, kanban, and graph leaves.
  *
- * Actions are leaf-agnostic except "Rename note", which only makes sense
- * for notes (markdown leaves) and is gated by `canRename`. Rename is
- * forwarded to the inline-title rename signal (the same F2 flow), never
- * opened here.
+ * The centered title is the rename surface for file-backed leaves (Obsidian
+ * parity: click title or F2 → edit, Enter commits, Esc cancels). Markdown
+ * leaves keep their own InlineTitle too; the F2 signal is shared, and the
+ * markdown leaf owns it — this header stays display-only for markdown so a
+ * single F2 never opens two editors.
  *
  * This chrome is separate from the editor scroll container, so its
  * re-renders and clicks never touch the typing hot path.
@@ -48,11 +50,16 @@ export function LeafHeader({
   vaultPath,
   canRename,
   canToggleMode = true,
+  renameNote,
 }: {
   tab: LeafTabInfo;
   vaultPath: string | null;
   canRename: boolean;
   canToggleMode?: boolean;
+  renameNote?: (
+    tab: { id: string; path: string },
+    newName: string,
+  ) => Promise<RenameResult>;
 }) {
   const [open, setOpen] = useState(false);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
@@ -80,19 +87,22 @@ export function LeafHeader({
     .slice(historyIndex + 1)
     .map((entry, idx) => ({ entry, actualIndex: historyIndex + 1 + idx }));
 
-  const displayTitle = (() => {
-    if (tab.path === "view://graph") return "Graph view";
+  // stemOf hides the full storage extension (`.md`, `.excalidraw.md`,
+  // `.excalidraw`, `.canvas`) — a drawing shows its base name only.
+  const titleParts = (() => {
+    if (tab.path === "view://graph") return ["Graph view"];
     const relative =
       vaultPath && tab.path.startsWith(`${vaultPath}/`)
         ? tab.path.slice(vaultPath.length + 1)
         : tab.path;
-    const parts = segmentsOf(relative);
-    const lastPart = parts[parts.length - 1] ?? "";
-    // stemOf hides the full storage extension (`.md`, `.excalidraw.md`,
-    // `.excalidraw`, `.canvas`) — a drawing shows its base name only.
-    const name = stemOf(lastPart) || lastPart;
-    return parts.length >= 2 ? `${parts[parts.length - 2]} / ${name}` : name;
+    return segmentsOf(relative);
   })();
+  const lastPart = titleParts[titleParts.length - 1] ?? "";
+  const nameStem = stemOf(lastPart) || lastPart;
+  const displayTitle =
+    titleParts.length >= 2
+      ? `${titleParts[titleParts.length - 2]} / ${nameStem}`
+      : nameStem;
   const relativePath =
     vaultPath && tab.path.startsWith(`${vaultPath}/`)
       ? tab.path.slice(vaultPath.length + 1)
@@ -121,6 +131,109 @@ export function LeafHeader({
     }
   };
 
+  // Inline title rename for file-backed leaves. Shell gates canRename (off
+  // for graph + markdown — markdown owns its InlineTitle, so one F2 never
+  // opens two editors). Commit mirrors InlineTitle: Enter commits, Esc
+  // cancels, blur commits when changed.
+  const headerEdits = canRename && !!renameNote;
+  const [mode, setMode] = useState<"display" | "edit">("display");
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const sourceStemRef = useRef("");
+  const lastAutoEditId = useRef<string | null>(null);
+
+  const startEdit = (stem: string) => {
+    sourceStemRef.current = stem;
+    setValue(stem);
+    setError(null);
+    setMode("edit");
+  };
+
+  // Creation-time rename intent, once per tab id.
+  useEffect(() => {
+    if (!headerEdits) return;
+    if (tab.renameOnOpen && lastAutoEditId.current !== tab.id) {
+      lastAutoEditId.current = tab.id;
+      startEdit(nameStem);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.id, headerEdits]);
+
+  // External rename intent (F2 / ⋮ menu) — a fresh signal has a higher seq
+  // than the one observed at mount, so tab switches never re-enter edit mode.
+  const mountedEpochRef = useRef(
+    useRenameSignalStore.getState().tabId === tab.id
+      ? useRenameSignalStore.getState().seq
+      : 0,
+  );
+  const renameEpoch = useRenameSignalStore((s) =>
+    s.tabId === tab.id ? s.seq : 0,
+  );
+  useEffect(() => {
+    if (!headerEdits) return;
+    if (renameEpoch > mountedEpochRef.current) {
+      mountedEpochRef.current = renameEpoch;
+      startEdit(nameStem);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renameEpoch, headerEdits]);
+
+  // Select-all whenever the input enters edit mode.
+  useLayoutEffect(() => {
+    if (mode === "edit" && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [mode]);
+
+  const exitEdit = () => {
+    setMode("display");
+    setError(null);
+  };
+
+  const commit = async () => {
+    if (pending || !renameNote) return;
+    const next = value.trim();
+    if (!next) {
+      setError("name cannot be empty");
+      inputRef.current?.select();
+      return;
+    }
+    if (next === sourceStemRef.current) {
+      exitEdit();
+      return;
+    }
+    setPending(true);
+    const result = await renameNote({ id: tab.id, path: tab.path }, next);
+    setPending(false);
+    if (result.ok) {
+      sourceStemRef.current = next;
+      exitEdit();
+    } else {
+      setError(result.error);
+      inputRef.current?.select();
+    }
+  };
+
+  const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void commit();
+    } else if (e.key === "Escape") {
+      exitEdit();
+    }
+  };
+  const handleTitleBlur = () => {
+    if (pending || mode !== "edit") return;
+    const next = value.trim();
+    if (!next || next === sourceStemRef.current) {
+      exitEdit();
+      return;
+    }
+    void commit();
+  };
   return (
     <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-2">
       <div className="flex items-center gap-1">
@@ -260,10 +373,45 @@ export function LeafHeader({
         </ContextMenu>
       </div>
 
-      <div className="pointer-events-none absolute left-1/2 flex max-w-[42vw] -translate-x-1/2 items-center justify-center">
-        <span className="truncate text-sm font-medium text-[var(--sat-text-primary)]">
-          {displayTitle}
-        </span>
+      <div className="absolute left-1/2 flex max-w-[42vw] -translate-x-1/2 items-center justify-center">
+        {mode === "edit" && headerEdits ? (
+          <div className="flex max-w-full flex-col items-center">
+            <Input
+              ref={inputRef}
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
+              onKeyDown={handleTitleKeyDown}
+              onBlur={handleTitleBlur}
+              disabled={pending}
+              spellCheck={false}
+              aria-label="Note title"
+              className="h-6 max-w-[40vw] bg-transparent px-1 py-0 text-center text-sm font-medium"
+            />
+            {error && (
+              <div className="pt-0.5 text-center text-xs text-[var(--sat-state-danger,var(--sat-accent-primary))]">
+                {error}
+              </div>
+            )}
+          </div>
+        ) : headerEdits ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => startEdit(nameStem)}
+            title="Click to rename"
+            aria-label={`Rename ${displayTitle}`}
+            className="h-auto max-w-full cursor-text truncate border-none bg-transparent p-0 text-sm font-medium text-[var(--sat-text-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+          >
+            <span className="truncate">{displayTitle}</span>
+          </Button>
+        ) : (
+          <span className="pointer-events-none truncate text-sm font-medium text-[var(--sat-text-primary)]">
+            {displayTitle}
+          </span>
+        )}
       </div>
 
       <div className="ml-auto flex items-center gap-1">

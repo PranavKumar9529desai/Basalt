@@ -186,8 +186,9 @@ function Workspace() {
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
-            canRename={leaf.type === "markdown"}
+            canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
             canToggleMode={leaf.type === "markdown"}
+            renameNote={ws.renameNote}
           />
           <div
             className="relative flex min-h-0 flex-1 flex-col"
@@ -212,6 +213,7 @@ function Workspace() {
     [
       leafServices,
       ws.vaultPath,
+      ws.renameNote,
       handleTabSelect,
       handleTabClose,
       handleTabPinToggle,

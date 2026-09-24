@@ -20,7 +20,7 @@ use basalt_parser::{rewrite_wikilinks, NoteRename};
 /// separators and empty/`.`/`..` names.
 fn sanitize_name(raw: &str) -> AppResult<String> {
     let mut name = raw.trim().to_string();
-    for ext in [".excalidraw.md", ".excalidraw", ".md", ".markdown"] {
+    for ext in [".excalidraw.md", ".excalidraw", ".canvas", ".md", ".markdown"] {
         if name.len() > ext.len() && name.to_ascii_lowercase().ends_with(ext) {
             let cut = name.len() - ext.len();
             name.truncate(cut);
@@ -88,6 +88,8 @@ fn rename_note_impl(
             )
         } else if lower.ends_with(".excalidraw") {
             (".excalidraw", file_name[..file_name.len() - 11].to_string())
+        } else if lower.ends_with(".canvas") {
+            (".canvas", file_name[..file_name.len() - 7].to_string())
         } else {
             let stem = old_abs
                 .file_stem()
@@ -127,7 +129,7 @@ fn rename_note_impl(
             .read()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         for path_str in vault.note_paths() {
-            if !path_str.ends_with(".md") && !path_str.ends_with(".excalidraw") {
+            if !basalt_types::is_note_path(std::path::Path::new(&path_str)) {
                 continue;
             }
             let links_match = vault
