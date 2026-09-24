@@ -381,6 +381,14 @@ describe("useVaultController", () => {
     });
   });
 
+  it("reveals a folder by opening it and selecting its absolute id", () => {
+    const folder = { ...FOLDER, path: "/vault/dir" };
+    const { result, openFolder } = setup({ treeNodes: [folder] });
+    act(() => result.current.selectNode("dir"));
+    expect(openFolder).toHaveBeenCalledWith("dir");
+    expect([...result.current.selection.selectedIds]).toEqual(["/vault/dir"]);
+  });
+
   describe("onTreeFolderToggle", () => {
     it("toggles the folder and selects it", () => {
       const { result, toggleFolder } = setup();

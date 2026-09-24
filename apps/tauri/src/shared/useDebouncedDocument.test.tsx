@@ -20,6 +20,8 @@ const makeServices = (): LeafServices => {
     markTabDirty,
     openNote: vi.fn(),
     findNote: () => undefined,
+    findLinkTarget: () => undefined,
+    revealFolder: () => {},
     getOpenTabIds: () => new Set(),
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,

@@ -8,6 +8,13 @@ import type { PastedImageData, RenameResult } from "./leaf-types";
  * `app` object plays for its views. Features stay decoupled: the markdown
  * leaf never imports the tabs feature, it calls `services.openNote`.
  */
+export interface LeafLinkTarget {
+  type: "note" | "folder";
+  path: string;
+  name: string;
+  relPath: string;
+}
+
 export interface LeafServices {
   /** Open a note by path (preview tab) — wikilinks, backlinks, search. */
   openNote: (path: string) => void;
@@ -15,6 +22,10 @@ export interface LeafServices {
   markTabDirty: (tabId: string, dirty: boolean) => void;
   /** Resolve a note name (e.g. wikilink target) to a tree node. */
   findNote: (name: string) => { name: string; path: string } | undefined;
+  /** Resolve a link target (note or folder) by name. Folders take precedence. */
+  findLinkTarget: (name: string) => LeafLinkTarget | undefined;
+  /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */
+  revealFolder: (relPath: string) => void;
   /** Snapshot of every open tab id, across all panes. Leaves key per-tab
    * caches by tab id and prune on tab close via onTabStructureChanged. */
   getOpenTabIds: () => Set<string>;

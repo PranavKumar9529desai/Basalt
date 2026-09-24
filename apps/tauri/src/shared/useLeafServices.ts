@@ -2,10 +2,7 @@ import type { LeafServices, PastedImageData } from "@workspace/views";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
-import {
-  pluginRuntime,
-  type ExtensionSpec,
-} from "../features/editor";
+import { pluginRuntime, type ExtensionSpec } from "../features/editor";
 import { getDrawingSvgPreview } from "../features/drawing";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
@@ -115,9 +112,8 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       // pre-toggle query result. Lazy import: @workspace/editor's static
       // graph (CodeMirror vendor) is off the boot path — this path only
       // runs from inside an open editor, where the chunk is already loaded.
-      const { clearTaskQueryCache, refreshTaskQueryWidgets } = await import(
-        "@workspace/editor"
-      );
+      const { clearTaskQueryCache, refreshTaskQueryWidgets } =
+        await import("@workspace/editor");
       clearTaskQueryCache();
       refreshTaskQueryWidgets();
     }
@@ -205,6 +201,8 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       getPluginExtensions,
       subscribePluginExtensions,
       emitLifecycleEvent,
+      findLinkTarget: ws.findLinkTarget,
+      revealFolder: ws.revealFolder,
       // Read at call time (not memoized) so the drawing canvas's paste
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
@@ -237,6 +235,8 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       getPluginExtensions,
       subscribePluginExtensions,
       emitLifecycleEvent,
+      ws.findLinkTarget,
+      ws.revealFolder,
     ],
   );
 }

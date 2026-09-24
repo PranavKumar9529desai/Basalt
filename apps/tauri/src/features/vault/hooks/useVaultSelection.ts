@@ -16,6 +16,7 @@ export interface VaultSelectionApi {
     visibleNodes: FlatTreeNode[],
   ) => void;
   setSelection: (ids: Set<string>) => void;
+  selectOne: (id: string) => void;
   clearSelection: () => void;
   setFocusedId: (id: string) => void;
 }
@@ -32,6 +33,12 @@ export function useVaultSelectionState(): VaultSelectionApi {
 
   const setSelection = useCallback((ids: Set<string>) => {
     setSelectedIds(new Set(ids));
+  }, []);
+
+  const selectOne = useCallback((id: string) => {
+    setSelectedIds(new Set([id]));
+    setAnchorId(id);
+    setFocusedId(id);
   }, []);
 
   const handleSelect = useCallback(
@@ -81,6 +88,7 @@ export function useVaultSelectionState(): VaultSelectionApi {
     focusedId,
     handleSelect,
     setSelection,
+    selectOne,
     clearSelection,
     setFocusedId,
   };

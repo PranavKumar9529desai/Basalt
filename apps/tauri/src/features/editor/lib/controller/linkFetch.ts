@@ -1,30 +1,18 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { LeafServices } from "@workspace/views";
 
-/**
- * Resolve a wikilink/embed target by name: the bare name first, then the
- * `.md` stem as fallback. Returns the found note or undefined.
- */
-function resolveLinkedNote(
-  linkName: string,
-  services: Pick<LeafServices, "findNote">,
-): { name: string; path: string } | undefined {
-  return services.findNote(linkName) ?? services.findNote(`${linkName}.md`);
-}
-
-/** Open a wikilink/embed target note, or report the miss through `setStatus`
- * (the live status surface — never a thrown error). */
 export function openLinkedNote(
   linkName: string,
-  services: Pick<LeafServices, "findNote" | "openNote">,
+  services: Pick<LeafServices, "findLinkTarget" | "openNote" | "revealFolder">,
   setStatus: (status: string | null) => void,
 ): void {
-  const target = resolveLinkedNote(linkName, services);
-  if (target) {
-    services.openNote(target.path);
-  } else {
-    setStatus(`Could not find linked note: "${linkName}"`);
+  const target = services.findLinkTarget(linkName);
+  if (!target) {
+    setStatus(`Could not find linked note or folder: "${linkName}"`);
+    return;
   }
+  if (target.type === "folder") services.revealFolder(target.relPath);
+  else services.openNote(target.path);
 }
 
 /** Open an external http(s) link in the system browser (Tauri opener plugin) —

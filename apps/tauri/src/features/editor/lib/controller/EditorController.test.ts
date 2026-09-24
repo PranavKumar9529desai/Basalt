@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import type { LeafServices, LeafTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
+import { openLinkedNote } from "./linkFetch";
 import type { EditorControllerOptions, NoteIO } from "./types";
 
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
@@ -47,6 +48,8 @@ function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
     findNote: vi.fn(),
+    findLinkTarget: vi.fn(),
+    revealFolder: vi.fn(),
     getOpenTabIds: () => new Set(),
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
@@ -172,6 +175,27 @@ describe("EditorController", () => {
     expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "disk content");
     expect(io.setSaveStatus).toHaveBeenCalledWith("saving");
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+  });
+
+  it("opens folder links by revealing them", () => {
+    const openNote = vi.fn();
+    const revealFolder = vi.fn();
+    openLinkedNote(
+      "Projects/Active",
+      {
+        findLinkTarget: () => ({
+          type: "folder",
+          path: "Projects/Active",
+          name: "Active",
+          relPath: "Projects/Active",
+        }),
+        openNote,
+        revealFolder,
+      },
+      vi.fn(),
+    );
+    expect(revealFolder).toHaveBeenCalledWith("Projects/Active");
+    expect(openNote).not.toHaveBeenCalled();
   });
 
   it("saveTab on a BACKGROUND tab uses the cached doc and no saving banner", async () => {

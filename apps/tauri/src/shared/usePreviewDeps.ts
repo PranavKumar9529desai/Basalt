@@ -24,7 +24,7 @@ export function usePreviewDeps(
   ws: AppContextValue,
   leafServices: LeafServices,
 ): PreviewDeps {
-  const { openNote, findNote } = ws;
+  const { findLinkTarget, openNote, revealFolder } = ws;
   return useMemo<PreviewDeps>(
     () => ({
       parseFrontmatter,
@@ -40,13 +40,21 @@ export function usePreviewDeps(
       resolveAsset: leafServices.resolveAsset ?? (() => null),
       getDrawingSvg: leafServices.getDrawingSvg,
       onOpenLink: (name: string) => {
-        const target = findNote(name) ?? findNote(`${name}.md`);
-        if (target) openNote(target.path);
+        const target = findLinkTarget(name);
+        if (!target) return;
+        if (target.type === "folder") revealFolder(target.relPath);
+        else openNote(target.path);
       },
       openExternalLink: (url: string) => {
         void openUrl(url);
       },
     }),
-    [leafServices.resolveAsset, leafServices.getDrawingSvg, findNote, openNote],
+    [
+      leafServices.resolveAsset,
+      leafServices.getDrawingSvg,
+      findLinkTarget,
+      revealFolder,
+      openNote,
+    ],
   );
 }

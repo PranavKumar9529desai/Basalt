@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import type { FlatTreeNode } from "../types";
 import { useVaultSelectionState } from "./useVaultSelection";
+import { findLinkTarget } from "./useVaultTree";
 import { mouse, node } from "./testUtils";
 
 const A = node("a.md", "file", 0);
@@ -49,6 +50,30 @@ describe("useVaultSelectionState", () => {
     );
     expect(result.current.selectedIds.has("a.md")).toBe(false);
     expect(result.current.selectedIds.has("b.md")).toBe(true);
+  });
+
+  it("selects one node without leaving a stale anchor", () => {
+    const { result } = renderHook(() => useVaultSelectionState());
+    act(() => result.current.handleSelect(asFileNode(A), mouse(), [A, B, C]));
+    act(() => result.current.selectOne("c.md"));
+    expect([...result.current.selectedIds]).toEqual(["c.md"]);
+    expect(result.current.anchorId).toBe("c.md");
+    expect(result.current.focusedId).toBe("c.md");
+  });
+
+  it("prefers folders and returns absolute note paths", () => {
+    const folder: FlatTreeNode = {
+      ...node("/vault/Projects/Active", "folder"),
+      name: "Active",
+      relPath: "Projects/Active",
+    };
+    const note: FlatTreeNode = {
+      ...node("/vault/Active.md", "file"),
+      name: "Active.md",
+      relPath: "Active.md",
+    };
+    expect(findLinkTarget([note, folder], "Active")?.type).toBe("folder");
+    expect(findLinkTarget([note], "Active")?.path).toBe("/vault/Active.md");
   });
 
   it("range-selects from the anchor on a shift click", () => {

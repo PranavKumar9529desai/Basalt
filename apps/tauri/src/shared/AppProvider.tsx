@@ -1,6 +1,10 @@
 import { useActiveNoteStore } from "../features/editor";
 import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
-import { findNoteByName, useVaultTree } from "../features/vault";
+import {
+  findLinkTarget,
+  findNoteByName,
+  useVaultTree,
+} from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
 import { resolveLeafType } from "./resolveLeafType";
@@ -25,6 +29,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   const openPinned = useTabsStore((s) => s.openPinned);
   const setTabTitle = useTabsStore((s) => s.setTabTitle);
   const closeTab = useTabsStore((s) => s.closeTab);
+  const dockOpenView = useTabsStore((s) => s.dockOpenView);
 
   // Select ONLY the tab for the active note's path (a single TabModel ref),
   // never the whole tabs/root records. zustand re-renders when the returned
@@ -56,9 +61,25 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     },
   });
 
+  const selectNode = workspace.controller.selectNode;
+
   const findNote = useCallback(
     (name: string) => findNoteByName(treeNodes, name),
     [treeNodes],
+  );
+
+  // Find a link target (note or folder) by name — folders take precedence.
+  const findLinkTargetFn = useCallback(
+    (name: string) => findLinkTarget(treeNodes, name),
+    [treeNodes],
+  );
+
+  const revealFolder = useCallback(
+    (relPath: string) => {
+      selectNode(relPath);
+      dockOpenView("left", "file-explorer", { expand: true });
+    },
+    [dockOpenView, selectNode],
   );
 
   // Open a note by path — the single entry point for wikilinks, backlinks,
@@ -107,6 +128,8 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     activeNote,
     activeNoteBacklinks,
     findNote,
+    findLinkTarget: findLinkTargetFn,
+    revealFolder,
     openNote,
     createNoteFromQuery,
   };
@@ -125,6 +148,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 interface WorkspaceActions {
   openNote: AppContextValue["openNote"];
   findNote: AppContextValue["findNote"];
+  findLinkTarget: AppContextValue["findLinkTarget"];
+  revealFolder: AppContextValue["revealFolder"];
   createNoteFromQuery: AppContextValue["createNoteFromQuery"];
 }
 
@@ -152,9 +177,17 @@ export function AppProvider({
     () => ({
       openNote: value.openNote,
       findNote: value.findNote,
+      findLinkTarget: value.findLinkTarget,
+      revealFolder: value.revealFolder,
       createNoteFromQuery: value.createNoteFromQuery,
     }),
-    [value.openNote, value.findNote, value.createNoteFromQuery],
+    [
+      value.openNote,
+      value.findNote,
+      value.findLinkTarget,
+      value.revealFolder,
+      value.createNoteFromQuery,
+    ],
   );
   return (
     <AppContext.Provider value={value}>

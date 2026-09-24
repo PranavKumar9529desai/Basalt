@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FileChangeEvent, FlatTreeNode } from "../types";
+import type { FileChangeEvent, FlatTreeNode, LinkTarget } from "../types";
 import { segmentsOf } from "@workspace/ui";
 
 /**
@@ -16,6 +16,50 @@ export function findNoteByName(
   return treeNodes.find(
     (n) => n.kind === "file" && (n.name === name || n.name === `${name}.md`),
   );
+}
+
+/**
+ * Find a link target (note or folder) by name.
+ * Folders take precedence over notes for exact matches.
+ * Searches the flat tree — used by the editor to resolve wikilinks.
+ */
+export function findLinkTarget(
+  treeNodes: FlatTreeNode[],
+  name: string,
+): LinkTarget | undefined {
+  const wanted = name.toLowerCase();
+  const markdown = wanted.endsWith(".md") ? wanted : `${wanted}.md`;
+  const folder = treeNodes.find(
+    (node) =>
+      node.kind === "folder" &&
+      (node.name.toLowerCase() === wanted ||
+        node.relPath.toLowerCase() === wanted),
+  );
+  if (folder) {
+    return {
+      type: "folder",
+      path: folder.relPath,
+      name: folder.name,
+      relPath: folder.relPath,
+    };
+  }
+
+  const note = treeNodes.find(
+    (node) =>
+      node.kind === "file" &&
+      (node.name.toLowerCase() === wanted ||
+        node.name.toLowerCase() === markdown ||
+        node.relPath.toLowerCase() === wanted ||
+        node.relPath.toLowerCase() === markdown),
+  );
+  return note
+    ? {
+        type: "note",
+        path: note.path,
+        name: note.name,
+        relPath: note.relPath,
+      }
+    : undefined;
 }
 
 export interface UseVaultTreeReturn {

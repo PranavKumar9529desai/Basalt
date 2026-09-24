@@ -72,6 +72,7 @@ export interface UseVaultControllerReturn {
   onTreeFolderToggle: (node: FlatTreeNode, e: React.UIEvent) => void;
   onTreeContextMenu: (node: FlatTreeNode, e: React.MouseEvent) => void;
   onTreeBackgroundContextMenu: (e: React.MouseEvent) => void;
+  selectNode: (relPath: string) => void;
   onMenuNewNote: () => void;
   onMenuNewFolder: () => void;
   onMenuCut: () => void;
@@ -158,6 +159,16 @@ export function useVaultController(
     clipboard.hasItems,
     contextMenu.menuState.target,
   ]);
+
+  const selectNode = useCallback(
+    (relPath: string) => {
+      const target = treeNodes.find((node) => node.relPath === relPath);
+      if (!target) return;
+      openFolder(relPath);
+      selection.selectOne(target.path);
+    },
+    [openFolder, selection, treeNodes],
+  );
 
   const {
     createNoteInstant,
@@ -293,6 +304,7 @@ export function useVaultController(
     onTreeFolderToggle,
     onTreeContextMenu,
     onTreeBackgroundContextMenu,
+    selectNode,
     onMenuNewNote,
     onMenuNewFolder,
     onMenuCut,

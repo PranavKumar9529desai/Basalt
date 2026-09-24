@@ -119,7 +119,8 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   onApiReady,
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
-  const { readPasteImage, openNote, findNote } = useLeafServices();
+  const { readPasteImage, openNote, findLinkTarget, revealFolder } =
+    useLeafServices();
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const decoratingRef = useRef(false);
 
@@ -146,9 +147,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   );
 
   const handleLinkOpen = useCallback(
-    (
-      element: Parameters<NonNullable<ExcalidrawProps["onLinkOpen"]>>[0],
-    ) => {
+    (element: Parameters<NonNullable<ExcalidrawProps["onLinkOpen"]>>[0]) => {
       const link = element.link;
       if (
         typeof link !== "string" ||
@@ -157,10 +156,12 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         return;
       }
       const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
-      const found = findNote(target);
-      openNote(found?.path ?? target);
+      const found = findLinkTarget(target);
+      if (!found) return;
+      if (found.type === "folder") revealFolder(found.relPath);
+      else openNote(found.path);
     },
-    [findNote, openNote],
+    [findLinkTarget, openNote, revealFolder],
   );
 
   // File-tree drops arrive via shared/file-dnd at pointerup (the tree uses
@@ -175,7 +176,10 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   useEffect(() => {
     const el = document.documentElement;
     const observer = new MutationObserver(() => setTheme(detectTheme()));
-    observer.observe(el, { attributes: true, attributeFilter: ["data-theme-mode"] });
+    observer.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-theme-mode"],
+    });
     return () => observer.disconnect();
   }, []);
   // No unmount reset: StrictMode's simulated unmount fires cleanup between

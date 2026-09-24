@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { FileTreeNode, TREE_ROW_HEIGHT } from "./FileTreeNode";
 import type { FileTreeProps } from "./types";
 
@@ -80,6 +80,17 @@ export function FileTree({
         >
           {virtualizer.getVirtualItems().map((vItem) => {
             const node = nodes[vItem.index];
+            const selectedIndex =
+              selectedIds?.size === 1
+                ? nodes.findIndex((node) => selectedIds.has(node.id))
+                : -1;
+
+            useEffect(() => {
+              if (selectedIndex >= 0) {
+                virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
+              }
+            }, [selectedIndex]);
+
             return (
               <FileTreeNode
                 key={node.id}
