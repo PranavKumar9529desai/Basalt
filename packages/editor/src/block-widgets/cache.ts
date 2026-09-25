@@ -1,11 +1,3 @@
-export interface BoundedCache<T> {
-  get(key: string): T | undefined;
-  set(key: string, value: T): void;
-  clear(): void;
-  readonly size: number;
-  readonly version: number;
-}
-
 const clearers = new Set<() => void>();
 
 /**
@@ -17,11 +9,7 @@ const clearers = new Set<() => void>();
 export function createBoundedCache<T>(
   maxEntries: number,
   onClear?: () => void,
-): BoundedCache<T> {
-  if (!Number.isInteger(maxEntries) || maxEntries < 1) {
-    throw new Error("maxEntries must be a positive integer");
-  }
-
+) {
   const values = new Map<string, T>();
   let version = 0;
 
@@ -33,8 +21,8 @@ export function createBoundedCache<T>(
   clearers.add(clear);
 
   return {
-    get: (key) => values.get(key),
-    set: (key, value) => {
+    get: (key: string): T | undefined => values.get(key),
+    set: (key: string, value: T): void => {
       values.delete(key);
       values.set(key, value);
       if (values.size > maxEntries) {

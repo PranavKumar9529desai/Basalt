@@ -310,7 +310,7 @@ HTML/table/mermaid/math widgets plus themes unconditionally, and adds DQL
 `onToggleTask`/`onEditTask` for the row-action seams) when their callbacks
 are supplied. The frontmatter widget is a separate group
 (`frontmatterBlockWidgetGroup`) gated on a configured parser, with
-`frontmatterDimMode` for read-only panes.
+for read-only panes.
 
 ---
 
