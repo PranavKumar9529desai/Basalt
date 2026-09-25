@@ -48,7 +48,7 @@ plugins/              ← WASM plugin ecosystem (see plugins/README.md)
 └── harness/rogue/    ← T18 security-harness attack guests
 ```
 
-> Key packages and crates have `README.md` files documenting its public API.
+> Each package and crate has its own `README.md` documenting its public API.
 > Architectural decisions live in [`docs/adr/`](./docs/adr/).
 
 ## Quick Start
@@ -74,13 +74,13 @@ bun run check:size        # Bundle-size check
 cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
 cd apps/tauri && bun run test        # Vitest unit tests
 cd apps/tauri && bun run build       # Production build (tsc + vite build)
-bun run build:linux:quick            # Fast native Linux debug binary; no installer
+bun run build:debug:quick            # Fast native debug binary; no installer
 bun run build:app                    # Optimized native binary; no installer
 bun run build:wasm        # Regenerate graph_sim.wasm + frontmatter wasm
 bun run verify:wasm       # Verify the graph-wasm C-ABI surface
 ```
 
-`build:linux:quick` is for feature checks on the local Linux machine. It uses
+`build:debug:quick` is for feature checks on the local machine. It uses
 Tauri/Cargo's debug profile, skips bundling, and therefore avoids the release
 profile's fat LTO, single-codegen-unit build. Use `build:app` for release-like
 performance checks; use a bundled Linux target only when packaging is needed.

@@ -22,7 +22,7 @@
     "build:wasm:frontmatter": "bash scripts/build-frontmatter-wasm.sh",
     "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs",
     "build:app": "bun run --cwd apps/tauri tauri build --no-bundle",
-    "build:linux:quick": "bun run --cwd apps/tauri tauri build --debug --no-bundle",
+    "build:debug:quick": "bun run --cwd apps/tauri tauri build --debug --no-bundle",
     "build:bench": "VITE_BENCH=1 bun run build:app"
   },
   "devDependencies": {
