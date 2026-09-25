@@ -1,19 +1,39 @@
-import { parseDate } from "./dates";
+import { parseDateExpression } from "./dates";
+import {
+  BLOCKED_RE,
+  DATE_FIELDS_RE,
+  DESCRIPTION_RE,
+  DONE_RE,
+  NOT_BLOCKED_RE,
+  NOT_DONE_RE,
+  NOT_RECURRING_RE,
+  NO_DATE_RE,
+  PATH_RE,
+  PRIORITY_ABOVE_RE,
+  PRIORITY_BELOW_RE,
+  PRIORITY_IS_RE,
+  RECURRENCE_INCLUDES_RE,
+  RECURRING_RE,
+  STATUS_IS_RE,
+  TAG_RE,
+} from "./grammar";
 import type { ParserState } from "./types";
 
 export function parseStatusFilter(rest: string, state: ParserState): boolean {
-  if (/^done$/.test(rest)) {
+  const done = DONE_RE.exec(rest);
+  if (done && done[0] === rest) {
     // `is_done()` semantics: done + cancelled + non_task (Obsidian parity).
     state.filters.push({ field: "status", op: "done", value: "" });
     return true;
   }
-  if (/^not\s+done$/.test(rest)) {
+  const notDone = NOT_DONE_RE.exec(rest);
+  if (notDone && notDone[0] === rest) {
     // `is_todo()` semantics: excludes done AND cancelled.
     state.filters.push({ field: "status", op: "not_done", value: "" });
     return true;
   }
-  const is = rest.match(/^status(?:\s+is|\s*\.type\s+is)\s+(\w[\w\s]*)$/i);
-  if (is) {
+  const is = STATUS_IS_RE.exec(rest);
+  if (is && is[0] === rest) {
     state.filters.push({
       field: "status",
       op: "equals",
@@ -25,26 +45,23 @@ export function parseStatusFilter(rest: string, state: ParserState): boolean {
 }
 
 export function parsePriorityFilter(rest: string, state: ParserState): boolean {
-  const above = rest.match(/^priority\s+above\s+(\w+)$/);
-  if (above) {
+  const above = PRIORITY_ABOVE_RE.exec(rest);
+  if (above && above[0] === rest) {
     state.filters.push({ field: "priority", op: "above", value: above[1] });
     return true;
   }
-  const below = rest.match(/^priority\s+below\s+(\w+)$/);
-  if (below) {
+  const below = PRIORITY_BELOW_RE.exec(rest);
+  if (below && below[0] === rest) {
     state.filters.push({ field: "priority", op: "below", value: below[1] });
     return true;
   }
-  const is = rest.match(/^priority\s+is\s+(\w+)$/);
-  if (is) {
+  const is = PRIORITY_IS_RE.exec(rest);
+  if (is && is[0] === rest) {
     state.filters.push({ field: "priority", op: "equals", value: is[1] });
     return true;
   }
   return false;
 }
-
-const DATE_FIELDS =
-  /^(due|scheduled|start|created|happens|done|cancelled)\s+(.+)$/;
 
 export function parseDateFilter(
   rest: string,
@@ -52,67 +69,59 @@ export function parseDateFilter(
   today: Date,
 ): boolean {
   // "no due date" / "no scheduled date" — field is empty.
-  const none = rest.match(
-    /^no\s+(due|scheduled|start|created|happens|done|cancelled)\s+date$/,
-  );
-  if (none) {
+  const none = NO_DATE_RE.exec(rest);
+  if (none && none[0] === rest) {
     state.filters.push({ field: none[1], op: "is_empty", value: "" });
     return true;
   }
 
-  const dateField = DATE_FIELDS.exec(rest);
+  const dateField = DATE_FIELDS_RE.exec(rest);
   if (!dateField) return false;
   const field = dateField[1];
   const expr = dateField[2].trim();
-
-  if (/^is\s+empty$/.test(expr)) {
+  const parsed = parseDateExpression(expr, today);
+  if (!parsed) {
+    state.unsupported.push(`unrecognized date: ${expr}`);
+    return true;
+  }
+  if (parsed.kind === "empty") {
     state.filters.push({ field, op: "is_empty", value: "" });
     return true;
   }
-  if (/^exists$/.test(expr)) {
+  if (parsed.kind === "exists") {
     state.filters.push({ field, op: "exists", value: "" });
     return true;
   }
 
-  // Optional comparison operator; a bare date means "on <date>".
-  const opMatch = /^(before|on or before|on or after|after|on)\s+(.+)$/.exec(
-    expr,
-  );
-  const dateToken = opMatch ? opMatch[2] : expr;
-  const dateRange = parseDate(dateToken, today);
-  if (!dateRange) {
-    state.unsupported.push(`unrecognized date: ${expr}`);
-    return true;
-  }
-  const op = opMatch ? opMatch[1].replace(/\s+/g, "_") : "on";
+  const { op, range } = parsed;
 
   // Single-day token: the operator applies directly.
-  if (dateRange.start === dateRange.end) {
+  if (range.start === range.end) {
     if (op === "on") {
-      state.filters.push({ field, op: "equals", value: dateRange.start });
+      state.filters.push({ field, op: "equals", value: range.start });
       return true;
     }
-    state.filters.push({ field, op, value: dateRange.start });
+    state.filters.push({ field, op, value: range.start });
     return true;
   }
 
   // Ranged token (this week): "before ranges" bound at the start, "after
   // ranges" at the end, bare ranges are inclusive [start, end].
   if (op === "before" || op === "on_or_before") {
-    state.filters.push({ field, op: "before", value: dateRange.start });
+    state.filters.push({ field, op: "before", value: range.start });
     return true;
   }
   if (op === "after" || op === "on_or_after") {
-    state.filters.push({ field, op: "after", value: dateRange.end });
+    state.filters.push({ field, op: "after", value: range.end });
     return true;
   }
-  state.filters.push({ field, op: "on_or_after", value: dateRange.start });
-  state.filters.push({ field, op: "on_or_before", value: dateRange.end });
+  state.filters.push({ field, op: "on_or_after", value: range.start });
+  state.filters.push({ field, op: "on_or_before", value: range.end });
   return true;
 }
 
 export function parseTextFilter(rest: string, state: ParserState): boolean {
-  const desc = rest.match(/^description\s+(includes|equals)\s+(.+)$/i);
+  const desc = DESCRIPTION_RE.exec(rest);
   if (desc) {
     state.filters.push({
       field: "description",
@@ -121,7 +130,7 @@ export function parseTextFilter(rest: string, state: ParserState): boolean {
     });
     return true;
   }
-  const tag = rest.match(/^tags?\s+includes?\s+(.+)$/i);
+  const tag = TAG_RE.exec(rest);
   if (tag) {
     state.filters.push({
       field: "tags",
@@ -130,7 +139,7 @@ export function parseTextFilter(rest: string, state: ParserState): boolean {
     });
     return true;
   }
-  const path = rest.match(/^(path|folder|filename)\s+includes\s+(.+)$/i);
+  const path = PATH_RE.exec(rest);
   if (path) {
     state.filters.push({
       field: path[1].toLowerCase(),
@@ -146,15 +155,15 @@ export function parseRecurrenceFilter(
   rest: string,
   state: ParserState,
 ): boolean {
-  if (/^is\s+recurring$/.test(rest)) {
+  if (RECURRING_RE.test(rest) && rest === "is recurring") {
     state.filters.push({ field: "recurrence", op: "exists", value: "" });
     return true;
   }
-  if (/^is\s+not\s+recurring$/.test(rest)) {
+  if (NOT_RECURRING_RE.test(rest) && rest === "is not recurring") {
     state.filters.push({ field: "recurrence", op: "is_empty", value: "" });
     return true;
   }
-  const inc = rest.match(/^recurrence\s+includes\s+(.+)$/i);
+  const inc = RECURRENCE_INCLUDES_RE.exec(rest);
   if (inc) {
     state.filters.push({
       field: "recurrence",
@@ -170,11 +179,11 @@ export function parseDependencyFilter(
   rest: string,
   state: ParserState,
 ): boolean {
-  if (/^is\s+blocked$/.test(rest)) {
+  if (BLOCKED_RE.test(rest) && rest === "is blocked") {
     state.filters.push({ field: "depends_on", op: "exists", value: "" });
     return true;
   }
-  if (/^is\s+not\s+blocked$/.test(rest)) {
+  if (NOT_BLOCKED_RE.test(rest) && rest === "is not blocked") {
     state.filters.push({ field: "depends_on", op: "is_empty", value: "" });
     return true;
   }

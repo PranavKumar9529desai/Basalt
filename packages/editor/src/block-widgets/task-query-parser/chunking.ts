@@ -1,4 +1,10 @@
-import { parseDate } from "./dates";
+import { parseDateExpression } from "./dates";
+import {
+  DATE_FIELD_PREFIX_RE,
+  DISPLAY_RE,
+  FIXED_INSTRUCTION_PATTERNS,
+  VALUE_INSTRUCTION_PREFIX_RE,
+} from "./grammar";
 
 /** Split raw block body into non-empty instruction lines (skips `#` comments). */
 export function splitInstructions(body: string): string[] {
@@ -31,22 +37,8 @@ export function splitInstructionChunks(
   return chunks;
 }
 
-/** Fixed-form instructions (no unbounded values). Case semantics mirror the
- *  whole-line parsers, so chunking never changes what a line parses as. */
-const FIXED_INSTRUCTION_RE =
-  /^(?:not\s+done|done|priority\s+(?:above|below|is)\s+\w+|no\s+(?:due|scheduled|start|created|happens|done|cancelled)\s+date|is\s+not\s+recurring|is\s+recurring|is\s+not\s+blocked|is\s+blocked|sort\s+by\s+[\w.]+(?:\s+reverse)?|group\s+by\s+[\w.]+|limit\s+\d+)(?=\s|$)/;
-
-/** Display instructions — case-insensitive, matching `parseDisplayLine`. */
-const DISPLAY_INSTRUCTION_RE =
-  /^(?:hide\s+(?:priority|due\s+date|scheduled\s+date|start\s+date|created\s+date|recurrence\s+rule|tags|task\s+count|toolbar)|show\s+urgency|full\s+mode|short\s+mode|view\s+(?:list|table))(?=\s|$)/i;
-
-/** Prefixes of value-consuming filters (greedy values; a trailing instruction
- *  is split off only when the remainder tokenizes as instructions). */
-const VALUE_INSTRUCTION_PREFIX_RE =
-  /^(?:description\s+(?:includes|equals)|tags?\s+includes?|(?:path|folder|filename)\s+includes|recurrence\s+includes|status(?:\s+is|\s*\.type\s+is))\s+/i;
-
 /** Match one instruction at the start of `rest`. Date fields are tried first
- *  so `done before 2026-01-01` is a date filter, not status + garbage. */
+ * so `done before 2026-01-01` is a date filter, not status + garbage. */
 function matchInstructionChunk(
   rest: string,
   now: Date,
@@ -54,14 +46,17 @@ function matchInstructionChunk(
   const date = matchDateChunk(rest, now);
   if (date) return date;
 
-  const fixed = FIXED_INSTRUCTION_RE.exec(rest);
-  if (fixed) {
-    return {
-      chunk: rest.slice(0, fixed[0].length),
-      rest: rest.slice(fixed[0].length),
-    };
+  for (const pattern of FIXED_INSTRUCTION_PATTERNS) {
+    const fixed = pattern.exec(rest);
+    if (fixed) {
+      return {
+        chunk: rest.slice(0, fixed[0].length),
+        rest: rest.slice(fixed[0].length),
+      };
+    }
   }
-  const display = DISPLAY_INSTRUCTION_RE.exec(rest);
+
+  const display = DISPLAY_RE.exec(rest);
   if (display) {
     return {
       chunk: rest.slice(0, display[0].length),
@@ -72,17 +67,15 @@ function matchInstructionChunk(
 }
 
 /** Date-field instruction: field + the longest token prefix that parses as a
- *  date expression ("due this week limit 10" → "due this week" + "limit 10").
- *  When no prefix parses but the expression itself tokenizes as instructions
- *  ("done limit 10"), bail so the bare status matcher owns the line; otherwise
- *  consume everything and let the chain report "unrecognized date: <expr>". */
+ * date expression ("due this week limit 10" → "due this week" + "limit 10").
+ * When no prefix parses but the expression itself tokenizes as instructions
+ * ("done limit 10"), bail so the bare status matcher owns the line; otherwise
+ * consume everything and let the chain report "unrecognized date: <expr>". */
 function matchDateChunk(
   rest: string,
   now: Date,
 ): { chunk: string; rest: string } | null {
-  const m = /^(?:due|scheduled|start|created|happens|done|cancelled)\s+/.exec(
-    rest,
-  );
+  const m = DATE_FIELD_PREFIX_RE.exec(rest);
   if (!m) return null;
   const expr = rest.slice(m[0].length);
   const tokens: Array<{ start: number; end: number }> = [];
@@ -90,7 +83,7 @@ function matchDateChunk(
     tokens.push({ start: tm.index, end: tm.index + tm[0].length });
   }
   for (let k = tokens.length; k >= 1; k--) {
-    if (!isValidDateExpr(expr.slice(0, tokens[k - 1].end), now)) continue;
+    if (!parseDateExpression(expr.slice(0, tokens[k - 1].end), now)) continue;
     const cut = m[0].length + tokens[k - 1].end;
     return { chunk: rest.slice(0, cut), rest: rest.slice(cut) };
   }
@@ -100,19 +93,8 @@ function matchDateChunk(
   return { chunk: rest, rest: "" };
 }
 
-/** Mirror of the date-expression acceptance logic inside `parseDateFilter`,
- *  used purely to find instruction boundaries. */
-function isValidDateExpr(expr: string, now: Date): boolean {
-  if (/^is\s+empty$/.test(expr) || /^exists$/.test(expr)) return true;
-  const opMatch = /^(before|on or before|on or after|after|on)\s+(.+)$/.exec(
-    expr,
-  );
-  const dateToken = opMatch ? opMatch[2] : expr;
-  return parseDate(dateToken, now) !== null;
-}
-
 /** Greedy value filter. Prefer the shortest value whose remainder tokenizes
- *  as instructions; otherwise the value runs to the end of the line. */
+ * as instructions; otherwise the value runs to the end of the line. */
 function matchValueChunk(
   rest: string,
   now: Date,

@@ -1,5 +1,6 @@
 import { DEFAULT_TASK_DISPLAY } from "../task-query-types";
 import type { TaskDisplayOptions } from "../task-query-types";
+import { DISPLAY_RE } from "./grammar";
 import type { ParserState } from "./types";
 
 type TaskDisplayFlag = Exclude<keyof TaskDisplayOptions, "view">;
@@ -19,6 +20,7 @@ const DISPLAY_OPTIONS: Record<string, TaskDisplayFlag> = {
 
 export function parseDisplayLine(rest: string, state: ParserState): boolean {
   const line = rest.trim().toLowerCase();
+  if (!DISPLAY_RE.test(line)) return false;
   if (line === "full mode") {
     // Full mode = default display: every hide flag off (inverse of short
     // mode, which turns some on). Snapshotting the default keeps the anchor

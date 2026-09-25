@@ -1,4 +1,5 @@
 import type { ParserState } from "./types";
+import { GROUP_RE, LIMIT_RE, SORT_RE } from "./grammar";
 
 const SORT_FIELDS: Record<string, string> = {
   due: "due",
@@ -17,8 +18,8 @@ const SORT_FIELDS: Record<string, string> = {
 };
 
 export function parseSortLine(rest: string, state: ParserState): boolean {
-  const m = rest.match(/^sort\s+by\s+([\w.]+)(\s+reverse)?$/);
-  if (!m) return false;
+  const m = SORT_RE.exec(rest);
+  if (!m || m[0] !== rest) return false;
   const engineField = SORT_FIELDS[m[1].toLowerCase()];
   if (!engineField) {
     state.unsupported.push(`unsupported sort: ${m[1]}`);
@@ -44,8 +45,8 @@ const GROUP_FIELDS: Record<string, string> = {
 };
 
 export function parseGroupLine(rest: string, state: ParserState): boolean {
-  const m = rest.match(/^group\s+by\s+([\w.]+)$/);
-  if (!m) return false;
+  const m = GROUP_RE.exec(rest);
+  if (!m || m[0] !== rest) return false;
   const engineField = GROUP_FIELDS[m[1].toLowerCase()];
   if (!engineField) {
     state.unsupported.push(`unsupported group: ${m[1]}`);
@@ -56,8 +57,8 @@ export function parseGroupLine(rest: string, state: ParserState): boolean {
 }
 
 export function parseLimitLine(rest: string, state: ParserState): boolean {
-  const m = rest.match(/^limit\s+(\d+)$/);
-  if (!m) return false;
+  const m = LIMIT_RE.exec(rest);
+  if (!m || m[0] !== rest) return false;
   state.limit = Number(m[1]);
   return true;
 }

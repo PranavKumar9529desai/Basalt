@@ -1,3 +1,5 @@
+import { DATE_OP_RE, EMPTY_RE, EXISTS_RE } from "./grammar";
+
 function fmt(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -63,4 +65,29 @@ export function parseDate(
     return { start: value.trim(), end: value.trim() };
   }
   return resolveDateToken(value, today);
+}
+
+export type DateExpression =
+  | { kind: "empty" }
+  | { kind: "exists" }
+  | { kind: "range"; op: string; range: { start: string; end: string } };
+
+/** Parse the date expression used by both the parser and chunk boundary finder. */
+export function parseDateExpression(
+  expr: string,
+  today: Date,
+): DateExpression | null {
+  if (EMPTY_RE.test(expr)) return { kind: "empty" };
+  if (EXISTS_RE.test(expr)) return { kind: "exists" };
+
+  const opMatch = DATE_OP_RE.exec(expr);
+  const dateToken = opMatch ? opMatch[2] : expr;
+  const range = parseDate(dateToken, today);
+  if (!range) return null;
+
+  return {
+    kind: "range",
+    op: opMatch ? opMatch[1].replace(/\s+/g, "_") : "on",
+    range,
+  };
 }
