@@ -1,0 +1,66 @@
+{
+  "id": "retro-82",
+  "label": "Retro 82",
+  "mode": "dark",
+  "description": "1980s warm terminal and phosphor palette.",
+  "overrides": {
+    "surface": {
+      "1": "#05182e",
+      "2": "#031222",
+      "3": "#020c17"
+    },
+    "text": {
+      "primary": "#f6dcac",
+      "muted": "#3f8f8a",
+      "inverse": "#020c17"
+    },
+    "accent": {
+      "primary": "#faa968",
+      "strong": "#faa968"
+    },
+    "layout": {
+      "border": "#0a2540"
+    },
+    "editor": {
+      "background": "#05182e",
+      "inlineBg": "#031222",
+      "blockquoteBorder": "#faa968",
+      "blockquoteText": "#f6dcac",
+      "codeBg": "#031222",
+      "codeMuted": "#3f8f8a",
+      "codeHoverBg": "#0a2540",
+      "codeHoverText": "#f6dcac",
+      "popoverBg": "#05182e",
+      "popoverBorder": "#0a2540",
+      "popoverText": "#f6dcac",
+      "popoverMuted": "#3f8f8a",
+      "popoverActiveBg": "#0a2540",
+      "popoverActiveText": "#faa968",
+      "taskAccent": "#028391",
+      "heading7": "#f6dcac"
+    },
+    "syntax": {
+      "keyword": "#3f8f8a",
+      "string": "#028391",
+      "number": "#faa968",
+      "comment": "#3f8f8a",
+      "function": "#faa968",
+      "type": "#e97b3c",
+      "variable": "#a7c9c6",
+      "operator": "#faa968",
+      "atom": "#faa968",
+      "property": "#8cbfb8",
+      "tag": "#3f8f8a",
+      "attribute": "#e97b3c",
+      "punctuation": "#3f8f8a",
+      "regexp": "#3f8f8a",
+      "doc": "#3f8f8a",
+      "macro": "#f85525",
+      "meta": "#3f8f8a",
+      "link": "#8cbfb8",
+      "changed": "#e97b3c",
+      "deleted": "#f85525",
+      "inserted": "#028391"
+    }
+  }
+}

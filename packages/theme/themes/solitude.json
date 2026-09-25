@@ -1,0 +1,66 @@
+{
+  "id": "solitude",
+  "label": "Solitude",
+  "mode": "dark",
+  "description": "Cool slate and desolate winter dusk palette.",
+  "overrides": {
+    "surface": {
+      "1": "#101315",
+      "2": "#0c0e10",
+      "3": "#080a0b"
+    },
+    "text": {
+      "primary": "#cacccc",
+      "muted": "#4b4e55",
+      "inverse": "#080a0b"
+    },
+    "accent": {
+      "primary": "#798186",
+      "strong": "#5d6367"
+    },
+    "layout": {
+      "border": "#101315"
+    },
+    "editor": {
+      "background": "#101315",
+      "inlineBg": "#0c0e10",
+      "blockquoteBorder": "#798186",
+      "blockquoteText": "#cacccc",
+      "codeBg": "#0c0e10",
+      "codeMuted": "#4b4e55",
+      "codeHoverBg": "#101315",
+      "codeHoverText": "#cacccc",
+      "popoverBg": "#101315",
+      "popoverBorder": "#101315",
+      "popoverText": "#cacccc",
+      "popoverMuted": "#4b4e55",
+      "popoverActiveBg": "#101315",
+      "popoverActiveText": "#798186",
+      "taskAccent": "#9fa5a9",
+      "heading7": "#cacccc"
+    },
+    "syntax": {
+      "keyword": "#aeaeae",
+      "string": "#9fa5a9",
+      "number": "#d9dbdc",
+      "comment": "#4b4e55",
+      "function": "#5d6367",
+      "type": "#d9dbdc",
+      "variable": "#cbc2be",
+      "operator": "#798186",
+      "atom": "#d9dbdc",
+      "property": "#707070",
+      "tag": "#aeaeae",
+      "attribute": "#c9c2b4",
+      "punctuation": "#4b4e55",
+      "regexp": "#9a9a9a",
+      "doc": "#4b4e55",
+      "macro": "#de6145",
+      "meta": "#4b4e55",
+      "link": "#707070",
+      "changed": "#d9dbdc",
+      "deleted": "#565d60",
+      "inserted": "#343d41"
+    }
+  }
+}

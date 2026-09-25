@@ -1,0 +1,66 @@
+{
+  "id": "lumon",
+  "label": "Lumon",
+  "mode": "dark",
+  "description": "Cold retro-futuristic corporate petrol and ice blue.",
+  "overrides": {
+    "surface": {
+      "1": "#16242d",
+      "2": "#101b21",
+      "3": "#0b1216"
+    },
+    "text": {
+      "primary": "#d6e2ee",
+      "muted": "#4d86b0",
+      "inverse": "#0b1216"
+    },
+    "accent": {
+      "primary": "#8bc9eb",
+      "strong": "#f2fcff"
+    },
+    "layout": {
+      "border": "#1b2d40"
+    },
+    "editor": {
+      "background": "#16242d",
+      "inlineBg": "#101b21",
+      "blockquoteBorder": "#8bc9eb",
+      "blockquoteText": "#d6e2ee",
+      "codeBg": "#101b21",
+      "codeMuted": "#4d86b0",
+      "codeHoverBg": "#1b2d40",
+      "codeHoverText": "#d6e2ee",
+      "popoverBg": "#16242d",
+      "popoverBorder": "#1b2d40",
+      "popoverText": "#d6e2ee",
+      "popoverMuted": "#4d86b0",
+      "popoverActiveBg": "#1b2d40",
+      "popoverActiveText": "#8bc9eb",
+      "taskAccent": "#5e95bc",
+      "heading7": "#d6e2ee"
+    },
+    "syntax": {
+      "keyword": "#8bc9eb",
+      "string": "#5e95bc",
+      "number": "#8bc9eb",
+      "comment": "#4d86b0",
+      "function": "#f2fcff",
+      "type": "#6fa4c9",
+      "variable": "#d6e2ee",
+      "operator": "#8bc9eb",
+      "atom": "#8bc9eb",
+      "property": "#b4e4f6",
+      "tag": "#8bc9eb",
+      "attribute": "#9dcae5",
+      "punctuation": "#4d86b0",
+      "regexp": "#b1d8ee",
+      "doc": "#4d86b0",
+      "macro": "#73a6cb",
+      "meta": "#4d86b0",
+      "link": "#d1eef8",
+      "changed": "#6fa4c9",
+      "deleted": "#4d86b0",
+      "inserted": "#86b7d8"
+    }
+  }
+}

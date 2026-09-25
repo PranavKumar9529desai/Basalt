@@ -87,7 +87,7 @@ describe("useLiveThemePreviewStore", () => {
       expect(document.documentElement.dataset.themeMode).toBe("dark");
     });
 
-    it("setCandidate() updates candidateThemeId and DOM without calling setSetting", () => {
+    it("setCandidate() updates candidateThemeId without calling setSetting", () => {
       stubStorage();
       resetStore();
       const { open, setCandidate } = useLiveThemePreviewStore.getState();
@@ -98,8 +98,6 @@ describe("useLiveThemePreviewStore", () => {
       const state = useLiveThemePreviewStore.getState();
       expect(state.candidateThemeId).toBe("light");
       expect(state.initialThemeId).toBe("dark"); // unchanged
-      expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-      expect(document.documentElement.dataset.themeMode).toBe("light");
       expect(setSetting).not.toHaveBeenCalled();
     });
 
@@ -136,6 +134,7 @@ describe("useLiveThemePreviewStore", () => {
       commit();
 
       expect(setSetting).toHaveBeenCalledWith("theme", "light");
+      expect(document.documentElement.getAttribute("data-theme")).toBe("light");
       const state = useLiveThemePreviewStore.getState();
       expect(state.isOpen).toBe(false);
       expect(state.initialThemeId).toBeNull();

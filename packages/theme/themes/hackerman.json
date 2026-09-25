@@ -1,0 +1,66 @@
+{
+  "id": "hackerman",
+  "label": "Hackerman",
+  "mode": "dark",
+  "description": "Cyberpunk high-voltage electric matrix green.",
+  "overrides": {
+    "surface": {
+      "1": "#0B0C16",
+      "2": "#080910",
+      "3": "#06060c"
+    },
+    "text": {
+      "primary": "#ddf7ff",
+      "muted": "#6a6e95",
+      "inverse": "#06060c"
+    },
+    "accent": {
+      "primary": "#82FB9C",
+      "strong": "#c4d2ed"
+    },
+    "layout": {
+      "border": "#151828"
+    },
+    "editor": {
+      "background": "#0B0C16",
+      "inlineBg": "#080910",
+      "blockquoteBorder": "#82FB9C",
+      "blockquoteText": "#ddf7ff",
+      "codeBg": "#080910",
+      "codeMuted": "#6a6e95",
+      "codeHoverBg": "#151828",
+      "codeHoverText": "#ddf7ff",
+      "popoverBg": "#0B0C16",
+      "popoverBorder": "#151828",
+      "popoverText": "#ddf7ff",
+      "popoverMuted": "#6a6e95",
+      "popoverActiveBg": "#151828",
+      "popoverActiveText": "#82FB9C",
+      "taskAccent": "#4fe88f",
+      "heading7": "#ddf7ff"
+    },
+    "syntax": {
+      "keyword": "#86a7df",
+      "string": "#4fe88f",
+      "number": "#50f7a3",
+      "comment": "#6a6e95",
+      "function": "#c4d2ed",
+      "type": "#50f7d4",
+      "variable": "#b5c5db",
+      "operator": "#82FB9C",
+      "atom": "#50f7a3",
+      "property": "#7cf8f7",
+      "tag": "#86a7df",
+      "attribute": "#a4ffec",
+      "punctuation": "#6a6e95",
+      "regexp": "#cddbf4",
+      "doc": "#6a6e95",
+      "macro": "#85ff9d",
+      "meta": "#6a6e95",
+      "link": "#d1fffe",
+      "changed": "#50f7d4",
+      "deleted": "#50f872",
+      "inserted": "#9cf7c2"
+    }
+  }
+}

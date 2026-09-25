@@ -1,0 +1,66 @@
+{
+  "id": "ethereal",
+  "label": "Ethereal",
+  "mode": "dark",
+  "description": "Dreamy cosmic twilight lavender and apricot sky.",
+  "overrides": {
+    "surface": {
+      "1": "#060B1E",
+      "2": "#040816",
+      "3": "#030610"
+    },
+    "text": {
+      "primary": "#ffcead",
+      "muted": "#6d7db6",
+      "inverse": "#030610"
+    },
+    "accent": {
+      "primary": "#7d82d9",
+      "strong": "#c2c4f0"
+    },
+    "layout": {
+      "border": "#131a3a"
+    },
+    "editor": {
+      "background": "#060B1E",
+      "inlineBg": "#040816",
+      "blockquoteBorder": "#7d82d9",
+      "blockquoteText": "#ffcead",
+      "codeBg": "#040816",
+      "codeMuted": "#6d7db6",
+      "codeHoverBg": "#131a3a",
+      "codeHoverText": "#ffcead",
+      "popoverBg": "#060B1E",
+      "popoverBorder": "#131a3a",
+      "popoverText": "#ffcead",
+      "popoverMuted": "#6d7db6",
+      "popoverActiveBg": "#131a3a",
+      "popoverActiveText": "#7d82d9",
+      "taskAccent": "#92a593",
+      "heading7": "#ffcead"
+    },
+    "syntax": {
+      "keyword": "#c89dc1",
+      "string": "#92a593",
+      "number": "#eb8b54",
+      "comment": "#6d7db6",
+      "function": "#c2c4f0",
+      "type": "#E9BB4F",
+      "variable": "#c9b8a6",
+      "operator": "#7d82d9",
+      "atom": "#eb8b54",
+      "property": "#a3bfd1",
+      "tag": "#c89dc1",
+      "attribute": "#f7dc9c",
+      "punctuation": "#6d7db6",
+      "regexp": "#ead7e7",
+      "doc": "#6d7db6",
+      "macro": "#faaaa9",
+      "meta": "#6d7db6",
+      "link": "#dfeaf0",
+      "changed": "#E9BB4F",
+      "deleted": "#ED5B5A",
+      "inserted": "#c4cfc4"
+    }
+  }
+}

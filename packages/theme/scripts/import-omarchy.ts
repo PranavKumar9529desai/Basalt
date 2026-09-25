@@ -153,6 +153,30 @@ const KNOWN_THEME_METADATA: Record<string, { label: string; description: string 
     label: "Retro 82",
     description: "1980s warm terminal and phosphor palette.",
   },
+  hackerman: {
+    label: "Hackerman",
+    description: "Cyberpunk high-voltage electric matrix green.",
+  },
+  ristretto: {
+    label: "Ristretto",
+    description: "Rich espresso dark coffee and warm coral peach.",
+  },
+  ethereal: {
+    label: "Ethereal",
+    description: "Dreamy cosmic twilight lavender and apricot sky.",
+  },
+  lupine: {
+    label: "Lupine",
+    description: "Clean modern light theme with vibrant royal cobalt.",
+  },
+  lumon: {
+    label: "Lumon",
+    description: "Cold retro-futuristic corporate petrol and ice blue.",
+  },
+  white: {
+    label: "White",
+    description: "Stark minimalist pure black on white paper.",
+  },
   odyssey: {
     label: "Odyssey",
     description: "Deep celestial space and nebula cyan palette.",
@@ -174,8 +198,8 @@ const THEME_PACKAGE_ROOT = path.resolve(import.meta.dirname, "..");
 const BASALT_THEMES_DIR = path.resolve(THEME_PACKAGE_ROOT, "themes");
 
 const SEARCH_DIRS = [
-  path.join(os.homedir(), ".config/omarchy/themes"),
   "/usr/share/omarchy/themes",
+  path.join(os.homedir(), ".config/omarchy/themes"),
 ];
 
 /**
@@ -237,14 +261,14 @@ export function convertOmarchyToBasalt(
     description: `${toTitleCase(slug)} ported from Omarchy.`,
   };
 
-  const bg = colors.background || (isLight ? "#fafafa" : "#1e1e2e");
-  const darkBg = colors.dark_background || bg;
-  const darkerBg = colors.darker_background || darkBg;
-  const lighterBg = colors.lighter_background || colors.selection || darkBg;
+  const bg = colors.background || colors.bg || (isLight ? "#fafafa" : "#1e1e2e");
+  const darkBg = colors.dark_background || colors.dark_bg || bg;
+  const darkerBg = colors.darker_background || colors.darker_bg || darkBg;
+  const lighterBg = colors.lighter_background || colors.lighter_bg || colors.selection || darkBg;
 
-  const fg = colors.foreground || (isLight ? "#24292f" : "#cdd6f4");
-  const darkFg = colors.dark_foreground || colors.muted || fg;
-  const lightFg = colors.light_foreground || fg;
+  const fg = colors.foreground || colors.fg || (isLight ? "#24292f" : "#cdd6f4");
+  const darkFg = colors.dark_foreground || colors.dark_fg || colors.muted || fg;
+  const lightFg = colors.light_foreground || colors.light_fg || fg;
 
   const accent = colors.accent || colors.blue || "#89b4fa";
   const strongAccent = colors.bright_blue || colors.blue || accent;

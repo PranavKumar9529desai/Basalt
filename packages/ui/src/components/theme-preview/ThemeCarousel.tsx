@@ -46,7 +46,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     >
       {/* ── 3D Perspective Stage ── */}
       <div
-        className="relative w-full h-[370px] sm:h-[450px] md:h-[490px] flex items-center justify-center"
+        className="relative w-full h-[400px] sm:h-[470px] md:h-[510px] flex items-center justify-center"
         style={{
           perspective: "1200px",
           transformStyle: "preserve-3d",
@@ -59,17 +59,17 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           const sign = Math.sign(offset);
 
           // 3D positioning calculation matching Omarchy
-          // Center card: rotateY(0deg), translateZ(50px), scale(1)
-          // Flanking cards: rotateY(-sign * 44deg), translateZ(-absOffset * 120px), wide translateX
-          const rotateY = isSelected ? 0 : -sign * 44;
+          // Center card: rotateY(0deg), translateZ(60px), scale(1)
+          // Flanking cards: sharply tilted (±52deg), cascading in depth with tight overlapping offsets
+          const rotateY = isSelected ? 0 : -sign * 52;
           const translateX = isSelected
             ? 0
-            : sign * (350 + (absOffset - 1) * 140);
-          const translateZ = isSelected ? 50 : -absOffset * 120;
-          const scale = isSelected ? 1 : Math.max(0.72, 1 - absOffset * 0.08);
-          const opacity = isSelected ? 1 : Math.max(0.2, 1 - absOffset * 0.25);
-          const blur = isSelected ? 0 : Math.min(3, absOffset * 1);
-          const zIndex = 50 - absOffset;
+            : sign * (255 + (absOffset - 1) * 110);
+          const translateZ = isSelected ? 60 : -absOffset * 105;
+          const scale = isSelected ? 1 : Math.max(0.74, 1 - absOffset * 0.065);
+          const opacity = isSelected ? 1 : Math.max(0.28, 1 - absOffset * 0.16);
+          const blur = isSelected ? 0 : Math.min(2.5, (absOffset - 1) * 0.8);
+          const zIndex = 50 - absOffset * 10;
 
           return (
             <div

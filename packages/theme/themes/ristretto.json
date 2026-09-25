@@ -1,0 +1,66 @@
+{
+  "id": "ristretto",
+  "label": "Ristretto",
+  "mode": "dark",
+  "description": "Rich espresso dark coffee and warm coral peach.",
+  "overrides": {
+    "surface": {
+      "1": "#2c2525",
+      "2": "#211b1b",
+      "3": "#181414"
+    },
+    "text": {
+      "primary": "#e6d9db",
+      "muted": "#72696a",
+      "inverse": "#181414"
+    },
+    "accent": {
+      "primary": "#f38d70",
+      "strong": "#f8a788"
+    },
+    "layout": {
+      "border": "#3d2f2a"
+    },
+    "editor": {
+      "background": "#2c2525",
+      "inlineBg": "#211b1b",
+      "blockquoteBorder": "#f38d70",
+      "blockquoteText": "#e6d9db",
+      "codeBg": "#211b1b",
+      "codeMuted": "#72696a",
+      "codeHoverBg": "#3d2f2a",
+      "codeHoverText": "#e6d9db",
+      "popoverBg": "#2c2525",
+      "popoverBorder": "#3d2f2a",
+      "popoverText": "#e6d9db",
+      "popoverMuted": "#72696a",
+      "popoverActiveBg": "#3d2f2a",
+      "popoverActiveText": "#f38d70",
+      "taskAccent": "#adda78",
+      "heading7": "#e6d9db"
+    },
+    "syntax": {
+      "keyword": "#a8a9eb",
+      "string": "#adda78",
+      "number": "#fb9a77",
+      "comment": "#72696a",
+      "function": "#f8a788",
+      "type": "#f9cc6c",
+      "variable": "#c3b7b8",
+      "operator": "#f38d70",
+      "atom": "#fb9a77",
+      "property": "#85dacc",
+      "tag": "#a8a9eb",
+      "attribute": "#fcd675",
+      "punctuation": "#72696a",
+      "regexp": "#bebffd",
+      "doc": "#72696a",
+      "macro": "#ff8297",
+      "meta": "#72696a",
+      "link": "#9bf1e1",
+      "changed": "#f9cc6c",
+      "deleted": "#fd6883",
+      "inserted": "#c8e292"
+    }
+  }
+}

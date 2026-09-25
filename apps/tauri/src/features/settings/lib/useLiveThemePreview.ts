@@ -80,17 +80,36 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         if (!isValidThemeId(id)) return;
         const { isOpen } = get();
         if (!isOpen) return;
+        // Browsing stays static on the background for zero-lag 120fps carousel
         set({ candidateThemeId: id });
-        // Live DOM morph — no persistence, no store write beyond candidate
-        applyThemeToDOM(id);
       },
 
       commit: () => {
         const { candidateThemeId, initialThemeId } = get();
         if (!candidateThemeId || !initialThemeId) return;
-        // Persist the chosen theme
-        setSetting("theme", candidateThemeId);
-        // Close — the ThemeProvider's useLayoutEffect will re-apply from store
+
+        const applyChange = () => {
+          setSetting("theme", candidateThemeId);
+          applyThemeToDOM(candidateThemeId);
+        };
+
+        // Support View Transitions API for wave expansion
+        if (
+          typeof document !== "undefined" &&
+          "startViewTransition" in document
+        ) {
+          (
+            document as unknown as {
+              startViewTransition: (cb: () => void) => void;
+            }
+          ).startViewTransition(() => {
+            applyChange();
+          });
+        } else {
+          applyChange();
+        }
+
+        // Close
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
       },
 

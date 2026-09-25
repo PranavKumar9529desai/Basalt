@@ -1,0 +1,66 @@
+{
+  "id": "flexoki-light",
+  "label": "Flexoki Light",
+  "mode": "light",
+  "description": "Inky, warm paper reading palette.",
+  "overrides": {
+    "surface": {
+      "1": "#FFFCF0",
+      "2": "#f2efe4",
+      "3": "#e5e2d8"
+    },
+    "text": {
+      "primary": "#100F0F",
+      "muted": "#878580",
+      "inverse": "#FFFCF0"
+    },
+    "accent": {
+      "primary": "#205EA6",
+      "strong": "#4385BE"
+    },
+    "layout": {
+      "border": "#CECDC3"
+    },
+    "editor": {
+      "background": "#FFFCF0",
+      "inlineBg": "#f2efe4",
+      "blockquoteBorder": "#205EA6",
+      "blockquoteText": "#100F0F",
+      "codeBg": "#f2efe4",
+      "codeMuted": "#878580",
+      "codeHoverBg": "#E6E4D9",
+      "codeHoverText": "#100F0F",
+      "popoverBg": "#FFFCF0",
+      "popoverBorder": "#CECDC3",
+      "popoverText": "#100F0F",
+      "popoverMuted": "#878580",
+      "popoverActiveBg": "#E6E4D9",
+      "popoverActiveText": "#205EA6",
+      "taskAccent": "#879A39",
+      "heading7": "#100F0F"
+    },
+    "syntax": {
+      "keyword": "#CE5D97",
+      "string": "#879A39",
+      "number": "#d0772b",
+      "comment": "#878580",
+      "function": "#4385BE",
+      "type": "#D0A215",
+      "variable": "#403E3C",
+      "operator": "#205EA6",
+      "atom": "#d0772b",
+      "property": "#3AA99F",
+      "tag": "#CE5D97",
+      "attribute": "#D0A215",
+      "punctuation": "#878580",
+      "regexp": "#CE5D97",
+      "doc": "#878580",
+      "macro": "#D14D41",
+      "meta": "#878580",
+      "link": "#3AA99F",
+      "changed": "#D0A215",
+      "deleted": "#D14D41",
+      "inserted": "#879A39"
+    }
+  }
+}
