@@ -1,7 +1,7 @@
 # T4: Navigation & Input Engine (Arrows + Type-to-Jump)
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: [T2: Coverflow 3D Perspective Stage](T2-coverflow-3d-stage.md)
 
 ## Question
@@ -34,3 +34,14 @@ Requirements:
 ## Deliverable
 
 Keyboard event handler & selection state machine powering the carousel.
+
+## Resolution
+
+- Implemented `useThemePickerNavigation` hook in `packages/ui/src/components/theme-preview/useThemePickerNavigation.ts`.
+- Handles:
+  - `ArrowLeft` / `h` and `ArrowRight` / `l` with configurable circular wrapping.
+  - Single-letter quick jump (A-Z): searching forward from the active index with wrap-around, enabling rapid cycling through themes with the same initial letter.
+  - `Enter` / `Space` for confirmation, `Escape` for cancellation.
+  - Capture-phase global keyboard listener with `preventDefault()` and `stopPropagation()`.
+- Exported via `@workspace/ui/components/theme-preview`.
+- Verified with unit tests in `packages/ui/src/components/theme-preview/useThemePickerNavigation.test.ts`.
