@@ -6,14 +6,12 @@ export interface RibbonProps {
   topItems: RibbonItemData[];
   bottomItems: RibbonItemData[];
   activeId: string | null;
-  onItemClick: (id: string) => void;
 }
 
 export const Ribbon: FC<RibbonProps> = ({
   topItems,
   bottomItems,
   activeId,
-  onItemClick,
 }) => {
   const [firstItem, ...restTopItems] = topItems;
   return (
@@ -24,7 +22,6 @@ export const Ribbon: FC<RibbonProps> = ({
             key={firstItem.id}
             {...firstItem}
             isActive={activeId === firstItem.id}
-            onClick={onItemClick}
           />
         </div>
       )}
@@ -34,7 +31,6 @@ export const Ribbon: FC<RibbonProps> = ({
             key={item.id}
             {...item}
             isActive={activeId === item.id}
-            onClick={onItemClick}
           />
         ))}
       </div>
@@ -44,7 +40,6 @@ export const Ribbon: FC<RibbonProps> = ({
             key={item.id}
             {...item}
             isActive={activeId === item.id}
-            onClick={onItemClick}
           />
         ))}
       </div>

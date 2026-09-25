@@ -146,10 +146,6 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       topItems={allTopItems}
       bottomItems={bottomItems}
       activeId={activeId}
-      onItemClick={(id) => {
-        const item = [...allTopItems, ...bottomItems].find((i) => i.id === id);
-        item?.onClick();
-      }}
     />
   );
 }

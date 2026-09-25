@@ -2,17 +2,17 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import type { FC, ReactNode } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-
 export interface RibbonItemData {
   id: string;
   icon: ReactNode;
   label: string;
   badge?: number | boolean;
+  /** Optional per-item click handler, invoked with the item's id. */
+  onClick?: (id: string) => void;
 }
 
 export interface RibbonItemProps extends RibbonItemData {
   isActive: boolean;
-  onClick: (id: string) => void;
 }
 
 export const RibbonItem: FC<RibbonItemProps> = ({
@@ -32,7 +32,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
             variant="sat-ghost"
             size="icon"
             aria-label={label}
-            onClick={() => onClick(id)}
+            onClick={() => onClick?.(id)}
             className={cn(
               "relative flex items-center justify-center py-2.5 w-full",
               isActive
