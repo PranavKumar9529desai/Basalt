@@ -1,8 +1,8 @@
 /**
  * One lane column: a sortable droppable (the whole column reorders lanes),
- * hosting a vertical SortableContext for its cards. Raw lines render as
- * inert separators and keep their byte position — sorting is card-only and
- * addresses cards by entry index in the mutation layer.
+ * hosting a vertical SortableContext for its cards. Raw lines remain in the
+ * model for byte-preserving writes but do not occupy board space; cards keep
+ * their entry indices so mutations still address the original positions.
  */
 
 import {
@@ -57,7 +57,15 @@ export function Lane({
   laneWidth,
 }: LaneProps) {
   const laneIndex = laneIndexFromId(id);
-  const { setNodeRef, transform, transition, isDragging } = useSortable({
+  const {
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+    attributes,
+    listeners,
+  } = useSortable({
     id,
     data: { type: "lane" },
   });
@@ -66,7 +74,6 @@ export function Lane({
   return (
     <section
       ref={setNodeRef}
-      aria-label={lane.title}
       style={{
         width: laneWidth,
         transform: transformString(transform),
@@ -78,19 +85,24 @@ export function Lane({
         isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}
     >
-      <ColumnHeader
-        lane={lane}
-        laneIndex={laneIndex}
-        onRenameLane={onRenameLane}
-        autoEdit={autoEditLane}
-      />
+      <div
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        className="shrink-0 cursor-grab active:cursor-grabbing"
+      >
+        <ColumnHeader
+          lane={lane}
+          laneIndex={laneIndex}
+          onRenameLane={onRenameLane}
+          autoEdit={autoEditLane}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1.5">
             {lane.entries.map((entry, entryIndex) =>
-              typeof entry === "string" ? (
-                <div key={entryIndex} className="h-1.5" aria-hidden="true" />
-              ) : (
+              typeof entry === "string" ? null : (
                 <Card
                   key={cardId(entry, laneIndex, entryIndex)}
                   id={cardId(entry, laneIndex, entryIndex)}
