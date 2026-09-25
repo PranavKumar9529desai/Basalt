@@ -55,13 +55,10 @@ Depends on `serde`, `serde_json`, `chrono`, `tempfile`, `thiserror`
 cargo test -p basalt-drawing
 ```
 
-The round-trip harness lives in `tests/round_trip.rs` (integration, ADR-047
-§9 verification gate): every real vault fixture must parse → serialize →
-re-parse to a byte-identical scene landing in the Obsidian shell. Fixtures
-are discovered at runtime in the repo-root `Excalidraw/` directory — 12
-fixture files today (13 entries incl. one asset dir, `Fixing Bugs of
-Table.excalidraw/`, which the harness excludes). Missing directory (CI
-checkout) → the test skips; it is a harness, not a unit-test gate.
+The crate's inline unit tests cover drawing parsing, serialization, and
+Obsidian-shell handling. The former root-level `Excalidraw/` fixture harness
+was removed with the local scratch vault; no repository fixture directory is
+required for CI.
 
 ## Documentation
 - ADR-047: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/047-native-drawing-infinite-canvas.md)

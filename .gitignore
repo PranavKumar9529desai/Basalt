@@ -13,7 +13,6 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 /apps/tauri/bun.lock
 
 # Local scratch vaults (test data, not part of the repo)
-/Excalidraw/
 /local/
 
 # Throwaway wasmtime plugin-host bench (T5) — still cited in docs/research
