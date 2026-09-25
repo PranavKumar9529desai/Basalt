@@ -86,7 +86,7 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                      | `StatRow`, `formatBenchmarkReport`                  |
 | **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-054)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
 | **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle               | `PluginHost::boot()`, `PluginHost`                  |
-| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin/plugin@0.1.0`, `plugin.wit`          |
+| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin@0.2.0`, `plugin.wit`          |
 | **capability**           | Manifest-declared permission token enforced at the host seam              | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
 | **guest SDK**            | Crate exporting WIT-generated bindings + author helpers                   | `basalt-plugin-sdk`, `generate_plugin!`             |
 | **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |
@@ -103,7 +103,7 @@ Rules for every new component, hook, store, and file:
 3. **No unwired exports**: exported means imported. Anything else is dead
    code — delete it (§6).
 4. **When a concept dies, rename its leftovers immediately** — a retired
-   idea must not survive inside a name (`TabGroupFrame` → `TabListFrame`).
+   idea must not survive inside a name (`SidebarPanel` → `DockPanel`).
 5. **ADR references are footnotes, not explanations** (§8.3).
 
 ### 1.7 Domain-foldered modules → file names don't repeat the folder
@@ -142,7 +142,7 @@ Rules:
 
 ---
 
-## 2. Three-Layer Architecture (Simplified)
+## 2. Layer Architecture
 
 ```
 packages/ui/              ← Primitives: props in, DOM out.

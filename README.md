@@ -48,7 +48,7 @@ plugins/              ← WASM plugin ecosystem (see plugins/README.md)
 └── harness/rogue/    ← T18 security-harness attack guests
 ```
 
-> Each package and crate has its own `README.md` documenting its public API.
+> Key packages and crates have `README.md` files documenting its public API.
 > Architectural decisions live in [`docs/adr/`](./docs/adr/).
 
 ## Quick Start

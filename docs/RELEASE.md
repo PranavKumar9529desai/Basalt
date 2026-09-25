@@ -60,7 +60,7 @@ Consequences:
 
 ## 3. Release checklist (follow exactly)
 
-1. **Bump version in ALL THREE places** — must stay in sync (currently `0.1.0`):
+1. **Bump version in ALL THREE places** — must stay in sync (currently `0.2.0`):
    - `apps/tauri/src-tauri/tauri.conf.json` → `"version"`
    - `apps/tauri/src-tauri/Cargo.toml` → `version`
    - `apps/tauri/package.json` → `"version"`
@@ -106,7 +106,7 @@ Consequences:
 - **Worker/asset URL bugs are the #1 build breaker.** Any `new Worker(new
 URL(...))` or wasm import path must resolve from the file that contains it
   (relative to `import.meta.url`), not from where the file "should" be. Example:
-  `features/graph/hooks/useGraphEngine.ts` must reference
+  `features/graph/hooks/use-graph-engine/hook.ts` must reference
   `../lib/graphWorker.ts` (file lives in `lib/`, moved there by ADR-038).
   The `ci.yml` frontend build catches these on free Linux runners BEFORE the
   paid-OS matrix runs — don't delete that step.
