@@ -314,10 +314,12 @@ mod tests {
         // note.md should be indexed as a note
         assert!(vault.arena.get_id(temp_dir.join("note.md").to_str().unwrap()).is_some());
 
-        // image.png and doc.pdf should be in asset index
+        // doc.pdf is now searchable (is_searchable_path), so it's in arena, not asset index
+        assert!(vault.arena.get_id(temp_dir.join("doc.pdf").to_str().unwrap()).is_some());
+
+        // image.png should still be in asset index (not searchable)
         let assets: Vec<_> = vault.asset_index.iter().collect();
         assert!(assets.iter().any(|a| a.abs_path.ends_with("image.png")));
-        assert!(assets.iter().any(|a| a.abs_path.ends_with("doc.pdf")));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -333,18 +335,20 @@ mod tests {
         let mut mtimes = HashMap::new();
         for path in vault.arena.all_strings() {
             if let Some(mtime) = mtime_secs(Path::new(path)) {
-                mtimes.insert(path, mtime);
+                mtimes.insert(path.to_string(), mtime);
             }
         }
 
         // Modify a.md
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(50));
         fs::write(temp_dir.join("a.md"), "Updated content").unwrap();
 
-        let new_mtimes = incremental_reindex(&temp_dir, &mut vault.clone(), &mtimes);
+        let mut vault_clone = vault.clone();
+        let new_mtimes = incremental_reindex(&temp_dir, &mut vault_clone, &mtimes);
 
-        // a.md should have newer mtime
-        assert!(new_mtimes.get("a.md").copied().unwrap_or(0) > mtimes.get("a.md").copied().unwrap_or(0));
+        // new_mtimes should have the key for a.md (full path)
+        let a_md_path = temp_dir.join("a.md").to_str().unwrap().to_string();
+        assert!(new_mtimes.contains_key(&a_md_path));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

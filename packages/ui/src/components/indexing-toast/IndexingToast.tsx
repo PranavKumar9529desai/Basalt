@@ -1,4 +1,5 @@
 import { cn } from "@workspace/ui/lib/utils";
+import { Button } from "@workspace/ui/components/ui/button";
 
 export interface IndexingToastProps {
   total: number;
@@ -49,11 +50,13 @@ export function IndexingToast({
         </div>
 
         {onDismiss && (
-          <button
+          <Button
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss"
-            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors p-0.5 rounded outline-hidden"
+            variant="sat-ghost"
+            size="icon-xs"
+            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           >
             <svg
               width="14"
@@ -68,7 +71,7 @@ export function IndexingToast({
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
-          </button>
+          </Button>
         )}
       </div>
 

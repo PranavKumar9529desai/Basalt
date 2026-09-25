@@ -325,10 +325,10 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
     buf.extend_from_slice(&(snap.node_count).to_le_bytes());
     buf.extend_from_slice(&edge_count.to_le_bytes());
     buf.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
-    let pad_bytes = (4 - (json_bytes.len() % 4)) % 4;
+    let pad_bytes = ((4 - (json_bytes.len() % 4)) % 4) as u32;
     buf.extend_from_slice(&pad_bytes.to_le_bytes());
     buf.extend_from_slice(&json_bytes);
-    buf.extend(std::iter::repeat(0u8).take(pad_bytes));
+    buf.extend(std::iter::repeat(0u8).take(pad_bytes as usize));
     for e in &snap.edges {
         buf.extend_from_slice(&e.to_le_bytes());
     }
@@ -475,5 +475,15 @@ mod tests {
         assert_eq!(version, 1);
         let node_count = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         assert_eq!(node_count, 2);
+        let json_len = u32::from_le_bytes(bytes[16..20].try_into().unwrap()) as usize;
+        let pad_bytes = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+        assert_eq!(bytes[24], b'[');
+        let nodes: Vec<serde_json::Value> =
+            serde_json::from_slice(&bytes[24..24 + json_len]).unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(
+            bytes.len(),
+            24 + json_len + pad_bytes + snap.edges.len() * 4 + snap.edge_weights.len() * 4
+        );
     }
 }
