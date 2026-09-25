@@ -32,12 +32,17 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
 
   // Visible window: render up to 4 items on each side of the active index
   const visibleCards = useMemo(() => {
-    return themes.map((theme, index) => {
-      const offset = index - activeIndex;
-      const absOffset = Math.abs(offset);
-      const isVisible = absOffset <= 4;
-      return { theme, index, offset, absOffset, isVisible };
-    });
+    const list = [];
+    const min = Math.max(0, activeIndex - 4);
+    const max = Math.min(themes.length - 1, activeIndex + 4);
+    for (let i = min; i <= max; i++) {
+      const offset = i - activeIndex;
+      const theme = themes[i];
+      if (theme) {
+        list.push({ theme, index: i, offset, absOffset: Math.abs(offset) });
+      }
+    }
+    return list;
   }, [themes, activeIndex]);
 
   return (
@@ -52,9 +57,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           transformStyle: "preserve-3d",
         }}
       >
-        {visibleCards.map(({ theme, index, offset, absOffset, isVisible }) => {
-          if (!isVisible) return null;
-
+        {visibleCards.map(({ theme, index, offset, absOffset }) => {
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
 

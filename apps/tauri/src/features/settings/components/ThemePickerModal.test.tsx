@@ -6,7 +6,6 @@ import { ThemePickerModal } from "./ThemePickerModal";
 const mockCommit = vi.fn();
 const mockRevert = vi.fn();
 const mockSetCandidate = vi.fn();
-const mockRegisterCleanup = vi.fn(() => vi.fn());
 
 let mockState = {
   isOpen: true,
@@ -15,11 +14,12 @@ let mockState = {
   setCandidate: mockSetCandidate,
   commit: mockCommit,
   revert: mockRevert,
-  registerCleanup: mockRegisterCleanup,
 };
 
 vi.mock("../lib/useLiveThemePreview", () => ({
-  useThemePickerController: () => mockState,
+  useLiveThemePreviewStore: Object.assign(() => mockState, {
+    getState: () => mockState,
+  }),
 }));
 
 describe("ThemePickerModal", () => {

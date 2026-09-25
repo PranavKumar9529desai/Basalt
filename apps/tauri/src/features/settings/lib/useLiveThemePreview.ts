@@ -126,56 +126,5 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
   ),
 );
 
-/**
- * Hook for components that need to react to live preview state changes.
- * Returns the current preview state and actions.
- */
-export function useLiveThemePreview(): LiveThemePreviewStore {
-  return useLiveThemePreviewStore();
-}
-
-/**
- * Hook that syncs the live preview candidate to the DOM.
- *
- * Call this once at the app root (e.g., in `AppProvider` or `ThemeProvider`)
- * to enable live morphing when the theme picker is open.
- *
- * The effect runs in `useLayoutEffect` so the DOM updates synchronously
- * before paint, preventing any flash of the wrong theme.
- */
-export function useLiveThemePreviewSync(): void {
-  // Sync is handled directly by applyThemeToDOM in store actions.
-}
-
-/**
- * Cleanup effect: restores initial theme if the preview unmounts while open.
- * Place this in a component that lives as long as the preview session
- * (e.g., the theme picker modal itself).
- */
-export function useLiveThemePreviewCleanup(): void {
-  // The actual cleanup happens via the component's useEffect return
-  // or useThemePickerController().registerCleanup()
-}
-
-/**
- * Convenience hook for the theme picker modal.
- * Returns state and actions, and registers the unmount cleanup.
- */
-export function useThemePickerController(): LiveThemePreviewStore & {
-  /** Register cleanup on unmount — call in a useEffect with empty deps. */
-  registerCleanup: () => () => void;
-} {
-  const store = useLiveThemePreviewStore();
-
-  const registerCleanup = () => {
-    return () => {
-      // If the modal unmounts while open and not committed, revert
-      const state = useLiveThemePreviewStore.getState();
-      if (state.isOpen && state.initialThemeId) {
-        state.revert();
-      }
-    };
-  };
-
-  return { ...store, registerCleanup };
-}
+/** Alias hook for useLiveThemePreviewStore. */
+export const useLiveThemePreview = useLiveThemePreviewStore;

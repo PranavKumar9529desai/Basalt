@@ -4,7 +4,7 @@ import {
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
 import React, { useEffect, useMemo, useState } from "react";
-import { useThemePickerController } from "../lib/useLiveThemePreview";
+import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
 
 /**
  * ThemePickerModal — Omarchy-inspired 3D Coverflow Theme Switcher Modal (T5).
@@ -12,8 +12,7 @@ import { useThemePickerController } from "../lib/useLiveThemePreview";
  * Provides a full-screen blurred stage with a 3D perspective carousel.
  * Clean, distraction-free aesthetic matching Omarchy:
  * - Only the 3D coverflow cards and the bold theme title underneath.
- * - Live-morphs the background app in real time while browsing candidate themes.
- * - Commits on Enter, cleanly reverts on Escape or backdrop click.
+ * - Commits on Enter (with ViewTransition wave), cleanly reverts on Escape or backdrop click.
  */
 export const ThemePickerModal: React.FC = () => {
   const {
@@ -23,13 +22,17 @@ export const ThemePickerModal: React.FC = () => {
     setCandidate,
     commit,
     revert,
-    registerCleanup,
-  } = useThemePickerController();
+  } = useLiveThemePreviewStore();
 
-  // Register safety cleanup so unexpected unmount rolls back to initialThemeId
+  // Safety cleanup: unexpected unmount rolls back uncommitted theme
   useEffect(() => {
-    return registerCleanup();
-  }, [registerCleanup]);
+    return () => {
+      const state = useLiveThemePreviewStore.getState();
+      if (state.isOpen && state.initialThemeId) {
+        state.revert();
+      }
+    };
+  }, []);
 
   // Sync active index with candidate or initial theme
   const initialIndex = useMemo(() => {

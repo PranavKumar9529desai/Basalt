@@ -36,9 +36,7 @@ export function useThemePickerNavigation({
   onCancel,
   enabled = true,
   wrap = true,
-}: UseThemePickerNavigationOptions): {
-  handleKeyDown: (e: KeyboardEvent | React.KeyboardEvent) => void;
-} {
+}: UseThemePickerNavigationOptions): void {
   const optionsRef = useRef({
     themes,
     activeIndex,
@@ -48,18 +46,15 @@ export function useThemePickerNavigation({
     enabled,
     wrap,
   });
-
-  useEffect(() => {
-    optionsRef.current = {
-      themes,
-      activeIndex,
-      onSelectIndex,
-      onConfirm,
-      onCancel,
-      enabled,
-      wrap,
-    };
-  });
+  optionsRef.current = {
+    themes,
+    activeIndex,
+    onSelectIndex,
+    onConfirm,
+    onCancel,
+    enabled,
+    wrap,
+  };
 
   const onKeyDown = useCallback((e: KeyboardEvent | React.KeyboardEvent) => {
     const {
@@ -149,6 +144,4 @@ export function useThemePickerNavigation({
       window.removeEventListener("keydown", listener, { capture: true });
     };
   }, [enabled, onKeyDown]);
-
-  return { handleKeyDown: onKeyDown };
 }
