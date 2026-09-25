@@ -3,7 +3,7 @@ import {
   ThemeCarousel,
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
 
 /**
@@ -15,14 +15,11 @@ import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
  * - Commits on Enter (with ViewTransition wave), cleanly reverts on Escape or backdrop click.
  */
 export const ThemePickerModal: React.FC = () => {
-  const {
-    isOpen,
-    initialThemeId,
-    candidateThemeId,
-    setCandidate,
-    commit,
-    revert,
-  } = useLiveThemePreviewStore();
+  const isOpen = useLiveThemePreviewStore((s) => s.isOpen);
+  const initialThemeId = useLiveThemePreviewStore((s) => s.initialThemeId);
+  const commit = useLiveThemePreviewStore((s) => s.commit);
+  const revert = useLiveThemePreviewStore((s) => s.revert);
+  const setCandidate = useLiveThemePreviewStore((s) => s.setCandidate);
 
   // Safety cleanup: unexpected unmount rolls back uncommitted theme
   useEffect(() => {
@@ -34,36 +31,38 @@ export const ThemePickerModal: React.FC = () => {
     };
   }, []);
 
-  // Sync active index with candidate or initial theme
-  const initialIndex = useMemo(() => {
-    const targetId = candidateThemeId || initialThemeId || "dark";
-    const found = themes.findIndex((t) => t.id === targetId);
-    return found >= 0 ? found : 0;
-  }, [candidateThemeId, initialThemeId]);
+  const [activeIndex, setActiveIndex] = useState(0);
 
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
-
-  // When modal opens or initialTheme changes, reset activeIndex
+  // When modal opens, sync activeIndex to initialThemeId
   useEffect(() => {
     if (isOpen) {
-      setActiveIndex(initialIndex);
+      const targetId = initialThemeId || "dark";
+      const found = themes.findIndex((t) => t.id === targetId);
+      setActiveIndex(found >= 0 ? found : 0);
     }
-  }, [isOpen, initialIndex]);
+  }, [isOpen, initialThemeId]);
 
-  const handleSelectIndex = (index: number) => {
+  const handleSelectIndex = useCallback((index: number) => {
     setActiveIndex(index);
-    const theme = themes[index];
-    if (theme) {
-      setCandidate(theme.id);
-    }
-  };
+  }, []);
+
+  const handleConfirm = useCallback(
+    (theme?: { id: string }) => {
+      const targetTheme = theme ?? themes[activeIndex];
+      if (targetTheme) {
+        setCandidate(targetTheme.id as any);
+        commit();
+      }
+    },
+    [activeIndex, commit, setCandidate],
+  );
 
   // Keyboard navigation & quick-jump engine (T4)
   useThemePickerNavigation({
     themes,
     activeIndex,
     onSelectIndex: handleSelectIndex,
-    onConfirm: commit,
+    onConfirm: handleConfirm,
     onCancel: revert,
     enabled: isOpen,
     wrap: true,

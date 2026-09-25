@@ -17,9 +17,13 @@ let mockState = {
 };
 
 vi.mock("../lib/useLiveThemePreview", () => ({
-  useLiveThemePreviewStore: Object.assign(() => mockState, {
-    getState: () => mockState,
-  }),
+  useLiveThemePreviewStore: Object.assign(
+    (selector?: (s: typeof mockState) => any) =>
+      selector ? selector(mockState) : mockState,
+    {
+      getState: () => mockState,
+    },
+  ),
 }));
 
 describe("ThemePickerModal", () => {

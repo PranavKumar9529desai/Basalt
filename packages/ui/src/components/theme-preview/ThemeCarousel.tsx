@@ -71,7 +71,6 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           const translateZ = isSelected ? 60 : -absOffset * 105;
           const scale = isSelected ? 1 : Math.max(0.74, 1 - absOffset * 0.065);
           const opacity = isSelected ? 1 : Math.max(0.28, 1 - absOffset * 0.16);
-          const blur = isSelected ? 0 : Math.min(2.5, (absOffset - 1) * 0.8);
           const zIndex = 50 - absOffset * 10;
 
           return (
@@ -80,12 +79,11 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
               style={{
                 transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
                 opacity,
-                filter: blur > 0 ? `blur(${blur}px)` : "none",
                 zIndex,
                 transition:
-                  "transform 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 380ms ease, filter 380ms ease",
+                  "transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease",
                 transformStyle: "preserve-3d",
-                willChange: "transform, opacity, filter",
+                willChange: "transform, opacity",
               }}
               className="absolute"
             >
