@@ -30,16 +30,40 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
 }) => {
   const activeTheme = themes[activeIndex] ?? themes[0];
 
-  // Visible window: render up to 4 items on each side of the active index
+  // Stable refs for event callbacks
+  const onSelectRef = React.useRef(onSelectIndex);
+  onSelectRef.current = onSelectIndex;
+  const onConfirmRef = React.useRef(onConfirm);
+  onConfirmRef.current = onConfirm;
+
+  const handleCardClick = React.useCallback(
+    (theme: ThemeMeta, index: number, isSelected: boolean) => {
+      if (isSelected) {
+        onConfirmRef.current?.(theme);
+      } else {
+        onSelectRef.current(index);
+      }
+    },
+    [],
+  );
+
+  // Visible window: render up to 3 items on each side of the active index (7 cards max)
   const visibleCards = useMemo(() => {
+    const count = themes.length;
+    if (count <= 7) {
+      return themes.map((theme, index) => {
+        const offset = index - activeIndex;
+        return { theme, index, offset, absOffset: Math.abs(offset) };
+      });
+    }
+
     const list = [];
-    const min = Math.max(0, activeIndex - 4);
-    const max = Math.min(themes.length - 1, activeIndex + 4);
-    for (let i = min; i <= max; i++) {
-      const offset = i - activeIndex;
-      const theme = themes[i];
+    const half = 3;
+    for (let offset = -half; offset <= half; offset++) {
+      const index = (activeIndex + offset + count) % count;
+      const theme = themes[index];
       if (theme) {
-        list.push({ theme, index: i, offset, absOffset: Math.abs(offset) });
+        list.push({ theme, index, offset, absOffset: Math.abs(offset) });
       }
     }
     return list;
@@ -61,16 +85,16 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
 
-          // 3D positioning calculation matching Omarchy
-          // Center card: rotateY(0deg), translateZ(60px), scale(1)
-          // Flanking cards: sharply tilted (±52deg), cascading in depth with tight overlapping offsets
-          const rotateY = isSelected ? 0 : -sign * 52;
+          // 3D positioning calculation with premium Omarchy depth
+          // Center card: rotateY(0deg), translateZ(70px), scale(1)
+          // Flanking cards: sleek 46deg tilt, tight cascading depth, crisp step offsets
+          const rotateY = isSelected ? 0 : -sign * 46;
           const translateX = isSelected
             ? 0
-            : sign * (255 + (absOffset - 1) * 110);
-          const translateZ = isSelected ? 60 : -absOffset * 105;
-          const scale = isSelected ? 1 : Math.max(0.74, 1 - absOffset * 0.065);
-          const opacity = isSelected ? 1 : Math.max(0.28, 1 - absOffset * 0.16);
+            : sign * (270 + (absOffset - 1) * 115);
+          const translateZ = isSelected ? 70 : -absOffset * 95;
+          const scale = isSelected ? 1 : Math.max(0.78, 1 - absOffset * 0.06);
+          const opacity = isSelected ? 1 : Math.max(0.35, 1 - absOffset * 0.18);
           const zIndex = 50 - absOffset * 10;
 
           return (
@@ -81,31 +105,28 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 opacity,
                 zIndex,
                 transition:
-                  "transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease",
+                  "transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms cubic-bezier(0.16, 1, 0.3, 1)",
                 transformStyle: "preserve-3d",
                 willChange: "transform, opacity",
               }}
-              className="absolute"
+              className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer hover:brightness-105"}`}
             >
               <ThemePreviewCard
                 theme={theme}
                 isSelected={isSelected}
-                onClick={() => {
-                  if (isSelected) {
-                    onConfirm?.(theme);
-                  } else {
-                    onSelectIndex(index);
-                  }
-                }}
+                onClick={() => handleCardClick(theme, index, isSelected)}
               />
             </div>
           );
         })}
       </div>
 
-      {/* ── Active Theme Spotlight: Only the theme name (matching Omarchy) ── */}
+      {/* ── Active Theme Spotlight: Bold theme name with snappy keyframe swap ── */}
       {activeTheme && (
-        <div className="mt-8 flex flex-col items-center text-center animate-in fade-in duration-200">
+        <div
+          key={activeTheme.id}
+          className="mt-8 flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-150"
+        >
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
             {activeTheme.label}
           </h2>

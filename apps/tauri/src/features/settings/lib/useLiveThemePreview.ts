@@ -88,26 +88,8 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         const { candidateThemeId, initialThemeId } = get();
         if (!candidateThemeId || !initialThemeId) return;
 
-        const applyChange = () => {
-          setSetting("theme", candidateThemeId);
-          applyThemeToDOM(candidateThemeId);
-        };
-
-        // Support View Transitions API for wave expansion
-        if (
-          typeof document !== "undefined" &&
-          "startViewTransition" in document
-        ) {
-          (
-            document as unknown as {
-              startViewTransition: (cb: () => void) => void;
-            }
-          ).startViewTransition(() => {
-            applyChange();
-          });
-        } else {
-          applyChange();
-        }
+        setSetting("theme", candidateThemeId);
+        applyThemeToDOM(candidateThemeId);
 
         // Close
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });

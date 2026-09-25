@@ -42,9 +42,16 @@ export const ThemePickerModal: React.FC = () => {
     }
   }, [isOpen, initialThemeId]);
 
-  const handleSelectIndex = useCallback((index: number) => {
-    setActiveIndex(index);
-  }, []);
+  const handleSelectIndex = useCallback(
+    (index: number) => {
+      setActiveIndex(index);
+      const targetTheme = themes[index];
+      if (targetTheme) {
+        setCandidate(targetTheme.id as any);
+      }
+    },
+    [setCandidate],
+  );
 
   const handleConfirm = useCallback(
     (theme?: { id: string }) => {
@@ -79,7 +86,7 @@ export const ThemePickerModal: React.FC = () => {
         tabIndex={-1}
         onClick={revert}
         aria-label="Close backdrop"
-        className="fixed inset-0 bg-black/65 backdrop-blur-md cursor-default -z-10"
+        className="fixed inset-0 bg-black/75 backdrop-blur-xs cursor-default -z-10"
       />
 
       {/* ── Center Stage: 3D Coverflow + Theme Name ── */}
@@ -88,7 +95,7 @@ export const ThemePickerModal: React.FC = () => {
           themes={themes}
           activeIndex={activeIndex}
           onSelectIndex={handleSelectIndex}
-          onConfirm={commit}
+          onConfirm={handleConfirm}
         />
       </div>
     </div>

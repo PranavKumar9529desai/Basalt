@@ -43,7 +43,7 @@ describe("ThemePickerModal", () => {
     render(<ThemePickerModal />);
     expect(screen.getByText("Dark")).toBeTruthy();
     expect(
-      screen.getAllByText("Asset Management Test Suite").length,
+      screen.getAllByText("Basalt Workspace").length,
     ).toBeGreaterThan(0);
   });
 

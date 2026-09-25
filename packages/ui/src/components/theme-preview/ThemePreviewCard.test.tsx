@@ -22,11 +22,11 @@ describe("ThemePreviewCard", () => {
     expect(card.getAttribute("data-theme-mode")).toBe("dark");
   });
 
-  it("displays note title, tags, and status bar content", () => {
+  it("displays note title, Basalt features, and status bar content", () => {
     const { container } = render(<ThemePreviewCard theme={mockTheme} />);
-    expect(container.textContent).toContain("Asset Management Test Suite");
-    expect(container.textContent).toContain("Properties");
-    expect(container.textContent).toContain("#asset");
+    expect(container.textContent).toContain("Basalt Workspace");
+    expect(container.textContent).toContain("Core Architectural Features");
+    expect(container.textContent).toContain("Single-Renderer");
     expect(container.textContent).toContain("358 words");
   });
 
