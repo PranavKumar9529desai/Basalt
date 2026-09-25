@@ -30,6 +30,7 @@ import { setSetting } from "./settings-data";
 import {
   useLiveThemePreviewStore,
   applyThemeToDOM,
+  triggerCircularThemeReveal,
 } from "./useLiveThemePreview";
 
 function stubStorage() {
@@ -216,6 +217,68 @@ describe("useLiveThemePreviewStore", () => {
 
       expect(document.documentElement.getAttribute("data-theme")).toBe("light");
       expect(document.documentElement.dataset.themeMode).toBe("light");
+    });
+  });
+
+  describe("triggerCircularThemeReveal", () => {
+    it("gracefully no-ops when animate is not supported on document.body", () => {
+      triggerCircularThemeReveal("dracula" as ThemeId);
+      expect(document.getElementById("basalt-theme-ripple-overlay")).toBeNull();
+    });
+
+    it("creates ripple overlay with selected theme data-theme and rings when animate is available", () => {
+      const mockAnimate = vi.fn().mockReturnValue({
+        onfinish: null,
+      });
+      const origAnimate = HTMLElement.prototype.animate;
+      HTMLElement.prototype.animate = mockAnimate;
+
+      try {
+        triggerCircularThemeReveal("dracula" as ThemeId, { x: 400, y: 300 });
+
+        const overlay = document.getElementById("basalt-theme-ripple-overlay");
+        expect(overlay).toBeTruthy();
+        expect(overlay?.getAttribute("data-theme")).toBe("dracula");
+        expect(overlay?.dataset.themeMode).toBe("dark");
+
+        // Check crest ring exists and uses var(--sat-accent-primary)
+        const children = overlay?.children;
+        expect(children?.length).toBe(1); // crest ring
+        const ring = children?.[0] as HTMLElement;
+        expect(ring.style.border).toContain("var(--sat-accent-primary)");
+        expect(ring.style.boxShadow).toContain("var(--sat-accent-primary)");
+
+        expect(mockAnimate).toHaveBeenCalled();
+
+        overlay?.remove();
+      } finally {
+        HTMLElement.prototype.animate = origAnimate;
+      }
+    });
+
+    it("respects prefers-reduced-motion media query", () => {
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      const origAnimate = HTMLElement.prototype.animate;
+      HTMLElement.prototype.animate = vi.fn();
+
+      try {
+        triggerCircularThemeReveal("solarized-light" as ThemeId);
+        expect(document.getElementById("basalt-theme-ripple-overlay")).toBeNull();
+      } finally {
+        window.matchMedia = origMatchMedia;
+        HTMLElement.prototype.animate = origAnimate;
+      }
     });
   });
 });

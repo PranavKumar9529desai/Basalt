@@ -10,7 +10,7 @@ export interface ThemeCarouselProps {
   /** Callback when a card is selected / clicked. */
   onSelectIndex: (index: number) => void;
   /** Optional callback when the spotlight card is confirmed / activated. */
-  onConfirm?: (theme: ThemeMeta) => void;
+  onConfirm?: (theme: ThemeMeta, origin?: { x: number; y: number }) => void;
   /** Optional extra classes on the carousel stage container. */
   className?: string;
 }
@@ -37,9 +37,17 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   onConfirmRef.current = onConfirm;
 
   const handleCardClick = React.useCallback(
-    (theme: ThemeMeta, index: number, isSelected: boolean) => {
+    (
+      theme: ThemeMeta,
+      index: number,
+      isSelected: boolean,
+      e?: React.MouseEvent<HTMLButtonElement>,
+    ) => {
       if (isSelected) {
-        onConfirmRef.current?.(theme);
+        const origin = e
+          ? { x: Math.round(e.clientX), y: Math.round(e.clientY) }
+          : undefined;
+        onConfirmRef.current?.(theme, origin);
       } else {
         onSelectRef.current(index);
       }
@@ -114,7 +122,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
               <ThemePreviewCard
                 theme={theme}
                 isSelected={isSelected}
-                onClick={() => handleCardClick(theme, index, isSelected)}
+                onClick={(e) => handleCardClick(theme, index, isSelected, e)}
               />
             </div>
           );

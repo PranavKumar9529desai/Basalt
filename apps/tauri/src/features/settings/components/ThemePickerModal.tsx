@@ -54,11 +54,32 @@ export const ThemePickerModal: React.FC = () => {
   );
 
   const handleConfirm = useCallback(
-    (theme?: { id: string }) => {
+    (
+      themeOrOrigin?: { id?: string; x?: number; y?: number },
+      maybeOrigin?: { x: number; y: number },
+    ) => {
+      let theme: { id: string } | undefined;
+      let origin: { x: number; y: number } | undefined;
+
+      if (
+        themeOrOrigin &&
+        "id" in themeOrOrigin &&
+        typeof themeOrOrigin.id === "string"
+      ) {
+        theme = { id: themeOrOrigin.id };
+        origin = maybeOrigin;
+      } else if (
+        themeOrOrigin &&
+        "x" in themeOrOrigin &&
+        "y" in themeOrOrigin
+      ) {
+        origin = themeOrOrigin as { x: number; y: number };
+      }
+
       const targetTheme = theme ?? themes[activeIndex];
       if (targetTheme) {
         setCandidate(targetTheme.id as any);
-        commit();
+        commit(origin);
       }
     },
     [activeIndex, commit, setCandidate],
@@ -78,7 +99,11 @@ export const ThemePickerModal: React.FC = () => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200">
+    <div
+      id="basalt-theme-picker-modal"
+      style={{ viewTransitionName: "none" }}
+      className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200"
+    >
       {/* ── Blurred Backdrop (Exempt modal backdrop button) ── */}
       {/* oxlint-disable-next-line basalt/no-raw-button-in-apps */}
       <button

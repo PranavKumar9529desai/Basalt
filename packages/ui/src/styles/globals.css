@@ -1442,3 +1442,27 @@
   --sat-syntax-deleted: #2a2a2a;
   --sat-syntax-inserted: #3a3a3a;
 }
+
+/* ==========================================================================
+   View Transitions API: Circular Clip-Path Reveal
+   ========================================================================== */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root) {
+    animation: none !important;
+  }
+}

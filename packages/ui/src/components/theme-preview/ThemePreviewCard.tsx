@@ -26,7 +26,7 @@ export interface ThemePreviewCardProps {
   /** Whether this card is currently selected / spotlighted in the carousel. */
   isSelected?: boolean;
   /** Optional click handler. */
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   /** Optional extra classes on the card container. */
   className?: string;
 }

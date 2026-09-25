@@ -55,10 +55,12 @@ describe("ThemeCarousel", () => {
       />,
     );
 
-    // Active card is index 0
     const buttons = container.querySelectorAll("button[data-theme='dark']");
     expect(buttons.length).toBeGreaterThan(0);
     fireEvent.click(buttons[0]);
-    expect(handleConfirm).toHaveBeenCalledWith(mockThemes[0]);
+    expect(handleConfirm).toHaveBeenCalledWith(
+      mockThemes[0],
+      expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }),
+    );
   });
 });

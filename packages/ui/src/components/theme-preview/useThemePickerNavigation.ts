@@ -9,7 +9,7 @@ export interface UseThemePickerNavigationOptions {
   /** Callback to change active index. */
   onSelectIndex: (index: number) => void;
   /** Callback to commit the currently selected theme. */
-  onConfirm?: () => void;
+  onConfirm?: (origin?: { x: number; y: number }) => void;
   /** Callback to cancel / revert and close. */
   onCancel?: () => void;
   /** Whether keyboard listening is active (default true). */
@@ -96,7 +96,14 @@ export function useThemePickerNavigation({
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       e.stopPropagation();
-      handleConfirm?.();
+      const origin =
+        typeof window !== "undefined"
+          ? {
+              x: Math.round(window.innerWidth / 2),
+              y: Math.round(window.innerHeight / 2),
+            }
+          : undefined;
+      handleConfirm?.(origin);
       return;
     }
 
