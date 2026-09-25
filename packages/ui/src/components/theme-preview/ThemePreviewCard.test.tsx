@@ -24,10 +24,10 @@ describe("ThemePreviewCard", () => {
 
   it("displays note title, tags, and status bar content", () => {
     const { container } = render(<ThemePreviewCard theme={mockTheme} />);
-    expect(container.textContent).toContain("Basalt Architecture");
-    expect(container.textContent).toContain("v1.0");
-    expect(container.textContent).toContain("#core");
-    expect(container.textContent).toContain("428 words");
+    expect(container.textContent).toContain("Asset Management Test Suite");
+    expect(container.textContent).toContain("Properties");
+    expect(container.textContent).toContain("#asset");
+    expect(container.textContent).toContain("358 words");
   });
 
   it("handles click events", () => {

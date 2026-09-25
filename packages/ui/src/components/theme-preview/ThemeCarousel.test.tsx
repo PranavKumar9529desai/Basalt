@@ -14,7 +14,7 @@ describe("ThemeCarousel", () => {
     cleanup();
   });
 
-  it("renders active theme label and description", () => {
+  it("renders active theme label in spotlight", () => {
     render(
       <ThemeCarousel
         themes={mockThemes}
@@ -23,12 +23,11 @@ describe("ThemeCarousel", () => {
       />,
     );
     expect(screen.getByText("Dark")).toBeTruthy();
-    expect(screen.getByText("Default dark theme")).toBeTruthy();
   });
 
-  it("calls onSelectIndex when clicking an inactive theme indicator dot", () => {
+  it("calls onSelectIndex when clicking an inactive card", () => {
     const handleSelect = vi.fn();
-    render(
+    const { container } = render(
       <ThemeCarousel
         themes={mockThemes}
         activeIndex={0}
@@ -36,9 +35,13 @@ describe("ThemeCarousel", () => {
       />,
     );
 
-    const lightDot = screen.getByLabelText("Select Light");
-    fireEvent.click(lightDot);
-    expect(handleSelect).toHaveBeenCalledWith(1);
+    // Inactive card has data-theme="light"
+    const lightButton = container.querySelector("button[data-theme='light']");
+    expect(lightButton).toBeTruthy();
+    if (lightButton) {
+      fireEvent.click(lightButton);
+      expect(handleSelect).toHaveBeenCalledWith(1);
+    }
   });
 
   it("calls onConfirm when clicking the active card", () => {

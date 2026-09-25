@@ -34,24 +34,21 @@ describe("ThemePickerModal", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders header, carousel, and navigation hints when open", () => {
+  it("renders carousel and active theme name when open", () => {
     mockState = { ...mockState, isOpen: true };
     render(<ThemePickerModal />);
-    expect(screen.getByText("Theme Gallery")).toBeTruthy();
-    expect(screen.getByText("Quick Jump")).toBeTruthy();
-    expect(screen.getByText("Apply Theme")).toBeTruthy();
+    expect(screen.getByText("Dark")).toBeTruthy();
+    expect(
+      screen.getAllByText("Asset Management Test Suite").length,
+    ).toBeGreaterThan(0);
   });
 
-  it("calls revert when clicking the Esc button or backdrop", () => {
+  it("calls revert when clicking the backdrop", () => {
     mockState = { ...mockState, isOpen: true };
     render(<ThemePickerModal />);
-
-    const escBtn = screen.getByLabelText("Close theme picker");
-    fireEvent.click(escBtn);
-    expect(mockRevert).toHaveBeenCalledTimes(1);
 
     const backdrop = screen.getByLabelText("Close backdrop");
     fireEvent.click(backdrop);
-    expect(mockRevert).toHaveBeenCalledTimes(2);
+    expect(mockRevert).toHaveBeenCalledTimes(1);
   });
 });
