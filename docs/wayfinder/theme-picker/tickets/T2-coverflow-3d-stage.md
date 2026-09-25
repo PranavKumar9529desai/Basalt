@@ -1,7 +1,7 @@
 # T2: Coverflow 3D Perspective Stage
 
 - **Type**: prototype
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: [T1: Live Miniature Workspace Preview Card](T1-preview-card-micro-canvas.md)
 
 ## Question
@@ -36,3 +36,16 @@ The signature visual element of the Omarchy theme picker is its coverflow carous
 ## Deliverable
 
 A `<ThemeCarousel />` container that accepts a list of themes and the active index, arranging preview cards along a 3D perspective curve with smooth animations.
+
+## Resolution
+
+- Implemented `ThemeCarousel` in `packages/ui/src/components/theme-preview/ThemeCarousel.tsx`.
+- 3D perspective stage with `perspective: 1100px`, `transformStyle: preserve-3d`.
+- Geometric curve:
+  - Center card: elevated `scale(1)`, `rotateY(0deg)`, `translateZ(40px)`, active glow ring.
+  - Flanking cards: angled at `rotateY(-sign * 38deg)`, `translateZ(-absOffset * 85px)`, depth-of-field blur (`blur(${absOffset * 0.8}px)`), and fading opacity.
+  - Transitions: 360ms `cubic-bezier(0.22, 1, 0.36, 1)` with `will-change: transform, opacity, filter`.
+- Render pruning: windowed to activeIndex ± 4 to maintain 60+ FPS regardless of theme list size.
+- Includes spotlight typography: theme title, mode badge pill, description, and interactive stepper dots.
+- Exported via `@workspace/ui/components/theme-preview`.
+- Unit tests verified in `packages/ui/src/components/theme-preview/ThemeCarousel.test.tsx`.
