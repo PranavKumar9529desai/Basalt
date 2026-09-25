@@ -27,9 +27,11 @@ interface FilterContext {
   paths: string[];
   tags: string[][];
   isTag: boolean[];
+  isFolder: boolean[];
   adj: number[][];
   attach: boolean[];
   showOrphans: boolean;
+  showFolders: boolean;
   showAttach: boolean;
 }
 
@@ -68,6 +70,7 @@ export function buildVisible(query: string, ctx: FilterContext): number[] {
   const visible: number[] = [];
   for (let i = 0; i < ctx.paths.length; i++) {
     if (!passFilter(i)) continue;
+    if (!ctx.showFolders && ctx.isFolder[i]) continue;
     if (!ctx.showOrphans && ctx.adj[i].length === 0) continue;
     if (!ctx.showAttach && ctx.attach[i]) continue;
     visible.push(i);

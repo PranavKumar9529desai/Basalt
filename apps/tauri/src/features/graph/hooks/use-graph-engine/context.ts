@@ -12,6 +12,7 @@ export interface GraphEngineControls {
   query: string;
   local: boolean;
   showOrphans: boolean;
+  showFolders: boolean;
   showAttach: boolean;
   activeNotePath: string | null;
   localDepth: number;

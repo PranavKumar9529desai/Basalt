@@ -26,6 +26,7 @@ layout(location = 4) in float aFolder;
 out vec3 vColor;
 out float vFlag;
 out float vFolder;
+out float vSize;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -38,10 +39,14 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  gl_PointSize = clamp(aSize * uScale, 2.0, 22.0) * uDpr;
+  // CSS px diameter (pre-DPR) — the fragment stage gates the folder ring on
+  // it, so the threshold stays resolution-independent.
+  float psize = clamp(aSize * uScale, 2.0, 22.0);
+  gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
   vFolder = aFolder;
+  vSize = psize;
 }`;
 
 export const FRAG_POINTS = `#version 300 es
@@ -49,6 +54,7 @@ precision highp float;
 in vec3 vColor;
 in float vFlag;
 in float vFolder;
+in float vSize;
 uniform float uHasHover;
 uniform vec3 uAccent;
 uniform vec3 uRing;
@@ -59,21 +65,24 @@ void main() {
   // solid disc with a short AA ramp at the rim. A full gaussian sprite
   // reads as a blurry star with lit quad corners; this stays a crisp circle
   // down to the 2px point-size clamp.
-  float mask = texture(uSprite, gl_PointCoord).r;
-  vec2 p = abs(gl_PointCoord - vec2(0.5)) * 2.0;
-  float square = 1.0 - smoothstep(0.92, 1.0, max(p.x, p.y));
-  mask = mix(mask, square, vFolder);
+  float disc = texture(uSprite, gl_PointCoord).r;
   float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
-  float a = mask;
+  // Folders carry the same hue as notes, differentiated by WEIGHT only: a
+  // hollow ring reads as a container. Below 8px the ring is sub-pixel mush,
+  // so small folders fall back to a dimmed solid disc of the same color.
+  float ring = smoothstep(0.58, 0.76, r) * (1.0 - smoothstep(0.88, 1.0, r));
+  float folder = mix(disc * 0.55, ring, step(8.0, vSize));
+  float a = mix(disc, folder, vFolder);
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
       // Unrelated nodes recede (Obsidian fades the rest of the vault).
-      a = mask * 0.08;
+      a *= 0.08;
     } else if (vFlag > 1.5) {
       // Hovered node: accent fill + a bright ring hugging the node edge.
-      bool ring = mix(r, max(p.x, p.y), vFolder) > 0.84;
-      col = ring ? uRing : uAccent;
+      // A hovered folder fills solid so the container reads as focused.
+      a = mix(a, disc, vFolder);
+      col = r > 0.84 ? uRing : uAccent;
     }
   }
   frag = vec4(col * a, a);
@@ -86,6 +95,7 @@ layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aEndpoints; // ax, ay, bx, by (world space)
 layout(location = 2) in float aWeight;
 layout(location = 3) in float aEdgeFlag;
+layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -94,6 +104,7 @@ uniform float uHasHover;
 out float vWeight;
 out float vEdgeFlag;
 out float vEdgeAlpha;
+out float vFolderEdge;
 void main() {
   vec2 sA = aEndpoints.xy * uScale + uOffset;
   vec2 sB = aEndpoints.zw * uScale + uOffset;
@@ -131,6 +142,7 @@ void main() {
   vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
   vEdgeAlpha = edgeAlpha;
+  vFolderEdge = aFolderEdge;
 }`;
 
 // GPU path: edges carry only (nodeA, nodeB) indices; endpoint positions are
@@ -144,6 +156,7 @@ layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aEdgeNodes; // nodeA, nodeB indices (instance)
 layout(location = 2) in float aWeight;
 layout(location = 3) in float aEdgeFlag;
+layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -154,6 +167,7 @@ uniform float uPositionsW;
 out float vWeight;
 out float vEdgeFlag;
 out float vEdgeAlpha;
+out float vFolderEdge;
 void main() {
   // Padded 2D texel layout: node i lives at texel (i % w, i / w).
   int w = int(uPositionsW);
@@ -194,6 +208,7 @@ void main() {
   vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
   vEdgeAlpha = edgeAlpha;
+  vFolderEdge = aFolderEdge;
 }`;
 
 export const FRAG_EDGE = `#version 300 es
@@ -201,6 +216,7 @@ precision highp float;
 in float vWeight;
 in float vEdgeFlag;
 in float vEdgeAlpha;
+in float vFolderEdge;
 uniform float uHasHover;
 uniform vec3 uEdgeColor;
 uniform vec3 uEdgeAccent;
@@ -218,6 +234,9 @@ void main() {
       a = 0.08;
     }
   }
+  // Folder hierarchy edges recede (~30%) so note↔note links stay primary;
+  // hovered folder edges brighten relative to their own baseline.
+  a *= mix(1.0, 0.7, vFolderEdge);
   // Multiply by smooth edge fade from vertex shader.
   frag = vec4(col * a * vEdgeAlpha, a * vEdgeAlpha);
 }`;
@@ -257,9 +276,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 layout(location = 3) in float aSize;
-layout(location = 4) in float aFolder;
 out float vId;
-out float vFolder;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -274,22 +291,19 @@ void main() {
   // forgiving on small nodes.
   gl_PointSize = (clamp(aSize * uScale, 2.0, 22.0) + 5.0) * uDpr;
   vId = float(gl_VertexID);
-  vFolder = aFolder;
 }`;
 
 export const FRAG_PICK = `#version 300 es
 precision highp float;
 in float vId;
-in float vFolder;
 uniform sampler2D uSprite;
 out vec4 frag;
 void main() {
-  // Only the drawn disc picks — the sprite's outer fringe (alpha < 0.5)
-  // doesn't grab hover, matching the visible node radius.
+  // Pick always targets the full bounding disc, not the drawn glyph — a
+  // folder's ring has an invisible center hole, and only pixels with
+  // alpha >= 0.5 of the sprite (its core) pick, matching the node radius.
   float mask = texture(uSprite, gl_PointCoord).r;
-  vec2 p = abs(gl_PointCoord - vec2(0.5)) * 2.0;
-  float square = 1.0 - smoothstep(0.92, 1.0, max(p.x, p.y));
-  if (mix(mask, square, vFolder) < 0.5) discard;
+  if (mask < 0.5) discard;
   // Encode 1-based node ID so node 0 is not (0,0,0) (which is cleared background).
   int id = int(vId) + 1;
   frag = vec4(

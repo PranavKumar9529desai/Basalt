@@ -22,9 +22,11 @@ export function initRebuild(ctx: EngineContext): void {
       paths,
       tags: ctx.tagsRef.current,
       isTag: ctx.isTagRef.current,
+      isFolder: ctx.isFolderRef.current,
       adj: ctx.adjRef.current,
       attach: ctx.attachRef.current,
       showOrphans: c.showOrphans,
+      showFolders: c.showFolders,
       showAttach: c.showAttach,
     });
     // Local graph: keep only nodes within BFS depth of the root note.
@@ -67,6 +69,19 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setColors(buildColorArray(map, buildColorContext(ctx)));
     renderer.setEdges(Uint32Array.from(subset.edges), subset.edges.length / 2);
     renderer.setEdgeWeights(Float32Array.from(subset.edgeWeights));
+    // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so
+    // the edge shader can push folder edges back behind note↔note links.
+    const isFolderFull = ctx.isFolderRef.current;
+    const edgeCount = subset.edges.length / 2;
+    const folderEdges = new Float32Array(edgeCount);
+    for (let e = 0; e < edgeCount; e++) {
+      folderEdges[e] =
+        isFolderFull[subset.edges[e * 2]] ||
+        isFolderFull[subset.edges[e * 2 + 1]]
+          ? 1
+          : 0;
+    }
+    renderer.setEdgeFolders(folderEdges);
     if (ctx.flagsRef.current.length !== map.length) {
       ctx.flagsRef.current = new Float32Array(map.length);
     } else {

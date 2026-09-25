@@ -43,6 +43,7 @@ export function Graph({ tab }: LeafProps) {
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState(false);
   const [showOrphans, setShowOrphans] = useState(true);
+  const [showFolders, setShowFolders] = useState(true);
   const [showAttach, setShowAttach] = useState(true);
   const [localDepth, setLocalDepth] = useState(2);
   const [localRoot, setLocalRoot] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export function Graph({ tab }: LeafProps) {
     query: "",
     local: false,
     showOrphans: true,
+    showFolders: true,
     showAttach: true,
     activeNotePath: null,
     localDepth: 2,
@@ -64,6 +66,7 @@ export function Graph({ tab }: LeafProps) {
     query,
     local,
     showOrphans,
+    showFolders,
     showAttach,
     activeNotePath: activeNotePath ?? null,
     localDepth,
@@ -100,6 +103,7 @@ export function Graph({ tab }: LeafProps) {
       localDepth,
       localRoot,
       showOrphans,
+      showFolders,
       showAttach,
       colorMode,
       controlsOpen,
@@ -111,6 +115,7 @@ export function Graph({ tab }: LeafProps) {
       setLocalDepth(Math.max(1, Math.min(5, saved.localDepth ?? 2)));
       setLocalRoot(null);
       setShowOrphans(saved.showOrphans ?? true);
+      setShowFolders(saved.showFolders ?? true);
       setShowAttach(saved.showAttach ?? true);
       setColorMode(saved.colorMode ?? "single");
       setControlsOpen(saved.controlsOpen ?? true);
@@ -135,6 +140,7 @@ export function Graph({ tab }: LeafProps) {
   }, [
     query,
     showOrphans,
+    showFolders,
     showAttach,
     local,
     localDepth,
@@ -212,6 +218,8 @@ export function Graph({ tab }: LeafProps) {
           onFit={refit}
           showOrphans={showOrphans}
           onToggleOrphans={() => setShowOrphans((o) => !o)}
+          showFolders={showFolders}
+          onToggleFolders={() => setShowFolders((f) => !f)}
           showAttach={showAttach}
           onToggleAttach={() => setShowAttach((a) => !a)}
           onClose={() => setControlsOpen(false)}

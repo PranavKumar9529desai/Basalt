@@ -119,7 +119,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     expect(data.isFolder).toEqual([false, true]);
   });
 
-  it("colors folder nodes distinctly", () => {
+  it("colors folder nodes with the note hue", () => {
     const colors = buildColorArray([0, 1], {
       colors: FALLBACK_COLORS,
       mode: "single",
@@ -131,9 +131,9 @@ describe("decodeBinaryGraphSnapshot", () => {
       clusterCount: 1,
       tags: [[], []],
     });
-    expect(colors[3]).toBeCloseTo(FALLBACK_COLORS.folder[0]);
-    expect(colors[4]).toBeCloseTo(FALLBACK_COLORS.folder[1]);
-    expect(colors[5]).toBeCloseTo(FALLBACK_COLORS.folder[2]);
+    expect(colors[3]).toBeCloseTo(FALLBACK_COLORS.note[0]);
+    expect(colors[4]).toBeCloseTo(FALLBACK_COLORS.note[1]);
+    expect(colors[5]).toBeCloseTo(FALLBACK_COLORS.note[2]);
   });
 
   it("throws error on invalid magic bytes", () => {

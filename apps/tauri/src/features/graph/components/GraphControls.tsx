@@ -57,6 +57,8 @@ interface GraphControlsProps {
   onFit: () => void;
   showOrphans: boolean;
   onToggleOrphans: () => void;
+  showFolders: boolean;
+  onToggleFolders: () => void;
   showAttach: boolean;
   onToggleAttach: () => void;
   colorMode: GraphColorMode;
@@ -77,6 +79,8 @@ export const GraphControls: FC<GraphControlsProps> = ({
   onFit,
   showOrphans,
   onToggleOrphans,
+  showFolders,
+  onToggleFolders,
   showAttach,
   onToggleAttach,
   colorMode,
@@ -144,6 +148,11 @@ export const GraphControls: FC<GraphControlsProps> = ({
         checked={showOrphans}
         label="Show orphans"
         onChange={onToggleOrphans}
+      />
+      <ToggleRow
+        checked={showFolders}
+        label="Show folders"
+        onChange={onToggleFolders}
       />
       <ToggleRow
         checked={showAttach}

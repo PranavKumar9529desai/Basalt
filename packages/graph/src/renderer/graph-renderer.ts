@@ -60,6 +60,10 @@ export class GraphRenderer {
     this.buffers.setEdgeFlags(flags);
   }
 
+  setEdgeFolders(flags: Float32Array): void {
+    this.buffers.setEdgeFolders(flags);
+  }
+
   setSizes(sizes: Float32Array): void {
     this.buffers.setSizes(sizes);
   }

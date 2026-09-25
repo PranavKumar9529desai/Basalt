@@ -6,7 +6,6 @@ import { segmentsOf } from "@workspace/ui";
 
 export interface ThemeColors {
   note: [number, number, number];
-  folder: [number, number, number];
   attachment: [number, number, number];
   tag: [number, number, number][];
   tagFill: [number, number, number];
@@ -18,7 +17,6 @@ export interface ThemeColors {
 
 export const FALLBACK_COLORS: ThemeColors = {
   note: [1, 0.416, 0],
-  folder: [0.35, 0.65, 1],
   attachment: [0.54, 0.58, 0.6],
   tag: [
     [0.3, 0.76, 1],
@@ -61,7 +59,6 @@ export function readThemeColors(): ThemeColors {
   };
   return {
     note: resolve("--sat-graph-node", "#ff6a00"),
-    folder: resolve("--sat-graph-folder", "#58a6ff"),
     attachment: resolve("--sat-graph-attachment", "#8b949e"),
     tag: [
       resolve("--sat-accent-primary", "#4cc2ff"),
@@ -105,7 +102,9 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     return tc.tag[h % tc.tag.length];
   }
   if (ctx.isFolder[full]) {
-    if (mode !== "folder") return tc.folder;
+    // Folders take the note treatment everywhere except the "folder" color
+    // mode, where they are the grouping key (hashed by their own path).
+    if (mode !== "folder") return tc.note;
     const path = ctx.paths[full] ?? "";
     let hash = 0;
     for (const char of path) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;

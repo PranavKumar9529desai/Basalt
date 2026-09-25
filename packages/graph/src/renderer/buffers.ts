@@ -72,6 +72,7 @@ export class BufferSet {
   edgeWeightBuf: WebGLBuffer;
   edgeCornerBuf: WebGLBuffer;
   edgeFlagBuf!: WebGLBuffer;
+  edgeFolderBuf!: WebGLBuffer;
   arrowBuf: WebGLBuffer;
 
   // Node sprite texture (radial gradient) shared by the scene program.
@@ -105,6 +106,7 @@ export class BufferSet {
   private shapeCap = 0;
   private edgeEndpointsCap = 0;
   private edgeFlagCap = 0;
+  private edgeFolderCap = 0;
   private arrowCap = 0;
 
   constructor(gl: WebGL2RenderingContext, edgeTexelFetch: boolean) {
@@ -174,6 +176,7 @@ export class BufferSet {
 
   private buildEdgeVao(): WebGLVertexArrayObject {
     this.edgeFlagBuf = this.gl.createBuffer()!;
+    this.edgeFolderBuf = this.gl.createBuffer()!;
     const gl = this.gl;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -205,6 +208,12 @@ export class BufferSet {
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(3, 1);
+    // Per-instance hierarchy flag: 1 when either endpoint is a folder node
+    // (static; uploaded once with the edges in setEdgeFolders).
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFolderBuf);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(4, 1);
     gl.bindVertexArray(null);
     return vao;
   }
@@ -319,6 +328,19 @@ export class BufferSet {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
   }
 
+  /** Static per-edge folder flag (1 = hierarchy edge); set on rebuild. */
+  setEdgeFolders(flags: Float32Array): void {
+    const gl = this.gl;
+    this.ensureCapacity(
+      this.edgeFolderBuf,
+      flags.byteLength,
+      () => this.edgeFolderCap,
+      (v) => (this.edgeFolderCap = v),
+    );
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFolderBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
+  }
+
   setSizes(sizes: Float32Array): void {
     const gl = this.gl;
     this.ensureCapacity(
@@ -428,6 +450,7 @@ export class BufferSet {
     gl.deleteBuffer(this.edgeWeightBuf);
     gl.deleteBuffer(this.edgeCornerBuf);
     gl.deleteBuffer(this.edgeFlagBuf);
+    gl.deleteBuffer(this.edgeFolderBuf);
     gl.deleteBuffer(this.arrowBuf);
     gl.deleteTexture(this.spriteTex);
     if (this.positionsTex) gl.deleteTexture(this.positionsTex);

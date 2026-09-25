@@ -68,6 +68,7 @@ export interface PersistedGraphState {
   localDepth: number;
   localRoot: string | null;
   showOrphans: boolean;
+  showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
   controlsOpen: boolean;
@@ -81,6 +82,7 @@ export interface PersistenceValues {
   localDepth: number;
   localRoot: string | null;
   showOrphans: boolean;
+  showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
   controlsOpen: boolean;
