@@ -60,7 +60,10 @@ export class EditorController {
   private view: EditorView | null = null;
   private currentTab: LeafTabInfo | null;
   private statesRef: Map<string, EditorState> = new Map();
-  private tabMetaRef = new Map<string, { path: string; name: string }>();
+  private tabMetaRef = new Map<
+    string,
+    { path: string; name: string; historyIndex?: number }
+  >();
   private scrollRef = new Map<string, number>();
   private dirtyRef = new Set<string>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -389,31 +392,61 @@ export class EditorController {
    * seen before (restoring its scroll offset); otherwise reads the file from
    * disk and builds a fresh state. This is a swap via `view.setState()`,
    * never a remount.
+   *
+   * In-place path repoints (stable tab id) arrive two ways:
+   * - history back/forward — the same tab now names a DIFFERENT document
+   * - rename/move — the same document, new path
+   * The id-keyed doc cache must be dropped for the first but survive the
+   * second (undo history, cursor and dirty state persist through rename).
+   * The `historyIndex` delta discriminates: content comparison would misfire
+   * on a dirty rename (disk != in-memory doc yet it IS the same document).
    */
   async showTab(t: LeafTabInfo) {
     noteOpenTrace.mark("showTab-start");
     const view = this.view;
     if (!view) return;
-    this.tabMetaRef.set(t.id, { path: t.path, name: t.title });
+
+    const prevMeta = this.tabMetaRef.get(t.id);
+    this.tabMetaRef.set(t.id, {
+      path: t.path,
+      name: t.title,
+      historyIndex: t.historyIndex,
+    });
 
     const cached = this.statesRef.get(t.id);
     if (cached) {
-      // Re-insert to keep active tab at the end of the LRU map
-      this.statesRef.delete(t.id);
-      this.statesRef.set(t.id, cached);
-      view.setState(cached);
-      this.setTabMode(t.viewMode ?? "edit");
-      this.queueDocStats(cached.doc.toString());
-      view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
-      this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
-      this.onDocumentReady?.();
-      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-        path: t.path,
-        title: t.title,
-      });
-      if (t.line) this.revealLine(t.line);
-      if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
-      return;
+      const isHistorySwap =
+        prevMeta !== undefined &&
+        prevMeta.path !== t.path &&
+        prevMeta.historyIndex !== t.historyIndex;
+      if (isHistorySwap) {
+        // Flush the outgoing doc's edits to ITS path: saveTab() reads the
+        // currentTab metadata, which is already the incoming tab here, and
+        // the outgoing doc's only memory slot is about to be repointed.
+        if (this.dirtyRef.has(t.id)) {
+          await this.flushToPath(t.id, prevMeta.path);
+        }
+        this.statesRef.delete(t.id);
+        this.scrollRef.delete(t.id);
+        // fall through to the cold-read path for the new document
+      } else {
+        // Re-insert to keep active tab at the end of the LRU map
+        this.statesRef.delete(t.id);
+        this.statesRef.set(t.id, cached);
+        view.setState(cached);
+        this.setTabMode(t.viewMode ?? "edit");
+        this.queueDocStats(cached.doc.toString());
+        view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
+        this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
+        this.onDocumentReady?.();
+        this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+          path: t.path,
+          title: t.title,
+        });
+        if (t.line) this.revealLine(t.line);
+        if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
+        return;
+      }
     }
 
     this.io.setSaveStatus("saved");
@@ -525,6 +558,29 @@ export class EditorController {
   /** Save the tab only if it has unsaved edits (blur/unmount guards). */
   flushIfDirty(tabId: string) {
     if (this.dirtyRef.has(tabId)) void this.saveTab(tabId);
+  }
+
+  /**
+   * Persist one tab's pending edits to an explicit path, bypassing saveTab's
+   * current-tab metadata. A history navigation repoints the ACTIVE tab in
+   * place: the incoming tab is already `currentTab`, so saveTab would write
+   * the fresh doc to the fresh path — the outgoing doc's edits would be lost
+   * the moment its cache slot is repointed.
+   */
+  private async flushToPath(tabId: string, path: string) {
+    const state = this.statesRef.get(tabId);
+    if (!state) return;
+    this.io.setSaveStatus("saving");
+    try {
+      await this.io.saveFile(path, state.doc.toString());
+      this.dirtyRef.delete(tabId);
+      this.services.markTabDirty(tabId, false);
+      this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
+    } catch (err) {
+      console.error("[EditorView] history-swap flush failed:", err);
+      this.io.setStatus(`Save error: ${String(err)}`);
+      this.io.setSaveStatus("unsaved");
+    }
   }
 
   /** Reset a fair-sleep timer so a manual save doesn't double-fire. */

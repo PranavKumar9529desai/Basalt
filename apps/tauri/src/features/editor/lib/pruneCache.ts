@@ -20,7 +20,7 @@ export interface TabCaches<T = EditorState> {
   states: Map<string, T>;
   scroll: Map<string, number>;
   dirty: Set<string>;
-  tabMeta: Map<string, { path: string; name: string }>;
+  tabMeta: Map<string, { path: string; name: string; historyIndex?: number }>;
 }
 
 /** Read-only view of the tab structure EditorView asks the workspace for. */
@@ -57,7 +57,13 @@ export function pruneClosedTabCaches<T>(
     if (!info) continue;
     const meta = caches.tabMeta.get(id);
     if (!meta || meta.path !== info.path || meta.name !== info.title) {
-      caches.tabMeta.set(id, { path: info.path, name: info.title });
+      // Keep historyIndex across the refresh — showTab reads it to tell a
+      // history back/forward doc swap from a same-doc rename repoint.
+      caches.tabMeta.set(id, {
+        path: info.path,
+        name: info.title,
+        historyIndex: meta?.historyIndex,
+      });
     }
   }
 

@@ -98,7 +98,13 @@ function makeController(
   return { controller, io, services };
 }
 
-const tabA: LeafTabInfo = { id: "tab-a", path: "/v/a.md", title: "a", line: 2 };
+const tabA: LeafTabInfo = {
+  id: "tab-a",
+  path: "/v/a.md",
+  title: "a",
+  line: 2,
+  historyIndex: 0,
+};
 const tabB: LeafTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
@@ -216,5 +222,51 @@ describe("EditorController", () => {
     expect(io.saveFile).toHaveBeenCalledWith(tabB.path, "b content");
     expect(io.setSaveStatus).not.toHaveBeenCalledWith("saving");
     expect(io.setSaveStatus).toHaveBeenCalledTimes(0);
+  });
+  it("history back/forward (in-place repoint) cold-reads the entry's doc instead of the id-keyed cache", async () => {
+    // A tab navigated A → B with a stable id; back to A arrives as the same
+    // tab id with path + historyIndex reverted. Regression: the cached
+    // EditorState was served by id, leaving the header on A while the body
+    // still showed B's document.
+    const { controller, io } = makeController(tabA);
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick(); // A ("disk content") cached under tab-a
+
+    const atB = { ...tabA, path: "/v/b.md", title: "b", historyIndex: 1 };
+    io.readFile = vi.fn().mockResolvedValue("b content");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+    expect(lastState.current.doc.toString()).toBe("b content");
+
+    const backAtA = { ...tabA, historyIndex: 0 };
+    io.readFile = vi.fn().mockResolvedValue("disk content");
+    controller.setCurrentTab(backAtA);
+    await controller.showTab(backAtA);
+
+    expect(io.readFile).toHaveBeenCalledWith(tabA.path);
+    expect(lastState.current.doc.toString()).toBe("disk content");
+  });
+
+  it("rename repoint (path change, same historyIndex) keeps the cached doc hot", async () => {
+    // updateTabPaths repoints a renamed note's path in place WITHOUT touching
+    // historyIndex — the cache must survive so undo/scroll/dirty persist.
+    const { controller, io } = makeController(tabA);
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick();
+
+    io.readFile = vi.fn();
+    const renamed = {
+      ...tabA,
+      path: "/v/a-renamed.md",
+      title: "a-renamed",
+      historyIndex: 0,
+    };
+    controller.setCurrentTab(renamed);
+    await controller.showTab(renamed);
+
+    expect(io.readFile).not.toHaveBeenCalled();
+    expect(lastState.current.doc.toString()).toBe("disk content");
   });
 });

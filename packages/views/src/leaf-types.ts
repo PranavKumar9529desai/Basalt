@@ -14,6 +14,11 @@ export interface LeafTabInfo {
   viewMode?: "edit" | "reading";
   /** Transient: line to reveal once on open (search jump-to-line). Not persisted. */
   line?: number;
+  /** Position in the tab's navigation history (Obsidian parity). The editor
+   * uses it to tell an in-place path repoint from history back/forward (doc
+   * changes — cached state must be dropped) versus a rename/move (same doc —
+   * cache survives). */
+  historyIndex?: number;
   /** Transient: focus the note body once after opening. Not persisted. */
   focusOnOpen?: boolean;
   /** Transient: enter the leaf's title-rename flow once on first show.
