@@ -70,6 +70,12 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       onClick: openSearch,
     },
     {
+      id: "canvas",
+      icon: <IconLayoutBoardSplit size={20} stroke={1.5} />,
+      label: "New canvas",
+      onClick: () => commandService.execute("app:new-canvas"),
+    },
+    {
       id: "graph",
       icon: <IconSitemap size={20} stroke={1.5} />,
       label: "Open graph view",
@@ -92,12 +98,6 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       icon: <IconPencil size={20} stroke={1.5} />,
       label: "New drawing",
       onClick: () => commandService.execute("app:new-drawing"),
-    },
-    {
-      id: "canvas",
-      icon: <IconLayoutBoardSplit size={20} stroke={1.5} />,
-      label: "New canvas",
-      onClick: () => commandService.execute("app:new-canvas"),
     },
     {
       id: "board",
