@@ -106,7 +106,6 @@ export class BufferSet {
   private shapeCap = 0;
   private edgeEndpointsCap = 0;
   private edgeFlagCap = 0;
-  private edgeFolderCap = 0;
   private arrowCap = 0;
 
   constructor(gl: WebGL2RenderingContext, edgeTexelFetch: boolean) {
@@ -330,15 +329,11 @@ export class BufferSet {
 
   /** Static per-edge folder flag (1 = hierarchy edge); set on rebuild. */
   setEdgeFolders(flags: Float32Array): void {
-    const gl = this.gl;
-    this.ensureCapacity(
-      this.edgeFolderBuf,
-      flags.byteLength,
-      () => this.edgeFolderCap,
-      (v) => (this.edgeFolderCap = v),
-    );
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFolderBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, flags);
+    if (this.edgeCount > 0) {
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFolderBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, flags, gl.STATIC_DRAW);
+    }
   }
 
   setSizes(sizes: Float32Array): void {

@@ -73,8 +73,6 @@ export function drawOverlayLabels(
     const lbl = isTag[full]
       ? `#${paths[full] ?? ""}`
       : basename(paths[full] ?? "");
-    // Folder nodes carry no swatch — their ring glyph in the GL view marks
-    // them.
     ctx.fillText(lbl, px + NODE_R + 2, py + 3);
   }
   ctx.globalAlpha = 1;
