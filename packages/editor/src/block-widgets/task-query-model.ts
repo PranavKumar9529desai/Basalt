@@ -1,4 +1,4 @@
-import type { QueryResult, TypedValue } from "./dql-types";
+import type { QueryResult, TypedValue } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 
 /** Column indices — must match crates/basalt-task/src/query.rs task_columns().

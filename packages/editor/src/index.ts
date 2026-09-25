@@ -26,13 +26,13 @@ export {
 
 export { clearEditorCaches } from "./block-widgets/cache";
 export { clearQueryCache } from "./block-widgets/dql-widget";
-export type { QueryResult } from "./block-widgets/dql-widget";
+export type { QueryResult } from "./block-widgets/query-types";
 
 export {
   clearTaskQueryCache,
   refreshTaskQueryWidgets,
-  refreshBlockWidgets,
 } from "./block-widgets/task-query-widget";
+export { refreshBlockWidgets } from "./block-widgets/query-refresh";
 export type {
   TaskQuery,
   TaskRowActionFn,

@@ -1,7 +1,8 @@
 import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { RunQueryFn } from "./block-widgets/dql-types";
-export type { RunQueryFn, OpenLinkFn } from "./block-widgets/dql-types";
+export type { RunQueryFn } from "./block-widgets/dql-types";
+export type { OpenLinkFn } from "./block-widgets/query-types";
 import type {
   RunTasksQueryFn,
   TaskRowActionFn,

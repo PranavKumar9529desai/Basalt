@@ -8,7 +8,7 @@
  * block body on click.
  */
 import { escapeHtml } from "./utils";
-import type { QueryResult } from "./dql-types";
+import type { QueryResult } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 import { explainParsedTaskQuery } from "./task-query-explain";
 

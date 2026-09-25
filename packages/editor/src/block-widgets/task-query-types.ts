@@ -1,7 +1,7 @@
 // Mirrors crates/basalt-tables/src/output.rs task query structs exactly —
 // this is the wire contract for the `get_tasks` Tauri command (ADR-048).
 
-import type { QueryResult } from "./dql-types";
+import type { QueryResult } from "./query-types";
 
 /** AND-combined filter predicate sent to the engine. */
 export interface TaskFilter {

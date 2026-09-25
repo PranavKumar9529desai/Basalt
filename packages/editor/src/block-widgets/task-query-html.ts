@@ -15,7 +15,7 @@
  * `task-query-theme.ts` — one stylesheet for every surface (ADR-002 tokens).
  */
 import { escapeHtml } from "./utils";
-import type { QueryResult } from "./dql-types";
+import type { QueryResult } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 import {
   buildTaskRowGroups,

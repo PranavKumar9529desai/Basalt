@@ -8,11 +8,7 @@ import type {
   FrontmatterModel,
   ParseFrontmatterFn,
 } from "../types";
-import {
-  blockWidgetModeFacet,
-  blockWidgetSpecsFacet,
-  type BlockWidgetSpec,
-} from "./registry";
+import { blockWidgetSpecsFacet, type BlockWidgetSpec } from "./registry";
 
 /**
  * Dependency facets injected by the feature layer via `EditorConfig`, so
@@ -42,11 +38,6 @@ export const frontmatterFetchFacet = Facet.define<
 >({
   combine: (values) => values[0],
 });
-
-/** Force the frontmatter widget into read-only "dim" mode (e.g. preview panes). */
-export const frontmatterDimMode: Extension = blockWidgetModeFacet.of([
-  { id: "frontmatter", mode: "dim" },
-]);
 
 const spanFor = (
   model: FrontmatterModel,

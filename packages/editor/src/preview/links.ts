@@ -1,7 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { openLinkFacet } from "../block-widgets/dql-widget";
+import { openLinkFacet } from "../block-widgets/query-facets";
 import {
   normalizeWikiLinkTarget,
   targetFromWikiLinkNode,

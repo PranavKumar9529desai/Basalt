@@ -9,8 +9,8 @@ import { renderTaskQueryResult } from "./task-query-html";
 import { bindTaskQueryInteractions } from "./task-query-interactions";
 import { parseTaskQuery } from "./task-query-parser";
 import type { ParsedTaskQuery, RunTasksQueryFn } from "./task-query-types";
-import type { OpenLinkFn, QueryResult, TypedValue } from "./dql-types";
-import { openLinkFacet, refreshDqlWidgets } from "./dql-widget";
+import type { OpenLinkFn, QueryResult, TypedValue } from "./query-types";
+import { openLinkFacet } from "./query-facets";
 import { createBoundedCache } from "./cache";
 
 export type {
@@ -74,17 +74,6 @@ const liveTaskWidgets = new Set<TaskQueryWidget>();
 
 export function refreshTaskQueryWidgets(): void {
   for (const widget of Array.from(liveTaskWidgets)) widget.refresh();
-}
-
-/**
- * Refresh every live data-driven block widget (tasks + DQL) in place after a
- * vault change. The feature layer calls this in its vault-change handler; the
- * widgets own their DOM and re-fetch/re-render themselves (dynamic-widget
- * model — no decoration rebuild, no cache-busting round-trip).
- */
-export function refreshBlockWidgets(): void {
-  refreshTaskQueryWidgets();
-  refreshDqlWidgets();
 }
 
 function todayKey(): string {

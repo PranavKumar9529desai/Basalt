@@ -1,5 +1,5 @@
 import { escapeHtml } from "./utils";
-import type { TypedValue, QueryResult } from "./dql-types";
+import type { TypedValue, QueryResult } from "./query-types";
 
 function renderCellHtml(value: TypedValue): string {
   switch (value.type) {

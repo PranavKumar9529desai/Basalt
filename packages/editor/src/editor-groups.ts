@@ -41,9 +41,9 @@ import {
 import {
   dqlBlockSpec,
   DQL_WIDGET_THEME,
-  openLinkFacet,
   runQueryFacet,
 } from "./block-widgets/dql-widget";
+import { openLinkFacet } from "./block-widgets/query-facets";
 import {
   taskQueryBlockSpec,
   TASK_WIDGET_THEME,

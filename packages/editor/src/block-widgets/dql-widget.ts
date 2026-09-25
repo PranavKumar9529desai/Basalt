@@ -7,14 +7,10 @@ import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
 import { renderDqlResult } from "./dql-html";
 import { createBoundedCache } from "./cache";
-export type {
-  TypedValue,
-  QueryColumn,
-  QueryResult,
-  RunQueryFn,
-  OpenLinkFn,
-} from "./dql-types";
-import type { QueryResult, RunQueryFn, OpenLinkFn } from "./dql-types";
+import { openLinkFacet } from "./query-facets";
+import type { OpenLinkFn, QueryResult } from "./query-types";
+export type { RunQueryFn } from "./dql-types";
+import type { RunQueryFn } from "./dql-types";
 export { DQL_WIDGET_THEME } from "./dql-theme";
 
 // ---------------------------------------------------------------------------
@@ -25,13 +21,6 @@ export { DQL_WIDGET_THEME } from "./dql-theme";
 export const runQueryFacet = Facet.define<
   RunQueryFn | undefined,
   RunQueryFn | undefined
->({
-  combine: (values) => values[0],
-});
-
-export const openLinkFacet = Facet.define<
-  OpenLinkFn | undefined,
-  OpenLinkFn | undefined
 >({
   combine: (values) => values[0],
 });
@@ -47,11 +36,7 @@ export function clearQueryCache(): void {
   queryCache.clear();
 }
 
-/**
- * Live DQL widgets (mounted, viewport-visible) — refreshed in place by
- * `refreshDqlWidgets()` when vault data changes. Widgets register in toDOM
- * and unregister in destroy, so the set holds exactly the drawn instances.
- */
+/** Live DQL widgets mounted in the current editor surfaces. */
 const liveDqlWidgets = new Set<DqlResultWidget>();
 
 export function refreshDqlWidgets(): void {

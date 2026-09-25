@@ -8,7 +8,7 @@
  * after every innerHTML swap.
  */
 import type { EditorView } from "@codemirror/view";
-import type { OpenLinkFn } from "./dql-types";
+import type { OpenLinkFn } from "./query-types";
 import type { ParsedTaskQuery, TaskDisplayOptions } from "./task-query-types";
 import { DEFAULT_TASK_DISPLAY } from "./task-query-types";
 import {

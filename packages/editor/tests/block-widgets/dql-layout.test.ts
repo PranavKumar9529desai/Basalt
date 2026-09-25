@@ -18,7 +18,7 @@ import {
   DqlResultWidget,
   runQueryFacet,
 } from "../../src/block-widgets/dql-widget";
-import type { QueryResult } from "../../src/block-widgets/dql-widget";
+import type { QueryResult } from "../../src/block-widgets/query-types";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
 import {
   livePreviewField,

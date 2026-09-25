@@ -14,11 +14,6 @@ import type { BlockWidgetSpec } from "./registry";
 /** Module-level SVG cache. Key = drawing target path. */
 const drawingSvgCache = createBoundedCache<string>(128);
 
-/** Exported so apps/tauri can clear on vault reload or theme change. */
-export function clearDrawingCache(): void {
-  drawingSvgCache.clear();
-}
-
 class DrawingWidget extends WidgetType {
   private readonly cacheVersion = drawingSvgCache.version;
 

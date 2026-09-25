@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { QueryResult } from "../../src/block-widgets/dql-types";
+import type { QueryResult } from "../../src/block-widgets/query-types";
 import { createEditorExtensions } from "../../src/editor";
 import {
   clearTaskQueryCache,
