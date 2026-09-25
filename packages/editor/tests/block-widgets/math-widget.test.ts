@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import katex from "katex";
 import {
   mathBlockSpec,
   MathInlineWidget,
@@ -124,6 +125,30 @@ describe("mathBlockSpec", () => {
 describe("MathBlockWidget DOM", () => {
   beforeEach(() => {
     clearMathCache();
+  });
+
+  it("escapes KaTeX errors before rendering them", async () => {
+    vi.mocked(katex.renderToString).mockImplementationOnce(() => {
+      throw new Error("<img src=x onerror=alert(1)>");
+    });
+
+    const state = EditorState.create({
+      doc: "$x = 1$",
+      extensions: [renderModeFacet.of("live")],
+    });
+    const model = { latex: "x = 1", from: 0, to: 9, inCursor: false };
+    const widget = mathBlockSpec.render!(model, state)!;
+    const mockView = new EditorView({ state });
+    const container = widget.toDOM(mockView);
+    document.body.appendChild(container);
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(container.querySelector(".cm-math-error")?.textContent).toContain(
+      "<img src=x onerror=alert(1)>",
+    );
+    expect(container.querySelector("img")).toBeNull();
+    container.remove();
   });
 
   it("renders container and updates with KaTeX HTML", async () => {

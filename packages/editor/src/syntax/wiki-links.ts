@@ -180,7 +180,13 @@ export function wikilinkHoverTooltip(
       create() {
         const dom = document.createElement("div");
         dom.className = "cm-wikilink-preview-tooltip";
-        dom.innerHTML = `<div class="cm-wikilink-preview-header">[[${target}]]</div><div class="cm-wikilink-preview-body">Loading preview…</div>`;
+        const header = document.createElement("div");
+        header.className = "cm-wikilink-preview-header";
+        header.textContent = `[[${target}]]`;
+        const body = document.createElement("div");
+        body.className = "cm-wikilink-preview-body";
+        body.textContent = "Loading preview…";
+        dom.replaceChildren(header, body);
 
         if (fetchPreviewText) {
           void fetchPreviewText(target).then((text) => {

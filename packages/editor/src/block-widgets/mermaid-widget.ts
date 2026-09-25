@@ -5,6 +5,7 @@ import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
+import { createBoundedCache } from "./cache";
 
 // ---------------------------------------------------------------------------
 // Mermaid theme facet — injected so the widget can re-initialize on theme
@@ -21,16 +22,15 @@ export const mermaidThemeFacet = Facet.define<string, string>({
 
 /** SVG output cache. Key = diagram source text. Shared across all widget
  *  instances so a diagram that appears twice in a note is rendered once. */
-const svgCache = new Map<string, string>();
+let mermaidInitialized = false;
+const svgCache = createBoundedCache<string>(128, () => {
+  mermaidInitialized = false;
+});
 
 /** Exported so apps/tauri can clear on theme change or vault reload. */
 export function clearMermaidCache(): void {
   svgCache.clear();
-  // Reset init guard so next render picks up any new theme setting.
-  mermaidInitialized = false;
 }
-
-let mermaidInitialized = false;
 
 // ---------------------------------------------------------------------------
 // Stable ID helper
@@ -50,6 +50,8 @@ function stableId(text: string): string {
 // ---------------------------------------------------------------------------
 
 class MermaidWidget extends WidgetType {
+  private readonly cacheVersion = svgCache.version;
+
   constructor(
     private readonly diagramText: string,
     private readonly from: number,
@@ -61,6 +63,7 @@ class MermaidWidget extends WidgetType {
 
   /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused. */
   eq(other: MermaidWidget): boolean {
+    if (this.cacheVersion !== svgCache.version) return false;
     return this.diagramText === other.diagramText && this.theme === other.theme;
   }
 

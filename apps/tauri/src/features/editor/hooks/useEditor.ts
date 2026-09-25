@@ -2,9 +2,9 @@ import { EditorView } from "@codemirror/view";
 import { listen } from "@tauri-apps/api/event";
 import {
   type ContextMenuState,
-  clearQueryCache,
-  clearTaskQueryCache,
+  clearEditorCaches,
   refreshBlockWidgets,
+  requestPreviewRebuild,
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { type LeafProps, useLeafServices } from "@workspace/views";
@@ -165,9 +165,9 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
         // PLACE so open blocks show fresh results immediately. (Tasks results
         // also change when a row toggle writes back via IPC; the widget
         // re-fetches itself — no decoration rebuild needed.)
-        clearQueryCache();
-        clearTaskQueryCache();
+        clearEditorCaches();
         refreshBlockWidgets();
+        if (viewRef.current) requestPreviewRebuild(viewRef.current);
         const active = tabRef.current;
         if (!active || changedPath !== active.path) return;
 

@@ -5,6 +5,7 @@ import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
+import { createBoundedCache } from "./cache";
 
 let katexCssInjected = false;
 
@@ -32,10 +33,10 @@ function ensureKatexCss(): void {
 // ---------------------------------------------------------------------------
 
 /** Block math HTML cache. Key = latex source string. */
-const mathBlockCache = new Map<string, string>();
+const mathBlockCache = createBoundedCache<string>(256);
 
 /** Inline math HTML cache. Key = latex source string. */
-const mathInlineCache = new Map<string, string>();
+const mathInlineCache = createBoundedCache<string>(256);
 
 /** Exported so apps/tauri can clear on vault reload or theme change. */
 export function clearMathCache(): void {
@@ -87,7 +88,7 @@ class MathBlockWidget extends WidgetType {
         mathBlockCache.set(latex, html);
         container.innerHTML = html;
       } catch (err) {
-        container.innerHTML = `<span class="cm-math-error">${String(err)}</span>`;
+        container.innerHTML = `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
       }
     });
 

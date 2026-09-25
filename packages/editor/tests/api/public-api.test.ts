@@ -25,6 +25,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "attachScrollHeader",
   "buildPluginExtensions",
   "buildTaskLine",
+  "clearEditorCaches",
   "clearQueryCache",
   "clearTaskQueryCache",
   "contextMenuExtension",

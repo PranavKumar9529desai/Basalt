@@ -6,12 +6,13 @@ import { renderModeFacet } from "../preview/render-mode";
 import { drawingSvgFacet } from "../facets";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
+import { createBoundedCache } from "./cache";
 import { embedTargetFromWikiLink } from "../input/embed-utils";
 import { isEmbedInRawMode, setEmbedRawMode } from "../input/embed-state";
 import type { BlockWidgetSpec } from "./registry";
 
 /** Module-level SVG cache. Key = drawing target path. */
-const drawingSvgCache = new Map<string, string>();
+const drawingSvgCache = createBoundedCache<string>(128);
 
 /** Exported so apps/tauri can clear on vault reload or theme change. */
 export function clearDrawingCache(): void {
@@ -19,6 +20,8 @@ export function clearDrawingCache(): void {
 }
 
 class DrawingWidget extends WidgetType {
+  private readonly cacheVersion = drawingSvgCache.version;
+
   constructor(
     private readonly target: string,
     private readonly path: string,
@@ -30,6 +33,8 @@ class DrawingWidget extends WidgetType {
   }
 
   eq(other: DrawingWidget): boolean {
+    if (this.cacheVersion !== drawingSvgCache.version) return false;
+
     return (
       this.target === other.target &&
       this.from === other.from &&

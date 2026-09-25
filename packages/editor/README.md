@@ -29,6 +29,7 @@ import {
   attachScrollHeader, // ADR-023 title slot into .cm-scroller
   activeNoteTitle, // title of the focused (else first) markdown editor
   buildTaskLine, // canonical "- [x] …" line (Rust serializer mirror)
+  clearEditorCaches, // drop all editor-rendered content caches
   clearQueryCache, // drop cached DQL results (vault reindex)
   clearTaskQueryCache, // drop cached ```tasks results
   contextMenuExtension, // right-click state capture, no UI
@@ -89,9 +90,10 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
   browser's own HTML5 parser (closes the mXSS class server-side sanitizers
   can't). Strict allow-list shared by every HTML render surface; insert the
   result verbatim into HTML sinks (`preview/html-sanitize.ts`).
-- Cache/refresh trio: `clearQueryCache`, `clearTaskQueryCache` (vault
-  reindex), `refreshTaskQueryWidgets`/`refreshBlockWidgets` (in-place refresh
-  of mounted, viewport-visible widgets).
+- Cache/refresh API: `clearEditorCaches` invalidates all editor-rendered
+  content caches; `clearQueryCache`/`clearTaskQueryCache` target query caches
+  specifically; `refreshTaskQueryWidgets`/`refreshBlockWidgets` refresh mounted
+  widgets in place.
 
 ### Subpaths (`package.json` `exports`)
 

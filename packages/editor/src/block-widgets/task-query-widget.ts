@@ -11,6 +11,7 @@ import { parseTaskQuery } from "./task-query-parser";
 import type { ParsedTaskQuery, RunTasksQueryFn } from "./task-query-types";
 import type { OpenLinkFn, QueryResult, TypedValue } from "./dql-types";
 import { openLinkFacet, refreshDqlWidgets } from "./dql-widget";
+import { createBoundedCache } from "./cache";
 
 export type {
   TaskQuery,
@@ -57,7 +58,7 @@ export const onEditTaskFacet = Facet.define<
   TaskRowActionFn | undefined
 >({ combine: (values) => values[0] });
 
-const taskCache = new Map<string, QueryResult>();
+const taskCache = createBoundedCache<QueryResult>(256);
 
 export function clearTaskQueryCache(): void {
   taskCache.clear();

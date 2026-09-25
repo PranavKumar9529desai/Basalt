@@ -6,6 +6,7 @@ import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
 import { renderDqlResult } from "./dql-html";
+import { createBoundedCache } from "./cache";
 export type {
   TypedValue,
   QueryColumn,
@@ -40,7 +41,7 @@ export const openLinkFacet = Facet.define<
 // Lives at module scope; each widget's toDOM checks before fetching.
 // ---------------------------------------------------------------------------
 
-const queryCache = new Map<string, QueryResult>();
+const queryCache = createBoundedCache<QueryResult>(256);
 
 export function clearQueryCache(): void {
   queryCache.clear();

@@ -24,6 +24,7 @@ export {
   readingModeExtras,
 } from "./editor";
 
+export { clearEditorCaches } from "./block-widgets/cache";
 export { clearQueryCache } from "./block-widgets/dql-widget";
 export type { QueryResult } from "./block-widgets/dql-widget";
 
