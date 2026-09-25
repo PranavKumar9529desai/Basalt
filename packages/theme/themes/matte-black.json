@@ -1,0 +1,66 @@
+{
+  "id": "matte-black",
+  "label": "Matte Black",
+  "mode": "dark",
+  "description": "Deep pitch-black minimalist high-contrast theme.",
+  "overrides": {
+    "surface": {
+      "1": "#121212",
+      "2": "#0d0d0d",
+      "3": "#090909"
+    },
+    "text": {
+      "primary": "#bebebe",
+      "muted": "#555555",
+      "inverse": "#090909"
+    },
+    "accent": {
+      "primary": "#e68e0d",
+      "strong": "#f59e0b"
+    },
+    "layout": {
+      "border": "#1e1e1e"
+    },
+    "editor": {
+      "background": "#121212",
+      "inlineBg": "#0d0d0d",
+      "blockquoteBorder": "#e68e0d",
+      "blockquoteText": "#bebebe",
+      "codeBg": "#0d0d0d",
+      "codeMuted": "#555555",
+      "codeHoverBg": "#1e1e1e",
+      "codeHoverText": "#bebebe",
+      "popoverBg": "#121212",
+      "popoverBorder": "#1e1e1e",
+      "popoverText": "#bebebe",
+      "popoverMuted": "#555555",
+      "popoverActiveBg": "#1e1e1e",
+      "popoverActiveText": "#e68e0d",
+      "taskAccent": "#FFC107",
+      "heading7": "#bebebe"
+    },
+    "syntax": {
+      "keyword": "#D35F5F",
+      "string": "#FFC107",
+      "number": "#c63d3d",
+      "comment": "#555555",
+      "function": "#f59e0b",
+      "type": "#b91c1c",
+      "variable": "#8a8a8d",
+      "operator": "#e68e0d",
+      "atom": "#c63d3d",
+      "property": "#bebebe",
+      "tag": "#D35F5F",
+      "attribute": "#b90a0a",
+      "punctuation": "#555555",
+      "regexp": "#B91C1C",
+      "doc": "#555555",
+      "macro": "#B91C1C",
+      "meta": "#555555",
+      "link": "#eaeaea",
+      "changed": "#b91c1c",
+      "deleted": "#D35F5F",
+      "inserted": "#FFC107"
+    }
+  }
+}

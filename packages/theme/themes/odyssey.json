@@ -1,0 +1,66 @@
+{
+  "id": "odyssey",
+  "label": "Odyssey",
+  "mode": "dark",
+  "description": "Deep celestial space and nebula cyan palette.",
+  "overrides": {
+    "surface": {
+      "1": "#000003",
+      "2": "#000002",
+      "3": "#000002"
+    },
+    "text": {
+      "primary": "#c4fdff",
+      "muted": "#93bebf",
+      "inverse": "#000002"
+    },
+    "accent": {
+      "primary": "#5f80a8",
+      "strong": "#6c95c6"
+    },
+    "layout": {
+      "border": "#1a1a1c"
+    },
+    "editor": {
+      "background": "#000003",
+      "inlineBg": "#000002",
+      "blockquoteBorder": "#5f80a8",
+      "blockquoteText": "#c4fdff",
+      "codeBg": "#000002",
+      "codeMuted": "#93bebf",
+      "codeHoverBg": "#1a1a1c",
+      "codeHoverText": "#c4fdff",
+      "popoverBg": "#000003",
+      "popoverBorder": "#1a1a1c",
+      "popoverText": "#c4fdff",
+      "popoverMuted": "#93bebf",
+      "popoverActiveBg": "#1a1a1c",
+      "popoverActiveText": "#5f80a8",
+      "taskAccent": "#84cce4",
+      "heading7": "#c4fdff"
+    },
+    "syntax": {
+      "keyword": "#93a7e0",
+      "string": "#84cce4",
+      "number": "#9f9fc4",
+      "comment": "#93bebf",
+      "function": "#6c95c6",
+      "type": "#a1ffff",
+      "variable": "#cdfdff",
+      "operator": "#5f80a8",
+      "atom": "#9f9fc4",
+      "property": "#93e2ff",
+      "tag": "#93a7e0",
+      "attribute": "#8cffff",
+      "punctuation": "#93bebf",
+      "regexp": "#a2bcff",
+      "doc": "#93bebf",
+      "macro": "#a3a2d9",
+      "meta": "#93bebf",
+      "link": "#97fbff",
+      "changed": "#a1ffff",
+      "deleted": "#8e8eba",
+      "inserted": "#84cce4"
+    }
+  }
+}

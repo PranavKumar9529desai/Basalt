@@ -1,0 +1,66 @@
+{
+  "id": "kanagawa",
+  "label": "Kanagawa",
+  "mode": "dark",
+  "description": "Wave-inspired Katsushika Hokusai dark palette.",
+  "overrides": {
+    "surface": {
+      "1": "#1f1f28",
+      "2": "#17171e",
+      "3": "#111116"
+    },
+    "text": {
+      "primary": "#dcd7ba",
+      "muted": "#727169",
+      "inverse": "#111116"
+    },
+    "accent": {
+      "primary": "#dcd7ba",
+      "strong": "#7fb4ca"
+    },
+    "layout": {
+      "border": "#223249"
+    },
+    "editor": {
+      "background": "#1f1f28",
+      "inlineBg": "#17171e",
+      "blockquoteBorder": "#dcd7ba",
+      "blockquoteText": "#dcd7ba",
+      "codeBg": "#17171e",
+      "codeMuted": "#727169",
+      "codeHoverBg": "#223249",
+      "codeHoverText": "#dcd7ba",
+      "popoverBg": "#1f1f28",
+      "popoverBorder": "#223249",
+      "popoverText": "#dcd7ba",
+      "popoverMuted": "#727169",
+      "popoverActiveBg": "#223249",
+      "popoverActiveText": "#dcd7ba",
+      "taskAccent": "#76946a",
+      "heading7": "#dcd7ba"
+    },
+    "syntax": {
+      "keyword": "#957fb8",
+      "string": "#76946a",
+      "number": "#c17158",
+      "comment": "#727169",
+      "function": "#7fb4ca",
+      "type": "#c0a36e",
+      "variable": "#c8c093",
+      "operator": "#dcd7ba",
+      "atom": "#c17158",
+      "property": "#6a9589",
+      "tag": "#957fb8",
+      "attribute": "#e6c384",
+      "punctuation": "#727169",
+      "regexp": "#938aa9",
+      "doc": "#727169",
+      "macro": "#e82424",
+      "meta": "#727169",
+      "link": "#7aa89f",
+      "changed": "#c0a36e",
+      "deleted": "#c34043",
+      "inserted": "#76946a"
+    }
+  }
+}

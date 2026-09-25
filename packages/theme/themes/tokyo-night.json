@@ -1,0 +1,66 @@
+{
+  "id": "tokyo-night",
+  "label": "Tokyo Night",
+  "mode": "dark",
+  "description": "Clean dark blue Tokyo nightscape palette.",
+  "overrides": {
+    "surface": {
+      "1": "#1a1b26",
+      "2": "#13141c",
+      "3": "#0e0e14"
+    },
+    "text": {
+      "primary": "#a9b1d6",
+      "muted": "#565f89",
+      "inverse": "#0e0e14"
+    },
+    "accent": {
+      "primary": "#7aa2f7",
+      "strong": "#7da6ff"
+    },
+    "layout": {
+      "border": "#24283b"
+    },
+    "editor": {
+      "background": "#1a1b26",
+      "inlineBg": "#13141c",
+      "blockquoteBorder": "#7aa2f7",
+      "blockquoteText": "#a9b1d6",
+      "codeBg": "#13141c",
+      "codeMuted": "#565f89",
+      "codeHoverBg": "#24283b",
+      "codeHoverText": "#a9b1d6",
+      "popoverBg": "#1a1b26",
+      "popoverBorder": "#24283b",
+      "popoverText": "#a9b1d6",
+      "popoverMuted": "#565f89",
+      "popoverActiveBg": "#24283b",
+      "popoverActiveText": "#7aa2f7",
+      "taskAccent": "#9ece6a",
+      "heading7": "#a9b1d6"
+    },
+    "syntax": {
+      "keyword": "#ad8ee6",
+      "string": "#9ece6a",
+      "number": "#eb927b",
+      "comment": "#565f89",
+      "function": "#7da6ff",
+      "type": "#e0af68",
+      "variable": "#b4bee6",
+      "operator": "#7aa2f7",
+      "atom": "#eb927b",
+      "property": "#449dab",
+      "tag": "#ad8ee6",
+      "attribute": "#ff9e64",
+      "punctuation": "#565f89",
+      "regexp": "#bb9af7",
+      "doc": "#565f89",
+      "macro": "#ff7a93",
+      "meta": "#565f89",
+      "link": "#0db9d7",
+      "changed": "#e0af68",
+      "deleted": "#f7768e",
+      "inserted": "#9ece6a"
+    }
+  }
+}

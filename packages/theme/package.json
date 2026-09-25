@@ -7,7 +7,8 @@
     "./manifest": "./themes/manifest.ts"
   },
   "scripts": {
-    "build:tokens": "bun run build.ts"
+    "build:tokens": "bun run build.ts",
+    "import:omarchy": "bun run scripts/import-omarchy.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

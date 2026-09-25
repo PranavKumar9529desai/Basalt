@@ -23,7 +23,8 @@
     "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs",
     "build:app": "bun run --cwd apps/tauri tauri build --no-bundle",
     "build:debug:quick": "bun run --cwd apps/tauri tauri build --debug --no-bundle",
-    "build:bench": "VITE_BENCH=1 bun run build:app"
+    "build:bench": "VITE_BENCH=1 bun run build:app",
+    "theme:import": "bun run --cwd packages/theme import:omarchy"
   },
   "devDependencies": {
     "bun-types": "latest",

@@ -46,12 +46,8 @@
   --sat-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --sat-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
   --sat-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.3);
-  --sat-font-sans:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
-  --sat-font-mono:
-    JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  --sat-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sat-font-mono: JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
   --sat-surface-1: #0d0e12;
   --sat-surface-2: #14151a;
   --sat-surface-3: #1c1e26;
@@ -71,11 +67,7 @@
   --sat-layout-surface-raised: #14151a;
   --sat-layout-surface-card: #1c1e26;
   --sat-layout-border: #232530;
-  --sat-layout-divider: color-mix(
-    in srgb,
-    var(--sat-text-muted) 48%,
-    var(--sat-layout-border)
-  );
+  --sat-layout-divider: color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border));
   --sat-layout-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --sat-layout-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
   --sat-layout-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.3);
@@ -111,16 +103,8 @@
   --sat-editor-property-title-gap: 28px;
   --sat-editor-property-label-gap: 2px;
   --sat-editor-property-body-gap: 8px;
-  --sat-editor-property-hover-background: color-mix(
-    in srgb,
-    var(--sat-text-primary) 4%,
-    transparent
-  );
-  --sat-editor-property-hover-border: color-mix(
-    in srgb,
-    var(--sat-text-primary) 14%,
-    transparent
-  );
+  --sat-editor-property-hover-background: color-mix(in srgb, var(--sat-text-primary) 4%, transparent);
+  --sat-editor-property-hover-border: color-mix(in srgb, var(--sat-text-primary) 14%, transparent);
   --sat-editor-property-focus-ring: var(--sat-control-focus-ring);
   --sat-editor-accent: #ff6a00;
   --sat-editor-inline-bg: #121318;
@@ -148,41 +132,13 @@
   --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-hover-edge: var(--sat-accent-primary);
   --sat-excalidraw-primary: #ff6a00;
-  --sat-excalidraw-primary-darker: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 82%,
-    #000000
-  );
-  --sat-excalidraw-primary-darkest: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 68%,
-    #000000
-  );
-  --sat-excalidraw-primary-hover: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 88%,
-    #ffffff
-  );
-  --sat-excalidraw-primary-light: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 16%,
-    var(--sat-surface-1)
-  );
-  --sat-excalidraw-primary-contrast: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 45%,
-    var(--sat-text-primary)
-  );
-  --sat-excalidraw-select-highlight: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 40%,
-    transparent
-  );
-  --sat-excalidraw-focus-highlight: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 35%,
-    transparent
-  );
+  --sat-excalidraw-primary-darker: color-mix(in srgb, var(--sat-accent-primary) 82%, #000000);
+  --sat-excalidraw-primary-darkest: color-mix(in srgb, var(--sat-accent-primary) 68%, #000000);
+  --sat-excalidraw-primary-hover: color-mix(in srgb, var(--sat-accent-primary) 88%, #ffffff);
+  --sat-excalidraw-primary-light: color-mix(in srgb, var(--sat-accent-primary) 16%, var(--sat-surface-1));
+  --sat-excalidraw-primary-contrast: color-mix(in srgb, var(--sat-accent-primary) 45%, var(--sat-text-primary));
+  --sat-excalidraw-select-highlight: color-mix(in srgb, var(--sat-accent-primary) 40%, transparent);
+  --sat-excalidraw-focus-highlight: color-mix(in srgb, var(--sat-accent-primary) 35%, transparent);
   --sat-syntax-keyword: #ff7315;
   --sat-syntax-string: #98c379;
   --sat-syntax-number: #fb923c;
@@ -327,11 +283,7 @@
 }
 
 [data-theme="dark"] {
-  --sat-excalidraw-primary-light: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 28%,
-    var(--sat-surface-3)
-  );
+  --sat-excalidraw-primary-light: color-mix(in srgb, var(--sat-accent-primary) 28%, var(--sat-surface-3));
 }
 
 [data-theme="dracula"] {
@@ -383,6 +335,153 @@
   --sat-syntax-inserted: #50fa7b;
 }
 
+[data-theme="everforest"] {
+  --sat-surface-1: #2d353b;
+  --sat-surface-2: #21272c;
+  --sat-surface-3: #181d20;
+  --sat-text-primary: #d3c6aa;
+  --sat-text-muted: #4f585e;
+  --sat-text-inverse: #181d20;
+  --sat-accent-primary: #7fbbb3;
+  --sat-accent-strong: #7fbbb3;
+  --sat-layout-border: #343f44;
+  --sat-editor-background: #2d353b;
+  --sat-editor-inline-bg: #21272c;
+  --sat-editor-blockquote-border: #7fbbb3;
+  --sat-editor-blockquote-text: #d3c6aa;
+  --sat-editor-code-bg: #21272c;
+  --sat-editor-code-muted: #4f585e;
+  --sat-editor-code-hover-bg: #343f44;
+  --sat-editor-code-hover-text: #d3c6aa;
+  --sat-editor-popover-bg: #2d353b;
+  --sat-editor-popover-border: #343f44;
+  --sat-editor-popover-text: #d3c6aa;
+  --sat-editor-popover-muted: #4f585e;
+  --sat-editor-popover-active-bg: #343f44;
+  --sat-editor-popover-active-text: #7fbbb3;
+  --sat-editor-task-accent: #a7c080;
+  --sat-editor-heading7: #d3c6aa;
+  --sat-syntax-keyword: #d699b6;
+  --sat-syntax-string: #a7c080;
+  --sat-syntax-number: #e09d7f;
+  --sat-syntax-comment: #4f585e;
+  --sat-syntax-function: #7fbbb3;
+  --sat-syntax-type: #dbbc7f;
+  --sat-syntax-variable: #9da9a0;
+  --sat-syntax-operator: #7fbbb3;
+  --sat-syntax-atom: #e09d7f;
+  --sat-syntax-property: #83c092;
+  --sat-syntax-tag: #d699b6;
+  --sat-syntax-attribute: #dbbc7f;
+  --sat-syntax-punctuation: #4f585e;
+  --sat-syntax-regexp: #d699b6;
+  --sat-syntax-doc: #4f585e;
+  --sat-syntax-macro: #e67e80;
+  --sat-syntax-meta: #4f585e;
+  --sat-syntax-link: #83c092;
+  --sat-syntax-changed: #dbbc7f;
+  --sat-syntax-deleted: #e67e80;
+  --sat-syntax-inserted: #a7c080;
+}
+
+[data-theme="gruvbox"] {
+  --sat-surface-1: #282828;
+  --sat-surface-2: #1e1e1e;
+  --sat-surface-3: #161616;
+  --sat-text-primary: #d4be98;
+  --sat-text-muted: #7c6f64;
+  --sat-text-inverse: #161616;
+  --sat-accent-primary: #7daea3;
+  --sat-accent-strong: #7daea3;
+  --sat-layout-border: #3c3836;
+  --sat-editor-background: #282828;
+  --sat-editor-inline-bg: #1e1e1e;
+  --sat-editor-blockquote-border: #7daea3;
+  --sat-editor-blockquote-text: #d4be98;
+  --sat-editor-code-bg: #1e1e1e;
+  --sat-editor-code-muted: #7c6f64;
+  --sat-editor-code-hover-bg: #3c3836;
+  --sat-editor-code-hover-text: #d4be98;
+  --sat-editor-popover-bg: #282828;
+  --sat-editor-popover-border: #3c3836;
+  --sat-editor-popover-text: #d4be98;
+  --sat-editor-popover-muted: #7c6f64;
+  --sat-editor-popover-active-bg: #3c3836;
+  --sat-editor-popover-active-text: #7daea3;
+  --sat-editor-task-accent: #a9b665;
+  --sat-editor-heading7: #d4be98;
+  --sat-syntax-keyword: #d3869b;
+  --sat-syntax-string: #a9b665;
+  --sat-syntax-number: #e1875c;
+  --sat-syntax-comment: #7c6f64;
+  --sat-syntax-function: #7daea3;
+  --sat-syntax-type: #d8a657;
+  --sat-syntax-variable: #bdae93;
+  --sat-syntax-operator: #7daea3;
+  --sat-syntax-atom: #e1875c;
+  --sat-syntax-property: #89b482;
+  --sat-syntax-tag: #d3869b;
+  --sat-syntax-attribute: #d8a657;
+  --sat-syntax-punctuation: #7c6f64;
+  --sat-syntax-regexp: #d3869b;
+  --sat-syntax-doc: #7c6f64;
+  --sat-syntax-macro: #ea6962;
+  --sat-syntax-meta: #7c6f64;
+  --sat-syntax-link: #89b482;
+  --sat-syntax-changed: #d8a657;
+  --sat-syntax-deleted: #ea6962;
+  --sat-syntax-inserted: #a9b665;
+}
+
+[data-theme="kanagawa"] {
+  --sat-surface-1: #1f1f28;
+  --sat-surface-2: #17171e;
+  --sat-surface-3: #111116;
+  --sat-text-primary: #dcd7ba;
+  --sat-text-muted: #727169;
+  --sat-text-inverse: #111116;
+  --sat-accent-primary: #dcd7ba;
+  --sat-accent-strong: #7fb4ca;
+  --sat-layout-border: #223249;
+  --sat-editor-background: #1f1f28;
+  --sat-editor-inline-bg: #17171e;
+  --sat-editor-blockquote-border: #dcd7ba;
+  --sat-editor-blockquote-text: #dcd7ba;
+  --sat-editor-code-bg: #17171e;
+  --sat-editor-code-muted: #727169;
+  --sat-editor-code-hover-bg: #223249;
+  --sat-editor-code-hover-text: #dcd7ba;
+  --sat-editor-popover-bg: #1f1f28;
+  --sat-editor-popover-border: #223249;
+  --sat-editor-popover-text: #dcd7ba;
+  --sat-editor-popover-muted: #727169;
+  --sat-editor-popover-active-bg: #223249;
+  --sat-editor-popover-active-text: #dcd7ba;
+  --sat-editor-task-accent: #76946a;
+  --sat-editor-heading7: #dcd7ba;
+  --sat-syntax-keyword: #957fb8;
+  --sat-syntax-string: #76946a;
+  --sat-syntax-number: #c17158;
+  --sat-syntax-comment: #727169;
+  --sat-syntax-function: #7fb4ca;
+  --sat-syntax-type: #c0a36e;
+  --sat-syntax-variable: #c8c093;
+  --sat-syntax-operator: #dcd7ba;
+  --sat-syntax-atom: #c17158;
+  --sat-syntax-property: #6a9589;
+  --sat-syntax-tag: #957fb8;
+  --sat-syntax-attribute: #e6c384;
+  --sat-syntax-punctuation: #727169;
+  --sat-syntax-regexp: #938aa9;
+  --sat-syntax-doc: #727169;
+  --sat-syntax-macro: #e82424;
+  --sat-syntax-meta: #727169;
+  --sat-syntax-link: #7aa89f;
+  --sat-syntax-changed: #c0a36e;
+  --sat-syntax-deleted: #c34043;
+  --sat-syntax-inserted: #76946a;
+}
+
 [data-theme="light"] {
   --sat-surface-1: #f8fafc;
   --sat-surface-2: #eef2f6;
@@ -409,16 +508,253 @@
   --sat-editor-popover-active-text: #1d4ed8;
   --sat-editor-task-accent: #16a34a;
   --sat-editor-heading7: #1f2937;
-  --sat-excalidraw-primary-darkest: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 84%,
-    #000000
-  );
-  --sat-excalidraw-select-highlight: color-mix(
-    in srgb,
-    var(--sat-accent-primary) 48%,
-    transparent
-  );
+  --sat-excalidraw-primary-darkest: color-mix(in srgb, var(--sat-accent-primary) 84%, #000000);
+  --sat-excalidraw-select-highlight: color-mix(in srgb, var(--sat-accent-primary) 48%, transparent);
+}
+
+[data-theme="matte-black"] {
+  --sat-surface-1: #121212;
+  --sat-surface-2: #0d0d0d;
+  --sat-surface-3: #090909;
+  --sat-text-primary: #bebebe;
+  --sat-text-muted: #555555;
+  --sat-text-inverse: #090909;
+  --sat-accent-primary: #e68e0d;
+  --sat-accent-strong: #f59e0b;
+  --sat-layout-border: #1e1e1e;
+  --sat-editor-background: #121212;
+  --sat-editor-inline-bg: #0d0d0d;
+  --sat-editor-blockquote-border: #e68e0d;
+  --sat-editor-blockquote-text: #bebebe;
+  --sat-editor-code-bg: #0d0d0d;
+  --sat-editor-code-muted: #555555;
+  --sat-editor-code-hover-bg: #1e1e1e;
+  --sat-editor-code-hover-text: #bebebe;
+  --sat-editor-popover-bg: #121212;
+  --sat-editor-popover-border: #1e1e1e;
+  --sat-editor-popover-text: #bebebe;
+  --sat-editor-popover-muted: #555555;
+  --sat-editor-popover-active-bg: #1e1e1e;
+  --sat-editor-popover-active-text: #e68e0d;
+  --sat-editor-task-accent: #FFC107;
+  --sat-editor-heading7: #bebebe;
+  --sat-syntax-keyword: #D35F5F;
+  --sat-syntax-string: #FFC107;
+  --sat-syntax-number: #c63d3d;
+  --sat-syntax-comment: #555555;
+  --sat-syntax-function: #f59e0b;
+  --sat-syntax-type: #b91c1c;
+  --sat-syntax-variable: #8a8a8d;
+  --sat-syntax-operator: #e68e0d;
+  --sat-syntax-atom: #c63d3d;
+  --sat-syntax-property: #bebebe;
+  --sat-syntax-tag: #D35F5F;
+  --sat-syntax-attribute: #b90a0a;
+  --sat-syntax-punctuation: #555555;
+  --sat-syntax-regexp: #B91C1C;
+  --sat-syntax-doc: #555555;
+  --sat-syntax-macro: #B91C1C;
+  --sat-syntax-meta: #555555;
+  --sat-syntax-link: #eaeaea;
+  --sat-syntax-changed: #b91c1c;
+  --sat-syntax-deleted: #D35F5F;
+  --sat-syntax-inserted: #FFC107;
+}
+
+[data-theme="nord"] {
+  --sat-surface-1: #2e3440;
+  --sat-surface-2: #222730;
+  --sat-surface-3: #191c23;
+  --sat-text-primary: #d8dee9;
+  --sat-text-muted: #667080;
+  --sat-text-inverse: #191c23;
+  --sat-accent-primary: #81a1c1;
+  --sat-accent-strong: #81a1c1;
+  --sat-layout-border: #3b4252;
+  --sat-editor-background: #2e3440;
+  --sat-editor-inline-bg: #222730;
+  --sat-editor-blockquote-border: #81a1c1;
+  --sat-editor-blockquote-text: #d8dee9;
+  --sat-editor-code-bg: #222730;
+  --sat-editor-code-muted: #667080;
+  --sat-editor-code-hover-bg: #3b4252;
+  --sat-editor-code-hover-text: #d8dee9;
+  --sat-editor-popover-bg: #2e3440;
+  --sat-editor-popover-border: #3b4252;
+  --sat-editor-popover-text: #d8dee9;
+  --sat-editor-popover-muted: #667080;
+  --sat-editor-popover-active-bg: #3b4252;
+  --sat-editor-popover-active-text: #81a1c1;
+  --sat-editor-task-accent: #a3be8c;
+  --sat-editor-heading7: #d8dee9;
+  --sat-syntax-keyword: #b48ead;
+  --sat-syntax-string: #a3be8c;
+  --sat-syntax-number: #d5967a;
+  --sat-syntax-comment: #667080;
+  --sat-syntax-function: #81a1c1;
+  --sat-syntax-type: #ebcb8b;
+  --sat-syntax-variable: #adb5c4;
+  --sat-syntax-operator: #81a1c1;
+  --sat-syntax-atom: #d5967a;
+  --sat-syntax-property: #88c0d0;
+  --sat-syntax-tag: #b48ead;
+  --sat-syntax-attribute: #ebcb8b;
+  --sat-syntax-punctuation: #667080;
+  --sat-syntax-regexp: #b48ead;
+  --sat-syntax-doc: #667080;
+  --sat-syntax-macro: #bf616a;
+  --sat-syntax-meta: #667080;
+  --sat-syntax-link: #8fbcbb;
+  --sat-syntax-changed: #ebcb8b;
+  --sat-syntax-deleted: #bf616a;
+  --sat-syntax-inserted: #a3be8c;
+}
+
+[data-theme="odyssey"] {
+  --sat-surface-1: #000003;
+  --sat-surface-2: #000002;
+  --sat-surface-3: #000002;
+  --sat-text-primary: #c4fdff;
+  --sat-text-muted: #93bebf;
+  --sat-text-inverse: #000002;
+  --sat-accent-primary: #5f80a8;
+  --sat-accent-strong: #6c95c6;
+  --sat-layout-border: #1a1a1c;
+  --sat-editor-background: #000003;
+  --sat-editor-inline-bg: #000002;
+  --sat-editor-blockquote-border: #5f80a8;
+  --sat-editor-blockquote-text: #c4fdff;
+  --sat-editor-code-bg: #000002;
+  --sat-editor-code-muted: #93bebf;
+  --sat-editor-code-hover-bg: #1a1a1c;
+  --sat-editor-code-hover-text: #c4fdff;
+  --sat-editor-popover-bg: #000003;
+  --sat-editor-popover-border: #1a1a1c;
+  --sat-editor-popover-text: #c4fdff;
+  --sat-editor-popover-muted: #93bebf;
+  --sat-editor-popover-active-bg: #1a1a1c;
+  --sat-editor-popover-active-text: #5f80a8;
+  --sat-editor-task-accent: #84cce4;
+  --sat-editor-heading7: #c4fdff;
+  --sat-syntax-keyword: #93a7e0;
+  --sat-syntax-string: #84cce4;
+  --sat-syntax-number: #9f9fc4;
+  --sat-syntax-comment: #93bebf;
+  --sat-syntax-function: #6c95c6;
+  --sat-syntax-type: #a1ffff;
+  --sat-syntax-variable: #cdfdff;
+  --sat-syntax-operator: #5f80a8;
+  --sat-syntax-atom: #9f9fc4;
+  --sat-syntax-property: #93e2ff;
+  --sat-syntax-tag: #93a7e0;
+  --sat-syntax-attribute: #8cffff;
+  --sat-syntax-punctuation: #93bebf;
+  --sat-syntax-regexp: #a2bcff;
+  --sat-syntax-doc: #93bebf;
+  --sat-syntax-macro: #a3a2d9;
+  --sat-syntax-meta: #93bebf;
+  --sat-syntax-link: #97fbff;
+  --sat-syntax-changed: #a1ffff;
+  --sat-syntax-deleted: #8e8eba;
+  --sat-syntax-inserted: #84cce4;
+}
+
+[data-theme="osaka-jade"] {
+  --sat-surface-1: #111c18;
+  --sat-surface-2: #0c1512;
+  --sat-surface-3: #090f0d;
+  --sat-text-primary: #C1C497;
+  --sat-text-muted: #81B8A8;
+  --sat-text-inverse: #090f0d;
+  --sat-accent-primary: #509475;
+  --sat-accent-strong: #ACD4CF;
+  --sat-layout-border: #23372B;
+  --sat-editor-background: #111c18;
+  --sat-editor-inline-bg: #0c1512;
+  --sat-editor-blockquote-border: #509475;
+  --sat-editor-blockquote-text: #C1C497;
+  --sat-editor-code-bg: #0c1512;
+  --sat-editor-code-muted: #81B8A8;
+  --sat-editor-code-hover-bg: #23372B;
+  --sat-editor-code-hover-text: #C1C497;
+  --sat-editor-popover-bg: #111c18;
+  --sat-editor-popover-border: #23372B;
+  --sat-editor-popover-text: #C1C497;
+  --sat-editor-popover-muted: #81B8A8;
+  --sat-editor-popover-active-bg: #23372B;
+  --sat-editor-popover-active-text: #509475;
+  --sat-editor-task-accent: #549e6a;
+  --sat-editor-heading7: #C1C497;
+  --sat-syntax-keyword: #D2689C;
+  --sat-syntax-string: #549e6a;
+  --sat-syntax-number: #a2734b;
+  --sat-syntax-comment: #81B8A8;
+  --sat-syntax-function: #ACD4CF;
+  --sat-syntax-type: #459451;
+  --sat-syntax-variable: #D6D5BC;
+  --sat-syntax-operator: #509475;
+  --sat-syntax-atom: #a2734b;
+  --sat-syntax-property: #2DD5B7;
+  --sat-syntax-tag: #D2689C;
+  --sat-syntax-attribute: #E5C736;
+  --sat-syntax-punctuation: #81B8A8;
+  --sat-syntax-regexp: #75bbb3;
+  --sat-syntax-doc: #81B8A8;
+  --sat-syntax-macro: #db9f9c;
+  --sat-syntax-meta: #81B8A8;
+  --sat-syntax-link: #8CD3CB;
+  --sat-syntax-changed: #459451;
+  --sat-syntax-deleted: #FF5345;
+  --sat-syntax-inserted: #549e6a;
+}
+
+[data-theme="rose-pine"] {
+  --sat-surface-1: #faf4ed;
+  --sat-surface-2: #ede7e1;
+  --sat-surface-3: #e1dbd5;
+  --sat-text-primary: #575279;
+  --sat-text-muted: #9893a5;
+  --sat-text-inverse: #faf4ed;
+  --sat-accent-primary: #56949f;
+  --sat-accent-strong: #56949f;
+  --sat-layout-border: #dfdad9;
+  --sat-editor-background: #faf4ed;
+  --sat-editor-inline-bg: #ede7e1;
+  --sat-editor-blockquote-border: #56949f;
+  --sat-editor-blockquote-text: #575279;
+  --sat-editor-code-bg: #ede7e1;
+  --sat-editor-code-muted: #9893a5;
+  --sat-editor-code-hover-bg: #f2e9e1;
+  --sat-editor-code-hover-text: #575279;
+  --sat-editor-popover-bg: #faf4ed;
+  --sat-editor-popover-border: #dfdad9;
+  --sat-editor-popover-text: #575279;
+  --sat-editor-popover-muted: #9893a5;
+  --sat-editor-popover-active-bg: #f2e9e1;
+  --sat-editor-popover-active-text: #56949f;
+  --sat-editor-task-accent: #286983;
+  --sat-editor-heading7: #575279;
+  --sat-syntax-keyword: #907aa9;
+  --sat-syntax-string: #286983;
+  --sat-syntax-number: #cf8057;
+  --sat-syntax-comment: #9893a5;
+  --sat-syntax-function: #56949f;
+  --sat-syntax-type: #ea9d34;
+  --sat-syntax-variable: #6e6a86;
+  --sat-syntax-operator: #56949f;
+  --sat-syntax-atom: #cf8057;
+  --sat-syntax-property: #d7827e;
+  --sat-syntax-tag: #907aa9;
+  --sat-syntax-attribute: #ea9d34;
+  --sat-syntax-punctuation: #9893a5;
+  --sat-syntax-regexp: #907aa9;
+  --sat-syntax-doc: #9893a5;
+  --sat-syntax-macro: #b4637a;
+  --sat-syntax-meta: #9893a5;
+  --sat-syntax-link: #d7827e;
+  --sat-syntax-changed: #ea9d34;
+  --sat-syntax-deleted: #b4637a;
+  --sat-syntax-inserted: #286983;
 }
 
 [data-theme="solarized-dark"] {
@@ -517,4 +853,53 @@
   --sat-syntax-changed: #b58900;
   --sat-syntax-deleted: #dc322f;
   --sat-syntax-inserted: #859900;
+}
+
+[data-theme="tokyo-night"] {
+  --sat-surface-1: #1a1b26;
+  --sat-surface-2: #13141c;
+  --sat-surface-3: #0e0e14;
+  --sat-text-primary: #a9b1d6;
+  --sat-text-muted: #565f89;
+  --sat-text-inverse: #0e0e14;
+  --sat-accent-primary: #7aa2f7;
+  --sat-accent-strong: #7da6ff;
+  --sat-layout-border: #24283b;
+  --sat-editor-background: #1a1b26;
+  --sat-editor-inline-bg: #13141c;
+  --sat-editor-blockquote-border: #7aa2f7;
+  --sat-editor-blockquote-text: #a9b1d6;
+  --sat-editor-code-bg: #13141c;
+  --sat-editor-code-muted: #565f89;
+  --sat-editor-code-hover-bg: #24283b;
+  --sat-editor-code-hover-text: #a9b1d6;
+  --sat-editor-popover-bg: #1a1b26;
+  --sat-editor-popover-border: #24283b;
+  --sat-editor-popover-text: #a9b1d6;
+  --sat-editor-popover-muted: #565f89;
+  --sat-editor-popover-active-bg: #24283b;
+  --sat-editor-popover-active-text: #7aa2f7;
+  --sat-editor-task-accent: #9ece6a;
+  --sat-editor-heading7: #a9b1d6;
+  --sat-syntax-keyword: #ad8ee6;
+  --sat-syntax-string: #9ece6a;
+  --sat-syntax-number: #eb927b;
+  --sat-syntax-comment: #565f89;
+  --sat-syntax-function: #7da6ff;
+  --sat-syntax-type: #e0af68;
+  --sat-syntax-variable: #b4bee6;
+  --sat-syntax-operator: #7aa2f7;
+  --sat-syntax-atom: #eb927b;
+  --sat-syntax-property: #449dab;
+  --sat-syntax-tag: #ad8ee6;
+  --sat-syntax-attribute: #ff9e64;
+  --sat-syntax-punctuation: #565f89;
+  --sat-syntax-regexp: #bb9af7;
+  --sat-syntax-doc: #565f89;
+  --sat-syntax-macro: #ff7a93;
+  --sat-syntax-meta: #565f89;
+  --sat-syntax-link: #0db9d7;
+  --sat-syntax-changed: #e0af68;
+  --sat-syntax-deleted: #f7768e;
+  --sat-syntax-inserted: #9ece6a;
 }

@@ -1,0 +1,66 @@
+{
+  "id": "osaka-jade",
+  "label": "Osaka Jade",
+  "mode": "dark",
+  "description": "Deep forest green and warm paper palette.",
+  "overrides": {
+    "surface": {
+      "1": "#111c18",
+      "2": "#0c1512",
+      "3": "#090f0d"
+    },
+    "text": {
+      "primary": "#C1C497",
+      "muted": "#81B8A8",
+      "inverse": "#090f0d"
+    },
+    "accent": {
+      "primary": "#509475",
+      "strong": "#ACD4CF"
+    },
+    "layout": {
+      "border": "#23372B"
+    },
+    "editor": {
+      "background": "#111c18",
+      "inlineBg": "#0c1512",
+      "blockquoteBorder": "#509475",
+      "blockquoteText": "#C1C497",
+      "codeBg": "#0c1512",
+      "codeMuted": "#81B8A8",
+      "codeHoverBg": "#23372B",
+      "codeHoverText": "#C1C497",
+      "popoverBg": "#111c18",
+      "popoverBorder": "#23372B",
+      "popoverText": "#C1C497",
+      "popoverMuted": "#81B8A8",
+      "popoverActiveBg": "#23372B",
+      "popoverActiveText": "#509475",
+      "taskAccent": "#549e6a",
+      "heading7": "#C1C497"
+    },
+    "syntax": {
+      "keyword": "#D2689C",
+      "string": "#549e6a",
+      "number": "#a2734b",
+      "comment": "#81B8A8",
+      "function": "#ACD4CF",
+      "type": "#459451",
+      "variable": "#D6D5BC",
+      "operator": "#509475",
+      "atom": "#a2734b",
+      "property": "#2DD5B7",
+      "tag": "#D2689C",
+      "attribute": "#E5C736",
+      "punctuation": "#81B8A8",
+      "regexp": "#75bbb3",
+      "doc": "#81B8A8",
+      "macro": "#db9f9c",
+      "meta": "#81B8A8",
+      "link": "#8CD3CB",
+      "changed": "#459451",
+      "deleted": "#FF5345",
+      "inserted": "#549e6a"
+    }
+  }
+}

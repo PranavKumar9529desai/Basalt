@@ -18,5 +18,5 @@
       "~/*": ["./src/*"]
     }
   },
-  "include": ["src", "themes", "tokens", "build.ts"]
+  "include": ["src", "themes", "tokens", "scripts", "build.ts"]
 }
