@@ -1,5 +1,7 @@
 import {
   IconCalendarEvent,
+  IconLayoutBoardSplit,
+  IconLayoutKanban,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLink,
@@ -90,6 +92,18 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       icon: <IconPencil size={20} stroke={1.5} />,
       label: "New drawing",
       onClick: () => commandService.execute("app:new-drawing"),
+    },
+    {
+      id: "canvas",
+      icon: <IconLayoutBoardSplit size={20} stroke={1.5} />,
+      label: "New canvas",
+      onClick: () => commandService.execute("app:new-canvas"),
+    },
+    {
+      id: "board",
+      icon: <IconLayoutKanban size={20} stroke={1.5} />,
+      label: "New board",
+      onClick: () => commandService.execute("kanban:create-board"),
     },
   ];
 
