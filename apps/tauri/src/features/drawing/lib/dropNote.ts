@@ -16,7 +16,8 @@ export function drawingFileDrop(notePath: string): boolean {
   const state = api.getAppState();
   const zoom = state.zoom?.value ?? 1;
   const width = typeof window === "undefined" ? 800 : window.innerWidth / zoom;
-  const height = typeof window === "undefined" ? 600 : window.innerHeight / zoom;
+  const height =
+    typeof window === "undefined" ? 600 : window.innerHeight / zoom;
   const x = -(state.scrollX ?? 0) + width / 2 - 100;
   const y = -(state.scrollY ?? 0) + height / 2 - 30;
   const title = stemOf(notePath) || notePath;

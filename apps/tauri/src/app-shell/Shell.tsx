@@ -186,7 +186,11 @@ function Workspace() {
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
-            canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
+            canRename={
+              leaf.type === "canvas" ||
+              leaf.type === "drawing" ||
+              leaf.type === "kanban"
+            }
             canToggleMode={leaf.type === "markdown"}
             renameNote={ws.renameNote}
           />

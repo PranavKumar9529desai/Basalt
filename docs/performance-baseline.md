@@ -160,19 +160,19 @@ prod only.** Target: **<800 ms** TTI (ADR-020).
 
 ### Without vault (`no_vault`, 2 warm runs)
 
-| phase                                              | run 1  | run 2  | notes                                        |
-| -------------------------------------------------- | ------ | ------ | -------------------------------------------- |
-| spawn → setup_enter (plugins+builder+window ctor)  | 478 ms | 208 ms | high variance; plugin init + GTK window      |
-| setup body (preboot spawn)                         | 0.1 ms | 0.1 ms | free — not the pole                          |
-| window_ready → page_load_started (WebKit nav start)| 194 ms | 740 ms | **biggest + most variable** — web process    |
-| page_load_started → finished (document load)       | 77 ms  | 41 ms  |                                              |
-| window_mapped → focus                              | 197 ms | 545 ms | WM/compositor; partially outside our control |
-| focus → boot invoke (JS loader tail)               | 225 ms | 417 ms | overlaps webview path                        |
-| process_to_invoke (spawn → boot invoke)            | 903 ms | 1174 ms |                                             |
-| loader: invoke(boot) wait                          | 19 ms  | 45 ms  | preboot ready — near ideal                   |
-| Shell committed → painted (first frame)            | ~30–40 ms (shown→paint) | | React mount, empty tree          |
-| TTI webview (nav → painted)                        | **325 ms** | **394 ms** | ✅ <800                              |
-| **TTI process est. (spawn → painted)**             | **995 ms** | **1315 ms** | ⚠ run 2 noise; run 1 close           |
+| phase                                               | run 1                   | run 2       | notes                                        |
+| --------------------------------------------------- | ----------------------- | ----------- | -------------------------------------------- |
+| spawn → setup_enter (plugins+builder+window ctor)   | 478 ms                  | 208 ms      | high variance; plugin init + GTK window      |
+| setup body (preboot spawn)                          | 0.1 ms                  | 0.1 ms      | free — not the pole                          |
+| window_ready → page_load_started (WebKit nav start) | 194 ms                  | 740 ms      | **biggest + most variable** — web process    |
+| page_load_started → finished (document load)        | 77 ms                   | 41 ms       |                                              |
+| window_mapped → focus                               | 197 ms                  | 545 ms      | WM/compositor; partially outside our control |
+| focus → boot invoke (JS loader tail)                | 225 ms                  | 417 ms      | overlaps webview path                        |
+| process_to_invoke (spawn → boot invoke)             | 903 ms                  | 1174 ms     |                                              |
+| loader: invoke(boot) wait                           | 19 ms                   | 45 ms       | preboot ready — near ideal                   |
+| Shell committed → painted (first frame)             | ~30–40 ms (shown→paint) |             | React mount, empty tree                      |
+| TTI webview (nav → painted)                         | **325 ms**              | **394 ms**  | ✅ <800                                      |
+| **TTI process est. (spawn → painted)**              | **995 ms**              | **1315 ms** | ⚠ run 2 noise; run 1 close                   |
 
 Spawn-relative marks (run 1 / run 2): `setup_enter` 478/208 · `window_ready`
 478/208 · `window_mapped` 481/212 · `page_load_started` 672/948 ·
@@ -180,25 +180,25 @@ Spawn-relative marks (run 1 / run 2): `setup_enter` 478/208 · `window_ready`
 
 ### With vault (`cold_boot`, 25,014 notes, 1 run)
 
-| phase                                              | with vault | without vault (run 1) | delta / verdict              |
-| -------------------------------------------------- | ---------- | --------------------- | ---------------------------- |
-| spawn → setup_enter                                | 251 ms     | 478 ms                | OK — not vault-related       |
-| setup body                                         | 0.2 ms     | 0.1 ms                | OK                           |
-| window_ready → page_load_started (WebKit)          | 199 ms     | 194 ms                | OK — same as no-vault        |
-| page_load_started → finished                       | 204 ms     | 77 ms                 | slightly up                  |
-| window_mapped → focus                              | 196 ms     | 197 ms                | OK                           |
-| focus → boot invoke                                | 467 ms     | 225 ms                | up — longer JS/loader tail   |
-| **process_to_invoke**                              | **921 ms** | 903 ms                | ~same as no-vault            |
-| **Rust boot_total (preboot thread)**               | **337 ms** | —                     | overlaps webview (good)      |
-| └ fast_scan_flat_tree                              | 161 ms     | —                     |                              |
-| └ vault_load_or_index                              | 94 ms      | —                     |                              |
-| └ search_init_fast + watcher_setup                 | 48 + 60 ms | —                     |                              |
-| **loader: invoke(boot) wait**                      | **198 ms** | **19 ms**             | ⚠ **should be ~0** — preboot lock/IPC? |
-| **Shell committed → painted**                      | **229 ms** | **~30–40 ms**         | ⚠ **25k tree first paint**   |
-| └ Shell committed → frame1 start (sched+effects)   | **187 ms** | —                     | ⚠ React effects on vault tree |
-| └ frame1 layout → painted                          | 42 ms      | —                     | paint itself is fine         |
-| TTI webview (nav → painted)                        | **968 ms** | **325 ms**            | ⚠ **+643 ms vs no-vault**    |
-| **TTI process est. (spawn → painted)**             | **1422 ms** | **995 ms**           | ⚠ **worst; over 800 target** |
+| phase                                            | with vault  | without vault (run 1) | delta / verdict                        |
+| ------------------------------------------------ | ----------- | --------------------- | -------------------------------------- |
+| spawn → setup_enter                              | 251 ms      | 478 ms                | OK — not vault-related                 |
+| setup body                                       | 0.2 ms      | 0.1 ms                | OK                                     |
+| window_ready → page_load_started (WebKit)        | 199 ms      | 194 ms                | OK — same as no-vault                  |
+| page_load_started → finished                     | 204 ms      | 77 ms                 | slightly up                            |
+| window_mapped → focus                            | 196 ms      | 197 ms                | OK                                     |
+| focus → boot invoke                              | 467 ms      | 225 ms                | up — longer JS/loader tail             |
+| **process_to_invoke**                            | **921 ms**  | 903 ms                | ~same as no-vault                      |
+| **Rust boot_total (preboot thread)**             | **337 ms**  | —                     | overlaps webview (good)                |
+| └ fast_scan_flat_tree                            | 161 ms      | —                     |                                        |
+| └ vault_load_or_index                            | 94 ms       | —                     |                                        |
+| └ search_init_fast + watcher_setup               | 48 + 60 ms  | —                     |                                        |
+| **loader: invoke(boot) wait**                    | **198 ms**  | **19 ms**             | ⚠ **should be ~0** — preboot lock/IPC? |
+| **Shell committed → painted**                    | **229 ms**  | **~30–40 ms**         | ⚠ **25k tree first paint**             |
+| └ Shell committed → frame1 start (sched+effects) | **187 ms**  | —                     | ⚠ React effects on vault tree          |
+| └ frame1 layout → painted                        | 42 ms       | —                     | paint itself is fine                   |
+| TTI webview (nav → painted)                      | **968 ms**  | **325 ms**            | ⚠ **+643 ms vs no-vault**              |
+| **TTI process est. (spawn → painted)**           | **1422 ms** | **995 ms**            | ⚠ **worst; over 800 target**           |
 
 Headline with-vault marks: `setup_enter 251 · window_ready 251 · window_mapped
 258 · page_load_started 450 · page_load_finished 655 · window_shown 454 ·
@@ -435,7 +435,6 @@ cargo bench --workspace -- --save-baseline <name>   # save current as baseline
 cargo bench --workspace -- --baseline <name>        # compare a change against it
 ```
 
-
 ## Cold-start TTI — slim boot (2026-09-22)
 
 Root cause of the old 198 ms `invoke(boot)` wait: the response shipped the full
@@ -447,17 +446,17 @@ Prod-bin, cold_boot, 25014 notes. Run 1 had a search-index rebuild (LockBusy
 wipe); **run 2 is the clean sample** below. Shell→paint remains noisy on this
 WebKit/WM stack (run1 551 ms vs run2 396 ms vs pre-change 229 ms).
 
-| metric | before | after (run 2) |
-|---|---|---|
-| loader: invoke(boot) round-trip | 198 ms | **61 ms** |
-| invoke_wait_on_preboot (mutex only) | (not shown) | **0.00 ms** |
-| tree_rows_omitted | — | **25015 rows** |
-| react: boot resolved → Shell committed | — | 176 ms |
-| Shell committed → painted | 229 ms | 396 ms (run1 551) |
-| └ frame1 start (sched+effects) | 187 ms | 224 ms |
-| └ frame1 layout → painted | 42 ms | 172 ms |
-| TTI (webview) | 968 ms | **1092 ms** (run1 1489) |
-| TTI (process est.) | 1422 ms | **1507 ms** (run1 2665) |
+| metric                                 | before      | after (run 2)           |
+| -------------------------------------- | ----------- | ----------------------- |
+| loader: invoke(boot) round-trip        | 198 ms      | **61 ms**               |
+| invoke_wait_on_preboot (mutex only)    | (not shown) | **0.00 ms**             |
+| tree_rows_omitted                      | —           | **25015 rows**          |
+| react: boot resolved → Shell committed | —           | 176 ms                  |
+| Shell committed → painted              | 229 ms      | 396 ms (run1 551)       |
+| └ frame1 start (sched+effects)         | 187 ms      | 224 ms                  |
+| └ frame1 layout → painted              | 42 ms       | 172 ms                  |
+| TTI (webview)                          | 968 ms      | **1092 ms** (run1 1489) |
+| TTI (process est.)                     | 1422 ms     | **1507 ms** (run1 2665) |
 
 Verdict: invoke payload fix lands (−137 ms, mutex wait 0). First-paint path
 did **not** get the hoped-for ~190 ms back — empty-tree Shell mount still pays

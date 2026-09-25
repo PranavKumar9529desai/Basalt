@@ -93,11 +93,17 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
       const items = Array.isArray(library) ? library : library.items;
       if (!Array.isArray(items)) throw new Error("Invalid library format");
       if (apiRef.current?.updateLibrary) {
-        await apiRef.current.updateLibrary({ libraryItems: items, merge: true, prompt: false });
+        await apiRef.current.updateLibrary({
+          libraryItems: items,
+          merge: true,
+          prompt: false,
+        });
       }
     } catch (err) {
       console.error("Failed to load library:", err);
-      window.alert(`Failed to load library: ${err instanceof Error ? err.message : String(err)}`);
+      window.alert(
+        `Failed to load library: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }, []);
 

@@ -20,9 +20,7 @@ describe("DrawingHeaderActions settings dropdown", () => {
         onZoomToFit={vi.fn()}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Drawing settings" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Drawing settings" }));
     expect(await screen.findByText("Drawing")).toBeInTheDocument();
     expect(screen.getByText("Raw Markdown")).toBeInTheDocument();
     expect(screen.getByText("Zoom to fit")).toBeInTheDocument();

@@ -30,7 +30,11 @@ class DrawingWidget extends WidgetType {
   }
 
   eq(other: DrawingWidget): boolean {
-    return this.target === other.target && this.from === other.from && this.to === other.to;
+    return (
+      this.target === other.target &&
+      this.from === other.from &&
+      this.to === other.to
+    );
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -109,7 +113,12 @@ const parse = (
   if (!embed || !isDrawingPath(embed.target)) return null;
   if (isEmbedInRawMode(state, embed.from, embed.to)) return null;
   if (!state.facet(drawingSvgFacet)) return null;
-  return { target: embed.target, path: embed.target, from: embed.from, to: embed.to };
+  return {
+    target: embed.target,
+    path: embed.target,
+    from: embed.from,
+    to: embed.to,
+  };
 };
 
 const span = (model: DrawingModel): { from: number; to: number } => ({

@@ -34,113 +34,137 @@ function resolveTailwindSources(): Plugin {
 }
 export default defineConfig(async () => ({
   plugins: [
-      // Rollup still emits BARE side-effect imports of editor-controller +
-      // codemirror-vendor into the entry (verified: zero source-level value
-      // edges, zero implicit deps, unmapped in sourcemap — chunk-header
-      // generation only). Bare = no bindings, so stripping the statements
-      // cannot break resolution; those chunks still load on first editor
-      // open via the lazy EditorView dynamic import (+ its __vitePreload
-      // deps). Filter chunk.imports too so index.html stops emitting
-      // modulepreload links for them (html plugin reads this list later in
-      // generateBundle — this plugin is first in the array).
-      //
-      // The same spurious bare edges land in LAZY leaf chunks (verified via
-      // Rollup's own module graph: zero static/dynamic importers from the
-      // drawing graph into either vendor chunk — the statements carry no
-      // bindings any leaf code could reference). For non-entry chunks the
-      // strip is guarded per chunk: drop a bare vendor import only when no
-      // module in the chunk lists the target in its static importedIds, so
-      // a leaf that genuinely side-effect-imports editor code keeps it.
-      {
-        name: "sever-entry-preload-edges",
-        generateBundle(_opts, bundle) {
-          const chunkOf = new Map<string, string>();
-          for (const [name, c] of Object.entries(bundle)) {
-            if (c.type !== "chunk") continue;
-            for (const m of c.moduleIds) chunkOf.set(m, name);
-          }
-          const spuriousVendor = (f: string) =>
-            /^assets\/(editor-controller|codemirror-vendor)-[^/]+\.js$/.test(
-              f,
-            );
-          for (const chunk of Object.values(bundle)) {
-            if (chunk.type !== "chunk" || !chunk.isEntry) continue;
-            chunk.imports = chunk.imports.filter(
-              (f) => !/^assets\/(editor-controller|codemirror-vendor)-/.test(f),
-            );
-            const stripped = chunk.code
-              .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
-              .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "");
-            if (stripped !== chunk.code) chunk.code = stripped;
-          }
-          for (const chunk of Object.values(bundle)) {
-            if (chunk.type !== "chunk" || chunk.isEntry) continue;
-            const genuinelyImported = new Set<string>();
-            for (const mod of chunk.moduleIds) {
-              const info = this.getModuleInfo(mod);
-              for (const dep of info?.importedIds ?? []) {
-                const home = chunkOf.get(dep);
-                if (home) genuinelyImported.add(home);
-              }
-            }
-            const dropped = chunk.imports.filter(
-              (f) => spuriousVendor(f) && !genuinelyImported.has(f),
-            );
-            if (dropped.length === 0) continue;
-            chunk.imports = chunk.imports.filter((f) => !dropped.includes(f));
-            for (const f of dropped) {
-              const base = f.replace(/^assets\//, "");
-              const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-              chunk.code = chunk.code.replace(
-                new RegExp(`import"\\./${escaped}";?`, "g"),
-                "",
-              );
+    // Rollup still emits BARE side-effect imports of editor-controller +
+    // codemirror-vendor into the entry (verified: zero source-level value
+    // edges, zero implicit deps, unmapped in sourcemap — chunk-header
+    // generation only). Bare = no bindings, so stripping the statements
+    // cannot break resolution; those chunks still load on first editor
+    // open via the lazy EditorView dynamic import (+ its __vitePreload
+    // deps). Filter chunk.imports too so index.html stops emitting
+    // modulepreload links for them (html plugin reads this list later in
+    // generateBundle — this plugin is first in the array).
+    //
+    // The same spurious bare edges land in LAZY leaf chunks (verified via
+    // Rollup's own module graph: zero static/dynamic importers from the
+    // drawing graph into either vendor chunk — the statements carry no
+    // bindings any leaf code could reference). For non-entry chunks the
+    // strip is guarded per chunk: drop a bare vendor import only when no
+    // module in the chunk lists the target in its static importedIds, so
+    // a leaf that genuinely side-effect-imports editor code keeps it.
+    {
+      name: "sever-entry-preload-edges",
+      generateBundle(_opts, bundle) {
+        const chunkOf = new Map<string, string>();
+        for (const [name, c] of Object.entries(bundle)) {
+          if (c.type !== "chunk") continue;
+          for (const m of c.moduleIds) chunkOf.set(m, name);
+        }
+        const spuriousVendor = (f: string) =>
+          /^assets\/(editor-controller|codemirror-vendor)-[^/]+\.js$/.test(f);
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+          chunk.imports = chunk.imports.filter(
+            (f) => !/^assets\/(editor-controller|codemirror-vendor)-/.test(f),
+          );
+          const stripped = chunk.code
+            .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
+            .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "");
+          if (stripped !== chunk.code) chunk.code = stripped;
+        }
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk" || chunk.isEntry) continue;
+          const genuinelyImported = new Set<string>();
+          for (const mod of chunk.moduleIds) {
+            const info = this.getModuleInfo(mod);
+            for (const dep of info?.importedIds ?? []) {
+              const home = chunkOf.get(dep);
+              if (home) genuinelyImported.add(home);
             }
           }
-        },
+          const dropped = chunk.imports.filter(
+            (f) => spuriousVendor(f) && !genuinelyImported.has(f),
+          );
+          if (dropped.length === 0) continue;
+          chunk.imports = chunk.imports.filter((f) => !dropped.includes(f));
+          for (const f of dropped) {
+            const base = f.replace(/^assets\//, "");
+            const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            chunk.code = chunk.code.replace(
+              new RegExp(`import"\\./${escaped}";?`, "g"),
+              "",
+            );
+          }
+        }
       },
+    },
     process.env.BUILD_DEBUG_CHUNKS && {
-          name: "debug-chunk-edges",
-          generateBundle(_opts, bundle) {
-            for (const [name, chunk] of Object.entries(bundle)) {
-              if (chunk.type !== "chunk") continue;
-              if (chunk.isEntry)
+      name: "debug-chunk-edges",
+      generateBundle(_opts, bundle) {
+        for (const [name, chunk] of Object.entries(bundle)) {
+          if (chunk.type !== "chunk") continue;
+          if (chunk.isEntry)
+            console.log(
+              "ENTRY_IMPORTS",
+              chunk.fileName,
+              "->",
+              (chunk.imports || []).join(","),
+            );
+          console.log(
+            "IMPLICIT",
+            chunk.fileName,
+            "before:",
+            (chunk.implicitlyLoadedBefore || []).join(","),
+            "after:",
+            (chunk.implicitlyLoadedAfter || []).join(","),
+          );
+          if (!chunk.isEntry) continue;
+          for (const mod of chunk.moduleIds) {
+            const info = this.getModuleInfo(mod);
+            if (!info) continue;
+            const implicitHits = [
+              ...(info.implicitlyLoadedBefore || []),
+              ...(info.implicitlyLoadedAfter || []),
+            ]
+              .map((id) => id.replace(/^.*Basalt\//, ""))
+              .filter((id) =>
+                /editor-controller|codemirror-vendor|components\/EditorView/.test(
+                  id,
+                ),
+              );
+            if (implicitHits.length)
+              console.log(
+                "IMPLICIT_MOD",
+                mod.replace(/^.*Basalt\//, ""),
+                "->",
+                implicitHits.join(","),
+              );
+          }
+          const entryMods = new Set(chunk.moduleIds);
+          const chunkOf = new Map();
+          for (const [n2, c2] of Object.entries(bundle))
+            if (c2.type === "chunk")
+              for (const m of c2.moduleIds) chunkOf.set(m, n2);
+          for (const mod of chunk.moduleIds) {
+            const info = this.getModuleInfo(mod);
+            if (!info) continue;
+            for (const dep of info.importedIds || []) {
+              if (entryMods.has(dep)) continue;
+              const home = chunkOf.get(dep) || "(none)";
+              if (home !== name)
                 console.log(
-                  "ENTRY_IMPORTS",
-                  chunk.fileName,
+                  "EDGE",
+                  mod.replace(/^.*Basalt\//, ""),
                   "->",
-                  (chunk.imports || []).join(","),
+                  dep.replace(/^.*Basalt\//, ""),
+                  "in",
+                  home,
                 );
-              console.log("IMPLICIT", chunk.fileName, "before:", (chunk.implicitlyLoadedBefore || []).join(","), "after:", (chunk.implicitlyLoadedAfter || []).join(","));
-              if (!chunk.isEntry) continue;
-              for (const mod of chunk.moduleIds) {
-                const info = this.getModuleInfo(mod);
-                if (!info) continue;
-                const implicitHits = [...(info.implicitlyLoadedBefore || []), ...(info.implicitlyLoadedAfter || [])]
-                  .map((id) => id.replace(/^.*Basalt\//, ""))
-                  .filter((id) => /editor-controller|codemirror-vendor|components\/EditorView/.test(id));
-                if (implicitHits.length)
-                  console.log("IMPLICIT_MOD", mod.replace(/^.*Basalt\//, ""), "->", implicitHits.join(","));
-              }
-              const entryMods = new Set(chunk.moduleIds);
-              const chunkOf = new Map();
-              for (const [n2, c2] of Object.entries(bundle))
-                if (c2.type === "chunk")
-                  for (const m of c2.moduleIds) chunkOf.set(m, n2);
-              for (const mod of chunk.moduleIds) {
-                const info = this.getModuleInfo(mod);
-                if (!info) continue;
-                for (const dep of info.importedIds || []) {
-                  if (entryMods.has(dep)) continue;
-                  const home = chunkOf.get(dep) || "(none)";
-                  if (home !== name)
-                    console.log("EDGE", mod.replace(/^.*Basalt\//, ""), "->", dep.replace(/^.*Basalt\//, ""), "in", home);
-                }
-              }
             }
-          },
-        },
-    
+          }
+        }
+      },
+    },
+
     resolveTailwindSources(),
     tailwindcss(),
     TanStackRouterVite(),
@@ -232,9 +256,15 @@ export default defineConfig(async () => ({
           // editor-controller both import this tiny chunk instead.
           if (
             /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts/.test(id) ||
-            /[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts/.test(id) ||
-            /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm))/.test(id) ||
-            /[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]/.test(id)
+            /[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts/.test(
+              id,
+            ) ||
+            /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm))/.test(
+              id,
+            ) ||
+            /[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]/.test(
+              id,
+            )
           )
             return "app-shared";
           if (!id.includes("node_modules")) return undefined;

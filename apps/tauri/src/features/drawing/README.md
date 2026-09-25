@@ -94,6 +94,7 @@ pinned in our test suite). Stored scene data stays untouched
 (Obsidian-compatible).
 
 **Two Excalidraw canvas classes must map, and both do:**
+
 - The attached live surface — gated on its `.excalidraw.theme--dark`
   container class, read live per set (toggle-safe, sibling-leaf-safe).
 - Excalidraw's detached per-element **cache canvases**

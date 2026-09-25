@@ -50,12 +50,16 @@ export function loadDefaultLibraries(): LibraryItems {
         } else if (Array.isArray(item)) {
           // v1 shape: bare element array. Elements pass through untouched —
           // Excalidraw validates on import, so no element-level checks here.
-          const elements =
-            item as unknown as LibraryItems[number]["elements"];
+          const elements = item as unknown as LibraryItems[number]["elements"];
           const id = crypto.randomUUID();
           if (seen.has(id)) continue;
           seen.add(id);
-          merged.push({ id, status: "published", elements, created: Date.now() });
+          merged.push({
+            id,
+            status: "published",
+            elements,
+            created: Date.now(),
+          });
         }
       } catch {
         // Skip malformed items; keep the rest of the pack.

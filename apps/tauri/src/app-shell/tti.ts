@@ -250,11 +250,7 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     pageLoadFinished,
     windowMapped,
   );
-  gap(
-    "rust: window_mapped → window_shown (focus)",
-    windowMapped,
-    windowShown,
-  );
+  gap("rust: window_mapped → window_shown (focus)", windowMapped, windowShown);
   gap(
     "rust: window_shown → boot invoke (JS loader tail)",
     windowShown,
@@ -331,7 +327,9 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
         ]
       : []),
     ...(meta.timings?.tree_rows_omitted !== undefined
-      ? [`| tree_rows_omitted (slim boot) | ${meta.timings.tree_rows_omitted} rows |`]
+      ? [
+          `| tree_rows_omitted (slim boot) | ${meta.timings.tree_rows_omitted} rows |`,
+        ]
       : []),
     "",
     "## Navigation & top scripts",

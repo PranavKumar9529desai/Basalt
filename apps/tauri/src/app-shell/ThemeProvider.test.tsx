@@ -21,7 +21,10 @@ function stubStorage() {
       for (const k of Object.keys(store)) delete store[k];
     },
   };
-  Object.defineProperty(window, "localStorage", { value: stub, configurable: true });
+  Object.defineProperty(window, "localStorage", {
+    value: stub,
+    configurable: true,
+  });
 }
 
 describe("themeMode manifest", () => {

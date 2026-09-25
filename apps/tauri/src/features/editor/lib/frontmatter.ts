@@ -70,7 +70,7 @@ function surgicalEditWithModel(
   key: string,
   value: FrontmatterValue | undefined,
   newKey: string | undefined,
-  getBlockWidgetModel: typeof import("@workspace/editor/live-preview")["getBlockWidgetModel"],
+  getBlockWidgetModel: (typeof import("@workspace/editor/live-preview"))["getBlockWidgetModel"],
 ): void {
   const model = getBlockWidgetModel<FrontmatterModel>(view, "frontmatter");
   if (!model) return;

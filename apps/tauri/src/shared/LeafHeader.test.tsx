@@ -52,7 +52,10 @@ describe("LeafHeader", () => {
   it("enters title edit mode on click and commits a rename on Enter", async () => {
     const renameNote = vi
       .fn()
-      .mockResolvedValue({ ok: true as const, path: "/vault/Board/Renamed.canvas" });
+      .mockResolvedValue({
+        ok: true as const,
+        path: "/vault/Board/Renamed.canvas",
+      });
     const canvasTab: LeafTabInfo = {
       id: "tab:/vault/Board/Whiteboard.canvas",
       path: "/vault/Board/Whiteboard.canvas",
@@ -68,7 +71,9 @@ describe("LeafHeader", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Rename Board / Whiteboard" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Rename Board / Whiteboard" }),
+    );
     const input = screen.getByRole("textbox", { name: "Note title" });
     expect(input).toHaveValue("Whiteboard");
     fireEvent.change(input, { target: { value: "Renamed" } });

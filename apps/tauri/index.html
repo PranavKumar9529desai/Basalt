@@ -29,7 +29,9 @@
             : "dark";
         document.documentElement.setAttribute("data-theme", __id);
         document.documentElement.dataset.themeMode = __mode;
-      } catch (e) { /* private-mode: provider falls back on mount */ }
+      } catch (e) {
+        /* private-mode: provider falls back on mount */
+      }
     </script>
     <style>
       html,

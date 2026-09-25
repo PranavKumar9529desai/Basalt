@@ -30,9 +30,9 @@
     "@tauri-apps/plugin-opener": "^2",
     "@workspace/editor": "workspace:*",
     "@xyflow/react": "^12.11.6",
-    "turndown": "^7.2.4",
     "react": "catalog:default",
     "react-dom": "catalog:default",
+    "turndown": "^7.2.4",
     "zustand": "^5.0.11"
   },
   "devDependencies": {

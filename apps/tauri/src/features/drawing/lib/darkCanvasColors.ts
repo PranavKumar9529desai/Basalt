@@ -101,8 +101,7 @@ export function parseCssColor(value: string): ParsedColor | null {
   if (hex) {
     let h = hex[1];
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    const alpha =
-      h.length === 8 ? parseHexChannel(h.slice(6, 8)) / 255 : 1;
+    const alpha = h.length === 8 ? parseHexChannel(h.slice(6, 8)) / 255 : 1;
     return {
       r: parseHexChannel(h.slice(0, 2)),
       g: parseHexChannel(h.slice(2, 4)),
@@ -221,9 +220,7 @@ interface ContextScope {
 const scopeCache = new WeakMap<CanvasRenderingContext2D, ContextScope>();
 let installed = false;
 
-function scopeFor(
-  ctx: CanvasRenderingContext2D,
-): ContextScope | null {
+function scopeFor(ctx: CanvasRenderingContext2D): ContextScope | null {
   let scope = scopeCache.get(ctx);
   if (!scope) {
     const canvas = ctx.canvas as HTMLCanvasElement | null;

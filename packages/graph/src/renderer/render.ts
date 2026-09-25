@@ -277,4 +277,3 @@ export class FrameRenderer {
     this.pickH = 0;
   }
 }
-

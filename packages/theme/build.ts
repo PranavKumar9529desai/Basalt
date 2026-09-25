@@ -131,7 +131,9 @@ function loadThemes(baseMap: Dict): ThemeBuild[] {
     }
     const rawMode = raw.mode === undefined ? undefined : asString(raw.mode);
     if (rawMode !== undefined && rawMode !== "dark" && rawMode !== "light") {
-      throw new Error(`Invalid mode ${JSON.stringify(rawMode)} in ${file}: expected "dark" | "light"`);
+      throw new Error(
+        `Invalid mode ${JSON.stringify(rawMode)} in ${file}: expected "dark" | "light"`,
+      );
     }
     const meta: ThemeMeta = {
       id: asString(raw.id ?? ""),
