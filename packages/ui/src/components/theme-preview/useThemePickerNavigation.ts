@@ -1,5 +1,5 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import { useEffect, useEffectEvent } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 export interface UseThemePickerNavigationOptions {
   /** Full list of themes in the carousel. */
@@ -39,29 +39,61 @@ export function useThemePickerNavigation({
 }: UseThemePickerNavigationOptions): {
   handleKeyDown: (e: KeyboardEvent | React.KeyboardEvent) => void;
 } {
-  const onKeyDown = useEffectEvent((e: KeyboardEvent | React.KeyboardEvent) => {
-    if (!enabled || themes.length === 0) return;
+  const optionsRef = useRef({
+    themes,
+    activeIndex,
+    onSelectIndex,
+    onConfirm,
+    onCancel,
+    enabled,
+    wrap,
+  });
 
-    const count = themes.length;
+  useEffect(() => {
+    optionsRef.current = {
+      themes,
+      activeIndex,
+      onSelectIndex,
+      onConfirm,
+      onCancel,
+      enabled,
+      wrap,
+    };
+  });
+
+  const onKeyDown = useCallback((e: KeyboardEvent | React.KeyboardEvent) => {
+    const {
+      themes: currentThemes,
+      activeIndex: currentActiveIndex,
+      onSelectIndex: handleSelect,
+      onConfirm: handleConfirm,
+      onCancel: handleCancel,
+      enabled: isEnabled,
+      wrap: shouldWrap,
+    } = optionsRef.current;
+
+    if (!isEnabled || currentThemes.length === 0) return;
+
+    const count = currentThemes.length;
 
     // Arrow navigation
     if (e.key === "ArrowLeft" || e.key === "h") {
       e.preventDefault();
       e.stopPropagation();
-      const nextIndex = wrap
-        ? (activeIndex - 1 + count) % count
-        : Math.max(0, activeIndex - 1);
-      onSelectIndex(nextIndex);
+      const nextIndex = shouldWrap
+        ? (currentActiveIndex - 1 + count) % count
+        : Math.max(0, currentActiveIndex - 1);
+      handleSelect(nextIndex);
       return;
     }
 
     if (e.key === "ArrowRight" || e.key === "l") {
       e.preventDefault();
       e.stopPropagation();
-      const nextIndex = wrap
-        ? (activeIndex + 1) % count
-        : Math.min(count - 1, activeIndex + 1);
-      onSelectIndex(nextIndex);
+      const nextIndex = shouldWrap
+        ? (currentActiveIndex + 1) % count
+        : Math.min(count - 1, currentActiveIndex + 1);
+      handleSelect(nextIndex);
       return;
     }
 
@@ -69,7 +101,7 @@ export function useThemePickerNavigation({
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       e.stopPropagation();
-      onConfirm?.();
+      handleConfirm?.();
       return;
     }
 
@@ -77,7 +109,7 @@ export function useThemePickerNavigation({
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      onCancel?.();
+      handleCancel?.();
       return;
     }
 
@@ -93,20 +125,20 @@ export function useThemePickerNavigation({
 
       // Search starting after the current active index, wrapping around
       for (let offset = 1; offset <= count; offset++) {
-        const candidateIndex = (activeIndex + offset) % count;
-        const candidate = themes[candidateIndex];
+        const candidateIndex = (currentActiveIndex + offset) % count;
+        const candidate = currentThemes[candidateIndex];
         const labelMatch = candidate?.label.toLowerCase().startsWith(char);
         const idMatch = candidate?.id.toLowerCase().startsWith(char);
 
         if (labelMatch || idMatch) {
           e.preventDefault();
           e.stopPropagation();
-          onSelectIndex(candidateIndex);
+          handleSelect(candidateIndex);
           return;
         }
       }
     }
-  });
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -116,7 +148,7 @@ export function useThemePickerNavigation({
     return () => {
       window.removeEventListener("keydown", listener, { capture: true });
     };
-  }, [enabled]);
+  }, [enabled, onKeyDown]);
 
   return { handleKeyDown: onKeyDown };
 }

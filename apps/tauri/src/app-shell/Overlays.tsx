@@ -59,6 +59,11 @@ const PasteAsPicker = lazy(() =>
     default: m.PasteAsPicker,
   })),
 );
+const ThemePickerModal = lazy(() =>
+  import("../features/settings/components/ThemePickerModal").then((m) => ({
+    default: m.ThemePickerModal,
+  })),
+);
 
 interface TaskModalProps {
   getActivePath: () => string | null;
@@ -159,6 +164,7 @@ export function Overlays({
         <TemplatePicker />
         <CreateTaskModal getActivePath={taskModal.getActivePath} />
         <PasteAsPicker />
+        <ThemePickerModal />
       </Suspense>
 
       <IndexingProgressToast />

@@ -292,5 +292,11 @@
     "name": "Tasks: Postpone to tomorrow",
     "category": "Tasks",
     "icon": "IconCalendarOff"
+  },
+  {
+    "id": "theme:open-picker",
+    "name": "Open theme picker",
+    "category": "Appearance",
+    "icon": "IconPalette"
   }
 ]

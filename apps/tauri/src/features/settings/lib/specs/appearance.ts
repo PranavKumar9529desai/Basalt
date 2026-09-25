@@ -25,10 +25,19 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
   {
     key: "theme",
     name: "Base color scheme",
-    description: "Choose between the built-in light and dark themes.",
+    description:
+      "Choose between built-in light and dark themes, or open the 3D Coverflow theme picker.",
     type: "dropdown",
     options: themeOptions,
-    keywords: ["theme", "color scheme", "dark", "light"],
+    keywords: [
+      "theme",
+      "color scheme",
+      "dark",
+      "light",
+      "carousel",
+      "coverflow",
+      "picker",
+    ],
   },
   {
     key: "accentColor",

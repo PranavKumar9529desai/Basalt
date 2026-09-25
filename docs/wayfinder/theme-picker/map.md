@@ -33,6 +33,7 @@ Reaching the end of this map:
 - (2026-09-25) T1: Implemented `ThemePreviewCard` micro-workspace presentational component in `packages/ui` with scoped tokens, mock note, tabs, explorer, and 4-color palette swatches.
 - (2026-09-25) T2: Implemented `ThemeCarousel` 3D perspective coverflow stage in `packages/ui` with cubic-bezier spring easing, depth blur, and spotlight typography.
 - (2026-09-25) T4: Implemented `useThemePickerNavigation` input engine in `packages/ui` supporting wrapping arrow navigation, Vim keys, and first-letter cycling.
+- (2026-09-25) T5: Integrated `ThemePickerModal` via lazy `Overlays.tsx`, registered `theme:open-picker` command in palette, wired live morphing and rollback.
 
 ## Tickets
 
@@ -42,7 +43,7 @@ Reaching the end of this map:
 | [T2 — Coverflow 3D Perspective Stage](tickets/T2-coverflow-3d-stage.md) | prototype | [T1](tickets/T1-preview-card-micro-canvas.md) | **closed** |
 | [T3 — Live-Morphing Controller & Revert Machine](tickets/T3-live-morphing-controller.md) | task | — | **closed** |
 | [T4 — Navigation & Input Engine (Arrows + Type-to-Jump)](tickets/T4-navigation-and-input-engine.md) | task | [T2](tickets/T2-coverflow-3d-stage.md) | **closed** |
-| [T5 — Command, Modal Shell & Integration](tickets/T5-modal-shell-and-command-integration.md) | task | [T2](tickets/T2-coverflow-3d-stage.md), [T3](tickets/T3-live-morphing-controller.md), [T4](tickets/T4-navigation-and-input-engine.md) | **open** |
+| [T5 — Command, Modal Shell & Integration](tickets/T5-modal-shell-and-command-integration.md) | task | [T2](tickets/T2-coverflow-3d-stage.md), [T3](tickets/T3-live-morphing-controller.md), [T4](tickets/T4-navigation-and-input-engine.md) | **closed** |
 
 ## Not yet specified (Fog of war)
 

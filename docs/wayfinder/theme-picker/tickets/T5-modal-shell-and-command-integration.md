@@ -1,7 +1,7 @@
 # T5: Command, Modal Shell & Integration
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: [T2: Coverflow 3D Perspective Stage](T2-coverflow-3d-stage.md), [T3: Live-Morphing Controller & Revert Machine](T3-live-morphing-controller.md), [T4: Navigation & Input Engine (Arrows + Type-to-Jump)](T4-navigation-and-input-engine.md)
 
 ## Question
@@ -28,3 +28,13 @@ Architecture compliance:
 ## Deliverable
 
 Full integration wiring into `Overlays.tsx`, command service, and settings appearance section.
+
+## Resolution
+
+- Registered `"theme:open-picker"` command in `packages/commands/src/commands.json` under Appearance category with `IconPalette`.
+- Registered command execution handler in `apps/tauri/src/features/settings/lib/commands.ts`.
+- Integrated `ThemePickerModal` via `React.lazy()` and `<Suspense>` in `apps/tauri/src/app-shell/Overlays.tsx` (ADR-020 compliant; zero startup bundle cost).
+- Updated Appearance settings specs in `apps/tauri/src/features/settings/lib/specs/appearance.ts` with carousel search keywords and description hint.
+- Implemented full `ThemePickerModal` with header, 3D carousel stage, live morphing synchronization, safety unmount cleanup, and bottom keyboard shortcut badges.
+- Comprehensive unit tests verified in `ThemePickerModal.test.tsx`.
+- All gates green (`oxlint` 0 errors, `tsc --noEmit` 0 errors).
