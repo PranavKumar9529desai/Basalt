@@ -137,6 +137,15 @@ body {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
 }
 
+.cal-menu-current {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sat-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 6px 8px 2px;
+}
+
 .cal-menu button {
   border: 0;
   background: transparent;

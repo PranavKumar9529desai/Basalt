@@ -60,12 +60,6 @@ export function App() {
     emit(REQUEST_EVENT, "");
   }, []);
 
-  // FullCalendar doesn't reliably re-render custom-button labels on prop
-  // change, so sync the calendar-picker label with the DOM directly.
-  useEffect(() => {
-    const el = document.querySelector(".fc-calendarPicker-button");
-    if (el && snapshot) el.textContent = `📅 ${shortName(snapshot.path)}`;
-  }, [snapshot]);
 
   const mutate = (payload: unknown) => emit(MUTATE_EVENT, payload);
 
@@ -181,7 +175,11 @@ export function App() {
           }}
           customButtons={{
             calendarPicker: {
-              text: `📅 ${shortName(snapshot.path)}`,
+              // Static label, never re-rendered: the current calendar name
+              // lives in the popup header instead. A dynamic `text` prop
+              // races FC's toolbar update and renders the label twice
+              // ("PersonalPersonal" in the screenshot).
+              text: "📅 Calendars",
               click: () => setCalOpen((v) => !v),
             },
           }}
@@ -211,6 +209,7 @@ export function App() {
           <>
             <div className="cal-menu-backdrop" role="presentation" onClick={() => setCalOpen(false)} onKeyDown={(e) => e.key === "Escape" && setCalOpen(false)} />
             <div className="cal-menu" role="menu" aria-label="Select calendar">
+              <div className="cal-menu-current" aria-hidden="true">{shortName(snapshot.path)}</div>
               {snapshot.calendars.map((path) => (
                 <button
                   key={path}
