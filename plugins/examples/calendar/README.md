@@ -17,7 +17,7 @@ Month-view calendar as a WASM guest + custom leaf (`calendar`, `.ics`).
 | Command                      | Effect                                              |
 | ---------------------------- | --------------------------------------------------- |
 | `basalt.calendar:open`       | ensure `Calendars/Personal.ics`, open the leaf      |
-| `basalt.calendar:new-calendar` | prompt for a name, create `Calendars/<name>.ics`  |
+| `basalt.calendar:new-calendar` | create `Calendars/<name>.ics` from the first line of `Calendars/_new.txt` (prompt-free: `ui::prompt` traps under the epoch kill-switch) |
 
 ## Build & install
 

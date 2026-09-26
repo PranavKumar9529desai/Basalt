@@ -38,6 +38,8 @@ const MUTATE_EVENT: &str = "basalt.calendar:ui:mutate";
 const REQUEST_EVENT: &str = "basalt.calendar:ui:request";
 const LAST_OPEN_KEY: &str = "calendar.last-open-path";
 const DEFAULT_CALENDAR: &str = "Calendars/Personal.ics";
+/// First line of this note is the pending new-calendar name (clipper pattern).
+const NEW_CALENDAR_DRAFT: &str = "Calendars/_new.txt";
 
 /// The host-container channel for this leaf.
 fn leaf_channel() -> String {
@@ -298,19 +300,29 @@ impl Guest for Calendar {
                     logging::log_error(&format!("open calendar failed: {e}"));
                 }
             }
-            "basalt.calendar:new-calendar" => match ui::prompt("Calendar name", Some("e.g. Work")) {
-                Ok(name) => {
-                    let name = name.trim();
-                    if name.is_empty() {
-                        return;
-                    }
-                    let path = format!("Calendars/{name}.ics");
-                    ensure_calendar(&path);
-                    storage::set(LAST_OPEN_KEY, &path);
-                    emit_snapshot("new-calendar");
+            // New-calendar input rides a vault note, not `ui::prompt`: the
+            // prompt WIT call blocks the guest thread and traps under the
+            // epoch kill-switch when the webview is slow to answer.
+            "basalt.calendar:new-calendar" => {
+                let name = vault::read_note(NEW_CALENDAR_DRAFT)
+                    .unwrap_or_default()
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if name.is_empty() {
+                    logging::log_info(
+                        "new calendar: write a name on the first line of Calendars/_new.txt first",
+                    );
+                    return;
                 }
-                Err(e) => logging::log_info(&format!("new calendar cancelled: {e}")),
-            },
+                let path = format!("Calendars/{name}.ics");
+                ensure_calendar(&path);
+                storage::set(LAST_OPEN_KEY, &path);
+                let _ = vault::delete_note(NEW_CALENDAR_DRAFT);
+                emit_snapshot("new-calendar");
+            }
             _ => logging::log_warn(&format!("unknown command: {command_id}")),
         }
     }

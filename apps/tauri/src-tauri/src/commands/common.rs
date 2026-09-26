@@ -72,10 +72,10 @@ pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBu
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
-    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas")) {
+    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas" | "ics")) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "only .md, .canvas and .excalidraw files are supported",
+            "only .md, .canvas, .excalidraw and .ics files are supported",
         ));
     }
     p.canonicalize()
