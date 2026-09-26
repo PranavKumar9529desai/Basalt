@@ -1,8 +1,9 @@
 import type { LeafProps } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
+import { ensureMediaServerUrl, isLinux, mediaUrlFor } from "./mediaServer";
 import { pluginEventBus } from "./pluginEventBus";
 
 export interface PluginIframeLeafProps extends LeafProps {
@@ -36,8 +37,26 @@ const REQUEST_EVENT_SUFFIX = ":ui:request";
  */
 export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIframeLeafProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const entryUrl = convertFileSrc(`${uiDir}/index.html`);
+  const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    // Linux WebKitGTK has no `asset://` handler (same reason embeds use the
+    // loopback media server); other platforms use `convertFileSrc` directly.
+    if (isLinux()) {
+      void ensureMediaServerUrl().then(() => {
+        // The media server only serves vault-relative paths; strip the
+        // plugin dir (`<vault>/.basalt/plugins/<id>`) to its vault tail.
+        const marker = "/.basalt/plugins/";
+        const idx = uiDir.indexOf(marker);
+        const rel = idx >= 0 ? uiDir.slice(idx + 1) : null;
+        setEntryUrl(
+          rel ? mediaUrlFor(`${rel}/index.html`) : convertFileSrc(`${uiDir}/index.html`),
+        );
+      });
+    } else {
+      setEntryUrl(convertFileSrc(`${uiDir}/index.html`));
+    }
+  }, [uiDir]);
   useEffect(() => {
     const frame = () => frameRef.current?.contentWindow;
     const post = (message: unknown) => frame()?.postMessage(message, "*");

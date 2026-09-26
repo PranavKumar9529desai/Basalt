@@ -107,6 +107,9 @@ pub(crate) fn mime_for(path: &Path) -> &'static str {
         "m4a" => "audio/mp4",
         "opus" => "audio/opus",
         "pdf" => "application/pdf",
+        // Plugin leaf UI (ADR-058): single-file `ui/index.html` bundles served
+        // to the sandboxed iframe. HTML only — no sibling assets exist.
+        "html" => "text/html",
         _ => "application/octet-stream",
     }
 }
