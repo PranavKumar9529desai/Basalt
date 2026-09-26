@@ -5,8 +5,10 @@ typed frontmatter, the unified `TypedValue`, task data, leaf-kind
 classification, search result shapes, and shared path/wikilink utilities.
 
 This is a **data-model crate only** — no scanning, no parsing, no AST. The
-markdown/query AST (`MarkdownNode`, `Document`, `Expr`, …) lives in
-`basalt-parser` (`src/query/ast.rs`); scanning and parsing are its job (ADR-041).
+DQL query AST (`FieldRef`, `QueryField`, `Expr`, `QueryPlan`) lives in
+`basalt-parser` (`src/query/ast.rs`); scanning and parsing are its job
+(ADR-041). Markdown is scanned zero-AST into the metadata types below — there
+is no markdown AST type in the codebase.
 `basalt-types` defines only the serializable types those crates produce and
 consume across the Tauri ↔ frontend wire.
 
@@ -14,7 +16,7 @@ Dependencies: `serde` (derive), `thiserror`, `serde_yaml_ng`, `serde_json`,
 `chrono` (serde/std only). Pure native Rust (no wasm). This is the leaf
 crate — it depends on no other `crates/` crate, and is consumed by
 `basalt-parser`, `basalt-vault`, `basalt-search`, `basalt-tables`,
-`basalt-task`, and `basalt-graph`.
+`basalt-task`, `basalt-graph`, and `basalt-drawing`.
 
 ## Modules
 
@@ -22,11 +24,11 @@ crate — it depends on no other `crates/` crate, and is consumed by
 | ------------ | -------------------------------------------------------------------------------------------------------- |
 | `metadata`   | `FileMetadata` + `Span` — tags/links/embeds/aliases, UTF-16 `Span`s (headings, tags, links, block IDs), extracted `tasks`, and the `leaf_kind` wire field |
 | `frontmatter`| `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-030) |
-| `leaf_kind`  | `LeafKind` — the single wire type for leaf-kind classification: `Markdown` / `Drawing` / `Canvas` / `Kanban` (ADR-052) |
+| `leaf_kind`  | `LeafKind` — the single wire type for leaf-kind classification: `Markdown` / `Drawing` / `Canvas` / `Kanban` / `Calendar` (ADR-052, extended by ADR-059) |
 | `task`       | `TaskData`, `TaskStatus`, `TaskPriority` — checkbox task lines with signifiers (ADR-048 Phase 1)          |
 | `value`      | `TypedValue`, `compare_typed`, `type_tier`, `parse_date_ts`, `parse_datetime_ts`, `yaml_to_typed`, `yaml_to_typed_pairs` (ADR-030) |
 | `search`     | `Highlight`, `ContextLine`, `LineMatch`, `FileMatch`, `SearchContentResult`, `FileResult`                 |
-| `path_utils` | `stem_of`, `stem_lower`, `is_md_path`, `is_canvas_path`, `is_drawing_path`, `is_note_path`, `mtime_secs`, `resolve_creation_path`, `PathError` |
+| `path_utils` | `stem_of`, `stem_lower`, `is_md_path`, `is_canvas_path`, `is_drawing_path`, `is_note_path`, `is_pdf_path`, `is_searchable_path`, `mtime_secs`, `parse_frontmatter_timestamps`, `resolve_creation_path`, `PathError` |
 | `wikilink`   | `wikilink_target`, `wikilink_target_owned` — canonical wikilink target extraction                        |
 
 ## Notes

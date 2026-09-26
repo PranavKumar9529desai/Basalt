@@ -16,8 +16,8 @@
    canvas is transparent, those tokens show through and _are_ the drawing
    surface. The tokens are theme-derived CSS custom properties, so:
 
-   - select any theme (Volcanic Dark, Dracula, Solarized, Catppuccin…) and the
-     canvas follows automatically — **no colour lookup, no theme-switch sync,
+   - select any theme (`packages/theme` ships 66 palettes — Dark, Dracula,
+     Solarized, Catppuccin, Omarchy ports…) and the canvas follows automatically — **no colour lookup, no theme-switch sync,
      no hardcoded hex**;
    - light/dark theme switches repaint the pane and the canvas follows for free.
 
@@ -64,8 +64,9 @@ exact token colour (verified round-trip; near-black surfaces saturate to
 ## Theme prop reactivity (`ExcalidrawWrapper`)
 
 Excalidraw's `theme` prop (grid colour, element dark-filtering, chrome class)
-tracks Basalt's `data-theme` attribute via a `MutationObserver` — so even
-mid-session theme switches keep grid and chrome consistent. Only the background
+tracks Basalt's `data-theme-mode` attribute (the first-class `dark|light` signal
+— the theme *id* is never parsed) via a `MutationObserver` — so even mid-session
+theme switches keep grid and chrome consistent. Only the background
 needs no handling; the rest of Excalidraw's theming still keys off its own
 light/dark mode.
 
@@ -76,7 +77,9 @@ WHOLE canvas bitmap per repaint
 (`.excalidraw.theme--dark canvas { filter: invert(93%) hue-rotate(180deg) }`).
 On software compositing that filter costs tens of ms per frame during every
 stroke/drag/select — benchmarked paint p95 68–102ms on a 200-element scene
-vs 43–58ms with the filter off (`bench-drawing.md`, 2026-09-23), while our
+vs 43–58ms with the filter off (recorded in
+[`docs/performance-baseline.md`](../../../../../docs/performance-baseline.md),
+2026-09-23), while our
 React commit stays 5–17ms. Documented upstream for years: excalidraw#2346
 (frame drops dragging selections on blank canvas in dark mode), #9166
 (shapes displayed with delay), #4616 (pen at 27 FPS, proposal to ditch filter

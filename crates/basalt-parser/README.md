@@ -21,9 +21,9 @@ commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
 | Module         | Provides                                                                                                    |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links, embeds, tags, headings, block IDs, and tasks, in ASCII/Unicode tiers |
-| `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter with diagnostics + UTF-16 spans (ADR-022); `walk` promotes frontmatter links/tags/aliases to graph refs |
+| `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter with diagnostics + UTF-16 spans (ADR-022); internal `walk::collect_frontmatter_refs` promotes frontmatter links/tags/aliases to graph refs |
 | `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks`, `normalize_target` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-023) |
-| `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-048 Phase 1) — internal, `pub(crate)` |
+| `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-048 Phase 1). The module is `pub`, its functions are `pub(crate)` |
 | `utf16`        | `SpanCursor` — zero-allocation streaming byte→UTF-16 cursor for the Unicode scan tier; `TextDocument` — ropey-backed byte↔UTF-16 conversion |
 | `query`        | DQL grammar — nom parser → `QueryPlan` + full AST (ADR-027, ADR-028)                                        |
 
@@ -36,9 +36,10 @@ commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
 - `parse_query` — DQL grammar → `QueryPlan` (ADR-027); `query` re-exports the
   full AST (`Expr`, `DataCommand`, `SourceFilter`, …) consumed by
   `basalt-tables`
-- `rewrite_wikilinks` / `rewrite_wikilinks_path` / `rewrite_wikilinks_asset` —
-  surgical wikilink rewriting for note renames (`NoteRename`), folder renames
-  (`PathRename`), and asset moves (`AssetRename`)
+- `rewrite_wikilinks` / `rewrite_wikilinks_path` — surgical wikilink rewriting
+  for note renames (`NoteRename`) and folder renames (`PathRename`)
+- `basalt_parser::link_rewrite::rewrite_wikilinks_asset` — asset moves
+  (`AssetRename`). Not re-exported at the crate root; import the module path
 - `scan_wikilinks` / `normalize_target` — the crate's single wikilink grammar,
   reused by the frontmatter walker and matching the graph resolver's
   normalized link forms

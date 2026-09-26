@@ -14,6 +14,9 @@ Depends only on `serde`, `serde_json`, `thiserror`.
 
 ## Public API
 
+- `extract_text_from_json(data_json: &str) -> Vec<String>` — plain-text
+  extraction from canvas text nodes, consumed by `basalt-vault`'s indexing
+  pass so canvas bodies reach the full-text index
 - `parse(json: &str) -> Result<CanvasDocument, CanvasError>` — parse JSON
   text into a document, running semantic validation on top of serde's
   structural checks

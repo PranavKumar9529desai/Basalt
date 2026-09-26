@@ -13,8 +13,9 @@ projection of `Vault` state (arena strings, metadata cache, forward links, tag
 nodes), and `basalt-graph` cannot depend on this crate.
 
 Depends on `basalt-types`, `basalt-parser`, `basalt-graph`, `basalt-drawing`,
-and `basalt-kanban`, plus `bincode`/`serde` (cache), `notify` (watcher),
-`rayon` (parallel indexing), and `md5` (asset hashing). The native filesystem
+`basalt-canvas`, `basalt-kanban`, and `basalt-calendar`, plus `bincode`/`serde`
+(cache), `serde_json`, `thiserror`, `notify` (watcher), `rayon` (parallel
+indexing), and `md5` (asset hashing). The native filesystem
 dependency (`ignore`, via `WalkBuilder`) is gated with
 `cfg(not(target_arch = "wasm32"))` — this is primarily a native crate.
 
@@ -48,7 +49,7 @@ dependency (`ignore`, via `WalkBuilder`) is gated with
   documents, returns the updated mtime map).
 - **`VaultCache`** — `build(vault_path, vault)` / `save(cache_path)` /
   `load(cache_path)`; bincode-serialized vault + mtime map with a `"BSLT"`
-  magic, versioned (`CACHE_VERSION = 4`) so stale caches auto-discard
+  magic, versioned (`CACHE_VERSION = 7`) so stale caches auto-discard
   (ADR-042).
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after
@@ -62,7 +63,7 @@ dependency (`ignore`, via `WalkBuilder`) is gated with
   flagged; **`encode_graph_snapshot_binary(snap)`** — compact `"BGRP"`
   binary IPC envelope (ADR-044). Lives here because the snapshot is a
   projection of `Vault` state.
-- **`classify_leaf(path, content) -> LeafKind`** — content markers decide for
+- **`classify_leaf(path: &Path, content: Option<&str>) -> LeafKind`** — content markers decide for
   `.md` (drawing → kanban → markdown), extension decides for `.canvas` /
   `.excalidraw` (ADR-052).
 - **`Vault::backlink_sources(path)` / `backlink_contexts(path)`** — raw

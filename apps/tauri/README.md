@@ -67,9 +67,9 @@ src/
 │   ├── file-dnd/             # Drag/drop path routing into panes
 │   ├── benchmarks/           # dev-benchmark command registrations
 │   ├── commands/             # Side-effect command registrations
-│   │   ├── editorCommands.ts   # Editor feature commands (active-note-aware)
+│   │   ├── editorCommands.tsx  # Editor feature commands (active-note-aware)
 │   │   ├── workspaceCommands.ts# Tab + vault commands (active-note-aware)
-│   │   ├── tableCommands.ts    # Table control commands
+│   │   ├── tableCommands.tsx   # Table control commands
 │   │   ├── dockCommands.ts     # Dock open/close/swap commands
 │   │   └── devBenchmarks.ts    # Benchmark harness commands (dev only)
 │   └── *.test.*              # Seam tests colocated with their modules
@@ -113,7 +113,6 @@ process spawn
   src-tauri/src/lib.rs::run()
     PROCESS_START anchor
     setup(): spawns "preboot" thread (full boot pipeline NOW, ADR-020)
-             + "show-failsafe" (open window after 10s if never painted)
 
 webview start
   main.tsx              ttiMark("js_entry")
@@ -143,7 +142,7 @@ TTI instrumentation (ADR-017) is spread across two sides:
 | Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                         |
 | Vault tree / CRUD / selection | `features/vault/`                                   | `useVaultTree`, `useVaultController`, `useVaultMutations`                              |
 | Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-032) + `persistence.ts` (debounced save)     |
-| Active note + stats           | `features/editor/store.ts`                          | `useActiveNoteStore` — **stats only, never content**                                   |
+| Active note + stats           | `features/editor/store/activeNote.ts`               | `useActiveNoteStore` — **stats only, never content**                                   |
 | Search + switcher             | `features/search/store.ts`                          | Seq guards against out-of-order IPC                                                    |
 | Settings                      | `features/settings/`                                | `useSetting(key)` selector + settings-section registry                                 |
 | Command/keybinding registries | `packages/commands`, `packages/keybindings`         | `KeybindingProvider` + `KeybindingListener`; `commandService` read by `CommandPalette` |
@@ -153,11 +152,12 @@ TTI instrumentation (ADR-017) is spread across two sides:
 ## 5. Frontend ↔ backend (Rust) seams
 
 All IPC goes through `invoke(...)` (Tauri) against `src-tauri/src/lib.rs`
-(66 commands, registered in one `invoke_handler`). The important contracts:
+(70 commands, registered in one `invoke_handler`). The important contracts:
 
 - **`boot`** → `BootResult` (seed only — never stored globally).
 - **`vault://file-changed`** event → external changes only, by contract. The
-  editor reconciles via `reconcile.ts` (identity wins → ignore; clean →
+  editor reconciles via `features/editor/lib/reconcile.ts` (identity wins →
+  ignore; clean →
   reload; dirty → conflict banner).
 - **`open_note` / `save_note`** → autosave path: per-tab `saveManager` 2s
   debounce, flush on tab-switch/blur/unmount. Batched `open_files`/`save_files`
@@ -173,23 +173,30 @@ All IPC goes through `invoke(...)` (Tauri) against `src-tauri/src/lib.rs`
 ### Backend surface (`src-tauri/src/`)
 
 ```
-lib.rs        PROCESS_START anchor + run() (builder, preboot, invoke_handler — 66 commands)
-app_state.rs  AppState: vault, vault_path, watcher, search, self_writes (Arc-wrapped)
-config.rs     Three-tier storage: config.json (global) / folder-hash.json (vault cache) /
-              vault/.basalt/workspace.json (portable workspace)
-watcher.rs    vault://file-changed emitter + search flusher
+lib.rs        PROCESS_START anchor + run() (builder, preboot, invoke_handler — 70 commands)
+core/
+  app_state.rs  AppState: vault, vault_path, watcher, search, self_writes (Arc-wrapped)
+  config.rs     Three-tier storage: config.json (global) / app_cache_dir()/<vault-hash>.json
+                (index cache) / vault/.basalt/workspace.json (portable workspace)
+  watcher.rs    vault://file-changed emitter + search flusher
+  indexing.rs   fused boot indexing + background mtime sync (ADR-046)
+  search_indexer.rs  Tantivy commit/flush ownership
+  plugins/      App*Port adapters (vault, storage, net, metadata, search, prompt, registry)
+  workspace.rs  workspace.json read/write
 commands/
   boot.rs         PREBOOT OnceLock; phased, timed boot; set_vault (full index)
   common.rs       Shared IPC helpers (serde payloads, path handling)
   files.rs        THE WRITE CONTRACT + open/save/create/delete/move/rename
   notes/          rename + attach-rename; create_note, resolve_note_kind, …
   folders/        Folder CRUD + move/rename (create_folder, …)
-  vault/          reindex_vault, get_vault_tree, open_vault_dialog, get_backlinks,
-                  get_graph (ADRs 021/044)
+  vault/          reindex_vault, get_vault_tree, open_vault_dialog, get_graph
+                  (ADRs 021/044) — get_backlinks lives in notes/
   search.rs       search_content / search_files (Tantivy + Nucleo)
   settings.rs     get_settings / set_setting / get_workspace / set_workspace_key
   canvas.rs       open/save/parse canvas; drawing.rs read/save/parse/serialize drawing;
-                  kanban.rs read/save kanban
+                  kanban.rs read/save/create-untitled kanban;
+  event_calendar.rs  read_calendar, save_calendar, create_untitled_calendar,
+                  import_calendar (ADR-059 — marker `.md` notes, not `.ics`)
   tasks/          get_tasks, toggle_task, create_task, update_task, get_task_line
   templates/      list_templates, read_template
   dailies/ + calendar/  open_daily_note, calendar_activity
@@ -208,7 +215,7 @@ commands/
 | Registry            | Package file                          | Entries                                                                                                   | Rendered by                                        |
 | ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `viewRegistry`      | `packages/views/src/registry.ts`      | 7 views: `file-explorer`, `search`, `bookmarks` (left); `backlinks`, `tags`, `calendar`, `assets` (right) | `app-shell/SideDock.tsx` (generic)                 |
-| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 5 leaves: `markdown`, `canvas`, `graph`, `drawing`, `kanban` (lazy-loaded except markdown)                | tab content resolution in `Shell`                  |
+| `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 6 leaves: `markdown`, `graph`, `canvas`, `drawing`, `kanban`, `calendar` (lazy-loaded except markdown)   | tab content resolution in `Shell`                  |
 | `commandService`    | `packages/commands`                   | editor/search/settings/tab commands                                                                       | `CommandPalette` (reads `commandService` directly) |
 | `keybindingService` | `packages/keybindings`                | `keybindings.json` rules + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
 | Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-037)                                                                | `SettingsModal`                                    |

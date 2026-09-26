@@ -4,8 +4,9 @@ Native full-text + fuzzy search. Combines a **persisted Tantivy BM25** index
 with a **Nucleo** in-memory fuzzy file-name scorer, plus a lazy/batched commit
 policy so indexing never blocks the UI thread.
 
-Depends on `basalt-types` and `basalt-vault` (native indexing). Native Rust
-only — uses the filesystem, no wasm.
+Depends on `basalt-types` and `basalt-vault` (native indexing), plus
+`tantivy`, `nucleo-matcher`, `aho-corasick`, `serde`, and `thiserror`. Native
+Rust only — uses the filesystem, no wasm.
 
 ## Modules
 
@@ -14,6 +15,7 @@ only — uses the filesystem, no wasm.
 | `search_state`   | `SearchState` — the app-facing search controller                     |
 | `nucleo_scorer`  | `NucleoScorer` — fuzzy file-name matching                            |
 | `tantivy`        | `index`, `schema`, `snippets` — the persistent full-text index        |
+| `error`          | `SearchError` — Io / Tantivy wrapper (ADR-030)                       |
 
 ## Public API
 

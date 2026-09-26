@@ -73,8 +73,8 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 | ----------- | ------------------------------------------------------------------------ |
 | `engine`    | `execute_query`, `DqlError` — pipeline + TABLE/LIST/TASK dispatch         |
 | `query`     | `QueryColumn`, `QueryColumnType`, `QueryResult` — wire-result types for the frontend |
-| `expr`      | `eval_expr`, `eval_to_typed`, `field_value`, `collect_expr_fields`, `collect_query_projection`, `EvalCtx` |
-| `page_row`  | `PageRow` (path/tags/links/frontmatter, `name()`/`folder()`), `build_page_rows_projected`, `matches_source_raw`, `extract_projected_frontmatter` |
+| `expr`      | internal — `eval_expr`, `eval_to_typed`, `field_value`, `collect_expr_fields`, `collect_query_projection`, `EvalCtx` |
+| `page_row`  | internal — `PageRow` (path/tags/links/frontmatter, `name()`/`folder()`), `build_page_rows_projected`, `matches_source_raw`, `extract_projected_frontmatter` |
 | `task_query`| Task query execution — `execute_task_query`, `collect_tasks`, `collect_matching_tasks`, `execute_collected_tasks`, `execute_collected_tasks_filtered`, `TaskQuery`, `TaskFilter`, `TaskSort`, `TaskQueryError` |
 | `output`    | `execute_table_query`, `execute_list_query` — internal TABLE/LIST rendering |
 | `grouping`  | `group_rows` — internal GROUP BY bucketing                        |

@@ -4,11 +4,12 @@ A minimal **standalone** WASM bridge for the graph force-layout simulation
 (ADR-021 Phase 2). Roots a `ForceGraph` (from `basalt-graph`), feeds it flat
 edge arrays written into wasm linear memory, and steps the Barnes-Hut layout
 one fixed timestep at a time. Exposes a C-ABI surface consumed by
-`GraphWorker.ts` on the frontend.
+`graph/lib/graphWorker.ts` on the frontend.
 
 Standalone `<workspace>` (like `frontmatter-wasm`) so
 `cargo build --target wasm32-unknown-unknown` does not pull the whole repo
-workspace. `cdylib` + `rlib`, `opt-level="z"` + `lto`.
+workspace. `cdylib` + `rlib`, tuned for throughput (`opt-level = 3`,
+`codegen-units = 1`) — `step()` is a per-frame hot loop.
 
 ## Public API (C-ABI)
 
@@ -33,7 +34,7 @@ rendering — no per-frame serialization.
 
 The built artifact becomes `apps/tauri/src/features/graph/components/graph_sim.wasm`.
 The crate's real output name is `graph_wasm.wasm`; `scripts/build-graph-wasm.sh`
-renames it to `graph_sim.wasm` to match the `?init` import in `GraphWorker.ts`.
+copies it to `graph_sim.wasm` to match the `?init` import in `graph/lib/graphWorker.ts`.
 
 ```bash
 bun run build:wasm    # regenerate graph_sim.wasm

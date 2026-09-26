@@ -7,7 +7,7 @@ layout) never round-trip through Tauri IPC. Each member is a raw
 `#[no_mangle] extern "C"` surface loaded via `vite-plugin-wasm` `?init`; each is
 its own **standalone workspace** so `cargo build --target wasm32-unknown-unknown`
 does not pull the host workspace (which cannot build for wasm) — see
-[ADR-009](ADR-009) footnote.
+[ADR-009](../../docs/adr/009-rust-crate-restructure.md) footnote.
 
 ## Members
 
@@ -16,7 +16,10 @@ does not pull the host workspace (which cannot build for wasm) — see
 | `frontmatter-wasm/` | synchronous frontmatter parser (`basalt_parser::frontmatter::parse_frontmatter`) | `fm_alloc`, `fm_parse`, `fm_ptr`, `fm_len` | `basalt-parser`, `basalt-types`, `serde_json` |
 | `graph-wasm/` | graph force layout (`basalt_graph` `ForceGraph`, Barnes-Hut) | `graph_alloc_edges`, `graph_seed`, `graph_build`, `graph_step`, `graph_node_count`, `graph_edge_count`, `graph_positions_ptr`, `graph_edges_ptr`, `graph_alpha`, `graph_reheat`, `graph_set_position` | `basalt-graph` |
 
-Both are `cdylib` + `rlib` with size-optimized release profiles.
+Both are `cdylib` + `rlib`. `frontmatter-wasm` uses a size-optimized
+release profile (`opt-level = "z"`, `lto`); `graph-wasm` optimizes for
+throughput instead (`opt-level = 3`, `codegen-units = 1`) — it is a hot loop
+whose cost lands on the UI thread every frame.
 
 ## C-ABI memory contracts
 
@@ -39,7 +42,8 @@ raw pointer is ever dereferenced. The JSON is a serialized
 `2 * capacity`-slot `u32` buffer; the worker copies the flat edge pairs there,
 then `graph_build(node_count, edges_offset, edge_count)` reads them — deriving
 its slice from the owned `EDGE_BUF` with an `assert_eq!` on the offset
-(UB-class removed, [ADR-030](ADR-030) footnote). `graph_seed(n, degree, seed)`
+(UB-class removed,
+[ADR-030](../../docs/adr/030-rust-crates-quality-refactor.md) footnote). `graph_seed(n, degree, seed)`
 is the alternative *synthetic* path (proof fallback). After building, output is
 zero-copy: `graph_positions_ptr()` → flat `f32` `[x0, y0, x1, y1, …]`
 (length `graph_node_count() * 2`), `graph_edges_ptr()` → flat `u32`
@@ -55,8 +59,9 @@ cargo build --target wasm32-unknown-unknown --release   # from inside a member c
 ```
 
 `scripts/build-frontmatter-wasm.sh` and `scripts/build-graph-wasm.sh` drive the
-two builds; the graph artifact is renamed to `graph_sim.wasm` to match the
-`?init` import in the worker. No benches live here — these are thin shims
+two builds; the graph artifact is copied to
+`apps/tauri/src/features/graph/components/graph_sim.wasm` to match the
+`?init` import in `graph/lib/graphWorker.ts`. No benches live here — these are thin shims
 ([crates/README.md](../README.md)).
 
 ## Member READMEs

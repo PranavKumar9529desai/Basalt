@@ -12,10 +12,13 @@ basalt-types ─────────────────── leaf: sha
   │         └────────────────────────────── basalt-parser
   └─────────────────────────────────────── basalt-graph
                      basalt-canvas          (standalone — no basalt deps)
-                     basalt-drawing         (standalone — no basalt deps)
                      basalt-kanban          (standalone — no basalt deps)
 
-  basalt-vault ◀── basalt-parser · basalt-graph · basalt-drawing · basalt-kanban · basalt-types
+  basalt-drawing ◀── basalt-types
+  basalt-calendar       (standalone — no basalt deps)
+
+  basalt-vault ◀── basalt-parser · basalt-graph · basalt-drawing · basalt-canvas ·
+                   basalt-kanban · basalt-calendar · basalt-types
   basalt-tables ◀── basalt-task · basalt-parser · basalt-graph · basalt-vault · basalt-types
   basalt-search ◀── basalt-vault · basalt-types
 
@@ -26,7 +29,7 @@ basalt-types ─────────────────── leaf: sha
 
 ### Workspace membership
 
-`crates/` holds the 10 domain crates, all members of the root `[workspace]`
+`crates/` holds the 11 domain crates, all members of the root `[workspace]`
 (which also includes `plugins/host`, `plugins/sdk`, and `apps/tauri/src-tauri`).
 `crates/basalt-wasm/` is a **standalone directory** containing two bridge
 crates, each with its own `[workspace]` — `cargo build
@@ -44,9 +47,10 @@ The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 | `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-021) |
 | `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-048 Phase 1) |
 | `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-035) |
-| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support. Standalone — no basalt deps (ADR-047) |
+| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-047) |
+| `basalt-calendar` | Marker-note calendar: `calendar-plugin: calendar` frontmatter + one fenced ```ics block, parse/serialize to `CalendarModel`, untitled-note creation, `.ics` import wrapper (ADR-059) |
 | `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-050) |
-| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 4`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
+| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 7`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
 | `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-027, 028, 045, 048) |
 | `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-008) |
 | `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-009, 020, 021, 022, 044) |
@@ -68,13 +72,14 @@ crates/basalt-<name>/
 │       ├── mod.rs      ← entry point + re-exports
 │       ├── <piece>.rs  ← decomposed responsibilities
 │       └── tests.rs    ← dedicated test file (loaded via #[cfg(test)] mod tests;)
-└── tests/              ← integration tests (basalt-tables, basalt-kanban, basalt-drawing)
+└── tests/              ← integration tests (basalt-tables, basalt-kanban)
     └── <name>.rs
 ```
 
 **Variances by crate:**
-- No `benches/`: `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-task`, `basalt-wasm/*`
-- Has `tests/`: `basalt-tables` (full integration suite), `basalt-kanban` (fixture round-trip), `basalt-drawing` (Excalidraw round-trip harness)
+- No `benches/`: `basalt-calendar`, `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-task`, `basalt-wasm/*`
+- Has `tests/`: `basalt-tables` (full integration suite), `basalt-kanban` (fixture round-trip)
+- `basalt-drawing` has neither — its Excalidraw round-trip fixture harness was removed 2026-09-25; unit tests are inline in `src/obsidian/`
 
 ### Module patterns
 
@@ -82,7 +87,7 @@ crates/basalt-<name>/
 |---|---|---|
 | Flat `foo.rs` | Single concern, ≤ 450 loc | `arena.rs`, `page_row.rs`, `line.rs` |
 | `foo.rs` + `foo/` | God-module split (was ≥ 500 loc) | `query/`, `graph_layout/`, `asset_index/`, `tantivy/`, `value/`, `tree/`, `obsidian/`, `parse/` |
-| `tests/` dir | Integration tests that exercise the public API surface | `basalt-tables/tests/`, `basalt-kanban/tests/`, `basalt-drawing/tests/` |
+| `tests/` dir | Integration tests that exercise the public API surface | `basalt-tables/tests/`, `basalt-kanban/tests/` |
 
 Subdirectories always use `mod.rs` as the entry point. `mod.rs` owns
 `pub use` re-exports so `lib.rs`'s `pub mod` stays unchanged.
@@ -94,7 +99,7 @@ Subdirectories always use `mod.rs` as the entry point. `mod.rs` owns
 | Inline `#[cfg(test)] mod tests` | Same file, bottom | Most crates (quick unit tests) |
 | Dedicated `tests.rs` in submodule | `module/tests.rs`, loaded via `mod tests;` under `#[cfg(test)]` | `basalt-parser` (metadata/, task_scan/, link_rewrite/), `basalt-graph/graph_layout/`, `basalt-vault/asset_index/`, `basalt-tables/task_query/`, `basalt-kanban/parse/`, `basalt-drawing/obsidian/` |
 | Dedicated `tests/` dir in submodule | `module/tests/` with multiple files | `basalt-parser/query/tests/` |
-| Integration `tests/` dir | `crates/<name>/tests/` | `basalt-tables`, `basalt-kanban`, `basalt-drawing` |
+| Integration `tests/` dir | `crates/<name>/tests/` | `basalt-tables`, `basalt-kanban` |
 
 New code should prefer **inline `#[cfg(test)]`** for unit tests (colocated
 with the code they test). Use a dedicated `tests.rs` when the test block

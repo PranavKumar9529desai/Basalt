@@ -8,8 +8,8 @@ embeds in every surface per ADR-034.
 
 The crate is self-contained: no Tauri, no business state.
 
-Depends on `serde`, `serde_json`, `chrono`, `tempfile`, `thiserror`
-(no `basalt-types`).
+Depends on `basalt-types` (the `## Drawing` fence marker), `serde`,
+`serde_json`, `chrono`, and `thiserror`.
 
 ## Public API
 
@@ -30,8 +30,6 @@ Depends on `serde`, `serde_json`, `chrono`, `tempfile`, `thiserror`
 - `serialize_obsidian_markdown(data_json: &str, existing: &str) -> String` —
   in-place `## Drawing` block replacement, other sections preserved
   byte-for-byte; synthesizes a missing hull/`## Text Elements` section
-- `atomic_write_file(path: &Path, content: &str) -> std::io::Result<()>` —
-  temp-file-in-same-dir + rename write, no partial files
 - `EMPTY_DRAWING_JSON: &str` — fallback empty Excalidraw scene (transparent
   canvas so the editor surface colour shows through)
 - `DrawingPayload` — `data_json` (raw scene string, decompressed when the
@@ -47,7 +45,7 @@ Depends on `serde`, `serde_json`, `chrono`, `tempfile`, `thiserror`
 | Module | Provides |
 | ------ | -------- |
 | `obsidian` | `.excalidraw.md` shell handling. Split by concern: `parse` (scene extraction + block-ref slicing), `serialize` (shell emission, chrono timestamps), `lzstring` (decompress base64 `compressed-json`), `tests` (unit tests with an inline compressed fixture) |
-| `*` | Raw `.excalidraw` JSON path, marker routing, frontmatter timestamp extraction, and atomic writes live in `lib.rs` |
+| `*` | Raw `.excalidraw` JSON path, marker routing, and frontmatter timestamp extraction live in `lib.rs` |
 
 ## Tests
 
@@ -55,10 +53,10 @@ Depends on `serde`, `serde_json`, `chrono`, `tempfile`, `thiserror`
 cargo test -p basalt-drawing
 ```
 
-The crate's inline unit tests cover drawing parsing, serialization, and
-Obsidian-shell handling. The former root-level `Excalidraw/` fixture harness
-was removed with the local scratch vault; no repository fixture directory is
-required for CI.
+The crate's inline unit tests cover drawing parsing, serialization,
+Obsidian-shell handling, and text extraction. There is no `tests/` directory
+and none is required for CI. (Atomic writes are the app layer's concern —
+`commands/kanban.rs::atomic_write_file` is the canonical one.)
 
 ## Documentation
 - ADR-047: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/047-native-drawing-infinite-canvas.md)

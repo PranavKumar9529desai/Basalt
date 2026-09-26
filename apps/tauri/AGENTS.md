@@ -44,15 +44,18 @@ routes/       TanStack Router — exactly 1 route ("/"), never more
 app-shell/    Thin layout composition; the ONLY place cross-feature wiring renders
 shared/       Cross-feature orchestration; the ONLY place to import 2+ features
 features/     Business logic, one directory per domain — zero cross-feature imports
-src-tauri/    Rust backend: lib.rs + commands/* (all IPC), watcher, config, cache
+src-tauri/    Rust backend: lib.rs + commands/* (all IPC) + core/ (state, config,
+              watcher, cache, indexing, plugin port adapters)
 ```
 
 Two rules that trip up most contributors:
 
-- **Features never import each other** — `features/{vault,tabs,editor,search,
-settings,graph}` have no imports between them. Cross-feature wiring lives in
-  `shared/` or `app-shell/`. The one exception is type-only imports via a
-  feature's `types.ts`.
+- **Features never import each other** — all 15 folders under
+  `apps/tauri/src/features/` (assets, calendar, canvas, drawing, editor, export,
+  graph, kanban, plugins, search, settings, tabs, tasks, templates, vault) have
+  no imports between them. Cross-feature wiring lives in `shared/` or
+  `app-shell/`. The one exception is type-only imports via a feature's
+  `types.ts`.
 - **The shell renders from registries, not hardcoded imports** — new panels and
   leaves register in `app-shell/registrations.ts` (ADR-018). Never edit
   `SideDock.tsx` or the tab renderers to add a view.
@@ -73,7 +76,7 @@ layers. Depth: `./README.md#2-directory-map`.
 - Put anything needing 2+ features in `shared/`.
 - Put feature commands in `features/<name>/lib/commands.ts`.
 - Use named exports for all React components and feature modules (`export const Component = ...`).
-- Use `@workspace/ui` path helpers (`basename`, `stemOf`, `isMarkdownPath`, `isCanvasPath`, `isDocumentPath`, `normalizePath`) instead of ad-hoc path parsing.
+- Use `@workspace/ui` path helpers (`basename`, `stemOf`, `isMarkdownPath`, `isCanvasPath`, `isDrawingPath`, `normalizePath`) instead of ad-hoc path parsing.
 - Batch related `invoke(...)` calls into one (`save_files`/`open_files` exist).
 - Virtualize lists over ~100 items (`@tanstack/react-virtual`).
 - Use `--sat-*` theme tokens for all colors; Tailwind only for layout/spacing.
@@ -106,11 +109,11 @@ layers. Depth: `./README.md#2-directory-map`.
 | ------------------------------- | -------------------------------------------------------------------------------------------- |
 | Add a sidebar dock / tab leaf   | `app-shell/registrations.ts` + `packages/views`                                              |
 | Wire two features together      | `shared/` (never inside a feature)                                                           |
-| Note open → editor → save       | `shared/useWorkspace.ts` → `useEditor` → `logic/saveManager`                                 |
+| Note open → editor → save       | `shared/useWorkspace.ts` → `useEditor` → `features/editor/lib/saveManager.ts`                 |
 | Editor typing path              | `packages/editor` (CM6 extensions) — keep it React-free                                      |
 | Add / trace IPC commands        | `src-tauri/src/lib.rs` + `src-tauri/src/commands/*`                                          |
 | Boot flow / TTI                 | `app-shell/Boot.tsx`, `routes/index.tsx`, `src-tauri/src/commands/boot.rs`                   |
-| Frontend↔backend event contract | `vault://file-changed` (external changes only); reconcile via `features/editor/reconcile.ts` |
+| Frontend↔backend event contract | `vault://file-changed` (external changes only); reconcile via `features/editor/lib/reconcile.ts` |
 
 Depth for boot, state, seams, and the registry spine:
 [`./README.md`](./README.md#5-frontend--backend-rust-seams).

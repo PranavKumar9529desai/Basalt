@@ -83,18 +83,25 @@ Compile targeting WebAssembly System Interface (`wasm32-wasip2`):
 cargo build --target wasm32-wasip2 --release
 ```
 
-The compiled binary will be produced at:
-`target/wasm32-wasip2/release/basalt_plugin_<name>.wasm`
+The compiled binary lands at
+`target/wasm32-wasip2/release/<crate_name>.wasm`, where `<crate_name>` is your
+`Cargo.toml` package name with dashes replaced by underscores — so
+`basalt-plugin-myplugin` → `basalt_plugin_myplugin.wasm`.
 
 ### 5. Install into Basalt
 
-To test in Basalt, place the binary and manifest in your active vault:
+Use the sanctioned installer rather than copying by hand — it builds,
+discovers the package, and keeps the vault layout correct:
 
 ```bash
-mkdir -p <vault>/.basalt/plugins/basalt.myplugin/
-cp target/wasm32-wasip2/release/basalt_plugin_myplugin.wasm <vault>/.basalt/plugins/basalt.myplugin/plugin.wasm
-cp manifest.json <vault>/.basalt/plugins/basalt.myplugin/manifest.json
+scripts/install-plugin.sh <vault> <path-to-your-crate>
 ```
+
+It syncs the binary to `<vault>/.basalt/plugins/<manifest-id>/plugin.wasm`,
+copies `manifest.json`, and builds `ui/dist/` into
+`<vault>/.basalt/plugins/<id>/ui/` if your plugin ships a leaf/view bundle
+(ADR-058). The directory name MUST equal the manifest `id` — the host fails
+closed otherwise.
 
 ---
 

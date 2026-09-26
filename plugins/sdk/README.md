@@ -12,7 +12,7 @@ Basalt plugins run as isolated WASM components using Wasmtime. The `basalt-plugi
 
 ## How It Works
 
-1. **Canonical Contract**: All host capabilities (`vault`, `net`, `storage`, `ui`, `events`, `metadata`, `search`, `logging`) are formally defined in [`wit/plugin.wit`](./wit/plugin.wit).
+1. **Canonical Contract**: All host capabilities (`vault`, `net`, `storage`, `ui`, `events`, `metadata`, `search`, `logging`, `editor`) are formally defined in [`wit/plugin.wit`](./wit/plugin.wit).
 2. **Single Macro Expansion**: Calling `basalt_plugin_sdk::generate_plugin!()` expands the typed bindings at compile-time directly in the guest crate.
 3. **Trait Implementation**: The guest implements the `Guest` trait (`init`, `deinit`, `handle_command`, `handle_event`) and calls `export!(YourStruct)`.
 
@@ -78,7 +78,7 @@ export!(MyPlugin);
 | `vault`    | Reading, writing, listing, renaming notes                       | `vault:read`, `vault:write` |
 | `net`      | Outbound HTTP/HTTPS network requests                            | `net:http`                  |
 | `storage`  | Persistent key-value storage (`.basalt/plugins/<id>/data.json`) | `storage:kv`                |
-| `ui`       | Commands, notices, side-dock views, status bar                  | `ui:register`               |
+| `ui`       | Commands (with Tabler icon), side-dock views, custom leaves (register + open), modals, prompts, notices, ribbon + status bar | `ui:register` |
 | `events`   | Subscribing to and emitting events                              | None / ID Prefix            |
 | `metadata` | Frontmatter, backlinks, tags                                    | `metadata:read`             |
 | `search`   | Full-text vault search                                          | `search:query`              |

@@ -109,7 +109,8 @@ Four layers. Dependencies flow downward only. No cycles.
                          │ imports
 ┌────────────────────────▼────────────────────────────┐
 │  packages/          ui/, editor/, commands/,        │
-│                     keybindings/, theme/            │
+│                     keybindings/, theme/, views/,   │
+│                     graph/, benchmarks/             │
 │                     Primitives + registries.        │
 │  🚫 No Tauri, no business state, no IPC (ui/)       │
 └─────────────────────────────────────────────────────┘
@@ -156,7 +157,7 @@ apps/tauri/src/
 ├── routes/                 ← TanStack Router (exactly 1 route: "/")
 └── main.tsx
 
-plugins/                   ← WASM plugin ecosystem (ADR-054/056/057), OUTSIDE crates/
+plugins/                   ← WASM plugin ecosystem (ADR-054/056/057/058), OUTSIDE crates/
 ├── sdk/                    (guest SDK crate — canonical WIT + generate_plugin!)
 ├── host/                   (wasmtime host crate — workspace member)
 ├── template/               (copy-me starter for new plugins)
@@ -198,7 +199,7 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **🚫 No cross-feature or upward imports** — features never import each other; features NEVER import `shared/` or `app-shell/`; wiring goes through `shared/` (types-only exception via `types.ts`)
 - **Every feature folder has `index.ts`** — the only legal import surface for other layers
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
-- **Shared path utilities**: always use `{ basename, stemOf, isMarkdownPath, isCanvasPath, isDocumentPath, normalizePath }` from `@workspace/ui` rather than ad-hoc path parsing
+- **Shared path utilities**: always use `{ basename, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing
 
 ---
 
@@ -258,7 +259,10 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
 bun run dev          # Start Tauri dev server (repo root)
 bun run lint         # Oxlint (repo root)
 cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
-bun run build        # Production build
+bun run build:app    # Production build (release Rust, no bundle)
+bun run build:bench  # Bench-enabled production build (VITE_BENCH=1)
+bun run build:debug:quick  # Fast debug build
+bun run build:wasm   # Regenerate graph_sim.wasm + frontmatter WASM
 ```
 
 Always run `bun run lint && bunx tsc --noEmit` after completing any implementation step.
@@ -312,7 +316,6 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [044-graph-view-layout-and-wasm-simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md)               | ADR-044: Graph View Layout & WASM Force Simulation                          |
 | [045-dql-query-engine-execution-and-optimization](docs/adr/045-dql-query-engine-execution-and-optimization.md)   | ADR-045: DQL Query Engine Execution & Optimization                          |
 | [046-instant-two-tier-boot-and-decoupled-indexing](docs/adr/046-instant-two-tier-boot-and-decoupled-indexing.md) | ADR-046: Instant Two-Tier Boot & Decoupled Indexing Architecture            |
-
 | [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md) | ADR-047: Native Drawing and Infinite Whiteboard Integration |
 | [048-native-task-management-system](docs/adr/048-native-task-management-system.md) | ADR-048: Native Task Management System |
 | [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |

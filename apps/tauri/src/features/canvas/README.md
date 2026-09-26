@@ -1,7 +1,7 @@
 # Basalt Canvas Feature (`features/canvas`)
 
 > **Architectural Reference & Contributor Guide**  
-> Adheres to [ADR-018 (Registry-Driven Workbench)](../../../../docs/adr/018-registry-driven-workbench.md) and [ADR-035 (Infinite Canvas)](../../../../docs/adr/035-infinite-canvas.md).
+> Adheres to [ADR-018 (Registry-Driven Workbench)](../../../../../docs/adr/018-registry-driven-workbench.md) and [ADR-035 (Infinite Canvas)](../../../../../docs/adr/035-infinite-canvas.md).
 
 ---
 
@@ -9,7 +9,7 @@
 
 The **Canvas** feature provides a freeform 2D spatial workspace for thinking, mind-mapping, and note arrangement.
 
-It is 100% compliant with the open **JSON Canvas v1.0** specification (`.canvas` files), ensuring full bidirectional interoperability with Obsidian and the broader canvas ecosystem.
+It targets the open **JSON Canvas v1.0** specification (`.canvas` files) — a deliberate subset, self-described as such in `types.ts` (unknown node types round-trip verbatim through `UnknownCardNode`, so foreign documents never lose data).
 
 ---
 
@@ -75,7 +75,7 @@ To ensure **Obsidian-class 60fps performance**:
                                      ▼
                      ┌───────────────────────────────┐
                      │        lib/mapper.ts          │
-                     │  mapToXYFlow / mapToCanvasDoc │
+                     │ mapToXYFlow / mapToCanvasDocu…│
                      └───────────────┬───────────────┘
                                      │ CanvasXYNode[] & Edge[]
                                      ▼
@@ -96,27 +96,41 @@ To ensure **Obsidian-class 60fps performance**:
 
 ```
 features/canvas/
-├── CanvasView.tsx              # Primary leaf component registered in leaf registry
-├── CanvasToolbar.tsx           # Floating action toolbar (Add Card, Note, Media, Link, Group)
-├── CanvasContextMenu.tsx       # Right-click context menu (Canvas background & node actions)
-├── CanvasContext.ts            # React Context (provides updateText, updateUrl, saveNow)
+├── index.ts                    # Barrel — the only legal import surface
 ├── types.ts                    # JSON Canvas v1.0 TypeScript definitions (CanvasDocument, CanvasNode, CanvasEdge)
-├── commands.ts                 # Canvas workbench commands (Zoom to fit, reset view, etc.)
+├── components/
+│   ├── CanvasView.tsx          # Primary leaf component registered in leafRegistry
+│   ├── CanvasToolbar.tsx       # Floating action toolbar (Add card, note, media, web link, group)
+│   ├── CanvasContextMenu.tsx   # Right-click context menu (canvas background & node actions)
+│   ├── CanvasCardEditor.tsx    # Single focused card — mounts the live editor + [[ autocomplete
+│   ├── GuidelineLines.tsx      # SVG overlay rendering smart snapping lines
+│   ├── NotePickerModal.tsx     # Fuzzy picker modal for inserting vault notes
+│   └── AssetPickerModal.tsx    # Media/asset picker modal (images, audio, video, pdfs)
 ├── lib/
 │   ├── mapper.ts               # Bidirectional translation: JSON Canvas <-> @xyflow/react
 │   ├── mapper.test.ts          # Unit tests for projection logic & ghost exclusion
 │   ├── colors.ts               # Resolves Canvas color indices (1-6) and hex to --sat-* tokens
-│   └── guidelines.ts           # Smart alignment algorithm (calculates horizontal/vertical snaps)
-├── components/
-│   ├── GuidelineLines.tsx      # SVG overlay rendering smart snapping lines
-│   ├── NotePickerModal.tsx     # Fuzzy picker modal for inserting vault notes
-│   └── AssetPickerModal.tsx    # Media/asset picker modal (images, audio, video, pdfs)
+│   ├── guidelines.ts           # Smart alignment algorithm (calculates horizontal/vertical snaps)
+│   ├── nodeKinds.ts            # CanvasNodeKind registry — geometry/create/accepts per kind,
+│   │                           #   assembleNodeTypes() memoized, invalidated on registration
+│   ├── scene.ts                # SceneCore verbs + the CanvasScene store shape
+│   ├── clipboard.ts            # Intake router — routeExternalContent over ExternalContent
+│   ├── connections.ts          # Edge connection rules
+│   ├── canvasDrop.ts           # External drag/drop intake
+│   ├── nodeChanges.ts          # ReactFlow onNodesChange reducer
+│   ├── createNodes.ts          # Node construction helpers
+│   ├── commands.ts             # Canvas workbench commands (zoom to fit, reset view, …)
+│   └── CanvasContext.ts        # React Context — { updateNodeData, saveNow }
+├── hooks/
+│   └── useCanvasScene.ts       # Single entry point: state + persistence + guidelines +
+│                               #   selection + clipboard, over SceneCore
 ├── nodes/
 │   ├── TextCardNode.tsx        # Markdown text card with inline double-click editing
 │   ├── FileNode.tsx            # Embedded note (.md) or media (images, video, audio, pdf)
 │   ├── GroupNode.tsx           # Visual bounding container for grouping cards
 │   ├── LinkNode.tsx            # External URL link preview card with inline URL editing
 │   ├── GhostCardNode.tsx       # Obsidian UX: ghost preview card when stretching arrows
+│   ├── UnknownCardNode.tsx     # Foreign node types round-trip verbatim (no data loss)
 │   └── CardHandles.tsx         # Shared 4-sided connection handles (top, bottom, left, right)
 └── edges/
     └── CanvasEdge.tsx          # Custom Bezier edge with arrow marker and theme colors
@@ -131,10 +145,12 @@ features/canvas/
 ### 1. The Persistence Guard Rules (`isLoadedRef` & `isDirtyRef`)
 
 Canvas documents are loaded asynchronously over Tauri IPC (`invoke("open_canvas")`).
+The guards live in **`useDebouncedDocument`** (`packages/views/src/useDebouncedDocument.ts`)
+and are reached through `useCanvasScene` — canvas does not re-implement them.
 
 - **Rule A (`isLoadedRef`)**: NEVER save or flush state before `open_canvas` has resolved and loaded the existing nodes. Otherwise, initial empty arrays (`[]`) will overwrite and wipe the user's `.canvas` file!
 - **Rule B (`isDirtyRef`)**: NEVER flush on unmount/tab close unless `isDirtyRef.current === true`. Unconditionally flushing on unmount causes race conditions during tab transitions and destroys content.
-- **Rule C (`markTabDirty`)**: Always call `services.markTabDirty(tab.id, true)` when mutating state and `services.markTabDirty(tab.id, false)` after saving. This renders the dirty dot indicator in the tab bar and prevents accidental tab closing.
+- **Rule C (`markTabDirty`)**: The hook owns this — dirty on edit, clean after a successful save. It renders the dirty dot in the tab bar and prevents accidental tab closing. Don't hand-roll it in canvas.
 
 ### 2. The Four-Layer Architecture Rule
 
@@ -145,7 +161,7 @@ Per repo-wide `AGENTS.md`:
 
 ### 3. Theming & Token Rule
 
-Per [ADR-002](../../../../docs/adr/002-sat-css-theme-tokens.md):
+Per [ADR-002](../../../../../docs/adr/002-sat-css-theme-tokens.md):
 
 - **NEVER** hardcode hex colors or raw Tailwind colors (e.g. `bg-blue-600`, `border-gray-700`).
 - **ALWAYS** use `--sat-*` theme variables (e.g. `var(--sat-surface-1)`, `var(--sat-layout-border)`, `var(--sat-accent-primary)`).
@@ -160,5 +176,5 @@ When adding a new node type:
 1. Create `nodes/YourNode.tsx` using `memo(...)` and `@xyflow/react`'s `NodeProps<CanvasXYNode>`.
 2. Include `<NodeResizer onResizeEnd={() => canvas.saveNow()} />` if resizable.
 3. Include `<CardHandles ... />` for connecting arrows.
-4. Register the node in `nodeTypes` in `CanvasView.tsx`.
+4. Register the kind in `lib/nodeKinds.ts` (its `nodeTypes` key, geometry, `accepts`, `createFromPayload`). `CanvasView.tsx` calls `assembleNodeTypes()`, which memoizes and invalidates on registration — do not add a `nodeTypes` literal there.
 5. Update `mapToXYFlow` and `mapToCanvasDocument` in `lib/mapper.ts` to map the node to/from the JSON Canvas v1.0 spec.
