@@ -1,11 +1,11 @@
 {
   "id": "basalt.pomodoro",
-  "name": "Pomodoro Timer",
-  "version": "0.1.0",
+  "name": "Pomodoro Clock",
+  "version": "0.2.0",
   "minBasaltVersion": "0.1.0",
   "apiVersion": "0.2.0",
-  "description": "Pomodoro timer with commands, status bar, and notifications",
+  "description": "Ambient 3D clock, Pomodoro focus timer, and precision stopwatch workspace instrument",
   "author": "Basalt",
   "homepage": "https://github.com/PranavKumar9529desai/Basalt",
-  "capabilities": ["ui:register", "storage:kv", "vault:read"]
+  "capabilities": ["ui:register", "storage:kv"]
 }

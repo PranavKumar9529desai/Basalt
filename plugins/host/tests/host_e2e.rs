@@ -178,8 +178,8 @@ fn boot_command_disable_enable_shutdown_round_trip() {
     // init() registered three commands + one status bar through the ports.
     assert_eq!(
         rec.commands.lock().len(),
-        3,
-        "init registered pomodoro start/stop/reset"
+        4,
+        "init registered pomodoro open/start/stop/reset"
     );
     assert!(rec
         .commands

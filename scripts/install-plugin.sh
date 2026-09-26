@@ -56,7 +56,7 @@ WASM="$CRATE/target/wasm32-wasip2/release/${NAME//-/_}.wasm"
 if [[ "$NO_BUILD" -eq 0 ]]; then
   echo "==> Building $NAME (wasm32-wasip2, release)"
   cargo build --manifest-path "$CRATE/Cargo.toml" --target wasm32-wasip2 --release
-  if [[ -f "$CRATE/ui/package.json" && ! -d "$CRATE/ui/dist" ]]; then
+  if [[ -f "$CRATE/ui/package.json" && ( ! -d "$CRATE/ui/dist" || "$FORCE" -eq 1 ) ]]; then
     echo "==> Building bundled leaf/view UI ($CRATE/ui)"
     (cd "$CRATE/ui" && bun install && bun run build)
   fi
