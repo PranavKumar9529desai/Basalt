@@ -1,13 +1,11 @@
 import {
   IconArrowLeft,
   IconArrowRight,
-  IconBook,
   IconCalendar,
   IconCalendarEvent,
   IconCalendarMonth,
   IconCalendarOff,
   IconCalendarPlus,
-  IconCheckbox,
   IconChevronLeft,
   IconChevronRight,
   IconFilePlus,
