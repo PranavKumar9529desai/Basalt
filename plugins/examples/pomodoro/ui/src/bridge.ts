@@ -90,3 +90,50 @@ window.addEventListener("message", (ev: MessageEvent) => {
 
 // Signal ready to host to retrieve theme and initial state
 window.parent.postMessage({ kind: "basalt:ready" }, "*");
+
+// Forward global workspace keybindings (Ctrl+P, Ctrl+Shift+T, etc.) to the parent window
+window.addEventListener("keydown", (e: KeyboardEvent) => {
+  const isInput =
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement ||
+    (e.target as HTMLElement)?.isContentEditable;
+
+  // Let local editing shortcuts work in inputs
+  if (isInput && (e.ctrlKey || e.metaKey)) {
+    const k = e.key.toLowerCase();
+    if (["c", "v", "x", "a", "z", "y"].includes(k)) {
+      return;
+    }
+  }
+
+  // Forward hotkeys with modifiers (Ctrl/Cmd, Alt) or functional keys (Escape, F1-F12)
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.key === "Escape" ||
+    (e.key.startsWith("F") && e.key.length <= 3)
+  ) {
+    if (e.ctrlKey || e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (["p", "o", "s", "f", "h", "w", "t"].includes(k)) {
+        e.preventDefault();
+      }
+    }
+    window.parent.postMessage(
+      {
+        kind: "basalt:keydown",
+        event: {
+          key: e.key,
+          code: e.code,
+          ctrlKey: e.ctrlKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+          metaKey: e.metaKey,
+          repeat: e.repeat,
+        },
+      },
+      "*",
+    );
+  }
+});

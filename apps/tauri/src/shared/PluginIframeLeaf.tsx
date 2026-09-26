@@ -136,7 +136,12 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
     // Iframe → host: guest-bound emits ride the existing webview→host bridge.
     const onMessage = (ev: MessageEvent) => {
       if (ev.source !== frame()) return;
-      const msg = ev.data as { kind?: string; name?: string; payload?: unknown };
+      const msg = ev.data as {
+        kind?: string;
+        name?: string;
+        payload?: unknown;
+        event?: unknown;
+      };
       if (msg?.kind === "basalt:emit" && typeof msg.name === "string") {
         pluginEventBus.emit(msg.name, msg.payload ?? "");
       } else if (msg?.kind === "basalt:ready") {
@@ -159,6 +164,28 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
         } else {
           void document.exitFullscreen().catch(() => {});
         }
+      } else if (msg?.kind === "basalt:keydown" && msg.event) {
+        const e = msg.event as {
+          key: string;
+          code: string;
+          ctrlKey: boolean;
+          shiftKey: boolean;
+          altKey: boolean;
+          metaKey: boolean;
+          repeat?: boolean;
+        };
+        const event = new KeyboardEvent("keydown", {
+          key: e.key,
+          code: e.code,
+          ctrlKey: e.ctrlKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+          metaKey: e.metaKey,
+          repeat: e.repeat ?? false,
+          bubbles: true,
+          cancelable: true,
+        });
+        window.dispatchEvent(event);
       }
     };
     window.addEventListener("message", onMessage);
