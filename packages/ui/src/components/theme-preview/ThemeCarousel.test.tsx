@@ -63,4 +63,39 @@ describe("ThemeCarousel", () => {
       expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }),
     );
   });
+
+  it("pre-mounts the arriving card outside the visible fan", () => {
+    // 10 themes → the modulo window runs, so there are staged slots. At
+    // activeIndex 4 the window covers indices 1..7: t1 enters from the left,
+    // t7 waits on the right, both mounted but hidden.
+    const many: ThemeMeta[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `t${i}`,
+      label: `T${i}`,
+      mode: "dark",
+    }));
+    const { container } = render(
+      <ThemeCarousel
+        themes={many}
+        activeIndex={4}
+        onSelectIndex={vi.fn()}
+      />,
+    );
+
+    const cards = [
+      ...container.querySelectorAll("button[data-theme]"),
+    ] as HTMLElement[];
+    expect(cards).toHaveLength(7);
+
+    const staged = container.querySelector("button[data-theme='t1']")
+      ?.parentElement as HTMLElement | null;
+    // Hidden + inert: no paint, no hit-testing, not in the tab order.
+    expect(staged?.style.visibility).toBe("hidden");
+    expect(staged?.style.pointerEvents).toBe("none");
+
+    // The fan the user sees is still five cards wide.
+    const visible = cards.filter(
+      (card) => card.parentElement?.style.visibility !== "hidden",
+    );
+    expect(visible).toHaveLength(5);
+  });
 });

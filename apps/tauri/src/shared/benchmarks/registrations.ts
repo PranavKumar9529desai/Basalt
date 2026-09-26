@@ -101,3 +101,16 @@ registerBenchmark({
     return drawingBenchSpec;
   },
 });
+
+registerBenchmark({
+  id: "theme-carousel",
+  name: "Theme carousel",
+  // Pure UI surface: no vault fixture, but it needs a workspace open — the
+  // picker modal is mounted by app-shell/Overlays, so mount fails with a clear
+  // note otherwise instead of hanging `dev:bench:all`.
+  load: async () => {
+    const { themeCarouselBenchSpec } =
+      await import("../../features/settings/lib/benchmark");
+    return themeCarouselBenchSpec;
+  },
+});

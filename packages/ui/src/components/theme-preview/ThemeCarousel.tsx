@@ -21,6 +21,16 @@ export interface ThemeCarouselProps {
  * Positions large theme cards in 3D space (`perspective: 1200px`, `rotateY`, `translateZ`)
  * with silky cubic-bezier transforms, depth-of-field blur, and a minimalist spotlight theme name.
  */
+/**
+ * Cards rendered each side of the centre. `VISIBLE_HALF` is the fan the user
+ * sees. The extra staged slot exists because the window is keyed by
+ * `theme.id`: a card that mounts exactly at the visible edge both pops into
+ * place and pays its mount + style resolution inside the band. Mounting it one
+ * step early (hidden) moves that cost off the visible path.
+ */
+const VISIBLE_HALF = 2;
+const MOUNT_HALF = VISIBLE_HALF + 1;
+
 export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   themes,
   activeIndex,
@@ -55,18 +65,22 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     [],
   );
 
-  // Visible window: render up to 2 items on each side of the active index (5 cards max)
+  // Window: VISIBLE_HALF cards each side of the active index, plus one staged
+  // (hidden, pre-mounted) slot each side. Nothing is unmounted while it is
+  // visible, so a step only ever mounts/unmounts a hidden card.
   const visibleCards = useMemo(() => {
     const count = themes.length;
-    if (count <= 5) {
+    if (count <= VISIBLE_HALF * 2) {
       return themes.map((theme, index) => {
         const offset = index - activeIndex;
         return { theme, index, offset, absOffset: Math.abs(offset) };
       });
     }
 
+    // 2*half+1 slots must stay distinct — wrap-around would render the same
+    // theme twice (duplicate React keys) on short lists.
+    const half = count >= MOUNT_HALF * 2 + 1 ? MOUNT_HALF : VISIBLE_HALF;
     const list = [];
-    const half = 2;
     for (let offset = -half; offset <= half; offset++) {
       const index = (activeIndex + offset + count) % count;
       const theme = themes[index];
@@ -92,6 +106,9 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
         {visibleCards.map(({ theme, index, offset, absOffset }) => {
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
+          // Outside the visible fan: mounted and positioned, but not painted,
+          // clickable, or focusable until it slides in.
+          const staged = absOffset > VISIBLE_HALF;
 
           // 3D positioning calculation with premium Omarchy depth
           // Center card: rotateY(0deg), translateZ(70px), scale(1)
@@ -110,15 +127,28 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
               key={theme.id}
               style={{
                 transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
-                opacity,
+                opacity: staged ? 0 : opacity,
                 zIndex,
-                transition:
-                  "transform 200ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms cubic-bezier(0.2, 0, 0, 1)",
+                // Staged: hold `visibility` until the fade-out finishes, so a
+                // departing card fades instead of blinking away. Visible: no
+                // delay, so an arriving card is lit from its first frame.
+                transition: staged
+                  ? "transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s 150ms"
+                  : "transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s",
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
-                willChange: "transform, opacity",
+                // Only the two cards nearest the centre move far enough to
+                // deserve their own layer; promoting all of them pins five
+                // permanent 760x480 layers in memory.
+                willChange: absOffset <= 1 ? "transform" : undefined,
+                // `visibility` also keeps staged cards out of the tab order.
+                // `contain: paint` is deliberately unused — it would clip the
+                // card's own box-shadow.
+                visibility: staged ? "hidden" : undefined,
+                pointerEvents: staged ? "none" : undefined,
+                contain: staged ? "layout style" : undefined,
               }}
-              className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer hover:brightness-105"}`}
+              className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer"}`}
             >
               <ThemePreviewCard
                 theme={theme}

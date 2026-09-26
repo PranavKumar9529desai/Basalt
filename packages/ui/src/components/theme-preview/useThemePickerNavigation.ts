@@ -19,6 +19,14 @@ export interface UseThemePickerNavigationOptions {
 }
 
 /**
+ * Held-key floor. OS auto-repeat fires every ~30ms, which restarts the card
+ * transitions before they finish and piles mount work on top of them. Manual
+ * taps (`repeat: false`) are never throttled — a deliberate second tap is
+ * already slower than this floor.
+ */
+export const REPEAT_STEP_INTERVAL_MS = 120;
+
+/**
  * useThemePickerNavigation — Keyboard & gesture input engine for the Theme Carousel (T4).
  *
  * Supports:
@@ -27,6 +35,10 @@ export interface UseThemePickerNavigationOptions {
  * - Single letter key (a-z): cycle to next theme starting with that character
  * - Enter / Space: confirm selection
  * - Escape: cancel / revert
+ *
+ * Arrow steps coming from key auto-repeat are paced to one per
+ * REPEAT_STEP_INTERVAL_MS so a held key browses at a readable cadence instead
+ * of queueing transitions faster than they can finish.
  */
 export function useThemePickerNavigation({
   themes,
@@ -37,6 +49,7 @@ export function useThemePickerNavigation({
   enabled = true,
   wrap = true,
 }: UseThemePickerNavigationOptions): void {
+  const lastStepAtRef = useRef(0);
   const optionsRef = useRef({
     themes,
     activeIndex,
@@ -71,10 +84,22 @@ export function useThemePickerNavigation({
 
     const count = currentThemes.length;
 
+    /** Pace held-key auto-repeat; deliberate taps (`repeat: false`) pass. */
+    const stepAllowed = () => {
+      const now = performance.now();
+      if (e.repeat && now - lastStepAtRef.current < REPEAT_STEP_INTERVAL_MS) {
+        return false;
+      }
+      lastStepAtRef.current = now;
+      return true;
+    };
+
     // Arrow navigation
     if (e.key === "ArrowLeft" || e.key === "h") {
+      // Swallow the key either way so the page never scrolls behind the modal.
       e.preventDefault();
       e.stopPropagation();
+      if (!stepAllowed()) return;
       const nextIndex = shouldWrap
         ? (currentActiveIndex - 1 + count) % count
         : Math.max(0, currentActiveIndex - 1);
@@ -85,6 +110,7 @@ export function useThemePickerNavigation({
     if (e.key === "ArrowRight" || e.key === "l") {
       e.preventDefault();
       e.stopPropagation();
+      if (!stepAllowed()) return;
       const nextIndex = shouldWrap
         ? (currentActiveIndex + 1) % count
         : Math.min(count - 1, currentActiveIndex + 1);

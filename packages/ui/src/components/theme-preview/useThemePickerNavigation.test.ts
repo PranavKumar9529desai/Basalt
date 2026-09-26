@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import { useThemePickerNavigation } from "./useThemePickerNavigation";
+import {
+  REPEAT_STEP_INTERVAL_MS,
+  useThemePickerNavigation,
+} from "./useThemePickerNavigation";
 
 const mockThemes: ThemeMeta[] = [
   { id: "catppuccin-latte", label: "Catppuccin Latte", mode: "light" },
@@ -95,5 +98,44 @@ describe("useThemePickerNavigation", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
     expect(handleCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("paces held-key auto-repeat but never throttles deliberate taps", async () => {
+    const handleSelect = vi.fn();
+    renderHook(() =>
+      useThemePickerNavigation({
+        themes: mockThemes,
+        activeIndex: 0,
+        onSelectIndex: handleSelect,
+      }),
+    );
+
+    const press = (repeat: boolean) =>
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", repeat }),
+        );
+      });
+
+    press(false);
+    expect(handleSelect).toHaveBeenCalledTimes(1);
+
+    // Two deliberate taps in the same tick are both honoured — the floor is
+    // for OS auto-repeat, not for the user.
+    press(false);
+    expect(handleSelect).toHaveBeenCalledTimes(2);
+
+    // Auto-repeat inside the floor is dropped...
+    press(true);
+    expect(handleSelect).toHaveBeenCalledTimes(2);
+
+    // ...and honoured again once the floor has elapsed.
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, REPEAT_STEP_INTERVAL_MS + 40),
+      );
+    });
+    press(true);
+    expect(handleSelect).toHaveBeenCalledTimes(3);
   });
 });
