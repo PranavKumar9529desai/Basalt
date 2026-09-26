@@ -7,15 +7,12 @@ import { PomodoroTimer } from "./components/PomodoroTimer";
 import { Stopwatch } from "./components/Stopwatch";
 import { TopNav } from "./components/TopNav";
 import { SettingsModal } from "./components/SettingsModal";
-import { soundSynth } from "./audio/synth";
 
 export function App() {
   const [snapshot, setSnapshot] = useState<PomodoroSnapshot | null>(null);
   const [mode, setMode] = useState<string>("clock");
   const [bgTheme, setBgTheme] = useState<string>("celestial");
-  const [ambientSound, setAmbientSound] = useState<string>("none");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [soundVolume, setSoundVolume] = useState<number>(50);
   const [use24Hour, setUse24Hour] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
 
@@ -30,25 +27,12 @@ export function App() {
         if (snap.bgTheme && snap.bgTheme !== bgTheme) {
           setBgTheme(snap.bgTheme);
         }
-        if (snap.ambientSound !== undefined && snap.ambientSound !== ambientSound) {
-          setAmbientSound(snap.ambientSound);
-        }
         if (snap.soundEnabled !== undefined && snap.soundEnabled !== soundEnabled) {
           setSoundEnabled(snap.soundEnabled);
         }
-        if (snap.soundVolume !== undefined && snap.soundVolume !== soundVolume) {
-          setSoundVolume(snap.soundVolume);
-        }
       }
     });
-  }, [mode, bgTheme, ambientSound, soundEnabled, soundVolume]);
-
-  // Audio synthesizer synchronization
-  useEffect(() => {
-    soundSynth.setMuted(!soundEnabled);
-    soundSynth.setVolume(soundVolume / 100);
-    soundSynth.playAmbient(ambientSound);
-  }, [ambientSound, soundEnabled, soundVolume]);
+  }, [mode, bgTheme, soundEnabled]);
 
   const handleSelectMode = (newMode: string) => {
     setMode(newMode);
@@ -60,23 +44,13 @@ export function App() {
     emitAction({ action: "set-bg", bg: newBg });
   };
 
-  const handleSelectSound = (newSound: string) => {
-    setAmbientSound(newSound);
-    emitAction({ action: "set-sound", sound: newSound });
-  };
-
   const handleToggleSound = (enabled: boolean) => {
     setSoundEnabled(enabled);
-    emitAction({ action: "set-sound", sound: ambientSound, enabled });
-  };
-
-  const handleChangeVolume = (volume: number) => {
-    setSoundVolume(volume);
-    emitAction({ action: "set-sound", sound: ambientSound, volume });
+    emitAction({ action: "set-sound", sound: "chime", enabled });
   };
 
   // Keyboard shortcut listener for global actions:
-  // M: Cycle mode, B: Cycle background
+  // M: Cycle mode, B: Cycle background (celestial <-> mountains)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -89,9 +63,7 @@ export function App() {
         handleSelectMode(modes[nextIdx]);
       } else if (e.key.toLowerCase() === "b") {
         e.preventDefault();
-        const bgs = ["celestial", "mountains", "aurora", "zen"];
-        const nextIdx = (bgs.indexOf(bgTheme) + 1) % bgs.length;
-        handleSelectBg(bgs[nextIdx]);
+        handleSelectBg(bgTheme === "celestial" ? "mountains" : "celestial");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -112,12 +84,8 @@ export function App() {
         onSelectMode={handleSelectMode}
         currentBg={bgTheme}
         onSelectBg={handleSelectBg}
-        ambientSound={ambientSound}
-        onSelectSound={handleSelectSound}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
-        soundVolume={soundVolume}
-        onChangeVolume={handleChangeVolume}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 

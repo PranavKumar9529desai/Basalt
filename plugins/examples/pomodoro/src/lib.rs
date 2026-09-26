@@ -62,9 +62,7 @@ pub struct PomodoroState {
     pub completed_pomodoros: u32,
     pub mode: String,
     pub bg_theme: String,
-    pub ambient_sound: String,
     pub sound_enabled: bool,
-    pub sound_volume: u32,
 }
 
 impl Default for PomodoroState {
@@ -79,9 +77,7 @@ impl Default for PomodoroState {
             completed_pomodoros: 0,
             mode: "clock".to_string(),
             bg_theme: "celestial".to_string(),
-            ambient_sound: "none".to_string(),
             sound_enabled: true,
-            sound_volume: 50,
         }
     }
 }
@@ -119,20 +115,13 @@ impl PomodoroState {
         if let Some(bg) = storage::get("bg_theme") {
             state.bg_theme = bg;
         }
-        if let Some(s) = storage::get("ambient_sound") {
-            state.ambient_sound = s;
-        }
         state.sound_enabled = storage::get("sound_enabled").map(|v| v != "0").unwrap_or(true);
-        state.sound_volume = storage::get("sound_volume")
-            .and_then(|v| v.parse::<u32>().ok())
-            .unwrap_or(50);
 
         state
     }
 
     pub fn persist(&self) {
         storage::set("duration", &self.focus_duration.to_string());
-        storage::set("focus_duration", &self.focus_duration.to_string());
         storage::set("short_break_duration", &self.short_break_duration.to_string());
         storage::set("long_break_duration", &self.long_break_duration.to_string());
         storage::set("phase", self.phase.as_str());
@@ -141,9 +130,7 @@ impl PomodoroState {
         storage::set("completed", &self.completed_pomodoros.to_string());
         storage::set("mode", &self.mode);
         storage::set("bg_theme", &self.bg_theme);
-        storage::set("ambient_sound", &self.ambient_sound);
         storage::set("sound_enabled", if self.sound_enabled { "1" } else { "0" });
-        storage::set("sound_volume", &self.sound_volume.to_string());
     }
 
     pub fn duration_for_phase(&self, phase: &PomodoroPhase) -> u32 {
@@ -231,7 +218,7 @@ enum UiAction {
     SetMode { mode: String },
     SetDurations { focus: u32, short_break: u32, long_break: u32 },
     SetBg { bg: String },
-    SetSound { sound: String, enabled: Option<bool>, volume: Option<u32> },
+    SetSound { enabled: bool },
 }
 
 struct PomodoroPlugin;
@@ -370,14 +357,8 @@ impl Guest for PomodoroPlugin {
                         state.bg_theme = bg;
                         state.persist();
                     }
-                    UiAction::SetSound { sound, enabled, volume } => {
-                        state.ambient_sound = sound;
-                        if let Some(en) = enabled {
-                            state.sound_enabled = en;
-                        }
-                        if let Some(vol) = volume {
-                            state.sound_volume = vol.min(100);
-                        }
+                    UiAction::SetSound { enabled } => {
+                        state.sound_enabled = enabled;
                         state.persist();
                     }
                 }

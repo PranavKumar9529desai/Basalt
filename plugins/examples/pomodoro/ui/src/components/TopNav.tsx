@@ -9,18 +9,13 @@ import {
   Sparkles,
 } from "lucide-react";
 
-
 interface TopNavProps {
   currentMode: string;
   onSelectMode: (mode: string) => void;
   currentBg: string;
   onSelectBg: (bg: string) => void;
-  ambientSound: string;
-  onSelectSound: (sound: string) => void;
   soundEnabled: boolean;
   onToggleSound: (enabled: boolean) => void;
-  soundVolume: number;
-  onChangeVolume: (vol: number) => void;
   onOpenSettings: () => void;
 }
 
@@ -29,31 +24,21 @@ export function TopNav({
   onSelectMode,
   currentBg,
   onSelectBg,
-  ambientSound,
-  onSelectSound,
   soundEnabled,
   onToggleSound,
-  soundVolume,
-  onChangeVolume,
   onOpenSettings,
 }: TopNavProps) {
   const [clockMenuOpen, setClockMenuOpen] = useState(false);
-  const [soundMenuOpen, setSoundMenuOpen] = useState(false);
   const [bgMenuOpen, setBgMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const clockMenuRef = useRef<HTMLDivElement | null>(null);
-  const soundMenuRef = useRef<HTMLDivElement | null>(null);
   const bgMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (clockMenuRef.current && !clockMenuRef.current.contains(e.target as Node)) {
         setClockMenuOpen(false);
-      }
-      if (soundMenuRef.current && !soundMenuRef.current.contains(e.target as Node)) {
-        setSoundMenuOpen(false);
       }
       if (bgMenuRef.current && !bgMenuRef.current.contains(e.target as Node)) {
         setBgMenuOpen(false);
@@ -80,21 +65,20 @@ export function TopNav({
 
   return (
     <header className="absolute top-0 left-0 right-0 z-30 px-6 py-4 flex items-center justify-between pointer-events-auto">
-      {/* Left: Title & Mode (Italicized styling matching Image 1 & 2) */}
+      {/* Left: Brand Title & Mode */}
       <div className="flex items-center gap-2 select-none">
         <h1 className="text-sm md:text-base font-medium italic tracking-wide text-white/90 drop-shadow">
           Pomodoro Clock - {modeLabels[currentMode] || "Digital Clock"}
         </h1>
       </div>
 
-      {/* Right Controls Bar (Inspired by Image 1 & 2: Clock Menu, Full Screen, Sound, Settings) */}
-      <div className="flex items-center gap-3 sm:gap-4 text-xs font-medium text-white/80">
+      {/* Right Controls Bar */}
+      <div className="flex items-center gap-2 sm:gap-3 text-xs font-medium text-white/80">
         {/* Clock Menu Dropdown */}
         <div ref={clockMenuRef} className="relative">
           <button
             onClick={() => {
               setClockMenuOpen(!clockMenuOpen);
-              setSoundMenuOpen(false);
               setBgMenuOpen(false);
             }}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
@@ -153,13 +137,12 @@ export function TopNav({
           )}
         </div>
 
-        {/* 3D Background Menu */}
+        {/* 3D Theme Switcher */}
         <div ref={bgMenuRef} className="relative">
           <button
             onClick={() => {
               setBgMenuOpen(!bgMenuOpen);
               setClockMenuOpen(false);
-              setSoundMenuOpen(false);
             }}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
           >
@@ -192,102 +175,23 @@ export function TopNav({
               >
                 <span>🏔️ Misty Mountain</span>
               </button>
-              <button
-                onClick={() => {
-                  onSelectBg("aurora");
-                  setBgMenuOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentBg === "aurora" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
-                }`}
-              >
-                <span>🌊 Aurora Wave</span>
-              </button>
-              <button
-                onClick={() => {
-                  onSelectBg("zen");
-                  setBgMenuOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentBg === "zen" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
-                }`}
-              >
-                <span>🍃 Minimal Zen</span>
-              </button>
             </div>
           )}
         </div>
 
-        {/* Ambient Sound Menu */}
-        <div ref={soundMenuRef} className="relative">
-          <button
-            onClick={() => {
-              setSoundMenuOpen(!soundMenuOpen);
-              setClockMenuOpen(false);
-              setBgMenuOpen(false);
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
-          >
-            {soundEnabled && ambientSound !== "none" ? (
-              <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5 opacity-60" />
-            )}
-            <span className="hidden sm:inline">Sound</span>
-          </button>
-
-          {soundMenuOpen && (
-            <div className="absolute right-0 mt-2 w-52 rounded-xl glass-panel p-2.5 shadow-xl border border-white/15 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10">
-                <span className="text-xs font-semibold text-white">Ambient Sound</span>
-                <input
-                  type="checkbox"
-                  checked={soundEnabled}
-                  onChange={(e) => onToggleSound(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1">
-                {[
-                  { id: "none", label: "🔇 Silent (None)" },
-                  { id: "rain", label: "🌧️ Gentle Rain" },
-                  { id: "whitenoise", label: "📻 Pink Noise" },
-                  { id: "ticking", label: "⏱️ Clock Tick" },
-                  { id: "campfire", label: "🔥 Campfire" },
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => {
-                      onSelectSound(s.id);
-                      setSoundMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                      ambientSound === s.id ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/70"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="pt-2.5 mt-2 border-t border-white/10">
-                <div className="flex items-center justify-between text-[11px] text-white/60 mb-1">
-                  <span>Volume</span>
-                  <span>{soundVolume}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={soundVolume}
-                  onChange={(e) => onChangeVolume(Number(e.target.value))}
-                  className="w-full h-1 bg-white/20 rounded-lg appearance-none cursor-pointer accent-emerald-400"
-                />
-              </div>
-            </div>
+        {/* Sound Chime Toggle */}
+        <button
+          onClick={() => onToggleSound(!soundEnabled)}
+          title={soundEnabled ? "Mute Completion Chime" : "Enable Completion Chime"}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
+        >
+          {soundEnabled ? (
+            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+          ) : (
+            <VolumeX className="w-3.5 h-3.5 opacity-60" />
           )}
-        </div>
+          <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
+        </button>
 
         {/* Fullscreen Button */}
         <button

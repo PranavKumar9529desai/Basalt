@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
-import confetti from "canvas-confetti";
 import { Play, Pause, RotateCcw, SkipForward } from "lucide-react";
 import { emitAction, type PomodoroSnapshot } from "../bridge";
-import { soundSynth } from "../audio/synth";
+import { playChime } from "../audio/synth";
 
 interface PomodoroTimerProps {
   snapshot: PomodoroSnapshot | null;
@@ -23,20 +22,11 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
       ? (snapshot?.shortBreakDuration ?? 5 * 60)
       : (snapshot?.longBreakDuration ?? 15 * 60);
 
-  // Trigger chime and confetti on completion
+  // Trigger completion chime
   useEffect(() => {
     if (prevRemainingRef.current === 1 && remaining === totalDuration && !running) {
-      if (snapshot?.soundEnabled) {
-        soundSynth.playChime();
-      }
-      try {
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
-      } catch {
-        // ignore
+      if (snapshot?.soundEnabled ?? true) {
+        playChime();
       }
     }
     prevRemainingRef.current = remaining;

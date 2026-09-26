@@ -20,9 +20,7 @@ export interface PomodoroSnapshot {
   completedPomodoros: number;
   mode: string;
   bgTheme: string;
-  ambientSound: string;
   soundEnabled: boolean;
-  soundVolume: number;
 }
 
 type Listener = (snapshot: PomodoroSnapshot | null) => void;
