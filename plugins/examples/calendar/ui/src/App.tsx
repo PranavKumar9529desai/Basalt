@@ -38,6 +38,7 @@ function fromLocalInput(value: string, allDay: boolean): string {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => getSnapshot());
+  const [view, setView] = useState<CalendarView>("dayGridMonth");
   const apiRef = useRef<{ changeView: (v: string) => void } | null>(null);
   const [dialog, setDialog] = useState<
     | { mode: "create"; date: string }
@@ -173,6 +174,7 @@ export function App() {
           ref={(ref: { getApi: () => { changeView: (v: string) => void } } | null) => {
             apiRef.current = ref?.getApi() ?? null;
           }}
+          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           initialView={view}
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
           height="100%"
