@@ -186,7 +186,15 @@ fn to_iso(value: &str, all_day: bool) -> String {
     v.to_string()
 }
 
-const KNOWN: &[&str] = &["UID", "DTSTART", "DTEND", "SUMMARY", "DESCRIPTION"];
+const KNOWN: &[&str] = &[
+    "UID",
+    "DTSTART",
+    "DTEND",
+    "SUMMARY",
+    "DESCRIPTION",
+    "STATUS",
+    "X-BASALT-COLOR",
+];
 
 /// Parse all `VEVENT` blocks from raw `VCALENDAR` text. Events without `UID`
 /// or `DTSTART` are skipped; missing `DTEND` defaults to 1h (timed) / 1 day
@@ -222,6 +230,14 @@ pub fn parse_vevents(raw: &str) -> Vec<CalendarEvent> {
                                 .map(|(d, _)| format!("{d}T000000+1h"))
                         }
                     });
+                    let status = block
+                        .get("STATUS")
+                        .map(|(_, v)| v.trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    let color = block
+                        .get("X-BASALT-COLOR")
+                        .map(|(_, v)| v.trim().to_string())
+                        .filter(|s| !s.is_empty());
                     let raw_lines = block
                         .iter()
                         .filter(|(k, _)| !KNOWN.contains(&k.as_str()))
@@ -234,6 +250,8 @@ pub fn parse_vevents(raw: &str) -> Vec<CalendarEvent> {
                         end,
                         all_day,
                         description,
+                        status,
+                        color,
                         raw_lines,
                     });
                 }

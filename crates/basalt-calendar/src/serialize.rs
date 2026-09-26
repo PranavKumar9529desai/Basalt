@@ -72,11 +72,31 @@ fn write_events(out: &mut String, events: &[CalendarEvent]) {
         if !e.description.is_empty() {
             out.push_str(&format!("DESCRIPTION:{}\n", escape(&e.description)));
         }
+        if let Some(status) = &e.status {
+            out.push_str(&format!("STATUS:{}\n", status));
+        }
+        if let Some(color) = &e.color {
+            out.push_str(&format!("X-BASALT-COLOR:{}\n", color));
+        }
         for raw in &e.raw_lines {
             out.push_str(raw);
             out.push('\n');
         }
         out.push_str("END:VEVENT\n");
+    }
+}
+
+/// Re-attach unknown ICS lines (`ATTENDEE`, `RRULE`, …) from the note on
+/// disk to the events the frontend sent back. `raw_lines` is `serde(skip)`,
+/// so without this every leaf edit would silently drop them.
+pub fn preserve_unknown_lines(model: &mut CalendarModel, existing: &str) {
+    let Some(before) = crate::parse::parse_calendar(existing).ok() else {
+        return;
+    };
+    for event in &mut model.events {
+        if let Some(prev) = before.events.iter().find(|e| e.uid == event.uid) {
+            event.raw_lines = prev.raw_lines.clone();
+        }
     }
 }
 
@@ -124,5 +144,30 @@ mod tests {
         assert!(skeleton.contains("calendar-plugin: calendar"));
         assert!(skeleton.contains("BEGIN:VCALENDAR"));
         assert!(skeleton.contains("```ics"));
+    }
+
+    #[test]
+    fn status_and_color_round_trip() {
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Dentist\nSTATUS:COMPLETED\nX-BASALT-COLOR:teal\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        let mut model = crate::parse::parse_calendar(note).unwrap();
+        assert_eq!(model.events[0].status.as_deref(), Some("COMPLETED"));
+        assert_eq!(model.events[0].color.as_deref(), Some("teal"));
+        let out = serialize_calendar(&model);
+        assert!(out.contains("STATUS:COMPLETED"));
+        assert!(out.contains("X-BASALT-COLOR:teal"));
+        assert!(model.events[0].raw_lines.is_empty());
+    }
+
+    #[test]
+    fn preserve_unknown_lines_restores_dropped_props() {
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Standup\nRRULE:FREQ=WEEKLY\nATTENDEE:mailto:a@x.com\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        // The wire model has no raw_lines, so a leaf edit arrives without them.
+        let wire = serde_json::to_string(&crate::parse::parse_calendar(note).unwrap()).unwrap();
+        let mut model: CalendarModel = serde_json::from_str(&wire).unwrap();
+        assert!(model.events[0].raw_lines.is_empty());
+        preserve_unknown_lines(&mut model, note);
+        let out = serialize_calendar(&model);
+        assert!(out.contains("RRULE:FREQ=WEEKLY"));
+        assert!(out.contains("ATTENDEE:mailto:a@x.com"));
     }
 }

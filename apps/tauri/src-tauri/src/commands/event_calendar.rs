@@ -8,10 +8,9 @@ use serde::Serialize;
 use tauri::State;
 
 use basalt_calendar::{
-    is_calendar_content, parse_calendar, parse_vevents, serialize_calendar, wrap_raw_vcalendar,
-    CalendarModel,
+    is_calendar_content, parse_calendar, parse_vevents, preserve_unknown_lines, serialize_calendar,
+    wrap_raw_vcalendar, CalendarModel,
 };
-
 use super::common::{
     index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
 };
@@ -55,7 +54,7 @@ pub fn save_calendar(path: String, model: CalendarModel, state: State<AppState>)
     save_calendar_impl(&path, model, state.inner())
 }
 
-fn save_calendar_impl(path: &str, model: CalendarModel, state: &AppState) -> AppResult<()> {
+fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) -> AppResult<()> {
     let abs = resolve_vault_path(path, state)?;
 
     let existing = std::fs::read_to_string(&abs).ok();
@@ -71,6 +70,11 @@ fn save_calendar_impl(path: &str, model: CalendarModel, state: &AppState) -> App
         ));
     }
 
+    // `raw_lines` never crosses IPC; re-attach from disk so leaf edits can't
+    // drop ATTENDEE/RRULE.
+    if let Some(prev) = existing.as_deref() {
+        preserve_unknown_lines(&mut model, prev);
+    }
     let content = serialize_calendar(&model);
 
     register_self_writes(state, std::slice::from_ref(&abs));

@@ -100,3 +100,45 @@
   padding: 8px;
   font: inherit;
 }
+
+/* Filter row: search + hide-done sit left of the view switch. */
+.event-calendar-bar {
+  align-items: center;
+  gap: 8px;
+}
+
+.event-calendar-filter {
+  width: 200px;
+}
+
+.event-calendar-hide-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--sat-text-secondary);
+  white-space: nowrap;
+}
+
+/* Completed events dim out (Google/Notion convention). */
+.event-calendar-leaf .fc-event.event-calendar-done {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.event-calendar-colors {
+  display: flex;
+  gap: 6px;
+}
+
+.event-calendar-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.event-calendar-swatch[data-active="true"] {
+  border-color: var(--sat-text-primary);
+}

@@ -60,7 +60,20 @@ Mirrors `basalt-kanban` (workspace member, no Tauri/vault deps): `types.rs` (`Ca
 
 `types.ts` (`CalendarEvent`/`CalendarModel`, same JSON shape as the guest snapshot), `lib/events.ts` (pure create/move/edit/delete, UID via `crypto.randomUUID()`), `hooks/useEventCalendar.ts` (`useDebouncedDocument` + `read_calendar`/`save_calendar`, 450 ms debounce), `components/EventCalendarView.tsx` (FullCalendar 6.1.18 month/week/day/agenda, shadcn `Dialog` form, shadcn `Tabs` view switch, `--sat-*` in colocated CSS — never `App.css`). The dock `CalendarView` (daily-note activity) is untouched; the leaf is always `EventCalendarView`. Shell: lazy leaf registration (`type: "calendar"`, empty extensions — kanban precedent) + `calendar:new` creation command. `shared/useCalendar.ts` and `resolveLeafType.ts` need no edits (backend marker route covers them).
 
-### 2.6 Plugin deletion (calendar only; pipeline stays)
+### 2.6 Event UX contract (post-review addendum)
+
+The first cut shipped create/edit/delete/drag only, which is below the bar every mainstream calendar sets ([`docs/research/calendar-ux-survey.md`](../research/calendar-ux-survey.md)). The leaf now also carries: **create by dragging a range** (start+end prefilled), **end time** in the modal, **mark done / undo** (ICS `STATUS:COMPLETED`), **hide completed**, **per-event color** (`X-BASALT-COLOR`, ignored by other ICS readers), **filter** over title/description, and **keyboard control** (`T` today, `M/W/D/A` views, arrows navigate, `N` new, `H` hide done, `/` search).
+
+Two storage rules came out of it:
+
+- Done rides standard `STATUS:COMPLETED` so other calendars read it; color
+  rides a non-standard `X-BASALT-COLOR` that we round-trip verbatim.
+- `raw_lines` is `serde(skip)`, so the wire model has no `ATTENDEE`/`RRULE`.
+  `save_calendar` therefore calls `preserve_unknown_lines` to re-attach them
+  from the note on disk, keyed by UID — without it, every leaf edit silently
+  deleted recurrence and attendee data.
+
+### 2.7 Plugin deletion (calendar only; pipeline stays)
 
 `plugins/examples/calendar/` deleted entirely, `plugins/host/tests/calendar_guest.rs` deleted. `leaf-lab`, `PluginIframeLeaf`, `PluginLeafHost`, `ui_dir` plumbing, and `install-plugin.sh` `ui/` support stay — the ADR-058 pipeline is retained byte-identical in behavior for third parties. Old vault `Calendars/*.ics` files become plain assets; users convert explicitly via `import_calendar`.
 

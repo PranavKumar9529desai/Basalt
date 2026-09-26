@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { addEvent, createEvent, deleteEvent, editEvent, moveEvent } from "./events";
+import {
+  addEvent,
+  createEvent,
+  deleteEvent,
+  editEvent,
+  isDone,
+  moveEvent,
+  setColor,
+  setDone,
+  toggleDone,
+  visibleEvents,
+} from "./events";
 import type { CalendarModel } from "../types";
 
 function makeModel(): CalendarModel {
@@ -46,5 +57,29 @@ describe("calendar event ops", () => {
   it("deletes by uid", () => {
     const next = deleteEvent(makeModel(), "a");
     expect(next.events).toHaveLength(0);
+  });
+
+  it("marks done and back, immutably", () => {
+    const model = makeModel();
+    const done = setDone(model, "a", true);
+    expect(isDone(done.events[0])).toBe(true);
+    expect(isDone(model.events[0])).toBe(false);
+    expect(done.events[0].status).toBe("COMPLETED");
+    expect(toggleDone(done, "a").events[0].status).toBe("CONFIRMED");
+  });
+
+  it("sets and clears an event color", () => {
+    const colored = setColor(makeModel(), "a", "teal");
+    expect(colored.events[0].color).toBe("teal");
+    expect(setColor(colored, "a", undefined).events[0].color).toBeUndefined();
+  });
+
+  it("filters by title/description and hides done", () => {
+    const model = setDone(makeModel(), "a", true);
+    expect(visibleEvents(model, "", false)).toHaveLength(1);
+    expect(visibleEvents(model, "", true)).toHaveLength(0);
+    const open = setDone(model, "a", false);
+    expect(visibleEvents(open, "stand", false)).toHaveLength(1);
+    expect(visibleEvents(open, "zzz", false)).toHaveLength(0);
   });
 });

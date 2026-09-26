@@ -48,6 +48,14 @@ pub struct CalendarEvent {
     pub all_day: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// ICS `STATUS` (`CONFIRMED`/`TENTATIVE`/`CANCELLED`); `COMPLETED` is
+    /// the "done" checkbox the calendar leaf toggles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// `X-BASALT-COLOR` token the leaf paints the event chip with.
+    /// Non-standard on purpose: other ICS readers ignore it, we round-trip it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     #[serde(skip)]
     pub raw_lines: Vec<String>,
 }

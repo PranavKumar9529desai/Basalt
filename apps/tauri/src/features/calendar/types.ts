@@ -38,6 +38,10 @@ export interface CalendarEvent {
   end?: string;
   allDay: boolean;
   description?: string;
+  /** ICS `STATUS`; `COMPLETED` is the "done" state the leaf toggles. */
+  status?: string;
+  /** `X-BASALT-COLOR` token painted on the event chip. */
+  color?: string;
 }
 
 export interface CalendarModel {
