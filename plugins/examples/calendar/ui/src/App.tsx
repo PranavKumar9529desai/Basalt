@@ -96,7 +96,7 @@ export function App() {
     if (!snapshot || !dialog || form.title.trim().length === 0) return;
     const start = fromLocalInput(form.date, form.allDay);
     mutate({
-      op: dialog.mode,
+      op: dialog.mode === "edit" ? "edit" : "create",
       path: snapshot.path,
       ...(dialog.mode === "edit" ? { uid: dialog.event.uid } : {}),
       title: form.title.trim(),
