@@ -1,16 +1,20 @@
 # Basalt Calendar Plugin
 
-Month-view calendar as a WASM guest + custom leaf (`calendar`, `.ics`).
+First third-party-pluggable leaf: a WASM guest + self-contained web renderer
+proving the ADR-058 iframe leaf UI pipeline end to end.
 
-- One `.ics` file per calendar under `Calendars/`; event CRUD via the
+- **Guest** (`src/`, `Cargo.toml`, `manifest.json`): one `.ics` file per
+  calendar under `Calendars/`; event CRUD via the
   `basalt.calendar:ui:mutate` channel, snapshots on
-  `basalt.calendar:leaf:calendar`.
-- Floating local times, rendered in viewer-local time. DST edges are not
-  solved in v1: an event created in one DST regime keeps its floating wall
-  time when the regime changes (`VTIMEZONE` blocks pass through verbatim).
-- Recurrence renders at `DTSTART` only — `RRULE` is never expanded and never
-  written back altered.
-- UID nonce uses the WASI wall clock (`std::time`, no WIT import needed).
+  `basalt.calendar:leaf:calendar`. Floating local times, rendered in
+  viewer-local time. DST edges are not solved in v1 (`VTIMEZONE` blocks pass
+  through verbatim). Recurrence renders at `DTSTART` only — `RRULE` is never
+  expanded and never written back altered. UID nonce uses the WASI wall clock
+  (`std::time`, no WIT import needed).
+- **Renderer** (`ui/`): FullCalendar month/week/day/agenda bundle, built to a
+  single inlined `dist/index.html`, mounted by the host in a sandboxed iframe.
+  Zero app imports — copy it as the template for any new leaf UI. See
+  `ui/README.md` and the authoring guide §4.1.
 
 ## Commands
 

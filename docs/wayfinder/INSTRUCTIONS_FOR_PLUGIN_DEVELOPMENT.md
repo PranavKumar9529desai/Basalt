@@ -187,11 +187,29 @@ export!(MyPlugin);
 
 - `ui::register_command(command_id: &str, title: &str)`: Registers a command in the Basalt Command Palette.
 - `ui::register_view(view_id: &str, title: &str, icon: &str)`: Registers a Side Dock panel.
+- `ui::register_leaf(leaf_type: &str, name: &str, extensions: &[String], icon: &str)`: Registers a custom main-pane leaf (ADR-057). Without a bundled `ui/` dir the leaf renders guest JSON in the generic host — real UI needs §4.1 below.
+- `ui::open_leaf(leaf_type: &str)`: Opens a leaf this plugin registered. Errors on unknown/unowned types.
 - `ui::show_notice(message: &str, timeout_ms: Option<u32>)`: Displays a temporary toast notification in the UI.
 - `ui::add_status_bar(text: &str, tooltip: &str)`: Adds/updates a status bar item at the bottom of the workspace.
 
-### `events`
+#### 4.1 Bundled leaf/view UI (the self-contained renderer contract)
 
+A third party ships real leaf pixels with a `ui/` dir — no app code, no host-owned renderer:
+
+```
+my-plugin/
+├── Cargo.toml  manifest.json  src/lib.rs   # WASM guest (logic, CRUD, snapshots)
+└── ui/                                     # web renderer (pixels)
+    ├── package.json  vite.config.ts  index.html
+    └── src/{main.tsx, App.tsx, bridge.ts, index.css}
+```
+
+- **Build**: `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets; `vite-plugin-singlefile`). Copy `plugins/examples/calendar/ui/` as the template.
+- **Install**: `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`. The host mounts `<plugin_dir>/ui/index.html` in a `sandbox="allow-scripts"` iframe over `asset://` when it exists; absent = generic JSON host.
+- **Bridge** (`postMessage`, see `ui/src/bridge.ts`): host→iframe `{ kind: "basalt:event", name, payload }` per snapshot on the leaf channels + `{ kind: "basalt:theme", theme }`; iframe→host `{ kind: "basalt:ready" }` on boot (triggers the snapshot request) and `{ kind: "basalt:emit", name, payload }` for guest-bound ops (forwarded via `dispatch_plugin_event`).
+- **Rules**: no imports from `apps/` or `packages/`; no remote resources (CSP `default-src 'none'`); snapshot JSON is the only data channel — the vault file stays the source of truth.
+
+### `events`
 - `events::on(event_name: &str) -> Result<(), String>`: Subscribes to an event (e.g. `vault:modify`, `vault:delete`, `tick:second`).
 - `events::emit(event_name: &str, payload: &str) -> Result<(), String>`: Emits a custom event namespaced under your plugin ID (e.g. `basalt.myplugin:updated`).
 

@@ -228,6 +228,19 @@ Tauri or app internals into the host crate. Avoid: port impl, plugin bridge.
 constructed on the webview side. Plugins never inject arbitrary JavaScript
 into the editor.
 
+**leaf UI bundle**: A plugin's self-contained web renderer (`<plugin_dir>/ui/`,
+entry `index.html`, single-file build, zero app imports). Mounted by the host
+in a sandboxed iframe over the `asset://` protocol. The only way a third party
+ships real leaf pixels — host-owned renderers (`CalendarLeafHost` era) are a
+first-party stopgap, not the contract. Avoid: plugin frontend, leaf app.
+
+**plugin iframe host**: The generic host-side container
+(`shared/PluginIframeLeaf.tsx`) that mounts a leaf UI bundle in
+`sandbox="allow-scripts"` isolation and bridges it over `postMessage`
+(`basalt:event`/`basalt:theme` down, `basalt:emit`/`basalt:ready` up, riding
+the existing event bus + `dispatch_plugin_event`). No `ui/` dir = generic
+JSON host fallback (`PluginLeafHost`). Avoid: webview container, plugin frame.
+
 ## Paste model (ADR-049, ADR-055)
 
 **paste mode**: Rich-paste flavor (ADR-049) — `smart`, `keep-formatting`, or

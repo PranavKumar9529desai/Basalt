@@ -324,10 +324,9 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [055-paste-cleaning-format-paste](docs/adr/055-paste-cleaning-format-paste.md) | ADR-055: Paste Cleaning & Format Paste — Terminal-to-Markdown on Insert |
 | [056-plugin-workbench-integration-and-runtime](docs/adr/056-plugin-workbench-integration-and-runtime.md) | ADR-056: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
 | [057-dynamic-plugin-leaf-types](docs/adr/057-dynamic-plugin-leaf-types.md) | ADR-057: Dynamic Plugin Leaf Types — Extensible LeafKind, register-leaf WIT, PluginLeafHost Container |
+| [058-sandboxed-iframe-leaf-ui](docs/adr/058-sandboxed-iframe-leaf-ui.md) | ADR-058: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves |
 
 <!-- ADR_INDEX_END -->
-
----
 
 ## Quick Reference: Where Does It Go?
 
@@ -352,11 +351,10 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add search/indexing compute           | `crates/basalt-search/`                    |
 | Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`         |
 | Add plugin host runtime / lifecycle   | `plugins/host/`                            |
-| Add plugin guest SDK bindings         | `plugins/sdk/`                             |
 | Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`   |
+| Add plugin leaf UI (third-party pane) | `<plugin>/ui/` (self-contained bundle, ADR-058 — never `shared/`/`App.css`) |
 
 ---
-
 ## Git Commit Rules
 
 - 🚫 **NEVER** add a `Co-Authored-By` trailer (or any auto-generated trailer such as `Co-Authored-By: ...`) to commit messages. This is a hard, user-mandated rule — commit messages must carry **no trailers**. When asked to commit, write the message body yourself and omit trailers entirely.
