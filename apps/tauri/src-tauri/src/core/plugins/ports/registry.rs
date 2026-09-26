@@ -5,6 +5,7 @@ use basalt_plugin_host::{PluginId, RegistryAdapter};
 use std::path::PathBuf;
 use tauri::Emitter;
 
+use super::PluginPorts;
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginCommandRegistration {
