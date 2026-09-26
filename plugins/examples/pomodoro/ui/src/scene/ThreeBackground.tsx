@@ -9,17 +9,27 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (theme === "none" || !theme) return;
     const mount = mountRef.current;
     if (!mount) return;
 
     // 1. Scene setup
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(55, mount.clientWidth / mount.clientHeight, 0.1, 1000);
+    const camera = new THREE.PerspectiveCamera(
+      55,
+      mount.clientWidth / mount.clientHeight,
+      0.1,
+      1000,
+    );
     camera.position.z = 5;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
     renderer.setSize(mount.clientWidth, mount.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     mount.appendChild(renderer.domElement);
 
     // Dynamic objects container
@@ -44,100 +54,114 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
     let updateFn: (time: number) => void = () => {};
 
     if (theme === "celestial") {
-      // ── CELESTIAL SPACE & MOON (Inspired by Images 1 & 2) ───────────────────
-      // Generate procedural lunar crater texture
+      // ── CELESTIAL HORIZON & MOON ───────────────────────────────────────────
+      // Generate organic lunar surface texture
       const canvas = document.createElement("canvas");
-      canvas.width = 512;
-      canvas.height = 256;
+      canvas.width = 1024;
+      canvas.height = 512;
       const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#8a8d91";
-      ctx.fillRect(0, 0, 512, 256);
 
-      // Random craters
-      for (let i = 0; i < 400; i++) {
-        const x = Math.random() * 512;
-        const y = Math.random() * 256;
-        const r = Math.random() * 12 + 2;
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, "#70757d");
+      grad.addColorStop(0.5, "#9398a1");
+      grad.addColorStop(1, "#666b73");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Multi-scale soft craters with rim lighting (no spiderweb radial convergence)
+      for (let i = 0; i < 280; i++) {
+        const x = Math.random() * 1024;
+        const y = Math.random() * 512;
+        const r = Math.random() * 14 + 3;
+
+        const cGrad = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 0, x, y, r);
+        cGrad.addColorStop(0, "rgba(42, 45, 50, 0.5)");
+        cGrad.addColorStop(0.7, "rgba(55, 58, 64, 0.3)");
+        cGrad.addColorStop(1, "rgba(70, 74, 82, 0)");
+        ctx.fillStyle = cGrad;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(40, 42, 45, 0.4)";
         ctx.fill();
 
+        ctx.strokeStyle = "rgba(220, 226, 235, 0.22)";
+        ctx.lineWidth = Math.max(1, r * 0.12);
         ctx.beginPath();
-        ctx.arc(x - 1, y - 1, r * 0.7, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(180, 185, 190, 0.3)";
-        ctx.fill();
+        ctx.arc(x, y, r, Math.PI * 0.75, Math.PI * 1.75);
+        ctx.stroke();
       }
 
       const moonTexture = new THREE.CanvasTexture(canvas);
       moonTexture.wrapS = THREE.RepeatWrapping;
       moonTexture.wrapT = THREE.ClampToEdgeWrapping;
 
-      // Lunar surface at the bottom / foreground
-      const moonGeo = new THREE.SphereGeometry(3.5, 64, 64);
+      // Lunar surface at the bottom horizon
+      // Equator-aligned orientation: rotate Z so the pole is not facing the camera,
+      // which completely eliminates UV polar convergence pinching.
+      const moonGeo = new THREE.SphereGeometry(3.6, 96, 96);
       const moonMat = new THREE.MeshStandardMaterial({
         map: moonTexture,
-        roughness: 0.9,
-        metalness: 0.1,
+        roughness: 0.85,
+        metalness: 0.05,
       });
       const moon = new THREE.Mesh(moonGeo, moonMat);
-      moon.position.set(0, -3.8, 1);
-      moon.rotation.x = 0.3;
+      moon.position.set(0, -3.9, 0.8);
+      moon.rotation.z = Math.PI / 2;
       sceneGroup.add(moon);
 
-      // Starfield
+      // Starfield with depth
       const starGeo = new THREE.BufferGeometry();
-      const starCount = 1200;
+      const starCount = 1400;
       const starPositions = new Float32Array(starCount * 3);
       for (let i = 0; i < starCount * 3; i += 3) {
-        starPositions[i] = (Math.random() - 0.5) * 40;
-        starPositions[i + 1] = (Math.random() - 0.5) * 40;
+        starPositions[i] = (Math.random() - 0.5) * 44;
+        starPositions[i + 1] = (Math.random() - 0.5) * 44;
         starPositions[i + 2] = -Math.random() * 30 - 2;
       }
       starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
       const starMat = new THREE.PointsMaterial({
         color: 0xffffff,
-        size: 0.06,
+        size: 0.055,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.85,
       });
       const stars = new THREE.Points(starGeo, starMat);
       sceneGroup.add(stars);
 
-      // Earth in distant background
+      // Distant planet / Earth in deep background
       const earthCanvas = document.createElement("canvas");
       earthCanvas.width = 128;
       earthCanvas.height = 128;
       const eCtx = earthCanvas.getContext("2d")!;
-      const eGrad = eCtx.createRadialGradient(64, 64, 10, 64, 64, 60);
-      eGrad.addColorStop(0, "#4a90e2");
-      eGrad.addColorStop(0.6, "#1a365d");
+      const eGrad = eCtx.createRadialGradient(58, 58, 8, 64, 64, 56);
+      eGrad.addColorStop(0, "#5ea2ef");
+      eGrad.addColorStop(0.5, "#2a5ba8");
+      eGrad.addColorStop(0.85, "#152a4d");
       eGrad.addColorStop(1, "rgba(0,0,0,0)");
       eCtx.fillStyle = eGrad;
       eCtx.fillRect(0, 0, 128, 128);
 
       const earthTex = new THREE.CanvasTexture(earthCanvas);
-      const earthGeo = new THREE.SphereGeometry(0.8, 32, 32);
+      const earthGeo = new THREE.SphereGeometry(0.7, 32, 32);
       const earthMat = new THREE.MeshBasicMaterial({ map: earthTex, transparent: true });
       const earth = new THREE.Mesh(earthGeo, earthMat);
-      earth.position.set(-2, 1.2, -6);
+      earth.position.set(-2.2, 1.4, -6);
       sceneGroup.add(earth);
 
-      // Lighting
-      const sunLight = new THREE.DirectionalLight(0xfff8e7, 1.8);
-      sunLight.position.set(5, 4, 3);
+      // Sun & Ambient Lighting
+      const sunLight = new THREE.DirectionalLight(0xfff5e6, 2.0);
+      sunLight.position.set(4, 5, 3);
       scene.add(sunLight);
 
-      const ambientLight = new THREE.AmbientLight(0x222233, 0.4);
+      const ambientLight = new THREE.AmbientLight(0x222633, 0.45);
       scene.add(ambientLight);
 
       updateFn = (time: number) => {
-        moon.rotation.y = time * 0.02;
-        earth.rotation.y = time * 0.05;
-        stars.rotation.y = time * 0.002;
+        moon.rotation.x = time * 0.015;
+        earth.rotation.y = time * 0.04;
+        stars.rotation.y = time * 0.0015;
       };
     } else if (theme === "mountains") {
-      // ── MISTY MOUNTAIN HORIZON (Inspired by Image 0) ────────────────────────
+      // ── MISTY MOUNTAIN HORIZON ─────────────────────────────────────────────
       const mountainCount = 3;
       const mountainMeshes: THREE.Mesh[] = [];
 
@@ -169,7 +193,7 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
       }
 
       // Drifting fog particles
-      const fogCount = 200;
+      const fogCount = 180;
       const fogGeo = new THREE.BufferGeometry();
       const fogPos = new Float32Array(fogCount * 3);
       for (let i = 0; i < fogCount * 3; i += 3) {
@@ -180,7 +204,7 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
       fogGeo.setAttribute("position", new THREE.BufferAttribute(fogPos, 3));
       const fogMat = new THREE.PointsMaterial({
         color: 0xaaccdd,
-        size: 0.35,
+        size: 0.32,
         transparent: true,
         opacity: 0.25,
       });
@@ -190,7 +214,7 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
       updateFn = (_time: number) => {
         const positions = fogGeo.attributes.position.array as Float32Array;
         for (let i = 0; i < fogCount * 3; i += 3) {
-          positions[i] += 0.005;
+          positions[i] += 0.004;
           if (positions[i] > 10) positions[i] = -10;
         }
         fogGeo.attributes.position.needsUpdate = true;
@@ -206,7 +230,7 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
     };
     window.addEventListener("resize", onResize);
 
-    // Animation loop
+    // Animation loop with visibility throttling
     let animId: number;
     let clock = new THREE.Clock();
 
@@ -223,10 +247,22 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
       updateFn(delta);
       renderer.render(scene, camera);
     };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(animId);
+      } else {
+        clock.start();
+        animate();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     animate();
 
     return () => {
       cancelAnimationFrame(animId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("resize", onResize);
       renderer.dispose();
@@ -235,6 +271,8 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
       }
     };
   }, [theme]);
+
+  if (theme === "none" || !theme) return null;
 
   return <div ref={mountRef} className="absolute inset-0 pointer-events-none z-0" />;
 }

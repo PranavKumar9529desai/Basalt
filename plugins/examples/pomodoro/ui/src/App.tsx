@@ -11,7 +11,7 @@ import { SettingsModal } from "./components/SettingsModal";
 export function App() {
   const [snapshot, setSnapshot] = useState<PomodoroSnapshot | null>(null);
   const [mode, setMode] = useState<string>("clock");
-  const [bgTheme, setBgTheme] = useState<string>("celestial");
+  const [bgTheme, setBgTheme] = useState<string>("none");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [use24Hour, setUse24Hour] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -50,7 +50,7 @@ export function App() {
   };
 
   // Keyboard shortcut listener for global actions:
-  // M: Cycle mode, B: Cycle background (celestial <-> mountains)
+  // M: Cycle mode, B: Cycle background (none -> celestial -> mountains)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -63,7 +63,9 @@ export function App() {
         handleSelectMode(modes[nextIdx]);
       } else if (e.key.toLowerCase() === "b") {
         e.preventDefault();
-        handleSelectBg(bgTheme === "celestial" ? "mountains" : "celestial");
+        const themes = ["none", "celestial", "mountains"];
+        const nextIdx = (themes.indexOf(bgTheme) + 1) % themes.length;
+        handleSelectBg(themes[nextIdx]);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -71,12 +73,20 @@ export function App() {
   }, [mode, bgTheme]);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-black flex flex-col items-center justify-center">
-      {/* 3D Generative Background Canvas */}
-      <ThreeBackground theme={bgTheme} />
+    <div
+      className={`relative w-full h-full overflow-hidden flex flex-col items-center justify-center transition-colors duration-500 ${
+        bgTheme === "none"
+          ? "bg-[var(--sat-surface-base,#0c0e12)] text-[var(--sat-text-primary,#fafafa)]"
+          : "bg-black text-white"
+      }`}
+    >
+      {/* 3D Generative Background Canvas (Only mounted when a 3D theme is chosen) */}
+      {bgTheme !== "none" && <ThreeBackground theme={bgTheme} />}
 
       {/* Ambient Vignette & Contrast Overlay */}
-      <div className="absolute inset-0 bg-radial-gradient from-transparent via-black/20 to-black/70 pointer-events-none z-0" />
+      {bgTheme !== "none" && (
+        <div className="absolute inset-0 bg-radial-gradient from-transparent via-black/20 to-black/70 pointer-events-none z-0" />
+      )}
 
       {/* Top Navigation Bar */}
       <TopNav

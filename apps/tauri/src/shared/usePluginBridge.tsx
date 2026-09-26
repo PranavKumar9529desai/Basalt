@@ -391,4 +391,17 @@ export function usePluginBridge(): void {
     registerLeafOnce,
     runCommand,
   ]);
+
+  // 3. Heartbeat ticker (ADR-056)
+  // Emits `tick:second` every 1000ms to drive active timers and guest instruments (e.g. Pomodoro)
+  // whenever at least one plugin is loaded.
+  const hasLoadedPlugins = plugins.some((p) => p.status.kind === "loaded");
+  useEffect(() => {
+    if (!hasLoadedPlugins) return;
+
+    const timer = window.setInterval(() => {
+      pluginEventBus.emit("tick:second", "");
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasLoadedPlugins]);
 }

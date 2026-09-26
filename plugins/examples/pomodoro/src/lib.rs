@@ -76,7 +76,7 @@ impl Default for PomodoroState {
             running: false,
             completed_pomodoros: 0,
             mode: "clock".to_string(),
-            bg_theme: "celestial".to_string(),
+            bg_theme: "none".to_string(),
             sound_enabled: true,
         }
     }
@@ -230,21 +230,20 @@ impl Guest for PomodoroPlugin {
         // 1. Register dynamic main-pane leaf (ADR-057/ADR-058)
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[], LEAF_ICON);
 
-        // 2. Register palette commands
-        ui::register_command("pomodoro:open", "Open Pomodoro Clock");
-        ui::register_command("pomodoro:start", "Start pomodoro");
-        ui::register_command("pomodoro:stop", "Stop pomodoro");
-        ui::register_command("pomodoro:reset", "Reset pomodoro");
+        // 2. Register palette commands with icons
+        ui::register_command_with_icon("pomodoro:open", "Open Pomodoro Clock", "IconClock");
+        ui::register_command_with_icon("pomodoro:start", "Start pomodoro", "IconPlayerPlay");
+        ui::register_command_with_icon("pomodoro:stop", "Stop pomodoro", "IconPlayerPause");
+        ui::register_command_with_icon("pomodoro:reset", "Reset pomodoro", "IconRefresh");
 
-        // 3. Status bar
-        ui::add_status_bar("🍅 idle", "Pomodoro timer");
-
-        // 4. Subscriptions
+        // 3. Subscriptions
         let _ = events::on("tick:second");
         let _ = events::on(&format!("{PLUGIN_ID}:ui:request"));
         let _ = events::on(&format!("{PLUGIN_ID}:ui:action"));
 
+        // 4. Status bar and initial snapshot
         let state = PomodoroState::load();
+        state.update_status_bar();
         emit_snapshot(&state, "boot");
     }
 
