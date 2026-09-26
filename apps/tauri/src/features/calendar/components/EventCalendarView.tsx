@@ -24,18 +24,15 @@ import type {
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import type { LeafProps } from "@workspace/views";
-import { Button } from "@workspace/ui/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/ui/dialog";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Label } from "@workspace/ui/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
+import {
+  EventFormDialog,
+  EVENT_COLORS,
+  type EventDialogTarget,
+  type EventFormState,
+} from "./EventFormDialog";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
   addEvent,
@@ -58,16 +55,7 @@ const VIEW_TABS: { id: ViewId; label: string }[] = [
   { id: "listWeek", label: "Agenda" },
 ];
 
-interface EventForm {
-  title: string;
-  date: string;
-  endDate: string;
-  allDay: boolean;
-  description: string;
-  color: string | undefined;
-}
-
-const EMPTY_FORM: EventForm = {
+const EMPTY_FORM: EventFormState = {
   title: "",
   date: "",
   endDate: "",
@@ -77,16 +65,8 @@ const EMPTY_FORM: EventForm = {
 };
 
 /** Event chips paint `--sat-*` tokens, never raw hex (ADR-002). */
-const COLORS: { id: string; label: string; token: string }[] = [
-  { id: "accent", label: "Accent", token: "var(--sat-accent-primary)" },
-  { id: "teal", label: "Teal", token: "var(--sat-state-success, #3ba55c)" },
-  { id: "rose", label: "Rose", token: "var(--sat-state-danger, #d9534f)" },
-  { id: "amber", label: "Amber", token: "var(--sat-state-warning, #d9a441)" },
-  { id: "violet", label: "Violet", token: "var(--sat-state-info, #8b7fd4)" },
-];
-
 function colorToken(id: string | undefined): string | undefined {
-  return COLORS.find((c) => c.id === id)?.token;
+  return EVENT_COLORS.find((c) => c.id === id)?.token;
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
@@ -97,12 +77,8 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [view, setView] = useState<ViewId>("dayGridMonth");
-  const [dialog, setDialog] = useState<
-    | { mode: "create"; date: string }
-    | { mode: "edit"; event: CalendarEvent }
-    | null
-  >(null);
-  const [form, setForm] = useState<EventForm>(EMPTY_FORM);
+  const [dialog, setDialog] = useState<EventDialogTarget>(null);
+  const [form, setForm] = useState<EventFormState>(EMPTY_FORM);
   const [query, setQuery] = useState("");
   const [hideDone, setHideDone] = useState(false);
 
@@ -201,6 +177,12 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
       );
     }
     setDialog(null);
+  };
+
+  const handleToggleDone = () => {
+    if (dialog?.mode !== "edit") return;
+    const { event } = dialog;
+    applyMutation((m) => setDone(m, event.uid, !isDone(event)));
   };
 
   const handleDelete = () => {
@@ -360,102 +342,15 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
         />
       </div>
 
-      <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>
-        <DialogContent aria-label={dialog?.mode === "edit" ? "Edit event" : "New event"}>
-          <DialogHeader>
-            <DialogTitle>{dialog?.mode === "edit" ? "Edit event" : "New event"}</DialogTitle>
-          </DialogHeader>
-          <div className="event-calendar-form">
-            <Label htmlFor="event-title">Title</Label>
-            <Input
-              id="event-title"
-              value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              placeholder="Event title"
-            />
-            <Label htmlFor="event-date">Date</Label>
-            <Input
-              id="event-date"
-              type={form.allDay ? "date" : "datetime-local"}
-              value={form.allDay ? form.date.slice(0, 10) : form.date}
-              onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-            />
-            <Label htmlFor="event-end">Ends</Label>
-            <Input
-              id="event-end"
-              type={form.allDay ? "date" : "datetime-local"}
-              value={form.allDay ? form.endDate.slice(0, 10) : form.endDate}
-              onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
-            />
-            <div className="event-calendar-row">
-              <input
-                id="event-allday"
-                type="checkbox"
-                checked={form.allDay}
-                onChange={(e) => setForm((f) => ({ ...f, allDay: e.target.checked }))}
-              />
-              <Label htmlFor="event-allday">All day</Label>
-            </div>
-            <Label>Color</Label>
-            <div className="event-calendar-colors">
-              {COLORS.map((c) => (
-                <Button
-                  key={c.id}
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="event-calendar-swatch"
-                  style={{ background: c.token }}
-                  data-active={form.color === c.id}
-                  aria-label={c.label}
-                  aria-pressed={form.color === c.id}
-                  onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      color: f.color === c.id ? undefined : c.id,
-                    }))
-                  }
-                />
-              ))}
-            </div>
-            <Label htmlFor="event-description">Description</Label>
-            <textarea
-              id="event-description"
-              className="event-calendar-textarea"
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder="Description (optional)"
-            />
-          </div>
-          <DialogFooter>
-            {dialog?.mode === "edit" && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  if (dialog) {
-                    const uid = dialog.event.uid;
-                    applyMutation((m) =>
-                      setDone(m, uid, !isDone(dialog.event)),
-                    );
-                  }
-                }}
-              >
-                {dialog.event && isDone(dialog.event)
-                  ? "Mark not done"
-                  : "Mark done"}
-              </Button>
-            )}
-            {dialog?.mode === "edit" && (
-              <Button variant="destructive" onClick={handleDelete}>
-                Delete
-              </Button>
-            )}
-            <Button disabled={form.title.trim().length === 0} onClick={submitDialog}>
-              {dialog?.mode === "edit" ? "Save" : "Create"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <EventFormDialog
+        dialog={dialog}
+        form={form}
+        setForm={setForm}
+        onSubmit={submitDialog}
+        onDelete={handleDelete}
+        onToggleDone={handleToggleDone}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 });
