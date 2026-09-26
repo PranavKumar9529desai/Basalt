@@ -1,14 +1,23 @@
 import { IconChevronDown } from "@tabler/icons-react";
+import type { EventClickArg, EventDropArg } from "@fullcalendar/core";
+import FullCalendar from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import interactionPlugin, {
+  type DateClickArg,
+  type EventResizeDoneArg,
+} from "@fullcalendar/interaction";
+import listPlugin from "@fullcalendar/list";
+import timeGridPlugin from "@fullcalendar/timegrid";
 import { Button } from "@workspace/ui/components/ui/button";
-import { Calendar } from "@workspace/ui/components/ui/calendar";
 import { Dialog, DialogFooter } from "@workspace/ui/components/ui/dialog";
 import { DialogFrame } from "@workspace/ui/components/ui/dialog-frame";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Select } from "@workspace/ui/components/ui/select";
 import { Switch } from "@workspace/ui/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { Textarea } from "@workspace/ui/components/ui/textarea";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
 import { pluginEventBus } from "./pluginEventBus";
 import type { PluginLeafHostProps } from "./PluginLeafHost";
@@ -31,6 +40,8 @@ export interface CalendarLeafSnapshot {
 const MUTATE_EVENT = "basalt.calendar:ui:mutate";
 const REQUEST_EVENT = "basalt.calendar:ui:request";
 
+type CalendarView = "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
+
 interface EventForm {
   title: string;
   date: string;
@@ -39,21 +50,15 @@ interface EventForm {
 }
 
 /**
- * CalendarLeafHost — month-grid renderer for the calendar guest leaf (ADR-057).
- *
- * Same channel protocol as PluginLeafHost (`<plugin-id>:leaf:<leaf-type>`),
- * but renders a real month grid over the shadcn Calendar (react-day-picker,
- * already in the tree) instead of JSON debug. Move is click-to-select then
- * click-the-target-day (HTML5 DnD is blocked in WebKitGTK — same reason
- * kanban uses pointer sensors; a full dnd-kit grid is revisit-only-if-needed).
+ * CalendarLeafHost — Google-Calendar-like month/week/day renderer for the
+ * calendar guest leaf (ADR-057). FullCalendar v6 (MIT) owns the grid,
+ * drag-drop, resize, and time axes; all colors ride `--sat-*` tokens so the
+ * grid follows the app theme. Same channel protocol as PluginLeafHost.
  */
 export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProps) {
   const [snapshot, setSnapshot] = useState<CalendarLeafSnapshot | null>(null);
-  const [month, setMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [view, setView] = useState<CalendarView>("dayGridMonth");
+  const calendarRef = useRef<FullCalendar | null>(null);
   const [dialog, setDialog] = useState<
     | { mode: "create"; date: string }
     | { mode: "edit"; event: CalendarLeafEvent }
@@ -104,34 +109,30 @@ export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProp
     pluginEventBus.emit(MUTATE_EVENT, payload);
   }, []);
 
-  const eventsByDay: Record<string, CalendarLeafEvent[]> = {};
-  for (const e of snapshot?.events ?? []) {
-    (eventsByDay[e.start.slice(0, 10)] ??= []).push(e);
-  }
+  const fcEvents = useMemo(
+    () =>
+      (snapshot?.events ?? []).map((e) => ({
+        id: e.uid,
+        title: e.title,
+        start: e.start,
+        end: e.end,
+        allDay: e.allDay,
+        extendedProps: { description: e.description ?? "" },
+      })),
+    [snapshot],
+  );
 
-  const clickDay = (date: Date) => {
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    const selected =
-      selectedUid != null
-        ? (snapshot?.events ?? []).find((e) => e.uid === selectedUid) ?? null
-        : null;
-    if (selected) {
-      // Click-to-move: keep the wall-clock time, repoint the date.
-      const time = selected.allDay ? "" : `T${selected.start.slice(11, 19)}`;
-      mutate({
-        op: "move",
-        path: snapshot?.path,
-        uid: selected.uid,
-        start: `${key}${time}`,
-      });
-      setSelectedUid(null);
-      return;
-    }
-    setForm({ title: "", date: `${key}T09:00`, allDay: false, description: "" });
-    setDialog({ mode: "create", date: key });
-  };
+  const openCreate = useCallback((date: string, timed: boolean) => {
+    setForm({
+      title: "",
+      date: timed ? date.slice(0, 16) : `${date.slice(0, 10)}T09:00`,
+      allDay: !timed,
+      description: "",
+    });
+    setDialog({ mode: "create", date });
+  }, []);
 
-  const openEdit = (event: CalendarLeafEvent) => {
+  const openEdit = useCallback((event: CalendarLeafEvent) => {
     setForm({
       title: event.title,
       date: event.start.length >= 16 ? event.start.slice(0, 16) : event.start,
@@ -139,7 +140,7 @@ export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProp
       description: event.description ?? "",
     });
     setDialog({ mode: "edit", event });
-  };
+  }, []);
 
   const submitDialog = () => {
     if (!snapshot || !dialog || form.title.trim().length === 0) return;
@@ -177,14 +178,68 @@ export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProp
     setDialog(null);
   };
 
+  const onDateClick = useCallback(
+    (arg: DateClickArg) => {
+      openCreate(arg.dateStr.length >= 16 ? arg.dateStr.slice(0, 16) : arg.dateStr, !arg.allDay);
+    },
+    [openCreate],
+  );
+
+  const onEventClick = useCallback(
+    (arg: EventClickArg) => {
+      const found = (snapshot?.events ?? []).find((e) => e.uid === arg.event.id);
+      if (found) openEdit(found);
+    },
+    [snapshot, openEdit],
+  );
+
+  const moveTo = useCallback(
+    (id: string, start: Date | null, allDay: boolean, revert: () => void) => {
+      if (!start) return revert();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const next = allDay
+        ? `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`
+        : `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}:00`;
+      mutate({ op: "move", path: snapshot?.path, uid: id, start: next });
+    },
+    [snapshot, mutate],
+  );
+
+  const onEventDrop = useCallback(
+    (arg: EventDropArg) => moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert),
+    [moveTo],
+  );
+
+  const onEventResize = useCallback(
+    (arg: EventResizeDoneArg) =>
+      moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert),
+    [moveTo],
+  );
+
+  const switchView = (next: CalendarView) => {
+    setView(next);
+    calendarRef.current?.getApi().changeView(next);
+  };
+
   return (
-    <div className="flex h-full w-full flex-col bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
+    <div className="calendar-leaf flex h-full w-full flex-col bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
       <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
-        {selectedUid != null && (
-          <span className="text-[11px] text-[var(--sat-text-muted)] mr-auto">
-            Click a day to move the selected event
-          </span>
-        )}
+        <Tabs value={view} onValueChange={(v) => v && switchView(v as CalendarView)} className="mr-auto">
+          <TabsList className="h-7">
+            <TabsTrigger value="dayGridMonth" className="px-2 py-0.5 text-xs">
+              Month
+            </TabsTrigger>
+            <TabsTrigger value="timeGridWeek" className="px-2 py-0.5 text-xs">
+              Week
+            </TabsTrigger>
+            <TabsTrigger value="timeGridDay" className="px-2 py-0.5 text-xs">
+              Day
+            </TabsTrigger>
+            <TabsTrigger value="listWeek" className="px-2 py-0.5 text-xs">
+              Agenda
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         <Select.Root
           value={snapshot?.path ?? ""}
           onValueChange={(path) => {
@@ -213,70 +268,23 @@ export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProp
         </Select.Root>
       </div>
 
-      <div className="flex-1 overflow-auto p-3">
-        <Calendar
-          mode="single"
-          month={month}
-          onMonthChange={setMonth}
-          onSelect={(day) => {
-            if (day) clickDay(day);
-          }}
-          selected={undefined}
-          className="w-full p-0"
-          classNames={{
-            root: "w-full",
-            months: "w-full",
-            month: "w-full",
-            week: "flex w-full mt-1",
-            day: "flex-1 min-h-20 p-0",
-          }}
-          components={{
-            DayButton: ({ day, ...buttonProps }) => {
-              const key = `${day.date.getFullYear()}-${String(day.date.getMonth() + 1).padStart(2, "0")}-${String(day.date.getDate()).padStart(2, "0")}`;
-              const dayEvents = eventsByDay[key] ?? [];
-              return (
-                <div className="flex w-full flex-col items-stretch gap-0.5 rounded-md border border-[var(--sat-layout-border)] p-1">
-                  {/* oxlint-disable-next-line basalt/no-raw-button-in-apps -- day-grid cell chrome (exempt: per-day event stack, not a shadcn action) */}
-                  <button
-                    {...buttonProps}
-                    type="button"
-                    className="text-xs text-[var(--sat-text-secondary)] text-left"
-                  >
-                    {day.date.getDate()}
-                  </button>
-                  {dayEvents.slice(0, 3).map((e) => (
-                    <Button
-                      key={e.uid}
-                      type="button"
-                      variant="sat-ghost"
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        if (selectedUid === e.uid) setSelectedUid(null);
-                        else setSelectedUid(e.uid);
-                      }}
-                      onDoubleClick={(ev) => {
-                        ev.stopPropagation();
-                        openEdit(e);
-                      }}
-                      className={`h-auto justify-start truncate rounded px-1 py-0.5 text-left text-[11px] font-normal ${
-                        selectedUid === e.uid
-                          ? "bg-[var(--sat-accent-primary)] text-white hover:opacity-90"
-                          : "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] hover:bg-[var(--sat-state-hover)]"
-                      }`}
-                      title={`${e.title} (click to select, double-click to edit)`}
-                    >
-                      {e.allDay ? e.title : `${e.start.slice(11, 16)} ${e.title}`}
-                    </Button>
-                  ))}
-                  {dayEvents.length > 3 && (
-                    <span className="text-[10px] text-[var(--sat-text-muted)]">
-                      +{dayEvents.length - 3} more
-                    </span>
-                  )}
-                </div>
-              );
-            },
-          }}
+      <div className="flex-1 min-h-0 overflow-auto">
+        <FullCalendar
+          ref={calendarRef}
+          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+          initialView={view}
+          headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+          height="100%"
+          events={fcEvents}
+          editable
+          selectable
+          nowIndicator
+          weekNumbers
+          dayMaxEvents={3}
+          dateClick={onDateClick}
+          eventClick={onEventClick}
+          eventDrop={onEventDrop}
+          eventResize={onEventResize}
         />
       </div>
 
