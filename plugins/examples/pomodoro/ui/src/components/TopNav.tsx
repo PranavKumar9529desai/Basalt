@@ -152,7 +152,18 @@ export function TopNav({
 
           {bgMenuOpen && (
             <div className="absolute right-0 mt-2 w-48 rounded-xl glass-panel p-1.5 shadow-xl border border-white/15 animate-in fade-in zoom-in-95 duration-150">
-              <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-white/40">3D Background</div>
+              <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-white/40">Theme</div>
+              <button
+                onClick={() => {
+                  onSelectBg("none");
+                  setBgMenuOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
+                  currentBg === "none" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                }`}
+              >
+                <span>✦ None (Default)</span>
+              </button>
               <button
                 onClick={() => {
                   onSelectBg("celestial");

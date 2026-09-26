@@ -30,23 +30,25 @@ export function DigitalClock({ use24Hour = false }: DigitalClockProps) {
 
   return (
     <div className="flex flex-col items-center justify-center h-full w-full p-4 relative z-10">
-      {/* Inspired by Image 0: Glassmorphism Card with large typography */}
-      <div className="glass-panel rounded-3xl px-8 py-8 md:px-14 md:py-12 max-w-4xl w-full flex flex-col shadow-2xl relative overflow-hidden transition-all duration-300 hover:shadow-cyan-500/10">
-        <div className="text-lg md:text-2xl font-light tracking-wide text-white/90 italic mb-2">
+      {/* Precision Instrument Display Card (matching reference aesthetic) */}
+      <div className="backdrop-blur-xl bg-black/40 border border-white/10 rounded-3xl px-8 py-8 sm:px-14 sm:py-12 max-w-4xl w-full flex flex-col shadow-2xl relative select-none">
+        {/* Date Header: Italic Sans */}
+        <div className="text-xl sm:text-2xl md:text-3xl font-light italic tracking-tight text-white/90 mb-4 sm:mb-6">
           {dayName} {year}-{month}-{date}
         </div>
 
+        {/* Big Time Numerals & AM/PM */}
         <div className="flex items-baseline justify-between w-full">
-          <div className="text-6xl sm:text-7xl md:text-9xl font-normal tracking-tight text-white font-mono flex items-center leading-none">
+          <div className="text-6xl sm:text-8xl md:text-[9.5rem] font-light tracking-tight text-[#faf8f0] tabular-nums flex items-baseline leading-none">
             <span>{hours}</span>
-            <span className="text-white/60 mx-1 animate-pulse">:</span>
+            <span className="text-white/60 mx-1 sm:mx-2.5 font-normal select-none">:</span>
             <span>{minutes}</span>
-            <span className="text-white/60 mx-1 animate-pulse">:</span>
+            <span className="text-white/60 mx-1 sm:mx-2.5 font-normal select-none">:</span>
             <span>{seconds}</span>
           </div>
 
           {!use24Hour && (
-            <div className="text-2xl md:text-4xl font-light italic text-white/80 ml-4 font-mono self-end mb-2">
+            <div className="text-2xl sm:text-4xl md:text-5xl font-light italic text-white/70 ml-3 sm:ml-5 self-end pb-1 sm:pb-3 select-none">
               {ampm}
             </div>
           )}

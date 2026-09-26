@@ -9,13 +9,13 @@ export function AnalogClock() {
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
-    let animId: number;
-    const update = () => {
-      setTime(new Date());
-      animId = requestAnimationFrame(update);
+    const tick = () => {
+      if (!document.hidden) {
+        setTime(new Date());
+      }
     };
-    animId = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(animId);
+    const timer = window.setInterval(tick, 100);
+    return () => window.clearInterval(timer);
   }, []);
 
   const ms = time.getMilliseconds();

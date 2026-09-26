@@ -126,7 +126,7 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
 
         {/* Center Timer Text */}
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-6xl sm:text-7xl font-mono font-medium tracking-tight text-white drop-shadow-md">
+          <span className="text-6xl sm:text-7xl font-mono font-medium tracking-tight text-white tabular-nums drop-shadow-md">
             {formattedTime}
           </span>
           <span className="text-sm uppercase tracking-widest text-white/60 font-medium mt-2">
