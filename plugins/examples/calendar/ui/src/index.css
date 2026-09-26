@@ -41,67 +41,6 @@ body {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-}
-
-.calendar-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--sat-layout-border);
-  background: var(--sat-surface-2);
-}
-
-.calendar-toolbar .hint {
-  margin-right: auto;
-  font-size: 11px;
-  color: var(--sat-text-muted);
-}
-
-.calendar-toolbar select {
-  height: 28px;
-  width: 176px;
-  font-size: 12px;
-  color: var(--sat-text-primary);
-  background: var(--sat-surface-2);
-  border: 1px solid var(--sat-layout-border);
-  border-radius: 6px;
-  padding: 0 8px;
-}
-
-.view-switch {
-  display: flex;
-  gap: 2px;
-  margin-right: auto;
-  background: var(--sat-surface-3);
-  border-radius: 8px;
-  padding: 3px;
-}
-
-.view-switch button {
-  border: 0;
-  background: transparent;
-  color: var(--sat-text-secondary);
-  font-size: 12px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.view-switch button[data-active="true"] {
-  background: var(--sat-surface-1);
-  color: var(--sat-text-primary);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-}
-
-.calendar-grid {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.calendar-leaf {
   --fc-border-color: var(--sat-layout-border);
   --fc-page-bg-color: var(--sat-surface-1);
   --fc-neutral-bg-color: var(--sat-surface-2);
@@ -120,14 +59,87 @@ body {
   --fc-button-active-text-color: var(--sat-text-inverse);
 }
 
-.calendar-leaf .fc {
-  font-size: 12px;
+/* Single header: FullCalendar's own toolbar carries nav + big clickable
+ * title (month/year jump) + calendar picker + view switch. No custom row. */
+.calendar-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
 }
 
+/* Big clickable title: affordance + scale per the header mock. */
 .calendar-leaf .fc-toolbar-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
   color: var(--sat-text-primary);
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.calendar-leaf .fc-toolbar-title:hover {
+  background: var(--sat-state-hover);
+}
+
+/* Hidden month/year jump input — opened via showPicker() on title click. */
+.month-jump {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Calendar-source popup anchored under the FC custom button. */
+.cal-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.cal-menu {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  z-index: 41;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--sat-surface-2);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+.cal-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--sat-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cal-menu button:hover {
+  background: var(--sat-state-hover);
+  color: var(--sat-text-primary);
+}
+
+.cal-menu button[data-active="true"] {
+  background: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+
+.calendar-leaf .fc {
+  font-size: 12px;
 }
 
 .calendar-leaf .fc-col-header-cell-cushion,

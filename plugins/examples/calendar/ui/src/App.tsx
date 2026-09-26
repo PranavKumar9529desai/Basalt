@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, {
   type DateClickArg,
   type EventResizeDoneArg,
 } from "@fullcalendar/interaction";
-import type { EventClickArg, EventDropArg } from "@fullcalendar/core";
+import type { CalendarApi, EventClickArg, EventDropArg } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { emit, getSnapshot, subscribe, type Snapshot, type SnapshotEvent } from "./bridge";
 
-type CalendarView = "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
+function shortName(path: string): string {
+  const base = path.split("/").pop() ?? path;
+  return base.replace(/\.ics$/i, "");
+}
 
 interface EventForm {
   title: string;
@@ -38,8 +41,10 @@ function fromLocalInput(value: string, allDay: boolean): string {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => getSnapshot());
-  const [view, setView] = useState<CalendarView>("dayGridMonth");
-  const apiRef = useRef<{ changeView: (v: string) => void } | null>(null);
+  const apiRef = useRef<CalendarApi | null>(null);
+  const monthRef = useRef<HTMLInputElement | null>(null);
+  const [cursor, setCursor] = useState(() => new Date());
+  const [calOpen, setCalOpen] = useState(false);
   const [dialog, setDialog] = useState<
     | { mode: "create"; date: string }
     | { mode: "edit"; event: SnapshotEvent }
@@ -54,6 +59,13 @@ export function App() {
   useEffect(() => {
     emit(REQUEST_EVENT, "");
   }, []);
+
+  // FullCalendar doesn't reliably re-render custom-button labels on prop
+  // change, so sync the calendar-picker label with the DOM directly.
+  useEffect(() => {
+    const el = document.querySelector(".fc-calendarPicker-button");
+    if (el && snapshot) el.textContent = `📅 ${shortName(snapshot.path)}`;
+  }, [snapshot]);
 
   const mutate = (payload: unknown) => emit(MUTATE_EVENT, payload);
 
@@ -126,9 +138,17 @@ export function App() {
 
   const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) =>
     moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
-  const switchView = (next: CalendarView) => {
-    setView(next);
-    apiRef.current?.changeView(next);
+
+
+  const onGridClick = (e: ReactMouseEvent) => {
+    if ((e.target as HTMLElement).closest(".fc-toolbar-title")) {
+      monthRef.current?.showPicker();
+    }
+  };
+
+  const onMonthPick = (value: string) => {
+    if (!/^\d{4}-\d{2}$/.test(value)) return;
+    apiRef.current?.gotoDate(`${value}-01`);
   };
 
   if (!snapshot) {
@@ -141,42 +161,31 @@ export function App() {
 
   return (
     <div className="calendar-leaf">
-      <div className="calendar-toolbar">
-        <div className="view-switch" role="tablist">
-          {(
-            [
-              ["dayGridMonth", "Month"],
-              ["timeGridWeek", "Week"],
-              ["timeGridDay", "Day"],
-              ["listWeek", "Agenda"],
-            ] as [CalendarView, string][]
-          ).map(([v, label]) => (
-            <button key={v} data-active={view === v} onClick={() => switchView(v)} role="tab">
-              {label}
-            </button>
-          ))}
-        </div>
-        <select
-          value={snapshot.path}
-          onChange={(e) => mutate({ op: "switch", path: e.target.value })}
-          aria-label="Select calendar"
-        >
-          {snapshot.calendars.map((path) => (
-            <option key={path} value={path}>
-              {path.split("/").pop()}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="calendar-grid">
+      <div className="calendar-grid" role="presentation" onClick={onGridClick} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") monthRef.current?.showPicker(); }}>
         <FullCalendar
-          ref={(ref: { getApi: () => { changeView: (v: string) => void } } | null) => {
+          ref={(ref: { getApi: () => CalendarApi } | null) => {
             apiRef.current = ref?.getApi() ?? null;
           }}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-          initialView={view}
-          headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
+          initialView="dayGridMonth"
+          headerToolbar={{
+            left: "prev,next today",
+            center: "title",
+            right: "calendarPicker dayGridMonth,timeGridWeek,timeGridDay,listWeek",
+          }}
+          buttonText={{
+            dayGridMonth: "Month",
+            timeGridWeek: "Week",
+            timeGridDay: "Day",
+            listWeek: "Agenda",
+          }}
+          customButtons={{
+            calendarPicker: {
+              text: `📅 ${shortName(snapshot.path)}`,
+              click: () => setCalOpen((v) => !v),
+            },
+          }}
+          datesSet={(arg) => setCursor(arg.view.currentStart)}
           height="100%"
           events={fcEvents}
           editable
@@ -189,6 +198,36 @@ export function App() {
           eventDrop={onEventDrop}
           eventResize={onEventDrop}
         />
+        {/* Invisible month/year jump picker, opened by clicking the title. */}
+        <input
+          ref={monthRef}
+          type="month"
+          className="month-jump"
+          aria-label="Jump to month and year"
+          value={`${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`}
+          onChange={(e) => onMonthPick(e.target.value)}
+        />
+        {calOpen && (
+          <>
+            <div className="cal-menu-backdrop" role="presentation" onClick={() => setCalOpen(false)} onKeyDown={(e) => e.key === "Escape" && setCalOpen(false)} />
+            <div className="cal-menu" role="menu" aria-label="Select calendar">
+              {snapshot.calendars.map((path) => (
+                <button
+                  key={path}
+                  type="button"
+                  role="menuitem"
+                  data-active={path === snapshot.path}
+                  onClick={() => {
+                    mutate({ op: "switch", path });
+                    setCalOpen(false);
+                  }}
+                >
+                  {shortName(path)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {dialog !== null && (
