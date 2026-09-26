@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod boot;
 pub mod calendar;
+pub mod event_calendar;
 pub mod canvas;
 pub mod common;
 pub mod dailies;
@@ -41,8 +42,8 @@ pub use assets::{
     save_attachment,
 };
 pub use media::media_server_url;
-
 pub use calendar::calendar_activity;
+pub use event_calendar::{create_untitled_calendar, import_calendar, read_calendar, save_calendar};
 pub use canvas::{create_untitled_canvas, open_canvas, parse_canvas, save_canvas};
 pub use dailies::open_daily_note;
 pub use drawing::{

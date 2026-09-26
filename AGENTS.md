@@ -325,7 +325,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [056-plugin-workbench-integration-and-runtime](docs/adr/056-plugin-workbench-integration-and-runtime.md) | ADR-056: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
 | [057-dynamic-plugin-leaf-types](docs/adr/057-dynamic-plugin-leaf-types.md) | ADR-057: Dynamic Plugin Leaf Types — Extensible LeafKind, register-leaf WIT, PluginLeafHost Container |
 | [058-sandboxed-iframe-leaf-ui](docs/adr/058-sandboxed-iframe-leaf-ui.md) | ADR-058: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves |
-
+| [059-core-calendar-markdown-notes](docs/adr/059-core-calendar-markdown-notes.md) | ADR-059: Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin |
 <!-- ADR_INDEX_END -->
 
 ## Quick Reference: Where Does It Go?

@@ -38,8 +38,6 @@ impl Vault {
     }
     pub fn add_note(&mut self, path: &str, content: &str) {
         let mut meta = extract_metadata(content);
-        // ICS text never yields [[links]], #tags, or ![[embeds]] through the
-        // scanner, so calendar nodes are isolated with no scrubbing.
         meta.leaf_kind = Some(classify_leaf(Path::new(path), Some(content)));
         self.add_note_metadata(path, meta);
     }

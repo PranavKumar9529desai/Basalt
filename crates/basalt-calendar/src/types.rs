@@ -1,0 +1,91 @@
+//! Typed model for a calendar note: frontmatter marker + one fenced `ics`
+//! block holding the `VCALENDAR` text.
+//!
+//! The model mirrors the former calendar guest's snapshot shape (`allDay`,
+//! omitted-empty `description`); `raw_lines` never leave the crate boundary
+//! in spirit — they ride the model so serialize can carry unknown lines
+//! (`ATTENDEE`, `RRULE`, `VTIMEZONE`) verbatim through the round-trip.
+//!
+//! - `CalendarModel` = verbatim frontmatter + ordered events + verbatim
+//!   `VCALENDAR` shell lines outside any `VEVENT`.
+//! - `CalendarEvent.title`/`description` are unescaped display text; the raw
+//!   ICS escaping is re-applied on serialize.
+
+use serde::{Deserialize, Serialize};
+
+/// A parsed calendar note: the marker frontmatter block plus its events.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CalendarModel {
+    /// Verbatim YAML frontmatter block, open and close fences included
+    /// (`"---\ncalendar-plugin: calendar\n---\n"`). `None` when the file has
+    /// no frontmatter (never classifies as calendar then).
+    pub frontmatter: Option<String>,
+    /// Ordered events from the fenced `VCALENDAR` block.
+    #[serde(default)]
+    pub events: Vec<CalendarEvent>,
+    /// Verbatim `VCALENDAR` shell lines outside any `VEVENT` (typically
+    /// `VERSION`/`PRODID`), replayed in position on serialize so unknown
+    /// shell content survives the round-trip.
+    #[serde(default)]
+    pub shell_lines: Vec<String>,
+    /// Verbatim text between the frontmatter fence and the opening ` ```ics `
+    /// fence (typically a single blank line), replayed on serialize so
+    /// parse → serialize is lossless.
+    #[serde(default)]
+    pub prefix: String,
+    /// Verbatim text after the closing fence, replayed on serialize.
+    #[serde(default)]
+    pub suffix: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CalendarEvent {
+    pub uid: String,
+    pub title: String,
+    pub start: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
+    #[serde(rename = "allDay")]
+    pub all_day: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip)]
+    pub raw_lines: Vec<String>,
+}
+
+impl CalendarModel {
+    /// True when the frontmatter carries the calendar marker
+    /// (`calendar-plugin: calendar`). This is the marker-authoritative
+    /// classification half used by [`crate::is_calendar_content`].
+    pub fn has_calendar_marker(&self) -> bool {
+        let Some(fm) = &self.frontmatter else {
+            return false;
+        };
+        fm.lines().any(|line| {
+            let line = line.trim();
+            let Some(value) = line.strip_prefix("calendar-plugin:") else {
+                return false;
+            };
+            value.trim() == "calendar"
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marker_detection() {
+        let mut model = CalendarModel::default();
+        assert!(!model.has_calendar_marker());
+
+        model.frontmatter = Some("---\ncalendar-plugin: calendar\n---\n".to_string());
+        assert!(model.has_calendar_marker());
+
+        model.frontmatter = Some("---\ncssclass: note\n---\n".to_string());
+        assert!(!model.has_calendar_marker());
+
+        model.frontmatter = Some("---\ncalendar-plugin: board\n---\n".to_string());
+        assert!(!model.has_calendar_marker());
+    }
+}

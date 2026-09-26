@@ -8,9 +8,9 @@ import {
   IconTag,
   IconPaperclip,
   IconPencil,
+  IconCalendarMonth,
 } from "@tabler/icons-react";
 import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
-import { IconCalendar } from "@tabler/icons-react";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
@@ -65,6 +65,12 @@ const Drawing = lazy(() =>
 const Kanban = lazy(() =>
   import("../features/kanban").then((m) => ({ default: m.KanbanView })),
 );
+// Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
+// document leaves; the marker route (`calendar-plugin:` frontmatter) is
+// resolved by `shared/resolveLeafType.ts`.
+const EventCalendar = lazy(() =>
+  import("../features/calendar").then((m) => ({ default: m.EventCalendarView })),
+);
 
 /**
  * Boot-time view registrations.
@@ -116,7 +122,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "calendar",
   name: "Calendar",
-  icon: IconCalendar,
+  icon: IconCalendarMonth,
   side: "right",
   component: CalendarView,
 });
@@ -161,4 +167,11 @@ leafRegistry.register({
   icon: IconTable,
   extensions: [],
   component: Kanban,
+});
+leafRegistry.register({
+  type: "calendar",
+  name: "Calendar",
+  icon: IconCalendarMonth,
+  extensions: [],
+  component: EventCalendar,
 });

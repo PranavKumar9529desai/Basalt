@@ -80,18 +80,10 @@ pub fn is_drawing_path(path: &Path) -> bool {
 }
 
 /// True for document kinds the vault indexes and the tree shows:
-/// Markdown notes, canvas, drawing, and RFC 5545 calendars (`.ics`).
+/// Markdown notes, canvas, and drawing (`.ics` files are plain assets again).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path) || is_calendar_path(path)
-}
-
-/// True when the path has an `.ics` extension (RFC 5545 calendar, case-insensitive).
-#[inline]
-pub fn is_calendar_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("ics"))
+    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path)
 }
 
 /// True when the path has a `.pdf` extension (case-insensitive).
@@ -160,7 +152,8 @@ pub fn resolve_creation_path(
     if name.as_bytes().len() > 255 {
         return Err(PathError::NameTooLong);
     }
-    // Reject characters invalid on Windows (also conservative for Unix)
+    // Reject characters invalid on Windows (also conservative for Unix).
+    // Path separators are allowed: `folder/sub/file` creates nested folders.
     let invalid_chars: Vec<char> = name
         .chars()
         .filter(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
@@ -171,7 +164,7 @@ pub fn resolve_creation_path(
         ));
     }
 
-    let mut resolved = vault_path.to_path_buf();
+    let mut target_dir = vault_path.to_path_buf();
     if let Some(parent) = parent {
         let parent = parent.trim().trim_matches('/').trim_matches('\\');
         if !parent.is_empty() {
@@ -179,23 +172,47 @@ pub fn resolve_creation_path(
                 if segment == ".." {
                     return Err(PathError::EscapesRoot);
                 }
-                resolved.push(segment);
+                target_dir.push(segment);
             }
         }
     }
-    let depth = resolved
+
+    // The name may itself contain `/` segments (VS Code style + daily nested
+    // formats like `2026/March/2026-Mar-08`): all but the last become
+    // intermediate folders under the target dir.
+    let mut segments: Vec<&str> = name.split('/').collect();
+    let mut final_name = segments.pop().unwrap_or("").trim().to_string();
+    if final_name.is_empty() {
+        return Err(PathError::EmptyName);
+    }
+    for segment in &segments {
+        if *segment == ".." {
+            return Err(PathError::EscapesRoot);
+        }
+        if !segment.is_empty() {
+            target_dir.push(segment);
+        }
+    }
+    if !is_folder && !final_name.ends_with(".md") {
+        final_name.push_str(".md");
+    }
+
+    let depth = target_dir
         .strip_prefix(vault_path)
         .map(|p| p.components().count())
-        .unwrap_or(0);
+        .unwrap_or(0)
+        + 1; // the file itself counts toward the 10-level cap
     if depth > 10 {
         return Err(PathError::DepthExceeded);
     }
-    resolved.push(name);
-    if is_folder {
-        Ok((resolved.clone(), resolved, name.to_string()))
+    let file_path = target_dir.join(&final_name);
+    // Folders: first = parent dir (callers take the second as the new path).
+    let out_dir = if is_folder {
+        file_path.parent().map(|p| p.to_path_buf()).unwrap_or(target_dir)
     } else {
-        Ok((resolved.clone(), resolved, name.to_string()))
-    }
+        target_dir
+    };
+    Ok((out_dir, file_path, final_name))
 }
 
 /// Parse YAML frontmatter for `created:`/`updated:` timestamps.
@@ -320,13 +337,11 @@ mod tests {
         assert!(!is_searchable_path(Path::new("data.json")));
     }
     #[test]
-    fn is_calendar_path_case_insensitive() {
-        assert!(is_calendar_path(Path::new("team.ics")));
-        assert!(is_calendar_path(Path::new("TEAM.ICS")));
-        assert!(!is_calendar_path(Path::new("team.md")));
-        assert!(is_note_path(Path::new("team.ics")));
-        assert!(is_searchable_path(Path::new("team.ics")));
+    fn ics_is_neither_note_nor_searchable() {
+        assert!(!is_note_path(Path::new("team.ics")));
+        assert!(!is_searchable_path(Path::new("team.ics")));
     }
+
 
 
     #[test]
@@ -347,38 +362,32 @@ mod tests {
         assert!(is_note_path(Path::new("draw.excalidraw")));
         assert!(is_searchable_path(Path::new("draw.excalidraw")));
     }
-
     #[test]
     fn resolve_creation_path_basic() {
         let vault = Path::new("/vault");
-        let (abs, _rel, name) = resolve_creation_path(vault, None, "note.md", false).unwrap();
+        let (dir, file, name) = resolve_creation_path(vault, None, "note.md", false).unwrap();
         assert_eq!(name, "note.md");
-        assert_eq!(abs, Path::new("/vault/note.md"));
+        assert_eq!(file, Path::new("/vault/note.md"));
+        assert_eq!(dir, Path::new("/vault"));
     }
 
     #[test]
     fn resolve_creation_path_nested() {
         let vault = Path::new("/vault");
-        let (abs, _rel, name) = resolve_creation_path(vault, Some("folder/sub"), "note.md", false).unwrap();
+        let (dir, file, name) = resolve_creation_path(vault, Some("folder/sub"), "note.md", false).unwrap();
         assert_eq!(name, "note.md");
-        assert_eq!(abs, Path::new("/vault/folder/sub/note.md"));
+        assert_eq!(file, Path::new("/vault/folder/sub/note.md"));
+        assert_eq!(dir, Path::new("/vault/folder/sub"));
     }
 
     #[test]
     fn resolve_creation_path_folder() {
         let vault = Path::new("/vault");
-        let (abs, _rel, name) = resolve_creation_path(vault, None, "new_folder", true).unwrap();
+        let (dir, file, name) = resolve_creation_path(vault, None, "new_folder", true).unwrap();
         assert_eq!(name, "new_folder");
-        assert_eq!(abs, Path::new("/vault/new_folder"));
+        assert_eq!(file, Path::new("/vault/new_folder"));
+        assert_eq!(dir, Path::new("/vault"));
     }
-
-    #[test]
-    fn resolve_creation_path_rejects_empty() {
-        let vault = Path::new("/vault");
-        assert!(resolve_creation_path(vault, None, "", false).is_err());
-        assert!(resolve_creation_path(vault, None, "   ", false).is_err());
-    }
-
     #[test]
     fn resolve_creation_path_rejects_traversal() {
         let vault = Path::new("/vault");

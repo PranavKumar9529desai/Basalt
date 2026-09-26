@@ -19,6 +19,7 @@ pub enum LeafKind {
     Drawing,
     Canvas,
     Kanban,
+    Calendar,
     Custom(String),
 }
 
@@ -27,7 +28,6 @@ impl Serialize for LeafKind {
         serializer.serialize_str(self.as_str())
     }
 }
-
 impl<'de> Deserialize<'de> for LeafKind {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let s = String::deserialize(deserializer)?;
@@ -36,32 +36,25 @@ impl<'de> Deserialize<'de> for LeafKind {
             "drawing" => LeafKind::Drawing,
             "canvas" => LeafKind::Canvas,
             "kanban" => LeafKind::Kanban,
+            "calendar" => LeafKind::Calendar,
             _ => LeafKind::Custom(s),
         })
     }
 }
 
-/// Generic leaf-type id for RFC 5545 calendars (`.ics`). Shared by
-/// `basalt-vault` (classification, indexing) and the `basalt.calendar`
-/// guest so backend `leaf_kind` and the registry agree exactly.
-pub const CALENDAR_LEAF_KIND: &str = "calendar";
-
 impl LeafKind {
     /// Serialize to the serde-lowercase string matching the frontend `leafType`
-    /// union (`"markdown" | "drawing" | "canvas" | "kanban"` or custom string).
+    /// union (`"markdown" | "drawing" | "canvas" | "kanban" | "calendar"` or
+    /// custom string).
     pub fn as_str(&self) -> &str {
         match self {
             Self::Markdown => "markdown",
             Self::Drawing => "drawing",
             Self::Canvas => "canvas",
             Self::Kanban => "kanban",
+            Self::Calendar => "calendar",
             Self::Custom(s) => s.as_str(),
         }
-    }
-
-    /// The calendar leaf kind (`Custom("calendar")`).
-    pub fn calendar() -> Self {
-        Self::Custom(CALENDAR_LEAF_KIND.to_string())
     }
 }
 
@@ -76,6 +69,7 @@ mod tests {
             (LeafKind::Drawing, "drawing"),
             (LeafKind::Canvas, "canvas"),
             (LeafKind::Kanban, "kanban"),
+            (LeafKind::Calendar, "calendar"),
             (LeafKind::Custom("tldraw".into()), "tldraw"),
             (LeafKind::Custom("threejs-viewer".into()), "threejs-viewer"),
         ] {
@@ -96,6 +90,7 @@ mod tests {
             LeafKind::Drawing,
             LeafKind::Canvas,
             LeafKind::Kanban,
+            LeafKind::Calendar,
             LeafKind::Custom("tldraw".into()),
         ] {
             let bytes = bincode::serialize(&kind).unwrap();

@@ -3,4 +3,5 @@ export type {
   CalendarViewProps,
   WeekStartsOn,
 } from "./components/CalendarView";
-export type { DayActivity, CalendarDay } from "./types";
+export { EventCalendarView } from "./components/EventCalendarView";
+export type { DayActivity, CalendarDay, CalendarEvent, CalendarModel } from "./types";

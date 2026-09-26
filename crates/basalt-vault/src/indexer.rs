@@ -5,7 +5,7 @@ use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_calendar_path, is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
     is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind,
 };
 use ignore::WalkBuilder;
@@ -56,33 +56,6 @@ pub struct PreparedNote {
     /// `.md`, extension truth for canvas/drawing.
     pub leaf_kind: LeafKind,
 }
-/// Minimal RFC 5545 text for search: unfolded SUMMARY + DESCRIPTION values.
-/// Twin of the guest `unfold` in `plugins/examples/calendar/src/ics.rs` —
-/// kept inline so the indexer stays dependency-free; keep the two in
-/// lockstep if RFC 5545 §3.1 handling changes.
-fn extract_calendar_text(raw: &str) -> String {
-    let mut unfolded: Vec<String> = Vec::new();
-    for line in raw.lines() {
-        if line.starts_with(' ') || line.starts_with('\t') {
-            if let Some(last) = unfolded.last_mut() {
-                last.push_str(&line[1..]);
-            }
-        } else {
-            unfolded.push(line.to_string());
-        }
-    }
-    unfolded
-        .iter()
-        .filter_map(|line| {
-            let (left, value) = line.split_once(':')?;
-            let prop = left.split(';').next()?;
-            (prop == "SUMMARY" || prop == "DESCRIPTION").then(|| value.to_string())
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-
 /// Parallel disk-read + metadata/tag extraction for a batch of note paths
 /// (markdown, canvas, drawing, and PDF). The shared kernel for full indexing,
 /// [`index_directory`], [`incremental_reindex`], and the app's fused boot
@@ -115,18 +88,6 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     content: String::new(), // TODO: extract via basalt_drawing
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
-                })
-            } else if is_calendar_path(path_ref) {
-                // RFC 5545 calendar: SUMMARY + DESCRIPTION text feeds Tantivy;
-                // no links, so the graph gains an isolated node.
-                let raw = std::fs::read_to_string(path).ok()?;
-                Some(PreparedNote {
-                    path: path.clone(),
-                    meta: None,
-                    title,
-                    content: extract_calendar_text(&raw),
-                    tags: String::new(),
-                    leaf_kind: LeafKind::calendar(),
                 })
             } else if is_pdf_path(path_ref) {
                 // PDF files are indexed for full-text search but don't participate
@@ -430,19 +391,19 @@ mod tests {
     }
 
     #[test]
-    fn test_prepare_note_batch_calendar() {
-        let temp_dir = unique_temp_dir("basalt_test_prepare_calendar");
+    fn test_prepare_note_batch_md_calendar() {
+        let temp_dir = unique_temp_dir("basalt_test_prepare_md_calendar");
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).unwrap();
-        let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20260926T100000\nSUMMARY:Team sync\nDESCRIPTION:Discuss roadmap\nEND:VEVENT\nEND:VCALENDAR\n";
-        fs::write(temp_dir.join("team.ics"), ics).unwrap();
-        let paths = vec![temp_dir.join("team.ics").to_str().unwrap().to_string()];
+        let md = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\nDTSTART:20260926T100000\nSUMMARY:Team sync\nDESCRIPTION:Discuss roadmap\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        fs::write(temp_dir.join("team.md"), md).unwrap();
+        let paths = vec![temp_dir.join("team.md").to_str().unwrap().to_string()];
         let prepared = prepare_note_batch(&paths);
         assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, LeafKind::calendar());
+        assert_eq!(prepared[0].leaf_kind, LeafKind::Calendar);
         assert!(prepared[0].content.contains("Team sync"));
         assert!(prepared[0].content.contains("Discuss roadmap"));
-        assert!(prepared[0].meta.is_none());
+        assert!(prepared[0].meta.is_some());
         fs::remove_dir_all(&temp_dir).unwrap();
     }
 }

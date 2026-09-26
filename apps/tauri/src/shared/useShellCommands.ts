@@ -47,6 +47,10 @@ export function useShellCommands(ws: AppContextValue) {
       ws.controller.createKanbanInstant,
     );
     commandService.registerCommand(
+      "calendar:new",
+      ws.controller.createCalendarInstant,
+    );
+    commandService.registerCommand(
       "app:delete-file",
       ws.controller.handleDeleteFromCommands,
     );
@@ -61,7 +65,7 @@ export function useShellCommands(ws: AppContextValue) {
       commandService.unregister("app:new-canvas");
       commandService.unregister("app:new-drawing");
       commandService.unregister("kanban:create-board");
-      commandService.unregister("app:delete-file");
+      commandService.unregister("calendar:new");
       commandService.unregister("vault:pick-and-set");
     };
   }, [
@@ -70,6 +74,7 @@ export function useShellCommands(ws: AppContextValue) {
     ws.controller.createCanvasInstant,
     ws.controller.createDrawingInstant,
     ws.controller.createKanbanInstant,
+    ws.controller.createCalendarInstant,
     ws.controller.handleDeleteFromCommands,
     ws.mutations.pickAndSetVault,
   ]);

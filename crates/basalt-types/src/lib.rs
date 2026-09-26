@@ -8,7 +8,7 @@ pub use frontmatter::{
     FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
     FrontmatterValue, PropertyType,
 };
-pub use leaf_kind::{CALENDAR_LEAF_KIND, LeafKind};
+pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
 pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult};
 pub use task::{
@@ -21,7 +21,7 @@ pub mod value;
 pub mod wikilink;
 
 pub use path_utils::{
-    is_calendar_path, is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
     is_searchable_path, mtime_secs, resolve_creation_path, stem_lower, stem_of,
     parse_frontmatter_timestamps, PathError,
 };

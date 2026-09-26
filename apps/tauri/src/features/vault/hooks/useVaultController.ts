@@ -51,6 +51,7 @@ export interface UseVaultControllerReturn {
   createCanvasInstant: () => Promise<void>;
   createDrawingInstant: () => Promise<void>;
   createKanbanInstant: () => Promise<void>;
+  createCalendarInstant: () => Promise<void>;
   startFolderInline: () => void;
   cutIds: Set<string>;
   canPasteToMenuTarget: boolean;
@@ -176,6 +177,7 @@ export function useVaultController(
     createCanvasInstant,
     createDrawingInstant,
     createKanbanInstant,
+    createCalendarInstant,
     startFolderInline,
   } = useMemo(
     () =>
@@ -291,6 +293,7 @@ export function useVaultController(
     createCanvasInstant,
     createDrawingInstant,
     createKanbanInstant,
+    createCalendarInstant,
     startFolderInline,
     cutIds,
     canPasteToMenuTarget,

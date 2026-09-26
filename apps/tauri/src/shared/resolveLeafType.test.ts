@@ -41,7 +41,7 @@ describe("resolveLeafType", () => {
     leafRegistry.register({
       type: "calendar",
       name: "Calendar",
-      extensions: [".ics"],
+      extensions: [],
       component: () => null,
     });
   });
@@ -51,10 +51,9 @@ describe("resolveLeafType", () => {
   });
   it("uses the extension fast path without any IPC — non-markdown paths only", async () => {
     mockedInvoke.mockResolvedValue("markdown");
-    // `.excalidraw` / `.canvas` / `.ics` are unambiguous: extension decides.
+    // `.excalidraw` / `.canvas` are unambiguous: extension decides.
     expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
     expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
-    expect(await resolveLeafType("Calendars/Work.ics")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
@@ -72,9 +71,9 @@ describe("resolveLeafType", () => {
     mockedInvoke.mockResolvedValue("drawing");
     expect(await resolveLeafType("carfleet.md", "drawing")).toBe("drawing");
     expect(await resolveLeafType("board.md", "kanban")).toBe("kanban");
+    expect(await resolveLeafType("events.md", "calendar")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
-
   it("routes a renamed drawing (.md carrying the marker) to the drawing leaf", async () => {
     mockedInvoke.mockResolvedValue("drawing");
     expect(await resolveLeafType("carfleet.md")).toBe("drawing");
@@ -82,7 +81,6 @@ describe("resolveLeafType", () => {
       path: "carfleet.md",
     });
   });
-
   it("routes a renamed kanban board (.md carrying the kanban marker) to the kanban leaf", async () => {
     mockedInvoke.mockResolvedValue("kanban");
     expect(await resolveLeafType("board.md")).toBe("kanban");
@@ -91,6 +89,13 @@ describe("resolveLeafType", () => {
     });
   });
 
+  it("routes a marker calendar note (.md carrying the calendar marker) to the calendar leaf", async () => {
+    mockedInvoke.mockResolvedValue("calendar");
+    expect(await resolveLeafType("events.md")).toBe("calendar");
+    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
+      path: "events.md",
+    });
+  });
   it("keeps plain markdown as markdown", async () => {
     mockedInvoke.mockResolvedValue("markdown");
     expect(await resolveLeafType("notes.md")).toBe("markdown");

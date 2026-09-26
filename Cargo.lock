@@ -292,6 +292,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "basalt-calendar"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "basalt-canvas"
 version = "0.1.0"
 dependencies = [
@@ -420,6 +427,7 @@ dependencies = [
 name = "basalt-vault"
 version = "0.1.0"
 dependencies = [
+ "basalt-calendar",
  "basalt-canvas",
  "basalt-drawing",
  "basalt-graph",
@@ -5252,6 +5260,7 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 name = "tauri"
 version = "0.2.0"
 dependencies = [
+ "basalt-calendar",
  "basalt-canvas",
  "basalt-drawing",
  "basalt-graph",

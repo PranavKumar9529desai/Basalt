@@ -14,6 +14,7 @@ export interface CreateActions {
   createCanvasInstant: () => Promise<void>;
   createDrawingInstant: () => Promise<void>;
   createKanbanInstant: () => Promise<void>;
+  createCalendarInstant: () => Promise<void>;
   startFolderInline: () => void;
 }
 
@@ -70,6 +71,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
     });
     await refreshTree();
   };
+
   const createKanbanInstant = async () => {
     const ctx = deriveParentContext();
     if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
@@ -86,6 +88,22 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
     await refreshTree();
   };
 
+  const createCalendarInstant = async () => {
+    const ctx = deriveParentContext();
+    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    const result = await mutations.createUntitledCalendar(
+      ctx.parentRelPath || undefined,
+    );
+    if (!result) return;
+    void editor.loadNote({
+      name: result.name,
+      path: result.path,
+      renameOnOpen: true,
+      leafType: "calendar",
+    });
+    await refreshTree();
+  };
+
   const startFolderInline = () => {
     const ctx = deriveParentContext();
     if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
@@ -97,6 +115,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
     createCanvasInstant,
     createDrawingInstant,
     createKanbanInstant,
+    createCalendarInstant,
     startFolderInline,
   };
 }

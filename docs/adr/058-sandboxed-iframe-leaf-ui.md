@@ -49,16 +49,16 @@ my-plugin/
 - host→iframe: `{ kind: "basalt:event", name, payload }` per snapshot on the three leaf channels; `{ kind: "basalt:theme", theme }` on theme change.
 - iframe→host: `{ kind: "basalt:ready" }` on boot (triggers the snapshot request); `{ kind: "basalt:emit", name, payload }` for guest-bound ops, forwarded through the existing `dispatch_plugin_event` path. No new IPC, no WIT change (0.2.0 carries everything).
 
-### 2.4 First proof: calendar migration
+### 2.4 First proof: calendar migration (retired — see ADR-059)
 
-The FullCalendar month/week/day/agenda renderer moved from `shared/CalendarLeafHost` (deleted, app FullCalendar deps removed) into `plugins/examples/calendar/ui/` as an isolated bundle. Same snapshot/mutate channels, same `.ics` persistence — only the pixel owner changed, from app to plugin.
+The FullCalendar renderer lived briefly in `plugins/examples/calendar/ui/` as the pipeline proof (moved from `shared/CalendarLeafHost`, deleted). The calendar has since migrated to a core Markdown feature (ADR-059). The pipeline itself is unchanged.
 
 ---
 
 ## 3. Consequences
 
-- **Positive:** Third parties can ship Obsidian-class panes with `manifest.json` + `plugin.wasm` + `ui/` and nothing else. The authoring guide §4.1 is the contract; the calendar `ui/` is the working template.
+- **Positive:** Third parties can ship Obsidian-class panes with `manifest.json` + `plugin.wasm` + `ui/` and nothing else. The authoring guide §4.1 is the contract (calendar migrated to core, ADR-059).
 - **Positive:** Backward compatible — plugins without `ui/` render exactly as before in the generic JSON host.
 - **Positive:** Sandbox by construction — the iframe's only powers are `postMessage` and the guest's capability-gated WIT imports. A malicious renderer can at most lie about its own pixels.
 - **Negative:** One iframe per open leaf (VS Code's own "use webviews sparingly" caveat applies); each bundle carries its own framework weight (~500KB for FullCalendar, inlined). Lazy mount (only when the leaf opens) keeps boot/TTI untouched.
-- **Verification:** host suite (`leaves_of` carries `ui_dir`), `calendar_guest` e2e (register → skeleton → CRUD → disable-detach), bridge unit contract (ready/emit/event/theme shapes), manual: installed vault copy renders the grid from `ui/index.html` with no app renderer present.
+- **Verification:** host suite (`leaves_of` carries `ui_dir`), `leaf_lab_guest` e2e (register → snapshot → command → tick re-emit → disable-detach), bridge unit contract (ready/emit/event/theme shapes), manual: installed vault copy renders the grid from `ui/index.html` with no app renderer present.

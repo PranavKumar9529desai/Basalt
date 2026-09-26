@@ -4,9 +4,10 @@
 //! is the judge — a renamed drawing/board still classifies correctly, and a
 //! plain note named `foo.excalidraw.md` is markdown, not a drawing.
 
+use basalt_calendar::is_calendar_content;
 use basalt_drawing::is_drawing_content;
 use basalt_kanban::is_kanban_content;
-use basalt_types::{is_calendar_path, is_canvas_path, is_drawing_path, is_md_path, LeafKind};
+use basalt_types::{is_canvas_path, is_drawing_path, is_md_path, LeafKind};
 use std::path::Path;
 /// Classify the document leaf a path opens as.
 ///
@@ -25,6 +26,8 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
                     LeafKind::Drawing
                 } else if is_kanban_content(c) {
                     LeafKind::Kanban
+                } else if is_calendar_content(c) {
+                    LeafKind::Calendar
                 } else {
                     LeafKind::Markdown
                 }
@@ -41,8 +44,6 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
         LeafKind::Canvas
     } else if is_drawing_path(path) {
         LeafKind::Drawing
-    } else if is_calendar_path(path) {
-        LeafKind::calendar()
     } else {
         LeafKind::Markdown
     }
@@ -119,14 +120,22 @@ mod tests {
         );
     }
     #[test]
-    fn ics_is_calendar_regardless_of_content() {
+    fn marker_calendar_md_is_calendar() {
+        let cal = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n```\n";
+        assert_eq!(
+            classify_leaf(Path::new("events.md"), Some(cal)),
+            LeafKind::Calendar
+        );
+        // Marker without a parseable block soft-fails to markdown.
+        let broken = "---\ncalendar-plugin: calendar\n---\n\nNo block here\n";
+        assert_eq!(
+            classify_leaf(Path::new("events.md"), Some(broken)),
+            LeafKind::Markdown
+        );
+        // `.ics` files are plain assets again.
         assert_eq!(
             classify_leaf(Path::new("team.ics"), Some("BEGIN:VCALENDAR")),
-            LeafKind::calendar()
-        );
-        assert_eq!(
-            classify_leaf(Path::new("TEAM.ICS"), None),
-            LeafKind::calendar()
+            LeafKind::Markdown
         );
     }
 }

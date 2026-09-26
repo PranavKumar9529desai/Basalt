@@ -19,7 +19,8 @@ pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
 /// mtimes would never reindex.
 /// v6: `.ics` paths are notes (`Custom("calendar")`) — v5 caches omit them
 /// or carry them as assets.
-pub const CACHE_VERSION: u32 = 6;
+/// v7: `.ics` paths are assets again; `.md` calendar notes carry `Calendar` kind.
+pub const CACHE_VERSION: u32 = 7;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {

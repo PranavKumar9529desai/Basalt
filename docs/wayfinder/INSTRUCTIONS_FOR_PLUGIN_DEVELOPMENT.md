@@ -204,7 +204,7 @@ my-plugin/
     └── src/{main.tsx, App.tsx, bridge.ts, index.css}
 ```
 
-- **Build**: `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets; `vite-plugin-singlefile`). Copy `plugins/examples/calendar/ui/` as the template.
+- **Build**: `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets; `vite-plugin-singlefile`) under your plugin's `ui/` dir (calendar migrated to core, ADR-059).
 - **Install**: `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`. The host mounts `<plugin_dir>/ui/index.html` in a `sandbox="allow-scripts"` iframe over `asset://` when it exists; absent = generic JSON host.
 - **Bridge** (`postMessage`, see `ui/src/bridge.ts`): host→iframe `{ kind: "basalt:event", name, payload }` per snapshot on the leaf channels + `{ kind: "basalt:theme", theme }`; iframe→host `{ kind: "basalt:ready" }` on boot (triggers the snapshot request) and `{ kind: "basalt:emit", name, payload }` for guest-bound ops (forwarded via `dispatch_plugin_event`).
 - **Theme**: the host pushes live `--sat-*` values over `basalt:theme` on iframe ready + every `data-theme` flip (CSS variables can't cross the sandbox boundary, so values are pushed, not shared). Style everything off `var(--sat-*)`; keep a `:root` fallback palette for first paint + set `color-scheme` so native controls (date pickers, scrollbars) match until the first theme lands. `bridge.ts:applyTheme` already applies it — no guest/WIT change.

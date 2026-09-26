@@ -8,7 +8,7 @@ export interface DayActivity {
   unfinished_tasks: number;
 }
 
-/** A day cell in the calendar grid. */
+/** A day cell in the calendar grid (dock view). */
 export interface CalendarDay {
   /** The date this cell represents. */
   date: Date;
@@ -18,4 +18,36 @@ export interface CalendarDay {
   isToday: boolean;
   /** Activity data, if available (undefined for days outside the fetched range). */
   activity?: DayActivity;
+}
+
+/**
+ * Frontend mirror of the `basalt-calendar` serde model.
+ *
+ * Field names match the Rust structs byte-for-byte (snake_case, `allDay`)
+ * because the model crosses IPC verbatim via `invoke("save_calendar",
+ * { model })`. `raw_lines` never leaves Rust (`#[serde(skip)]`), so the
+ * frontend never sees it — unknown ICS lines survive the round-trip
+ * invisibly.
+ */
+
+export interface CalendarEvent {
+  uid: string;
+  title: string;
+  /** ISO without offset (`2026-09-26T10:00:00`) or date (`2026-09-26`). */
+  start: string;
+  end?: string;
+  allDay: boolean;
+  description?: string;
+}
+
+export interface CalendarModel {
+  /** Verbatim frontmatter block incl. closing `---` (or null). */
+  frontmatter: string | null;
+  events: CalendarEvent[];
+  /** Verbatim VCALENDAR shell lines outside any VEVENT. */
+  shell_lines: string[];
+  /** Verbatim text between frontmatter and the opening ```ics fence. */
+  prefix: string;
+  /** Verbatim text after the closing fence. */
+  suffix: string;
 }
