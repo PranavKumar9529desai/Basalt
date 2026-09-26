@@ -55,5 +55,5 @@ A `<ThemeCarousel />` container that accepts a list of themes and the active ind
   fan); transitions tightened from 200/160ms to 150ms `cubic-bezier(0.2, 0, 0, 1)`
   — i.e. this file's 360ms `cubic-bezier(0.22, 1, 0.36, 1)` line above is
   superseded; the 40px-blur shadow rides the selected card only (flank cards
-  `shadow-md`); `will-change` limited to `absOffset <= 1`. Measured by
+  `shadow-md`). `will-change` is unchanged from the original. Measured by
   `dev:bench:theme-carousel`.

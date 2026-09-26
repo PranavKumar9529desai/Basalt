@@ -21,6 +21,7 @@ export interface ThemeCarouselProps {
 // into place and pays its mount cost inside the band.
 const VISIBLE_HALF = 2;
 const MOUNT_HALF = VISIBLE_HALF + 1;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
 /**
  * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
@@ -103,8 +104,6 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
         {visibleCards.map(({ theme, index, offset, absOffset }) => {
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
-          // Outside the visible fan: mounted and positioned, but not painted,
-          // clickable, or focusable until it slides in.
           const staged = absOffset > VISIBLE_HALF;
 
           // 3D positioning calculation with premium Omarchy depth
@@ -129,21 +128,13 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 // Staged: hold `visibility` until the fade-out finishes, so a
                 // departing card fades instead of blinking away. Visible: no
                 // delay, so an arriving card is lit from its first frame.
-                transition: staged
-                  ? "transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s 150ms"
-                  : "transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s",
+                transition: `transform 150ms ${EASE}, opacity 150ms ${EASE}, visibility 0s${staged ? " 150ms" : ""}`,
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
-                // Only the cards nearest the centre move far enough to deserve
-                // their own layer, and they animate both properties; promoting
-                // the whole fan pins five permanent 760x480 layers in memory.
-                willChange: absOffset <= 1 ? "transform, opacity" : undefined,
-                // `visibility` also keeps staged cards out of the tab order.
-                // `contain: paint` is deliberately unused — it would clip the
-                // card's own box-shadow.
+                willChange: "transform, opacity",
+                // `visibility: hidden` alone also takes the staged card out of
+                // painting, hit-testing and the tab order.
                 visibility: staged ? "hidden" : undefined,
-                pointerEvents: staged ? "none" : undefined,
-                contain: staged ? "layout style" : undefined,
               }}
               className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer"}`}
             >

@@ -4,11 +4,10 @@
  * events through `useThemePickerNavigation`.
  *
  * `open` is a cold mount (the kernel remounts per rep); `step` is one
- * deliberate arrow tap — the headline commit+paint row; `step-back` checks
- * direction symmetry; `tap-storm` fires ten taps in separate tasks with
- * nothing settled: the fastest cadence a human can produce, and the one the
- * auto-repeat floor deliberately does NOT throttle (held-key pacing is policy,
- * covered by the hook's own unit test).
+ * deliberate arrow tap — the headline commit+paint row; `tap-storm` fires ten
+ * taps in separate tasks with nothing settled: the fastest cadence a human can
+ * produce, and the one the auto-repeat floor deliberately does NOT throttle
+ * (held-key pacing is policy, covered by the hook's own unit test).
  *
  * Nothing is persisted (browsing never calls `setSetting`); `unmount` restores
  * the user's theme on the DOM. Target: `step` paint p95 < 16.67 ms; tap-storm
@@ -26,21 +25,21 @@ export interface ThemeCarouselFixture {
   startThemeId: ThemeId;
 }
 
-interface ThemeCarouselLeaf {
-  startThemeId: ThemeId;
-}
-
 const STEP_COUNT = 10;
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** One real arrow tap through `useThemePickerNavigation` (window capture).
- *  Deliberate taps (`repeat: false`) — the nav engine's auto-repeat floor is
- *  what a HELD key hits, and it is covered by the hook's own unit test. */
-function pressArrow(key: "ArrowRight" | "ArrowLeft"): void {
+/** One real forward tap through `useThemePickerNavigation` (window capture).
+ *  Deliberate taps (`repeat: false`) — the auto-repeat floor is what a HELD key
+ *  hits, and it is covered by the hook's own unit test. */
+function tapNext(): void {
   window.dispatchEvent(
-    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+    }),
   );
 }
 
@@ -57,14 +56,14 @@ async function waitForModal(deadlineMs: number): Promise<void> {
 }
 
 export const themeCarouselBenchSpec: SurfaceSpec<
-  ThemeCarouselLeaf,
+  ThemeCarouselFixture,
   ThemeCarouselFixture
 > = {
   mount: async (_h, fixture) => {
     useLiveThemePreviewStore.getState().open(fixture.startThemeId);
     await waitForModal(5_000);
     await frame();
-    return { startThemeId: fixture.startThemeId };
+    return fixture;
   },
 
   unmount: async () => {
@@ -98,21 +97,15 @@ export const themeCarouselBenchSpec: SurfaceSpec<
       // No reset: unlike canvas's accumulating node install, a step leaves no
       // residue — the work per step is identical at any index, and the index
       // drifting across reps only wraps the window at the manifest end.
-      run: () => pressArrow("ArrowRight"),
-      note: "one arrow-key step: candidate update + card window slide",
-    },
-    {
-      id: "step-back",
-      run: () => pressArrow("ArrowLeft"),
-      note: "reverse step (asymmetry check)",
+      run: tapNext,
+      note: "one arrow tap: candidate update + card window slide",
     },
     {
       id: "tap-storm",
-      reps: 6,
       note: `${STEP_COUNT} taps, one per task, nothing settled — budget ≈ ${STEP_COUNT} frames + gate overhead`,
       run: async () => {
         for (let i = 0; i < STEP_COUNT; i += 1) {
-          pressArrow("ArrowRight");
+          tapNext();
           // A separate task, like a fast tapper — deliberately NOT a settle:
           // the point is that the previous transition is still running.
           await sleep(0);

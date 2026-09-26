@@ -88,9 +88,8 @@ describe("ThemeCarousel", () => {
 
     const staged = container.querySelector("button[data-theme='t1']")
       ?.parentElement as HTMLElement | null;
-    // Hidden + inert: no paint, no hit-testing, not in the tab order.
+    // Hidden means not painted, not hit-testable, not in the tab order.
     expect(staged?.style.visibility).toBe("hidden");
-    expect(staged?.style.pointerEvents).toBe("none");
 
     // The fan the user sees is still five cards wide.
     const visible = cards.filter(
