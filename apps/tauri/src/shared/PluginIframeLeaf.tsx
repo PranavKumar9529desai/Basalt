@@ -3,6 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
+import { useTabsStore } from "../features/tabs";
 import { ensureMediaServerUrl, isLinux, mediaUrlFor } from "./mediaServer";
 import { pluginEventBus } from "./pluginEventBus";
 
@@ -38,6 +39,34 @@ function collectSatTokens(): Record<string, string> {
       }
     }
   }
+
+  // Ensure key foundational tokens are always resolved
+  const coreTokens = [
+    "--sat-editor-background",
+    "--sat-surface-1",
+    "--sat-surface-2",
+    "--sat-surface-3",
+    "--sat-text-primary",
+    "--sat-text-secondary",
+    "--sat-text-muted",
+    "--sat-accent-primary",
+    "--sat-accent-hover",
+    "--sat-layout-border",
+    "--sat-state-success",
+    "--sat-state-warning",
+    "--sat-state-danger",
+  ];
+  for (const token of coreTokens) {
+    if (!(token in theme)) {
+      const val = computed.getPropertyValue(token).trim();
+      if (val) theme[token] = val;
+    }
+  }
+
+  if (!theme["--sat-editor-background"] && theme["--sat-surface-1"]) {
+    theme["--sat-editor-background"] = theme["--sat-surface-1"];
+  }
+
   return theme;
 }
 
@@ -113,6 +142,23 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       } else if (msg?.kind === "basalt:ready") {
         post({ kind: "basalt:theme", theme: collectSatTokens() });
         pluginEventBus.emit(`${pluginId}${REQUEST_EVENT_SUFFIX}`, "");
+      } else if (msg?.kind === "basalt:toggle-fullscreen") {
+        const store = useTabsStore.getState();
+        const leftCollapsed = store.docks.left?.collapsed ?? false;
+        const rightCollapsed = store.docks.right?.collapsed ?? false;
+        // Distraction-free: collapse both sidebars when entering fullscreen, restore on exit
+        if (!leftCollapsed || !rightCollapsed) {
+          store.dockSetCollapsed("left", true);
+          store.dockSetCollapsed("right", true);
+        } else {
+          store.dockSetCollapsed("left", false);
+          store.dockSetCollapsed("right", false);
+        }
+        if (!document.fullscreenElement) {
+          void document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          void document.exitFullscreen().catch(() => {});
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -138,6 +184,7 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       cleanup?.();
     };
   }, [pluginId, leafType, tab.id]);
+
   if (!entryUrl) return null;
   return (
     <iframe
@@ -145,7 +192,10 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       title={`${pluginId}:${leafType}`}
       src={entryUrl}
       sandbox="allow-scripts"
-      className="h-full w-full border-0 bg-[var(--sat-surface-1)]"
+      className="h-full w-full border-0 bg-[var(--sat-editor-background,var(--sat-surface-1))]"
+      onLoad={() => {
+        frameRef.current?.contentWindow?.focus();
+      }}
     />
   );
 }

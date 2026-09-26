@@ -25,7 +25,7 @@ import {
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
 import { cn } from "@workspace/ui/lib/utils";
-import type { LeafTabInfo, RenameResult } from "@workspace/views";
+import { leafRegistry, type LeafTabInfo, type RenameResult } from "@workspace/views";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRenameSignalStore } from "../features/editor";
 import { useTabsStore } from "../features/tabs";
@@ -91,6 +91,11 @@ export function LeafHeader({
   // `.excalidraw`, `.canvas`) — a drawing shows its base name only.
   const titleParts = (() => {
     if (tab.path === "view://graph") return ["Graph view"];
+    if (tab.path.startsWith("view://")) {
+      const leafType = tab.path.slice("view://".length);
+      const reg = leafRegistry.get(leafType);
+      return [reg?.name ?? tab.title ?? leafType];
+    }
     const relative =
       vaultPath && tab.path.startsWith(`${vaultPath}/`)
         ? tab.path.slice(vaultPath.length + 1)
