@@ -1,10 +1,9 @@
 import type { LeafProps } from "@workspace/views";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
 import { pluginEventBus } from "./pluginEventBus";
-import type { PluginLeafHostProps } from "./PluginLeafHost";
 
 export interface PluginIframeLeafProps extends LeafProps {
   leafType: string;
@@ -23,9 +22,9 @@ const REQUEST_EVENT_SUFFIX = ":ui:request";
  * assets, zero app imports). This host mounts it in a sandboxed iframe and
  * bridges the two worlds over `postMessage`:
  *
- * - host→iframe: `{ kind: "basalt:tab", tab }` on mount, `{ kind:
- *   "basalt:event", name, payload }` for every `plugin://event` on the leaf
- *   channels, `{ kind: "basalt:theme", theme }` on theme change.
+ * - host→iframe: `{ kind: "basalt:event", name, payload }` for every
+ *   `plugin://event` on the leaf channels, `{ kind: "basalt:theme", theme }`
+ *   on theme change.
  * - iframe→host: `{ kind: "basalt:emit", name, payload }` → forwarded through
  *   `dispatch_plugin_event` to the guest; `{ kind: "basalt:ready" }` →
  *   triggers the initial snapshot request.
@@ -37,11 +36,7 @@ const REQUEST_EVENT_SUFFIX = ":ui:request";
  */
 export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIframeLeafProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const [entryUrl, setEntryUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    setEntryUrl(convertFileSrc(`${uiDir}/index.html`));
-  }, [uiDir]);
+  const entryUrl = convertFileSrc(`${uiDir}/index.html`);
 
   useEffect(() => {
     const frame = () => frameRef.current?.contentWindow;
@@ -71,7 +66,6 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       if (msg?.kind === "basalt:emit" && typeof msg.name === "string") {
         pluginEventBus.emit(msg.name, msg.payload ?? "");
       } else if (msg?.kind === "basalt:ready") {
-        post({ kind: "basalt:tab", tab: { id: tab.id, path: tab.path, title: tab.title } });
         pluginEventBus.emit(`${pluginId}${REQUEST_EVENT_SUFFIX}`, "");
       }
     };
@@ -85,10 +79,7 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       window.removeEventListener("message", onMessage);
       cleanup?.();
     };
-  }, [pluginId, leafType, tab.id, tab.path, tab.title]);
-
-  // Back-compat: the generic JSON host props carry no uiDir — the bridge
-  // always passes it for bundled renderers, so this is unreachable.
+  }, [pluginId, leafType, tab.id]);
   if (!entryUrl) return null;
   return (
     <iframe
@@ -101,5 +92,3 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
   );
 }
 
-/** Alias matching the ADR-057 host naming (`PluginLeafHost` renders JSON). */
-export type { PluginLeafHostProps };

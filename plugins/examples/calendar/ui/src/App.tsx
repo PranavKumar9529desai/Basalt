@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, {
@@ -38,8 +38,7 @@ function fromLocalInput(value: string, allDay: boolean): string {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => getSnapshot());
-  const [view, setView] = useState<CalendarView>("dayGridMonth");
-  const [calendarApi, setCalendarApi] = useState<{ changeView: (v: string) => void } | null>(null);
+  const calendarRef = useRef<FullCalendar | null>(null);
   const [dialog, setDialog] = useState<
     | { mode: "create"; date: string }
     | { mode: "edit"; event: SnapshotEvent }
@@ -89,26 +88,15 @@ export function App() {
   const submitDialog = () => {
     if (!snapshot || !dialog || form.title.trim().length === 0) return;
     const start = fromLocalInput(form.date, form.allDay);
-    if (dialog.mode === "create") {
-      mutate({
-        op: "create",
-        path: snapshot.path,
-        title: form.title.trim(),
-        start,
-        allDay: form.allDay,
-        description: form.description,
-      });
-    } else {
-      mutate({
-        op: "edit",
-        path: snapshot.path,
-        uid: dialog.event.uid,
-        title: form.title.trim(),
-        start,
-        allDay: form.allDay,
-        description: form.description,
-      });
-    }
+    mutate({
+      op: dialog.mode,
+      path: snapshot.path,
+      ...(dialog.mode === "edit" ? { uid: dialog.event.uid } : {}),
+      title: form.title.trim(),
+      start,
+      allDay: form.allDay,
+      description: form.description,
+    });
     setDialog(null);
   };
 
@@ -135,15 +123,11 @@ export function App() {
     mutate({ op: "move", path: snapshot?.path, uid: id, start: next });
   };
 
-  const onEventDrop = (arg: EventDropArg) =>
+  const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) =>
     moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
-
-  const onEventResize = (arg: EventResizeDoneArg) =>
-    moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
-
   const switchView = (next: CalendarView) => {
     setView(next);
-    calendarApi?.changeView(next);
+    calendarRef.current?.getApi().changeView(next);
   };
 
   if (!snapshot) {
@@ -186,12 +170,7 @@ export function App() {
 
       <div className="calendar-grid">
         <FullCalendar
-          ref={(ref) => {
-            const api = ref?.getApi();
-            if (api && api !== (calendarApi as unknown)) {
-              setCalendarApi({ changeView: (v: string) => api.changeView(v) });
-            }
-          }}
+          ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           initialView={view}
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
@@ -205,7 +184,7 @@ export function App() {
           dateClick={onDateClick}
           eventClick={onEventClick}
           eventDrop={onEventDrop}
-          eventResize={onEventResize}
+          eventResize={onEventDrop}
         />
       </div>
 
