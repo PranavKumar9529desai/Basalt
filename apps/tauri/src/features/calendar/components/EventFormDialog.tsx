@@ -26,9 +26,19 @@ export interface EventFormState {
 }
 
 export type EventDialogTarget =
-  | { mode: "create"; date: string }
+  | { mode: "create" }
   | { mode: "edit"; event: CalendarEvent }
   | null;
+
+/** Blank form for a new event (its own type's default lives here). */
+export const EMPTY_FORM: EventFormState = {
+  title: "",
+  date: "",
+  endDate: "",
+  allDay: false,
+  description: "",
+  color: undefined,
+};
 
 /** Event chips paint `--sat-*` tokens, never raw hex (ADR-002). */
 export const EVENT_COLORS: { id: string; label: string; token: string }[] = [

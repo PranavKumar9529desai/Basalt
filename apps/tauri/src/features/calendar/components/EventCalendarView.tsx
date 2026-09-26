@@ -28,6 +28,7 @@ import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import {
+  EMPTY_FORM,
   EventFormDialog,
   EVENT_COLORS,
   type EventDialogTarget,
@@ -55,21 +56,32 @@ const VIEW_TABS: { id: ViewId; label: string }[] = [
   { id: "listWeek", label: "Agenda" },
 ];
 
-const EMPTY_FORM: EventFormState = {
-  title: "",
-  date: "",
-  endDate: "",
-  allDay: false,
-  description: "",
-  color: undefined,
+const VIEW_BY_KEY: Record<string, ViewId> = {
+  m: "dayGridMonth",
+  w: "timeGridWeek",
+  d: "timeGridDay",
+  a: "listWeek",
 };
 
-/** Event chips paint `--sat-*` tokens, never raw hex (ADR-002). */
 function colorToken(id: string | undefined): string | undefined {
   return EVENT_COLORS.find((c) => c.id === id)?.token;
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/** `2026-09-26T10:00:00` -> `2026-09-26T10:00` for `<input type=datetime-local>`. */
+const toLocalInput = (iso: string): string =>
+  iso.length >= 16 ? iso.slice(0, 16) : iso;
+
+/** `<input type=datetime-local>` back to the model's ISO shape. */
+const fromLocalInput = (value: string, allDay: boolean): string =>
+  allDay ? value.slice(0, 10) : value.length === 16 ? `${value}:00` : value;
+
+const toLocalDay = (d: Date): string =>
+  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+const toLocalDateTime = (d: Date): string =>
+  `${toLocalDay(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
 
 export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafProps) {
@@ -116,21 +128,17 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
   const openCreate = (date: string, timed: boolean, endDate?: string) => {
     setForm({
       ...EMPTY_FORM,
-      date: timed ? date.slice(0, 16) : `${date.slice(0, 10)}T09:00`,
-      endDate: endDate ? endDate.slice(0, 16) : "",
+      date: timed ? toLocalInput(date) : `${date.slice(0, 10)}T09:00`,
+      endDate: endDate ? toLocalInput(endDate) : "",
       allDay: !timed,
     });
-    setDialog({ mode: "create", date });
+    setDialog({ mode: "create" });
   };
   const openEdit = (event: CalendarEvent) => {
     setForm({
       title: event.title,
-      date: event.start.length >= 16 ? event.start.slice(0, 16) : event.start,
-      endDate: event.end
-        ? event.end.length >= 16
-          ? event.end.slice(0, 16)
-          : event.end
-        : "",
+      date: toLocalInput(event.start),
+      endDate: event.end ? toLocalInput(event.end) : "",
       allDay: event.allDay,
       description: event.description ?? "",
       color: event.color,
@@ -140,28 +148,23 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
 
   const submitDialog = () => {
     if (!dialog || form.title.trim().length === 0) return;
-    const toIso = (value: string) =>
-      form.allDay
-        ? value.slice(0, 10)
-        : value.length === 16
-          ? `${value}:00`
-          : value;
-    const start = toIso(form.date);
-    const end = form.endDate ? toIso(form.endDate) : undefined;
+    const start = fromLocalInput(form.date, form.allDay);
+    const end = form.endDate ? fromLocalInput(form.endDate, form.allDay) : undefined;
     if (dialog.mode === "edit") {
       const uid = dialog.event.uid;
-      const status = isDone(dialog.event) ? "COMPLETED" : dialog.event.status;
       applyMutation((m) =>
-        editEvent(m, uid, {
-          title: form.title.trim(),
-          start,
-          end,
-          allDay: form.allDay,
-          description: form.description,
-        }),
+        setColor(
+          editEvent(m, uid, {
+            title: form.title.trim(),
+            start,
+            end,
+            allDay: form.allDay,
+            description: form.description,
+          }),
+          uid,
+          form.color,
+        ),
       );
-      applyMutation((m) => setColor(m, uid, form.color));
-      if (status) applyMutation((m) => setDone(m, uid, status === "COMPLETED"));
     } else {
       applyMutation((m) =>
         addEvent(
@@ -193,26 +196,25 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
   };
 
   const onDateClick = (arg: DateClickArg) => {
-    openCreate(
-      arg.dateStr.length >= 16 ? arg.dateStr.slice(0, 16) : arg.dateStr,
-      !arg.allDay,
-    );
+    openCreate(arg.dateStr, !arg.allDay);
   };
 
   const onEventClick = (arg: EventClickArg) => {
     const found = model.events.find((e) => e.uid === arg.event.id);
     if (found) openEdit(found);
   };
-  const moveTo = (id: string, start: Date | null, allDay: boolean, revert: () => void) => {
-    if (!start) return revert();
-    const day = `${start.getFullYear()}-${pad2(start.getMonth() + 1)}-${pad2(start.getDate())}`;
-    const next = allDay
-      ? day
-      : `${day}T${pad2(start.getHours())}:${pad2(start.getMinutes())}:00`;
-    applyMutation((m) => moveEvent(m, id, { start: next }));
+  const moveTo = (arg: EventDropArg | EventResizeDoneArg) => {
+    const { id, start, end, allDay } = arg.event;
+    if (!start) return arg.revert();
+    const shape = (d: Date) => (allDay ? toLocalDay(d) : toLocalDateTime(d));
+    applyMutation((m) =>
+      moveEvent(m, id, {
+        start: shape(start),
+        end: end ? shape(end) : undefined,
+      }),
+    );
   };
-  const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) =>
-    moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
+  const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) => moveTo(arg);
 
   const switchView = (next: ViewId) => {
     setView(next);
@@ -227,54 +229,42 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
       if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
       const api = apiRef.current;
-      switch (ev.key) {
-        case "t":
-          api?.today();
-          break;
-        case "m":
-          switchView("dayGridMonth");
-          break;
-        case "w":
-          switchView("timeGridWeek");
-          break;
-        case "d":
-          switchView("timeGridDay");
-          break;
-        case "a":
-          switchView("listWeek");
-          break;
-        case "ArrowLeft":
-          api?.prev();
-          break;
-        case "ArrowRight":
-          api?.next();
-          break;
-        case "n":
-          openCreate(api?.view.currentStart.toISOString() ?? "", true);
-          break;
-        case "h":
-          setHideDone((v) => !v);
-          break;
-        case "/":
-          ev.preventDefault();
-          searchRef.current?.focus();
-          break;
-        default:
-          return;
+      const nextView = VIEW_BY_KEY[ev.key];
+      if (nextView) {
+        switchView(nextView);
+      } else {
+        switch (ev.key) {
+          case "t":
+            api?.today();
+            break;
+          case "ArrowLeft":
+            api?.prev();
+            break;
+          case "ArrowRight":
+            api?.next();
+            break;
+          case "n":
+            openCreate(toLocalDateTime(api?.view.currentStart ?? new Date()), true);
+            break;
+          case "/":
+            searchRef.current?.focus();
+            break;
+          case "h":
+            setHideDone((v) => !v);
+            break;
+          default:
+            return;
+        }
       }
       ev.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-    // switchView is stable enough (only touches the ref + local state).
+    // Mounted once: the handlers only touch refs and setState.
   }, []);
 
   const onSelectRange = (arg: DateSelectArg) => {
-    openCreate(
-      arg.startStr.length >= 16 ? arg.startStr.slice(0, 16) : arg.startStr,
-      arg.allDay,
-      arg.endStr,
-    );
+    openCreate(arg.startStr, arg.allDay, arg.endStr);
   };
 
   return (
@@ -335,7 +325,6 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
           dayMaxEvents={3}
           dateClick={onDateClick}
           select={onSelectRange}
-          selectMirror={false}
           eventClick={onEventClick}
           eventDrop={onEventDrop}
           eventResize={onEventDrop}

@@ -74,12 +74,6 @@ export function setDone(
   };
 }
 
-export function toggleDone(model: CalendarModel, uid: string): CalendarModel {
-  const target = model.events.find((e) => e.uid === uid);
-  if (!target) return model;
-  return setDone(model, uid, !isDone(target));
-}
-
 export function setColor(
   model: CalendarModel,
   uid: string,

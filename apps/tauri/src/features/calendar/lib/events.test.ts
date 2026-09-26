@@ -8,7 +8,6 @@ import {
   moveEvent,
   setColor,
   setDone,
-  toggleDone,
   visibleEvents,
 } from "./events";
 import type { CalendarModel } from "../types";
@@ -65,7 +64,6 @@ describe("calendar event ops", () => {
     expect(isDone(done.events[0])).toBe(true);
     expect(isDone(model.events[0])).toBe(false);
     expect(done.events[0].status).toBe("COMPLETED");
-    expect(toggleDone(done, "a").events[0].status).toBe("CONFIRMED");
   });
 
   it("sets and clears an event color", () => {
