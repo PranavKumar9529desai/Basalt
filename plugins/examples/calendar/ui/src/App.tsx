@@ -38,7 +38,7 @@ function fromLocalInput(value: string, allDay: boolean): string {
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(() => getSnapshot());
-  const calendarRef = useRef<FullCalendar | null>(null);
+  const apiRef = useRef<{ changeView: (v: string) => void } | null>(null);
   const [dialog, setDialog] = useState<
     | { mode: "create"; date: string }
     | { mode: "edit"; event: SnapshotEvent }
@@ -127,7 +127,7 @@ export function App() {
     moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
   const switchView = (next: CalendarView) => {
     setView(next);
-    calendarRef.current?.getApi().changeView(next);
+    apiRef.current?.changeView(next);
   };
 
   if (!snapshot) {
@@ -170,8 +170,9 @@ export function App() {
 
       <div className="calendar-grid">
         <FullCalendar
-          ref={calendarRef}
-          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+          ref={(ref: { getApi: () => { changeView: (v: string) => void } } | null) => {
+            apiRef.current = ref?.getApi() ?? null;
+          }}
           initialView={view}
           headerToolbar={{ left: "prev,next today", center: "title", right: "" }}
           height="100%"
