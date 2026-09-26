@@ -1,0 +1,66 @@
+{
+  "id": "linux-omarchy-reddcs",
+  "label": "Linux Omarchy Reddcs",
+  "mode": "dark",
+  "description": "Linux Omarchy Reddcs ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#1c1213",
+      "2": "#6d4745",
+      "3": "#1c1213"
+    },
+    "text": {
+      "primary": "#e3a68c",
+      "muted": "#6d4745",
+      "inverse": "#1c1213"
+    },
+    "accent": {
+      "primary": "#684c59",
+      "strong": "#684c59"
+    },
+    "layout": {
+      "border": "#684c59"
+    },
+    "editor": {
+      "background": "#1c1213",
+      "inlineBg": "#6d4745",
+      "blockquoteBorder": "#684c59",
+      "blockquoteText": "#e3a68c",
+      "codeBg": "#6d4745",
+      "codeMuted": "#6d4745",
+      "codeHoverBg": "#684c59",
+      "codeHoverText": "#e3a68c",
+      "popoverBg": "#1c1213",
+      "popoverBorder": "#684c59",
+      "popoverText": "#e3a68c",
+      "popoverMuted": "#6d4745",
+      "popoverActiveBg": "#684c59",
+      "popoverActiveText": "#684c59",
+      "taskAccent": "#806c61",
+      "heading7": "#e3a68c"
+    },
+    "syntax": {
+      "keyword": "#a63650",
+      "string": "#806c61",
+      "number": "#f28171",
+      "comment": "#6d4745",
+      "function": "#684c59",
+      "type": "#f28171",
+      "variable": "#a87569",
+      "operator": "#684c59",
+      "atom": "#f28171",
+      "property": "#6b6566",
+      "tag": "#a63650",
+      "attribute": "#f28171",
+      "punctuation": "#6d4745",
+      "regexp": "#a63650",
+      "doc": "#6d4745",
+      "macro": "#c24f57",
+      "meta": "#6d4745",
+      "link": "#6b6566",
+      "changed": "#f28171",
+      "deleted": "#c24f57",
+      "inserted": "#806c61"
+    }
+  }
+}

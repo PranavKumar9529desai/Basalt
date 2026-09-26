@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build:tokens": "bun run build.ts",
-    "import:omarchy": "bun run scripts/import-omarchy.ts"
+    "import:omarchy": "bun run scripts/import-omarchy.ts",
+    "import:base16": "bun run scripts/import-base16.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

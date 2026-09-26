@@ -1,0 +1,66 @@
+{
+  "id": "firesky",
+  "label": "Firesky",
+  "mode": "dark",
+  "description": "Firesky ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#0f0f0f",
+      "2": "#4d6b6b",
+      "3": "#1a2424"
+    },
+    "text": {
+      "primary": "#e0d8d0",
+      "muted": "#4d6b6b",
+      "inverse": "#1a2424"
+    },
+    "accent": {
+      "primary": "#2a7a80",
+      "strong": "#52c9cd"
+    },
+    "layout": {
+      "border": "#4d5a5a"
+    },
+    "editor": {
+      "background": "#0f0f0f",
+      "inlineBg": "#4d6b6b",
+      "blockquoteBorder": "#2a7a80",
+      "blockquoteText": "#e0d8d0",
+      "codeBg": "#4d6b6b",
+      "codeMuted": "#4d6b6b",
+      "codeHoverBg": "#4d5a5a",
+      "codeHoverText": "#e0d8d0",
+      "popoverBg": "#0f0f0f",
+      "popoverBorder": "#4d5a5a",
+      "popoverText": "#e0d8d0",
+      "popoverMuted": "#4d6b6b",
+      "popoverActiveBg": "#4d5a5a",
+      "popoverActiveText": "#2a7a80",
+      "taskAccent": "#1a6b6e",
+      "heading7": "#e0d8d0"
+    },
+    "syntax": {
+      "keyword": "#c4753d",
+      "string": "#1a6b6e",
+      "number": "#e6a052",
+      "comment": "#4d6b6b",
+      "function": "#52c9cd",
+      "type": "#e68040",
+      "variable": "#d8d0c8",
+      "operator": "#2a7a80",
+      "atom": "#e6a052",
+      "property": "#40b8b4",
+      "tag": "#c4753d",
+      "attribute": "#e6a052",
+      "punctuation": "#4d6b6b",
+      "regexp": "#e6b375",
+      "doc": "#4d6b6b",
+      "macro": "#e66b40",
+      "meta": "#4d6b6b",
+      "link": "#70e0dd",
+      "changed": "#e68040",
+      "deleted": "#e6441a",
+      "inserted": "#40c4c0"
+    }
+  }
+}

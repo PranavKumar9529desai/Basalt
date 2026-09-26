@@ -1,0 +1,66 @@
+{
+  "id": "material-palenight",
+  "label": "Material Palenight",
+  "mode": "dark",
+  "description": "Material palenight violet dark via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#292D3E",
+      "2": "#444267",
+      "3": "#31304a"
+    },
+    "text": {
+      "primary": "#959DCB",
+      "muted": "#676E95",
+      "inverse": "#31304a"
+    },
+    "accent": {
+      "primary": "#82AAFF",
+      "strong": "#99c9ff"
+    },
+    "layout": {
+      "border": "#32374D"
+    },
+    "editor": {
+      "background": "#292D3E",
+      "inlineBg": "#444267",
+      "blockquoteBorder": "#82AAFF",
+      "blockquoteText": "#959DCB",
+      "codeBg": "#444267",
+      "codeMuted": "#676E95",
+      "codeHoverBg": "#32374D",
+      "codeHoverText": "#959DCB",
+      "popoverBg": "#292D3E",
+      "popoverBorder": "#32374D",
+      "popoverText": "#959DCB",
+      "popoverMuted": "#676E95",
+      "popoverActiveBg": "#32374D",
+      "popoverActiveText": "#82AAFF",
+      "taskAccent": "#C3E88D",
+      "heading7": "#959DCB"
+    },
+    "syntax": {
+      "keyword": "#C792EA",
+      "string": "#C3E88D",
+      "number": "#F78C6C",
+      "comment": "#676E95",
+      "function": "#99c9ff",
+      "type": "#FFCB6B",
+      "variable": "#959DCB",
+      "operator": "#82AAFF",
+      "atom": "#F78C6C",
+      "property": "#89DDFF",
+      "tag": "#C792EA",
+      "attribute": "#FFCB6B",
+      "punctuation": "#676E95",
+      "regexp": "#C792EA",
+      "doc": "#676E95",
+      "macro": "#F07178",
+      "meta": "#676E95",
+      "link": "#89DDFF",
+      "changed": "#FFCB6B",
+      "deleted": "#F07178",
+      "inserted": "#C3E88D"
+    }
+  }
+}

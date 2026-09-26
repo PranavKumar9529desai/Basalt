@@ -1,0 +1,66 @@
+{
+  "id": "github-light",
+  "label": "GitHub Light",
+  "mode": "light",
+  "description": "GitHub Primer light via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#ffffff",
+      "2": "#f6f8fa",
+      "3": "#b1b3b4"
+    },
+    "text": {
+      "primary": "#424a53",
+      "muted": "#8c959f",
+      "inverse": "#ffffff"
+    },
+    "accent": {
+      "primary": "#8250df",
+      "strong": "#995eff"
+    },
+    "layout": {
+      "border": "#afb8c1"
+    },
+    "editor": {
+      "background": "#ffffff",
+      "inlineBg": "#f6f8fa",
+      "blockquoteBorder": "#8250df",
+      "blockquoteText": "#424a53",
+      "codeBg": "#f6f8fa",
+      "codeMuted": "#8c959f",
+      "codeHoverBg": "#afb8c1",
+      "codeHoverText": "#424a53",
+      "popoverBg": "#ffffff",
+      "popoverBorder": "#afb8c1",
+      "popoverText": "#424a53",
+      "popoverMuted": "#8c959f",
+      "popoverActiveBg": "#afb8c1",
+      "popoverActiveText": "#8250df",
+      "taskAccent": "#0a3069",
+      "heading7": "#424a53"
+    },
+    "syntax": {
+      "keyword": "#cf222e",
+      "string": "#0a3069",
+      "number": "#0550ae",
+      "comment": "#8c959f",
+      "function": "#995eff",
+      "type": "#bf8700",
+      "variable": "#32383f",
+      "operator": "#8250df",
+      "atom": "#0550ae",
+      "property": "#116329",
+      "tag": "#cf222e",
+      "attribute": "#bf8700",
+      "punctuation": "#8c959f",
+      "regexp": "#cf222e",
+      "doc": "#8c959f",
+      "macro": "#953800",
+      "meta": "#8c959f",
+      "link": "#116329",
+      "changed": "#bf8700",
+      "deleted": "#953800",
+      "inserted": "#0a3069"
+    }
+  }
+}

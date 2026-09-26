@@ -1,0 +1,66 @@
+{
+  "id": "everforest-light",
+  "label": "Everforest Light",
+  "mode": "light",
+  "description": "Everforest comfortable green light via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#fdf6e3",
+      "2": "#f4f0d9",
+      "3": "#b0ad9c"
+    },
+    "text": {
+      "primary": "#5c6a72",
+      "muted": "#939f91",
+      "inverse": "#fdf6e3"
+    },
+    "accent": {
+      "primary": "#3a94c5",
+      "strong": "#44afe8"
+    },
+    "layout": {
+      "border": "#e6e2cc"
+    },
+    "editor": {
+      "background": "#fdf6e3",
+      "inlineBg": "#f4f0d9",
+      "blockquoteBorder": "#3a94c5",
+      "blockquoteText": "#5c6a72",
+      "codeBg": "#f4f0d9",
+      "codeMuted": "#939f91",
+      "codeHoverBg": "#e6e2cc",
+      "codeHoverText": "#5c6a72",
+      "popoverBg": "#fdf6e3",
+      "popoverBorder": "#e6e2cc",
+      "popoverText": "#5c6a72",
+      "popoverMuted": "#939f91",
+      "popoverActiveBg": "#e6e2cc",
+      "popoverActiveText": "#3a94c5",
+      "taskAccent": "#8da101",
+      "heading7": "#5c6a72"
+    },
+    "syntax": {
+      "keyword": "#df69ba",
+      "string": "#8da101",
+      "number": "#f57d26",
+      "comment": "#939f91",
+      "function": "#44afe8",
+      "type": "#dfa000",
+      "variable": "#475258",
+      "operator": "#3a94c5",
+      "atom": "#f57d26",
+      "property": "#35a77c",
+      "tag": "#df69ba",
+      "attribute": "#dfa000",
+      "punctuation": "#939f91",
+      "regexp": "#df69ba",
+      "doc": "#939f91",
+      "macro": "#f85552",
+      "meta": "#939f91",
+      "link": "#35a77c",
+      "changed": "#dfa000",
+      "deleted": "#f85552",
+      "inserted": "#8da101"
+    }
+  }
+}

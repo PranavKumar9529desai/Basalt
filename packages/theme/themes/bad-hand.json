@@ -1,0 +1,66 @@
+{
+  "id": "bad-hand",
+  "label": "Bad Hand",
+  "mode": "dark",
+  "description": "Bad Hand ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#1e1411",
+      "2": "#352924",
+      "3": "#1e1411"
+    },
+    "text": {
+      "primary": "#bdb09d",
+      "muted": "#352924",
+      "inverse": "#1e1411"
+    },
+    "accent": {
+      "primary": "#4d3a2b",
+      "strong": "#705c4b"
+    },
+    "layout": {
+      "border": "#4d3a2b"
+    },
+    "editor": {
+      "background": "#1e1411",
+      "inlineBg": "#352924",
+      "blockquoteBorder": "#4d3a2b",
+      "blockquoteText": "#bdb09d",
+      "codeBg": "#352924",
+      "codeMuted": "#352924",
+      "codeHoverBg": "#4d3a2b",
+      "codeHoverText": "#bdb09d",
+      "popoverBg": "#1e1411",
+      "popoverBorder": "#4d3a2b",
+      "popoverText": "#bdb09d",
+      "popoverMuted": "#352924",
+      "popoverActiveBg": "#4d3a2b",
+      "popoverActiveText": "#4d3a2b",
+      "taskAccent": "#921416",
+      "heading7": "#bdb09d"
+    },
+    "syntax": {
+      "keyword": "#c2b28c",
+      "string": "#921416",
+      "number": "#a68a55",
+      "comment": "#352924",
+      "function": "#705c4b",
+      "type": "#856839",
+      "variable": "#9c8b74",
+      "operator": "#4d3a2b",
+      "atom": "#a68a55",
+      "property": "#e4d8c1",
+      "tag": "#c2b28c",
+      "attribute": "#a68a55",
+      "punctuation": "#352924",
+      "regexp": "#ded2b3",
+      "doc": "#352924",
+      "macro": "#821515",
+      "meta": "#352924",
+      "link": "#f5efe1",
+      "changed": "#856839",
+      "deleted": "#5a0a0a",
+      "inserted": "#b8282b"
+    }
+  }
+}

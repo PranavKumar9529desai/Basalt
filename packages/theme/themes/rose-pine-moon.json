@@ -1,0 +1,66 @@
+{
+  "id": "rose-pine-moon",
+  "label": "Rosé Pine Moon",
+  "mode": "dark",
+  "description": "Rosé Pine muted moonlit dark via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#232136",
+      "2": "#2a273f",
+      "3": "#1e1c2d"
+    },
+    "text": {
+      "primary": "#e0def4",
+      "muted": "#6e6a86",
+      "inverse": "#1e1c2d"
+    },
+    "accent": {
+      "primary": "#c4a7e7",
+      "strong": "#e7c5ff"
+    },
+    "layout": {
+      "border": "#393552"
+    },
+    "editor": {
+      "background": "#232136",
+      "inlineBg": "#2a273f",
+      "blockquoteBorder": "#c4a7e7",
+      "blockquoteText": "#e0def4",
+      "codeBg": "#2a273f",
+      "codeMuted": "#6e6a86",
+      "codeHoverBg": "#393552",
+      "codeHoverText": "#e0def4",
+      "popoverBg": "#232136",
+      "popoverBorder": "#393552",
+      "popoverText": "#e0def4",
+      "popoverMuted": "#6e6a86",
+      "popoverActiveBg": "#393552",
+      "popoverActiveText": "#c4a7e7",
+      "taskAccent": "#3e8fb0",
+      "heading7": "#e0def4"
+    },
+    "syntax": {
+      "keyword": "#f6c177",
+      "string": "#3e8fb0",
+      "number": "#f6c177",
+      "comment": "#6e6a86",
+      "function": "#e7c5ff",
+      "type": "#ea9a97",
+      "variable": "#e0def4",
+      "operator": "#c4a7e7",
+      "atom": "#f6c177",
+      "property": "#9ccfd8",
+      "tag": "#f6c177",
+      "attribute": "#ea9a97",
+      "punctuation": "#6e6a86",
+      "regexp": "#f6c177",
+      "doc": "#6e6a86",
+      "macro": "#eb6f92",
+      "meta": "#6e6a86",
+      "link": "#9ccfd8",
+      "changed": "#ea9a97",
+      "deleted": "#eb6f92",
+      "inserted": "#3e8fb0"
+    }
+  }
+}

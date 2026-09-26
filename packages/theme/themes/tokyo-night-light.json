@@ -1,0 +1,66 @@
+{
+  "id": "tokyo-night-light",
+  "label": "Tokyo Night Light",
+  "mode": "light",
+  "description": "Tokyo Night light via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#D5D6DB",
+      "2": "#CBCCD1",
+      "3": "#929396"
+    },
+    "text": {
+      "primary": "#343B59",
+      "muted": "#9699A3",
+      "inverse": "#D5D6DB"
+    },
+    "accent": {
+      "primary": "#34548A",
+      "strong": "#3d63a3"
+    },
+    "layout": {
+      "border": "#DFE0E5"
+    },
+    "editor": {
+      "background": "#D5D6DB",
+      "inlineBg": "#CBCCD1",
+      "blockquoteBorder": "#34548A",
+      "blockquoteText": "#343B59",
+      "codeBg": "#CBCCD1",
+      "codeMuted": "#9699A3",
+      "codeHoverBg": "#DFE0E5",
+      "codeHoverText": "#343B59",
+      "popoverBg": "#D5D6DB",
+      "popoverBorder": "#DFE0E5",
+      "popoverText": "#343B59",
+      "popoverMuted": "#9699A3",
+      "popoverActiveBg": "#DFE0E5",
+      "popoverActiveText": "#34548A",
+      "taskAccent": "#485E30",
+      "heading7": "#343B59"
+    },
+    "syntax": {
+      "keyword": "#5A4A78",
+      "string": "#485E30",
+      "number": "#965027",
+      "comment": "#9699A3",
+      "function": "#3d63a3",
+      "type": "#166775",
+      "variable": "#1A1B26",
+      "operator": "#34548A",
+      "atom": "#965027",
+      "property": "#3E6968",
+      "tag": "#5A4A78",
+      "attribute": "#166775",
+      "punctuation": "#9699A3",
+      "regexp": "#5A4A78",
+      "doc": "#9699A3",
+      "macro": "#343B58",
+      "meta": "#9699A3",
+      "link": "#3E6968",
+      "changed": "#166775",
+      "deleted": "#343B58",
+      "inserted": "#485E30"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "elysian",
+  "label": "Elysian",
+  "mode": "dark",
+  "description": "Elysian ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#010401",
+      "2": "#518a51",
+      "3": "#010401"
+    },
+    "text": {
+      "primary": "#fdfffd",
+      "muted": "#518a51",
+      "inverse": "#010401"
+    },
+    "accent": {
+      "primary": "#62e2a4",
+      "strong": "#b0f3d2"
+    },
+    "layout": {
+      "border": "#fdfffd"
+    },
+    "editor": {
+      "background": "#010401",
+      "inlineBg": "#518a51",
+      "blockquoteBorder": "#62e2a4",
+      "blockquoteText": "#fdfffd",
+      "codeBg": "#518a51",
+      "codeMuted": "#518a51",
+      "codeHoverBg": "#fdfffd",
+      "codeHoverText": "#fdfffd",
+      "popoverBg": "#010401",
+      "popoverBorder": "#fdfffd",
+      "popoverText": "#fdfffd",
+      "popoverMuted": "#518a51",
+      "popoverActiveBg": "#fdfffd",
+      "popoverActiveText": "#62e2a4",
+      "taskAccent": "#70cf6c",
+      "heading7": "#fdfffd"
+    },
+    "syntax": {
+      "keyword": "#e0eb7a",
+      "string": "#70cf6c",
+      "number": "#f6fdb7",
+      "comment": "#518a51",
+      "function": "#b0f3d2",
+      "type": "#dfec63",
+      "variable": "#bff2ab",
+      "operator": "#62e2a4",
+      "atom": "#f6fdb7",
+      "property": "#9ed8dd",
+      "tag": "#e0eb7a",
+      "attribute": "#f6fdb7",
+      "punctuation": "#518a51",
+      "regexp": "#f8fdce",
+      "doc": "#518a51",
+      "macro": "#dcb0be",
+      "meta": "#518a51",
+      "link": "#e3f5f6",
+      "changed": "#dfec63",
+      "deleted": "#bf5a7c",
+      "inserted": "#b4e8b2"
+    }
+  }
+}

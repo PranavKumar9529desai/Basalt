@@ -1,0 +1,66 @@
+{
+  "id": "kanagawa-dragon",
+  "label": "Kanagawa Dragon",
+  "mode": "dark",
+  "description": "Kanagawa darker dragon ink via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#181616",
+      "2": "#282727",
+      "3": "#1d1c1c"
+    },
+    "text": {
+      "primary": "#c5c9c5",
+      "muted": "#625e5a",
+      "inverse": "#1d1c1c"
+    },
+    "accent": {
+      "primary": "#8ba4b0",
+      "strong": "#a4c2d0"
+    },
+    "layout": {
+      "border": "#393836"
+    },
+    "editor": {
+      "background": "#181616",
+      "inlineBg": "#282727",
+      "blockquoteBorder": "#8ba4b0",
+      "blockquoteText": "#c5c9c5",
+      "codeBg": "#282727",
+      "codeMuted": "#625e5a",
+      "codeHoverBg": "#393836",
+      "codeHoverText": "#c5c9c5",
+      "popoverBg": "#181616",
+      "popoverBorder": "#393836",
+      "popoverText": "#c5c9c5",
+      "popoverMuted": "#625e5a",
+      "popoverActiveBg": "#393836",
+      "popoverActiveText": "#8ba4b0",
+      "taskAccent": "#8a9a7b",
+      "heading7": "#c5c9c5"
+    },
+    "syntax": {
+      "keyword": "#a292a3",
+      "string": "#8a9a7b",
+      "number": "#b6927b",
+      "comment": "#625e5a",
+      "function": "#a4c2d0",
+      "type": "#c4b28a",
+      "variable": "#c8c093",
+      "operator": "#8ba4b0",
+      "atom": "#b6927b",
+      "property": "#8ea4a2",
+      "tag": "#a292a3",
+      "attribute": "#c4b28a",
+      "punctuation": "#625e5a",
+      "regexp": "#a292a3",
+      "doc": "#625e5a",
+      "macro": "#c4746e",
+      "meta": "#625e5a",
+      "link": "#8ea4a2",
+      "changed": "#c4b28a",
+      "deleted": "#c4746e",
+      "inserted": "#8a9a7b"
+    }
+  }
+}

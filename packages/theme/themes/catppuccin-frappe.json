@@ -1,0 +1,66 @@
+{
+  "id": "catppuccin-frappe",
+  "label": "Catppuccin Frappé",
+  "mode": "dark",
+  "description": "Catppuccin mid-dark frappé via tinted-theming base16.",
+  "overrides": {
+    "surface": {
+      "1": "#303446",
+      "2": "#292c3c",
+      "3": "#1e202b"
+    },
+    "text": {
+      "primary": "#c6d0f5",
+      "muted": "#51576d",
+      "inverse": "#1e202b"
+    },
+    "accent": {
+      "primary": "#8caaee",
+      "strong": "#a5c9ff"
+    },
+    "layout": {
+      "border": "#414559"
+    },
+    "editor": {
+      "background": "#303446",
+      "inlineBg": "#292c3c",
+      "blockquoteBorder": "#8caaee",
+      "blockquoteText": "#c6d0f5",
+      "codeBg": "#292c3c",
+      "codeMuted": "#51576d",
+      "codeHoverBg": "#414559",
+      "codeHoverText": "#c6d0f5",
+      "popoverBg": "#303446",
+      "popoverBorder": "#414559",
+      "popoverText": "#c6d0f5",
+      "popoverMuted": "#51576d",
+      "popoverActiveBg": "#414559",
+      "popoverActiveText": "#8caaee",
+      "taskAccent": "#a6d189",
+      "heading7": "#c6d0f5"
+    },
+    "syntax": {
+      "keyword": "#ca9ee6",
+      "string": "#a6d189",
+      "number": "#ef9f76",
+      "comment": "#51576d",
+      "function": "#a5c9ff",
+      "type": "#e5c890",
+      "variable": "#f2d5cf",
+      "operator": "#8caaee",
+      "atom": "#ef9f76",
+      "property": "#81c8be",
+      "tag": "#ca9ee6",
+      "attribute": "#e5c890",
+      "punctuation": "#51576d",
+      "regexp": "#ca9ee6",
+      "doc": "#51576d",
+      "macro": "#e78284",
+      "meta": "#51576d",
+      "link": "#81c8be",
+      "changed": "#e5c890",
+      "deleted": "#e78284",
+      "inserted": "#a6d189"
+    }
+  }
+}

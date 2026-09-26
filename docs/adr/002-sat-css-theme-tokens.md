@@ -41,7 +41,7 @@ Token families:
 Tailwind utility classes are still allowed for layout and spacing (`flex`, `gap-2`, `p-4`, `w-full`).
 
 Theme definitions live in `packages/theme/tokens/` (token layers) and
-`packages/theme/themes/` (seven built-in themes).
+`packages/theme/themes/` (one JSON file per theme, 66 total).
 
 ## Token Layer Architecture
 
@@ -65,9 +65,9 @@ references across layers and emits exactly two artifacts:
 
 ## Built-in Theme System
 
-Seven themes ship with the app (dark, light, dracula, catppuccin-mocha, catppuccin-latte, solarized-dark, solarized-light). Each is a JSON file in `packages/theme/themes/` containing only the overrides relative to the dark baseline. The build pipeline emits them as:
-
-```css
+66 themes ship with the app (dark/light baselines, Omarchy ports, curated
+tinted-theming base16 flavors — see `packages/theme/README.md` §Themes for the
+import scripts). Each is a JSON file in `packages/theme/themes/` containing only the overrides relative to the dark baseline. The build pipeline emits them as:
 [data-theme="light"] {
   --sat-surface-1: #f8fafc;
   --sat-editor-background: #ffffff;

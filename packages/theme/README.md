@@ -99,12 +99,31 @@ baseline** (which lives in `base.json` → `:root`), plus display metadata:
 }
 ```
 
-Seven built-in themes (dark, light, dracula, catppuccin-mocha,
-catppuccin-latte, solarized-dark, solarized-light). The build emits each as a
+66 themes ship (dark/light baselines, Omarchy ports, tinted-theming base16
+curated flavors). The build emits each as a
 `[data-theme="<id>"]` block containing only the overriding vars — switching
 themes is a single `data-theme` attribute change on `<html>`, with no React
 re-render. `ThemeProvider` also reads the stored theme / system
 `color-scheme` at module load so the first paint is already themed.
+
+### Importing themes
+
+```bash
+cd packages/theme
+bun run import:omarchy -- --list   # discover Omarchy themes on this machine
+bun run import:omarchy -- --all    # port every discovered Omarchy theme
+bun run import:base16 -- --list    # list the curated base16 set
+bun run import:base16              # fetch + port the curated base16 set
+bun run build:tokens               # regenerate globals.css + manifest.ts
+```
+
+`import-omarchy.ts` converts local Omarchy `colors.toml` files;
+`import-base16.ts` fetches curated schemes from tinted-theming/schemes
+(cached in `~/.cache/basalt/base16/`) through a base16→OmarchyColors shim
+that reuses `convertOmarchyToBasalt`, so both pools share one
+palette→token mapping. Both scripts rebuild tokens automatically after
+importing. Hand-tuned themes (`catppuccin-latte`, `tokyo-night`, …) are
+never overwritten by re-imports — restore them with git if clobbered.
 
 ## Manifest semantics
 

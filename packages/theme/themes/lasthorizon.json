@@ -1,0 +1,66 @@
+{
+  "id": "lasthorizon",
+  "label": "Lasthorizon",
+  "mode": "dark",
+  "description": "Lasthorizon ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#0c0b0c",
+      "2": "#584e51",
+      "3": "#0c0b0c"
+    },
+    "text": {
+      "primary": "#FAFCFB",
+      "muted": "#584e51",
+      "inverse": "#0c0b0c"
+    },
+    "accent": {
+      "primary": "#b59790",
+      "strong": "#b59790"
+    },
+    "layout": {
+      "border": "#FAFCFB"
+    },
+    "editor": {
+      "background": "#0c0b0c",
+      "inlineBg": "#584e51",
+      "blockquoteBorder": "#b59790",
+      "blockquoteText": "#FAFCFB",
+      "codeBg": "#584e51",
+      "codeMuted": "#584e51",
+      "codeHoverBg": "#FAFCFB",
+      "codeHoverText": "#FAFCFB",
+      "popoverBg": "#0c0b0c",
+      "popoverBorder": "#FAFCFB",
+      "popoverText": "#FAFCFB",
+      "popoverMuted": "#584e51",
+      "popoverActiveBg": "#FAFCFB",
+      "popoverActiveText": "#b59790",
+      "taskAccent": "#87a9b0",
+      "heading7": "#FAFCFB"
+    },
+    "syntax": {
+      "keyword": "#c4d8e2",
+      "string": "#87a9b0",
+      "number": "#6B5E73",
+      "comment": "#584e51",
+      "function": "#b59790",
+      "type": "#6B5E73",
+      "variable": "#cfd3cd",
+      "operator": "#b59790",
+      "atom": "#6B5E73",
+      "property": "#a5a0b6",
+      "tag": "#c4d8e2",
+      "attribute": "#6B5E73",
+      "punctuation": "#584e51",
+      "regexp": "#c4d8e2",
+      "doc": "#584e51",
+      "macro": "#c38b7b",
+      "meta": "#584e51",
+      "link": "#a5a0b6",
+      "changed": "#6B5E73",
+      "deleted": "#c38b7b",
+      "inserted": "#87a9b0"
+    }
+  }
+}

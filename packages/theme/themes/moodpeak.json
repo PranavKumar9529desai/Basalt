@@ -1,0 +1,66 @@
+{
+  "id": "moodpeak",
+  "label": "Moodpeak",
+  "mode": "dark",
+  "description": "Moodpeak ported from Omarchy.",
+  "overrides": {
+    "surface": {
+      "1": "#181c22",
+      "2": "#3d4455",
+      "3": "#181c22"
+    },
+    "text": {
+      "primary": "#e0e6ed",
+      "muted": "#3d4455",
+      "inverse": "#181c22"
+    },
+    "accent": {
+      "primary": "#4ecdc4",
+      "strong": "#96aaff"
+    },
+    "layout": {
+      "border": "#82eeff"
+    },
+    "editor": {
+      "background": "#181c22",
+      "inlineBg": "#3d4455",
+      "blockquoteBorder": "#4ecdc4",
+      "blockquoteText": "#e0e6ed",
+      "codeBg": "#3d4455",
+      "codeMuted": "#3d4455",
+      "codeHoverBg": "#82eeff",
+      "codeHoverText": "#e0e6ed",
+      "popoverBg": "#181c22",
+      "popoverBorder": "#82eeff",
+      "popoverText": "#e0e6ed",
+      "popoverMuted": "#3d4455",
+      "popoverActiveBg": "#82eeff",
+      "popoverActiveText": "#4ecdc4",
+      "taskAccent": "#4ecdc4",
+      "heading7": "#e0e6ed"
+    },
+    "syntax": {
+      "keyword": "#b388eb",
+      "string": "#4ecdc4",
+      "number": "#b388eb",
+      "comment": "#3d4455",
+      "function": "#96aaff",
+      "type": "#82eeff",
+      "variable": "#d1d7e0",
+      "operator": "#4ecdc4",
+      "atom": "#b388eb",
+      "property": "#c9aff0",
+      "tag": "#b388eb",
+      "attribute": "#b388eb",
+      "punctuation": "#3d4455",
+      "regexp": "#d1b3ff",
+      "doc": "#3d4455",
+      "macro": "#ff9ead",
+      "meta": "#3d4455",
+      "link": "#a5f5ff",
+      "changed": "#82eeff",
+      "deleted": "#ff7b92",
+      "inserted": "#82eeff"
+    }
+  }
+}

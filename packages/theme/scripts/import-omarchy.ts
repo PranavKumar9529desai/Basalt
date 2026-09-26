@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
 
-interface OmarchyColors {
+export interface OmarchyColors {
   mode?: "dark" | "light";
   accent?: string;
   selection?: string;
@@ -247,6 +247,39 @@ function toTitleCase(slug: string): string {
 }
 
 /**
+ * ANSI/Alacritty-format sources (background/foreground/color0-15, no
+ * dark_background/muted keys) mapped onto the canonical OmarchyColors roles.
+ * Roles: 0 bg, 8 darker bg, 7 muted, 15 bright fg; 1/9 red, 2/10 green,
+ * 3/11 yellow(+orange), 4/12 blue, 5/13 magenta, 6/14 cyan.
+ */
+export function ansiColorsToOmarchy(colors: OmarchyColors): OmarchyColors {
+  if (colors.dark_background || colors.muted || colors.color0 === undefined)
+    return colors;
+  return {
+    ...colors,
+    dark_background: colors.color8,
+    darker_background: colors.color0,
+    lighter_background: colors.selection_background,
+    dark_foreground: colors.color8,
+    light_foreground: colors.color7,
+    bright_foreground: colors.color15,
+    red: colors.color1,
+    yellow: colors.color3,
+    orange: colors.color11,
+    green: colors.color2,
+    cyan: colors.color6,
+    blue: colors.color4,
+    magenta: colors.color5,
+    brown: colors.color3,
+    bright_red: colors.color9,
+    bright_yellow: colors.color11,
+    bright_green: colors.color10,
+    bright_cyan: colors.color14,
+    bright_blue: colors.color12,
+    bright_magenta: colors.color13,
+  };
+}
+/**
  * Maps Omarchy colors.toml dictionary to a Basalt theme JSON structure.
  */
 export function convertOmarchyToBasalt(
@@ -403,7 +436,7 @@ export function importTheme(slugOrPath: string, themesMap?: Map<string, string>)
   }
 
   const content = readFileSync(colorsPath, "utf8");
-  const colors = parseOmarchyColorsToml(content);
+  const colors = ansiColorsToOmarchy(parseOmarchyColorsToml(content));
   const basaltTheme = convertOmarchyToBasalt(slug, colors);
 
   const destFile = path.join(BASALT_THEMES_DIR, `${slug}.json`);
