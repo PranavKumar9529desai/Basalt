@@ -15,6 +15,32 @@ export interface PluginIframeLeafProps extends LeafProps {
 
 const REQUEST_EVENT_SUFFIX = ":ui:request";
 
+/// Read live `--sat-*` tokens off `:root` for the iframe. Resolved values
+/// (not `var()` refs) cross the document boundary — CSS variables don't
+/// inherit into the sandboxed frame, so values are pushed, not shared.
+function collectSatTokens(): Record<string, string> {
+  const computed = getComputedStyle(document.documentElement);
+  const theme: Record<string, string> = {};
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList | null = null;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // cross-origin sheet — no token names to harvest
+    }
+    for (const rule of Array.from(rules ?? [])) {
+      if (!(rule instanceof CSSStyleRule)) continue;
+      for (const prop of Array.from(rule.style)) {
+        if (prop.startsWith("--sat-") && !(prop in theme)) {
+          const value = computed.getPropertyValue(prop).trim();
+          if (value) theme[prop] = value;
+        }
+      }
+    }
+  }
+  return theme;
+}
+
 /**
  * PluginIframeLeaf — sandboxed renderer for plugin-bundled leaf UI (Obsidian
  * `ItemView` parity, VS Code webview model).
@@ -85,10 +111,22 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       if (msg?.kind === "basalt:emit" && typeof msg.name === "string") {
         pluginEventBus.emit(msg.name, msg.payload ?? "");
       } else if (msg?.kind === "basalt:ready") {
+        post({ kind: "basalt:theme", theme: collectSatTokens() });
         pluginEventBus.emit(`${pluginId}${REQUEST_EVENT_SUFFIX}`, "");
       }
     };
     window.addEventListener("message", onMessage);
+
+    // Theme change: re-post tokens whenever the host theme flips
+    // (ThemeProvider swaps `data-theme`; tokens resolve live off `:root`).
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.type === "attributes" && m.attributeName === "data-theme") {
+          post({ kind: "basalt:theme", theme: collectSatTokens() });
+        }
+      }
+    });
+    observer.observe(document.documentElement, { attributes: true });
 
     let cleanup: (() => void) | null = null;
     void unlistenTauri.then((unlisten) => {
@@ -96,6 +134,7 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
     });
     return () => {
       window.removeEventListener("message", onMessage);
+      observer.disconnect();
       cleanup?.();
     };
   }, [pluginId, leafType, tab.id]);

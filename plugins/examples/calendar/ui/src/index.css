@@ -1,9 +1,11 @@
 /* Self-contained leaf styles: system font stack + FullCalendar theme vars.
- * The host webview injects `--sat-*` tokens onto the iframe via
- * `basalt:theme` messages (see bridge.ts); fallbacks keep the grid readable
- * before the first theme lands. No app imports — this file ships inlined. */
+ * The host pushes live `--sat-*` values over `basalt:theme` (see bridge.ts);
+ * the `:root` block below is fallback-only (first paint before the first
+ * theme lands). `color-scheme` keeps native controls (date pickers,
+ * scrollbars) on the dark variant until the host theme says otherwise. */
 
 :root {
+  color-scheme: dark;
   --sat-surface-1: #1e1e2e;
   --sat-surface-2: #262638;
   --sat-surface-3: #30304a;
@@ -67,6 +69,26 @@ body {
   min-height: 0;
   overflow: auto;
   padding: 8px 12px;
+}
+
+/* FullCalendar lays the toolbar out as left/center/right flex chunks whose
+ * different widths push the title off-center. Float the side chunks so the
+ * center chunk — the month title — is truly centered. */
+.calendar-leaf .fc-header-toolbar {
+  position: relative;
+  justify-content: center;
+}
+
+.calendar-leaf .fc-toolbar-chunk:first-child {
+  position: absolute;
+  left: 0;
+}
+
+.calendar-leaf .fc-toolbar-chunk:last-child {
+  position: absolute;
+  right: 0;
+  max-width: 45%;
+  overflow-x: auto;
 }
 
 /* Big clickable title: affordance + scale per the header mock. */
