@@ -29,6 +29,16 @@ export function addEvent(model: CalendarModel, event: CalendarEvent): CalendarMo
   return { ...model, events: [...model.events, event] };
 }
 
+export function moveEvent(
+  model: CalendarModel,
+  uid: string,
+  patch: Partial<Pick<CalendarEvent, "start" | "end">>,
+): CalendarModel {
+  return {
+    ...model,
+    events: model.events.map((e) => (e.uid === uid ? { ...e, ...patch } : e)),
+  };
+}
 
 export function editEvent(
   model: CalendarModel,

@@ -102,6 +102,13 @@ pub fn create_untitled_calendar(
     parent: Option<String>,
     state: State<AppState>,
 ) -> AppResult<CreateCalendarResult> {
+    create_untitled_calendar_impl(parent.as_deref(), state.inner())
+}
+
+fn create_untitled_calendar_impl(
+    parent: Option<&str>,
+    state: &AppState,
+) -> AppResult<CreateCalendarResult> {
     let vault_path_str = state
         .vault_path
         .read()
@@ -113,7 +120,8 @@ pub fn create_untitled_calendar(
         .canonicalize()
         .map_err(AppError::InvalidVaultPath)?;
 
-    let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
+    // No parent given → `Calendars/` (created on demand like kanban parents).
+    let parent_dir = resolve_parent_dir(&vault_root, Some(parent.unwrap_or("Calendars")))?;
 
     for i in 0u32..=99 {
         let name = if i == 0 {
@@ -128,7 +136,7 @@ pub fn create_untitled_calendar(
         }
 
         let (abs_path, clean_name) = write_markdown_note(
-            state.inner(),
+            state,
             &parent_dir,
             &name,
             &basalt_calendar::create_untitled_calendar(),
@@ -252,5 +260,15 @@ mod tests {
         let content = std::fs::read_to_string(&out.path).unwrap();
         assert!(content.contains("calendar-plugin: calendar"));
         assert!(content.contains("SUMMARY:Imported"));
+    }
+
+    #[test]
+    fn untitled_defaults_to_calendars_folder_with_numbering() {
+        let (_root, state) = temp_vault();
+        let first = create_untitled_calendar_impl(None, &state).expect("first create");
+        assert!(first.path.ends_with("Calendars/Untitled.md"));
+        assert!(is_calendar_content(&std::fs::read_to_string(&first.path).unwrap()));
+        let second = create_untitled_calendar_impl(None, &state).expect("second create");
+        assert!(second.path.ends_with("Calendars/Untitled 1.md"));
     }
 }

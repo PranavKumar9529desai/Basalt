@@ -15,7 +15,7 @@ pub mod serialize;
 pub mod types;
 pub use parse::{parse_calendar, parse_vevents, CalendarError, CalendarResult};
 pub use serialize::{create_untitled_calendar, serialize_calendar, wrap_raw_vcalendar};
-pub use types::{CalendarEvent, CalendarModel};
+pub use types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
 
 /// Marker-authoritative classification: true when the content is a
 /// `calendar-plugin: calendar` note whose fenced `VCALENDAR` block parses

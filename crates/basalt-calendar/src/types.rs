@@ -52,21 +52,27 @@ pub struct CalendarEvent {
     pub raw_lines: Vec<String>,
 }
 
+/// True when a frontmatter block carries the calendar marker
+/// (`calendar-plugin: calendar`). Single source for the model method and the
+/// parser's pre-model check.
+pub fn frontmatter_has_calendar_marker(frontmatter: &str) -> bool {
+    frontmatter.lines().any(|line| {
+        let line = line.trim();
+        let Some(value) = line.strip_prefix("calendar-plugin:") else {
+            return false;
+        };
+        value.trim() == "calendar"
+    })
+}
+
 impl CalendarModel {
     /// True when the frontmatter carries the calendar marker
     /// (`calendar-plugin: calendar`). This is the marker-authoritative
     /// classification half used by [`crate::is_calendar_content`].
     pub fn has_calendar_marker(&self) -> bool {
-        let Some(fm) = &self.frontmatter else {
-            return false;
-        };
-        fm.lines().any(|line| {
-            let line = line.trim();
-            let Some(value) = line.strip_prefix("calendar-plugin:") else {
-                return false;
-            };
-            value.trim() == "calendar"
-        })
+        self.frontmatter
+            .as_deref()
+            .is_some_and(frontmatter_has_calendar_marker)
     }
 }
 

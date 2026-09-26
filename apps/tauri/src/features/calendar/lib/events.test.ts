@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEvent, createEvent, deleteEvent, editEvent } from "./events";
+import { addEvent, createEvent, deleteEvent, editEvent, moveEvent } from "./events";
 import type { CalendarModel } from "../types";
 
 function makeModel(): CalendarModel {
@@ -32,7 +32,7 @@ describe("calendar event ops", () => {
   });
 
   it("moves an event's time", () => {
-    const next = editEvent(makeModel(), "a", { start: "2026-09-27T09:00:00" });
+    const next = moveEvent(makeModel(), "a", { start: "2026-09-27T09:00:00" });
     expect(next.events[0].start).toBe("2026-09-27T09:00:00");
     expect(next.events[0].title).toBe("Standup");
   });

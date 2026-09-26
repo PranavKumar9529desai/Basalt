@@ -66,6 +66,7 @@ export function useShellCommands(ws: AppContextValue) {
       commandService.unregister("app:new-drawing");
       commandService.unregister("kanban:create-board");
       commandService.unregister("calendar:new");
+      commandService.unregister("app:delete-file");
       commandService.unregister("vault:pick-and-set");
     };
   }, [

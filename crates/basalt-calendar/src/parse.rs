@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use crate::types::{CalendarEvent, CalendarModel};
+use crate::types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
 
 /// A structural-parse failure. Callers decide soft-fail policy: the routing
 /// layer treats any error as "not a confident calendar" and opens the note as
@@ -36,7 +36,7 @@ pub type CalendarResult<T> = Result<T, CalendarError>;
 /// *content* — unknown lines ride along verbatim — only on structure that
 /// would make a confident classification impossible.
 pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
-    // ── Frontmatter (must be the very first thing) ────────────────────────
+    // Frontmatter must be the very first thing.
     let first_end = content.find('\n').map(|i| i + 1).unwrap_or(content.len());
     if content[..first_end].trim_end() != "---" {
         return Err(CalendarError::MissingFrontmatter);
@@ -58,11 +58,11 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
         return Err(CalendarError::UnterminatedFrontmatter);
     };
     let frontmatter = content[..fm_end].to_string();
-    if !has_marker(&frontmatter) {
+    if !frontmatter_has_calendar_marker(&frontmatter) {
         return Err(CalendarError::MissingMarker);
     }
 
-    // ── Fenced ```ics block ──────────────────────────────────────────────
+    // Single fenced ```ics block after the frontmatter.
     let remainder = &content[fm_end..];
     let mut line_pos = 0;
     let mut fence_start = None;
@@ -123,16 +123,6 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
         shell_lines,
         prefix: remainder[..fence_start].to_string(),
         suffix,
-    })
-}
-
-fn has_marker(frontmatter: &str) -> bool {
-    frontmatter.lines().any(|line| {
-        let line = line.trim();
-        let Some(value) = line.strip_prefix("calendar-plugin:") else {
-            return false;
-        };
-        value.trim() == "calendar"
     })
 }
 

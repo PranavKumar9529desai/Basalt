@@ -31,9 +31,8 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { Label } from "@workspace/ui/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { useEventCalendar } from "../hooks/useEventCalendar";
-import { addEvent, createEvent, deleteEvent, editEvent } from "../lib/events";
+import { addEvent, createEvent, deleteEvent, editEvent, moveEvent } from "../lib/events";
 import type { CalendarEvent } from "../types";
-
 type ViewId = "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
 
 const VIEW_TABS: { id: ViewId; label: string }[] = [
@@ -171,7 +170,7 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
     const next = allDay
       ? day
       : `${day}T${pad2(start.getHours())}:${pad2(start.getMinutes())}:00`;
-    applyMutation((m) => editEvent(m, id, { start: next }));
+    applyMutation((m) => moveEvent(m, id, { start: next }));
   };
   const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) =>
     moveTo(arg.event.id, arg.event.start, arg.event.allDay, arg.revert);
