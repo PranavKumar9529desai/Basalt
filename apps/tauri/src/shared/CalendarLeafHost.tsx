@@ -21,6 +21,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { PluginEventMessage } from "../features/plugins/types";
 import { pluginEventBus } from "./pluginEventBus";
 import type { PluginLeafHostProps } from "./PluginLeafHost";
+import "./CalendarLeafHost.css";
 
 export interface CalendarLeafEvent {
   uid: string;
