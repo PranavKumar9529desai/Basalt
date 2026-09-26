@@ -40,6 +40,7 @@ pub struct PluginPorts {
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    pub vault_path: Arc<RwLock<Option<String>>>,
     pub plugins: super::HostSlot,
     /// In-flight `ui::prompt` requests (shared with the webview reply command).
     pub prompt_bridge: Arc<super::PromptBridge>,
@@ -52,6 +53,7 @@ impl PluginPorts {
             self_writes: state.self_writes.clone(),
             search: state.search.clone(),
             app_handle: state.app_handle.clone(),
+            vault_path: state.vault_path.clone(),
             plugins: state.plugins.clone(),
             prompt_bridge: state.plugin_prompts.clone(),
         }

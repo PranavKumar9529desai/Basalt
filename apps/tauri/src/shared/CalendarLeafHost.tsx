@@ -1,5 +1,4 @@
 import { IconChevronDown } from "@tabler/icons-react";
-import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Calendar } from "@workspace/ui/components/ui/calendar";
 import { Dialog, DialogFooter } from "@workspace/ui/components/ui/dialog";
@@ -180,23 +179,12 @@ export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProp
 
   return (
     <div className="flex h-full w-full flex-col bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
-      <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-medium truncate">
-            {tab.title || tab.path}
+      <div className="flex items-center justify-end gap-2 px-4 py-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
+        {selectedUid != null && (
+          <span className="text-[11px] text-[var(--sat-text-muted)] mr-auto">
+            Click a day to move the selected event
           </span>
-          <Badge
-            variant="outline"
-            className="border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-muted)] px-1.5 py-0"
-          >
-            calendar
-          </Badge>
-          {selectedUid != null && (
-            <span className="text-[11px] text-[var(--sat-text-muted)]">
-              Click a day to move the selected event
-            </span>
-          )}
-        </div>
+        )}
         <Select.Root
           value={snapshot?.path ?? ""}
           onValueChange={(path) => {

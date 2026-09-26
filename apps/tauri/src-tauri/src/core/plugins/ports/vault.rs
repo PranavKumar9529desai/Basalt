@@ -59,8 +59,9 @@ fn index_remove(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
     }
 }
 
-/// `VaultPort` over the real in-memory vault + on-disk notes. Accepts absolute
-/// paths — the host passes through whatever the plugin supplied.
+/// `VaultPort` over the real in-memory vault + on-disk notes. The host
+/// resolves every path to vault-relative form, so join it onto the vault
+/// root here — never write relative to the process working directory.
 pub struct AppVaultPort {
     ports: PluginPorts,
 }
@@ -69,11 +70,22 @@ impl AppVaultPort {
     pub fn new(ports: PluginPorts) -> Self {
         Self { ports }
     }
+
+    fn abs(&self, rel: &str) -> PathBuf {
+        let root = self
+            .ports
+            .vault_path
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_default();
+        Path::new(&root).join(rel)
+    }
 }
 
 impl VaultPort for AppVaultPort {
     fn read_note(&self, path: &str) -> std::result::Result<String, String> {
-        std::fs::read_to_string(path).map_err(|e| format!("failed to read note: {e}"))
+        std::fs::read_to_string(self.abs(path)).map_err(|e| format!("failed to read note: {e}"))
     }
 
     fn list_notes(&self, dir: Option<&str>) -> Vec<String> {
@@ -91,7 +103,7 @@ impl VaultPort for AppVaultPort {
     }
 
     fn path_exists(&self, path: &str) -> bool {
-        Path::new(path).exists()
+        self.abs(path).exists()
     }
 
     fn write_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
@@ -99,7 +111,7 @@ impl VaultPort for AppVaultPort {
     }
 
     fn create_note(&self, path: &str, content: &str) -> std::result::Result<(), String> {
-        let abs = PathBuf::from(path);
+        let abs = self.abs(path);
         if abs.exists() {
             return Err(format!("note already exists: {path}"));
         }
@@ -113,8 +125,9 @@ impl VaultPort for AppVaultPort {
     }
 
     fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
-        register_self_write(&self.ports.self_writes, Path::new(path));
-        std::fs::remove_file(path).map_err(|e| format!("failed to delete note: {e}"))?;
+        let abs = self.abs(path);
+        register_self_write(&self.ports.self_writes, &abs);
+        std::fs::remove_file(&abs).map_err(|e| format!("failed to delete note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
             vault.remove_note(path);
         }
@@ -123,13 +136,13 @@ impl VaultPort for AppVaultPort {
     }
 
     fn rename_note(&self, from_path: &str, to_path: &str) -> std::result::Result<(), String> {
-        let from = PathBuf::from(from_path);
-        let to = PathBuf::from(to_path);
+        let from = self.abs(from_path);
+        let to = self.abs(to_path);
         register_self_write(&self.ports.self_writes, &from);
         register_self_write(&self.ports.self_writes, &to);
         std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
-        let content = std::fs::read_to_string(&to)
-            .map_err(|e| format!("failed to read renamed note: {e}"))?;
+        let content =
+            std::fs::read_to_string(&to).map_err(|e| format!("failed to read renamed note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
             vault.remove_note(from_path);
             vault.add_note(to_path, &content);
@@ -148,9 +161,10 @@ fn write_note_inner(
     path: &str,
     content: &str,
 ) -> std::result::Result<(), String> {
-    register_self_write(&ports.self_writes, Path::new(path));
-    if let Err(e) = std::fs::write(path, content) {
-        rollback_self_write(&ports.self_writes, Path::new(path));
+    let abs = abs_in_vault(ports, path);
+    register_self_write(&ports.self_writes, &abs);
+    if let Err(e) = std::fs::write(&abs, content) {
+        rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }
     if let Ok(mut vault) = ports.vault.write() {
@@ -158,4 +172,14 @@ fn write_note_inner(
     }
     index_upsert(&ports.search, path, content);
     Ok(())
+}
+
+fn abs_in_vault(ports: &PluginPorts, rel: &str) -> PathBuf {
+    let root = ports
+        .vault_path
+        .read()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_default();
+    Path::new(&root).join(rel)
 }
