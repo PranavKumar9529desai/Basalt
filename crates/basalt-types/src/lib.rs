@@ -8,7 +8,7 @@ pub use frontmatter::{
     FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
     FrontmatterValue, PropertyType,
 };
-pub use leaf_kind::LeafKind;
+pub use leaf_kind::{CALENDAR_LEAF_KIND, LeafKind};
 pub use metadata::{FileMetadata, Span};
 pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult};
 pub use task::{

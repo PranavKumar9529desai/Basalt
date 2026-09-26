@@ -41,6 +41,11 @@ impl<'de> Deserialize<'de> for LeafKind {
     }
 }
 
+/// Generic leaf-type id for RFC 5545 calendars (`.ics`). Shared by
+/// `basalt-vault` (classification, indexing) and the `basalt.calendar`
+/// guest so backend `leaf_kind` and the registry agree exactly.
+pub const CALENDAR_LEAF_KIND: &str = "calendar";
+
 impl LeafKind {
     /// Serialize to the serde-lowercase string matching the frontend `leafType`
     /// union (`"markdown" | "drawing" | "canvas" | "kanban"` or custom string).
@@ -52,6 +57,11 @@ impl LeafKind {
             Self::Kanban => "kanban",
             Self::Custom(s) => s.as_str(),
         }
+    }
+
+    /// The calendar leaf kind (`Custom("calendar")`).
+    pub fn calendar() -> Self {
+        Self::Custom(CALENDAR_LEAF_KIND.to_string())
     }
 }
 

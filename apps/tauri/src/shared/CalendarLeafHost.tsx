@@ -8,11 +8,11 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { Select } from "@workspace/ui/components/ui/select";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { Textarea } from "@workspace/ui/components/ui/textarea";
-import type { LeafProps } from "@workspace/views";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
 import { pluginEventBus } from "./pluginEventBus";
+import type { PluginLeafHostProps } from "./PluginLeafHost";
 
 export interface CalendarLeafEvent {
   uid: string;
@@ -27,11 +27,6 @@ export interface CalendarLeafSnapshot {
   path: string;
   calendars: string[];
   events: CalendarLeafEvent[];
-}
-
-export interface CalendarLeafHostProps extends LeafProps {
-  leafType: string;
-  pluginId: string;
 }
 
 const MUTATE_EVENT = "basalt.calendar:ui:mutate";
@@ -53,7 +48,7 @@ interface EventForm {
  * click-the-target-day (HTML5 DnD is blocked in WebKitGTK — same reason
  * kanban uses pointer sensors; a full dnd-kit grid is revisit-only-if-needed).
  */
-export function CalendarLeafHost({ tab, pluginId }: CalendarLeafHostProps) {
+export function CalendarLeafHost({ tab, leafType, pluginId }: PluginLeafHostProps) {
   const [snapshot, setSnapshot] = useState<CalendarLeafSnapshot | null>(null);
   const [month, setMonth] = useState(() => {
     const now = new Date();
@@ -74,7 +69,7 @@ export function CalendarLeafHost({ tab, pluginId }: CalendarLeafHostProps) {
 
   useEffect(() => {
     let unlistenFn: (() => void) | null = null;
-    const channel1 = `${pluginId}:leaf:calendar`;
+    const channel1 = `${pluginId}:leaf:${leafType}`;
     const channel2 = `${pluginId}:leaf:${tab.id}`;
     const channel3 = `${pluginId}:state`;
 
@@ -104,7 +99,7 @@ export function CalendarLeafHost({ tab, pluginId }: CalendarLeafHostProps) {
     return () => {
       if (unlistenFn) unlistenFn();
     };
-  }, [pluginId, tab.id]);
+  }, [pluginId, leafType, tab.id]);
 
   const mutate = useCallback((payload: unknown) => {
     pluginEventBus.emit(MUTATE_EVENT, payload);

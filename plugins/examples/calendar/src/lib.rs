@@ -44,24 +44,11 @@ fn leaf_channel() -> String {
     format!("{PLUGIN_ID}:leaf:{LEAF_TYPE}")
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct SnapshotEvent {
-    uid: String,
-    title: String,
-    start: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    end: Option<String>,
-    #[serde(rename = "allDay")]
-    all_day: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    description: String,
-}
-
 #[derive(Debug, Clone, Serialize)]
 struct Snapshot<'a> {
     path: &'a str,
     calendars: Vec<String>,
-    events: Vec<SnapshotEvent>,
+    events: Vec<ics::CalendarEvent>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -110,32 +97,19 @@ fn skeleton(name: &str) -> String {
 }
 
 fn calendar_name(path: &str) -> &str {
-    path.rsplit('/')
-        .next()
-        .unwrap_or(path)
-        .strip_suffix(".ics")
-        .or_else(|| path.rsplit('/').next().unwrap_or(path).strip_suffix(".ICS"))
+    let file = path.rsplit('/').next().unwrap_or(path);
+    file.get(..file.len().saturating_sub(4))
+        .filter(|_| file.len() >= 4 && file[file.len() - 4..].eq_ignore_ascii_case(".ics"))
         .unwrap_or(path)
 }
 
 /// Snapshot for `path`. Pure over `(path, calendars, raw)` so the unit tests
 /// exercise it without host imports.
 fn snapshot_for<'a>(path: &'a str, calendars: Vec<String>, raw: &'a str) -> Snapshot<'a> {
-    let events = ics::parse(raw)
-        .into_iter()
-        .map(|e| SnapshotEvent {
-            uid: e.uid,
-            title: e.title,
-            start: e.start,
-            end: e.end,
-            all_day: e.all_day,
-            description: e.description,
-        })
-        .collect();
     Snapshot {
         path,
         calendars,
-        events,
+        events: ics::parse(raw),
     }
 }
 
@@ -253,10 +227,7 @@ fn apply_mutate(payload: &str) {
             };
             let path = req.path.unwrap_or_else(current_path);
             let raw = vault::read_note(&path).unwrap_or_default();
-            match ics::apply_delete(&raw, &uid) {
-                Ok(next) => persist_and_emit(&path, &next, "delete"),
-                Err(e) => logging::log_warn(&format!("calendar delete failed: {e}")),
-            }
+            persist_and_emit(&path, &ics::apply_delete(&raw, &uid), "delete");
         }
         _ => logging::log_warn(&format!("calendar unknown mutate op: {}", req.op)),
     }
@@ -279,10 +250,7 @@ fn mutate_event(
             return;
         }
     }
-    match ics::serialize(&events, &raw) {
-        Ok(next) => persist_and_emit(&path, &next, reason),
-        Err(e) => logging::log_warn(&format!("calendar {reason} failed: {e}")),
-    }
+    persist_and_emit(&path, &ics::serialize(&events, &raw), reason);
 }
 
 fn persist_and_emit(path: &str, content: &str, reason: &str) {
@@ -292,14 +260,13 @@ fn persist_and_emit(path: &str, content: &str, reason: &str) {
     }
     emit_snapshot(reason);
 }
-
 /// UID nonce from the WASI wall clock (wasmtime grants clock access; the WIT
 /// world has no clock import but `std::time` rides WASI clocks directly).
 /// Falls back to a storage-folded counter on clock failure.
 fn uid_nonce() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     match SystemTime::now().duration_since(UNIX_EPOCH) {
-        Ok(d) => format!("{}-{:x}", d.as_nanos(), d.subsec_nanos()),
+        Ok(d) => d.as_nanos().to_string(),
         Err(_) => format!("noclock-{}", storage::keys().len()),
     }
 }
@@ -312,8 +279,6 @@ impl Guest for Calendar {
         ui::register_command("basalt.calendar:new-calendar", "New Calendar");
         let _ = events::on(MUTATE_EVENT);
         let _ = events::on(REQUEST_EVENT);
-        // An already-open leaf gets data immediately instead of waiting for
-        // the first `ui:request` after mount.
         emit_snapshot("boot");
     }
 

@@ -9,15 +9,21 @@
 use std::collections::HashMap;
 
 /// One parsed event: known fields plus the raw lines the engine does not
-/// understand, carried verbatim through serialize.
-#[derive(Debug, Clone, PartialEq)]
+/// understand, carried verbatim through serialize. Serde shape is the
+/// webview snapshot shape (`allDay`, omitted-empty `description`);
+/// `raw_lines` never leaves the guest.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CalendarEvent {
     pub uid: String,
     pub title: String,
     pub start: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<String>,
+    #[serde(rename = "allDay")]
     pub all_day: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    #[serde(skip)]
     pub raw_lines: Vec<String>,
 }
 
@@ -158,41 +164,29 @@ pub fn parse(raw: &str) -> Vec<CalendarEvent> {
 }
 /// Serialize events back: known fields first, unknown lines verbatim after.
 /// `original` supplies the `VCALENDAR` shell (kept when it parses, skeleton
-/// otherwise). Round-trip never drops `ATTENDEE`, `RRULE`, etc.
-pub fn serialize(events: &[CalendarEvent], original: &str) -> Result<String, String> {
+/// otherwise). Round-trip never drops `ATTENDEE`, `RRULE`, etc. Infallible:
+pub fn serialize(events: &[CalendarEvent], original: &str) -> String {
+    // Shell lines outside any VEVENT pass through; event bodies are dropped
+    // positionally (name-based filtering would eat a shell-level SUMMARY if
+    // one ever existed) and re-emitted below. VCALENDAR shells never carry
+    // event properties — re-check if RRULE-at-shell lands.
     let unfolded = unfold(original);
     let has_shell = unfolded.iter().any(|l| l == "BEGIN:VCALENDAR")
         && unfolded.iter().any(|l| l == "END:VCALENDAR");
     let mut out: Vec<String> = Vec::new();
     if has_shell {
-        for line in unfolded {
-            if line == "BEGIN:VEVENT" || line == "END:VEVENT" {
-                continue;
+        let mut in_event = false;
+        for line in &unfolded {
+            if line == "BEGIN:VEVENT" {
+                in_event = true;
+            } else if line == "END:VEVENT" {
+                in_event = false;
+            } else if line == "END:VCALENDAR" {
+                // Re-added after events below.
+            } else if !in_event {
+                out.push(line.clone());
             }
-            // Skip old event bodies: lines between BEGIN/END are re-emitted below.
-            out.push(line);
         }
-        // Remove any stale event content the loop above kept: everything
-        // between the first BEGIN:VEVENT and its END is gone already since we
-        // skipped only the markers — instead rebuild from the shell lines
-        // outside events. Simpler correct path: filter to non-event lines.
-        out = out
-            .into_iter()
-            .filter(|l| !KNOWN.contains(&prop_name(l).map(|(n, _)| n).unwrap_or("")))
-            .collect();
-        // The filter above is name-based, not position-based — it would drop a
-        // shell-level SUMMARY if one existed. VCALENDAR shells never carry
-        // event properties, so this holds; re-check if RRULE-at-shell lands.
-        out.retain(|l| {
-            !(l.starts_with("UID")
-                || l.starts_with("DTSTART")
-                || l.starts_with("DTEND")
-                || l.starts_with("SUMMARY")
-                || l.starts_with("DESCRIPTION"))
-        });
-        out.retain(|l| l != "BEGIN:VEVENT" && l != "END:VEVENT");
-        // Strip the closing END:VCALENDAR; re-added after events.
-        out.retain(|l| l != "END:VCALENDAR");
     } else {
         out.push("BEGIN:VCALENDAR".to_string());
         out.push("VERSION:2.0".to_string());
@@ -221,23 +215,26 @@ pub fn serialize(events: &[CalendarEvent], original: &str) -> Result<String, Str
         out.push("END:VEVENT".to_string());
     }
     out.push("END:VCALENDAR".to_string());
-    Ok(out.join("\r\n") + "\r\n")
+    out.join("\r\n") + "\r\n"
 }
 
-/// Append `event` to the calendar in `raw`.
+
+/// Append `event` to the calendar in `raw`. Only failure is a duplicate UID.
 pub fn apply_create(raw: &str, event: &CalendarEvent) -> Result<String, String> {
     let mut events = parse(raw);
     if events.iter().any(|e| e.uid == event.uid) {
         return Err(format!("duplicate UID: {}", event.uid));
     }
     events.push(event.clone());
-    serialize(&events, raw)
+    Ok(serialize(&events, raw))
 }
 
 /// Remove the event with `uid` from the calendar in `raw`.
-pub fn apply_delete(raw: &str, uid: &str) -> Result<String, String> {
-    let events: Vec<CalendarEvent> = parse(raw).into_iter().filter(|e| e.uid != uid).collect();
-    serialize(&events, raw)
+pub fn apply_delete(raw: &str, uid: &str) -> String {
+    serialize(
+        &parse(raw).into_iter().filter(|e| e.uid != uid).collect::<Vec<_>>(),
+        raw,
+    )
 }
 
 #[cfg(test)]
@@ -259,7 +256,7 @@ mod tests {
     #[test]
     fn round_trip_preserves_unknown_lines() {
         let events = parse(FIXTURE);
-        let next = serialize(&events, FIXTURE).unwrap();
+        let next = serialize(&events, FIXTURE);
         assert!(next.contains("ATTENDEE:mailto:a@x.com"));
         assert!(next.contains("RRULE:FREQ=WEEKLY"));
         // No duplication on re-parse.

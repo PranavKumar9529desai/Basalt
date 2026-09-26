@@ -57,6 +57,9 @@ pub struct PreparedNote {
     pub leaf_kind: LeafKind,
 }
 /// Minimal RFC 5545 text for search: unfolded SUMMARY + DESCRIPTION values.
+/// Twin of the guest `unfold` in `plugins/examples/calendar/src/ics.rs` —
+/// kept inline so the indexer stays dependency-free; keep the two in
+/// lockstep if RFC 5545 §3.1 handling changes.
 fn extract_calendar_text(raw: &str) -> String {
     let mut unfolded: Vec<String> = Vec::new();
     for line in raw.lines() {
@@ -123,7 +126,7 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     title,
                     content: extract_calendar_text(&raw),
                     tags: String::new(),
-                    leaf_kind: LeafKind::Custom("calendar".to_string()),
+                    leaf_kind: LeafKind::calendar(),
                 })
             } else if is_pdf_path(path_ref) {
                 // PDF files are indexed for full-text search but don't participate
@@ -436,7 +439,7 @@ mod tests {
         let paths = vec![temp_dir.join("team.ics").to_str().unwrap().to_string()];
         let prepared = prepare_note_batch(&paths);
         assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, LeafKind::Custom("calendar".to_string()));
+        assert_eq!(prepared[0].leaf_kind, LeafKind::calendar());
         assert!(prepared[0].content.contains("Team sync"));
         assert!(prepared[0].content.contains("Discuss roadmap"));
         assert!(prepared[0].meta.is_none());

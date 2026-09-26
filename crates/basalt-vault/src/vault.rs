@@ -4,7 +4,7 @@ use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
 use basalt_parser::extract_metadata;
-use basalt_types::{FileMetadata, LeafKind};
+use basalt_types::FileMetadata;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -38,13 +38,9 @@ impl Vault {
     }
     pub fn add_note(&mut self, path: &str, content: &str) {
         let mut meta = extract_metadata(content);
-        let kind = classify_leaf(Path::new(path), Some(content));
-        if matches!(&kind, LeafKind::Custom(s) if s == "calendar") {
-            meta.links.clear();
-            meta.embeds.clear();
-            meta.tags.clear();
-        }
-        meta.leaf_kind = Some(kind);
+        // ICS text never yields [[links]], #tags, or ![[embeds]] through the
+        // scanner, so calendar nodes are isolated with no scrubbing.
+        meta.leaf_kind = Some(classify_leaf(Path::new(path), Some(content)));
         self.add_note_metadata(path, meta);
     }
 

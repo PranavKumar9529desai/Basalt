@@ -42,7 +42,7 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
     } else if is_drawing_path(path) {
         LeafKind::Drawing
     } else if is_calendar_path(path) {
-        LeafKind::Custom("calendar".to_string())
+        LeafKind::calendar()
     } else {
         LeafKind::Markdown
     }
@@ -122,11 +122,11 @@ mod tests {
     fn ics_is_calendar_regardless_of_content() {
         assert_eq!(
             classify_leaf(Path::new("team.ics"), Some("BEGIN:VCALENDAR")),
-            LeafKind::Custom("calendar".to_string())
+            LeafKind::calendar()
         );
         assert_eq!(
             classify_leaf(Path::new("TEAM.ICS"), None),
-            LeafKind::Custom("calendar".to_string())
+            LeafKind::calendar()
         );
     }
 }
