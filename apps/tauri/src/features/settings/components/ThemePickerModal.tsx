@@ -4,7 +4,10 @@ import {
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
 import React, { useCallback, useEffect, useState } from "react";
-import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
+import {
+  THEME_PICKER_MODAL_ID,
+  useLiveThemePreviewStore,
+} from "../lib/useLiveThemePreview";
 
 /**
  * ThemePickerModal — Omarchy-inspired 3D Coverflow Theme Switcher Modal (T5).
@@ -100,7 +103,7 @@ export const ThemePickerModal: React.FC = () => {
 
   return (
     <div
-      id="basalt-theme-picker-modal"
+      id={THEME_PICKER_MODAL_ID}
       style={{ viewTransitionName: "none" }}
       className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200"
     >

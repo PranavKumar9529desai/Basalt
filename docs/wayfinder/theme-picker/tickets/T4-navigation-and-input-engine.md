@@ -44,4 +44,9 @@ Keyboard event handler & selection state machine powering the carousel.
   - `Enter` / `Space` for confirmation, `Escape` for cancellation.
   - Capture-phase global keyboard listener with `preventDefault()` and `stopPropagation()`.
 - Exported via `@workspace/ui/components/theme-preview`.
+- **Added 2026-09-26 (perf).** Held-key auto-repeat is paced to one step per
+  `REPEAT_STEP_INTERVAL_MS` (120ms) — an OS repeat arrives every ~30ms, which
+  restarted the card transitions before they could finish. Deliberate taps
+  (`repeat: false`) are never throttled, so tapping stays instant; covered by
+  the hook's unit test.
 - Verified with unit tests in `packages/ui/src/components/theme-preview/useThemePickerNavigation.test.ts`.

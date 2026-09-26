@@ -1,57 +1,35 @@
 /**
- * Theme-carousel benchmark spec (ADR-053) — drives the live picker through the
- * exact path a user feels while browsing themes.
+ * Theme-carousel benchmark (ADR-053) — the real browsing path: open the picker
+ * through `useLiveThemePreviewStore`, then drive capture-phase `keydown`
+ * events through `useThemePickerNavigation`.
  *
- * Phases:
- *   - open:      picker open — backdrop + the preview-card window mounted and
- *                painted (mount phase: the kernel remounts per rep, so every
- *                rep is a cold open);
- *   - step:      ONE deliberate arrow tap — `useThemePickerNavigation` →
- *                candidate update → the card window slides (commit + painted
- *                frame). This is the headline row;
- *   - step-back: the reverse step, as an asymmetry check (a forward step can
- *                hide cost behind a warm window edge);
- *   - tap-storm: ten taps in SEPARATE tasks, nothing settled in between — the
- *                fastest cadence a human can produce, and the worst case the
- *                nav engine's auto-repeat floor deliberately does NOT throttle.
- *                Row value is the whole burst, so its budget is frames, not
- *                16.67 ms (see the phase note).
+ * `open` is a cold mount (the kernel remounts per rep); `step` is one
+ * deliberate arrow tap — the headline commit+paint row; `step-back` checks
+ * direction symmetry; `tap-storm` fires ten taps in separate tasks with
+ * nothing settled: the fastest cadence a human can produce, and the one the
+ * auto-repeat floor deliberately does NOT throttle (held-key pacing is policy,
+ * covered by the hook's own unit test).
  *
- * WHY it exists: the window is keyed by `theme.id`, so a step mounts one
- * ~160-node preview card (13 icon components, 131 `var(--sat-*)` utilities)
- * and unmounts another, while every card re-runs a transform/opacity
- * transition. Human impressions of that cost are unreliable — this surface
- * turns it into `step` paint p95 against the 16.67 ms frame budget, and the
- * tap-storm total against a frame count, so the staging (`MOUNT_HALF` — the
- * arriving card is mounted hidden, one step early) and the transition weight
- * have a number attached to them.
- *
- * Held-key auto-repeat is a POLICY question, not a cost one: the pacing floor
- * lives in `useThemePickerNavigation` and is covered by its unit test, so the
- * storm here drives deliberate taps — the case the floor intentionally lets
- * through.
- *
- * Drives the real seams, no test-only backdoor: `useLiveThemePreviewStore`
- * for open/revert and real capture-phase `keydown` events for the nav engine.
- * Nothing is persisted (browsing never calls `setSetting`), and `unmount`
- * restores the user's theme on the DOM.
- *
- * Target: `step` paint p95 < 16.67 ms; tap-storm ≈ its frame count.
+ * Nothing is persisted (browsing never calls `setSetting`); `unmount` restores
+ * the user's theme on the DOM. Target: `step` paint p95 < 16.67 ms; tap-storm
+ * ≈ its frame count.
  */
 import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { themes, type ThemeId } from "@workspace/theme/manifest";
-import { useLiveThemePreviewStore } from "./useLiveThemePreview";
+import {
+  THEME_PICKER_MODAL_ID,
+  useLiveThemePreviewStore,
+} from "./useLiveThemePreview";
 
 export interface ThemeCarouselFixture {
   /** Theme the picker opens on (any id in the manifest). */
   startThemeId: ThemeId;
 }
 
-export interface ThemeCarouselLeaf {
+interface ThemeCarouselLeaf {
   startThemeId: ThemeId;
 }
 
-const MODAL_ID = "basalt-theme-picker-modal";
 const STEP_COUNT = 10;
 
 const sleep = (ms: number) =>
@@ -70,7 +48,7 @@ function pressArrow(key: "ArrowRight" | "ArrowLeft"): void {
 async function waitForModal(deadlineMs: number): Promise<void> {
   const deadline = performance.now() + deadlineMs;
   while (performance.now() < deadline) {
-    if (document.getElementById(MODAL_ID)) return;
+    if (document.getElementById(THEME_PICKER_MODAL_ID)) return;
     await sleep(16);
   }
   throw new Error(

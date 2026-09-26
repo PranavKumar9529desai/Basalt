@@ -100,8 +100,12 @@ describe("useThemePickerNavigation", () => {
     expect(handleCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("paces held-key auto-repeat but never throttles deliberate taps", async () => {
+  it("paces held-key auto-repeat but never throttles deliberate taps", () => {
     const handleSelect = vi.fn();
+    // Stub the clock the floor reads — a real sleep would tie this test to
+    // machine speed and suite load instead of to the invariant itself.
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+
     renderHook(() =>
       useThemePickerNavigation({
         themes: mockThemes,
@@ -130,12 +134,10 @@ describe("useThemePickerNavigation", () => {
     expect(handleSelect).toHaveBeenCalledTimes(2);
 
     // ...and honoured again once the floor has elapsed.
-    await act(async () => {
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, REPEAT_STEP_INTERVAL_MS + 40),
-      );
-    });
+    now.mockReturnValue(1_000 + REPEAT_STEP_INTERVAL_MS);
     press(true);
     expect(handleSelect).toHaveBeenCalledTimes(3);
+
+    now.mockRestore();
   });
 });

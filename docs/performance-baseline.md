@@ -15,11 +15,13 @@
 | 4   | **Typing latency (per-extension isolation)**                         | `dev:editor-benchmark-isolation`        |         ✅          |          ❌ DEV-gated           | palette → `dev:editor-benchmark-isolation` |
 | 5   | **Main-thread watchdog** (long-task detector)                        | `dev:watchdog` + `dev:watchdog-report`  |         ✅          |          ❌ DEV-gated           | toggle on, interact, dump report           |
 | 6   | **Search modal (React → pixels)**                                    | `dev:search-benchmark`                  |         ✅          | ✅ (unconditionally registered) | palette → `dev:search-benchmark`           |
+| 7   | **Theme carousel (React → pixels)**                                  | `dev:bench:theme-carousel`              |         ✅          | ✅ (unconditionally registered) | palette → `dev:bench:theme-carousel`       |
 
 All reports are written to `<tempdir>/basalt-reports/` (Linux: `/tmp/basalt-reports/`)
 via the `write_dev_report` Tauri command — **no devtools needed** (devtools inflate
 measurements). Files: `tti-report.md`, `editor-benchmark.md`,
-`editor-benchmark-isolation.md`, `search-benchmark.md`, `watchdog-report.md`.
+`editor-benchmark-isolation.md`, `search-benchmark.md`, `watchdog-report.md`,
+`bench-theme-carousel.md`.
 
 Criterion HTML + JSON land in `target/criterion/` (`estimates.json` per bench; `--save-baseline`/`--baseline` for before/after comparison).
 

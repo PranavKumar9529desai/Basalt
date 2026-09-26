@@ -15,22 +15,19 @@ export interface ThemeCarouselProps {
   className?: string;
 }
 
+// Cards rendered either side of the centre: `VISIBLE_HALF` is the fan the user
+// sees, and the staged slot is mounted one step early but hidden, because the
+// window is keyed by `theme.id` — a card that mounts at the visible edge pops
+// into place and pays its mount cost inside the band.
+const VISIBLE_HALF = 2;
+const MOUNT_HALF = VISIBLE_HALF + 1;
+
 /**
  * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
  *
  * Positions large theme cards in 3D space (`perspective: 1200px`, `rotateY`, `translateZ`)
  * with silky cubic-bezier transforms, depth-of-field blur, and a minimalist spotlight theme name.
  */
-/**
- * Cards rendered each side of the centre. `VISIBLE_HALF` is the fan the user
- * sees. The extra staged slot exists because the window is keyed by
- * `theme.id`: a card that mounts exactly at the visible edge both pops into
- * place and pays its mount + style resolution inside the band. Mounting it one
- * step early (hidden) moves that cost off the visible path.
- */
-const VISIBLE_HALF = 2;
-const MOUNT_HALF = VISIBLE_HALF + 1;
-
 export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   themes,
   activeIndex,
@@ -137,10 +134,10 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                   : "transform 150ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms cubic-bezier(0.2, 0, 0, 1), visibility 0s",
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
-                // Only the two cards nearest the centre move far enough to
-                // deserve their own layer; promoting all of them pins five
-                // permanent 760x480 layers in memory.
-                willChange: absOffset <= 1 ? "transform" : undefined,
+                // Only the cards nearest the centre move far enough to deserve
+                // their own layer, and they animate both properties; promoting
+                // the whole fan pins five permanent 760x480 layers in memory.
+                willChange: absOffset <= 1 ? "transform, opacity" : undefined,
                 // `visibility` also keeps staged cards out of the tab order.
                 // `contain: paint` is deliberately unused — it would clip the
                 // card's own box-shadow.

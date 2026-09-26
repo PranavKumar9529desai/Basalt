@@ -39,6 +39,13 @@ interface LiveThemePreviewStore {
 }
 
 /**
+ * The DOM id the picker renders its root with. Owned here because the commit
+ * path below (and the theme-carousel benchmark) both have to find that exact
+ * node — `ThemePickerModal` imports it for the element itself.
+ */
+export const THEME_PICKER_MODAL_ID = "basalt-theme-picker-modal";
+
+/**
  * Apply a theme to the document element immediately.
  * Used for live morphing during preview.
  */
@@ -456,7 +463,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         // Hide modal DOM immediately so neither snapshot nor live view shows the picker
         const modalEl =
           typeof document !== "undefined"
-            ? document.getElementById("basalt-theme-picker-modal")
+            ? document.getElementById(THEME_PICKER_MODAL_ID)
             : null;
         if (modalEl) {
           modalEl.style.display = "none";
@@ -472,7 +479,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
 
             // Remove modal from clone if present
             const clonedModal = clone.querySelector(
-              "#basalt-theme-picker-modal",
+              `#${THEME_PICKER_MODAL_ID}`,
             );
             if (clonedModal) {
               clonedModal.remove();

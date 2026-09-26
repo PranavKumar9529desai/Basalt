@@ -84,8 +84,9 @@ export function useThemePickerNavigation({
 
     const count = currentThemes.length;
 
-    /** Pace held-key auto-repeat; deliberate taps (`repeat: false`) pass. */
-    const stepAllowed = () => {
+    /** Pace held-key auto-repeat (deliberate `repeat: false` taps always pass);
+     *  consumes the slot when it admits — hence the mutating name. */
+    const admitStep = () => {
       const now = performance.now();
       if (e.repeat && now - lastStepAtRef.current < REPEAT_STEP_INTERVAL_MS) {
         return false;
@@ -99,7 +100,7 @@ export function useThemePickerNavigation({
       // Swallow the key either way so the page never scrolls behind the modal.
       e.preventDefault();
       e.stopPropagation();
-      if (!stepAllowed()) return;
+      if (!admitStep()) return;
       const nextIndex = shouldWrap
         ? (currentActiveIndex - 1 + count) % count
         : Math.max(0, currentActiveIndex - 1);
@@ -110,7 +111,7 @@ export function useThemePickerNavigation({
     if (e.key === "ArrowRight" || e.key === "l") {
       e.preventDefault();
       e.stopPropagation();
-      if (!stepAllowed()) return;
+      if (!admitStep()) return;
       const nextIndex = shouldWrap
         ? (currentActiveIndex + 1) % count
         : Math.min(count - 1, currentActiveIndex + 1);

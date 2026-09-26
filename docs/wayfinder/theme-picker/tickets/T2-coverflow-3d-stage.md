@@ -49,3 +49,11 @@ A `<ThemeCarousel />` container that accepts a list of themes and the active ind
 - Includes spotlight typography: theme title, mode badge pill, description, and interactive stepper dots.
 - Exported via `@workspace/ui/components/theme-preview`.
 - Unit tests verified in `packages/ui/src/components/theme-preview/ThemeCarousel.test.tsx`.
+- **Amended 2026-09-26 (perf).** Browsing lag on the dev server: the window is
+  `VISIBLE_HALF` ± 2 plus one staged slot each side (mounted, hidden and inert
+  one step before it enters the band, so no card ever mounts inside the visible
+  fan); transitions tightened from 200/160ms to 150ms `cubic-bezier(0.2, 0, 0, 1)`
+  — i.e. this file's 360ms `cubic-bezier(0.22, 1, 0.36, 1)` line above is
+  superseded; the 40px-blur shadow rides the selected card only (flank cards
+  `shadow-md`); `will-change` limited to `absOffset <= 1`. Measured by
+  `dev:bench:theme-carousel`.
