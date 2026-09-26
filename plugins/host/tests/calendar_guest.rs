@@ -282,6 +282,7 @@ fn calendar_registers_leaf_creates_skeleton_and_cruds_events() {
             name: "Calendar".to_string(),
             extensions: vec![".ics".to_string()],
             icon: "calendar-month".to_string(),
+            ui_dir: None,
         }]
     );
 

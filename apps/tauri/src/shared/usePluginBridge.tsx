@@ -21,7 +21,7 @@ import {
   type PluginViewRegistration,
 } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
-import { CalendarLeafHost } from "./CalendarLeafHost";
+import { PluginIframeLeaf } from "./PluginIframeLeaf";
 import { PluginLeafHost } from "./PluginLeafHost";
 import { pluginEventBus } from "./pluginEventBus";
 
@@ -102,25 +102,22 @@ export function usePluginBridge(): void {
     (registration: PluginLeafRegistration) => {
       if (registeredLeaves.current.has(registration.leafType)) return;
       registeredLeaves.current.add(registration.leafType);
-      const { pluginId, leafType, name, extensions } = registration;
+      const { pluginId, leafType, name, extensions, uiDir } = registration;
       leafRegistry.register({
         type: leafType,
         name,
         extensions,
         pluginId,
-        component:
-          leafType === "calendar"
-            ? (props) => (
-                <CalendarLeafHost leafType={leafType} pluginId={pluginId} {...props} />
-              )
-            : (props) => (
-                <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
-              ),
+        component: (props) =>
+          uiDir ? (
+            <PluginIframeLeaf leafType={leafType} pluginId={pluginId} uiDir={uiDir} {...props} />
+          ) : (
+            <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
+          ),
       });
     },
     [],
   );
-
   // 0. Auto-load plugins from backend immediately on mount
   useEffect(() => {
     void loadPlugins();
@@ -173,6 +170,7 @@ export function usePluginBridge(): void {
           name: leaf.name,
           extensions: leaf.extensions,
           icon: leaf.icon,
+          uiDir: leaf.uiDir,
         };
         map.set(leaf.leafType, reg);
         registerLeafOnce(reg);

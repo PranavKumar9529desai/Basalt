@@ -134,6 +134,11 @@ pub struct PluginLeafInfo {
     pub name: String,
     pub extensions: Vec<String>,
     pub icon: String,
+    /// Bundled web UI directory (`<plugin_dir>/ui`), present when the plugin
+    /// ships a self-contained leaf renderer (entry `index.html`). The
+    /// frontend mounts it in a sandboxed iframe; absent = generic JSON host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_dir: Option<PathBuf>,
 }
 
 /// Snapshot of a plugin's identity + lifecycle status.

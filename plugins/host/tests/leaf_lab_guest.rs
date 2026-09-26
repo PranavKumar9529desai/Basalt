@@ -227,6 +227,7 @@ fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
             name: "Leaf Lab Dashboard".to_string(),
             extensions: Vec::new(),
             icon: "layout-dashboard".to_string(),
+            ui_dir: None,
         }]
     );
 

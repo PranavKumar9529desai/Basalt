@@ -34,6 +34,8 @@ export interface PluginLeafInfo {
   name: string;
   extensions: string[];
   icon: string;
+  /** Bundled web UI dir (`<plugin_dir>/ui`) — iframe renderer when present. */
+  uiDir?: string | null;
 }
 
 export interface PluginEventMessage {
@@ -61,6 +63,8 @@ export interface PluginLeafRegistration {
   name: string;
   extensions: string[];
   icon: string;
+  /** Bundled web UI dir — iframe renderer when present, JSON host otherwise. */
+  uiDir?: string | null;
 }
 
 export interface PluginRibbonRegistration {

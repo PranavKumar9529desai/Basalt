@@ -335,8 +335,9 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
         icon: String,
     ) {
         if self.granted(CAP_UI_REGISTER) {
+            let dir = self.ctx.plugins_dir.join(self.id.as_str());
             self.contributions
-                .register_leaf(&self.id, &leaf_type, &name, &extensions, &icon);
+                .register_leaf(&self.id, &dir, &leaf_type, &name, &extensions, &icon);
             self.ctx
                 .registry
                 .register_leaf(&self.id, &leaf_type, &name, &extensions, &icon);

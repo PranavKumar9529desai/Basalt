@@ -17,3 +17,5 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 
 # Throwaway wasmtime plugin-host bench (T5) — still cited in docs/research
 /tmp-bench/
+plugins/**/ui/dist/
+plugins/**/ui/bun.lock

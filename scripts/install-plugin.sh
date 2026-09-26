@@ -56,12 +56,11 @@ WASM="$CRATE/target/wasm32-wasip2/release/${NAME//-/_}.wasm"
 if [[ "$NO_BUILD" -eq 0 ]]; then
   echo "==> Building $NAME (wasm32-wasip2, release)"
   cargo build --manifest-path "$CRATE/Cargo.toml" --target wasm32-wasip2 --release
+  if [[ -f "$CRATE/ui/package.json" && ! -d "$CRATE/ui/dist" ]]; then
+    echo "==> Building bundled leaf/view UI ($CRATE/ui)"
+    (cd "$CRATE/ui" && bun install && bun run build)
+  fi
 fi
-if [[ ! -f "$WASM" ]]; then
-  echo "error: component not found at $WASM (build with --no-build off, or pass --no-build only after building)" >&2
-  exit 1
-fi
-
 DEST="$V/.basalt/plugins/$ID"
 if [[ -d "$DEST" ]] && { [[ -f "$DEST/plugin.wasm" ]] || [[ -f "$DEST/manifest.json" ]]; }; then
   if [[ "$FORCE" -eq 0 ]]; then
@@ -75,5 +74,15 @@ fi
 mkdir -p "$DEST"
 cp "$WASM" "$DEST/plugin.wasm"
 cp "$CRATE/manifest.json" "$DEST/manifest.json"
+if [[ -d "$CRATE/ui" ]]; then
+  rm -rf "$DEST/ui"
+  mkdir -p "$DEST/ui"
+  if [[ -d "$CRATE/ui/dist" ]]; then
+    cp -r "$CRATE/ui/dist/." "$DEST/ui/"
+  else
+    cp "$CRATE/ui/index.html" "$DEST/ui/index.html"
+  fi
+  echo "==> Installed bundled leaf/view UI into $DEST/ui"
+fi
 echo "==> Installed $ID into $DEST"
 echo "    Restart Basalt to load it (plugins are discovered at boot)."

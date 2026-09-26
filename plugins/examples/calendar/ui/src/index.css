@@ -1,0 +1,230 @@
+/* Self-contained leaf styles: system font stack + FullCalendar theme vars.
+ * The host webview injects `--sat-*` tokens onto the iframe via
+ * `basalt:theme` messages (see bridge.ts); fallbacks keep the grid readable
+ * before the first theme lands. No app imports — this file ships inlined. */
+
+:root {
+  --sat-surface-1: #1e1e2e;
+  --sat-surface-2: #262638;
+  --sat-surface-3: #30304a;
+  --sat-text-primary: #e6e6f0;
+  --sat-text-secondary: #a0a0b8;
+  --sat-text-muted: #6c6c84;
+  --sat-text-inverse: #ffffff;
+  --sat-layout-border: #3a3a52;
+  --sat-layout-radius-sm: 4px;
+  --sat-accent-primary: #e8915a;
+  --sat-state-hover: #35354e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--sat-surface-1);
+  color: var(--sat-text-primary);
+  overflow: hidden;
+}
+
+.calendar-leaf {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--sat-layout-border);
+  background: var(--sat-surface-2);
+}
+
+.calendar-toolbar .hint {
+  margin-right: auto;
+  font-size: 11px;
+  color: var(--sat-text-muted);
+}
+
+.calendar-toolbar select {
+  height: 28px;
+  width: 176px;
+  font-size: 12px;
+  color: var(--sat-text-primary);
+  background: var(--sat-surface-2);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: 6px;
+  padding: 0 8px;
+}
+
+.view-switch {
+  display: flex;
+  gap: 2px;
+  margin-right: auto;
+  background: var(--sat-surface-3);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.view-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--sat-text-secondary);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.view-switch button[data-active="true"] {
+  background: var(--sat-surface-1);
+  color: var(--sat-text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.calendar-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.calendar-leaf {
+  --fc-border-color: var(--sat-layout-border);
+  --fc-page-bg-color: var(--sat-surface-1);
+  --fc-neutral-bg-color: var(--sat-surface-2);
+  --fc-neutral-text-color: var(--sat-text-muted);
+  --fc-list-event-hover-bg-color: var(--sat-state-hover);
+  --fc-today-bg-color: color-mix(in srgb, var(--sat-accent-primary) 8%, transparent);
+  --fc-event-bg-color: var(--sat-accent-primary);
+  --fc-event-border-color: var(--sat-accent-primary);
+  --fc-event-text-color: var(--sat-text-inverse);
+  --fc-button-bg-color: var(--sat-surface-2);
+  --fc-button-border-color: var(--sat-layout-border);
+  --fc-button-text-color: var(--sat-text-primary);
+  --fc-button-hover-bg-color: var(--sat-surface-3);
+  --fc-button-active-bg-color: var(--sat-accent-primary);
+  --fc-button-active-border-color: var(--sat-accent-primary);
+  --fc-button-active-text-color: var(--sat-text-inverse);
+}
+
+.calendar-leaf .fc {
+  font-size: 12px;
+}
+
+.calendar-leaf .fc-toolbar-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sat-text-primary);
+}
+
+.calendar-leaf .fc-col-header-cell-cushion,
+.calendar-leaf .fc-daygrid-day-number {
+  color: var(--sat-text-secondary);
+}
+
+.calendar-leaf .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
+  color: var(--sat-accent-primary);
+  font-weight: 700;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.dialog {
+  width: 320px;
+  background: var(--sat-surface-2);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.dialog h2 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.dialog input[type="text"],
+.dialog input[type="date"],
+.dialog input[type="datetime-local"],
+.dialog textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--sat-text-primary);
+  background: var(--sat-surface-1);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 12px;
+}
+
+.dialog textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.dialog .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sat-text-secondary);
+  margin-bottom: 12px;
+}
+
+.dialog .footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog button {
+  font: inherit;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  border: 1px solid var(--sat-layout-border);
+  background: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.dialog button.primary {
+  background: var(--sat-accent-primary);
+  border-color: var(--sat-accent-primary);
+  color: var(--sat-text-inverse);
+}
+
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.empty {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--sat-text-muted);
+  font-size: 13px;
+}

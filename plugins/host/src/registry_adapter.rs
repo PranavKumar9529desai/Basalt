@@ -3,6 +3,7 @@
 
 use crate::types::{PluginId, PluginLeafInfo};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// A plugin contribution targeting a registered id — the mapping key, plus the
@@ -13,6 +14,9 @@ struct LeafRegistration {
     name: String,
     extensions: Vec<String>,
     icon: String,
+    /// Plugin directory at registration time — resolves the bundled `ui/`
+    /// renderer without a second lookup.
+    dir: PathBuf,
 }
 
 /// Command id → owning plugin id, so `execute-command` can route plugin
@@ -81,10 +85,10 @@ impl ContributionRegistry {
             (plugin.clone(), title.to_string(), icon.to_string()),
         );
     }
-
     pub fn register_leaf(
         &self,
         plugin: &PluginId,
+        dir: &std::path::Path,
         leaf_type: &str,
         name: &str,
         extensions: &[String],
@@ -107,6 +111,7 @@ impl ContributionRegistry {
                 name: name.to_string(),
                 extensions: extensions.to_vec(),
                 icon: icon.to_string(),
+                dir: dir.to_path_buf(),
             },
         );
     }
@@ -145,19 +150,24 @@ impl ContributionRegistry {
             .map(|(view, (_, title, icon))| (view.clone(), title.clone(), icon.clone()))
             .collect()
     }
-
     /// Custom leaves a plugin registered via `ui::register-leaf` (ADR-057).
+    /// `ui_dir` resolves when `<plugin_dir>/ui/index.html` exists — the
+    /// bundled self-contained renderer the frontend mounts in an iframe.
     pub fn leaves_of(&self, plugin: &PluginId) -> Vec<PluginLeafInfo> {
         self.leaves
             .lock()
             .expect("registry mutex poisoned")
             .iter()
             .filter(|(_, reg)| &reg.owner == plugin)
-            .map(|(leaf_type, reg)| PluginLeafInfo {
-                leaf_type: leaf_type.clone(),
-                name: reg.name.clone(),
-                extensions: reg.extensions.clone(),
-                icon: reg.icon.clone(),
+            .map(|(leaf_type, reg)| {
+                let entry = reg.dir.join("ui").join("index.html");
+                PluginLeafInfo {
+                    leaf_type: leaf_type.clone(),
+                    name: reg.name.clone(),
+                    extensions: reg.extensions.clone(),
+                    icon: reg.icon.clone(),
+                    ui_dir: entry.is_file().then(|| reg.dir.join("ui")),
+                }
             })
             .collect()
     }

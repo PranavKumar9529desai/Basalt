@@ -2,9 +2,8 @@
 //! Tauri events.
 
 use basalt_plugin_host::{PluginId, RegistryAdapter};
+use std::path::PathBuf;
 use tauri::Emitter;
-
-use super::PluginPorts;
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +30,7 @@ pub struct PluginLeafRegistration {
     pub name: String,
     pub extensions: Vec<String>,
     pub icon: String,
+    pub ui_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -131,6 +131,23 @@ impl RegistryAdapter for AppRegistryAdapter {
         extensions: &[String],
         icon: &str,
     ) {
+        // Bundled renderer: `<vault>/.basalt/plugins/<id>/ui/index.html`.
+        // Resolved from the app's vault path (the host crate only sees the
+        // plugins dir); absent = generic JSON host in the webview.
+        let ui_dir = self
+            .ports
+            .vault_path
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .map(|root| {
+                std::path::Path::new(&root)
+                    .join(".basalt")
+                    .join("plugins")
+                    .join(plugin_id.as_str())
+                    .join("ui")
+            })
+            .filter(|dir| dir.join("index.html").is_file());
         self.ports.with_handle(|app| {
             let _ = app.emit(
                 "plugin://registry/leaf",
@@ -140,11 +157,11 @@ impl RegistryAdapter for AppRegistryAdapter {
                     name: name.to_string(),
                     extensions: extensions.to_vec(),
                     icon: icon.to_string(),
+                    ui_dir,
                 },
             );
         });
     }
-
     fn open_leaf(&self, _plugin_id: &PluginId, leaf_type: &str) -> Result<(), String> {
         let sent = self.ports.with_handle(|app| {
             app.emit(
