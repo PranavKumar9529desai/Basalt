@@ -186,7 +186,7 @@ export!(MyPlugin);
 ### `ui` (Capability: `ui:register`)
 
 - `ui::register_command(command_id: &str, title: &str)`: Registers a command in the Basalt Command Palette.
-- `ui::register_view(view_id: &str, title: &str, icon: &str)`: Registers a Side Dock panel.
+- `ui::register_command_with_icon(command_id: &str, title: &str, icon: &str)`: Same, with a palette icon (Tabler name, e.g. `IconCalendarMonth`; unknown names fall back to text-only). Prefer this.
 - `ui::register_leaf(leaf_type: &str, name: &str, extensions: &[String], icon: &str)`: Registers a custom main-pane leaf (ADR-057). Without a bundled `ui/` dir the leaf renders guest JSON in the generic host — real UI needs §4.1 below.
 - `ui::open_leaf(leaf_type: &str)`: Opens a leaf this plugin registered. Errors on unknown/unowned types.
 - `ui::show_notice(message: &str, timeout_ms: Option<u32>)`: Displays a temporary toast notification in the UI.

@@ -125,6 +125,18 @@ pub struct PluginViewInfo {
     pub title: String,
     pub icon: String,
 }
+/// A palette command a plugin registered via `ui::register-command(-with-icon)`,
+/// surfaced through `PluginInfo` so the frontend can register it from the boot
+/// snapshot even when the live `plugin://registry/command` event raced webview
+/// mounting (T16). `icon` is a Tabler name; empty = text-only row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCommandInfo {
+    pub command_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+}
 
 /// A custom main-workspace leaf a plugin registered via `ui::register-leaf` (ADR-057).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -151,9 +163,10 @@ pub struct PluginInfo {
     pub status: PluginStatus,
     /// Path to the plugin directory (`<plugins_dir>/<id>/`).
     pub dir: PathBuf,
-    /// Command ids this plugin registered at `init` (from the contribution
+    /// Commands this plugin registered at `init` (from the contribution
     /// registry) — the frontend routes these back via `execute_command`.
-    pub commands: Vec<String>,
+    /// `icon` is a Tabler name; empty = text-only palette row.
+    pub commands: Vec<PluginCommandInfo>,
     /// Dock views this plugin registered at `init` — the frontend registers
     /// these into `viewRegistry` from the snapshot (T16 fix).
     pub views: Vec<PluginViewInfo>,
@@ -190,7 +203,7 @@ pub type Result<T, E = PluginError> = std::result::Result<T, E>;
 
 /// Registry adapter: routes WIT calls to the ADR-018 command / UI registries.
 pub trait RegistryAdapter: Send + Sync {
-    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str);
+    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str, icon: &str);
     fn execute_command(&self, command_id: &str);
     fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str);
     fn register_leaf(
@@ -324,7 +337,7 @@ pub mod noop {
 
     pub struct NoopRegistry;
     impl RegistryAdapter for NoopRegistry {
-        fn register_command(&self, _: &PluginId, _: &str, _: &str) {}
+        fn register_command(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
         fn execute_command(&self, _: &str) {}
         fn register_view(&self, _: &PluginId, _: &str, _: &str, _: &str) {}
         fn register_leaf(&self, _: &PluginId, _: &str, _: &str, _: &[String], _: &str) {}

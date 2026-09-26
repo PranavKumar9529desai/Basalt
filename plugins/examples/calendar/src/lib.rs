@@ -277,8 +277,8 @@ impl Guest for Calendar {
     fn init() {
         logging::log_info("Calendar initialized");
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[".ics".to_string()], LEAF_ICON);
-        ui::register_command("basalt.calendar:open", "Open Calendar");
-        ui::register_command("basalt.calendar:new-calendar", "New Calendar");
+        ui::register_command_with_icon("basalt.calendar:open", "Open Calendar", "IconCalendarMonth");
+        ui::register_command_with_icon("basalt.calendar:new-calendar", "New Calendar", "IconCalendarPlus");
         let _ = events::on(MUTATE_EVENT);
         let _ = events::on(REQUEST_EVENT);
         emit_snapshot("boot");

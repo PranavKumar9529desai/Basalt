@@ -11,6 +11,14 @@ export interface PluginViewInfo {
   icon: string;
 }
 
+/** A palette command a plugin registered (mirrors Rust `PluginCommandInfo`).
+ * `icon` is a Tabler name; empty = text-only row. */
+export interface PluginCommandInfo {
+  commandId: string;
+  title: string;
+  icon: string;
+}
+
 /** Snapshot of a plugin's identity + lifecycle status (mirrors Rust `PluginInfo`). */
 export interface PluginInfo {
   id: string;
@@ -20,8 +28,8 @@ export interface PluginInfo {
   status: PluginStatus;
   /** Absolute path to the plugin directory. */
   dir: string;
-  /** Command ids this plugin registered at init. */
-  commands: string[];
+  /** Commands this plugin registered at init. */
+  commands: PluginCommandInfo[];
   /** Dock views this plugin registered at init. */
   views: PluginViewInfo[];
   /** Custom workspace leaves this plugin registered at init (ADR-057). */
@@ -48,6 +56,7 @@ export interface PluginCommandRegistration {
   pluginId: string;
   commandId: string;
   title: string;
+  icon: string;
 }
 
 export interface PluginViewRegistration {

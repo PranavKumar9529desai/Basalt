@@ -1,8 +1,8 @@
 import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
-import { commandService } from "@workspace/commands";
+import { commandService, resolveIcon } from "@workspace/commands";
 import { leafRegistry, viewRegistry } from "@workspace/views";
-import { useCallback, useEffect, useRef } from "react";
+import { createElement, useCallback, useEffect, useRef } from "react";
 
 import {
   PluginViewHost,
@@ -71,14 +71,21 @@ export function usePluginBridge(): void {
       name: string,
       category: string,
       callback: () => void,
+      iconName?: string,
     ) => {
       if (registeredCommands.current.has(commandId)) return;
       registeredCommands.current.add(commandId);
-      commandService.register({ id: commandId, name, category, callback });
+      const IconComponent = iconName ? resolveIcon(iconName) : undefined;
+      commandService.register({
+        id: commandId,
+        name,
+        category,
+        callback,
+        icon: IconComponent ? createElement(IconComponent, { size: 16 }) : undefined,
+      });
     },
     [],
   );
-
   const registerViewOnce = useCallback(
     (registration: PluginViewRegistration) => {
       if (registeredViews.current.has(registration.viewId)) return;
@@ -130,13 +137,14 @@ export function usePluginBridge(): void {
     const activePluginIds = new Set(loaded.map((p) => p.id));
 
     for (const plugin of loaded) {
-      for (const cmdId of plugin.commands) {
-        activeCommandIds.add(cmdId);
+      for (const cmd of plugin.commands) {
+        activeCommandIds.add(cmd.commandId);
         registerCommandOnce(
-          cmdId,
-          `${plugin.name}: ${cmdId.split(":").pop() ?? cmdId}`,
+          cmd.commandId,
+          `${plugin.name}: ${cmd.title || (cmd.commandId.split(":").pop() ?? cmd.commandId)}`,
           plugin.name,
-          () => runCommand(cmdId),
+          () => runCommand(cmd.commandId),
+          cmd.icon,
         );
       }
 
@@ -255,9 +263,13 @@ export function usePluginBridge(): void {
       listen<PluginCommandRegistration>(
         "plugin://registry/command",
         (event) => {
-          const { commandId, title, pluginId } = event.payload;
-          registerCommandOnce(commandId, title, pluginId || "Plugins", () =>
-            runCommand(commandId),
+          const { commandId, title, icon, pluginId } = event.payload;
+          registerCommandOnce(
+            commandId,
+            title,
+            pluginId || "Plugins",
+            () => runCommand(commandId),
+            icon,
           );
         },
       ),

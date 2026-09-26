@@ -92,7 +92,9 @@ interface ui {
     register-leaf: func(leaf-type: string, name: string, extensions: list<string>, icon: string);
     /// Register a command (ADR-018 command registry).
     register-command: func(command-id: string, title: string);
-    /// Execute a core or any other command.
+    /// Register a command with a palette icon (Tabler name, same vocabulary
+    /// as views/leaves; unknown names fall back to text-only).
+    register-command-with-icon: func(command-id: string, title: string, icon: string);
     execute-command: func(command-id: string);
     /// Open a main-workspace leaf by type (ADR-057). Only leaves registered by
     /// THIS plugin (via `register-leaf`) may be opened. Errors: unknown /

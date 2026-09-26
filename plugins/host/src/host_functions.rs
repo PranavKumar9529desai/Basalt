@@ -369,10 +369,26 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
 
     fn register_command(&mut self, command_id: String, title: String) {
         if self.granted(CAP_UI_REGISTER) {
-            self.contributions.register_command(&self.id, &command_id);
+            self.contributions
+                .register_command(&self.id, &command_id, &title, "");
             self.ctx
                 .registry
-                .register_command(&self.id, &command_id, &title);
+                .register_command(&self.id, &command_id, &title, "");
+        }
+    }
+
+    fn register_command_with_icon(
+        &mut self,
+        command_id: String,
+        title: String,
+        icon: String,
+    ) {
+        if self.granted(CAP_UI_REGISTER) {
+            self.contributions
+                .register_command(&self.id, &command_id, &title, &icon);
+            self.ctx
+                .registry
+                .register_command(&self.id, &command_id, &title, &icon);
         }
     }
 

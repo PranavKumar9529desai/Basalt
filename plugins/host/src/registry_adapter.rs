@@ -19,16 +19,13 @@ struct LeafRegistration {
     dir: PathBuf,
 }
 
-/// Command id → owning plugin id, so `execute-command` can route plugin
-/// commands back to their owner's `handle-command` export.
+/// Command id → (owning plugin, title, Tabler icon name) so `execute-command`
+/// can route plugin commands back to their owner's `handle-command` export
+/// and `PluginInfo` can surface palette icons.
 #[derive(Default)]
 pub struct ContributionRegistry {
-    commands: Mutex<HashMap<String, PluginId>>,
-    /// View id → (owning plugin, title, icon) so `PluginInfo` can surface dock
-    /// views to the frontend snapshot (T16 boot-time view registration fix).
+    commands: Mutex<HashMap<String, (PluginId, String, String)>>,
     views: Mutex<HashMap<String, (PluginId, String, String)>>,
-    /// Leaf type → registration so `PluginInfo` can surface dynamic custom
-    /// workspace leaves to the frontend snapshot (ADR-057).
     leaves: Mutex<HashMap<String, LeafRegistration>>,
 }
 
@@ -72,11 +69,11 @@ impl SubscriptionRegistry {
 }
 
 impl ContributionRegistry {
-    pub fn register_command(&self, plugin: &PluginId, command_id: &str) {
-        self.commands
-            .lock()
-            .expect("registry mutex poisoned")
-            .insert(command_id.to_string(), plugin.clone());
+    pub fn register_command(&self, plugin: &PluginId, command_id: &str, title: &str, icon: &str) {
+        self.commands.lock().expect("registry mutex poisoned").insert(
+            command_id.to_string(),
+            (plugin.clone(), title.to_string(), icon.to_string()),
+        );
     }
 
     pub fn register_view(&self, plugin: &PluginId, view_id: &str, title: &str, icon: &str) {
@@ -122,18 +119,19 @@ impl ContributionRegistry {
             .lock()
             .expect("registry mutex poisoned")
             .get(command_id)
-            .cloned()
+            .map(|(owner, _, _)| owner.clone())
     }
 
-    /// Command ids a plugin registered — surfaces the plugin's palette
-    /// commands to the app (`PluginInfo.commands`).
-    pub fn commands_of(&self, plugin: &PluginId) -> Vec<String> {
+    /// Commands a plugin registered — (command id, title, Tabler icon name).
+    /// Surfaces the plugin's palette commands to the app
+    /// (`PluginInfo.commands`).
+    pub fn commands_of(&self, plugin: &PluginId) -> Vec<(String, String, String)> {
         self.commands
             .lock()
             .expect("registry mutex poisoned")
             .iter()
-            .filter(|(_, owner)| **owner == *plugin)
-            .map(|(command, _)| command.clone())
+            .filter(|(_, (owner, _, _))| owner == plugin)
+            .map(|(command, (_, title, icon))| (command.clone(), title.clone(), icon.clone()))
             .collect()
     }
 
@@ -185,7 +183,7 @@ impl ContributionRegistry {
     /// Drop all contributions of a plugin (disable / shutdown).
     pub fn remove_plugin(&self, plugin: &PluginId) {
         let mut commands = self.commands.lock().expect("registry mutex poisoned");
-        commands.retain(|_, owner| owner != plugin);
+        commands.retain(|_, (owner, _, _)| owner != plugin);
         let mut views = self.views.lock().expect("registry mutex poisoned");
         views.retain(|_, (owner, _, _)| owner != plugin);
         let mut leaves = self.leaves.lock().expect("registry mutex poisoned");
@@ -200,7 +198,7 @@ mod tests {
     #[test]
     fn routes_command_to_owner() {
         let reg = ContributionRegistry::default();
-        reg.register_command(&"zotero".into(), "zotero:insert-citation");
+        reg.register_command(&"zotero".into(), "zotero:insert-citation", "Insert citation", "IconPlus");
         assert_eq!(
             reg.owner_of_command("zotero:insert-citation"),
             Some(PluginId::from("zotero"))
@@ -211,9 +209,9 @@ mod tests {
     #[test]
     fn remove_plugin_drops_all() {
         let reg = ContributionRegistry::default();
-        reg.register_command(&"a".into(), "a:one");
-        reg.register_command(&"a".into(), "a:two");
-        reg.register_command(&"b".into(), "b:one");
+        reg.register_command(&"a".into(), "a:one", "One", "IconPlus");
+        reg.register_command(&"a".into(), "a:two", "Two", "");
+        reg.register_command(&"b".into(), "b:one", "B one", "IconX");
         reg.remove_plugin(&"a".into());
         assert_eq!(reg.owner_of_command("a:one"), None);
         assert_eq!(reg.owner_of_command("a:two"), None);
@@ -223,13 +221,19 @@ mod tests {
     #[test]
     fn commands_of_lists_a_plugins_commands() {
         let reg = ContributionRegistry::default();
-        reg.register_command(&"a".into(), "a:one");
-        reg.register_command(&"a".into(), "a:two");
-        reg.register_command(&"b".into(), "b:one");
+        reg.register_command(&"a".into(), "a:one", "One", "IconPlus");
+        reg.register_command(&"a".into(), "a:two", "Two", "");
+        reg.register_command(&"b".into(), "b:one", "B one", "IconX");
         let mut a = reg.commands_of(&"a".into());
         a.sort();
-        assert_eq!(a, vec!["a:one", "a:two"]);
-        assert_eq!(reg.commands_of(&"unknown".into()), Vec::<String>::new());
+        assert_eq!(
+            a,
+            vec![
+                ("a:one".to_string(), "One".to_string(), "IconPlus".to_string()),
+                ("a:two".to_string(), "Two".to_string(), String::new()),
+            ]
+        );
+        assert_eq!(reg.commands_of(&"unknown".into()), Vec::<(String, String, String)>::new());
     }
 
     #[test]

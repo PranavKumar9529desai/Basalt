@@ -41,7 +41,7 @@ struct Recorder {
 struct RecordingRegistry(Arc<Recorder>);
 
 impl RegistryAdapter for RecordingRegistry {
-    fn register_command(&self, _: &PluginId, command_id: &str, title: &str) {
+    fn register_command(&self, _: &PluginId, command_id: &str, title: &str, _icon: &str) {
         self.0
             .commands
             .lock()
@@ -286,8 +286,25 @@ fn calendar_registers_leaf_creates_skeleton_and_cruds_events() {
         }]
     );
 
-    // init registered two commands + subscribed to the mutate/request channels.
+    // init registered two icon commands + subscribed to the mutate/request channels.
     assert_eq!(rec.commands.lock().len(), 2);
+    let cmds = rec.commands.lock();
+    assert!(cmds.iter().any(|(id, _)| id == "basalt.calendar:open"));
+    assert!(cmds.iter().any(|(id, _)| id == "basalt.calendar:new-calendar"));
+    drop(cmds);
+    let icon_cmds: Vec<_> = host.plugins()[0]
+        .commands
+        .iter()
+        .map(|c| (c.command_id.clone(), c.icon.clone()))
+        .collect();
+    assert!(icon_cmds.contains(&(
+        "basalt.calendar:open".to_string(),
+        "IconCalendarMonth".to_string()
+    )));
+    assert!(icon_cmds.contains(&(
+        "basalt.calendar:new-calendar".to_string(),
+        "IconCalendarPlus".to_string()
+    )));
     assert_eq!(
         host.subscribers_of("basalt.calendar:ui:mutate"),
         vec![PluginId::from("basalt.calendar")]

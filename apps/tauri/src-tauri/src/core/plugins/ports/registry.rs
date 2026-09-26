@@ -12,6 +12,7 @@ pub struct PluginCommandRegistration {
     pub plugin_id: String,
     pub command_id: String,
     pub title: String,
+    pub icon: String,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -85,7 +86,7 @@ impl AppRegistryAdapter {
 }
 
 impl RegistryAdapter for AppRegistryAdapter {
-    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str) {
+    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str, icon: &str) {
         self.ports.with_handle(|app| {
             let _ = app.emit(
                 "plugin://registry/command",
@@ -93,6 +94,7 @@ impl RegistryAdapter for AppRegistryAdapter {
                     plugin_id: plugin_id.to_string(),
                     command_id: command_id.to_string(),
                     title: title.to_string(),
+                    icon: icon.to_string(),
                 },
             );
         });

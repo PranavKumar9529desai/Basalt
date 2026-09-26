@@ -42,7 +42,7 @@ impl LogPort for ConsoleLog {
 struct ConsoleRegistry;
 
 impl RegistryAdapter for ConsoleRegistry {
-    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str) {
+    fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str, _icon: &str) {
         println!("[registry] command `{command_id}` \"{title}\" from `{plugin_id}`");
     }
     fn execute_command(&self, command_id: &str) {

@@ -115,7 +115,15 @@ impl PluginRuntime {
             capabilities: self.manifest.capabilities.iter().cloned().collect(),
             status,
             dir: self.dir.clone(),
-            commands: contributions.commands_of(&self.manifest.id),
+            commands: contributions
+                .commands_of(&self.manifest.id)
+                .into_iter()
+                .map(|(command_id, title, icon)| PluginCommandInfo {
+                    command_id,
+                    title,
+                    icon,
+                })
+                .collect(),
             views: contributions
                 .views_of(&self.manifest.id)
                 .into_iter()

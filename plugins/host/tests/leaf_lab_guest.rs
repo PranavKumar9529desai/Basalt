@@ -41,7 +41,7 @@ struct Recorder {
 struct RecordingRegistry(Arc<Recorder>);
 
 impl RegistryAdapter for RecordingRegistry {
-    fn register_command(&self, _: &PluginId, command_id: &str, title: &str) {
+    fn register_command(&self, _: &PluginId, command_id: &str, title: &str, _icon: &str) {
         self.0
             .commands
             .lock()
