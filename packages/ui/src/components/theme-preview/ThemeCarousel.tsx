@@ -55,10 +55,10 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     [],
   );
 
-  // Visible window: render up to 3 items on each side of the active index (7 cards max)
+  // Visible window: render up to 2 items on each side of the active index (5 cards max)
   const visibleCards = useMemo(() => {
     const count = themes.length;
-    if (count <= 7) {
+    if (count <= 5) {
       return themes.map((theme, index) => {
         const offset = index - activeIndex;
         return { theme, index, offset, absOffset: Math.abs(offset) };
@@ -66,7 +66,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     }
 
     const list = [];
-    const half = 3;
+    const half = 2;
     for (let offset = -half; offset <= half; offset++) {
       const index = (activeIndex + offset + count) % count;
       const theme = themes[index];
@@ -113,8 +113,9 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 opacity,
                 zIndex,
                 transition:
-                  "transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms cubic-bezier(0.16, 1, 0.3, 1)",
-                transformStyle: "preserve-3d",
+                  "transform 200ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms cubic-bezier(0.2, 0, 0, 1)",
+                backfaceVisibility: "hidden",
+                WebkitBackfaceVisibility: "hidden",
                 willChange: "transform, opacity",
               }}
               className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer hover:brightness-105"}`}

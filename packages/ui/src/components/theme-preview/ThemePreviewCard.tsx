@@ -49,10 +49,10 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
         data-theme={theme.id}
         data-theme-mode={theme.mode}
         onClick={onClick}
-        className={`relative w-[560px] sm:w-[680px] md:w-[760px] h-[370px] sm:h-[440px] md:h-[480px] rounded-2xl border flex flex-col text-left select-none overflow-hidden transition-[border-color,box-shadow,opacity] duration-200 cursor-pointer ${
+        className={`relative w-[560px] sm:w-[680px] md:w-[760px] h-[370px] sm:h-[440px] md:h-[480px] rounded-2xl border flex flex-col text-left select-none overflow-hidden transition-[border-color,opacity] duration-150 cursor-pointer shadow-2xl ${
           isSelected
-            ? "border-[var(--sat-accent-primary)] shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-2 ring-[var(--sat-accent-primary)]/60"
-            : "border-[var(--sat-layout-border)] shadow-xl opacity-90 hover:opacity-100 hover:border-[var(--sat-text-muted)]/50"
+            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/70"
+            : "border-[var(--sat-layout-border)] opacity-85 hover:opacity-100 hover:border-[var(--sat-text-muted)]/50"
         } bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] font-sans antialiased ${className}`}
       >
         {/* ── Main Workspace Layout: Ribbon | Explorer | Editor Pane ── */}

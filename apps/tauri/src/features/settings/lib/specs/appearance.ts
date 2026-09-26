@@ -40,6 +40,31 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     ],
   },
   {
+    key: "themeTransitionShape",
+    name: "Theme transition animation",
+    description:
+      "Geometric reveal shape when switching themes (Magic UI style).",
+    type: "dropdown",
+    options: [
+      { label: "Circle", value: "circle" },
+      { label: "Square", value: "square" },
+      { label: "Diamond", value: "diamond" },
+      { label: "Hexagon", value: "hexagon" },
+      { label: "Star", value: "star" },
+      { label: "Rectangle", value: "rectangle" },
+      { label: "Triangle", value: "triangle" },
+    ],
+    keywords: [
+      "theme",
+      "animation",
+      "transition",
+      "shape",
+      "ripple",
+      "reveal",
+      "magicui",
+    ],
+  },
+  {
     key: "accentColor",
     name: "Accent color",
     description: "Accent color for buttons, highlights, and active tabs.",

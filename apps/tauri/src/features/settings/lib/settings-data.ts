@@ -16,12 +16,24 @@ import { create } from "zustand";
 
 export type TabClickOpenBehavior = "preview" | "pinned" | "vscode";
 
+/** Geometric reveal animation shape for theme transitions (Magic UI). */
+export type ThemeTransitionShape =
+  | "circle"
+  | "square"
+  | "diamond"
+  | "hexagon"
+  | "star"
+  | "rectangle"
+  | "triangle";
+
 /** Where pasted/dropped attachments are saved. */
 export const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
 
 /** Canonical defaults for every setting. Add new settings here. */
 const DEFAULTS = {
   theme: "dark" as string,
+  /** Geometric reveal shape when switching themes. */
+  themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
   attachmentFolder: ATTACHMENT_FOLDER_DEFAULT as string,
   /** How attachments are organized under the attachment folder. */

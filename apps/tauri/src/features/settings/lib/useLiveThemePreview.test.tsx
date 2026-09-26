@@ -4,6 +4,9 @@ import { themes, themeMode, type ThemeId } from "@workspace/theme/manifest";
 // Mock the settings module
 vi.mock("./settings-data", () => ({
   setSetting: vi.fn(),
+  getSetting: vi.fn().mockImplementation((key: string) =>
+    key === "themeTransitionShape" ? "circle" : "",
+  ),
   useSetting: () => undefined,
 }));
 
@@ -26,11 +29,13 @@ vi.mock("@workspace/theme/manifest", () => {
   };
 });
 
-import { setSetting } from "./settings-data";
+import { setSetting, getSetting } from "./settings-data";
 import {
   useLiveThemePreviewStore,
   applyThemeToDOM,
   triggerCircularThemeReveal,
+  getThemeTransitionClipPaths,
+  THEME_TRANSITION_DURATION_MS,
 } from "./useLiveThemePreview";
 
 function stubStorage() {
@@ -158,6 +163,88 @@ describe("useLiveThemePreviewStore", () => {
       expect(state.candidateThemeId).toBeNull();
     });
 
+    it("commit() clones root and runs geometric reveal animation when animate is supported", () => {
+      stubStorage();
+      resetStore();
+
+      const root = document.createElement("div");
+      root.id = "root";
+      document.body.appendChild(root);
+
+      const mockAnimate = vi.fn().mockReturnValue({
+        onfinish: null,
+      });
+      const origAnimate = HTMLElement.prototype.animate;
+      HTMLElement.prototype.animate = mockAnimate;
+
+      try {
+        const { open, setCandidate, commit } = useLiveThemePreviewStore.getState();
+        open("dark" as ThemeId);
+        setCandidate("catppuccin-mocha" as ThemeId);
+
+        commit({ x: 200, y: 150 });
+
+        const clone = document.getElementById("basalt-theme-reveal-clone");
+        expect(clone).toBeTruthy();
+        expect(clone?.getAttribute("data-theme")).toBe("catppuccin-mocha");
+        expect(mockAnimate).toHaveBeenCalled();
+
+        // Complete animation
+        const animResult = mockAnimate.mock.results[0]?.value;
+        if (animResult && typeof animResult.onfinish === "function") {
+          animResult.onfinish();
+        }
+
+        expect(setSetting).toHaveBeenCalledWith("theme", "catppuccin-mocha");
+        expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
+      } finally {
+        HTMLElement.prototype.animate = origAnimate;
+        root.remove();
+      }
+    });
+
+    it("commit() uses linear easing and star polygon when themeTransitionShape is star", () => {
+      stubStorage();
+      resetStore();
+      vi.mocked(getSetting).mockImplementation((key: string) =>
+        key === "themeTransitionShape" ? "star" : "",
+      );
+
+      const root = document.createElement("div");
+      root.id = "root";
+      document.body.appendChild(root);
+
+      const mockAnimate = vi.fn().mockReturnValue({
+        onfinish: null,
+      });
+      const origAnimate = HTMLElement.prototype.animate;
+      HTMLElement.prototype.animate = mockAnimate;
+
+      try {
+        const { open, setCandidate, commit } = useLiveThemePreviewStore.getState();
+        open("dark" as ThemeId);
+        setCandidate("solarized-dark" as ThemeId);
+
+        commit({ x: 300, y: 200 });
+
+        expect(mockAnimate).toHaveBeenCalledWith(
+          expect.arrayContaining([
+            expect.objectContaining({ clipPath: expect.stringContaining("polygon(") }),
+          ]),
+          expect.objectContaining({
+            easing: "linear",
+            duration: THEME_TRANSITION_DURATION_MS,
+          }),
+        );
+      } finally {
+        HTMLElement.prototype.animate = origAnimate;
+        root.remove();
+        vi.mocked(getSetting).mockImplementation((key: string) =>
+          key === "themeTransitionShape" ? "circle" : "",
+        );
+      }
+    });
+
     it("revert() restores initialThemeId to DOM and closes without calling setSetting", () => {
       stubStorage();
       resetStore();
@@ -241,12 +328,19 @@ describe("useLiveThemePreviewStore", () => {
         expect(overlay?.getAttribute("data-theme")).toBe("dracula");
         expect(overlay?.dataset.themeMode).toBe("dark");
 
-        // Check crest ring exists and uses var(--sat-accent-primary)
+        // Check multi-tier ripple elements exist and use var(--sat-accent-primary)
         const children = overlay?.children;
-        expect(children?.length).toBe(1); // crest ring
-        const ring = children?.[0] as HTMLElement;
-        expect(ring.style.border).toContain("var(--sat-accent-primary)");
-        expect(ring.style.boxShadow).toContain("var(--sat-accent-primary)");
+        expect(children?.length).toBe(3); // primary ring, harmonic echo ring, epicenter flare
+        const primaryRing = children?.[0] as HTMLElement;
+        expect(primaryRing.style.border).toContain("var(--sat-accent-primary)");
+        expect(primaryRing.style.boxShadow).toContain("var(--sat-accent-primary)");
+
+        const echoRing = children?.[1] as HTMLElement;
+        expect(echoRing.style.border).toContain("var(--sat-accent-primary)");
+        expect(echoRing.style.boxShadow).toContain("var(--sat-accent-primary)");
+
+        const flare = children?.[2] as HTMLElement;
+        expect(flare.style.background).toContain("var(--sat-accent-primary)");
 
         expect(mockAnimate).toHaveBeenCalled();
 
@@ -294,3 +388,75 @@ describe("themeMode function", () => {
     expect(themeMode("unknown-theme")).toBe("dark");
   });
 });
+
+describe("getThemeTransitionClipPaths", () => {
+  const cx = 500;
+  const cy = 300;
+  const maxRadius = 800;
+  const vw = 1000;
+  const vh = 600;
+
+  it("generates circle clip paths", () => {
+    const [start, end] = getThemeTransitionClipPaths("circle", cx, cy, maxRadius, vw, vh);
+    expect(start).toMatch(/^circle\(0% at \d+(\.\d+)?% \d+(\.\d+)?%\)$/);
+    expect(end).toMatch(/^circle\(\d+(\.\d+)?% at \d+(\.\d+)?% \d+(\.\d+)?%\)$/);
+  });
+
+  it("generates square clip paths with 4 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("square", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(endVerts).toHaveLength(4);
+  });
+
+  it("generates triangle clip paths with 3 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("triangle", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(endVerts).toHaveLength(3);
+  });
+
+  it("generates diamond clip paths with 4 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("diamond", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(endVerts).toHaveLength(4);
+  });
+
+  it("generates hexagon clip paths with 6 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("hexagon", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(endVerts).toHaveLength(6);
+  });
+
+  it("generates star clip paths with 10 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("star", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const startVerts = start.slice("polygon(".length, -1).split(", ");
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(startVerts).toHaveLength(10);
+    expect(endVerts).toHaveLength(10);
+  });
+
+  it("generates rectangle clip paths with 4 vertices", () => {
+    const [start, end] = getThemeTransitionClipPaths("rectangle", cx, cy, maxRadius, vw, vh);
+    expect(start.startsWith("polygon(")).toBe(true);
+    expect(end.startsWith("polygon(")).toBe(true);
+    const endVerts = end.slice("polygon(".length, -1).split(", ");
+    expect(endVerts).toHaveLength(4);
+  });
+
+  it("falls back to circle for unknown shapes", () => {
+    // @ts-expect-error testing fallback for invalid shape variant
+    const [start, end] = getThemeTransitionClipPaths("nonexistent-shape", cx, cy, maxRadius, vw, vh);
+    expect(start).toMatch(/^circle\(0% at /);
+    expect(end).toMatch(/^circle\(/);
+  });
+});
+

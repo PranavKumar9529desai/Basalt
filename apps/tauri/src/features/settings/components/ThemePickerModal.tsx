@@ -104,14 +104,14 @@ export const ThemePickerModal: React.FC = () => {
       style={{ viewTransitionName: "none" }}
       className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200"
     >
-      {/* ── Blurred Backdrop (Exempt modal backdrop button) ── */}
+      {/* ── Modal Backdrop (Exempt modal backdrop button) ── */}
       {/* oxlint-disable-next-line basalt/no-raw-button-in-apps */}
       <button
         type="button"
         tabIndex={-1}
         onClick={revert}
         aria-label="Close backdrop"
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs cursor-default -z-10"
+        className="fixed inset-0 bg-black/80 cursor-default -z-10"
       />
 
       {/* ── Center Stage: 3D Coverflow + Theme Name ── */}
