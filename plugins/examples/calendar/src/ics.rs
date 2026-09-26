@@ -71,11 +71,15 @@ fn is_date_value(left: &str) -> bool {
 }
 
 /// Floating local `YYYYMMDDTHHMMSS` (or `YYYYMMDD` for all-day) → ISO without
-/// offset for the webview. Unknown shapes pass through verbatim.
+/// offset for the webview. Total: short or malformed values pass through
+/// verbatim instead of panicking (the guest has no stack trace).
 fn to_iso(value: &str, all_day: bool) -> String {
     let v = value.strip_suffix('Z').unwrap_or(value);
     if all_day {
         debug_assert!(v.len() == 8, "all-day DTSTART is YYYYMMDD, got {v}");
+        if v.len() != 8 {
+            return v.to_string();
+        }
         return format!("{}-{}-{}", &v[0..4], &v[4..6], &v[6..8]);
     }
     if v.len() >= 15 {
@@ -92,12 +96,16 @@ fn to_iso(value: &str, all_day: bool) -> String {
     v.to_string()
 }
 
-/// ISO from the webview → floating local ICS value.
+/// ISO from the webview → floating local ICS value. Total: short or
+/// malformed input degrades to midnight instead of panicking on slicing
+/// (the guest has no stack trace — a trap kills the plugin).
 fn from_iso(iso: &str, all_day: bool) -> String {
     if all_day {
-        return iso[0..10].replace('-', "");
+        return iso.get(0..10).unwrap_or("1970-01-01").replace('-', "");
     }
-    format!("{}T{}", iso[0..10].replace('-', ""), iso[11..19].replace(':', ""))
+    let date = iso.get(0..10).unwrap_or("1970-01-01").replace('-', "");
+    let time = iso.get(11..19).unwrap_or("00:00:00").replace(':', "");
+    format!("{date}T{time}")
 }
 
 const KNOWN: &[&str] = &["UID", "DTSTART", "DTEND", "SUMMARY", "DESCRIPTION"];
