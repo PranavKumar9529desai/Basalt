@@ -72,11 +72,16 @@ export function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mode, bgTheme]);
 
+  // Ensure iframe window receives keyboard focus on mount
+  useEffect(() => {
+    window.focus();
+  }, []);
+
   return (
     <div
       className={`relative w-full h-full overflow-hidden flex flex-col items-center justify-center transition-colors duration-500 ${
         bgTheme === "none"
-          ? "bg-[var(--sat-surface-base,#0c0e12)] text-[var(--sat-text-primary,#fafafa)]"
+          ? "bg-[var(--sat-editor-background,var(--sat-surface-1))] text-[var(--sat-text-primary,#fafafa)]"
           : "bg-black text-white"
       }`}
     >

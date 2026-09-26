@@ -191,7 +191,7 @@ impl PomodoroState {
                 "Pomodoro Clock (Paused)",
             );
         } else {
-            ui::add_status_bar("⏰ Pomodoro Clock", "Click to open Pomodoro Clock");
+            ui::add_status_bar("🍅 idle", "Click to open Pomodoro Clock");
         }
     }
 

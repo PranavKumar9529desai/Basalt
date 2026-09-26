@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  --sat-editor-background: #0d0e12;
   --sat-surface-1: #141416;
   --sat-surface-2: #1e1e22;
   --sat-surface-3: #2a2a30;
@@ -23,7 +24,7 @@ html, body, #root {
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   user-select: none;
-  background-color: var(--sat-surface-1);
+  background-color: var(--sat-editor-background, var(--sat-surface-1));
   color: var(--sat-text-primary);
 }
 

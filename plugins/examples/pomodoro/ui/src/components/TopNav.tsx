@@ -49,28 +49,14 @@ export function TopNav({
   }, []);
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      void document.documentElement.requestFullscreen().then(() => setIsFullscreen(true));
-    } else {
-      void document.exitFullscreen().then(() => setIsFullscreen(false));
-    }
-  };
-
-  const modeLabels: Record<string, string> = {
-    clock: "Digital Clock",
-    analog: "Analog Clock",
-    pomodoro: "Pomodoro Timer",
-    stopwatch: "Stopwatch",
+    setIsFullscreen(!isFullscreen);
+    window.parent.postMessage({ kind: "basalt:toggle-fullscreen" }, "*");
   };
 
   return (
     <header className="absolute top-0 left-0 right-0 z-30 px-6 py-4 flex items-center justify-between pointer-events-auto">
-      {/* Left: Brand Title & Mode */}
-      <div className="flex items-center gap-2 select-none">
-        <h1 className="text-sm md:text-base font-medium italic tracking-wide text-white/90 drop-shadow">
-          Pomodoro Clock - {modeLabels[currentMode] || "Digital Clock"}
-        </h1>
-      </div>
+      {/* Left spacer */}
+      <div className="flex items-center gap-2 select-none" />
 
       {/* Right Controls Bar */}
       <div className="flex items-center gap-2 sm:gap-3 text-xs font-medium text-white/80">
