@@ -6,9 +6,8 @@
 
 use basalt_drawing::is_drawing_content;
 use basalt_kanban::is_kanban_content;
-use basalt_types::{is_canvas_path, is_drawing_path, is_md_path, LeafKind};
+use basalt_types::{is_calendar_path, is_canvas_path, is_drawing_path, is_md_path, LeafKind};
 use std::path::Path;
-
 /// Classify the document leaf a path opens as.
 ///
 /// - `.md`-suffixed path with content: content markers decide (drawing, then
@@ -42,11 +41,12 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
         LeafKind::Canvas
     } else if is_drawing_path(path) {
         LeafKind::Drawing
+    } else if is_calendar_path(path) {
+        LeafKind::Custom("calendar".to_string())
     } else {
         LeafKind::Markdown
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,6 +116,17 @@ mod tests {
         assert_eq!(
             classify_leaf(Path::new("foo.excalidraw.md"), None),
             LeafKind::Drawing
+        );
+    }
+    #[test]
+    fn ics_is_calendar_regardless_of_content() {
+        assert_eq!(
+            classify_leaf(Path::new("team.ics"), Some("BEGIN:VCALENDAR")),
+            LeafKind::Custom("calendar".to_string())
+        );
+        assert_eq!(
+            classify_leaf(Path::new("TEAM.ICS"), None),
+            LeafKind::Custom("calendar".to_string())
         );
     }
 }

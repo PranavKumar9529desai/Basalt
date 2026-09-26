@@ -17,7 +17,9 @@ pub const CACHE_MAGIC: &[u8; 4] = b"BSLT";
 /// v5: `prepare_note_batch` no longer downgrades `.md` drawings/boards to
 /// `Markdown` — v4 caches carry poisoned `leaf_kind` values that unchanged
 /// mtimes would never reindex.
-pub const CACHE_VERSION: u32 = 5;
+/// v6: `.ics` paths are notes (`Custom("calendar")`) — v5 caches omit them
+/// or carry them as assets.
+pub const CACHE_VERSION: u32 = 6;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {

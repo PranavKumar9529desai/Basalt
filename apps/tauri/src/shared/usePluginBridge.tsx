@@ -21,6 +21,7 @@ import {
   type PluginViewRegistration,
 } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
+import { CalendarLeafHost } from "./CalendarLeafHost";
 import { PluginLeafHost } from "./PluginLeafHost";
 import { pluginEventBus } from "./pluginEventBus";
 
@@ -107,9 +108,14 @@ export function usePluginBridge(): void {
         name,
         extensions,
         pluginId,
-        component: (props) => (
-          <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
-        ),
+        component:
+          leafType === "calendar"
+            ? (props) => (
+                <CalendarLeafHost leafType={leafType} pluginId={pluginId} {...props} />
+              )
+            : (props) => (
+                <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
+              ),
       });
     },
     [],

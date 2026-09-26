@@ -38,17 +38,23 @@ describe("resolveLeafType", () => {
       extensions: [".canvas"],
       component: () => null,
     });
+    leafRegistry.register({
+      type: "calendar",
+      name: "Calendar",
+      extensions: [".ics"],
+      component: () => null,
+    });
   });
 
   beforeEach(() => {
     mockedInvoke.mockReset();
   });
-
   it("uses the extension fast path without any IPC — non-markdown paths only", async () => {
     mockedInvoke.mockResolvedValue("markdown");
-    // `.excalidraw` / `.canvas` are unambiguous: extension decides.
+    // `.excalidraw` / `.canvas` / `.ics` are unambiguous: extension decides.
     expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
     expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
+    expect(await resolveLeafType("Calendars/Work.ics")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,10 @@
 use crate::asset_index::AssetIndex;
+use crate::leaf::classify_leaf;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
 use basalt_parser::extract_metadata;
-use basalt_types::FileMetadata;
+use basalt_types::{FileMetadata, LeafKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -35,9 +36,15 @@ impl Vault {
         self.asset_index.register_links(path, &meta.links);
         self.graph.add_note(path, meta, &mut self.arena);
     }
-
     pub fn add_note(&mut self, path: &str, content: &str) {
-        let meta = extract_metadata(content);
+        let mut meta = extract_metadata(content);
+        let kind = classify_leaf(Path::new(path), Some(content));
+        if matches!(&kind, LeafKind::Custom(s) if s == "calendar") {
+            meta.links.clear();
+            meta.embeds.clear();
+            meta.tags.clear();
+        }
+        meta.leaf_kind = Some(kind);
         self.add_note_metadata(path, meta);
     }
 

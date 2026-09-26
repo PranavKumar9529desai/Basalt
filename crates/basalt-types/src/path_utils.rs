@@ -80,11 +80,18 @@ pub fn is_drawing_path(path: &Path) -> bool {
 }
 
 /// True for document kinds the vault indexes and the tree shows:
-/// Markdown notes (`.md`/`.markdown`, case-insensitive), JSON Canvas files
-/// (`.canvas`), and standalone drawing files (`.excalidraw`).
+/// Markdown notes, canvas, drawing, and RFC 5545 calendars (`.ics`).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path)
+    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path) || is_calendar_path(path)
+}
+
+/// True when the path has an `.ics` extension (RFC 5545 calendar, case-insensitive).
+#[inline]
+pub fn is_calendar_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("ics"))
 }
 
 /// True when the path has a `.pdf` extension (case-insensitive).
@@ -94,14 +101,14 @@ pub fn is_pdf_path(path: &Path) -> bool {
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
 }
-
-/// True for file types that receive full-text indexing in Tantivy.
-/// Superset of `is_note_path` — adds PDFs which are indexed but not "notes"
-/// in the vault graph (no leaf, no content classification).
-#[inline]
-pub fn is_searchable_path(path: &Path) -> bool {
-    is_note_path(path) || is_pdf_path(path)
-}
+ 
+ /// True for file types that receive full-text indexing in Tantivy.
+ /// Superset of `is_note_path` — adds PDFs which are indexed but not "notes"
+ /// in the vault graph (no leaf, no content classification).
+ #[inline]
+ pub fn is_searchable_path(path: &Path) -> bool {
+     is_note_path(path) || is_pdf_path(path)
+ }
 
 // ---------------------------------------------------------------------------
 // Creation-path resolution (moved from basalt-vault, CONVENTIONS §12.8)
@@ -312,6 +319,15 @@ mod tests {
         assert!(!is_searchable_path(Path::new("file.txt")));
         assert!(!is_searchable_path(Path::new("data.json")));
     }
+    #[test]
+    fn is_calendar_path_case_insensitive() {
+        assert!(is_calendar_path(Path::new("team.ics")));
+        assert!(is_calendar_path(Path::new("TEAM.ICS")));
+        assert!(!is_calendar_path(Path::new("team.md")));
+        assert!(is_note_path(Path::new("team.ics")));
+        assert!(is_searchable_path(Path::new("team.ics")));
+    }
+
 
     #[test]
     fn note_vs_searchable_distinction() {
