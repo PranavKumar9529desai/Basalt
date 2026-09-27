@@ -45,7 +45,8 @@ function stemMatch(
 /**
  * Resolve an embed target to an absolute file path:
  *  - direct `vaultPath/target` join first;
- *  - extension-less/non-media targets fall back to a unique stem lookup (part E).
+ *  - if that file doesn't exist, fall back to stem lookup (Obsidian behavior:
+ *    embeds resolve by filename anywhere in the vault, not just _attachments).
  * Returns null when the target cannot resolve to a real file.
  */
 function resolveEmbedTarget(
@@ -54,11 +55,12 @@ function resolveEmbedTarget(
   treeNodes: FlatTreeNode[] | undefined,
 ): string | null {
   const direct = target.startsWith("/") ? target : `${vaultPath}/${target}`;
-  if (classifyMediaExtension(extensionOf(target)) !== "other") {
-    return direct;
-  }
+  // Always try stem match first for ALL targets — Obsidian resolves embeds
+  // by filename anywhere in the vault, not just _attachments.
   const byStem = stemMatch(treeNodes, target);
-  return byStem ? byStem.path : null;
+  if (byStem) return byStem.path;
+  // Fallback to direct (for absolute paths or when stem match is ambiguous/missing)
+  return direct;
 }
 
 /**
