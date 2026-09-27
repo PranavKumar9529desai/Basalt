@@ -39,7 +39,6 @@ export const CURATED_BASE16: CuratedEntry[] = [
   { slug: "ayu-mirage", file: "ayu-mirage", label: "Ayu Mirage", description: "Ayu mirage blue-grey dark via tinted-theming base16." },
   { slug: "horizon-dark", file: "horizon-dark", label: "Horizon Dark", description: "Horizon sunset dark via tinted-theming base16." },
   { slug: "horizon-light", file: "horizon-light", label: "Horizon Light", description: "Horizon sunset light via tinted-theming base16." },
-  { slug: "material-palenight", file: "material-palenight", label: "Material Palenight", description: "Material palenight violet dark via tinted-theming base16." },
   { slug: "nord-light", file: "nord-light", label: "Nord Light", description: "Nord arctic light via tinted-theming base16." },
   { slug: "one-light", file: "one-light", label: "One Light", description: "Atom One light via tinted-theming base16." },
   { slug: "onedark", file: "onedark", label: "One Dark", description: "Atom OneDark via tinted-theming base16." },
