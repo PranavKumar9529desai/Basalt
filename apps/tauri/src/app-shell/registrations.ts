@@ -2,13 +2,14 @@ import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
 import {
   IconFileText,
-  IconTable,
   IconFolder,
   IconLink,
   IconTag,
   IconPaperclip,
   IconPencil,
+  IconCalendar,
   IconCalendarMonth,
+  IconLayoutKanban,
   IconArtboard,
   IconNetwork,
 } from "@tabler/icons-react";
@@ -168,14 +169,14 @@ leafRegistry.register({
 leafRegistry.register({
   type: "kanban",
   name: "Kanban",
-  icon: IconTable,
+  icon: IconLayoutKanban,
   extensions: [],
   component: Kanban,
 });
 leafRegistry.register({
   type: "calendar",
   name: "Calendar",
-  icon: IconCalendarMonth,
+  icon: IconCalendar,
   extensions: [],
   component: EventCalendar,
 });

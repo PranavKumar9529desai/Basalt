@@ -195,6 +195,18 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
     };
   }, [refreshTree]);
 
+  // Refresh tree when initial cold-boot background indexing completes, so
+  // newly classified leaf kinds (kanban, calendar, drawing) are populated.
+  useEffect(() => {
+    const unlistenPromise = listen("vault://indexing-complete", () => {
+      void refreshTree();
+    });
+
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, [refreshTree]);
+
   return {
     treeNodes,
     openFolders,

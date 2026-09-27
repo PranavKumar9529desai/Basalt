@@ -1,0 +1,136 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FileTreeNode } from "./FileTreeNode";
+import type { FileNode } from "./types";
+
+describe("FileTreeNode", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const defaultProps = {
+    isOpen: false,
+    isSelected: false,
+    onFileClick: vi.fn(),
+    onFolderToggle: vi.fn(),
+    style: {},
+  };
+
+  it("renders a folder with folder icon and full name", () => {
+    const node: FileNode = {
+      id: "folder-1",
+      name: "My Folder",
+      isFolder: true,
+      depth: 0,
+    };
+
+    const { container } = render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("folder");
+    expect(screen.getByText("My Folder")).toBeDefined();
+    expect(container.querySelector("svg")).toBeDefined();
+  });
+
+  it("renders a standard markdown note with stripped extension", () => {
+    const node: FileNode = {
+      id: "note-1",
+      name: "Daily Note.md",
+      isFolder: false,
+      depth: 1,
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("markdown");
+    expect(screen.getByText("Daily Note")).toBeDefined();
+  });
+
+  it("renders a canvas document with canvas leafKind and icon", () => {
+    const node: FileNode = {
+      id: "canvas-1",
+      name: "Project Plan.canvas",
+      isFolder: false,
+      depth: 0,
+      leafKind: "canvas",
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("canvas");
+    expect(screen.getByText("Project Plan")).toBeDefined();
+  });
+
+  it("renders a canvas document detected by .canvas extension even without leafKind", () => {
+    const node: FileNode = {
+      id: "canvas-2",
+      name: "System Design.canvas",
+      isFolder: false,
+      depth: 0,
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("canvas");
+    expect(screen.getByText("System Design")).toBeDefined();
+  });
+
+  it("renders a drawing document with drawing leafKind and icon", () => {
+    const node: FileNode = {
+      id: "drawing-1",
+      name: "Architecture Diagram.excalidraw.md",
+      isFolder: false,
+      depth: 0,
+      leafKind: "drawing",
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("drawing");
+    expect(screen.getByText("Architecture Diagram")).toBeDefined();
+  });
+
+  it("renders a drawing document with .md extension when leafKind is drawing", () => {
+    const node: FileNode = {
+      id: "drawing-2",
+      name: "Whiteboard.md",
+      isFolder: false,
+      depth: 0,
+      leafKind: "drawing",
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("drawing");
+    expect(screen.getByText("Whiteboard")).toBeDefined();
+  });
+
+  it("renders a kanban board with kanban leafKind and icon", () => {
+    const node: FileNode = {
+      id: "kanban-1",
+      name: "Sprint 42.md",
+      isFolder: false,
+      depth: 0,
+      leafKind: "kanban",
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("kanban");
+    expect(screen.getByText("Sprint 42")).toBeDefined();
+  });
+
+  it("renders a calendar document with calendar leafKind and icon", () => {
+    const node: FileNode = {
+      id: "cal-1",
+      name: "Team Schedule.md",
+      isFolder: false,
+      depth: 0,
+      leafKind: "calendar",
+    };
+
+    render(<FileTreeNode {...defaultProps} node={node} />);
+    const item = screen.getByRole("treeitem");
+    expect(item.getAttribute("data-leaf-kind")).toBe("calendar");
+    expect(screen.getByText("Team Schedule")).toBeDefined();
+  });
+});

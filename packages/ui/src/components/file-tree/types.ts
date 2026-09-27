@@ -7,6 +7,8 @@ export interface FileNode {
   childCount?: number; // How many children this folder has, to show the child count badge
   isEditing?: boolean; // When true, render an inline input instead of the label
   isCut?: boolean; // When true, render as a cut candidate (reduced emphasis)
+  /** Leaf surface classification (`"markdown" | "drawing" | "canvas" | "kanban" | "calendar"` or custom, ADR-052). */
+  leafKind?: string | null;
 }
 
 export interface FileTreeProps {

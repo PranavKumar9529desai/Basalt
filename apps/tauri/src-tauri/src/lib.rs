@@ -59,7 +59,7 @@ use commands::{
     delete_paths, dispatch_plugin_event, get_asset_audit, get_assets, get_backlinks, get_graph,
     get_settings, get_tag_counts, get_task_line, get_tasks, get_tti_marks, get_vault_tree,
     get_workspace, import_calendar, list_plugins, list_templates, media_server_url, move_paths,
-    open_canvas, open_daily_note, open_files, open_note, open_vault_dialog, parse_canvas,
+    open_canvas, open_daily_note, open_files, open_note, open_vault_dialog,
     parse_drawing, parse_frontmatter, plugin_ui_prompt_result, read_calendar, read_drawing,
     read_kanban, read_template, reindex_vault, rename_note, rename_path, reorganize_assets,
     resolve_note_kind, resolve_path, run_plugin_command, run_query, save_attachment, save_calendar,

@@ -65,7 +65,17 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<Vec<basalt_vault::Fla
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    Ok(fast_scan_flat_tree(Path::new(&vault_path)))
+    let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
+
+    if let Ok(vault) = state.vault.read() {
+        for node in &mut tree {
+            if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
+                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
+            }
+        }
+    }
+
+    Ok(tree)
 }
 
 /// Open the native folder-picker dialog and return the chosen path (or null).

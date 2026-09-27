@@ -1,3 +1,10 @@
+import {
+  IconArtboard,
+  IconCalendar,
+  IconLayoutKanban,
+  IconPencil,
+} from "@tabler/icons-react";
+
 export function ChevronRight({ className }: { className?: string }) {
   return (
     <svg
@@ -89,64 +96,47 @@ export function FileIcon() {
   );
 }
 
-export function CanvasIcon() {
+export function CanvasIcon({ className }: { className?: string }) {
   return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
+    <IconArtboard
+      size={14}
+      stroke={1.5}
       aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        x="1.5"
-        y="1.5"
-        width="5"
-        height="5"
-        rx="1"
-        stroke="var(--sat-accent-primary, #6366f1)"
-        strokeWidth="1.2"
-      />
-      <rect
-        x="9.5"
-        y="1.5"
-        width="5"
-        height="5"
-        rx="1"
-        stroke="var(--sat-accent-primary, #6366f1)"
-        strokeWidth="1.2"
-      />
-      <rect
-        x="5.5"
-        y="9.5"
-        width="5"
-        height="5"
-        rx="1"
-        stroke="var(--sat-accent-primary, #6366f1)"
-        strokeWidth="1.2"
-      />
-    </svg>
+      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+    />
   );
 }
 
-export function DrawingIcon() {
+export function DrawingIcon({ className }: { className?: string }) {
   return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 16 16"
-      fill="none"
+    <IconPencil
+      size={14}
+      stroke={1.5}
       aria-hidden="true"
-      className="shrink-0"
-    >
-      <path
-        d="M11.5 2.5a1.414 1.414 0 0 1 2 2L4.5 13.5l-3 1 1-3L11.5 2.5z"
-        stroke="var(--sat-accent-primary, #6366f1)"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+    />
   );
 }
+
+export function KanbanIcon({ className }: { className?: string }) {
+  return (
+    <IconLayoutKanban
+      size={14}
+      stroke={1.5}
+      aria-hidden="true"
+      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+    />
+  );
+}
+
+export function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <IconCalendar
+      size={14}
+      stroke={1.5}
+      aria-hidden="true"
+      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+    />
+  );
+}
+

@@ -2,6 +2,7 @@ import {
   type FileNode,
   FileTree as FileTreeUI,
 } from "@workspace/ui/components/file-tree";
+import { stemOf } from "@workspace/ui";
 import { useMemo } from "react";
 import type { FlatTreeNode } from "../types";
 
@@ -77,6 +78,7 @@ export function FileTree({
           depth: node.depth,
           childCount: node.childCount,
           isCut: cutIds?.has(node.path) ?? false,
+          leafKind: node.leafKind,
         }) satisfies FileNode,
     );
 
@@ -89,9 +91,7 @@ export function FileTree({
         list[index] = {
           ...list[index],
           isEditing: true,
-          name: isFolder
-            ? renamingNode.name
-            : renamingNode.name.replace(/\.(md|canvas)$/i, ""),
+          name: isFolder ? renamingNode.name : stemOf(renamingNode.name),
         };
       }
     }

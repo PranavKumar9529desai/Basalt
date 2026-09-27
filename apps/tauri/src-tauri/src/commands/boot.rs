@@ -317,10 +317,18 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         }
         phase(&mut timings, "rust:search_init_fast", t);
 
-        let (tree, tree_duration) = tree_handle
+        let (mut tree, tree_duration) = tree_handle
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
         phase_duration(&mut timings, "rust:build_flat_tree", tree_duration);
+
+        if let Ok(vault) = state.vault.read() {
+            for node in &mut tree {
+                if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
+                    node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
+                }
+            }
+        }
 
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);

@@ -1,12 +1,19 @@
 import { cn } from "@workspace/ui/lib/utils";
 import { type FC, memo } from "react";
-import { isDrawingPath, stemOf } from "../../lib/paths";
 import {
+  isCanvasPath,
+  isDrawingPath,
+  isMarkdownPath,
+  stemOf,
+} from "../../lib/paths";
+import {
+  CalendarIcon,
   CanvasIcon,
   ChevronRight,
   DrawingIcon,
   FileIcon,
   FolderIcon,
+  KanbanIcon,
 } from "./icons";
 import { InlineEditInput } from "./InlineEditInput";
 import type { FileNode } from "./types";
@@ -50,17 +57,30 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     const isEditing = node.isEditing ?? false;
     const paddingLeft = node.depth * INDENT_PX + 6;
 
-    const isDrawing = !node.isFolder && isDrawingPath(node.name);
-    const isCanvas = !node.isFolder && node.name.endsWith(".canvas");
+    const isDrawing =
+      !isFolder && (node.leafKind === "drawing" || isDrawingPath(node.name));
+    const isCanvas =
+      !isFolder && (node.leafKind === "canvas" || isCanvasPath(node.name));
+    const isKanban = !isFolder && node.leafKind === "kanban";
+    const isCalendar = !isFolder && node.leafKind === "calendar";
+
+    const leafKind = isFolder
+      ? "folder"
+      : isDrawing
+        ? "drawing"
+        : isCanvas
+          ? "canvas"
+          : isKanban
+            ? "kanban"
+            : isCalendar
+              ? "calendar"
+              : "markdown";
+
     const displayName = isFolder
       ? node.name
-      : isDrawing
+      : isDrawing || isCanvas || isKanban || isCalendar || isMarkdownPath(node.name)
         ? stemOf(node.name)
-        : isCanvas
-          ? node.name.slice(0, -7)
-          : node.name.endsWith(".md")
-            ? node.name.slice(0, -3)
-            : node.name;
+        : node.name;
 
     const handleClick = (e: React.UIEvent) => {
       if (isEditing) return; // Don't navigate while editing
@@ -106,6 +126,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
           role="treeitem"
           aria-selected={isSelected}
           aria-expanded={isFolder ? isOpen : undefined}
+          data-leaf-kind={leafKind}
           onClick={handleClick}
           onContextMenu={handleContextMenu}
           onPointerDown={handlePointerDown}
@@ -152,6 +173,10 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
               <DrawingIcon />
             ) : isCanvas ? (
               <CanvasIcon />
+            ) : isKanban ? (
+              <KanbanIcon />
+            ) : isCalendar ? (
+              <CalendarIcon />
             ) : (
               <FileIcon />
             )}
