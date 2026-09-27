@@ -93,6 +93,7 @@ export function updateCardTitle(
     return { ...card, title_raw: clean + blockSuffix };
   });
 }
+
 /** Insert a card into a lane — appended after raw lines by default, or
  * prepended ahead of every entry (board pref `newCardPosition`). */
 
@@ -113,6 +114,7 @@ export function addCard(
     }),
   );
 }
+
 /** Toggle a card between `[ ]` (open) and `[x]` (done). */
 export function toggleCard(
   board: KanbanBoard,
@@ -276,6 +278,50 @@ export function moveLane(
   const [lane] = lanes.splice(from, 1);
   lanes.splice(to, 0, lane);
   return { ...board, lanes };
+}
+
+/** True when the lane is one of the three default lanes. */
+export function isDefaultLane(title: string): boolean {
+  const normalized = title.trim().toLowerCase();
+  return normalized === "to do" || normalized === "in progress" || normalized === "done";
+}
+
+/**
+ * Remove a lane by index. Default lanes ("To Do", "In Progress", "Done") cannot
+ * be removed — returns the board unchanged. Cards in the removed lane are
+ * archived; raw lines are dropped (same semantics as `archiveCard` per-entry).
+ */
+export function removeLane(
+  board: KanbanBoard,
+  laneIndex: number,
+): KanbanBoard {
+  const lane = board.lanes[laneIndex];
+  if (!lane) return board;
+  if (isDefaultLane(lane.title)) return board;
+
+  const cards: Card[] = [];
+  for (const entry of lane.entries) {
+    if (typeof entry !== "string") cards.push(entry);
+  }
+
+  const lanes = board.lanes.filter((_, i) => i !== laneIndex);
+
+  if (cards.length === 0) {
+    return { ...board, lanes };
+  }
+
+  const archive: Archive = board.archive ?? {
+    marker: "***\n",
+    prelude: [],
+    heading: "## Archive\n",
+    entries: [],
+  };
+
+  return {
+    ...board,
+    lanes,
+    archive: { ...archive, entries: [...archive.entries, ...cards] },
+  };
 }
 
 // --- Archive (ADR-050 §2.8: restore/delete in the archive panel) ---

@@ -29,6 +29,7 @@ export interface BoardProps {
   onRenameLane: (laneIndex: number, title: string) => void;
   onAddCard: (laneIndex: number, title: string) => void;
   onAddLane: (title: string) => void;
+  onRemoveLane: (laneIndex: number) => void;
   /** Index of a just-created lane: its header opens in edit mode. */
   freshLaneIndex: number | null;
   /** Clear the fresh-lane flag once the new lane has been revealed. */
@@ -48,6 +49,7 @@ export function Board({
   onRenameLane,
   onAddCard,
   onAddLane,
+  onRemoveLane,
   freshLaneIndex,
   onFreshConsumed,
   onArchiveCard,
@@ -111,6 +113,7 @@ export function Board({
                     onRename(laneIndex, entryIndex, title)
                   }
                   onRenameLane={onRenameLane}
+                  onRemoveLane={() => onRemoveLane(laneIndex)}
                   autoEditLane={laneIndex === freshLaneIndex}
                   onAddCard={(title) => onAddCard(laneIndex, title)}
                   onArchiveCard={(entryIndex) =>

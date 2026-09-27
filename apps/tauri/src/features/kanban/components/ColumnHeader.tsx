@@ -1,22 +1,29 @@
 /**
  * Lane header: click-to-rename title (with WIP count chip) + a grip icon as
- * the drag affordance. Editing mirrors Card's title flow: click the title to
- * edit, Enter/blur commits, Escape cancels, focus granted via a ref effect
- * (house rule: no `autoFocus` attribute). Empty or unchanged titles revert
- * without saving.
+ * the drag affordance + a dropdown menu with lane actions. Editing mirrors
+ * Card's title flow: click the title to edit, Enter/blur commits, Escape
+ * cancels, focus granted via a ref effect (house rule: no `autoFocus`
+ * attribute). Empty or unchanged titles revert without saving.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { IconGripVertical } from "@tabler/icons-react";
+import { IconGripVertical, IconTrash } from "@tabler/icons-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/ui/dropdown-menu";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
-import { cardCount } from "../lib/board";
+import { cardCount, isDefaultLane } from "../lib/board";
 import type { Lane as LaneModel } from "../types";
 
 export interface ColumnHeaderProps {
   lane: LaneModel;
   laneIndex: number;
   onRenameLane: (laneIndex: number, title: string) => void;
+  onRemoveLane: () => void;
   /** True on first render of a just-created lane: open the editor at once. */
   autoEdit?: boolean;
 }
@@ -25,10 +32,12 @@ export function ColumnHeader({
   lane,
   laneIndex,
   onRenameLane,
+  onRemoveLane,
   autoEdit,
 }: ColumnHeaderProps) {
   const count = cardCount(lane.entries);
   const limit = lane.wip_limit;
+  const isDefault = isDefaultLane(lane.title);
   const [editing, setEditing] = useState(autoEdit ?? false);
   const [draft, setDraft] = useState(lane.title);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,10 +85,33 @@ export function ColumnHeader({
         {count}
         {limit != null ? `/${limit}` : ""}
       </span>
-      <IconGripVertical
-        aria-hidden="true"
-        className="h-4 w-4 shrink-0 text-[var(--sat-text-secondary)] opacity-0 transition-opacity group-hover:opacity-100"
-      />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="opacity-0 transition-opacity group-hover:opacity-100"
+              aria-label="Lane actions"
+            >
+              <IconGripVertical className="h-4 w-4" />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            onClick={onRemoveLane}
+            className={isDefault
+              ? "text-[var(--sat-text-secondary)] opacity-50 cursor-not-allowed"
+              : "text-[var(--sat-state-danger)]"}
+            disabled={isDefault}
+          >
+            <IconTrash className="h-3.5 w-3.5" />
+            Delete lane
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

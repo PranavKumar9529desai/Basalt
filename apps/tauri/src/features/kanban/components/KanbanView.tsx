@@ -15,6 +15,7 @@ import {
   createCard,
   deleteArchivedCard,
   removeCard,
+  removeLane,
   renameLane,
   restoreArchivedCard,
   toggleCard,
@@ -86,6 +87,10 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
     applyMutation((b) => removeCard(b, laneIndex, entryIndex));
   };
 
+  const handleRemoveLane = (laneIndex: number) => {
+    applyMutation((b) => removeLane(b, laneIndex));
+  };
+
   const handleRestore = (entryIndex: number) => {
     applyMutation((b) => restoreArchivedCard(b, entryIndex, 0));
   };
@@ -104,6 +109,7 @@ export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
           onRenameLane={handleRenameLane}
           onAddCard={handleAddCard}
           onAddLane={handleAddLane}
+          onRemoveLane={handleRemoveLane}
           freshLaneIndex={freshLaneIndex}
           onFreshConsumed={() => setFreshLaneIndex(null)}
           onArchiveCard={handleArchive}

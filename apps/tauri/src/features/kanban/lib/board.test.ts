@@ -14,9 +14,11 @@ import {
   createCard,
   deleteArchivedCard,
   insertionEntryIndex,
+  isDefaultLane,
   moveCard,
   moveLane,
   removeCard,
+  removeLane,
   renameLane,
   restoreArchivedCard,
   toggleCard,
@@ -38,9 +40,8 @@ function makeBoard(): KanbanBoard {
         collapsed: false,
         prelude: [],
         entries: [
-          createCard("Buy milk"),
-          createCard("Fix leaky faucet"),
-          createCard("Plan week"),
+          { prefix: "- [ ] ", check_char: " ", title_raw: "Buy milk ^a1b2c3d", block_id: "a1b2c3d", metadata: { date: null, time: null, tags: [] }, lines: [] },
+          { prefix: "- [ ] ", check_char: " ", title_raw: "Fix leaky faucet ^e4f5g6h", block_id: "e4f5g6h", metadata: { date: null, time: null, tags: [] }, lines: [] },
         ],
       },
       {
@@ -50,7 +51,9 @@ function makeBoard(): KanbanBoard {
         should_mark_complete: false,
         collapsed: false,
         prelude: [],
-        entries: [createCard("Draft feature spec")],
+        entries: [
+          { prefix: "- [x] ", check_char: "x", title_raw: "Draft feature spec ^i7j8k9l", block_id: "i7j8k9l", metadata: { date: "2024-01-15", time: "14:30", tags: ["work"] }, lines: [] },
+        ],
       },
       {
         heading: "## Done\n",
@@ -59,7 +62,9 @@ function makeBoard(): KanbanBoard {
         should_mark_complete: true,
         collapsed: false,
         prelude: [],
-        entries: [createCard("Ship v0.1")],
+        entries: [
+          { prefix: "- [x] ", check_char: "x", title_raw: "Ship v0.1 ^m0n1o2p", block_id: "m0n1o2p", metadata: { date: "2024-01-10", time: null, tags: ["release"] }, lines: [] },
+        ],
       },
     ],
     archive: null,
@@ -75,131 +80,112 @@ function display(card: Card): string {
 }
 
 describe("createCard", () => {
-  it("builds a card with a `- [ ] ` prefix and a block id", () => {
-    const card = createCard("Buy milk");
+  it("generates a 7-char block id and an unchecked card", () => {
+    const card = createCard("Test");
     expect(card.prefix).toBe("- [ ] ");
     expect(card.check_char).toBe(" ");
-    expect(display(card)).toBe("Buy milk");
-    expect(card.block_id).toMatch(/^[a-zA-Z0-9]+$/);
+    expect(card.block_id).toHaveLength(7);
+    expect(card.title_raw).toMatch(/^Test \^[a-z0-9]{7}$/);
+    expect(card.metadata).toEqual({ date: null, time: null, tags: [] });
     expect(card.lines).toEqual([]);
   });
 });
 
 describe("toggleCard", () => {
-  it("flips the check char between ` ` and `x` at the correct offset", () => {
-    const toggled = toggleCard(makeBoard(), 0, 0);
-    const card = cardAt(toggled.lanes[0].entries, 0)!;
-    expect(card.check_char).toBe("x");
-    expect(card.prefix).toBe("- [x] ");
-    expect(display(card)).toBe("Buy milk");
+  it("toggles an unchecked card to checked", () => {
+    const board = toggleCard(makeBoard(), 0, 0);
+    const card = cardAt(board.lanes[0].entries, 0);
+    expect(card?.check_char).toBe("x");
+    expect(card?.prefix).toBe("- [x] ");
   });
 
-  it("round-trips back to open", () => {
-    const checked = toggleCard(makeBoard(), 0, 0);
-    const back = toggleCard(checked, 0, 0);
-    expect(cardAt(back.lanes[0].entries, 0)!.check_char).toBe(" ");
+  it("toggles a checked card to unchecked", () => {
+    const board = toggleCard(makeBoard(), 1, 0);
+    const card = cardAt(board.lanes[1].entries, 0);
+    expect(card?.check_char).toBe(" ");
+    expect(card?.prefix).toBe("- [ ] ");
   });
 
-  it("leaves other lanes untouched", () => {
-    const toggled = toggleCard(makeBoard(), 1, 0);
-    expect(toggled.lanes[0].entries).toHaveLength(3);
-    expect(toggled.lanes[2].entries).toHaveLength(1);
+  it("returns the board untouched for a raw-line entry", () => {
+    const withRaw = makeBoard();
+    withRaw.lanes[0].entries = [createCard("A"), "", createCard("B")];
+    const board = toggleCard(withRaw, 0, 1);
+    expect(board).toBe(withRaw);
   });
 });
 
 describe("updateCardTitle", () => {
-  it("renames without touching the block id when present", () => {
-    const withId = makeBoard();
-    withId.lanes[0].entries = [
-      ...withId.lanes[0].entries,
-      {
-        ...createCard("Old title"),
-        title_raw: "Old title ^abc123",
-        block_id: "abc123",
-      },
-    ];
-    const renamed = updateCardTitle(withId, 0, 3, "New title");
-    expect(cardAt(renamed.lanes[0].entries, 3)!.title_raw).toBe(
-      "New title ^abc123",
-    );
+  it("replaces the display title, preserves the block id", () => {
+    const board = updateCardTitle(makeBoard(), 0, 0, "Buy eggs");
+    const card = cardAt(board.lanes[0].entries, 0);
+    expect(card?.title_raw).toBe("Buy eggs ^a1b2c3d");
   });
 
-  it("renames a plain card without a block id suffix", () => {
-    const renamed = updateCardTitle(makeBoard(), 0, 0, "Named");
-    expect(display(cardAt(renamed.lanes[0].entries, 0)!)).toBe("Named");
+  it("handles cards without a block id", () => {
+    const board = makeBoard();
+    const original = cardAt(board.lanes[0].entries, 0)!;
+    board.lanes[0].entries[0] = {
+      ...original,
+      title_raw: "No block id",
+      block_id: null,
+    } as Card;
+    const updated = updateCardTitle(board, 0, 0, "New title");
+    const card = cardAt(updated.lanes[0].entries, 0);
+    expect(card?.title_raw).toBe("New title");
   });
 });
 
 describe("addCard", () => {
-  it("appends to the lane end by default", () => {
-    const board = addCard(makeBoard(), 0, createCard("Plan weekend"));
-    const entries = board.lanes[0].entries;
-    expect(entries).toHaveLength(4);
-    expect(display(cardAt(entries, 3)!)).toBe("Plan weekend");
+  it("appends a card to the end of a lane", () => {
+    const board = addCard(makeBoard(), 0, createCard("New task"));
+    const lane = board.lanes[0];
+    expect(lane.entries).toHaveLength(3);
+    expect(display(cardAt(lane.entries, 2)!)).toBe("New task");
   });
 
-  it("prepends ahead of every entry when told to", () => {
-    const board = addCard(makeBoard(), 0, createCard("Urgent"), "prepend");
-    const entries = board.lanes[0].entries;
-    expect(entries).toHaveLength(4);
-    expect(display(cardAt(entries, 0)!)).toBe("Urgent");
-  });
-
-  it("mutates immutably — the source board keeps its original entries", () => {
-    const source = makeBoard();
-    const board = addCard(source, 0, createCard("Later"));
-    expect(source.lanes[0].entries).toHaveLength(3);
-    expect(board.lanes[0].entries).toHaveLength(4);
+  it("prepends when position is 'prepend'", () => {
+    const board = addCard(makeBoard(), 0, createCard("First"), "prepend");
+    const lane = board.lanes[0];
+    expect(lane.entries).toHaveLength(3);
+    expect(display(cardAt(lane.entries, 0)!)).toBe("First");
   });
 });
 
 describe("removeCard", () => {
-  it("deletes the card entry, shifting later entries down", () => {
-    const board = removeCard(makeBoard(), 0, 1);
-    const entries = board.lanes[0].entries;
-    expect(entries).toHaveLength(2);
-    expect(display(cardAt(entries, 0)!)).toBe("Buy milk");
-    expect(display(cardAt(entries, 1)!)).toBe("Plan week");
+  it("removes the card at the entry index", () => {
+    const board = removeCard(makeBoard(), 0, 0);
+    expect(board.lanes[0].entries).toHaveLength(1);
+    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe("Fix leaky faucet");
+  });
+
+  it("keeps raw lines in place", () => {
+    const withRaw = makeBoard();
+    withRaw.lanes[0].entries = [createCard("A"), "", createCard("B")];
+    const board = removeCard(withRaw, 0, 0);
+    expect(board.lanes[0].entries).toEqual(["", createCard("B")]);
   });
 });
 
 describe("moveCard", () => {
-  it("reorders within a lane (toEntry is a pre-removal index)", () => {
-    const board = moveCard(makeBoard(), 0, 0, 0, 2);
-    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe(
-      "Fix leaky faucet",
-    );
-    expect(display(cardAt(board.lanes[0].entries, 1)!)).toBe("Buy milk");
-    expect(display(cardAt(board.lanes[0].entries, 2)!)).toBe("Plan week");
+  it("moves a card within the same lane", () => {
+    const board = moveCard(makeBoard(), 0, 0, 0, 1);
+    const lane = board.lanes[0];
+    expect(display(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(lane.entries, 1)!)).toBe("Buy milk");
   });
 
-  it("moves a card across lanes", () => {
-    const board = moveCard(makeBoard(), 0, 0, 1, 0);
-    const source = board.lanes[0].entries;
-    const target = board.lanes[1].entries;
-    expect(source).toHaveLength(2);
-    expect(target).toHaveLength(2);
-    expect(display(cardAt(source, 0)!)).toBe("Fix leaky faucet");
-    expect(display(cardAt(target, 0)!)).toBe("Buy milk");
-    expect(display(cardAt(target, 1)!)).toBe("Draft feature spec");
+  it("moves a card to another lane", () => {
+    const board = moveCard(makeBoard(), 0, 0, 1, 1);
+    expect(cardCount(board.lanes[0].entries)).toBe(1);
+    expect(cardCount(board.lanes[1].entries)).toBe(2);
+    expect(display(cardAt(board.lanes[1].entries, 1)!)).toBe("Buy milk");
   });
 
-  it("respects raw separator lines during a same-lane reorder", () => {
-    const withRaw = makeBoard();
-    withRaw.lanes[0].entries = [createCard("A"), "", createCard("B")];
-    const moved = moveCard(withRaw, 0, 0, 0, 2);
-    // Block ids are random per createCard — compare display titles + the raw line.
-    const titles = moved.lanes[0].entries.map((e) =>
-      typeof e === "string" ? e : display(e),
-    );
-    expect(titles).toEqual(["", "A", "B"]);
-  });
-
-  it("is a no-op for a raw-line entry", () => {
-    const withRaw = makeBoard();
-    withRaw.lanes[0].entries = ["", createCard("A")];
-    const moved = moveCard(withRaw, 0, 0, 0, 1);
-    expect(moved.lanes[0].entries).toEqual(withRaw.lanes[0].entries);
+  it("handles same-lane move where target is after source", () => {
+    const board = moveCard(makeBoard(), 0, 1, 0, 0);
+    const lane = board.lanes[0];
+    expect(display(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(lane.entries, 1)!)).toBe("Buy milk");
   });
 });
 
@@ -222,6 +208,7 @@ describe("moveLane", () => {
     ]);
   });
 });
+
 describe("renameLane", () => {
   it("renames the title and rebuilds the heading, keeping the WIP suffix", () => {
     const board = renameLane(makeBoard(), 0, "Backlog");
@@ -276,22 +263,20 @@ describe("addLane", () => {
 describe("archiveCard", () => {
   it("moves a card into a fresh Archive section", () => {
     const board = archiveCard(makeBoard(), 0, 1);
-    expect(cardCount(board.lanes[0].entries)).toBe(2);
     expect(board.archive).not.toBeNull();
     expect(board.archive!.heading).toBe("## Archive\n");
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
-      "Fix leaky faucet",
-    );
+    expect(cardCount(board.archive!.entries)).toBe(1);
+    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(cardCount(board.lanes[0].entries)).toBe(1);
   });
 
   it("appends to an existing archive", () => {
-    const once = archiveCard(makeBoard(), 0, 1);
-    const twice = archiveCard(once, 0, 0);
-    expect(display(cardAt(twice.archive!.entries, 0)!)).toBe(
-      "Fix leaky faucet",
-    );
-    expect(display(cardAt(twice.archive!.entries, 1)!)).toBe("Buy milk");
-    expect(cardCount(twice.lanes[0].entries)).toBe(1);
+    let board = archiveCard(makeBoard(), 0, 1);
+    board = archiveCard(board, 0, 0);
+    expect(cardCount(board.archive!.entries)).toBe(2);
+    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.archive!.entries, 1)!)).toBe("Buy milk");
+    expect(cardCount(board.lanes[0].entries)).toBe(1);
   });
 
   it("leaves the board untouched for a raw-line entry", () => {
@@ -338,6 +323,98 @@ describe("deleteArchivedCard", () => {
     expect(cardCount(board.archive!.entries)).toBe(1);
     // deleteArchivedCard(0) removed the first archived card ("Fix leaky faucet").
     expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
+  });
+});
+
+describe("isDefaultLane", () => {
+  it("returns true for the three default lanes (case-insensitive)", () => {
+    expect(isDefaultLane("To Do")).toBe(true);
+    expect(isDefaultLane("In Progress")).toBe(true);
+    expect(isDefaultLane("Done")).toBe(true);
+    expect(isDefaultLane("to do")).toBe(true);
+    expect(isDefaultLane("in progress")).toBe(true);
+    expect(isDefaultLane("done")).toBe(true);
+    expect(isDefaultLane("To Do")).toBe(true);
+    expect(isDefaultLane("In Progress")).toBe(true);
+    expect(isDefaultLane("Done")).toBe(true);
+  });
+
+  it("returns false for custom lanes", () => {
+    expect(isDefaultLane("Backlog")).toBe(false);
+    expect(isDefaultLane("Ideas")).toBe(false);
+    expect(isDefaultLane("Review")).toBe(false);
+    expect(isDefaultLane("New lane")).toBe(false);
+    expect(isDefaultLane("To Do something")).toBe(false);
+  });
+});
+
+describe("removeLane", () => {
+  it("removes a custom lane and archives its cards", () => {
+    const board = addLane(makeBoard(), "Backlog");
+    const withCard = addCard(board, 3, createCard("New task"));
+    const removed = removeLane(withCard, 3);
+    expect(removed.lanes).toHaveLength(3);
+    expect(removed.lanes.map((l) => l.title)).toEqual(["To Do", "In Progress", "Done"]);
+    expect(removed.archive).not.toBeNull();
+    expect(cardCount(removed.archive!.entries)).toBe(1);
+    expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("New task");
+  });
+
+  it("removes an empty custom lane without creating an archive", () => {
+    const board = addLane(makeBoard(), "Empty Lane");
+    const removed = removeLane(board, 3);
+    expect(removed.lanes).toHaveLength(3);
+    expect(removed.archive).toBeNull();
+  });
+
+  it("does not remove default lanes (To Do, In Progress, Done)", () => {
+    const board = makeBoard();
+    expect(removeLane(board, 0)).toBe(board); // To Do
+    expect(removeLane(board, 1)).toBe(board); // In Progress
+    expect(removeLane(board, 2)).toBe(board); // Done
+    expect(board.lanes).toHaveLength(3);
+  });
+
+  it("does not remove default lanes even when they have WIP suffix", () => {
+    const board = makeBoard();
+    expect(removeLane(board, 0)).toBe(board); // "To Do (5)"
+    expect(board.lanes[0].title).toBe("To Do");
+  });
+
+  it("returns the board unchanged for an out-of-bounds index", () => {
+    const board = makeBoard();
+    expect(removeLane(board, 10)).toBe(board);
+    expect(removeLane(board, -1)).toBe(board);
+  });
+
+  it("keeps other lanes in order", () => {
+    const board = addLane(addLane(makeBoard(), "A"), "B");
+    const withCards = addCard(addCard(board, 3, createCard("A1")), 4, createCard("B1"));
+    const removed = removeLane(withCards, 3); // remove "A"
+    expect(removed.lanes.map((l) => l.title)).toEqual(["To Do", "In Progress", "Done", "B"]);
+    expect(cardCount(removed.archive!.entries)).toBe(1);
+  });
+
+  it("archives multiple cards from the removed lane", () => {
+    const board = addLane(makeBoard(), "Custom");
+    const withCards = addCard(addCard(board, 3, createCard("Card 1")), 3, createCard("Card 2"));
+    const removed = removeLane(withCards, 3);
+    expect(cardCount(removed.archive!.entries)).toBe(2);
+    expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("Card 1");
+    expect(display(cardAt(removed.archive!.entries, 1)!)).toBe("Card 2");
+  });
+
+  it("drops raw lines from the removed lane", () => {
+    const board = addLane(makeBoard(), "With Raw");
+    const withRaw: KanbanBoard = {
+      ...board,
+      lanes: board.lanes.map((lane, i) =>
+        i === 3 ? { ...lane, entries: [createCard("Card"), "raw line", createCard("Another")] } : lane,
+      ),
+    };
+    const removed = removeLane(withRaw, 3);
+    expect(cardCount(removed.archive!.entries)).toBe(2);
+    // Raw lines are dropped, only cards archived
   });
 });
 

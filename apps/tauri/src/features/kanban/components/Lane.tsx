@@ -30,6 +30,7 @@ export interface LaneProps {
   onToggle: (entryIndex: number) => void;
   onRename: (entryIndex: number, title: string) => void;
   onRenameLane: (laneIndex: number, title: string) => void;
+  onRemoveLane: () => void;
   /** Open the header editor on mount (just-created lane). */
   autoEditLane?: boolean;
   onAddCard: (title: string) => void;
@@ -48,6 +49,7 @@ export function Lane({
   onToggle,
   onRename,
   onRenameLane,
+  onRemoveLane,
   autoEditLane,
   onAddCard,
   onArchiveCard,
@@ -95,6 +97,7 @@ export function Lane({
           lane={lane}
           laneIndex={laneIndex}
           onRenameLane={onRenameLane}
+          onRemoveLane={onRemoveLane}
           autoEdit={autoEditLane}
         />
       </div>
