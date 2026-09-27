@@ -3,6 +3,7 @@
 use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
+use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata;
 use basalt_types::{
     is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
@@ -81,11 +82,14 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
             } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
                 // Standalone `.excalidraw` — tracked as a note (tree/graph),
                 // extension-truth kind, no markdown parsing.
+                let content = std::fs::read_to_string(path).ok().unwrap_or_default();
+                let payload = parse_drawing_content(&content);
+                let content = payload.text_elements.join("\n");
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
                     title,
-                    content: String::new(), // TODO: extract via basalt_drawing
+                    content,
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
                 })
@@ -110,21 +114,27 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                 // overwrite is a no-op instead of a Markdown downgrade.
                 let kind = classify_leaf(path_ref, Some(&content));
                 meta.leaf_kind = Some(kind.clone());
-                let tags = if !meta.tags.is_empty() {
-                    meta.tags.join(" ")
+                let (indexed_content, tags) = if kind == LeafKind::Drawing {
+                    let payload = parse_drawing_content(&content);
+                    (payload.text_elements.join("\n"), meta.tags.join(" "))
                 } else {
-                    content
-                        .split_whitespace()
-                        .filter(|w| w.starts_with('#') && w.len() > 1)
-                        .map(|w| w.trim_start_matches('#'))
-                        .collect::<Vec<_>>()
-                        .join(" ")
+                    let tags = if !meta.tags.is_empty() {
+                        meta.tags.join(" ")
+                    } else {
+                        content
+                            .split_whitespace()
+                            .filter(|w| w.starts_with('#') && w.len() > 1)
+                            .map(|w| w.trim_start_matches('#'))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    };
+                    (content, tags)
                 };
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: Some(meta),
                     title,
-                    content,
+                    content: indexed_content,
                     tags,
                     leaf_kind: kind,
                 })
@@ -384,8 +394,19 @@ mod tests {
         let prepared = prepare_note_batch(&paths);
         assert_eq!(prepared.len(), 1);
         assert_eq!(prepared[0].leaf_kind, LeafKind::Drawing);
+        assert!(prepared[0].content.contains("Hello Drawing"));
         assert!(prepared[0].meta.is_none());
-        // content is empty for now (TODO: extract via basalt_drawing)
+
+        // Also test .excalidraw.md hybrid format
+        let md_drawing = "---\nexcalidraw-plugin: parsed\ntags:\n  - sketch\n---\n\n# Excalidraw Data\n\n## Text Elements\nHello Excalidraw MD ^t1\n\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"Hello Excalidraw MD\"}]}\n```\n";
+        fs::write(temp_dir.join("diagram.excalidraw.md"), md_drawing).unwrap();
+        let paths_md = vec![temp_dir.join("diagram.excalidraw.md").to_str().unwrap().to_string()];
+        let prepared_md = prepare_note_batch(&paths_md);
+        assert_eq!(prepared_md.len(), 1);
+        assert_eq!(prepared_md[0].leaf_kind, LeafKind::Drawing);
+        assert!(prepared_md[0].content.contains("Hello Excalidraw MD"));
+        // Ensure raw JSON block is NOT in searchable content
+        assert!(!prepared_md[0].content.contains("```json"));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

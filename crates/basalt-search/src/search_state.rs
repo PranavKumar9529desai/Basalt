@@ -2,12 +2,16 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use basalt_vault::Vault;
+use basalt_vault::{classify_leaf, Vault};
 
 use crate::error::SearchError;
 use crate::nucleo_scorer::NucleoScorer;
 use crate::tantivy::TantivyIndex;
-use basalt_types::{is_canvas_path, mtime_secs, stem_of, FileResult, SearchContentResult};
+use basalt_canvas::extract_text_from_json;
+use basalt_drawing::parse_drawing_content;
+use basalt_types::{
+    is_canvas_path, mtime_secs, stem_of, FileResult, LeafKind, SearchContentResult,
+};
 
 type Result<T> = std::result::Result<T, SearchError>;
 
@@ -32,6 +36,16 @@ pub struct SearchState {
     pending: bool,
     /// When the last pending update was made.
     last_change: Option<Instant>,
+}
+
+fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind) {
+    let kind = classify_leaf(path, Some(content));
+    let body = match kind {
+        LeafKind::Canvas => extract_text_from_json(content).join("\n"),
+        LeafKind::Drawing => parse_drawing_content(content).text_elements.join("\n"),
+        _ => content.to_string(),
+    };
+    (body, kind)
 }
 
 impl SearchState {
@@ -105,25 +119,36 @@ impl SearchState {
 
         for path in &stale_paths {
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
+            let path_ref = Path::new(path);
 
-            if is_canvas_path(Path::new(path)) {
-                if let Err(e) = state.tantivy.update_document(path, &title, "", "") {
+            if is_canvas_path(path_ref) {
+                let content = std::fs::read_to_string(path).ok().unwrap_or_default();
+                let body = extract_text_from_json(&content).join("\n");
+                if let Err(e) = state.tantivy.update_document(path, &title, &body, "") {
                     eprintln!("[search] failed to index canvas {path}: {e}");
                 }
                 any_indexed = true;
             } else if let Ok(content) = std::fs::read_to_string(path) {
-                let tags = vault
-                    .metadata(path)
-                    .map(|meta| meta.tags.join(" "))
-                    .unwrap_or_else(|| {
-                        content
-                            .split_whitespace()
-                            .filter(|w| w.starts_with('#') && w.len() > 1)
-                            .map(|w| w.trim_start_matches('#'))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    });
-                if let Err(e) = state.tantivy.update_document(path, &title, &content, &tags) {
+                let (body, kind) = prepare_document_search_body(path_ref, &content);
+                let tags = if kind == LeafKind::Drawing {
+                    vault
+                        .metadata(path)
+                        .map(|meta| meta.tags.join(" "))
+                        .unwrap_or_default()
+                } else {
+                    vault
+                        .metadata(path)
+                        .map(|meta| meta.tags.join(" "))
+                        .unwrap_or_else(|| {
+                            content
+                                .split_whitespace()
+                                .filter(|w| w.starts_with('#') && w.len() > 1)
+                                .map(|w| w.trim_start_matches('#'))
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                };
+                if let Err(e) = state.tantivy.update_document(path, &title, &body, &tags) {
                     eprintln!("[search] failed to index {path}: {e}");
                 }
                 any_indexed = true;
@@ -146,7 +171,8 @@ impl SearchState {
         content: &str,
         tags: &str,
     ) -> Result<()> {
-        self.tantivy.update_document(path, title, content, tags)?;
+        let (body, _) = prepare_document_search_body(Path::new(path), content);
+        self.tantivy.update_document(path, title, &body, tags)?;
         self.mark_pending();
         Ok(())
     }
@@ -186,8 +212,9 @@ impl SearchState {
     /// Does NOT commit — callers must call `commit()` after batching updates.
     pub fn update_document(&mut self, path: &str, content: &str, tags: &str) -> Result<()> {
         let title = stem_of(path).unwrap_or(path).to_string();
+        let (body, _) = prepare_document_search_body(Path::new(path), content);
 
-        self.tantivy.update_document(path, &title, content, tags)?;
+        self.tantivy.update_document(path, &title, &body, tags)?;
         self.nucleo.add_item(path.to_string(), title);
         self.mark_pending();
         Ok(())

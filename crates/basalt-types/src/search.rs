@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::LeafKind;
+
 /// A highlighted range within a line's text.
 /// `start`/`end` are CHARACTER offsets (Unicode scalar values) into
 /// `LineMatch::text`, so the TS frontend can slice with `String.prototype.slice`
@@ -44,6 +46,9 @@ pub struct FileMatch {
     pub path: String,
     /// Filename stem (e.g. `"borrow-checker"` from `rust/borrow-checker.md`).
     pub title: String,
+    /// Document leaf kind (markdown, canvas, drawing, kanban, etc.).
+    #[serde(default)]
+    pub leaf_kind: LeafKind,
     /// BM25 relevance score (higher = better).
     pub score: f32,
     /// Matching lines, in document order.
@@ -92,5 +97,19 @@ mod tests {
         let json = serde_json::to_string(&result).expect("json serialize");
         assert!(json.contains("\"totalHits\":42"));
         assert!(!json.contains("total_hits"));
+    }
+
+    #[test]
+    fn test_file_match_serializes_camel_case() {
+        let match_item = FileMatch {
+            path: "/path/to/diagram.excalidraw".to_string(),
+            title: "diagram".to_string(),
+            leaf_kind: LeafKind::Drawing,
+            score: 1.5,
+            matches: vec![],
+        };
+        let json = serde_json::to_string(&match_item).expect("json serialize");
+        assert!(json.contains("\"leafKind\":\"drawing\""));
+        assert!(!json.contains("leaf_kind"));
     }
 }

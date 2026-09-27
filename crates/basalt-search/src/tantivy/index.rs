@@ -8,6 +8,7 @@ use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
 
 use basalt_types::FileMatch;
+use basalt_vault::classify_leaf;
 
 use super::schema::build_schema;
 use crate::error::SearchError;
@@ -347,9 +348,15 @@ impl TantivyIndex {
                 _ => vec![],
             };
 
+            let leaf_kind = classify_leaf(
+                Path::new(&path),
+                if body.is_empty() { None } else { Some(&body) },
+            );
+
             results.push(FileMatch {
                 path,
                 title,
+                leaf_kind,
                 score,
                 matches,
             });
@@ -544,5 +551,37 @@ mod tests {
         let (results, total) = recovered_idx.search("fresh", 10).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results[0].path, "/vault/new.md");
+    }
+
+    #[test]
+    fn test_search_reports_leaf_kind() {
+        use basalt_types::LeafKind;
+
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document("/vault/drawing.excalidraw", "drawing", "Architecture diagram with camera node", "")
+            .unwrap();
+        idx.update_document("/vault/board.canvas", "board", "Canvas board with cards and ideas", "")
+            .unwrap();
+        idx.update_document("/vault/tasks.md", "tasks", "---\nkanban-plugin: board\n---\n\n## In Progress\n- [ ] Fix auth bug", "")
+            .unwrap();
+        idx.update_document("/vault/standard.md", "standard", "Plain markdown note with camera review", "")
+            .unwrap();
+        idx.commit().unwrap();
+
+        let (results, _) = idx.search("camera", 10).unwrap();
+        assert_eq!(results.len(), 2);
+        let drawing_res = results.iter().find(|r| r.path.ends_with(".excalidraw")).unwrap();
+        assert_eq!(drawing_res.leaf_kind, LeafKind::Drawing);
+        let md_res = results.iter().find(|r| r.path.ends_with("standard.md")).unwrap();
+        assert_eq!(md_res.leaf_kind, LeafKind::Markdown);
+
+        let (kanban_results, _) = idx.search("auth", 10).unwrap();
+        assert_eq!(kanban_results.len(), 1);
+        assert_eq!(kanban_results[0].leaf_kind, LeafKind::Kanban);
+
+        let (canvas_results, _) = idx.search("ideas", 10).unwrap();
+        assert_eq!(canvas_results.len(), 1);
+        assert_eq!(canvas_results[0].leaf_kind, LeafKind::Canvas);
     }
 }

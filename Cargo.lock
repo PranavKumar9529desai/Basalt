@@ -376,6 +376,8 @@ name = "basalt-search"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
+ "basalt-canvas",
+ "basalt-drawing",
  "basalt-types",
  "basalt-vault",
  "criterion",
