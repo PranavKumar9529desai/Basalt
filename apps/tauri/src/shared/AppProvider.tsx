@@ -26,6 +26,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   const setTabTitle = useTabsStore((s) => s.setTabTitle);
   const closeTab = useTabsStore((s) => s.closeTab);
   const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const splitActivePane = useTabsStore((s) => s.splitActivePane);
 
   // Select ONLY the tab for the active note's path (a single TabModel ref),
   // never the whole tabs/root records. zustand re-renders when the returned
@@ -77,7 +78,17 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   // the tree, falling back to the path's basename. Leaf type is
   // marker-authoritative: a renamed drawing must open as a drawing.
   const openNote = useCallback(
-    (path: string, line?: number) => {
+    (
+      path: string,
+      lineOrOptions?: number | { line?: number; split?: boolean },
+    ) => {
+      const line =
+        typeof lineOrOptions === "number" ? lineOrOptions : lineOrOptions?.line;
+      const split =
+        typeof lineOrOptions === "object" ? lineOrOptions.split : false;
+      if (split) {
+        splitActivePane("vertical");
+      }
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
       const name = node?.name ?? basename(path);
       resolveLeafType(path, node?.leafKind).then((leafType) => {
@@ -91,7 +102,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
         setTabTitle(tabId, name);
       });
     },
-    [treeNodes, openInPreview, setTabTitle],
+    [splitActivePane, treeNodes, openInPreview, setTabTitle],
   );
   const { createNote } = workspace.mutations;
   // Quick-switcher "Create new note: <query>" (Obsidian parity): create the

@@ -46,7 +46,9 @@ fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
                 let h = handle.clone();
                 // Per-connection handler thread: media requests are short
                 // ranged reads; `Connection: close` per response avoids
-                // persistent-socket bookkeeping on a raw TcpListener.
+                // persistent-socket bookkeeping on a raw TcpListener. The
+                // response MUST say `close` too — advertising keep-alive here
+                // pools a socket the handler is about to drop.
                 std::thread::spawn(move || handle_connection(stream, h));
             }
         })
@@ -85,17 +87,17 @@ fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
 }
 
 /// Route a single HTTP request to a response on `stream`.
-fn handle_connection(mut stream: TcpStream, app: tauri::AppHandle) {
+fn handle_connection(mut stream: TcpStream, app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let Some(raw) = read_request(&mut stream) else {
-        return;
+        return Ok(());
     };
     let Some(parsed) = parse_request(&raw) else {
         write_error(&mut stream, 400, "Bad Request");
-        return;
+        return Ok(());
     };
     let Some(path) = parsed.path.clone() else {
         write_error(&mut stream, 400, "Bad Request");
-        return;
+        return Ok(());
     };
 
     let root = match app.state::<AppState>().vault_path.read() {
@@ -104,30 +106,31 @@ fn handle_connection(mut stream: TcpStream, app: tauri::AppHandle) {
     };
     let Some(root) = root else {
         write_error(&mut stream, 404, "Not Found");
-        return;
+        return Ok(());
     };
 
     let Some(file_path) = resolve_vault_path(&path, &root) else {
         write_error(&mut stream, 404, "Not Found");
-        return;
+        return Ok(());
     };
 
     let mime = mime_for(&file_path);
     if mime == "application/octet-stream" {
         // Not a known media type — refuse rather than leak arbitrary files.
         write_error(&mut stream, 404, "Not Found");
-        return;
+        return Ok(());
     }
 
     let meta = match std::fs::metadata(&file_path) {
         Ok(m) => m,
         Err(_) => {
             write_error(&mut stream, 404, "Not Found");
-            return;
+            return Ok(());
         }
     };
-    let plan = plan_response(&parsed, meta.len(), mime);
+    let plan = plan_response(&parsed, meta.len(), mime, meta.modified().ok());
     write_response(&mut stream, &plan, &file_path);
+    Ok(())
 }
 
 /// Read the request head (up to a 16 KiB cap) until the blank line.
@@ -153,6 +156,7 @@ fn status_text(status: u16) -> &'static str {
     match status {
         200 => "OK",
         206 => "Partial Content",
+        304 => "Not Modified",
         400 => "Bad Request",
         404 => "Not Found",
         416 => "Range Not Satisfiable",
@@ -234,5 +238,134 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_file(&outside);
+    }
+
+    /// Wire-level proof for the ADR-034 media server. The regression this
+    /// guards is a *protocol* bug, which unit tests on `plan_response` cannot
+    /// see: the response once advertised `Connection: keep-alive` while the
+    /// handler dropped the socket after one response, so the webview pooled a
+    /// dead connection and every image after the first failed to decode.
+    ///
+    /// Drives a real loopback socket through the same
+    /// parse -> plan -> write path `handle_connection` uses, minus AppState.
+    #[test]
+    fn response_on_the_wire_is_http_11_compatible() {
+        let dir = std::env::temp_dir().join(format!(
+            "basalt-media-wire-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("pic.png");
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        std::fs::write(&file, &bytes).unwrap();
+        let meta = std::fs::metadata(&file).unwrap();
+        let mtime = meta.modified().unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let served = file.clone();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let raw = read_request(&mut sock).unwrap();
+            let parsed = parse_request(&raw).unwrap();
+            let plan = plan_response(&parsed, meta.len(), "image/png", Some(mtime));
+            write_response(&mut sock, &plan, &served);
+        });
+
+        // A conditional GET whose validator matches must come back 304 with a
+        // header block and NO body, then a clean close.
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .write_all(
+                b"GET /media?path=x HTTP/1.1\r\nHost: 127.0.0.1\r\nIf-None-Match: \"nope\"\r\n\r\n",
+            )
+            .unwrap();
+        let mut resp = Vec::new();
+        client.read_to_end(&mut resp).unwrap();
+        server.join().unwrap();
+
+        let text = String::from_utf8_lossy(&resp);
+        let head = text.split("\r\n\r\n").next().unwrap();
+        assert!(head.starts_with("HTTP/1.1 200 OK"), "bad status: {head}");
+        // The contract that broke: the socket really is closed after one
+        // response, so the header must SAY so. Advertising keep-alive here is
+        // what made the webview reuse a dead socket.
+        assert!(
+            head.contains("Connection: close"),
+            "must not advertise keep-alive on a one-shot socket: {head}"
+        );
+        assert!(head.contains("Cache-Control: no-cache"), "{head}");
+        assert!(head.contains("ETag: "), "{head}");
+        assert!(head.contains("Last-Modified: "), "{head}");
+        assert!(
+            head.contains(&format!("Content-Length: {}", bytes.len())),
+            "{head}"
+        );
+        // Full body must actually be on the wire.
+        let body = &resp[resp.len() - bytes.len()..];
+        assert_eq!(body, bytes.as_slice());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The follow-up request the webview actually makes on re-open: same URL,
+    /// validator from the previous response. Must be a body-less 304.
+    #[test]
+    fn matching_validator_yields_bodyless_304_on_the_wire() {
+        let dir = std::env::temp_dir().join(format!(
+            "basalt-media-304-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("pic.png");
+        std::fs::write(&file, b"0123456789").unwrap();
+        let meta = std::fs::metadata(&file).unwrap();
+        let mtime = meta.modified().unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let served = file.clone();
+        let server = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let raw = read_request(&mut sock).unwrap();
+            let parsed = parse_request(&raw).unwrap();
+            let plan = plan_response(&parsed, meta.len(), "image/png", Some(mtime));
+            write_response(&mut sock, &plan, &served);
+        });
+
+        // Derive the exact ETag the server will compute, then replay it.
+        let etag = match mtime.duration_since(std::time::UNIX_EPOCH) {
+            Ok(secs) => format!("\"{:x}-{:x}\"", secs.as_secs(), 10u64),
+            Err(_) => "*".to_string(),
+        };
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .write_all(
+                format!(
+                    "GET /media?path=x HTTP/1.1\r\nHost: 127.0.0.1\r\nIf-None-Match: {}\r\n\r\n",
+                    etag
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+        let mut resp = Vec::new();
+        client.read_to_end(&mut resp).unwrap();
+        server.join().unwrap();
+
+        let text = String::from_utf8_lossy(&resp);
+        let head = text.split("\r\n\r\n").next().unwrap();
+        assert!(head.starts_with("HTTP/1.1 304 Not Modified"), "bad: {head}");
+        // Nothing may follow the header block on a 304.
+        assert_eq!(
+            text.split("\r\n\r\n").nth(1).unwrap_or(""),
+            "",
+            "304 must carry no body"
+        );
+        assert!(
+            !head.contains("Content-Length"),
+            "304 must not declare Content-Length: {head}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

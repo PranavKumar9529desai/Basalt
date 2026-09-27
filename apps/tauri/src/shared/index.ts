@@ -12,7 +12,7 @@ export { CommunityPluginProvider } from "./CommunityPluginProvider";
 export { useLeafServices } from "./useLeafServices";
 export { useShellCommands } from "./useShellCommands";
 export { LeafHeader } from "./LeafHeader";
-export { ensureMediaServerUrl, isLinux, mediaUrlFor } from "./mediaServer";
+export { ensureMediaServerUrl, isLinux, mediaUrlFor, mediaUrlForMemo } from "./mediaServer";
 export { useCalendar } from "./useCalendar";
 export { startEditorContextSync } from "./activeEditor";
 export { useGestures } from "./gestures";

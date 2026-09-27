@@ -278,35 +278,103 @@ pub fn start_background_mtime_sync(
 
             let has_deletions = cached_mtimes.keys().any(|k| !disk_mtimes.contains_key(k));
 
-            // If no notes were added, modified, or deleted, we are completely in sync!
-            if stale_paths.is_empty() && !has_deletions {
+            // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
+            let needs_tantivy_reindex = {
+                if let Ok(search_guard) = search_arc.read() {
+                    if let Some(ref search) = *search_guard {
+                        search.is_fresh() || search.doc_count() < disk_mtimes.len() as u64
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+            };
+
+            // If no notes were added, modified, or deleted, and Tantivy is populated, we are completely in sync!
+            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex {
                 return;
             }
 
-            // Changes detected: patch vault & search index in background
-            if let Ok(mut vault_guard) = vault_arc.write() {
-                let _ = incremental_reindex(vault_root, &mut vault_guard, &cached_mtimes);
+            // Changes detected: patch vault in background if notes changed or were deleted
+            if !stale_paths.is_empty() || has_deletions {
+                if let Ok(mut vault_guard) = vault_arc.write() {
+                    let _ = incremental_reindex(vault_root, &mut vault_guard, &cached_mtimes);
+                }
             }
 
-            // Re-index stale paths in Tantivy
-            if !stale_paths.is_empty() {
+            // Handle deleted files in search
+            if has_deletions {
                 if let Ok(mut search_guard) = search_arc.write() {
                     if let Some(ref mut search) = *search_guard {
-                        for note in basalt_vault::prepare_note_batch(&stale_paths) {
-                            let _ = search.update_document_tantivy_only(
-                                &note.path,
-                                &note.title,
-                                &note.content,
-                                &note.tags,
-                            );
+                        for cached_path in cached_mtimes.keys() {
+                            if !disk_mtimes.contains_key(cached_path) {
+                                let _ = search.remove_document(cached_path);
+                            }
                         }
+                    }
+                }
+            }
+
+            // Determine paths to index in Tantivy:
+            // If Tantivy needs reindex, index all disk note paths.
+            // Otherwise, only index stale paths that changed.
+            let tantivy_paths: Vec<String> = if needs_tantivy_reindex {
+                let mut all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
+                all_paths.sort_unstable();
+                all_paths
+            } else {
+                stale_paths.clone()
+            };
+
+            if !tantivy_paths.is_empty() {
+                let batch_sz = index_batch_size();
+                let chunks = tantivy_paths.chunks(batch_sz);
+                let mut docs_since_commit = 0;
+
+                for chunk in chunks {
+                    if generation_arc.load(Ordering::Relaxed) != generation {
+                        return;
+                    }
+                    let batch_start = Instant::now();
+                    let prepared_batch = basalt_vault::prepare_note_batch(chunk);
+
+                    if let Ok(mut search_guard) = search_arc.write() {
+                        if let Some(ref mut search) = *search_guard {
+                            for note in &prepared_batch {
+                                let _ = search.update_document_tantivy_only(
+                                    &note.path,
+                                    &note.title,
+                                    &note.content,
+                                    &note.tags,
+                                );
+                            }
+                            docs_since_commit += prepared_batch.len();
+                            if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                                let _ = search.commit();
+                                docs_since_commit = 0;
+                            }
+                        }
+                    }
+
+                    let elapsed = batch_start.elapsed();
+                    let floor = Duration::from_millis(YIELD_SLEEP_MS);
+                    if elapsed < floor {
+                        std::thread::sleep(floor - elapsed);
+                    }
+                }
+
+                if let Ok(mut search_guard) = search_arc.write() {
+                    if let Some(ref mut search) = *search_guard {
                         let _ = search.commit();
                     }
                 }
             }
 
-            // Re-save binary cache with fresh mtimes
-            if generation_arc.load(Ordering::Relaxed) == generation {
+            // Re-save binary cache with fresh mtimes if changes occurred
+            if (!stale_paths.is_empty() || has_deletions)
+                && generation_arc.load(Ordering::Relaxed) == generation
+            {
                 if let Ok(vault_guard) = vault_arc.read() {
                     let cache = VaultCache::build(&vault_path, vault_guard.clone());
                     let cache_file = cache_path(&app_handle, &vault_path);

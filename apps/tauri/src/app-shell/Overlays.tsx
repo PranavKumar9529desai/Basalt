@@ -4,7 +4,7 @@ import {
   type CopyAsFormat,
   type FileTreeContextTargetKind,
 } from "@workspace/ui/components/file-tree";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback } from "react";
 import type { PreviewDeps } from "../features/search";
 import {
   PluginModalDialog,
@@ -12,6 +12,7 @@ import {
   PluginPromptDialog,
 } from "../features/plugins";
 import { IndexingProgressToast } from "../features/vault";
+import { findLeaf, useTabsStore } from "../features/tabs";
 import { CommunityPluginProvider } from "../shared";
 
 // Overlay modals are lazy (ADR-020 move 3): none are visible at first paint,
@@ -98,7 +99,10 @@ interface OverlaysProps {
     onCopyAs: (format: CopyAsFormat) => Promise<void>;
   };
   onConfirmDelete: () => void;
-  onSearchOpen: (path: string, line?: number) => void;
+  onSearchOpen: (
+    path: string,
+    lineOrOptions?: number | { line?: number; split?: boolean },
+  ) => void;
   onCreateNote: (name: string) => Promise<boolean>;
   previewDeps: PreviewDeps;
   taskModal: TaskModalProps;
@@ -114,6 +118,31 @@ export function Overlays({
   previewDeps,
   taskModal,
 }: OverlaysProps) {
+  const getRecentPaths = useCallback(() => {
+    const s = useTabsStore.getState();
+    const paths: string[] = [];
+    const activeLeaf = findLeaf(s.root, s.activePaneId);
+    const activeTabId = activeLeaf?.tabGroup.activeTabId;
+    const activeTab = activeTabId ? s.tabs[activeTabId] : undefined;
+    if (activeTab?.path) {
+      paths.push(activeTab.path);
+    }
+    for (const tab of Object.values(s.tabs)) {
+      if (tab.path && !paths.includes(tab.path)) {
+        paths.push(tab.path);
+      }
+      if (tab.history) {
+        for (let i = tab.history.length - 1; i >= 0; i--) {
+          const hPath = tab.history[i]?.path;
+          if (hPath && !paths.includes(hPath)) {
+            paths.push(hPath);
+          }
+        }
+      }
+    }
+    return paths;
+  }, []);
+
   return (
     <>
       <FileTreeContextMenu
@@ -156,7 +185,11 @@ export function Overlays({
 
       <Suspense fallback={null}>
         <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
-        <QuickSwitcher onOpen={onSearchOpen} onCreate={onCreateNote} />
+        <QuickSwitcher
+          onOpen={onSearchOpen}
+          onCreate={onCreateNote}
+          getRecentPaths={getRecentPaths}
+        />
         <CommunityPluginProvider>
           <SettingsModal />
         </CommunityPluginProvider>

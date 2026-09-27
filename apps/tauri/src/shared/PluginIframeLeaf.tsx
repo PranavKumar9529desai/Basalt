@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import type { PluginEventMessage } from "../features/plugins/types";
 import { useTabsStore } from "../features/tabs";
-import { ensureMediaServerUrl, isLinux, mediaUrlFor } from "./mediaServer";
+import { ensureMediaServerUrl, isLinux, mediaUrlForMemo } from "./mediaServer";
 import { pluginEventBus } from "./pluginEventBus";
 
 export interface PluginIframeLeafProps extends LeafProps {
@@ -105,7 +105,7 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
         const idx = uiDir.indexOf(marker);
         const rel = idx >= 0 ? uiDir.slice(idx + 1) : null;
         setEntryUrl(
-          rel ? mediaUrlFor(`${rel}/index.html`) : convertFileSrc(`${uiDir}/index.html`),
+          rel ? mediaUrlForMemo(`${rel}/index.html`) : convertFileSrc(`${uiDir}/index.html`),
         );
       });
     } else {

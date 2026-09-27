@@ -1,0 +1,37 @@
+import { IconFileText } from "@tabler/icons-react";
+import { memo } from "react";
+import { leafRegistry } from "@workspace/views";
+
+export interface LeafIconProps {
+  path: string;
+  leafKind?: string | null;
+  className?: string;
+  size?: number;
+  stroke?: number;
+}
+
+/**
+ * Generic leading icon for note and document surfaces in search/switcher.
+ * Resolves icon from leafRegistry (ADR-018), honoring both indexed leafKind
+ * and file extension mappings.
+ */
+export const LeafIcon = memo(function LeafIcon({
+  path,
+  leafKind,
+  className = "size-4 shrink-0 text-[var(--sat-text-muted)]",
+  size = 16,
+  stroke = 1.5,
+}: LeafIconProps) {
+  const leafType = leafKind ?? leafRegistry.leafTypeForPath(path) ?? "markdown";
+  const descriptor = leafRegistry.get(leafType);
+  const Icon = descriptor?.icon ?? IconFileText;
+
+  return (
+    <Icon
+      className={className}
+      size={size}
+      stroke={stroke}
+      aria-hidden="true"
+    />
+  );
+});

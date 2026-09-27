@@ -6,13 +6,23 @@ import {
   PaletteShellHeader,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
-import { IconFilePlus } from "@tabler/icons-react";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconCornerDownLeft,
+  IconFilePlus,
+} from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { isCanvasPath, segmentsOf, stemOf } from "@workspace/ui";
+import { segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
+import { LeafIcon } from "./LeafIcon";
+
+export interface QuickSwitcherOpenOptions {
+  split?: boolean;
+}
 
 const ResultRow = memo(function ResultRow({
   result,
@@ -20,17 +30,18 @@ const ResultRow = memo(function ResultRow({
   onSelect,
   optionId,
   query,
+  leafKind,
 }: {
   result: FileResult;
   isSelected: boolean;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, options?: QuickSwitcherOpenOptions) => void;
   optionId: string;
   query: string;
+  leafKind?: string | null;
 }) {
   const parts = segmentsOf(result.path);
   parts.pop();
   const dir = parts.join("/");
-  const isCanvas = isCanvasPath(result.path);
   const displayName = stemOf(result.path);
 
   return (
@@ -43,13 +54,26 @@ const ResultRow = memo(function ResultRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "w-full justify-start gap-2.5 px-4 py-2 h-auto rounded-md",
+        "w-full justify-start gap-2.5 px-3 py-2 h-auto rounded-md group transition-colors",
         isSelected
           ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
-          : "",
+          : "hover:bg-accent/40",
       ].join(" ")}
-      onClick={() => onSelect(result.path)}
+      onClick={(e) => {
+        const isSplit = e.metaKey || e.ctrlKey;
+        onSelect(result.path, { split: isSplit });
+      }}
     >
+      <LeafIcon
+        path={result.path}
+        leafKind={leafKind}
+        className={[
+          "size-4 shrink-0 transition-colors",
+          isSelected
+            ? "text-accent-foreground"
+            : "text-[var(--sat-text-muted)] group-hover:text-foreground",
+        ].join(" ")}
+      />
       <span className="text-sm font-medium text-foreground truncate">
         <HighlightedText
           text={displayName}
@@ -61,14 +85,22 @@ const ResultRow = memo(function ResultRow({
           }
         />
       </span>
-      {isCanvas && (
-        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--sat-accent-primary)]/20 text-[var(--sat-accent-primary)] shrink-0">
-          Canvas
+      {dir && (
+        <span
+          className="text-xs text-muted-foreground/80 truncate ml-auto shrink-0 max-w-[38%]"
+          title={dir}
+        >
+          {dir}
         </span>
       )}
-      {dir && (
-        <span className="text-xs text-muted-foreground truncate ml-auto shrink-0 max-w-[40%]">
-          {dir}
+      {isSelected && (
+        <span className="flex items-center gap-1.5 ml-2 text-[10px] text-muted-foreground shrink-0 font-medium select-none">
+          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
+            ↵
+          </span>
+          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
+            ⌘↵
+          </span>
         </span>
       )}
     </Button>
@@ -104,30 +136,53 @@ const CreateNoteRow = memo(function CreateNoteRow({
       tabIndex={-1}
       disabled={disabled}
       className={[
-        "w-full justify-start gap-2.5 px-4 py-2 h-auto rounded-md",
+        "w-full justify-start gap-2.5 px-3 py-2 h-auto rounded-md",
         isSelected
           ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
-          : "",
+          : "hover:bg-accent/40",
       ].join(" ")}
       onClick={onClick}
     >
-      <IconFilePlus size={16} stroke={1.5} className="shrink-0" />
+      <IconFilePlus
+        size={16}
+        stroke={1.5}
+        className="shrink-0 text-[var(--sat-accent-primary)]"
+      />
       <span className="text-sm font-medium truncate">
         Create new note: <HighlightedText text={query} query={query} />
       </span>
+      {isSelected && (
+        <span className="ml-auto text-[10px] text-muted-foreground shrink-0 font-medium select-none">
+          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
+            ↵
+          </span>
+        </span>
+      )}
     </Button>
   );
 });
 
-interface QuickSwitcherProps {
-  /** Called when the user confirms a result. Receives the absolute file path. */
-  onOpen: (path: string) => void;
+export interface QuickSwitcherProps {
+  /** Called when the user confirms a result. Receives the absolute file path and optional split intent. */
+  onOpen: (path: string, options?: QuickSwitcherOpenOptions) => void;
   /** Called when the user confirms the "Create new note: <query>" row.
    *  Resolves to whether the note was created; the switcher closes on success. */
   onCreate?: (name: string) => boolean | Promise<boolean>;
+  /** Optional lookup map for cached leafKind per path */
+  leafKindMap?: Record<string, string | null | undefined>;
+  /** Optional recent paths (MRU) from tabs/history to prioritize on empty query */
+  recentPaths?: string[];
+  /** Optional lazy getter for recent paths (MRU), invoked once on switcher open */
+  getRecentPaths?: () => string[];
 }
 
-export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
+export function QuickSwitcher({
+  onOpen,
+  onCreate,
+  leafKindMap,
+  recentPaths,
+  getRecentPaths,
+}: QuickSwitcherProps) {
   const {
     isSwitcherOpen,
     closeSwitcher,
@@ -150,14 +205,70 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
   );
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [loadedRecentPaths, setLoadedRecentPaths] = useState<string[]>(
+    recentPaths ?? [],
+  );
+
+  useEffect(() => {
+    if (isSwitcherOpen) {
+      if (getRecentPaths) {
+        setLoadedRecentPaths(getRecentPaths());
+      } else if (recentPaths) {
+        setLoadedRecentPaths(recentPaths);
+      }
+    }
+  }, [isSwitcherOpen, getRecentPaths, recentPaths]);
+
+  // MRU: Prioritize recent files at the top when the query is empty.
+  const displayResults = useMemo(() => {
+    if (
+      switcherQuery.trim() ||
+      !loadedRecentPaths ||
+      loadedRecentPaths.length === 0
+    ) {
+      return switcherResults;
+    }
+
+    const recentSet = new Set(loadedRecentPaths);
+    const recentItems: FileResult[] = [];
+    const otherItems: FileResult[] = [];
+
+    const resultMap = new Map<string, FileResult>();
+    for (const r of switcherResults) {
+      resultMap.set(r.path, r);
+    }
+
+    for (const p of loadedRecentPaths) {
+      const existing = resultMap.get(p);
+      if (existing) {
+        recentItems.push(existing);
+      } else {
+        recentItems.push({
+          path: p,
+          title: stemOf(p) || p,
+          score: 0,
+          indices: [],
+        });
+      }
+    }
+
+    for (const r of switcherResults) {
+      if (!recentSet.has(r.path)) {
+        otherItems.push(r);
+      }
+    }
+
+    return [...recentItems, ...otherItems];
+  }, [switcherQuery, loadedRecentPaths, switcherResults]);
 
   const rowVirtualizer = useVirtualizer({
-    count: switcherResults.length,
+    count: displayResults.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 40,
     overscan: 10,
     paddingStart: 4,
     paddingEnd: 4,
+    initialRect: { width: 600, height: 320 },
   });
 
   // Focus input when modal opens.
@@ -214,15 +325,17 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
         if (
           onCreate &&
           switcherCanCreate &&
-          switcherSelectedIndex === switcherResults.length
+          switcherSelectedIndex === displayResults.length
         ) {
           e.preventDefault();
           void handleCreate();
           return;
         }
-        const result = switcherResults[switcherSelectedIndex];
+        const result = displayResults[switcherSelectedIndex];
         if (result) {
-          onOpen(result.path);
+          e.preventDefault();
+          const isSplit = e.metaKey || e.ctrlKey;
+          onOpen(result.path, { split: isSplit });
           closeSwitcher();
         }
       }
@@ -231,7 +344,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
       switcherSelectNext,
       switcherSelectPrev,
       closeSwitcher,
-      switcherResults,
+      displayResults,
       switcherSelectedIndex,
       onOpen,
       onCreate,
@@ -241,8 +354,8 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
   );
 
   const handleSelectRow = useCallback(
-    (path: string) => {
-      onOpen(path);
+    (path: string, options?: QuickSwitcherOpenOptions) => {
+      onOpen(path, options);
       closeSwitcher();
     },
     [onOpen, closeSwitcher],
@@ -267,13 +380,13 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
         inputProps={{
           // The palette input owns focus while the virtualized list owns the selection.
           role: "combobox",
-          "aria-expanded": switcherResults.length > 0,
+          "aria-expanded": displayResults.length > 0,
           "aria-controls": "quick-switcher-results",
           "aria-activedescendant":
             switcherCanCreate &&
-            switcherSelectedIndex === switcherResults.length
+            switcherSelectedIndex === displayResults.length
               ? "quick-switcher-create"
-              : switcherResults[switcherSelectedIndex]
+              : displayResults[switcherSelectedIndex]
                 ? `quick-switcher-${switcherSelectedIndex}`
                 : undefined,
           "aria-autocomplete": "list",
@@ -293,13 +406,13 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
           <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
             {switcherError}
           </p>
-        ) : switcherResults.length === 0 &&
+        ) : displayResults.length === 0 &&
           switcherQuery &&
           !isSwitcherLoading ? (
           <p className="px-4 py-3 text-sm text-[var(--sat-text-muted)]">
             No files found
           </p>
-        ) : isSwitcherLoading && switcherResults.length === 0 ? (
+        ) : isSwitcherLoading && displayResults.length === 0 ? (
           <p className="px-4 py-3 text-sm text-[var(--sat-text-muted)]">
             Searching…
           </p>
@@ -311,7 +424,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
             }}
           >
             {rowVirtualizer.getVirtualItems().map((vItem) => {
-              const r = switcherResults[vItem.index];
+              const r = displayResults[vItem.index];
               return (
                 <div
                   key={r.path}
@@ -328,6 +441,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
                     isSelected={vItem.index === switcherSelectedIndex}
                     optionId={`quick-switcher-${vItem.index}`}
                     query={switcherQuery}
+                    leafKind={leafKindMap?.[r.path]}
                     onSelect={handleSelectRow}
                   />
                 </div>
@@ -338,7 +452,7 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
         {switcherCanCreate && onCreate && (
           <CreateNoteRow
             query={switcherQuery.trim()}
-            isSelected={switcherSelectedIndex === switcherResults.length}
+            isSelected={switcherSelectedIndex === displayResults.length}
             optionId="quick-switcher-create"
             onClick={handleCreate}
             disabled={isCreating}
@@ -351,7 +465,36 @@ export function QuickSwitcher({ onOpen, onCreate }: QuickSwitcherProps) {
         )}
       </div>
 
-      <PaletteShellFooter />
+      <PaletteShellFooter
+        hints={[
+          {
+            icon: (
+              <span className="flex items-center gap-0.5">
+                <IconArrowUp size={10} />
+                <IconArrowDown size={10} />
+              </span>
+            ),
+            label: "navigate",
+          },
+          { icon: <IconCornerDownLeft size={10} />, label: "open" },
+          {
+            icon: (
+              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 text-[9px] font-mono leading-none">
+                ⌘↵
+              </span>
+            ),
+            label: "split right",
+          },
+          {
+            icon: (
+              <span className="px-1 py-0.5 rounded text-[9px] uppercase leading-none">
+                esc
+              </span>
+            ),
+            label: "dismiss",
+          },
+        ]}
+      />
     </PaletteShell>
   );
 }

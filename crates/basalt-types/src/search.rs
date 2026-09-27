@@ -55,6 +55,7 @@ pub struct FileMatch {
 /// tantivy's `Count` collector (independent of vault size). `files` is the subset
 /// returned for display (top `limit`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchContentResult {
     /// Total number of matching documents (instant, from the `Count` collector).
     pub total_hits: u32,
@@ -76,4 +77,20 @@ pub struct FileResult {
     /// queries (unranked rows). Drives exact hit highlighting.
     #[serde(default)]
     pub indices: Vec<u32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_search_content_result_serializes_camel_case() {
+        let result = SearchContentResult {
+            total_hits: 42,
+            files: vec![],
+        };
+        let json = serde_json::to_string(&result).expect("json serialize");
+        assert!(json.contains("\"totalHits\":42"));
+        assert!(!json.contains("total_hits"));
+    }
 }

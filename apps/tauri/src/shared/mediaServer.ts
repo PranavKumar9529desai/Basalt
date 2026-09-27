@@ -44,3 +44,21 @@ export function mediaUrlFor(absPath: string): string | null {
   if (!base) return null;
   return `${base}/media?path=${encodeURIComponent(absPath)}`;
 }
+
+/**
+ * Memoized media URLs — the live-preview decoration pass rebuilds every embed
+ * on each edit, and `encodeURIComponent` on a long vault path is not free.
+ *
+ * Keyed by absolute path, so a vault switch yields different keys and cannot
+ * serve a stale URL; the server port is fixed for the process lifetime.
+ */
+const mediaUrlCache = new Map<string, string>();
+
+/** Memoized version of `mediaUrlFor` for hot paths (embed rendering). */
+export function mediaUrlForMemo(absPath: string): string | null {
+  const cached = mediaUrlCache.get(absPath);
+  if (cached !== undefined) return cached;
+  const url = mediaUrlFor(absPath);
+  if (url) mediaUrlCache.set(absPath, url);
+  return url;
+}

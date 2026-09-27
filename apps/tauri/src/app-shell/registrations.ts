@@ -9,6 +9,8 @@ import {
   IconPaperclip,
   IconPencil,
   IconCalendarMonth,
+  IconArtboard,
+  IconNetwork,
 } from "@tabler/icons-react";
 import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 
@@ -145,12 +147,14 @@ leafRegistry.register({
 leafRegistry.register({
   type: "graph",
   name: "Graph",
+  icon: IconNetwork,
   extensions: [],
   component: Graph,
 });
 leafRegistry.register({
   type: "canvas",
   name: "Canvas",
+  icon: IconArtboard,
   extensions: [".canvas"],
   component: Canvas,
 });

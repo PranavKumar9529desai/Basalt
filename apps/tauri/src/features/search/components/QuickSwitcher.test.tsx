@@ -106,4 +106,50 @@ describe("QuickSwitcher create row", () => {
       vi.useRealTimers();
     }
   });
+
+  it("calls onOpen with split: true when Cmd+Enter is pressed on a result", async () => {
+    const onOpen = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "/vault/canvas.canvas",
+          title: "canvas",
+          score: 100,
+          indices: [],
+        },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    });
+    expect(onOpen).toHaveBeenCalledWith("/vault/canvas.canvas", { split: true });
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
+  });
+
+  it("prioritizes recentPaths when the query is empty", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        { path: "/vault/alpha.md", title: "alpha", score: 0, indices: [] },
+        { path: "/vault/beta.md", title: "beta", score: 0, indices: [] },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        recentPaths={["/vault/beta.md"]}
+      />,
+    );
+    const buttons = screen.getAllByRole("option");
+    expect(buttons[0]).toHaveTextContent("beta");
+  });
 });
+

@@ -1,9 +1,9 @@
-import { IconFileText } from "@tabler/icons-react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { memo, type CSSProperties } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 
 import type { FileMatch, LineMatch } from "../types";
+import { LeafIcon } from "./LeafIcon";
 
 /** Absolute position for a virtualized row inside the grid's fixed container. */
 function rowStyle(top: number): CSSProperties {
@@ -35,7 +35,10 @@ export const FileRow = memo(function FileRow({
       role="presentation"
       className="flex items-center gap-2 px-4 py-2 bg-[var(--sat-surface-2)] border-b border-[var(--sat-layout-border)]"
     >
-      <IconFileText className="size-3.5 shrink-0 text-[var(--sat-text-muted)]" />
+      <LeafIcon
+        path={file.path}
+        className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
+      />
       <span className="flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">
         <HighlightedText text={file.title} query={query} />
       </span>

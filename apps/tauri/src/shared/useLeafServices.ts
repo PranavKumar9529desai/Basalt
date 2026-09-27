@@ -16,7 +16,7 @@ import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { pluginEventBus } from "./pluginEventBus";
 import type { FlatTreeNode } from "../features/vault";
-import { isLinux, mediaUrlFor } from "./mediaServer";
+import { isLinux, mediaUrlForMemo } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
 
 /**
@@ -185,7 +185,7 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             if (classifyMediaExtension(extensionOf(absPath)) === "other") {
               return null; // .txt etc → fallback chip (ADR-034), never a broken <img>
             }
-            if (isLinux()) return mediaUrlFor(absPath); // http://127.0.0.1:PORT/media?path=…
+            if (isLinux()) return mediaUrlForMemo(absPath); // http://127.0.0.1:PORT/media?path=…
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
