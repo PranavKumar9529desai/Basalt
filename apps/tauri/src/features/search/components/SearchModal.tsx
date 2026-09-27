@@ -1,14 +1,16 @@
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
+import { leafRegistry, previewRegistry } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
+import { LeafIcon } from "./LeafIcon";
 import type { FileMatch, LineMatch, PreviewDeps } from "../types";
 
 /** Centered placeholder for an empty pane. */
@@ -79,6 +81,13 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const selectedItem = flatItems[selectedFlatIndex];
   const selectedMatch =
     selectedItem?.type === "match" ? selectedItem : undefined;
+
+  const selectedLeafType = selectedMatch
+    ? (selectedMatch.file.leafKind ??
+      leafRegistry.leafTypeForPath(selectedMatch.file.path) ??
+      "markdown")
+    : "markdown";
+  const customPreview = previewRegistry.get(selectedLeafType);
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -196,7 +205,14 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               </span>
             )}
           </div>
-          <div className="flex items-center justify-center px-4 py-3 text-center">
+          <div className="flex items-center justify-center gap-2 px-4 py-3 text-center">
+            {selectedMatch && (
+              <LeafIcon
+                path={selectedMatch.file.path}
+                leafKind={selectedMatch.file.leafKind}
+                className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
+              />
+            )}
             <span className="truncate text-[12px] font-medium text-[var(--sat-text-primary)]">
               {selectedMatch ? selectedMatch.file.title : "Preview"}
             </span>
@@ -277,13 +293,32 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     : "hidden"
                 }
               >
-                <PreviewView
-                  text={previewText}
-                  path={previewPath ?? selectedMatch.file.path}
-                  matchLine={selectedMatch.match.lineNumber}
-                  highlights={selectedMatch.match.highlights}
-                  deps={previewDeps}
-                />
+                {customPreview ? (
+                  <Suspense
+                    fallback={
+                      <EmptyPane
+                        icon={<IconFileSearch className="size-8" />}
+                        text="Rendering preview…"
+                      />
+                    }
+                  >
+                    <customPreview.component
+                      path={selectedMatch.file.path}
+                      query={searchQuery}
+                      matchLine={selectedMatch.match.lineNumber}
+                      matchText={selectedMatch.match.text}
+                      rawContent={previewText}
+                    />
+                  </Suspense>
+                ) : (
+                  <PreviewView
+                    text={previewText}
+                    path={previewPath ?? selectedMatch.file.path}
+                    matchLine={selectedMatch.match.lineNumber}
+                    highlights={selectedMatch.match.highlights}
+                    deps={previewDeps}
+                  />
+                )}
               </div>
             )}
             {previewError ? (

@@ -12,7 +12,7 @@ import {
   IconArtboard,
   IconNetwork,
 } from "@tabler/icons-react";
-import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
+import { leafRegistry, previewRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
@@ -72,6 +72,16 @@ const Kanban = lazy(() =>
 // resolved by `shared/resolveLeafType.ts`.
 const EventCalendar = lazy(() =>
   import("../features/calendar").then((m) => ({ default: m.EventCalendarView })),
+);
+
+const DrawingPreview = lazy(() =>
+  import("../features/drawing").then((m) => ({ default: m.DrawingPreview })),
+);
+const KanbanPreview = lazy(() =>
+  import("../features/kanban").then((m) => ({ default: m.KanbanPreview })),
+);
+const CanvasPreview = lazy(() =>
+  import("../features/canvas").then((m) => ({ default: m.CanvasPreview })),
 );
 
 /**
@@ -179,3 +189,17 @@ leafRegistry.register({
   extensions: [],
   component: EventCalendar,
 });
+
+previewRegistry.register({
+  type: "drawing",
+  component: DrawingPreview,
+});
+previewRegistry.register({
+  type: "kanban",
+  component: KanbanPreview,
+});
+previewRegistry.register({
+  type: "canvas",
+  component: CanvasPreview,
+});
+

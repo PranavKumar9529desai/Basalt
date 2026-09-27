@@ -22,6 +22,7 @@ export default defineConfig({
       "packages/editor",
       "packages/ui",
       "packages/keybindings",
+      "packages/views",
     ],
   },
 });
