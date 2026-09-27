@@ -102,9 +102,32 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [searchSelectedIndex, selectedFlatIndex, virtualizer]);
 
+  const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
   useEffect(() => {
-    if (selectedMatch?.file.path) void loadPreview(selectedMatch.file.path);
-  }, [selectedMatch?.file.path, loadPreview]);
+    const targetPath = selectedMatch?.file.path;
+    if (!targetPath) return;
+
+    if (previewPath === targetPath && previewText !== null) return;
+
+    const isCached =
+      useSearchStore.getState().previewCache[targetPath] !== undefined;
+    if (isCached) {
+      void loadPreview(targetPath);
+      return;
+    }
+
+    clearTimeout(previewDebounceRef.current);
+    previewDebounceRef.current = setTimeout(() => {
+      void loadPreview(targetPath);
+    }, 70);
+
+    return () => {
+      clearTimeout(previewDebounceRef.current);
+    };
+  }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 
   const showCount = searchQuery.trim().length > 0;
 
@@ -117,6 +140,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   useEffect(() => {
     return () => {
       clearTimeout(debounceRef.current);
+      clearTimeout(previewDebounceRef.current);
     };
   }, []);
 
@@ -285,14 +309,25 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
 
           <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
-            {selectedMatch && previewText !== null && (
-              <div
-                className={
-                  previewPath === selectedMatch.file.path
-                    ? "h-full w-full"
-                    : "hidden"
-                }
-              >
+            {previewError ? (
+              <EmptyPane
+                icon={<IconFileSearch className="size-8" />}
+                text={previewError}
+              />
+            ) : !selectedMatch ? (
+              <EmptyPane
+                icon={<IconFileSearch className="size-8" />}
+                text="Select a match to preview"
+              />
+            ) : isPreviewLoading ||
+              previewPath !== selectedMatch.file.path ||
+              previewText === null ? (
+              <EmptyPane
+                icon={<IconFileSearch className="size-8" />}
+                text="Loading preview…"
+              />
+            ) : (
+              <div className="h-full w-full">
                 {customPreview ? (
                   <Suspense
                     fallback={
@@ -303,6 +338,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     }
                   >
                     <customPreview.component
+                      key={selectedMatch.file.path}
                       path={selectedMatch.file.path}
                       query={searchQuery}
                       matchLine={selectedMatch.match.lineNumber}
@@ -313,7 +349,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 ) : (
                   <PreviewView
                     text={previewText}
-                    path={previewPath ?? selectedMatch.file.path}
+                    path={selectedMatch.file.path}
                     matchLine={selectedMatch.match.lineNumber}
                     highlights={selectedMatch.match.highlights}
                     deps={previewDeps}
@@ -321,23 +357,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 )}
               </div>
             )}
-            {previewError ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text={previewError}
-              />
-            ) : selectedMatch &&
-              (previewPath !== selectedMatch.file.path || isPreviewLoading) ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Loading preview…"
-              />
-            ) : !selectedMatch ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Select a match to preview"
-              />
-            ) : null}
           </div>
         </div>
 

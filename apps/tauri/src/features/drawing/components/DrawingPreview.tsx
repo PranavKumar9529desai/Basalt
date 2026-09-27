@@ -32,34 +32,37 @@ export function DrawingPreview({ path }: DrawingPreviewProps) {
     setLoading(true);
     setError(null);
 
-    getDrawingSvgPreview(
-      (p) => invoke<{ data_json: string }>("read_drawing", { path: p }),
-      path,
-    )
-      .then((svg) => {
-        if (cancelled) return;
-        if (!svg) {
-          setError("Empty drawing or no visible elements.");
-          setSvgHtml(null);
-        } else {
-          previewCache.set(path, svg);
-          if (previewCache.size > 30) {
-            const firstKey = previewCache.keys().next().value;
-            if (firstKey) previewCache.delete(firstKey);
+    const timer = setTimeout(() => {
+      getDrawingSvgPreview(
+        (p) => invoke<{ data_json: string }>("read_drawing", { path: p }),
+        path,
+      )
+        .then((svg) => {
+          if (cancelled) return;
+          if (!svg) {
+            setError("Empty drawing or no visible elements.");
+            setSvgHtml(null);
+          } else {
+            previewCache.set(path, svg);
+            if (previewCache.size > 50) {
+              const firstKey = previewCache.keys().next().value;
+              if (firstKey) previewCache.delete(firstKey);
+            }
+            setSvgHtml(svg);
           }
-          setSvgHtml(svg);
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error("[DrawingPreview] Failed to render SVG preview:", err);
-        setError("Failed to load drawing preview.");
-        setLoading(false);
-      });
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("[DrawingPreview] Failed to render SVG preview:", err);
+          setError("Failed to load drawing preview.");
+          setLoading(false);
+        });
+    }, 60);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [path]);
 

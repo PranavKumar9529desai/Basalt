@@ -63,31 +63,34 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
     setLoading(true);
     setError(null);
 
-    invoke<string>("open_canvas", { path })
-      .then((jsonStr) => {
-        if (cancelled) return;
-        try {
-          const parsed = JSON.parse(jsonStr) as CanvasDocument;
-          canvasCache.set(path, parsed);
-          if (canvasCache.size > 30) {
-            const firstKey = canvasCache.keys().next().value;
-            if (firstKey) canvasCache.delete(firstKey);
+    const timer = setTimeout(() => {
+      invoke<string>("open_canvas", { path })
+        .then((jsonStr) => {
+          if (cancelled) return;
+          try {
+            const parsed = JSON.parse(jsonStr) as CanvasDocument;
+            canvasCache.set(path, parsed);
+            if (canvasCache.size > 50) {
+              const firstKey = canvasCache.keys().next().value;
+              if (firstKey) canvasCache.delete(firstKey);
+            }
+            setDoc(parsed);
+          } catch {
+            setError("Failed to parse canvas document.");
           }
-          setDoc(parsed);
-        } catch {
-          setError("Failed to parse canvas document.");
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error("[CanvasPreview] Failed to open canvas:", err);
-        setError("Failed to load canvas.");
-        setLoading(false);
-      });
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("[CanvasPreview] Failed to open canvas:", err);
+          setError("Failed to load canvas.");
+          setLoading(false);
+        });
+    }, 50);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [path]);
 

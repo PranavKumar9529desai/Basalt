@@ -363,6 +363,9 @@ export default defineConfig(async () => ({
     port: 1420,
     strictPort: true,
     host: host || false,
+    fs: {
+      allow: ["..", "../..", "/home/pranav/Projects/Basalt"],
+    },
     hmr: host
       ? {
           protocol: "ws",

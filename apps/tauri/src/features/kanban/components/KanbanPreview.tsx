@@ -46,26 +46,29 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
     setLoading(true);
     setError(null);
 
-    invoke<KanbanBoard>("read_kanban", { path })
-      .then((b) => {
-        if (cancelled) return;
-        boardCache.set(path, b);
-        if (boardCache.size > 30) {
-          const firstKey = boardCache.keys().next().value;
-          if (firstKey) boardCache.delete(firstKey);
-        }
-        setBoard(b);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error("[KanbanPreview] Failed to read board:", err);
-        setError("Failed to load kanban board.");
-        setLoading(false);
-      });
+    const timer = setTimeout(() => {
+      invoke<KanbanBoard>("read_kanban", { path })
+        .then((b) => {
+          if (cancelled) return;
+          boardCache.set(path, b);
+          if (boardCache.size > 50) {
+            const firstKey = boardCache.keys().next().value;
+            if (firstKey) boardCache.delete(firstKey);
+          }
+          setBoard(b);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          console.error("[KanbanPreview] Failed to read board:", err);
+          setError("Failed to load kanban board.");
+          setLoading(false);
+        });
+    }, 50);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [path]);
 
