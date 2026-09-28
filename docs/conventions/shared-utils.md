@@ -12,10 +12,13 @@ Never re-implement string manipulation for note paths, extensions, or filenames 
 import {
   basename, // "folder/note.md" → "note.md"
   stemOf, // "folder/note.canvas" → "note"
+  extensionOf, // "folder/note.md" → "md"
+  segmentsOf, // "folder/note.md" → ["folder", "note.md"]
   isMarkdownPath, // true for .md / .markdown
   isCanvasPath, // true for .canvas
-  isDocumentPath, // true for markdown or canvas
+  isDrawingPath, // true for .drawing.md / .excalidraw.md
   normalizePath, // normalizes backslashes to forward slashes and trims leading/trailing slashes
+  pathWithoutExt, // "folder/note.md" → "folder/note"
 } from "@workspace/ui";
 ```
 
@@ -43,5 +46,5 @@ if (path.endsWith(".canvas")) { ... }
 // ✅ CORRECT
 if (isMarkdownPath(path)) { ... }
 if (isCanvasPath(path)) { ... }
-if (isDocumentPath(path)) { ... }
+if (isDrawingPath(path)) { ... }
 ```

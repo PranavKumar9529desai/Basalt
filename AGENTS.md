@@ -79,7 +79,7 @@ Four layers. Dependencies flow downward only. No cycles.
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│  routes/          TanStack Router (2 routes max)    │
+│  routes/          TanStack Router (exactly 1 route)   │
 │  main.tsx         App entry, provider tree          │
 └────────────────────────┬────────────────────────────┘
                          │ imports
@@ -96,13 +96,10 @@ Four layers. Dependencies flow downward only. No cycles.
 └────────────────────────┬────────────────────────────┘
                          │ imports
 ┌────────────────────────▼────────────────────────────┐
-│  features/          Business logic per domain       │
-│  ├── vault/         File tree, CRUD, IPC            │
-│  ├── tabs/          Tab state, groups, persistence  │
-│  ├── editor/        CodeMirror, focused pane atom   │
-│  ├── search/        Tantivy + Nucleo search         │
-│  └── settings/      Preferences, theme              │
-│                                                     │
+│  features/          Business logic per domain (15 folders)│
+│  ├── vault/tabs/editor/search/settings/graph            │
+│  ├── calendar/kanban/tasks/canvas/drawing               │
+│  └── plugins/templates/export/assets                   │
 │  🚫 NEVER import from another feature               │
 │  ✅ MAY import types from another feature's types.ts│
 └────────────────────────┬────────────────────────────┘
@@ -142,13 +139,15 @@ apps/tauri/src/
 │   ├── Shell.tsx            ← Workspace grid + header band
 │   ├── Overlays.tsx          (lazy modals / context menus)
 │   ├── registrations.ts     ← viewRegistry()/leafRegistry entries (ADR-018)
-│   └── views/               ← Registered dock views (FileExplorer, Search,
-│                              Bookmarks, Backlinks, Tags, CalendarView, AssetsView)
+│   └── views/               ← Registered dock views (FileExplorer, SearchView,│
+│                              BookmarksView, Backlinks, Tags, CalendarView,  │
+│                              AssetsView, NoteProperties)                   │
 ├── shared/                 ← Cross-feature orchestration
 │   ├── useWorkspace.ts     (useWorkspace — app state for views)
 │   ├── AppProvider.tsx     (useWorkspace + app context for views)
-│   ├── LeafHeader.tsx      (per-leaf chrome band)
-│   ├── clipboardService.ts (session clipboard, rich paste)
+│   ├── LeafHeader.tsx      (per-leaf chrome band)   │
+│   ├── PluginIframeLeaf.tsx (sandboxed iframe leaf, ADR-058)│
+│   ├── clipboardService.ts (session clipboard, rich paste)│
 │   └── commands/           (editorCommands, workspaceCommands, tableCommands,
 │                            dockCommands, devBenchmarks)
 ├── features/               ← Business logic (zero cross-feature imports)
@@ -341,7 +340,14 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | Add editor business logic             | `apps/tauri/src/features/editor/`          |
 | Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`           |
 | Add vault/file-tree business logic    | `apps/tauri/src/features/vault/`           |
-| Add search business logic             | `apps/tauri/src/features/search/`          |
+| Add calendar leaf (ADR-059)           | `apps/tauri/src/features/calendar/`        |
+| Add kanban board (ADR-050)            | `apps/tauri/src/features/kanban/`          |
+| Add task widgets (ADR-048)            | `apps/tauri/src/features/tasks/`           |
+| Add drawing leaf (ADR-047)            | `apps/tauri/src/features/drawing/`         |
+| Add templates/dailies (ADR-036)       | `apps/tauri/src/features/templates/`       |
+| Add PDF export (ADR-031)              | `apps/tauri/src/features/export/`          |
+| Add asset health audit                | `apps/tauri/src/features/assets/`          |
+| Add calendar compute (Rust)           | `crates/basalt-calendar/`                  |
 | Wire views + tabs + editor together   | `apps/tauri/src/shared/`                   |
 | Register a global keyboard shortcut   | `packages/keybindings/` (keybindings.json) |
 | Add a Tauri command handler           | `apps/tauri/src-tauri/src/lib.rs`          |

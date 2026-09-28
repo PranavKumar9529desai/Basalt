@@ -242,10 +242,67 @@ The three T15/T16 gaps from Track 2 landed as a clean-cut 0.2.0 world, end to en
 - Verified: `cargo test --workspace`, `clippy -D warnings`, `bunx tsc --noEmit`,
   `bun run lint`, `bun run vitest` (514 tests) all green.
 
-## Charted — WASM plugin system, frontier
+## Completed — ADR-058 sandboxed iframe leaf UI (2026-09-26)
 
-Frontier is currently **empty** — T7–T18 closed, Tracks 1–2 shipped, WIT 0.2.0
-world bump landed, ADR-054/056/057 current.
+Plugin ships real leaf pixels as a self-contained `ui/` bundle (single-file
+Vite build, zero app imports, `default-src 'none'` CSP); host mounts it in a
+`sandbox="allow-scripts"` iframe over `asset://` + typed `postMessage`
+(`1cc387b7`, ponytail cuts `b4a78ba7`, docs `bfbf9d95` + `05af65e7`).
+Follow-ups on `main`: live `--sat-*` theme forwarded into the frame
+(`7402f79d`), Linux loopback bundle serve (`5c740782`), global-hotkey
+forwarding to host keybinding listener (`8d5865c8`), `tick:second`
+heartbeat in `usePluginBridge` (`a9457037`), Tabler icons on palette
+commands (`5b2765c8`), `LeafHeader` registered-leaf name + fullscreen
+handling in `PluginIframeLeaf` (`b163082b`). No `ui/` dir = generic JSON
+host fallback, unchanged. Reference bundle: `plugins/examples/pomodoro/ui/`.
+
+## Completed — core calendar Markdown notes, ADR-059 (2026-09-26)
+
+Path: `.ics`-as-note-kind (`edded65d`) → FullCalendar month/week/day/agenda
+renderer (`a7b0a6df`, theme colocated `9df71777`) → **core Markdown notes**
+(`31533768`, ADR-059): `.md` note with `calendar-plugin: calendar`
+frontmatter + one fenced ` ```ics ` block, parsed by new `basalt-calendar`
+crate (marker-authoritative `is_calendar_content`, lossless
+shell/prefix/suffix round-trip). WASM `.ics` plugin + `canonical_md_path`/
+`is_calendar_path`/`CACHE_VERSION` special-cases **deleted**;
+`import_calendar` is the only migration path (explicit, never automatic).
+Follow-ups: ISO conversions total, never slice-panic (`b2f50407`),
+create/edit ops not dialog modes (`9c16fcd0`), untitled defaults to
+`Calendars/` + `moveEvent` helper + tests (`f7c35fbe`), mark-done / colors /
+drag-range create / filter / shortcuts (`2635e908`), `EventFormDialog`
+extraction (`02705f7a`), dead-ops cut + three-mutations-folded-into-one
+(`0093684a`).
+
+## Completed — pomodoro clock + theme picker (2026-09-26→27)
+
+- **Pomodoro → Pomodoro Clock** (`3d40e6ba`): 3D canvas + sandboxed iframe UI
+  (first real ADR-058 consumer); ponytail cleanup `e5e67be8` (4 unused deps,
+  speculative audio/3D bloat cut); `7c587d34` (sat tokens, Space/R/Enter,
+  header cleanup); `b8a08873` (default none theme, polar pinch, render loop).
+- **Theme picker T1–T5** (`3d019b9d`, `23ca5564`, `a868bcbd`, `ebb79037`,
+  `3e93f7e2`): `ThemePreviewCard` miniature workspace + 3D carousel stage +
+  live morph hook + input engine + modal + `theme:open-picker` command.
+  Palettes expanded to 66 (`68e9c77b`), then 10 low-quality Omarchy/base16
+  ports removed (`f671aba8`). Carousel perf: visible-band slicing
+  (`8703873e`), review findings (`def30ab6`), speculative-work strip
+  (`ec770a11`).
+
+## Completed — small fixes, 2026-09-27
+
+- File-tree: distinct Tabler icons + `leafKind` resolution for kanban/canvas/
+  calendar (`c70d436d`).
+- Assets: embed targets resolved across vault in `useLeafServices`
+  (`cb27d0e9`).
+- Search/media: leaf icon in switcher + media streaming updates (`41279fef`).
+- Kanban: lane deletion with default-lane protection (`a6d7a208`).
+- Boot perf: slim boot IPC + fix every-boot reindex (LeafKind bincode,
+  cache v4) (`f8ee0b38`); TTI spawn-relative gap stamps (`befa2126`).
+- Repo-wide oxfmt + cargo fmt pass (`b660cbb6`, `1f5bcb5b`); obsolete plans
+  cleanup (`6ae9cdb2`).
+
+## Charted — frontier
+
+ADR-054/056/057/058/059 current; plugin + calendar tracks closed.
 
 **Next candidates (unblocked):**
 

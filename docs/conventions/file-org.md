@@ -27,6 +27,8 @@ apps/tauri/src/
 │   ├── clipboardService.ts        # Session clipboard: OS read/write, rich paste (ADR-049/055)
 │   ├── resolveLeafType.ts         # Path + frontmatter → leaf type (ADR-052/057)
 │   ├── pluginEventBus.ts, usePluginBridge.tsx, PluginLeafHost.tsx   # Plugin seams (ADR-056/057)
+│   ├── PluginIframeLeaf.tsx (sandboxed iframe leaf host, ADR-058)   │
+│   ├── useShellCommands.ts, usePreviewDeps.ts, useDebouncedDocument │
 │   ├── CommunityPluginProvider.tsx, useCalendar.ts
 │   ├── commands/                  # Side-effect command registrations (editorCommands,
 │   │                              #   workspaceCommands, tableCommands, dockCommands,
@@ -100,7 +102,7 @@ apps/tauri/src/
 │   ├── kanban/                    # Kanban board leaf (ADR-050)
 │   │   ├── components/, hooks/    # KanbanView + board internals; useKanbanBoard
 │   │   ├── lib/, store.ts, types.ts, index.ts
-│   ├── calendar/                  # shadcn Calendar dock + dailies section (CalendarDock.tsx)
+│   ├── calendar/                  # FullCalendar month/week/day/agenda leaf (ADR-059, basalt-calendar)
 │   ├── templates/                 # Templates + daily notes core plugins (ADR-036)
 │   ├── export/                    # PDF export (ADR-031)
 │   ├── assets/                    # Asset health audit + orphan cleanup

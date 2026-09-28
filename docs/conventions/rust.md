@@ -6,7 +6,8 @@ The Tauri backend lives in `apps/tauri/src-tauri/` (`src/lib.rs`, `src/commands/
 for IPC handlers, `src/core/` for shared infrastructure, `src/error.rs` for the
 command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
 `basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
-`basalt-canvas`, `basalt-drawing`, `basalt-kanban`) hold the compute; the WASM
+`basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-calendar`,
+`basalt-wasm`) hold the compute; the WASM
 plugin host + SDK live in `plugins/host` and `plugins/sdk`. These rules keep the
 boundary between the two explicit and consistent.
 
@@ -249,13 +250,12 @@ All `#[error("...")]` messages in `thiserror` enums:
 ### 12.11 Dependency direction for utilities
 
 Dependency arrows in `crates/` flow **downward only**:
-
 ```
 basalt-types (leaf — no internal deps)
   ↑
 basalt-parser
   ↑
-basalt-vault, basalt-search, basalt-tables, basalt-graph
+basalt-vault, basalt-search, basalt-tables, basalt-graph, basalt-calendar
   ↑
 basalt-wasm (C-ABI wrappers)
 ```
