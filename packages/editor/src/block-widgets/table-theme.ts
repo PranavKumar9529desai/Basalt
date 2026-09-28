@@ -25,13 +25,16 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     padding: "4px 8px",
     borderBottom: "2px solid var(--sat-layout-border)",
     color: "var(--sat-table-header-color, var(--sat-text-primary))",
-    whiteSpace: "nowrap",
+    // Obsidian: white-space: var(--table-white-space) = break-spaces —
+    // cells wrap so the table fits the readable width instead of forcing
+    // horizontal scroll (was nowrap).
+    whiteSpace: "break-spaces",
   },
   ".cm-table-block td": {
     padding: "4px 8px",
     borderBottom: "1px solid var(--sat-layout-border)",
     verticalAlign: "top",
-    whiteSpace: "nowrap",
+    whiteSpace: "break-spaces",
   },
   ".cm-table-block th code, .cm-table-block td code": {
     fontFamily: "var(--sat-font-mono)",

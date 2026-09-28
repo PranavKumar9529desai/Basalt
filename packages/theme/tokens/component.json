@@ -16,7 +16,7 @@
     "background": "{surface.1}",
     "fontSize": "16px",
     "lineHeight": "1.6",
-    "readableWidth": "70ch",
+    "readableWidth": "700px",
     "heading1": "{text.primary}",
     "heading2": "{text.primary}",
     "heading3": "{text.primary}",
