@@ -21,6 +21,9 @@ import { benchServices, disposeBenchPane } from "../benchmarks/services";
 import { commandService } from "@workspace/commands";
 import {
   formatBenchmarkReport as formatEditorBenchmarkReport,
+  runDeleteBenchmark,
+  runDeleteHoldBenchmark,
+  runDeleteHoldIsolationBenchmark,
   runIsolationBenchmark,
   runTypingBenchmark,
   type BenchmarkReportRow,
@@ -122,6 +125,177 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         );
       } catch (err) {
         console.error("[editorCommands] isolation benchmark failed:", err);
+      }
+    })();
+  });
+
+  /**
+   * Delete (backspace) benchmark — measures per-delete dispatch cost with
+   * the full app listener active AND auto-starts the watchdog at 32ms
+   * threshold to capture sub-frame jank during the measurement.
+   *
+   * The 32ms threshold catches 2-frame drops that the default 100ms
+   * watchdog misses — important for detecting hold-backspace lag where
+   * per-keystroke cost exceeds one frame but not three.
+   */
+  commandService.registerCommand("dev:editor-delete-benchmark", () => {
+    const view = getActiveView();
+    if (!view) return;
+    try {
+      // Auto-start watchdog at 32ms to capture sub-frame jank during deletes.
+      // If watchdog is already on, leave it — don't steal user's threshold.
+      const watchdogWasActive = watchdogActive;
+      if (!watchdogWasActive) {
+        startWatchdog(32);
+        watchdogActive = true;
+        resolveActiveController()?.io.setStatus(
+          "Delete benchmark: watchdog started (32ms threshold)",
+        );
+      }
+
+      const rows: BenchmarkReportRow[] = runDeleteBenchmark(view).map((r) => ({
+        sizeBytes: r.sizeBytes,
+        samples: r.samples,
+        meanMs: r.meanMs,
+        p50Ms: r.p50Ms,
+        p95Ms: r.p95Ms,
+        maxMs: r.maxMs,
+        overrunMs: r.overrunMs,
+      }));
+
+      // Stop watchdog and write its report alongside the benchmark.
+      if (!watchdogWasActive) {
+        stopWatchdog();
+        watchdogActive = false;
+      }
+      const watchdogMd = formatWatchdogReport(getWatchdogStats());
+      void invoke<string>("write_dev_report", {
+        fileName: "watchdog-report.md",
+        contents: watchdogMd,
+      });
+
+      void report(
+        "editor-delete-benchmark.md",
+        "Editor delete benchmark — backspace with full app listener",
+        rows,
+      );
+    } catch (err) {
+      console.error("[editorCommands] delete benchmark failed:", err);
+    }
+  });
+
+  /**
+   * Delete-hold benchmark — async simulation of holding backspace: one
+   * single-char delete, then yield a frame so idle callbacks, rAF, and
+   * paint interleave (PreviewScheduler rebuildPreview, suggestions delay,
+   * selection-changed bus, cursor/scroll paint). The sync delete loop
+   * starves all of these by construction, so this is the loop that can go
+   * red on the hold-backspace report. Runs the 8-variant isolation on the
+   * hold path when extensions resolve (attributes cycle-p95 to a group).
+   * Auto-starts the watchdog at 32ms — rAF now fires between yields.
+   */
+  commandService.registerCommand("dev:editor-delete-hold-benchmark", () => {
+    const view = getActiveView();
+    if (!view) return;
+    void (async () => {
+      try {
+        const watchdogWasActive = watchdogActive;
+        if (!watchdogWasActive) {
+          startWatchdog(32);
+          watchdogActive = true;
+          resolveActiveController()?.io.setStatus(
+            "Delete-hold benchmark: watchdog started (32ms threshold)",
+          );
+        }
+
+        let rows: BenchmarkReportRow[];
+        const controller = resolveActiveController();
+        if (controller) {
+          const { createEditorExtensionGroups } =
+            await import("@workspace/editor");
+          const g = createEditorExtensionGroups({
+            onFetchLinks: controller.io.onFetchLinks,
+            onFetchTags: controller.io.onFetchTags,
+            onOpenLink: controller.handleOpenLink,
+            parseFrontmatter: controller.io.parseFrontmatter,
+            runQuery: controller.io.runQuery,
+          });
+          const full = [
+            ...g.base,
+            ...g.syntax,
+            ...g.input,
+            ...g.livePreview,
+            ...g.suggestions,
+            ...g.links,
+            ...g.blockWidgets,
+          ];
+          const iso = await runDeleteHoldIsolationBenchmark(view, [
+            { name: "base", extensions: g.base },
+            { name: "+syntax", extensions: [...g.base, ...g.syntax] },
+            { name: "+input", extensions: [...g.base, ...g.input] },
+            {
+              name: "+live-preview",
+              extensions: [...g.base, ...g.livePreview],
+            },
+            {
+              name: "+suggestions",
+              extensions: [...g.base, ...g.suggestions],
+            },
+            { name: "+links", extensions: [...g.base, ...g.links] },
+            {
+              name: "+block-widgets",
+              extensions: [...g.base, ...g.blockWidgets],
+            },
+            { name: "full", extensions: full },
+          ]);
+          rows = iso.map((r) => ({
+            variant: r.variant,
+            error: r.error,
+            sizeBytes: r.sizeBytes,
+            samples: r.samples,
+            meanMs: r.meanMs,
+            p50Ms: r.p50Ms,
+            p95Ms: r.p95Ms,
+            maxMs: r.maxMs,
+            cycleMeanMs: r.cycleMeanMs,
+            cycleP50Ms: r.cycleP50Ms,
+            cycleP95Ms: r.cycleP95Ms,
+            cycleMaxMs: r.cycleMaxMs,
+            suppressedRebuilds: r.suppressedRebuilds,
+          }));
+        } else {
+          rows = (await runDeleteHoldBenchmark(view)).map((r) => ({
+            sizeBytes: r.sizeBytes,
+            samples: r.samples,
+            meanMs: r.meanMs,
+            p50Ms: r.p50Ms,
+            p95Ms: r.p95Ms,
+            maxMs: r.maxMs,
+            cycleMeanMs: r.cycleMeanMs,
+            cycleP50Ms: r.cycleP50Ms,
+            cycleP95Ms: r.cycleP95Ms,
+            cycleMaxMs: r.cycleMaxMs,
+            suppressedRebuilds: r.suppressedRebuilds,
+          }));
+        }
+
+        if (!watchdogWasActive) {
+          stopWatchdog();
+          watchdogActive = false;
+        }
+        const watchdogMd = formatWatchdogReport(getWatchdogStats());
+        void invoke<string>("write_dev_report", {
+          fileName: "watchdog-report.md",
+          contents: watchdogMd,
+        });
+
+        void report(
+          "editor-delete-hold-benchmark.md",
+          "Editor delete-hold benchmark — backspace with frame yields + isolation",
+          rows,
+        );
+      } catch (err) {
+        console.error("[editorCommands] delete-hold benchmark failed:", err);
       }
     })();
   });

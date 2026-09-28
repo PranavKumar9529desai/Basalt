@@ -107,6 +107,9 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(benchmark.editorBenchmarkState).toBeDefined();
     expect(benchmark.runTypingBenchmark).toBeTypeOf("function");
     expect(benchmark.runIsolationBenchmark).toBeTypeOf("function");
+    expect(benchmark.runDeleteBenchmark).toBeTypeOf("function");
+    expect(benchmark.runDeleteHoldBenchmark).toBeTypeOf("function");
+    expect(benchmark.runDeleteHoldIsolationBenchmark).toBeTypeOf("function");
     expect(benchmark.formatBenchmarkReport).toBeTypeOf("function");
 
     // Table mutations (apps/tauri table controls).

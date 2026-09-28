@@ -57,7 +57,14 @@ class PreviewScheduler {
       !this.scheduled &&
       !editorBenchmarkState.active
     ) {
-      this.schedule(update.view);
+      // Hold-bench fence: count the rebuild the hold would have triggered
+      // instead of scheduling it — the comparison against an unfenced run
+      // attributes hold-cycle cost to the scheduler.
+      if (editorBenchmarkState.holdActive) {
+        editorBenchmarkState.suppressedRebuilds++;
+      } else {
+        this.schedule(update.view);
+      }
     }
   }
 
@@ -67,6 +74,11 @@ class PreviewScheduler {
     const run = () => {
       this.scheduled = false;
       if (editorBenchmarkState.active) return;
+      // Fence in-flight idles armed before the hold started.
+      if (editorBenchmarkState.holdActive) {
+        editorBenchmarkState.suppressedRebuilds++;
+        return;
+      }
       view.dispatch({ effects: rebuildPreview.of(null) });
       // A huge doc may take several budgeted passes to reach full coverage
       // (each capped at ~1 frame — see `buildPreviewState`). Keep re-arming

@@ -108,6 +108,18 @@
     "icon": "IconGauge"
   },
   {
+    "id": "dev:editor-delete-benchmark",
+    "name": "Run Editor Delete Benchmark (Backspace)",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:editor-delete-hold-benchmark",
+    "name": "Run Editor Delete-Hold Benchmark (Backspace + Isolation)",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:watchdog",
     "name": "Toggle Main-Thread Watchdog",
     "category": "App",
