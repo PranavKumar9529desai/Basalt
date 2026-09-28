@@ -55,6 +55,17 @@ the full ADR only for rationale, alternatives, and consequences.
 | [055](055-paste-cleaning-format-paste.md)                  | Paste cleaning & format paste: terminal-to-markdown reconstruction on insert                                          |
 | [056](056-plugin-workbench-integration-and-runtime.md)     | Plugin workbench integration: structural registries vs UI state, CM6 reconstructor, event bus                         |
 | [057](057-dynamic-plugin-leaf-types.md)                    | Dynamic plugin leaf types: extensible `LeafKind`, `register-leaf` WIT, `PluginLeafHost` container                     |
+| [058](058-sandboxed-iframe-leaf-ui.md)                    | Sandboxed iframe leaf UI: plugins ship a self-contained `ui/` bundle, bridged over `postMessage`                        |
+| [059](059-core-calendar-markdown-notes.md)                | Core calendar: marker Markdown notes (`.md` + fenced `ics`), Rust core `basalt-calendar` — not the `.ics` plugin      |
 
 **Note:** the missing numbers (001, 006, 012–016) never existed or were
 superseded before this index was maintained.
+
+## Keeping this index honest
+
+The canonical WIT world is `basalt:plugin@0.2.0`; ADR-054/056/057 track it.
+ADRs carry their own status line. Anything described as a *proposal* that
+never shipped is marked `not implemented` in place — a proposal is a record of
+a decision, not a claim that code exists. When a decision is replaced, the ADR
+says so explicitly (see the `Supersedes` / `Extends` headers) rather than
+silently drifting.

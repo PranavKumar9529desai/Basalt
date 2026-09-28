@@ -4,7 +4,7 @@
 
 **Status:** Accepted  
 **Date:** 2026-04-04  
-**Spec:** [docs/superpowers/specs/2026-04-04-native-search-design.md](../superpowers/specs/2026-04-04-native-search-design.md)
+**Spec:** original design spec `docs/superpowers/specs/2026-04-04-native-search-design.md` — **no longer in the repo**; this ADR is the surviving record.
 
 > **Implementation status:** shipped live in `crates/basalt-search`. The
 > index lives in the OS app-cache dir (never inside the vault), writes are

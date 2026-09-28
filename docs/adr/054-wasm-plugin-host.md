@@ -77,9 +77,9 @@ This refines the original five-method sketch (2026-09-16) after implementation c
 
 `PluginContext` carries only ports (interfaces): vault read/write, metadata, storage, logging, events, editor bridge, search, HTTP, and the registry adapter. (The plugin **settings** contribution path — §12 Phase 0's "commands + settings" — is still open; tracked in the plugin-system map.) The implementation composes internal modules with their own internal seams: `PluginDiscovery` (scan `.basalt/plugins/`, parse manifests, validate worlds, topological sort), `PluginLifecycle` (per-plugin state machine, error isolation), `WasmtimeEngine` (shared engine, incremental compilation cache, epoch timer), `HostFunctions` (WIT-generated host implementations), `RegistryAdapter` (routes WIT calls to existing registries), `CapabilityEnforcer` (grants from manifest capabilities).
 
-### The WIT world — `basalt:plugin@0.1.0`
+### The WIT world — `basalt:plugin@0.2.0`
 
-The world is the single source of truth for the plugin contract; host and guest bindings are generated from it. Versioned via the WIT package (`basalt:plugin@0.1.0`); a host refuses components whose world it cannot satisfy.
+The world is the single source of truth for the plugin contract; host and guest bindings are generated from it. Versioned via the WIT package (`basalt:plugin@0.2.0`); a host refuses components whose world it cannot satisfy. The world is currently at **0.2.0** (bumped 2026-09-18, adding `ui::open-leaf` and `ui::prompt`; see §"WIT world bump 0.2.0" below).
 
 | Interface  | Functions                                                                                                                   | Gated by                 |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
@@ -121,14 +121,14 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 - ~~**Phase 4 (JS authors)** — Javy-style JS→WASM pipeline; same WIT world, different compilation target.~~ **Dropped 2026-09-16 by T2 decision** (wayfinder ticket): WASM-only plugins, no JS authoring path. Core plugins already cover the common feature set, AI-assisted Rust authoring lowers the bar for community plugins, and Javy's output (core modules, void-void exports, one-shot invocation) is incompatible with the component-model world and stateful plugin lifecycle. Any `wasm32-wasip2`-targeting language works with the same WIT world.
 - **Phase 5 (marketplace)** — GitHub-based registry, in-app discovery/install/update (Obsidian model).
 
-**On phase ordering (2026-09-17).** The WIT world is a _single versioned contract_: a guest component declares all its interfaces at compile time, so shipping world `0.1.0` with only the Phase 0 host functions would force a world bump the moment `editor`/`ui`/`net`/`search` landed — recompiling every guest. Phase 0 therefore implements the **full host-function surface** (capability-gated and inert until a guest calls it), while Phases 1–3 deliver the _app-side integration_ each interface needs: the CM6 bridge, dock/ribbon/status rendering, and the T1 event-delivery pass. Phase labels track app-side integration, not the presence of host stubs.
+**On phase ordering (2026-09-17).** The WIT world is a _single versioned contract_: a guest component declares all its interfaces at compile time, so shipping world `0.1.0` with only the Phase 0 host functions would force a world bump the moment `editor`/`ui`/`net`/`search` landed — recompiling every guest. Phase 0 therefore implements the **full host-function surface** (capability-gated and inert until a guest calls it), while Phases 1–3 deliver the _app-side integration_ each interface needs: the CM6 bridge, dock/ribbon/status rendering, and the T1 event-delivery pass. Phase labels track app-side integration, not the presence of host stubs. (The world has since bumped to `0.2.0`; Phase 4 below remains dropped.)
 
 ## Non-goals
 
 - **Process-isolated extension host** (VS Code model) — ruled out; the WASM sandbox provides equivalent isolation in-process, and process isolation would forbid the direct CM6 declarative bridge.
 - **Obsidian plugin compatibility layer** — deferred until Basalt's own API stabilizes.
 - **Plugin-to-plugin direct calls** — plugins interoperate through the vault, storage, and future events; no `app.plugins.plugins[id]` equivalent.
-- **Arbitrary CM6 extension code** — declarative specs only; richer kinds are future world versions, not v0.1.0.
+- **Arbitrary CM6 extension code** — declarative specs only; richer kinds are future world versions, not v0.1.0/v0.2.0.
 - **Mobile plugin support** — desktop only for the foreseeable future.
 - **Auto-updates** — user-initiated updates by design (Obsidian's supply-chain lesson).
 

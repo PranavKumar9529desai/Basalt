@@ -73,7 +73,7 @@ A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and rend
 - **Editing contract:** like the HTML/mermaid widgets, live mode renders the widget only while the caret is outside the block; clicking it moves the caret inside and reveals the raw fenced source. Diffs through the block widget kernel (`registry.ts`) and per-surface `renderModeFacet`, so widgets work on open editors immediately — the compartment rebuilds decorations on spec change.
 - **Phase 2 (deferred, no spec change):** live event-driven widget updates, per-plugin host renderer components (by widget id), and iframe-in-block surfaces (ADR-057 `PluginLeafHost` container as an embed target). A host renderer registry would extend the same `PluginBlockWidgetConfig` shape without breaking the declarative contract.
 
-### 6. Concrete Host Ports (`core/plugins/ports.rs`)
+### 6. Concrete Host Ports (`core/plugins/ports/`)
 
 - **`AppMetadataPort`:** Backed by `basalt_vault::Vault` — queries frontmatter, tags, backlinks, and outgoing links from the in-memory vault snapshot.
 - **`AppSearchPort`:** Backed by `basalt_search::SearchState` — runs Tantivy BM25 queries and returns ranked snippet results.
@@ -87,7 +87,7 @@ A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and rend
 │                       WASM Guest Plugin                     │
 │  (plugins/sdk: commands, events, status, editor specs)      │
 └──────────────────────────────┬──────────────────────────────┘
-                               │ WIT Contract (basalt:plugin@0.1.0)
+                               │ WIT Contract (basalt:plugin@0.2.0)
 ┌──────────────────────────────▼──────────────────────────────┐
 │                   plugins/host                 │
 │  • wasmtime Component Engine & Capability Enforcement       │

@@ -174,9 +174,10 @@ Bidirectional mapping between `CanvasDocument` (JSON Canvas 1.0) and `@xyflow/re
 Done:
 
 - The initial WebGL2 viewport attempt (`@workspace/canvas-viewport`) is
-  deprecated and removed from the active rendering path. The directory now
-  lives as `packages/canvas` (its `package.json` name remains
-  `@workspace/canvas-viewport`).
+  deprecated and **removed entirely** — there is no `packages/canvas` package
+  and no `@workspace/canvas-viewport` workspace member. The board lives
+  entirely in `apps/tauri/src/features/canvas` on the `@xyflow/react`
+  (`^12.11.6`) node/edge layer.
 - The imperative geometry/overlay files are gone
   (`features/canvas/lib/scene.ts`, `interaction.ts`, `spatial.ts`,
   `overlay.ts`); the board runs entirely on the `@xyflow/react`

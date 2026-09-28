@@ -43,7 +43,7 @@ useVaultController.ts` (744), `preview/live-preview.ts` (615), the two WebGL ren
    grew one interaction domain at a time inside the component/slice that first shipped;
    no one stopped to extract once the second or third concern landed.
 2. **Data-in-code inflation.** Shader sources and CM6 theme CSS are _data_, not logic,
-   yet live inside the renderer/widget files (e.g. `packages/graph/src/renderer.ts` packs
+   yet live inside the renderer/widget files (e.g. `packages/graph/src/renderer/` packs
    ~200 lines of GLSL plus three programs plus the class; `table-widget.ts` packs ~215
    lines of theme CSS).
 3. **Rust commands bundle impl + helpers + tests.** `reorganize.rs`, `rename.rs`,
@@ -116,8 +116,8 @@ test suite plus lint/type-check.
 | --------------------------------------- | --- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `vault/hooks/useVaultController.ts`     | 744 | `useVaultClipboard.ts`, `useVaultContextMenu.ts`, `useVaultSelection.ts`, `lib/vaultDnD.ts` | ✅ `3e8036b` (no DnD code exists → `lib/vaultDnD.ts` skipped) |
 | `editor/preview/live-preview.ts`        | 615 | `collector.ts`, `scheduler.ts`, `tag-marks.ts` (engine core stays)                          | ✅ `3e8036b`                                                  |
-| `packages/graph/src/renderer.ts`        | 596 | `shaders.ts`, `programs.ts`, `renderer.ts`                                                  | ✅ `3e8036b`                                                  |
-| `packages/canvas/src/renderer.ts`       | 569 | same shape (shaders/programs/renderer)                                                      | ✅ `3e8036b`                                                  |
+| `packages/graph/src/renderer/` (was `renderer.ts`, 596) | `shaders.ts`, `programs.ts`, `renderer.ts`                                                  | ✅ `3e8036b`                                                  |
+| ~~`packages/canvas/src/renderer.ts`~~ (569)      | **N/A — never landed.** The canvas WebGL2 renderer was removed with the whole WebGL2 attempt; the board is `@xyflow/react` (ADR-035 amended) | ➖ row retired 2026-09-28                             |
 | `tabs/hooks/useTabDnD.ts`               | 512 | `lib/dragState.ts`, `lib/hitTest.ts`, `lib/dropExec.ts`                                     | ✅ `3e8036b`                                                  |
 | `editor/controller/EditorController.ts` | 473 | `lib/linkFetch.ts`, `lib/viewEvents.ts` (lite)                                              | ✅ `d40231b`                                                  |
 | `shared/editorCommands.tsx`             | 470 | `commands/editorCommands.ts`, `commands/tableCommands.ts`, `commands/devBenchmarks.ts`      | ✅ `d40231b`                                                  |

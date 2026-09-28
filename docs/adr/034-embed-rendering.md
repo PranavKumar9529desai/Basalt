@@ -12,7 +12,7 @@ All five parts shipped on `feat/adr34-embed-rendering` (base branch `main`):
 
 | Part | What shipped                                                                                                                | Key files                                                                                                                        |
 | ---- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| A    | Loopback HTTP media server (random port, Range/206, path-traversal guard, 64 KiB streaming) + platform-aware `resolveAsset` | `apps/tauri/src-tauri/src/commands/media.rs`, `apps/tauri/src/shared/mediaServer.ts`, `apps/tauri/src/shared/useLeafServices.ts` |
+| A    | Loopback HTTP media server (random port, Range/206, path-traversal guard, 64 KiB streaming) + platform-aware `resolveAsset` | `apps/tauri/src-tauri/src/commands/media/` (`mod.rs`, `server.rs`, `http.rs`), `apps/tauri/src/shared/mediaServer.ts`, `apps/tauri/src/shared/useLeafServices.ts` |
 | B    | Table cells render `![[…]]` as real `<img>/<video>/<audio>`; `.cm-table-link[data-name]` on links + media                   | `packages/editor/src/block-widgets/table-widget.ts`                                                                              |
 | C    | Live preview renders real media in every caret state (Obsidian parity)                                                      | `packages/editor/src/preview/embeds.ts`, `packages/editor/src/input/embed-media.ts` (`buildEmbedWidget`)                         |
 | D    | Reading-mode link clicks slice `[[…]]` via syntax offsets; table links navigate                                             | `packages/editor/src/editor.ts`, `packages/editor/src/syntax/wiki-links.ts` (`targetFromWikiLinkNode`)                           |
@@ -38,8 +38,8 @@ Deliberate deviations from the plan above — documented for future readers:
   exact names / `name + ".md"`, so `resolveAsset` does its own unique
   case-insensitive stem scan over `ws.treeNodes` (nullable on ambiguity).
 - Tests live at `packages/editor/tests/integration/embeds.test.ts`,
-  `tests/block-widgets/table-widget.test.ts`, `tests/reading-links.test.ts`, and
-  `commands/media.rs` (9 unit tests: Range parsing, traversal guard, MIME map).
+  `tests/preview/tables.test.ts`, `tests/preview/reading-links.test.ts`, and
+  `commands/media/` (unit tests: Range parsing, traversal guard, MIME map).
 
 Verified with `bun run lint`, `bunx tsc --noEmit`, `bun run test` (editor + app),
 `cargo test --workspace`, and `cargo clippy -p tauri@0.1.0 --all-targets -D warnings`.
@@ -140,7 +140,7 @@ path (`syntax/wiki-links.ts` `clickableLinksPlugin`) correctly slices
 
 ### 5. `resolveAsset` is a naive path join
 
-`resolveAsset` (`apps/tauri/src/app-shell/useLeafServices.ts:55`) returns
+`resolveAsset` (`apps/tauri/src/shared/useLeafServices.ts:55`) returns
 `convertFileSrc(vaultPath + "/" + target)` with no file-system lookup, so
 extension-less stems and case-insensitive matches (both supported by Obsidian)
 fail.
@@ -288,7 +288,8 @@ against the vault tree (case-insensitive, extension-less stems):
 
 ## Implementation plan (file-level)
 
-1. `apps/tauri/src-tauri/src/commands/media.rs` (new) + `src-tauri/src/lib.rs`:
+1. `apps/tauri/src-tauri/src/commands/media/` (new — now split into
+   `mod.rs` / `server.rs` / `http.rs`) + `src-tauri/src/lib.rs`:
    `media_server_url` command → start loopback TCP listener, return
    `http://127.0.0.1:{port}`; `register` in `commands/mod.rs`. Tokio or
    `std::net` thread + `http-range` crate for Range/206 and
@@ -319,11 +320,11 @@ url, view)` factory usable by the walk and the plugin (DRY); keep plugin.
 
 ### Tests
 
-- `packages/editor/tests/preview/embeds.test.*`: media widget emitted in live
+- `packages/editor/tests/integration/embeds.test.*`: media widget emitted in live
   walk; chip for `other`; caret-on-line still renders media.
-- `packages/editor/tests/preview/table-widget.test.*`: embed in cell → media
+- `packages/editor/tests/preview/tables.test.*`: embed in cell → media
   HTML; `.cm-table-link` has `data-name`.
-- `packages/editor/tests/link-click.test.*`: `[[Rust]]` returns `"Rust"`;
+- `packages/editor/tests/preview/reading-links.test.*`: `[[Rust]]` returns `"Rust"`;
   `[[Rust|Disp]]` → `"Rust"`; `.cm-table-link` navigation.
 - Rust: media server unit tests (Range parse, path traversal block, MIME map).
 

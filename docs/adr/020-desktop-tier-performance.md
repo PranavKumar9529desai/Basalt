@@ -2,7 +2,7 @@
 
 **Decision (TL;DR):** Desktop-tier performance architecture: <16 ms input, <800 ms TTI
 
-**Status:** Accepted (moves 1, 2 & 4 implemented; 3, 5, 6 proposed)
+**Status:** Accepted (moves 1, 2 & 4 implemented; **moves 3, 5, 6 remain proposed and were never built** — the graph-view work in ADR-021 delivered the WASM-force-sim and worker-rendering parts of this ADR instead; see ADR-021 "Supersedes/extends: ADR-020 (moves 3–6)")
 **Date:** 2026-08-24
 
 ## Context
@@ -46,7 +46,7 @@ throttling/deadlock risk from the critical path while still avoiding a white
 flash. A Rust failsafe timer is no longer needed because the window is already
 visible if JavaScript or a bundle fails.
 
-### 3. Binary IPC for bulk payloads (proposed)
+### 3. Binary IPC for bulk payloads (proposed — **not implemented**)
 
 Everything through `invoke` is serde-JSON serialized (per official Tauri
 docs, this "slows down your application" for large returns). For bulk
@@ -63,14 +63,14 @@ Web Worker (`features/graph/components/GraphWorker.ts`), positions read
 through the wasm C-ABI over linear memory into the WebGL2 renderer. Zero
 React involvement per frame. `graph-wasm` exists for exactly this.
 
-### 5. Rust-windowed virtualization protocol (proposed)
+### 5. Rust-windowed virtualization protocol (proposed — **not implemented**)
 
 Collections don't cross IPC in full. Frontend asks Rust for slices
 ("rows 500–550 sorted by X"); Rust answers from its arena. For hub notes
 with thousands of backlinks and large search result sets. Tree stays
 whole-shipped (flat array); backlinks/graph get paged.
 
-### 6. Channel event streams (proposed)
+### 6. Channel event streams (proposed — **not implemented**)
 
 Replace bursty event emission with `tauri::ipc::Channel`: one ordered
 stream the frontend coalesces. A git checkout over a 25k vault fires

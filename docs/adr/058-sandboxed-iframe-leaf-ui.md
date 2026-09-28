@@ -33,7 +33,7 @@ my-plugin/
     └── src/{main.tsx, App.tsx, bridge.ts, index.css}
 ```
 
-- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). `plugins/examples/calendar/ui/` is the copy-me template.
+- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). *(The example that served as this pipeline's proof — `plugins/examples/calendar/ui/` — was deleted when the calendar moved to core Markdown features, ADR-059. Use `plugins/template/` as the copy-me starter instead.)*
 - **Install:** `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`.
 - **Rules:** no imports from `apps/` or `packages/`; no remote resources (entry carries `default-src 'none'` CSP); snapshot JSON is the only data channel — the vault file stays the source of truth.
 

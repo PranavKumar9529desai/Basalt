@@ -25,7 +25,7 @@ apps/tauri/src/
 ├── app-shell/         ← Layout composition (thin glue)
 └── routes/            ← TanStack Router — exactly 1 route ("/")
 
-crates/                ← Rust compute — 10 domain crates (see crates/README.md)
+crates/                ← Rust compute — 11 domain crates (see crates/README.md)
 ├── basalt-types/      ← Shared domain types (metadata, frontmatter, tasks, value, paths)
 ├── basalt-parser/     ← Zero-AST metadata scanning, frontmatter, link rewrite, DQL grammar
 ├── basalt-graph/      ← Wiki-link/tag note graph + force layout (ADR-021)
@@ -36,6 +36,7 @@ crates/                ← Rust compute — 10 domain crates (see crates/README.
 ├── basalt-canvas/     ← JSON Canvas 1.0 format (standalone, ADR-035)
 ├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-047)
 ├── basalt-kanban/     ← Obsidian kanban-plugin format (standalone, ADR-050)
+├── basalt-calendar/   ← Calendar note format: marker frontmatter + fenced `ics` (ADR-059)
 └── basalt-wasm/       ← Standalone WASM bridges (own workspaces)
     ├── frontmatter-wasm/  ← C-ABI keystroke-path frontmatter parser (ADR-022)
     └── graph-wasm/        ← C-ABI graph force-layout sim for GraphWorker (ADR-021)

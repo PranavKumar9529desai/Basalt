@@ -124,7 +124,7 @@ decided by a frontmatter marker. Fold the existing `is_drawing_file` head-read
 into a single IPC so opening any `.md` stays one round-trip:
 
 - `resolve_note_kind(path) -> "drawing" | "kanban" | "markdown"` replaces
-  `resolveLeafType`'s second check in `apps/tauri/src/shared/leafType.ts`.
+  `resolveLeafType`'s second check in `apps/tauri/src/shared/resolveLeafType.ts`.
 - `leafRegistry.register({ type: "kanban", component: lazy(KanbanLeaf) })` in
   `app-shell/registrations.ts`. The kanban leaf registers **no extensions** —
   routing to it is marker-only, so a board renamed to `carfleet.md` still

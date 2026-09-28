@@ -23,7 +23,7 @@ clean separation from the parser (`basalt-parser`), shared types
 crates/basalt-parser/src/query/    — parser (mod.rs, ast.rs, parse.rs, tests.rs)
     ├── ast.rs                     — DataCommand, QueryPlan, Expr, FieldRef, SourceFilter, QueryType
     └── parse.rs                   — manual recursive descent (nom-free)
-crates/basalt-types/src/query.rs   — TypedValue, QueryColumnType, QueryResult,
+crates/basalt-types/src/value/    — TypedValue, QueryColumnType, QueryResult,
                                      yaml_to_typed / yaml_to_typed_pairs
 crates/basalt-tables/src/
     ├── lib.rs                     — execute_query() entry point
@@ -95,7 +95,7 @@ never a silent full-match.
 
 ### `TypedValue` / metadata types
 
-`basalt-types/src/query.rs`:
+`basalt-types/src/value/` (was `query.rs`, split by ADR-030 Phase 2):
 
 - `TypedValue` — internally tagged (ADR-030): `Text`, `Number`, `Checkbox`,
   `Date`, `DateTime`, `Link { name, path }`, `List { items }`, `Null`.

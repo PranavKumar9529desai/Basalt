@@ -34,7 +34,7 @@ Adopt the **VS Code three-layer clipboard model**:
 
 ```
 Layer 1: ClipboardService (OS)                       shared/clipboardService.ts
-Layer 2: Paste pipeline (MIME-type dispatch)         packages/editor/input, features/canvas
+Layer 2: Paste pipeline (MIME-type dispatch)         packages/editor/src/input, features/canvas
 Layer 3: Feature copy/paste handlers                 features/vault, features/canvas, editor commands
 ```
 
