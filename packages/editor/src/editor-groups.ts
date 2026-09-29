@@ -4,9 +4,9 @@
  * is one concern so the harness can run subsets (isolation mode) and
  * attribute per-keystroke cost precisely.
  */
-import { closeBrackets } from "@codemirror/autocomplete";
-import { history, historyKeymap } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { codeFolding, foldKeymap } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
@@ -221,6 +221,16 @@ export function createEditorExtensionGroups(
       // to the edit mode's history field, which survives mode switches
       // because the EditorState is cached per note.
       keymap.of(historyKeymap),
+      // Markdown list continuation and deletion (Obsidian parity: Enter on list
+      // continues list, Enter on empty bullet clears it, Backspace on bullet unindents).
+      keymap.of(markdownKeymap),
+      // Standard keymaps: closeBracketsKeymap (Backspace deletes paired brackets),
+      // followed by defaultKeymap (Backspace -> deleteCharBackward, Delete -> deleteCharForward,
+      // Mod-Backspace -> deleteGroupBackward, cursor movement, Enter, etc.).
+      // Without defaultKeymap, Backspace on keydown is unprevented and falls through
+      // to WebKit's native contenteditable handler, creating a severe backlog in WebKit's
+      // event queue during key repeat (holding Backspace causes lag/overshoot after release, ADR-040 §5).
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap]),
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,

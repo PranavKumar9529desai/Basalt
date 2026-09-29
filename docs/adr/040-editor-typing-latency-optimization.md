@@ -72,6 +72,11 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 - **Problem**: `makeCollector()` created fresh empty arrays `widgets: Range<Decoration>[]` and `replaces: Range<Decoration>[]` per rebuild, generating garbage collection pressure in V8/WebKit during rapid 100+ WPM typing bursts.
 - **Solution**: Optimize the internal collection buffer and avoid intermediate object wrappers for point/line decorations, keeping keystroke memory allocations near zero.
 
+### 5. Synchronous Keymap Prevention of Native Event Backlog (Key Repeat / Hold-Backspace)
+
+- **Problem**: In the `input` extension group, `@codemirror/commands`'s `defaultKeymap` and `@codemirror/autocomplete`'s `closeBracketsKeymap` were omitted. Pressing or holding `Backspace` left the `keydown` event unhandled (`event.preventDefault()` was never called). The browser engine (WebKitGTK on Linux) fell back to native `contenteditable` deletion: executing C++ editing operations, mutating the DOM, and notifying CM's `DOMObserver` to re-sync state. Under OS key repeat (30–50 Hz), native WebKit deletions could not keep pace with keystroke arrival, causing dozens of unprocessed deletions to queue up in WebKit's native event loop. When the user released the key, the `keyup` event waited behind the backlog, causing the editor to keep deleting text for hundreds of milliseconds after release.
+- **Solution**: Register `keymap.of([...closeBracketsKeymap, ...defaultKeymap])` in the `input` extension group. `deleteCharBackward`, `deleteCharForward`, `deleteGroupBackward`, and `deleteBracketPair` execute synchronously in memory (<0.1ms) and call `event.preventDefault()`. The browser's native contenteditable pipeline is bypassed entirely, keeping the OS/browser event queue empty so deletion halts immediately on key release (matching Obsidian parity).
+
 ---
 
 ## Comprehensive Edge-Case Handling
@@ -83,6 +88,7 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 | **Fast Typing at Document Start (Pos 0)**         | Inserting `#` at pos 0 can desynchronize heading line styles                       | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                      |
 | **Nested Elements (Callouts inside Lists)**       | Inner nodes double-triggering line classes                                         | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                          |
 | **Widget Replacement Detachment**                 | Async widgets (DQL, Mermaid) replacing mid-typing                                  | Widget `toDOM` verifies element attachment and query matching before committing paints.                                      |
+| **Key Repeat / Hold-Backspace Backlog**           | Unprevented `keydown` falls through to native `contenteditable`, buffering in WebKit | Register `defaultKeymap` + `closeBracketsKeymap` in `input`: in-memory CM dispatches call `preventDefault()`, eliminating queue bloat. |
 
 ---
 
