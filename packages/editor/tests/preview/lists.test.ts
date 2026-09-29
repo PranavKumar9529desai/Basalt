@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { SyntaxNode } from "@lezer/common";
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
   ListBulletWidget,
   ListNumberWidget,
@@ -26,7 +26,12 @@ function listNodes(
   state: ReturnType<typeof makeContext>["state"],
   names = ["ListItem", "ListMark"],
 ) {
-  const tree = syntaxTree(state);
+  // Force the parse to completion. A bare syntaxTree() returns whatever has
+  // been parsed so far, so under full-suite load the background parse can be
+  // unfinished and the nodes this test indexes into are missing. Same guard as
+  // tests/_helpers/parse-markdown.ts.
+  const tree =
+    ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state);
   const out: { name: string; from: number; to: number; node: SyntaxNode }[] =
     [];
   tree.iterate({

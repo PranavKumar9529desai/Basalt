@@ -239,7 +239,14 @@ export class FrontmatterWidget extends WidgetType {
       const suggestions = document.createElement("div");
       suggestions.className = "cm-fm-suggestions";
       suggestions.hidden = true;
+      // Autocomplete is a host call (a vault `invoke` per keystroke), so it
+      // is debounced and generation-guarded: a slow early response must not
+      // overwrite the list for what the user has since typed. Same shape as
+      // TaskQueryWidget.fetchGen (block-widgets/task-query-widget.ts).
+      let gen = 0;
+      let debounce: number | undefined;
       const populate = async () => {
+        const mine = ++gen;
         const prefix = add.value.trim().replace(/^#/, "");
         const tags =
           key === "tags" ? await this.fetch.onFetchTags?.(prefix) : undefined;
@@ -247,6 +254,7 @@ export class FrontmatterWidget extends WidgetType {
           key === "aliases"
             ? await this.fetch.onFetchLinks?.(add.value)
             : undefined;
+        if (mine !== gen) return; // superseded by a newer keystroke
         const opts: string[] =
           key === "tags" ? (tags ?? []) : (links ?? []).map((l) => l.name);
         const present = new Set(items.map(displayValue));
@@ -272,12 +280,17 @@ export class FrontmatterWidget extends WidgetType {
         suggestions.hidden = suggestions.childElementCount === 0;
       };
       add.addEventListener("focus", populate);
-      add.addEventListener("input", populate);
-      add.addEventListener("blur", () =>
+      add.addEventListener("input", () => {
+        window.clearTimeout(debounce);
+        debounce = window.setTimeout(populate, 120);
+      });
+      add.addEventListener("blur", () => {
+        window.clearTimeout(debounce);
+        gen++; // drop an in-flight fetch for a field being left
         window.setTimeout(() => {
           suggestions.hidden = true;
-        }, 120),
-      );
+        }, 120);
+      });
       wrap.appendChild(suggestions);
     }
 

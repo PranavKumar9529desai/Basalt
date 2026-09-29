@@ -44,7 +44,12 @@ function sentence(rand: () => number): string {
 }
 
 function block(rand: () => number, index: number): string {
-  const kind = index % 7;
+  // Block-widget shapes are in the mix deliberately: a fixture of prose,
+  // headings and `rust` fences never reaches the table/task-query/mermaid/
+  // HTML-widget dispatch, so it cannot price the work this package exists to
+  // do. Blank-line terminators matter — an unterminated table or HTML block
+  // would swallow the blocks after it and silently skew the mix.
+  const kind = index % 11;
   switch (kind) {
     case 0:
       return `## Heading ${index} — ${sentence(rand)}`;
@@ -62,8 +67,27 @@ fn example_${index}() -> u32 {
 \`\`\``;
     case 5:
       return `#tag${index} ==highlighted== and **bold** and *italic* text ${sentence(rand)}`;
+    case 6:
+      return `| Note | Status | Due |
+| --- | --- | --- |
+| row ${index}a | open | 2026-01-0${1 + (index % 9)} |
+| row ${index}b | done | 2026-02-0${1 + (index % 9)} |`;
+    case 7:
+      return `\`\`\`tasks
+not done
+sort by due
+\`\`\``;
+    case 8:
+      return `\`\`\`mermaid
+graph TD
+  A${index}-->B${index}
+\`\`\``;
+    case 9:
+      return `<div class="note-${index}">
+<p>${sentence(rand)}</p>
+</div>`;
     default:
-      return `${sentence(rand)}`;
+      return `Energy of note ${index}: $E_{${index}} = mc^2$ and **bold**.`;
   }
 }
 
@@ -81,10 +105,13 @@ export function generateMarkdownDoc(
   while (bytes < targetBytes) {
     const b = block(rand, i);
     parts.push(b);
-    bytes += b.length + 1;
+    bytes += b.length + 2;
     i++;
   }
-  return parts.join("\n");
+  // Blank line between blocks: a GFM table cannot interrupt a paragraph and a
+  // CommonMark HTML block runs to the next blank line, so a single "\n" join
+  // silently drops every table and lets each <div> swallow the blocks after it.
+  return parts.join("\n\n");
 }
 
 export interface TypingBenchmarkSample {

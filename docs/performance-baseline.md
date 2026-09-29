@@ -149,7 +149,12 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
   - Tier 2 Background Ingestion: **521.30 ms** (Rayon parallel map-reduce, ~48,000 notes/sec, 5ms cooperative yields)
 - **Typing latency, full stack, prod, 100 KB:** p95 = **3.10 ms** (CURRENT_WORK
   2026-09-08; ADR-019 gate ≤ 4 ms). Historical pre-refactor: base 1 ms → full 12 ms
-  p95.
+  p95. ⚠️ **STALE — needs re-measure.** Taken with a fixture of prose/headings/
+  lists/callouts/`rust` fences only, which never reaches the table, task-query,
+  mermaid, HTML or math widget dispatch. `generateMarkdownDoc` now emits those
+  shapes (`perf/benchmark.ts` `block()`, gated by
+  `tests/perf/fixture-shape.test.ts`), so this figure understates real
+  block-widget cost. Re-run `dev:editor-benchmark` and replace.
 - **TTI target** (ADR-020): < 800 ms; webview spawn ~570 ms, boot ~170 ms; speculative
   preboot expected −150 ms+ off launch.
 - **Search target** (AGENTS.md): < 150 ms on 5k notes.
