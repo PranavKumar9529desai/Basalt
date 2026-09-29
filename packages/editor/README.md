@@ -72,11 +72,10 @@ contract — new external imports must update both `src/index.ts` and the test.
   (`fencesKeymap`, `tableNavigationKeymap`, `foldKeymap`, `historyKeymap`)
   followed by `markdownKeymap` (Obsidian-parity list continuation on Enter, double-Enter
   list exit, Backspace list unindent via `deleteMarkupBackward`), `closeBracketsKeymap`
-  (pair deletion), and `defaultKeymap` (Backspace `deleteCharBackward`, Delete, word
-  deletions). Installing `defaultKeymap` ensures deletions execute synchronously in JS state
-  and call `event.preventDefault()`, preventing WebKitGTK's native `contenteditable`
-  engine from queuing unhandled deletions during key repeat (eliminating hold-backspace
-  lag and release overshoot).
+  (pair deletion), `defaultKeymap` (Backspace `deleteCharBackward`, Delete, word
+  deletions with `preventDefault()` preventing WebKitGTK event queue backlog), and
+  `indentWithTab` (Tab/Shift-Tab indent/outdent outside tables while table navigation
+  preserves cell navigation precedence).
 - `readingExtensions(config)` / `readingModeExtras(config)` — both take the
   same **inline** config shape (there is no `ReadingConfig` type):
   `{ runQuery?, runTasksQuery?, onOpenLink?, onOpenTag?, openExternalLink?,

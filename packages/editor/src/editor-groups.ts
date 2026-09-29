@@ -5,7 +5,7 @@
  * attribute per-keystroke cost precisely.
  */
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { codeFolding, foldKeymap } from "@codemirror/language";
@@ -226,11 +226,11 @@ export function createEditorExtensionGroups(
       keymap.of(markdownKeymap),
       // Standard keymaps: closeBracketsKeymap (Backspace deletes paired brackets),
       // followed by defaultKeymap (Backspace -> deleteCharBackward, Delete -> deleteCharForward,
-      // Mod-Backspace -> deleteGroupBackward, cursor movement, Enter, etc.).
+      // Mod-Backspace -> deleteGroupBackward, cursor movement, Enter, etc.) and indentWithTab.
       // Without defaultKeymap, Backspace on keydown is unprevented and falls through
       // to WebKit's native contenteditable handler, creating a severe backlog in WebKit's
       // event queue during key repeat (holding Backspace causes lag/overshoot after release, ADR-040 §5).
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap]),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, indentWithTab]),
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,
