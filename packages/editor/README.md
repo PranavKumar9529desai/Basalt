@@ -82,6 +82,12 @@ contract — new external imports must update both `src/index.ts` and the test.
   and `--sat-editor-selection-blur`) instead of browser-native selection ranges that glitch
   over custom widgets and tables. The `input` group adds `rectangularSelection()` and
   `crosshairCursor()` for multi-cursor and column edits.
+- **Syntax safety & feedback (Obsidian parity):** The `base` group registers
+  `highlightSpecialChars()` to surface invisible/zero-width/control characters
+  (`.cm-specialChar` styled with `--sat-text-muted`) that could corrupt syntax or
+  layout. The `input` group registers `bracketMatching()` (styling `.cm-matchingBracket`
+  and `.cm-nonmatchingBracket` with `--sat-accent-primary` and `--sat-state-danger` tints)
+  for visual pair feedback, and `indentOnInput()` for reactive block indentation.
 - `readingExtensions(config)` / `readingModeExtras(config)` — both take the
   same **inline** config shape (there is no `ReadingConfig` type):
   `{ runQuery?, runTasksQuery?, onOpenLink?, onOpenTag?, openExternalLink?,

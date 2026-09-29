@@ -8,13 +8,19 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { codeFolding, foldKeymap } from "@codemirror/language";
+import {
+  bracketMatching,
+  codeFolding,
+  foldKeymap,
+  indentOnInput,
+} from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
   dropCursor,
   EditorView,
+  highlightSpecialChars,
   keymap,
   rectangularSelection,
 } from "@codemirror/view";
@@ -213,6 +219,8 @@ export function createEditorExtensionGroups(
       // compartment so it works in edit AND reading mode.
       search({ top: true }),
       SEARCH_PANEL_THEME,
+      // Invisible and control character guard (Obsidian CM6 parity)
+      highlightSpecialChars(),
       // Multi-selection & simulated DOM selection (Obsidian CM6 parity):
       // draws selection via absolute DOM layers (.cm-selectionBackground)
       // preventing browser native selection glitches across custom widgets and tables,
@@ -226,6 +234,8 @@ export function createEditorExtensionGroups(
       TASK_CHECKBOX_THEME,
       taskListPlugin,
       closeBrackets(),
+      bracketMatching(),
+      indentOnInput(),
       rectangularSelection(),
       crosshairCursor(),
       keymap.of(fencesKeymap),

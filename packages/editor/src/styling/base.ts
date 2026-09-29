@@ -86,6 +86,17 @@ const baseTheme = EditorView.theme({
   ".cm-cursor, .cm-dropCursor": {
     borderLeft: "2px solid var(--sat-editor-caret, var(--sat-text-primary))",
   },
+  ".cm-matchingBracket": {
+    backgroundColor: "color-mix(in srgb, var(--sat-accent-primary, #6366f1) 25%, transparent)",
+    outline: "1px solid color-mix(in srgb, var(--sat-accent-primary, #6366f1) 50%, transparent)",
+  },
+  ".cm-nonmatchingBracket": {
+    backgroundColor: "color-mix(in srgb, var(--sat-state-danger, #ef4444) 25%, transparent)",
+    color: "var(--sat-state-danger, #ef4444)",
+  },
+  ".cm-specialChar": {
+    color: "var(--sat-text-muted)",
+  },
 });
 
 export const BASE_EDITOR_THEME = [
