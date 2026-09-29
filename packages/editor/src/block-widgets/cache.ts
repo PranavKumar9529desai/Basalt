@@ -8,8 +8,7 @@ const clearers = new Set<() => void>();
  */
 export function createBoundedCache<T>(
   maxEntries: number,
-  onClear?: () => void,
-  opts?: { contentKeyed?: boolean },
+  opts?: { onClear?: () => void; contentKeyed?: boolean },
 ) {
   const values = new Map<string, T>();
   let version = 0;
@@ -17,7 +16,7 @@ export function createBoundedCache<T>(
   const clear = () => {
     values.clear();
     version += 1;
-    onClear?.();
+    opts?.onClear?.();
   };
   // contentKeyed (mermaid SVG, KaTeX HTML) keys on the rendered source, so a
   // vault save can never stale it — skipping the clear stops an unrelated file
