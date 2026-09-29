@@ -68,6 +68,7 @@ export class EditorController {
   private dirtyRef = new Set<string>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | null = null;
+  private selectionTimer: ReturnType<typeof setTimeout> | null = null;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
   private pluginUnsubscribe?: () => void;
@@ -88,15 +89,19 @@ export class EditorController {
         // cache — without this they'd write against the pre-edit doc (save
         // "succeeds" but persists stale content).
         this.statesRef.set(tabId, state);
-        this.dirtyRef.add(tabId);
-        this.services.markTabDirty(tabId, true);
-        this.io.setSaveStatus("unsaved");
+        const wasDirty = this.dirtyRef.has(tabId);
+        if (!wasDirty) {
+          this.dirtyRef.add(tabId);
+          this.services.markTabDirty(tabId, true);
+          this.io.setSaveStatus("unsaved");
+        }
         this.scheduleSave();
 
         // Debounce word & character count updates (never per-keystroke in React)
         if (this.currentTab?.id === tabId) {
           if (this.statsTimer) clearTimeout(this.statsTimer);
           this.statsTimer = setTimeout(() => {
+            this.statsTimer = null;
             useActiveNoteStore
               .getState()
               .setDocStats(computeDocStats(state.doc.toString()));
@@ -104,11 +109,17 @@ export class EditorController {
         }
       },
       onSelectionChange: (from, to, empty) => {
-        this.services.emitLifecycleEvent?.("editor:selection-changed", {
-          from,
-          to,
-          empty,
-        });
+        // Debounce selection change lifecycle events by 300ms.
+        // Raw cursor movements must NEVER emit Tauri IPC on every keystroke or key-repeat.
+        if (this.selectionTimer) clearTimeout(this.selectionTimer);
+        this.selectionTimer = setTimeout(() => {
+          this.selectionTimer = null;
+          this.services.emitLifecycleEvent?.("editor:selection-changed", {
+            from,
+            to,
+            empty,
+          });
+        }, 300);
       },
     });
     const groups = this.editGroups(options.onTableCursorChange);
@@ -659,6 +670,10 @@ export class EditorController {
     if (this.statsTimer) {
       clearTimeout(this.statsTimer);
       this.statsTimer = null;
+    }
+    if (this.selectionTimer) {
+      clearTimeout(this.selectionTimer);
+      this.selectionTimer = null;
     }
     this.view?.destroy();
     this.view = null;

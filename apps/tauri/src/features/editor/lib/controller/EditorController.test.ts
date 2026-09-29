@@ -1,5 +1,5 @@
 import { EditorState } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import type { LeafServices, LeafTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
@@ -9,9 +9,32 @@ import type { EditorControllerOptions, NoteIO } from "./types";
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
 // SSR build (the `?init` import is a Vite-only URL). Stub it to resolve
 // immediately so showTab's read-then-swap flow is what actually runs.
-vi.mock("./frontmatter-wasm", () => ({
+vi.mock("../frontmatter-wasm", () => ({
   initFrontmatterWasm: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../../lib/frontmatter", () => ({
+  initFrontmatterWasm: vi.fn().mockResolvedValue(undefined),
+  editFrontmatter: vi.fn(),
+}));
+
+if (typeof Range !== "undefined") {
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => ({
+      bottom: 0,
+      height: 0,
+      left: 0,
+      right: 0,
+      top: 0,
+      width: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+  }
+}
 
 function makeFakeView(doc = ""): {
   view: EditorView;
@@ -57,6 +80,7 @@ function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
     openPinned: () => "",
     resolveLeafType: async () => "markdown",
     renameNote: vi.fn(),
+    emitLifecycleEvent: vi.fn(),
     ...overrides,
   } as LeafServices;
 }
@@ -64,6 +88,7 @@ function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
 function makeController(
   currentTab: LeafTabInfo | null,
   ioOverrides: Partial<NoteIO> = {},
+  serviceOverrides: Partial<LeafServices> = {},
 ) {
   const io: NoteIO = {
     readFile: vi.fn().mockResolvedValue("disk content"),
@@ -80,7 +105,7 @@ function makeController(
     parseFrontmatter: () => null,
     ...ioOverrides,
   };
-  const services = makeStubServices();
+  const services = makeStubServices(serviceOverrides);
   const keybindingService = {
     registerAction: vi.fn(),
     unregisterAction: vi.fn(),
@@ -268,5 +293,84 @@ describe("EditorController", () => {
 
     expect(io.readFile).not.toHaveBeenCalled();
     expect(lastState.current.doc.toString()).toBe("disk content");
+  });
+
+  it("guards markTabDirty and setSaveStatus so subsequent edits do not re-dispatch", async () => {
+    const { controller, io, services } = makeController(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      parent,
+    });
+    controller.setView(view);
+    await tick();
+
+    expect(services.markTabDirty).not.toHaveBeenCalled();
+    expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+    // First edit transitions to dirty
+    view.dispatch({
+      changes: { from: 0, insert: "x" },
+    });
+    expect(services.markTabDirty).toHaveBeenCalledTimes(1);
+    expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, true);
+    expect(io.setSaveStatus).toHaveBeenLastCalledWith("unsaved");
+
+    // Second edit while already dirty does NOT call markTabDirty or setSaveStatus again
+    view.dispatch({
+      changes: { from: 1, insert: "y" },
+    });
+    expect(services.markTabDirty).toHaveBeenCalledTimes(1);
+    expect(io.setSaveStatus).toHaveBeenCalledTimes(2); // once "saved" on open, once "unsaved" on first edit
+
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("debounces editor:selection-changed lifecycle event by 300ms", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, services } = makeController(tabA);
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({
+        parent,
+      });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      // Clear any setup calls
+      (services.emitLifecycleEvent as ReturnType<typeof vi.fn>).mockClear();
+
+      // Trigger multiple rapid selection changes
+      view.dispatch({ selection: { anchor: 1 } });
+      view.dispatch({ selection: { anchor: 2 } });
+      view.dispatch({ selection: { anchor: 3 } });
+
+      // Before 300ms, emitLifecycleEvent should not have been called with editor:selection-changed
+      expect(services.emitLifecycleEvent).not.toHaveBeenCalledWith(
+        "editor:selection-changed",
+        expect.anything(),
+      );
+
+      // Advance by 300ms
+      vi.advanceTimersByTime(300);
+
+      // Should be called exactly once with the latest cursor position
+      expect(services.emitLifecycleEvent).toHaveBeenCalledTimes(1);
+      expect(services.emitLifecycleEvent).toHaveBeenCalledWith(
+        "editor:selection-changed",
+        {
+          from: 3,
+          to: 3,
+          empty: true,
+        },
+      );
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

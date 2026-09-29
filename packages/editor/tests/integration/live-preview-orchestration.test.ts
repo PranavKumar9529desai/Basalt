@@ -200,4 +200,36 @@ describe("live-preview field update paths", () => {
       view.state.field(livePreviewField).widgetModels["table-block"]?.length,
     ).toBe(1);
   });
+
+  it("suppresses idle scheduler rebuilds during key repeat", async () => {
+    const view = mount(bigDoc(72));
+    await untilComplete(view);
+    const wm0 = view.state.field(livePreviewField).widgetModels;
+
+    // Simulate keydown with repeat
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Backspace",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+
+    view.dispatch({ changes: { from: 0, insert: "x" } });
+    const wm1 = view.state.field(livePreviewField).widgetModels;
+    expect(wm1).toBe(wm0);
+
+    // Wait a tick — rebuild should be suppressed
+    await settle();
+    expect(view.state.field(livePreviewField).widgetModels).toBe(wm0);
+
+    // Key up releases the repeat fence
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }),
+    );
+
+    // Now rebuild can proceed
+    await untilRebuilt(view, wm0);
+    expect(view.state.field(livePreviewField).widgetModels).not.toBe(wm0);
+  });
 });

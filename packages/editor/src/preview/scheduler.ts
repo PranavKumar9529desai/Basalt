@@ -31,13 +31,52 @@ const IDLE_REBUILD_TIMEOUT_MS = 350;
  */
 class PreviewScheduler {
   private scheduled = false;
+  private isKeyRepeating = false;
   private readonly field: StateField<PreviewState>;
+  private readonly cleanupEvents: () => void;
 
-  constructor(_view: EditorView, field: StateField<PreviewState>) {
+  constructor(view: EditorView, field: StateField<PreviewState>) {
     this.field = field;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) {
+        this.isKeyRepeating = true;
+      }
+    };
+    const onKeyUp = () => {
+      if (this.isKeyRepeating) {
+        this.isKeyRepeating = false;
+        // Key released after repeating: schedule deferred rebuild if needed
+        const f = view.state.field(this.field, false);
+        const isLazyDoc =
+          view.state.doc.length > LAZY_DOC_THRESHOLD ||
+          (f !== undefined && !f.complete);
+        if (isLazyDoc && !this.scheduled && !editorBenchmarkState.active) {
+          this.schedule(view);
+        }
+      }
+    };
+    const onBlur = () => {
+      this.isKeyRepeating = false;
+    };
+
+    view.contentDOM.addEventListener("keydown", onKeyDown, { passive: true });
+    view.contentDOM.addEventListener("keyup", onKeyUp, { passive: true });
+    window.addEventListener("blur", onBlur, { passive: true });
+
+    this.cleanupEvents = () => {
+      view.contentDOM.removeEventListener("keydown", onKeyDown);
+      view.contentDOM.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+
     // Mount-time catch-up: covers budgeted-parse growth on huge notes that
     // would otherwise stay undecorated until the first interaction.
-    this.schedule(_view);
+    this.schedule(view);
+  }
+
+  destroy() {
+    this.cleanupEvents();
   }
 
   update(update: {
@@ -57,10 +96,10 @@ class PreviewScheduler {
       !this.scheduled &&
       !editorBenchmarkState.active
     ) {
-      // Hold-bench fence: count the rebuild the hold would have triggered
-      // instead of scheduling it — the comparison against an unfenced run
-      // attributes hold-cycle cost to the scheduler.
-      if (editorBenchmarkState.holdActive) {
+      // Hold fence: count the rebuild the hold would have triggered
+      // instead of scheduling it — idle rebuilds are suppressed while
+      // any key is repeating (e.g. Backspace hold) to prevent event queue backlog.
+      if (editorBenchmarkState.holdActive || this.isKeyRepeating) {
         editorBenchmarkState.suppressedRebuilds++;
       } else {
         this.schedule(update.view);
@@ -75,7 +114,7 @@ class PreviewScheduler {
       this.scheduled = false;
       if (editorBenchmarkState.active) return;
       // Fence in-flight idles armed before the hold started.
-      if (editorBenchmarkState.holdActive) {
+      if (editorBenchmarkState.holdActive || this.isKeyRepeating) {
         editorBenchmarkState.suppressedRebuilds++;
         return;
       }
