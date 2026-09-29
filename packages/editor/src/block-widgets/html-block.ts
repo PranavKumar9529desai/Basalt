@@ -80,19 +80,22 @@ const parse = (
   state: EditorState,
   node: SyntaxNodeRef,
 ): HtmlBlockModel | null => {
-  const raw = state.doc.sliceString(node.from, node.to);
-  const html = sanitizeHtml(raw);
-  const head = state.selection.main.head;
   // Obsidian-style per-block activation: the block shows raw source when the
   // caret's line falls anywhere within its first..last line — but only when
   // actively editing. Reading mode always renders the sanitized HTML.
-  const headLine = state.doc.lineAt(head).number;
+  // Activation is tested BEFORE the sanitize: `render` returns null when
+  // active, so sanitizing first paid a full DOMPurify pass per keystroke, per
+  // HTML block, for html that was discarded.
+  const headLine = state.doc.lineAt(state.selection.main.head).number;
   const blockFromLine = state.doc.lineAt(node.from).number;
   const blockToLine = state.doc.lineAt(node.to).number;
   const active =
     state.facet(renderModeFacet) === "live" &&
     headLine >= blockFromLine &&
     headLine <= blockToLine;
+
+  const raw = state.doc.sliceString(node.from, node.to);
+  const html = active ? "" : sanitizeHtml(raw);
   return { html, raw, active, from: node.from, to: node.to };
 };
 

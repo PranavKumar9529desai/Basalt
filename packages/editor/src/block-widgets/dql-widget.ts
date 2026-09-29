@@ -116,9 +116,9 @@ export class DqlResultWidget extends WidgetType {
         )
           return;
         content.innerHTML = renderDqlResult(result);
-        this.bindLinks(
-          (content.closest(".cm-dql-result") as HTMLElement | null) ?? content,
-        );
+        // No bindLinks: the delegated handler is on the shell `div` (bound
+        // once in toDOM) and survives these child swaps. Re-binding here
+        // leaked one listener per refresh, opening the note N+1 times per click.
         notifyEditorOfSizeChange(content, view);
       })
       .catch((err) => {

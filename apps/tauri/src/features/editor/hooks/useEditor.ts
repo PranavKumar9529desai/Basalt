@@ -160,11 +160,12 @@ export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
       async (event) => {
         const { path: changedPath, kind } = event.payload;
         // Any external vault change can alter DQL + task query results
-        // regardless of which file changed — drop both widget caches (fresh
-        // mounts must not serve stale data) and refresh every live widget IN
-        // PLACE so open blocks show fresh results immediately. (Tasks results
-        // also change when a row toggle writes back via IPC; the widget
+        // regardless of which file changed — drop the vault-data widget caches
+        // (fresh mounts must not serve stale data) and refresh every live
+        // widget IN PLACE so open blocks show fresh results immediately. (Tasks
+        // results also change when a row toggle writes back via IPC; the widget
         // re-fetches itself — no decoration rebuild needed.)
+        //
         clearEditorCaches();
         refreshBlockWidgets();
         if (viewRef.current) requestPreviewRebuild(viewRef.current);

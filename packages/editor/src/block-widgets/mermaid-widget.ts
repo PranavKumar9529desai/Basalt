@@ -23,9 +23,15 @@ export const mermaidThemeFacet = Facet.define<string, string>({
 /** SVG output cache. Key = diagram source text. Shared across all widget
  *  instances so a diagram that appears twice in a note is rendered once. */
 let mermaidInitialized = false;
-const svgCache = createBoundedCache<string>(128, () => {
-  mermaidInitialized = false;
-});
+const svgCache = createBoundedCache<string>(
+  128,
+  () => {
+    mermaidInitialized = false;
+  },
+  // Keyed by `${theme}:${diagramText}` — a vault file change can never make an
+  // entry stale, so it survives `clearEditorCaches` (see cache.ts).
+  { contentKeyed: true },
+);
 
 /** Exported so apps/tauri can clear on theme change or vault reload. */
 export function clearMermaidCache(): void {

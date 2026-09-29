@@ -74,6 +74,9 @@ const BLOCK_START = /^\s*(#{1,6}\s|>\s?|[-*+]\s|\d+[.)]\s|```|~~~|\|)/;
 
 /** Progress-bar `\r` overwrite: only the last frame per line survives. */
 function resolveCarriageReturns(text: string): string {
+  // `/[^\n]*\r/` is unanchored, so a line with no `\r` (any normal clipboard)
+  // costs O(L^2): measured 612ms on one 32KB line. Nothing to resolve.
+  if (!text.includes("\r")) return text;
   return text.replace(/\r\n/g, "\n").replace(/[^\n]*\r/g, "");
 }
 

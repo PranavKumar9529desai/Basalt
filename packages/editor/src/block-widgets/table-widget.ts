@@ -59,13 +59,22 @@ export class TableBlockWidget extends WidgetType {
     super();
   }
 
+  /**
+   * Content-keyed, like MermaidWidget/MathWidget: an edit above the table
+   * shifts its span but not its markdown. Returning true keeps THIS instance,
+   * so the new span must be adopted — the edit dispatches below use
+   * model.from/to, and a stale span writes into the wrong place.
+   */
   eq(other: TableBlockWidget): boolean {
-    return (
-      this.model.raw === other.model.raw &&
-      this.model.isLive === other.model.isLive &&
-      this.model.from === other.model.from &&
-      this.model.to === other.model.to
-    );
+    if (
+      this.model.raw !== other.model.raw ||
+      this.model.isLive !== other.model.isLive
+    ) {
+      return false;
+    }
+    this.model.from = other.model.from;
+    this.model.to = other.model.to;
+    return true;
   }
 
   ignoreEvent(): boolean {

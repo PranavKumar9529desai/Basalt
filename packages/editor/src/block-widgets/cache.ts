@@ -9,6 +9,7 @@ const clearers = new Set<() => void>();
 export function createBoundedCache<T>(
   maxEntries: number,
   onClear?: () => void,
+  opts?: { contentKeyed?: boolean },
 ) {
   const values = new Map<string, T>();
   let version = 0;
@@ -18,7 +19,10 @@ export function createBoundedCache<T>(
     version += 1;
     onClear?.();
   };
-  clearers.add(clear);
+  // contentKeyed (mermaid SVG, KaTeX HTML) keys on the rendered source, so a
+  // vault save can never stale it — skipping the clear stops an unrelated file
+  // save re-rendering every diagram. Still bounded by the FIFO cap.
+  if (!opts?.contentKeyed) clearers.add(clear);
 
   return {
     get: (key: string): T | undefined => values.get(key),
