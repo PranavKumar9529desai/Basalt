@@ -9,8 +9,15 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { codeFolding, foldKeymap } from "@codemirror/language";
-import type { Extension } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorState, type Extension } from "@codemirror/state";
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  keymap,
+  rectangularSelection,
+} from "@codemirror/view";
 import { search } from "@codemirror/search";
 import { fencesKeymap } from "./input/fences";
 import { tableNavigationKeymap } from "./input/table-navigation";
@@ -206,12 +213,21 @@ export function createEditorExtensionGroups(
       // compartment so it works in edit AND reading mode.
       search({ top: true }),
       SEARCH_PANEL_THEME,
+      // Multi-selection & simulated DOM selection (Obsidian CM6 parity):
+      // draws selection via absolute DOM layers (.cm-selectionBackground)
+      // preventing browser native selection glitches across custom widgets and tables,
+      // and dropCursor draws an insertion marker when dragging text.
+      EditorState.allowMultipleSelections.of(true),
+      drawSelection(),
+      dropCursor(),
     ],
     syntax: [codeSyntaxHighlightingExtension()],
     input: [
       TASK_CHECKBOX_THEME,
       taskListPlugin,
       closeBrackets(),
+      rectangularSelection(),
+      crosshairCursor(),
       keymap.of(fencesKeymap),
       keymap.of(tableNavigationKeymap),
       keymap.of(foldKeymap),

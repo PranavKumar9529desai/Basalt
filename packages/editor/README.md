@@ -76,6 +76,12 @@ contract — new external imports must update both `src/index.ts` and the test.
   deletions with `preventDefault()` preventing WebKitGTK event queue backlog), and
   `indentWithTab` (Tab/Shift-Tab indent/outdent outside tables while table navigation
   preserves cell navigation precedence).
+- **Selection & caret stability (Obsidian parity):** The `base` group registers
+  `EditorState.allowMultipleSelections.of(true)`, `drawSelection()`, and `dropCursor()`,
+  drawing selections with themed DOM layers (`.cm-selectionBackground` using `--sat-editor-selection`
+  and `--sat-editor-selection-blur`) instead of browser-native selection ranges that glitch
+  over custom widgets and tables. The `input` group adds `rectangularSelection()` and
+  `crosshairCursor()` for multi-cursor and column edits.
 - `readingExtensions(config)` / `readingModeExtras(config)` — both take the
   same **inline** config shape (there is no `ReadingConfig` type):
   `{ runQuery?, runTasksQuery?, onOpenLink?, onOpenTag?, openExternalLink?,
