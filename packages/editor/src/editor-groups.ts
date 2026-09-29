@@ -238,25 +238,25 @@ export function createEditorExtensionGroups(
       indentOnInput(),
       rectangularSelection(),
       crosshairCursor(),
-      keymap.of(fencesKeymap),
-      keymap.of(tableNavigationKeymap),
-      keymap.of(foldKeymap),
-      // Ctrl+Z undo / Ctrl+Shift+Z (or Ctrl+Y) redo — the exact keymap
-      // Obsidian bundles (`historyKeymap` from @codemirror/commands). Lives
-      // in the input group so it applies to edit mode; reading mode delegates
-      // to the edit mode's history field, which survives mode switches
-      // because the EditorState is cached per note.
-      keymap.of(historyKeymap),
-      // Markdown list continuation and deletion (Obsidian parity: Enter on list
-      // continues list, Enter on empty bullet clears it, Backspace on bullet unindents).
-      keymap.of(markdownKeymap),
-      // Standard keymaps: closeBracketsKeymap (Backspace deletes paired brackets),
-      // followed by defaultKeymap (Backspace -> deleteCharBackward, Delete -> deleteCharForward,
-      // Mod-Backspace -> deleteGroupBackward, cursor movement, Enter, etc.) and indentWithTab.
-      // Without defaultKeymap, Backspace on keydown is unprevented and falls through
-      // to WebKit's native contenteditable handler, creating a severe backlog in WebKit's
-      // event queue during key repeat (holding Backspace causes lag/overshoot after release, ADR-040 §5).
-      keymap.of([...closeBracketsKeymap, ...defaultKeymap, indentWithTab]),
+      // Keymap hierarchy (ordered by precedence):
+      // 1. Enter-based code fence sealing (fencesKeymap)
+      // 2. Table cell navigation (tableNavigationKeymap: Tab/Shift-Tab/Enter in tables)
+      // 3. Section and block folding (foldKeymap)
+      // 4. Undo/redo history (historyKeymap)
+      // 5. Markdown list continuation and deletion (markdownKeymap)
+      // 6. Paired bracket deletion (closeBracketsKeymap)
+      // 7. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-040 §5)
+      // 8. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      keymap.of([
+        ...fencesKeymap,
+        ...tableNavigationKeymap,
+        ...foldKeymap,
+        ...historyKeymap,
+        ...markdownKeymap,
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        indentWithTab,
+      ]),
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,
