@@ -232,4 +232,41 @@ describe("live-preview field update paths", () => {
     await untilRebuilt(view, wm0);
     expect(view.state.field(livePreviewField).widgetModels).not.toBe(wm0);
   });
+
+  it("keeps small doc changes on the lazy map path during key repeat", async () => {
+    const view = mount(`# Small\n${TABLE}`);
+    requestPreviewRebuild(view);
+    const f0 = view.state.field(livePreviewField);
+    expect(f0.widgetModels["table-block"]?.length).toBe(1);
+    const wm0 = f0.widgetModels;
+
+    // Simulate key repeat
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Backspace",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+
+    // Keystroke with selection on small doc
+    view.dispatch({
+      changes: { from: 1, insert: "X" },
+      selection: EditorSelection.cursor(2),
+      userEvent: "delete.backward",
+    });
+
+    const f1 = view.state.field(livePreviewField);
+    // widgetModels preserved by reference → lazy map path taken even on small doc!
+    expect(f1.widgetModels).toBe(wm0);
+
+    // Release key
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }),
+    );
+
+    // Settles via idle rebuild
+    await untilRebuilt(view, wm0);
+    expect(view.state.field(livePreviewField).widgetModels).not.toBe(wm0);
+  });
 });

@@ -14,6 +14,12 @@ import { StateEffect, type StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { editorBenchmarkState } from "../perf/benchmarkState";
 import { LAZY_DOC_THRESHOLD, type PreviewState } from "./collector";
+import {
+  handleKeyDownRepeat,
+  handleKeyUpRepeat,
+  isKeyRepeatActive,
+  setKeyRepeating,
+} from "./key-repeat";
 
 /** Force a synchronous full rebuild from the current state. */
 export const rebuildPreview = StateEffect.define<null>();
@@ -31,7 +37,6 @@ const IDLE_REBUILD_TIMEOUT_MS = 350;
  */
 class PreviewScheduler {
   private scheduled = false;
-  private isKeyRepeating = false;
   private readonly field: StateField<PreviewState>;
   private readonly cleanupEvents: () => void;
 
@@ -39,25 +44,20 @@ class PreviewScheduler {
     this.field = field;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) {
-        this.isKeyRepeating = true;
-      }
+      handleKeyDownRepeat(e);
     };
-    const onKeyUp = () => {
-      if (this.isKeyRepeating) {
-        this.isKeyRepeating = false;
-        // Key released after repeating: schedule deferred rebuild if needed
-        const f = view.state.field(this.field, false);
-        const isLazyDoc =
-          view.state.doc.length > LAZY_DOC_THRESHOLD ||
-          (f !== undefined && !f.complete);
-        if (isLazyDoc && !this.scheduled && !editorBenchmarkState.active) {
+    const onKeyUp = (e: KeyboardEvent) => {
+      const wasRepeating = isKeyRepeatActive();
+      handleKeyUpRepeat(e);
+      if (wasRepeating) {
+        // Key released after repeating: schedule deferred rebuild to sync preview state
+        if (!this.scheduled && !editorBenchmarkState.active) {
           this.schedule(view);
         }
       }
     };
     const onBlur = () => {
-      this.isKeyRepeating = false;
+      setKeyRepeating(false);
     };
 
     view.contentDOM.addEventListener("keydown", onKeyDown, { passive: true });
@@ -99,7 +99,7 @@ class PreviewScheduler {
       // Hold fence: count the rebuild the hold would have triggered
       // instead of scheduling it — idle rebuilds are suppressed while
       // any key is repeating (e.g. Backspace hold) to prevent event queue backlog.
-      if (editorBenchmarkState.holdActive || this.isKeyRepeating) {
+      if (isKeyRepeatActive()) {
         editorBenchmarkState.suppressedRebuilds++;
       } else {
         this.schedule(update.view);
@@ -114,7 +114,7 @@ class PreviewScheduler {
       this.scheduled = false;
       if (editorBenchmarkState.active) return;
       // Fence in-flight idles armed before the hold started.
-      if (editorBenchmarkState.holdActive || this.isKeyRepeating) {
+      if (isKeyRepeatActive()) {
         editorBenchmarkState.suppressedRebuilds++;
         return;
       }
