@@ -110,10 +110,16 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
   browser's own HTML5 parser (closes the mXSS class server-side sanitizers
   can't). Strict allow-list shared by every HTML render surface; insert the
   result verbatim into HTML sinks (`preview/html-sanitize.ts`).
-- Cache/refresh API: `clearEditorCaches` invalidates all editor-rendered
-  content caches; `clearQueryCache`/`clearTaskQueryCache` target query caches
-  specifically; `refreshTaskQueryWidgets`/`refreshBlockWidgets` refresh mounted
-  widgets in place.
+- Cache/refresh API: `clearEditorCaches` invalidates the caches whose contents
+  depend on vault data — DQL results, ```tasks results, and drawing SVGs (the
+  `.svg` itself can change on disk). It deliberately skips the caches keyed by
+  the text they render (mermaid SVG, KaTeX HTML): a vault save cannot stale
+  those, so clearing them only re-rendered every diagram in the note. Those
+  stay FIFO-bounded and are cleared explicitly by `clearMermaidCache` /
+  `clearMathCache` on theme change or vault reload. `clearQueryCache` /
+  `clearTaskQueryCache` target query caches specifically;
+  `refreshTaskQueryWidgets`/`refreshBlockWidgets` refresh mounted widgets in
+  place.
 
 ### Subpaths (`package.json` `exports`)
 
