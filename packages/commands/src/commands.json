@@ -138,12 +138,6 @@
     "icon": "IconGauge"
   },
   {
-    "id": "dev:bench:editor-typing",
-    "name": "Run Editor Typing Benchmark",
-    "category": "App",
-    "icon": "IconGauge"
-  },
-  {
     "id": "dev:bench:note-open",
     "name": "Run Note Open Benchmark",
     "category": "App",

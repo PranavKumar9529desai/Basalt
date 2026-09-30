@@ -15,7 +15,9 @@ function nodeCounts(doc: string): Map<string, number> {
   const { tree } = parseMarkdown(doc, { pipes: false });
   const counts = new Map<string, number>();
   tree.iterate({
-    enter: (n) => counts.set(n.name, (counts.get(n.name) ?? 0) + 1),
+    enter: (n) => {
+      counts.set(n.name, (counts.get(n.name) ?? 0) + 1);
+    },
   });
   return counts;
 }

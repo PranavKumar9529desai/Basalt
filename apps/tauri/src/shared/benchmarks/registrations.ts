@@ -26,41 +26,6 @@ registerBenchmark({
 });
 
 registerBenchmark({
-  id: "editor-typing",
-  name: "Editor typing",
-  load: async () => {
-    const { runTypingBenchmark } =
-      await import("@workspace/editor/editor-benchmark");
-    const { getActiveView } = await import("../commands/editorCommands");
-    return {
-      run: async () => {
-        const view = getActiveView();
-        if (!view) {
-          return {
-            rows: [],
-            notes: ["skipped: no active editor view"],
-          };
-        }
-        return {
-          rows: runTypingBenchmark(view).map((r) => ({
-            phase: `install-${r.sizeBytes}B`,
-            n: r.samples,
-            commitP50Ms: r.setDocMs,
-            meanMs: r.meanMs,
-            p50Ms: r.p50Ms,
-            p95Ms: r.p95Ms,
-            maxMs: r.maxMs,
-          })),
-          notes: [
-            "synchronous CodeMirror dispatch + extension-group construction (package-owned bench)",
-          ],
-        };
-      },
-    };
-  },
-});
-
-registerBenchmark({
   id: "note-open",
   name: "Note open",
   load: async () => {

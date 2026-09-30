@@ -32,12 +32,18 @@ Criterion HTML + JSON land in `target/criterion/` (`estimates.json` per bench; `
 > debug Rust), build the bench bin:
 >
 > ```
-> bun run build:bench        # = VITE_BENCH=1 bun run build:app (release Rust + bench-enabled frontend)
+> bun run build:bench              # = VITE_BENCH=1 bun run build:app (release Rust + bench-enabled frontend)
+> bun run build:debug:quick:bench  # same flag on the fast debug binary — smoke-check a
+>                                   # benchmark path only; debug Rust timings are not representative
 > ```
 >
 > The flag is baked into `vite.config.ts` `define` as a literal boolean, so
-> the registration blocks tree-shake out of plain prod builds entirely
-> (verified: zero `dev:*` code in a normal `bun run build:app` bundle).
+> the registration blocks tree-shake out of plain prod builds (verified:
+> `formatWatchdogReport` / `bench:surfaces` / the `devBenchmarks` chunk are
+> absent from a plain `vite build` and present with `VITE_BENCH=1`). What
+> still ships unflagged: the `dev:*` command _manifest_ in
+> `packages/commands/src/commands.json` (ids/titles only, no handler) and the
+> lazily-imported per-surface spec chunks — inert, never fetched, on-disk only.
 > `dev:search-benchmark` follows the same rule (also previously
 > unconditional). Reports go to the same `<tempdir>/basalt-reports/` files;
 > `write_dev_report` and `writeTtiReport` are unconditional on the Rust side.
@@ -147,17 +153,56 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
   - Tier 1 Cold Boot Synchronous Total: **92.69 ms** (`fast_scan_flat_tree` 80.07 ms + `open_fast` 12.61 ms)
   - Tier 1 Warm Boot Synchronous Total: **257.56 ms** (`VaultCache::load` 160.66 ms + `fast_scan_flat_tree` 80.77 ms + `open_fast` 16.13 ms)
   - Tier 2 Background Ingestion: **521.30 ms** (Rayon parallel map-reduce, ~48,000 notes/sec, 5ms cooperative yields)
-- **Typing latency, full stack, prod, 100 KB:** p95 = **3.10 ms** (CURRENT_WORK
-  2026-09-08; ADR-019 gate ≤ 4 ms). Historical pre-refactor: base 1 ms → full 12 ms
-  p95. ⚠️ **STALE — needs re-measure.** Taken with a fixture of prose/headings/
-  lists/callouts/`rust` fences only, which never reaches the table, task-query,
-  mermaid, HTML or math widget dispatch. `generateMarkdownDoc` now emits those
-  shapes (`perf/benchmark.ts` `block()`, gated by
-  `tests/perf/fixture-shape.test.ts`), so this figure understates real
-  block-widget cost. Re-run `dev:editor-benchmark` and replace.
+- **Typing latency, full stack, 100 KB:** ⚠️ **VOID as of 2026-09-30.** Every
+  per-keystroke figure recorded before that date is void, not merely stale —
+  see "Typing benchmark correction" below. The old gate (`p95 ≤ 2 ms @ 100 KB`,
+  ADR-040) was passed by a measurement that never touched rendered text.
 - **TTI target** (ADR-020): < 800 ms; webview spawn ~570 ms, boot ~170 ms; speculative
   preboot expected −150 ms+ off launch.
 - **Search target** (AGENTS.md): < 150 ms on 5k notes.
+
+## Typing benchmark correction (2026-09-30)
+
+**Every per-keystroke number in this file recorded before 2026-09-30 is void.**
+Not stale — wrong. The cause was the benchmark, not the editor.
+
+`runTypingBenchmark` anchored its keystrokes 40% into the document and
+dispatched a selection there without scrolling. CodeMirror only materializes
+DOM for the viewport, so for any tier past a few KB the keystrokes landed on
+**unrendered** text: no decoration pass, no live-preview widget, no style
+write. The code even asserted the opposite ("inside the viewport, where
+decoration plugins do their work").
+
+The failure was silent **and inverted** — the further past the fold the anchor
+sat, the less of the pipeline ran, so the largest documents measured cheapest.
+At 100 KB the anchor sits on line 1192 of 2974 with a ~30-line viewport:
+
+| Tier   | old mean   | old p95    | corrected mean | corrected p95 |
+| ------ | ---------- | ---------- | -------------- | ------------- |
+| 1 KB   | 3.1 ms     | 5.1 ms     | 3.1 ms         | 5.1 ms        |
+| 10 KB  | 6.9 ms     | 13.5 ms    | 8.5 ms         | 13.4 ms       |
+| 100 KB | **1.4 ms** | **2.4 ms** | **38.1 ms**    | **55.3 ms**   |
+
+Corrected figures are Chromium, full extension stack, 100 keystrokes,
+in-viewport anchor — **not** the Tauri WebKitGTK bin, so read them as an upper
+bound on the same machine. Verdict: 1 KB and 10 KB sit inside the 16.67 ms
+frame budget; **100 KB drops 2–3 frames per keystroke** and is the honest
+bottleneck.
+
+`runDeleteBenchmark` and `runDeleteHoldBenchmark` carried the same off-screen
+anchor and are fixed the same way, so their pre-2026-09-30 numbers are void
+for the same reason — including the `full`/`100KB` "suppressed 66" row in
+`editor-delete-hold-benchmark.md`, which was a hold fence firing over work
+that was never rendered.
+
+Two secondary defects fixed alongside: the typing loop re-inserted at a fixed
+offset, so the selection never re-mapped and the loop skipped work a real
+keystroke pays; and `dev:bench:editor-typing` was a duplicate kernel entry
+calling the same function under the same palette name as
+`dev:editor-benchmark`, writing a second report file for one measurement.
+
+**Open:** nothing is attributed to an extension group yet — re-run
+`dev:editor-benchmark-isolation` to name the culprit for the 100 KB tier.
 
 ## Cold-start TTI — prod bin, gap stamps (2026-09-22)
 
@@ -245,20 +290,20 @@ combined `benchmarks-summary.md` wrote. Ran on the **release bench bin**
 (pan/zoom/drag/settle/keystroke); cold-open phase budgets are surface-specific
 (note-open target <150ms).
 
-| Surface       | Tier       | open-cold p95 | worst paint p95                         | Verdict                    |
-| ------------- | ---------- | ------------- | --------------------------------------- | -------------------------- |
-| search        | 4KB        | 236ms         | nav-cross 62ms                          | open-cold ⚠ (target 150)   |
-|               | 100KB      | 203ms         | **nav-cross 298ms**                     | nav-cross ⚠                |
-| editor-typing | 10KB       | —             | **16ms** (commitP50 47)                 | ✅ at frame budget         |
-| note-open     | 1KB        | **314ms**     | —                                       | ⚠ vs <150ms target         |
-|               | 10KB       | 325ms         | —                                       | ⚠                          |
-|               | 100KB      | **1597ms**    | —                                       | ⚠ (main bottleneck)        |
-|               | 1MB        | ERROR (n=0)   | —                                       | did not load in time       |
-| graph (25k)   | vault      | 607ms         | pan 81 / zoom 73 / drag 101 / settle 34 | paints ✅, cold-open ⚠     |
-| canvas        | small-200  | **4296ms**    | drag 397 / pan-zoom 676                 | ⚠                          |
-|               | large-2000 | ERROR (n=0)   | —                                       | scene did not load in time |
-| drawing       | small-200  | **10222ms***  | install 441 / pan 413 / zoom 1010       | mount ⚠, cold-bootstrap    |
-|               | large-2000 | 2742ms (warm) | install 377 / pan 91 / zoom 183         | ✅ paints                  |
+| Surface       | Tier       | open-cold p95 | worst paint p95                                                        | Verdict                    |
+| ------------- | ---------- | ------------- | ---------------------------------------------------------------------- | -------------------------- |
+| search        | 4KB        | 236ms         | nav-cross 62ms                                                         | open-cold ⚠ (target 150)   |
+|               | 100KB      | 203ms         | **nav-cross 298ms**                                                    | nav-cross ⚠                |
+| editor-typing | —          | —             | **VOID 2026-09-30** — anchor measured off-screen, see correction below |                            |
+| note-open     | 1KB        | **314ms**     | —                                                                      | ⚠ vs <150ms target         |
+|               | 10KB       | 325ms         | —                                                                      | ⚠                          |
+|               | 100KB      | **1597ms**    | —                                                                      | ⚠ (main bottleneck)        |
+|               | 1MB        | ERROR (n=0)   | —                                                                      | did not load in time       |
+| graph (25k)   | vault      | 607ms         | pan 81 / zoom 73 / drag 101 / settle 34                                | paints ✅, cold-open ⚠     |
+| canvas        | small-200  | **4296ms**    | drag 397 / pan-zoom 676                                                | ⚠                          |
+|               | large-2000 | ERROR (n=0)   | —                                                                      | scene did not load in time |
+| drawing       | small-200  | **10222ms***  | install 441 / pan 413 / zoom 1010                                      | mount ⚠, cold-bootstrap    |
+|               | large-2000 | 2742ms (warm) | install 377 / pan 91 / zoom 183                                        | ✅ paints                  |
 
 \* drawing small-200 p95 = 10.2s is the **first-ever Excalidraw module
 bootstrap** in that process (p50 773ms; later reps sub-second). large-2000 ran
@@ -292,18 +337,18 @@ prod-bin table above is the honest baseline. Every surface produced real rows,
 **no ERROR rows, no freeze**. The ⚠ verdicts now flag only interaction phases;
 cold-open mounts are shown unflagged (they have their own targets).
 
-| Surface       | Tier      | open-cold p95 | worst interaction p95                          | Verdict                        |
-| ------------- | --------- | ------------- | ---------------------------------------------- | ------------------------------ |
-| search        | 4KB       | 164ms         | nav-cross 70ms                                 | —                              |
-|               | 40KB      | 179ms         | nav-cross 159ms                                | ⚠ vs 16.67ms                   |
-|               | 100KB     | 234ms         | **nav-cross 254ms**                            | ⚠                              |
-| editor-typing | —         | —             | install-10KB **23ms**                          | ⚠ (dev; prod ≈3.1ms keystroke) |
-| note-open     | 1KB       | 228ms         | —                                              | cold-open, unflagged           |
-|               | 10KB      | 644ms         | —                                              |                                |
-|               | 100KB     | **1197ms**    | —                                              | ⚠ (main bottleneck)            |
-| graph         | vault     | 522ms         | pan **104** / zoom 79 / drag 97 / settle 37    | paints ⚠                       |
-| canvas        | small-200 | **3743ms**    | install **2525ms** ⚠ / drag 640 / pan-zoom 491 | ⚠                              |
-| drawing       | small-200 | 601ms         | install 79 / pan 115 / zoom 129                | zoom ⚠                         |
+| Surface       | Tier      | open-cold p95 | worst interaction p95                                                  | Verdict              |
+| ------------- | --------- | ------------- | ---------------------------------------------------------------------- | -------------------- |
+| search        | 4KB       | 164ms         | nav-cross 70ms                                                         | —                    |
+|               | 40KB      | 179ms         | nav-cross 159ms                                                        | ⚠ vs 16.67ms         |
+|               | 100KB     | 234ms         | **nav-cross 254ms**                                                    | ⚠                    |
+| editor-typing | —         | —             | **VOID 2026-09-30** — anchor measured off-screen, see correction below |                      |
+| note-open     | 1KB       | 228ms         | —                                                                      | cold-open, unflagged |
+|               | 10KB      | 644ms         | —                                                                      |                      |
+|               | 100KB     | **1197ms**    | —                                                                      | ⚠ (main bottleneck)  |
+| graph         | vault     | 522ms         | pan **104** / zoom 79 / drag 97 / settle 37                            | paints ⚠             |
+| canvas        | small-200 | **3743ms**    | install **2525ms** ⚠ / drag 640 / pan-zoom 491                         | ⚠                    |
+| drawing       | small-200 | 601ms         | install 79 / pan 115 / zoom 129                                        | zoom ⚠               |
 
 Direction: canvas install is the worst interaction (ReactFlow unbounded
 re-render), search nav-cross and graph pan sit above budget, note-open 100KB

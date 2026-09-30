@@ -151,6 +151,44 @@ function percentile(sorted: number[], p: number): number {
 }
 
 /**
+ * Put `pos` on screen and return it.
+ *
+ * CodeMirror only materializes DOM for the viewport, so a keystroke at an
+ * off-screen position dispatches without touching a rendered node: no
+ * decoration pass, no live-preview widget, no style write. Measuring there
+ * prices an UNRENDERED document — and prices the largest documents cheapest,
+ * because the further the anchor sits past the fold the less of the pipeline
+ * runs. Every loop below types 40% into the doc, which is off screen for
+ * anything past a few KB, so this is not optional.
+ *
+ * `scrollIntoView` on the selection spec is the CM-sanctioned path, but the
+ * scroll lands in the measure phase, so scrollTop is set directly too, and
+ * the viewport is re-read afterwards: a stale read here would silently
+ * restore the off-screen measurement this helper exists to prevent.
+ */
+function scrollAnchorIntoView(view: EditorView, pos: number): number {
+  view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+  const target = view.lineBlockAt(pos).top;
+  if (Math.abs(view.scrollDOM.scrollTop - target) > 1) {
+    view.scrollDOM.scrollTop = target;
+  }
+  const vp = view.viewport;
+  if (pos < vp.from || pos > vp.to) {
+    // Landing a line outside the viewport is normal (the anchor sits on the
+    // boundary line); a whole document away means the scroll did not take.
+    const slack =
+      view.state.doc.lineAt(vp.from).length +
+      view.state.doc.lineAt(vp.to).length;
+    if (pos < vp.from - slack || pos > vp.to + slack) {
+      throw new Error(
+        `benchmark anchor ${pos} is outside the viewport [${vp.from}, ${vp.to}] — the measurement would price unrendered text`,
+      );
+    }
+  }
+  return pos;
+}
+
+/**
  * Run the typing benchmark against the live view — measures the real
  * per-keystroke cost of the full extension stack (live preview, wikilinks,
  * suggestions) across document sizes.
@@ -192,19 +230,38 @@ export function runTypingBenchmark(
       });
       const setDocMs = performance.now() - t0;
 
-      // Type at a fixed anchor 40% into the document — inside the
-      // viewport, where decoration plugins do their work.
-      const pos = Math.floor(view.state.doc.length * 0.4);
-      view.dispatch({ selection: { anchor: pos } });
+      // Type at a fixed anchor 40% into the document, scrolled into the
+      // viewport so the keystrokes hit RENDERED lines — without the scroll
+      // this prices an unrendered document (see scrollAnchorIntoView).
+      //
+      // The transaction is `{changes}` ONLY, and that is load-bearing, not
+      // incidental. CM6's applyDefaultInsert builds
+      // `{changes, selection: mainSel && …}` with mainSel undefined for a
+      // plain keystroke — the selection is MAPPED through the change, never
+      // set. live-preview.ts gates its lazy path on `!tr.selection`, so
+      // adding one here flips a >48KB document out of `lazy-map` and into a
+      // full document walk, then bills that walk to the keystroke. Verified
+      // against the field's own path log: changes-only → lazy-map, changes
+      // + selection → full-rebuild. A real typist pays the walk later, on the
+      // idle tick, not here.
+      let pos = scrollAnchorIntoView(
+        view,
+        Math.floor(view.state.doc.length * 0.4),
+      );
 
-      for (let i = 0; i < warmup; i++) {
+      // pos advances so each character lands where the mapped cursor now is,
+      // rather than re-inserting at one fixed offset forever.
+      const type = () => {
         view.dispatch({ changes: { from: pos, insert: "x" } });
-      }
+        pos += 1;
+      };
+
+      for (let i = 0; i < warmup; i++) type();
 
       const samples: number[] = [];
       for (let i = 0; i < keystrokes; i++) {
         const start = performance.now();
-        view.dispatch({ changes: { from: pos, insert: "x" } });
+        type();
         samples.push(performance.now() - start);
       }
       samples.sort((a, b) => a - b);
@@ -243,8 +300,7 @@ export interface IsolationVariant {
   extensions: Extension[];
 }
 
-export interface IsolationBenchmarkSample
-  extends Partial<TypingBenchmarkSample> {
+export interface IsolationBenchmarkSample extends Partial<TypingBenchmarkSample> {
   variant: string;
   /** Set when this variant's run threw — timing fields are absent. */
   error?: string;
@@ -387,8 +443,13 @@ export function runDeleteBenchmark(
         changes: { from: 0, to: view.state.doc.length, insert: doc },
       });
 
-      // Position cursor at 60% — ensures enough text before AND after.
-      const deleteFrom = Math.floor(view.state.doc.length * 0.4);
+      // Position the cursor 40% in — enough text before AND after — and
+      // scroll it into the viewport. Deleting off-screen measures an
+      // unrendered document (see scrollAnchorIntoView).
+      const deleteFrom = scrollAnchorIntoView(
+        view,
+        Math.floor(view.state.doc.length * 0.4),
+      );
       const deleteTo = deleteFrom + 1;
 
       // Warmup: delete chars at a fixed position. Each delete removes the
@@ -527,7 +588,12 @@ export async function runDeleteHoldBenchmark(
         changes: { from: 0, to: view.state.doc.length, insert: doc },
       });
 
-      const deleteFrom = Math.floor(view.state.doc.length * 0.4);
+      // Scrolled into the viewport: the frame yield below measures the
+      // paint/idle cost of RENDERED lines (see scrollAnchorIntoView).
+      const deleteFrom = scrollAnchorIntoView(
+        view,
+        Math.floor(view.state.doc.length * 0.4),
+      );
       const deleteTo = deleteFrom + 1;
 
       for (let i = 0; i < warmup; i++) {
@@ -581,8 +647,7 @@ export async function runDeleteHoldBenchmark(
   return results;
 }
 
-export interface DeleteHoldIsolationSample
-  extends Partial<DeleteHoldBenchmarkSample> {
+export interface DeleteHoldIsolationSample extends Partial<DeleteHoldBenchmarkSample> {
   variant: string;
   /** Set when this variant's run threw — timing fields are absent. */
   error?: string;
@@ -691,9 +756,7 @@ export function formatBenchmarkReport(
       r.maxMs!.toFixed(2),
     );
     if (hasCycle) {
-      cells.push(
-        r.cycleP95Ms !== undefined ? r.cycleP95Ms!.toFixed(2) : "?",
-      );
+      cells.push(r.cycleP95Ms !== undefined ? r.cycleP95Ms!.toFixed(2) : "?");
       cells.push(
         r.suppressedRebuilds !== undefined ? String(r.suppressedRebuilds) : "?",
       );

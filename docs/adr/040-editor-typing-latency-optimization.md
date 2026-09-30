@@ -33,6 +33,21 @@ The editor typing benchmark (`packages/editor/src/perf/benchmark.ts` via command
 - `mean` and `max`: Jitter and outlier detection.
 - `setDocMs`: Full document replacement time.
 
+**Correction (2026-09-30).** This harness was measuring nothing on screen. It
+anchored keystrokes 40% into the document and dispatched a selection there
+without scrolling, and CodeMirror only materializes DOM for the viewport — so
+every tier past a few KB priced an unrendered document. The error was
+inverted: 100 KB measured 1.4 ms mean / 2.4 ms p95, roughly 5x _cheaper_ than
+10 KB, because the further past the fold the anchor sat the less of the
+pipeline ran. The keystroke loop also re-inserted at a fixed offset, so the
+selection never re-mapped. `scrollAnchorIntoView` now scrolls the anchor in
+and throws if it cannot, and the cursor advances per keystroke. Corrected
+100 KB: **38.1 ms mean / 55.3 ms p95** (Chromium, full stack) — the
+$p95 \le 2.0\text{ms}$ target below was never actually met, it was measured
+against unrendered text. See `docs/performance-baseline.md` § "Typing
+benchmark correction" and
+`packages/editor/tests/perf/anchor-in-viewport.test.ts`.
+
 ---
 
 ## Obsidian vs. Basalt Comparison
@@ -81,13 +96,13 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 
 ## Comprehensive Edge-Case Handling
 
-| Edge Case Scenario                                | Failure Mechanism                                                                  | Architectural Solution                                                                                                       |
-| :------------------------------------------------ | :--------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
-| **Large Note Boundary ($48\text{KB}$ Threshold)** | Keystrokes near the $48\text{KB}$ threshold flip between full rebuild and lazy map | `LAZY_DOC_THRESHOLD = 48 * 1024` with hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter. |
-| **Rapid Selection Moves vs. Typing**              | Click or arrow keys moving into a widget require instant reveal                    | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.           |
-| **Fast Typing at Document Start (Pos 0)**         | Inserting `#` at pos 0 can desynchronize heading line styles                       | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                      |
-| **Nested Elements (Callouts inside Lists)**       | Inner nodes double-triggering line classes                                         | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                          |
-| **Widget Replacement Detachment**                 | Async widgets (DQL, Mermaid) replacing mid-typing                                  | Widget `toDOM` verifies element attachment and query matching before committing paints.                                      |
+| Edge Case Scenario                                | Failure Mechanism                                                                    | Architectural Solution                                                                                                                 |
+| :------------------------------------------------ | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| **Large Note Boundary ($48\text{KB}$ Threshold)** | Keystrokes near the $48\text{KB}$ threshold flip between full rebuild and lazy map   | `LAZY_DOC_THRESHOLD = 48 * 1024` with hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter.           |
+| **Rapid Selection Moves vs. Typing**              | Click or arrow keys moving into a widget require instant reveal                      | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.                     |
+| **Fast Typing at Document Start (Pos 0)**         | Inserting `#` at pos 0 can desynchronize heading line styles                         | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                                |
+| **Nested Elements (Callouts inside Lists)**       | Inner nodes double-triggering line classes                                           | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                                    |
+| **Widget Replacement Detachment**                 | Async widgets (DQL, Mermaid) replacing mid-typing                                    | Widget `toDOM` verifies element attachment and query matching before committing paints.                                                |
 | **Key Repeat / Hold-Backspace Backlog**           | Unprevented `keydown` falls through to native `contenteditable`, buffering in WebKit | Register `defaultKeymap` + `closeBracketsKeymap` in `input`: in-memory CM dispatches call `preventDefault()`, eliminating queue bloat. |
 
 ---

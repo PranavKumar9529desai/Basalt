@@ -46,15 +46,17 @@ Phases are `{ id, run(ctx), note? }` (sync → commit+paint stats; async → pai
 
 ## 2. Surface drivers
 
-| Entry           | Kind   | Measures (on the 25k vault unless noted)                                                                                                                                        |
-| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `search`        | modal  | open-cold, install results, nav-same/cross-file, keystroke                                                                                                                      |
-| `editor-typing` | direct | CodeMirror dispatch + extension-group install (package-owned bench folded into row stats)                                                                                       |
-| `graph`         | view   | open-cold (worker boot + snapshot + first painted frame), pan, zoom, drag (GPU pick + worker pin round-trip), layout-settle (alpha ≤ 0.03) — **real vault, no synthetic graph** |
-| `canvas`        | note   | open-cold, install (addNodes + save-now), drag (snap scan), pan/zoom — 200/2000-card JSON Canvas fixtures                                                                       |
-| `drawing`       | note   | open-cold, install (updateScene), pan, zoom — 200/2000-element `.excalidraw` fixtures                                                                                           |
+| Entry       | Kind  | Measures (on the 25k vault unless noted)                                                                                                                                        |
+| ----------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search`    | modal | open-cold, install results, nav-same/cross-file, keystroke                                                                                                                      |
+| `note-open` | note  | cold open per tier — fixture file materialized once per tier, outside the timed window                                                                                          |
+| `graph`     | view  | open-cold (worker boot + snapshot + first painted frame), pan, zoom, drag (GPU pick + worker pin round-trip), layout-settle (alpha ≤ 0.03) — **real vault, no synthetic graph** |
+| `canvas`    | note  | open-cold, install (addNodes + save-now), drag (snap scan), pan/zoom — 200/2000-card JSON Canvas fixtures                                                                       |
+| `drawing`   | note  | open-cold, install (updateScene), pan, zoom — 200/2000-element `.excalidraw` fixtures                                                                                           |
 
 Graph uses the live vault as its only tier — a synthetic 25k graph would measure the wrong raw material (the real snapshot decode + rebuild path is the reported pain). Canvas/drawing scale to 2000 cards/elements, the pathological real-world ceiling for those file types.
+
+Editor typing is deliberately NOT a kernel entry. It needs the per-keystroke extension-isolation variant (`dev:editor-benchmark-isolation`) and a keystroke loop that anchors on rendered lines, neither of which the `step`/`tier` shape expresses. It stays a package-owned bench (`packages/editor/src/perf/benchmark.ts`, `dev:editor-benchmark`). An earlier duplicate kernel entry was removed: it called the same function with the same defaults under a second palette name, so the two wrote different report files for the same measurement and neither could be told apart in the palette.
 
 ## 3. Kernel mechanics (the "how")
 

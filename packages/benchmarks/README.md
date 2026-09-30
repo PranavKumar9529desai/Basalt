@@ -128,10 +128,12 @@ effect — covered by the package's unit tests against pure fakes.
 ## Integration
 
 - **Entries** — `apps/tauri/src/shared/benchmarks/registrations.ts`: one
-  `registerBenchmark` per surface — `search` (modal), `editor-typing`
-  (direct), `graph` (view), `canvas` (note), `drawing` (note). Each `load()`
+  `registerBenchmark` per surface — `search` (modal), `note-open` (note),
+  `graph` (view), `canvas` (note), `drawing` (note). Each `load()`
   dynamically imports the feature's spec. Graph has no synthetic fixture: it
-  measures the live vault, one tier, no `skip()` latch.
+  measures the live vault, one tier, no `skip()` latch. Editor typing is NOT
+  here — it is a package-owned bench (`dev:editor-benchmark`), which also
+  covers the extension-isolation variant the kernel has no entry for.
 - **Services** — `apps/tauri/src/shared/benchmarks/services.ts` provides
   `benchServices`, the only Tauri-touching seam (fixture create/save via
   vault IPC, tab open/close via `useTabsStore`, leaf-kind via
