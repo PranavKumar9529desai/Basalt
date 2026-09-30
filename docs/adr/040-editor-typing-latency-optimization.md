@@ -91,6 +91,19 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 
 - **Problem**: In the `input` extension group, `@codemirror/commands`'s `defaultKeymap` and `@codemirror/autocomplete`'s `closeBracketsKeymap` were omitted. Pressing or holding `Backspace` left the `keydown` event unhandled (`event.preventDefault()` was never called). The browser engine (WebKitGTK on Linux) fell back to native `contenteditable` deletion: executing C++ editing operations, mutating the DOM, and notifying CM's `DOMObserver` to re-sync state. Under OS key repeat (30–50 Hz), native WebKit deletions could not keep pace with keystroke arrival, causing dozens of unprocessed deletions to queue up in WebKit's native event loop. When the user released the key, the `keyup` event waited behind the backlog, causing the editor to keep deleting text for hundreds of milliseconds after release.
 - **Solution**: Register `keymap.of([...closeBracketsKeymap, ...defaultKeymap])` in the `input` extension group. `deleteCharBackward`, `deleteCharForward`, `deleteGroupBackward`, and `deleteBracketPair` execute synchronously in memory (<0.1ms) and call `event.preventDefault()`. The browser's native contenteditable pipeline is bypassed entirely, keeping the OS/browser event queue empty so deletion halts immediately on key release (matching Obsidian parity).
+- **Problem (follow-on)**: Even with `preventDefault()`, WebKitGTK on Linux
+  Wayland does not coalesce or discard auto-repeat `keydown` events when the
+  repeat rate (40 Hz / 25 ms) outpaces frame rendering: intermediate
+  deletions keep draining after the key is physically released, so deletion
+  overshoots on `keyup`.
+- **Solution (follow-on)**: The frame-gated `keyRepeatCoalescingExtension`
+  (`packages/editor/src/input/key-repeat-coalescing.ts`) drops a repeating
+  Backspace/Delete `keydown` until the previous deletion has painted to an
+  animation frame, keeping the OS/webview event queue empty — deletion stops
+  the instant the key is released (zero overshoot). The extension's
+  `domEventHandlers` and `PreviewScheduler` memoize the per-event result so
+  the second listener cannot re-derive state and trip the 65 ms same-key
+  window.
 
 ---
 
@@ -98,7 +111,7 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 
 | Edge Case Scenario                                | Failure Mechanism                                                                    | Architectural Solution                                                                                                                 |
 | :------------------------------------------------ | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| **Large Note Boundary ($48\text{KB}$ Threshold)** | Keystrokes near the $48\text{KB}$ threshold flip between full rebuild and lazy map   | `LAZY_DOC_THRESHOLD = 48 * 1024` with hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter.           |
+| **Large Note Boundary ($4\text{KB}$ Threshold)** | Keystrokes near the $4\text{KB}$ threshold flip between full rebuild and lazy map | `LAZY_DOC_THRESHOLD = 4 * 1024` with 1 KB hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter. |
 | **Rapid Selection Moves vs. Typing**              | Click or arrow keys moving into a widget require instant reveal                      | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.                     |
 | **Fast Typing at Document Start (Pos 0)**         | Inserting `#` at pos 0 can desynchronize heading line styles                         | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                                |
 | **Nested Elements (Callouts inside Lists)**       | Inner nodes double-triggering line classes                                           | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                                    |

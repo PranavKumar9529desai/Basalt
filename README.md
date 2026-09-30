@@ -91,6 +91,11 @@ surface suite) on a quick build. Debug Rust timings are not representative —
 use `build:bench` for release-like performance numbers, and a bundled Linux
 target only when packaging is needed.
 
+`test`, `lint:rust`, `build:app`, and `build:debug:quick` run under
+`scripts/with-limits.sh` — systemd CPU/RAM caps so concurrent dev sessions
+can't swap-thrash the machine (`BASALT_LIMITS=0` disables; cargo is capped at
+6 jobs via `.cargo/config.toml`).
+
 ## Documentation
 
 - [`AGENTS.md`](./AGENTS.md) — agent rules, architecture, where-code-goes map

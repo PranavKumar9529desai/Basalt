@@ -11,5 +11,7 @@ export default defineConfig({
     // when suites run in parallel. 15s holds a real hang accountable while
     // absorbing scheduler noise.
     testTimeout: 15000,
+    // Standalone runs: cap workers so parallel agents can't swap-thrash (AGENTS.md).
+    maxWorkers: 4,
   },
 });

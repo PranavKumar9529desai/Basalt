@@ -239,7 +239,7 @@ export function runTypingBenchmark(
       // `{changes, selection: mainSel && …}` with mainSel undefined for a
       // plain keystroke — the selection is MAPPED through the change, never
       // set. live-preview.ts gates its lazy path on `!tr.selection`, so
-      // adding one here flips a >48KB document out of `lazy-map` and into a
+      // adding one here flips a >4KB document out of `lazy-map` and into a
       // full document walk, then bills that walk to the keystroke. Verified
       // against the field's own path log: changes-only → lazy-map, changes
       // + selection → full-rebuild. A real typist pays the walk later, on the

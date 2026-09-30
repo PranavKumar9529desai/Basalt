@@ -433,7 +433,7 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 - ADR-029 Single Renderer — one CM6 view for live + reading (`docs/adr/029-single-renderer-architecture.md`)
 - ADR-034 Embed Rendering (`docs/adr/034-embed-rendering.md`)
 - ADR-019 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/019-editor-decoration-pipeline.md`)
-- ADR-040 Typing Latency — p95 ≤ 2 ms target, 48 KB lazy-map (`docs/adr/040-editor-typing-latency-optimization.md`)
+- ADR-040 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/040-editor-typing-latency-optimization.md`)
 - ADR-022 Frontmatter Engine — widget + facet purity rules (`docs/adr/022-frontmatter-engine.md`)
 - ADR-023 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/023-inline-title-rename.md`)
 - ADR-048 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/048-native-task-management-system.md`)

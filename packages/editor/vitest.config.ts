@@ -10,5 +10,7 @@ export default defineConfig({
     // whole CM6 extension surface; the 5s default trips under CPU contention
     // when suites run in parallel on CI. 15s holds real hangs accountable.
     testTimeout: 15000,
+    // Standalone runs: cap workers so parallel agents can't swap-thrash (AGENTS.md).
+    maxWorkers: 4,
   },
 });

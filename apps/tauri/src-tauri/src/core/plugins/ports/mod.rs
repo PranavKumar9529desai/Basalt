@@ -55,7 +55,7 @@ impl PluginPorts {
     /// `core::indexing` and every `commands/` writer intern. Any port that
     /// touches the vault cache or the index must join through here; using the
     /// raw relative string silently misses every lookup.
-    pub fn abs_in_vault(&self, rel: &str) -> PathBuf {
+    pub(crate) fn abs_in_vault(&self, rel: &str) -> PathBuf {
         let root = self
             .vault_path
             .read()
@@ -67,7 +67,7 @@ impl PluginPorts {
 
     /// [`Self::abs_in_vault`] as a `String` — the key form the vault cache and
     /// the search index actually store.
-    pub fn abs_key(&self, rel: &str) -> String {
+    pub(crate) fn abs_key(&self, rel: &str) -> String {
         self.abs_in_vault(rel).to_string_lossy().into_owned()
     }
 
