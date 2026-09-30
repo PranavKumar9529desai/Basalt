@@ -36,6 +36,7 @@ struct Recorder {
     notices: Mutex<Vec<String>>,
     events: Mutex<Vec<(String, String, String)>>,
     storage: Mutex<HashMap<String, String>>,
+    infos: Mutex<Vec<String>>,
 }
 
 struct RecordingRegistry(Arc<Recorder>);
@@ -110,9 +111,10 @@ impl EventsPort for RecordingEvents {
     }
 }
 
-struct StderrLog;
+struct StderrLog(Arc<Recorder>);
 impl basalt_plugin_host::types::LogPort for StderrLog {
     fn info(&self, m: &str) {
+        self.0.infos.lock().push(m.to_string());
         eprintln!("[test info] {m}");
     }
     fn warn(&self, m: &str) {
@@ -132,7 +134,7 @@ fn ctx(plugins_dir: PathBuf, rec: &Arc<Recorder>) -> Arc<PluginContext> {
         vault: Arc::new(NoopVault),
         metadata: Arc::new(NoopMetadata),
         storage: Arc::new(RecordingStorage(rec.clone())),
-        log: Arc::new(StderrLog),
+        log: Arc::new(StderrLog(rec.clone())),
         events: Arc::new(RecordingEvents(rec.clone())),
         editor: Arc::new(NoopEditor),
         search: Arc::new(NoopSearch),
@@ -268,6 +270,14 @@ fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
     assert_eq!(snap["counter"], 1);
     assert_eq!(snap["live"], true);
     drop(events);
+
+    // The tick path runs once a second forever: it must stay silent in the
+    // log. Only a rejected emit is news (it re-logs on the next tick).
+    assert!(
+        !rec.infos.lock().iter().any(|m| m.contains("leaf snapshot")),
+        "1 Hz tick must not log: {:?}",
+        rec.infos.lock()
+    );
 
     // open-dashboard now uses `ui::open-leaf` (0.2.0) instead of the 0.1.0
     // canary notice. The registry adapter records the open-leaf call.

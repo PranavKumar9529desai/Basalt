@@ -64,9 +64,10 @@ fn snapshot(counter: u64, notes: u64) -> serde_json::Value {
 fn emit_snapshot(reason: &str) {
     let payload =
         serde_json::to_string(&snapshot(read_counter(), read_notes())).unwrap_or_default();
-    match events::emit(&leaf_channel(), &payload) {
-        Ok(()) => logging::log_info(&format!("leaf snapshot ({reason}): {payload}")),
-        Err(e) => logging::log_warn(&format!("leaf snapshot rejected ({reason}): {e}")),
+    // The host tick re-emits this every second — logging the success path
+    // spammed the console at 1 Hz forever. Only a rejection is news.
+    if let Err(e) = events::emit(&leaf_channel(), &payload) {
+        logging::log_warn(&format!("leaf snapshot rejected ({reason}): {e}"));
     }
 }
 

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use crate::capabilities::*;
 use crate::engine::basalt::plugin::search::SearchResult;
@@ -25,6 +25,14 @@ pub type WitResult<T> = std::result::Result<T, String>;
 /// a symlinked directory whose target file does not yet exist (writes through
 /// the parent) and a dangling leaf symlink. Fails closed when no vault root is
 /// configured.
+///
+/// Segments come from [`Path::components`], not a manual `split('/')`. That is
+/// the platform-correct tokenizer: on Windows it also splits on `\`, so
+/// `notes\..\..\etc\passwd` cannot walk out as a single opaque name, and it
+/// yields `Prefix` for drive-relative forms like `C:foo` — which a leading-`/`
+/// check alone lets through, because `PathBuf::push` then replaces the whole
+/// path rather than appending. On Unix a backslash is an ordinary filename
+/// character and stays part of the segment, which is correct there.
 fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
     if root.as_os_str().is_empty() {
         return Err("vault root is not configured".to_string());
@@ -37,16 +45,23 @@ fn resolve_vault_path(root: &Path, input: &str) -> WitResult<String> {
             "vault path `{input}` must be relative to the vault root"
         ));
     }
-    let mut parts: Vec<&str> = Vec::new();
-    for seg in input.split('/') {
-        match seg {
-            "" | "." => {}
-            ".." => {
+    let mut parts: Vec<String> = Vec::new();
+    for component in Path::new(input).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
                 if parts.pop().is_none() {
                     return Err(format!("vault path `{input}` escapes the vault root"));
                 }
             }
-            seg => parts.push(seg),
+            Component::Normal(seg) => parts.push(seg.to_string_lossy().into_owned()),
+            // `RootDir` is already caught by the leading-`/` check above;
+            // `Prefix` is the Windows drive-relative form that check misses.
+            Component::RootDir | Component::Prefix(_) => {
+                return Err(format!(
+                    "vault path `{input}` must be relative to the vault root"
+                ));
+            }
         }
     }
     if parts.is_empty() {
