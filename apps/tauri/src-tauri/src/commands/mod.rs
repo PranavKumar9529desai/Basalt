@@ -9,7 +9,6 @@ pub mod dev;
 pub mod drawing;
 pub mod files;
 pub mod folders;
-pub mod frontmatter;
 pub mod kanban;
 pub mod media;
 pub mod notes;
@@ -25,7 +24,7 @@ pub use boot::{boot, get_tti_marks, set_vault};
 pub use dev::write_dev_report;
 pub use query::run_query;
 
-pub use files::{open_files, open_note, resolve_path, save_files, save_note};
+pub use files::{open_note, resolve_path, save_note};
 pub use notes::{
     autocomplete_links, autocomplete_tags, create_note, create_untitled_note, get_backlinks,
     get_tag_counts, rename_note,
@@ -43,16 +42,15 @@ pub use assets::{
 };
 pub use media::media_server_url;
 pub use calendar::calendar_activity;
-pub use event_calendar::{create_untitled_calendar, import_calendar, read_calendar, save_calendar};
-pub use canvas::{create_untitled_canvas, open_canvas, parse_canvas, save_canvas};
+pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar};
+pub use canvas::{create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
-pub use frontmatter::parse_frontmatter;
 pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
 pub use search::{search_content, search_files};
-pub use settings::{get_settings, get_workspace, set_setting, set_workspace_key};
-pub use tasks::{create_task, get_task_line, get_tasks, toggle_task, update_task};
+pub use settings::{get_workspace, set_setting, set_workspace_key};
+pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};

@@ -12,11 +12,6 @@ pub fn set_setting(key: String, value: serde_json::Value, app: tauri::AppHandle)
 }
 
 #[tauri::command]
-pub fn get_settings(app: tauri::AppHandle) -> std::collections::HashMap<String, serde_json::Value> {
-    load_config(&app).settings
-}
-
-#[tauri::command]
 pub fn get_workspace(
     state: State<'_, AppState>,
 ) -> std::collections::HashMap<String, serde_json::Value> {

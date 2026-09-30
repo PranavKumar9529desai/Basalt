@@ -45,11 +45,9 @@ http-range = "0.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Drop-in high-performance global allocator: reduces RSS memory by 25-40%, eliminates lock contention
 mimalloc = { version = "0.1", default-features = false }
-smallvec = { version = "1.16", features = ["serde"] }
 rayon = "1.11"
 ignore = "0.4.23"
 tempfile = "3"
 chrono = "0.4"
 tauri-plugin-clipboard-manager = "2.3.3"
 ureq = "3.4.2"
-

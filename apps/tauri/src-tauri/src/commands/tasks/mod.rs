@@ -45,34 +45,6 @@ pub struct TaskLineResult {
     pub signifiers: OwnedSignifiers,
 }
 
-/// Input for creating a new task.
-#[derive(Deserialize)]
-pub struct CreateTaskInput {
-    /// Path of the file to append the task to.
-    pub path: String,
-    /// Task description text.
-    pub description: String,
-    /// Optional priority: "highest" | "high" | "medium" | "none" | "low" |
-    /// "lowest". "none" and unknown values omit the signifier.
-    #[serde(default)]
-    pub priority: Option<String>,
-    /// Optional due date (YYYY-MM-DD).
-    #[serde(default)]
-    pub due: Option<String>,
-    /// Optional scheduled date (YYYY-MM-DD).
-    #[serde(default)]
-    pub scheduled: Option<String>,
-    /// Optional start date (YYYY-MM-DD).
-    #[serde(default)]
-    pub start: Option<String>,
-    /// Optional recurrence rule string (e.g., "every week", "every 3 days").
-    #[serde(default)]
-    pub recurrence: Option<String>,
-    /// Optional tags (with or without # prefix).
-    #[serde(default)]
-    pub tags: Option<Vec<String>>,
-}
-
 /// Input for updating a task.
 #[derive(Deserialize)]
 pub struct UpdateTaskInput {
@@ -228,56 +200,6 @@ fn toggle_task_blocking(
     write_and_reindex(&abs, &new_line, &path, &st)?;
 
     Ok(next.name().to_string())
-}
-
-// ---------------------------------------------------------------------------
-// create_task — append a task checkbox to a file
-// ---------------------------------------------------------------------------
-
-/// Create a new task by appending a checkbox line to a markdown file.
-/// Returns the line number (1-indexed) of the newly created task.
-#[tauri::command]
-pub async fn create_task(input: CreateTaskInput, state: State<'_, AppState>) -> AppResult<usize> {
-    let st = TaskWriteState::from_state(&state);
-    tauri::async_runtime::spawn_blocking(move || create_task_blocking(input, st))
-        .await
-        .map_err(|e| AppError::Io(format!("task create task failed: {e}")))?
-}
-
-fn create_task_blocking(input: CreateTaskInput, st: TaskWriteState) -> AppResult<usize> {
-    let abs = canonical_md_path(&input.path)?;
-    let mut content = std::fs::read_to_string(&abs)
-        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
-
-    let task_line = build_task_line(&TaskLineParts {
-        indent: "",
-        status: basalt_types::TaskStatus::Todo,
-        description: input.description.trim(),
-        priority: input.priority.as_deref().and_then(priority_from_name),
-        created: None,
-        due: input.due.as_deref().filter(|s| !s.is_empty()),
-        scheduled: input.scheduled.as_deref().filter(|s| !s.is_empty()),
-        start: input.start.as_deref().filter(|s| !s.is_empty()),
-        done: None,
-        cancelled: None,
-        recurrence: input.recurrence.as_deref().filter(|s| !s.is_empty()),
-        id: None,
-        depends_on: &[],
-        on_completion: None,
-        tags: stripped_tags(input.tags.as_deref()).as_deref(),
-    });
-
-    // Ensure file ends with newline before appending.
-    if !content.ends_with('\n') {
-        content.push('\n');
-    }
-    let line_number = content.lines().count() + 1;
-    content.push_str(&task_line);
-    content.push('\n');
-
-    write_and_reindex(&abs, &content, &input.path, &st)?;
-
-    Ok(line_number)
 }
 
 // ---------------------------------------------------------------------------

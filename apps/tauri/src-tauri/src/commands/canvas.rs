@@ -16,14 +16,6 @@ pub struct CreateCanvasResult {
     pub name: String,
 }
 
-/// Validate JSON Canvas content and return it for frontend deserialization.
-#[tauri::command]
-pub fn parse_canvas(json: String) -> Result<String, String> {
-    let doc: CanvasDocument = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    basalt_canvas::validate(&doc).map_err(|e| e.to_string())?;
-    serde_json::to_string(&doc).map_err(|e| e.to_string())
-}
-
 fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
     let p = Path::new(path);
     if p.extension().and_then(|e| e.to_str()) != Some("canvas") {

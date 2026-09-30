@@ -33,7 +33,6 @@
     "@codemirror/language": "^6.10.8",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
-    "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.36.2",
     "@workspace/ui": "workspace:*",
     "dompurify": "^3.4.14",
