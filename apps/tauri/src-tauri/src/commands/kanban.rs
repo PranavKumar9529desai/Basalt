@@ -34,7 +34,6 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
     Ok(())
 }
 
-
 #[derive(Serialize)]
 pub struct CreateKanbanResult {
     pub path: String,

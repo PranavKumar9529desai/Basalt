@@ -14,13 +14,12 @@ use super::common::{
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_drawing::{
-    create_drawing_file, is_drawing_content, parse_drawing_content,
-    serialize_drawing_content, DrawingPayload, EMPTY_DRAWING_JSON,
+    create_drawing_file, is_drawing_content, parse_drawing_content, serialize_drawing_content,
+    DrawingPayload, EMPTY_DRAWING_JSON,
 };
 use std::fs;
 use std::io::Write;
 use tempfile::NamedTempFile;
-
 
 /// Atomically write content to disk via a temporary file in the same directory,
 /// preventing file corruption or partial writes.
@@ -36,7 +35,6 @@ fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
-
 
 #[derive(Serialize)]
 pub struct CreateDrawingResult {

@@ -20,7 +20,13 @@ use basalt_parser::{rewrite_wikilinks, NoteRename};
 /// separators and empty/`.`/`..` names.
 fn sanitize_name(raw: &str) -> AppResult<String> {
     let mut name = raw.trim().to_string();
-    for ext in [".excalidraw.md", ".excalidraw", ".canvas", ".md", ".markdown"] {
+    for ext in [
+        ".excalidraw.md",
+        ".excalidraw",
+        ".canvas",
+        ".md",
+        ".markdown",
+    ] {
         if name.len() > ext.len() && name.to_ascii_lowercase().ends_with(ext) {
             let cut = name.len() - ext.len();
             name.truncate(cut);

@@ -229,8 +229,13 @@ fn rename_canvas_file_preserves_extension() {
         .unwrap()
         .add_note(&canvas_path.to_string_lossy(), scene);
 
-    let res =
-        rename_note_impl(&canvas_path.to_string_lossy(), "renamed_board", &state, None).unwrap();
+    let res = rename_note_impl(
+        &canvas_path.to_string_lossy(),
+        "renamed_board",
+        &state,
+        None,
+    )
+    .unwrap();
 
     assert_eq!(res.name, "renamed_board");
     assert!(res.path.ends_with("renamed_board.canvas"));

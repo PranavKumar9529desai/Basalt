@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use basalt_search::SearchState;
-use basalt_vault::{Vault, watcher::VaultWatcher};
+use basalt_vault::{watcher::VaultWatcher, Vault};
 
 pub struct FolderSuggestionCache {
     root: Option<PathBuf>,

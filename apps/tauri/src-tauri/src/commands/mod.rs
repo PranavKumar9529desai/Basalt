@@ -1,12 +1,12 @@
 pub mod assets;
 pub mod boot;
 pub mod calendar;
-pub mod event_calendar;
 pub mod canvas;
 pub mod common;
 pub mod dailies;
 pub mod dev;
 pub mod drawing;
+pub mod event_calendar;
 pub mod files;
 pub mod folders;
 pub mod kanban;
@@ -40,15 +40,15 @@ pub use assets::{
     cleanup_assets, copy_attachment_from_path, get_asset_audit, get_assets, reorganize_assets,
     save_attachment,
 };
-pub use media::media_server_url;
 pub use calendar::calendar_activity;
-pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar};
 pub use canvas::{create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
+pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar};
 pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
+pub use media::media_server_url;
 pub use search::{search_content, search_files};
 pub use settings::{get_workspace, set_setting, set_workspace_key};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};

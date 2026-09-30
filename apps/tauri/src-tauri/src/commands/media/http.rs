@@ -397,7 +397,12 @@ mod tests {
 
     #[test]
     fn cache_control_forces_revalidation_not_immutable() {
-        let plan = plan_response(&request("GET /media?path=x HTTP/1.1\r\n\r\n"), 10, "image/png", None);
+        let plan = plan_response(
+            &request("GET /media?path=x HTTP/1.1\r\n\r\n"),
+            10,
+            "image/png",
+            None,
+        );
         let cc = plan
             .headers
             .iter()

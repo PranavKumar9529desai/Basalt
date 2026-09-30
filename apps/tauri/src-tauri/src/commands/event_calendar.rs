@@ -7,15 +7,15 @@ use std::path::PathBuf;
 use serde::Serialize;
 use tauri::State;
 
-use basalt_calendar::{
-    is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar, CalendarModel,
-};
 use super::common::{
     index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
 };
 use super::kanban::atomic_write_file;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
+use basalt_calendar::{
+    is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar, CalendarModel,
+};
 #[derive(Serialize)]
 pub struct CreateCalendarResult {
     pub path: String,
@@ -40,9 +40,8 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
             "not a calendar (missing the calendar-plugin marker)".to_string(),
         ));
     }
-    parse_calendar(&content).map_err(|e| {
-        AppError::Validation(format!("calendar did not parse structurally: {e:?}"))
-    })
+    parse_calendar(&content)
+        .map_err(|e| AppError::Validation(format!("calendar did not parse structurally: {e:?}")))
 }
 
 /// Serialize the calendar model and write it atomically to disk,
@@ -199,7 +198,9 @@ mod tests {
         let (_root, state) = temp_vault();
         let first = create_untitled_calendar_impl(None, &state).expect("first create");
         assert!(first.path.ends_with("Calendars/Untitled.md"));
-        assert!(is_calendar_content(&std::fs::read_to_string(&first.path).unwrap()));
+        assert!(is_calendar_content(
+            &std::fs::read_to_string(&first.path).unwrap()
+        ));
         let second = create_untitled_calendar_impl(None, &state).expect("second create");
         assert!(second.path.ends_with("Calendars/Untitled 1.md"));
     }

@@ -87,7 +87,10 @@ fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
 }
 
 /// Route a single HTTP request to a response on `stream`.
-fn handle_connection(mut stream: TcpStream, app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+fn handle_connection(
+    mut stream: TcpStream,
+    app: tauri::AppHandle,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let Some(raw) = read_request(&mut stream) else {
         return Ok(());
     };
@@ -250,10 +253,7 @@ mod tests {
     /// parse -> plan -> write path `handle_connection` uses, minus AppState.
     #[test]
     fn response_on_the_wire_is_http_11_compatible() {
-        let dir = std::env::temp_dir().join(format!(
-            "basalt-media-wire-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("basalt-media-wire-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("pic.png");
         let bytes: Vec<u8> = (0..=255u8).collect();
@@ -312,10 +312,7 @@ mod tests {
     /// validator from the previous response. Must be a body-less 304.
     #[test]
     fn matching_validator_yields_bodyless_304_on_the_wire() {
-        let dir = std::env::temp_dir().join(format!(
-            "basalt-media-304-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("basalt-media-304-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("pic.png");
         std::fs::write(&file, b"0123456789").unwrap();

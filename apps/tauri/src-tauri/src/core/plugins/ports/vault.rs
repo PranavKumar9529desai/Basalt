@@ -133,8 +133,8 @@ impl VaultPort for AppVaultPort {
         register_self_write(&self.ports.self_writes, &from);
         register_self_write(&self.ports.self_writes, &to);
         std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
-        let content =
-            std::fs::read_to_string(&to).map_err(|e| format!("failed to read renamed note: {e}"))?;
+        let content = std::fs::read_to_string(&to)
+            .map_err(|e| format!("failed to read renamed note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
             vault.remove_note(&from_key);
             vault.add_note(&to_key, &content);
