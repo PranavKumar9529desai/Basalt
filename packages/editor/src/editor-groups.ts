@@ -35,6 +35,7 @@ import {
   SUGGESTIONS_THEME,
 } from "./input/suggestions";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
+import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { BASE_EDITOR_THEME } from "./styling/base";
 import { SEARCH_PANEL_THEME } from "./styling/search-panel";
@@ -233,6 +234,7 @@ export function createEditorExtensionGroups(
     input: [
       TASK_CHECKBOX_THEME,
       taskListPlugin,
+      keyRepeatCoalescingExtension,
       closeBrackets(),
       bracketMatching(),
       indentOnInput(),

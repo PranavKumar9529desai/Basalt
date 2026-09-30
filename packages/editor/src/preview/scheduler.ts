@@ -47,8 +47,7 @@ class PreviewScheduler {
       handleKeyDownRepeat(e);
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      const wasRepeating = isKeyRepeatActive();
-      handleKeyUpRepeat(e);
+      const wasRepeating = handleKeyUpRepeat(e);
       if (wasRepeating) {
         // Key released after repeating: schedule deferred rebuild to sync preview state
         if (!this.scheduled && !editorBenchmarkState.active) {

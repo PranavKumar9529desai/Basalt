@@ -10,14 +10,14 @@
  * to an idle tick (see `PreviewScheduler`). Shared by the collector, the field
  * update path, and the scheduler.
  */
-export const LAZY_DOC_THRESHOLD = 48 * 1024;
+export const LAZY_DOC_THRESHOLD = 4 * 1024;
 
 /**
- * Hysteresis window (ADR-040) preventing keystroke jitter near the 48KB threshold.
+ * Hysteresis window (ADR-040) preventing keystroke jitter near the 4KB threshold.
  * A document above LAZY_DOC_THRESHOLD remains in lazy mode until it drops below
  * (LAZY_DOC_THRESHOLD - LAZY_DOC_HYSTERESIS).
  */
-export const LAZY_DOC_HYSTERESIS = 4 * 1024;
+export const LAZY_DOC_HYSTERESIS = 1024;
 
 /**
  * Forced-parse budget for `ensureSyntaxTree`, doc-size adaptive (see

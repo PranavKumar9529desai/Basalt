@@ -369,7 +369,7 @@ for read-only panes.
 (headings, blockquotes, callouts, code blocks, lists, inline marks, tables,
 mark hiding, tags, block widgets, HR) is collected in one pass into a
 viewport-independent field, so scrolling triggers zero rebuilds. Typing takes
-the `O(Δ)` position-map path past `LAZY_DOC_THRESHOLD` (48 KB, with
+the `O(Δ)` position-map path past `LAZY_DOC_THRESHOLD` (4 KB, with
 hysteresis); a `previewScheduler` defers idle rebuilds. `requestPreviewRebuild`
 is the one sanctioned synchronous catch-up for the boot-time WASM parse race.
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
