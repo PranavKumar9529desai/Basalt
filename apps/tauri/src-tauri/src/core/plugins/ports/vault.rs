@@ -72,14 +72,7 @@ impl AppVaultPort {
     }
 
     fn abs(&self, rel: &str) -> PathBuf {
-        let root = self
-            .ports
-            .vault_path
-            .read()
-            .ok()
-            .and_then(|g| g.clone())
-            .unwrap_or_default();
-        Path::new(&root).join(rel)
+        self.ports.abs_in_vault(rel)
     }
 }
 
@@ -93,11 +86,7 @@ impl VaultPort for AppVaultPort {
             return Vec::new();
         };
         match dir {
-            Some(d) if !d.is_empty() => vault
-                .note_paths()
-                .into_iter()
-                .filter(|p| p == d || p.starts_with(&format!("{d}/")))
-                .collect(),
+            Some(d) if !d.is_empty() => vault.paths_under(&self.ports.abs_key(d)),
             _ => vault.note_paths(),
         }
     }
@@ -126,29 +115,32 @@ impl VaultPort for AppVaultPort {
 
     fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
         let abs = self.abs(path);
+        let key = self.ports.abs_key(path);
         register_self_write(&self.ports.self_writes, &abs);
         std::fs::remove_file(&abs).map_err(|e| format!("failed to delete note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(path);
+            vault.remove_note(&key);
         }
-        index_remove(&self.ports.search, path);
+        index_remove(&self.ports.search, &key);
         Ok(())
     }
 
     fn rename_note(&self, from_path: &str, to_path: &str) -> std::result::Result<(), String> {
         let from = self.abs(from_path);
         let to = self.abs(to_path);
+        let from_key = self.ports.abs_key(from_path);
+        let to_key = self.ports.abs_key(to_path);
         register_self_write(&self.ports.self_writes, &from);
         register_self_write(&self.ports.self_writes, &to);
         std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
         let content =
             std::fs::read_to_string(&to).map_err(|e| format!("failed to read renamed note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(from_path);
-            vault.add_note(to_path, &content);
+            vault.remove_note(&from_key);
+            vault.add_note(&to_key, &content);
         }
-        index_remove(&self.ports.search, from_path);
-        index_upsert(&self.ports.search, to_path, &content);
+        index_remove(&self.ports.search, &from_key);
+        index_upsert(&self.ports.search, &to_key, &content);
         Ok(())
     }
 }
@@ -161,25 +153,63 @@ fn write_note_inner(
     path: &str,
     content: &str,
 ) -> std::result::Result<(), String> {
-    let abs = abs_in_vault(ports, path);
+    let abs = ports.abs_in_vault(path);
+    let key = ports.abs_key(path);
     register_self_write(&ports.self_writes, &abs);
     if let Err(e) = std::fs::write(&abs, content) {
         rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }
     if let Ok(mut vault) = ports.vault.write() {
-        vault.add_note(path, content);
+        vault.add_note(&key, content);
     }
-    index_upsert(&ports.search, path, content);
+    index_upsert(&ports.search, &key, content);
     Ok(())
 }
 
-fn abs_in_vault(ports: &PluginPorts, rel: &str) -> PathBuf {
-    let root = ports
-        .vault_path
-        .read()
-        .ok()
-        .and_then(|g| g.clone())
-        .unwrap_or_default();
-    Path::new(&root).join(rel)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::plugins::PromptBridge;
+    use basalt_vault::Vault;
+
+    fn port(root: &Path) -> AppVaultPort {
+        AppVaultPort::new(PluginPorts {
+            vault: Arc::new(RwLock::new(Vault::new())),
+            self_writes: Arc::new(Mutex::new(HashSet::new())),
+            search: Arc::new(RwLock::new(None)),
+            app_handle: Arc::new(RwLock::new(None)),
+            vault_path: Arc::new(RwLock::new(Some(root.to_string_lossy().into_owned()))),
+            plugins: Arc::new(Mutex::new(None)),
+            prompt_bridge: Arc::new(PromptBridge::default()),
+        })
+    }
+
+    /// The vault cache and the search index are keyed by ABSOLUTE path
+    /// (what `core::indexing` and every `commands/` writer intern). The
+    /// guest-facing port receives vault-relative paths, so every cache
+    /// touchpoint must join through `PluginPorts::abs_key` — a relative
+    /// key silently misses every lookup the app performs.
+    #[test]
+    fn vault_port_interns_absolute_cache_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let port = port(root);
+        let abs_a = root.join("notes/a.md").to_string_lossy().into_owned();
+        let abs_b = root.join("notes/b.md").to_string_lossy().into_owned();
+
+        port.create_note("notes/a.md", "# a\n").unwrap();
+        assert_eq!(port.list_notes(None), vec![abs_a.clone()]);
+        assert_eq!(port.list_notes(Some("notes")), vec![abs_a.clone()]);
+        // A relative directory filter must not match absolute keys, and
+        // must not leak notes from other folders.
+        assert!(port.list_notes(Some("other")).is_empty());
+
+        port.rename_note("notes/a.md", "notes/b.md").unwrap();
+        assert_eq!(port.list_notes(None), vec![abs_b.clone()]);
+        assert_eq!(port.list_notes(Some("notes")), vec![abs_b.clone()]);
+
+        port.delete_note("notes/b.md").unwrap();
+        assert!(port.list_notes(None).is_empty());
+    }
 }

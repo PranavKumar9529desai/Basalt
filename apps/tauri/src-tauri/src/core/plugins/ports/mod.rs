@@ -47,6 +47,30 @@ pub struct PluginPorts {
 }
 
 impl PluginPorts {
+    /// Absolute path for a vault-relative guest path.
+    ///
+    /// The host resolves every guest path to vault-relative form
+    /// (`host_functions.rs::resolve_vault_path`), but the vault cache and the
+    /// search index are both keyed by ABSOLUTE path — that is what
+    /// `core::indexing` and every `commands/` writer intern. Any port that
+    /// touches the vault cache or the index must join through here; using the
+    /// raw relative string silently misses every lookup.
+    pub fn abs_in_vault(&self, rel: &str) -> PathBuf {
+        let root = self
+            .vault_path
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_default();
+        PathBuf::from(&root).join(rel)
+    }
+
+    /// [`Self::abs_in_vault`] as a `String` — the key form the vault cache and
+    /// the search index actually store.
+    pub fn abs_key(&self, rel: &str) -> String {
+        self.abs_in_vault(rel).to_string_lossy().into_owned()
+    }
+
     pub fn from_state(state: &crate::app_state::AppState) -> Self {
         Self {
             vault: state.vault.clone(),
