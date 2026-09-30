@@ -438,6 +438,5 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
   },
   (prev, next) =>
     prev.theme.id === next.theme.id &&
-    prev.isSelected === next.isSelected &&
-    prev.className === next.className,
+    prev.isSelected === next.isSelected
 );

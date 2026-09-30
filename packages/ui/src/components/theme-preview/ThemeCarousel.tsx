@@ -21,7 +21,7 @@ export interface ThemeCarouselProps {
 // into place and pays its mount cost inside the band.
 const VISIBLE_HALF = 2;
 const MOUNT_HALF = VISIBLE_HALF + 1;
-const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 /**
  * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
@@ -132,6 +132,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
                 willChange: "transform, opacity",
+                transformStyle: "preserve-3d",
                 // `visibility: hidden` alone also takes the staged card out of
                 // painting, hit-testing and the tab order.
                 visibility: staged ? "hidden" : undefined,
