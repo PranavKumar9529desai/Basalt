@@ -261,10 +261,16 @@ cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
 bun run build:app    # Production build (release Rust, no bundle)
 bun run build:bench  # Bench-enabled production build (VITE_BENCH=1)
 bun run build:debug:quick  # Fast debug build
+bun run build:debug:quick:bench  # Fast debug build + benchmark commands (VITE_BENCH=1)
 bun run build:wasm   # Regenerate graph_sim.wasm + frontmatter WASM
 ```
 
 Always run `bun run lint && bunx tsc --noEmit` after completing any implementation step.
+
+Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under
+`scripts/with-limits.sh` — systemd CPU/RAM caps so parallel agents can't
+swap-thrash the laptop. `BASALT_LIMITS=0` disables; cargo itself is capped at
+6 jobs via `.cargo/config.toml` (override with `cargo -j<N>`).
 
 ---
 

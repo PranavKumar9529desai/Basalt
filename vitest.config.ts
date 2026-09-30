@@ -15,6 +15,11 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   test: {
+    // Parallel-agent guard: default worker count = CPU count, and several
+    // agents running suites at once swap-thrashed the laptop. 4 workers keeps
+    // one suite fast with headroom for concurrent agents.
+    maxWorkers: 4,
+    minWorkers: 1,
     projects: [
       "apps/tauri",
       "packages/benchmarks",

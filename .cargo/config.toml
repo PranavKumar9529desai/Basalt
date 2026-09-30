@@ -1,0 +1,6 @@
+# Parallel-agent guard: rustc defaults to all 16 cores / all RAM per cargo
+# invocation; with several agents building at once that swap-thrashes the
+# laptop. 6 jobs keeps one build fast while leaving headroom for concurrent
+# agents. Override per run: `cargo -j<N>` or CARGO_BUILD_JOBS=<N>.
+[build]
+jobs = 6

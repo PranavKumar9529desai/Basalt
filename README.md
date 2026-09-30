@@ -76,15 +76,20 @@ cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
 cd apps/tauri && bun run test        # Vitest unit tests
 cd apps/tauri && bun run build       # Production build (tsc + vite build)
 bun run build:debug:quick            # Fast native debug binary; no installer
+bun run build:debug:quick:bench      # Same, with benchmark commands baked in (VITE_BENCH=1)
 bun run build:app                    # Optimized native binary; no installer
+bun run build:bench                  # Release binary with benchmark commands baked in
 bun run build:wasm        # Regenerate graph_sim.wasm + frontmatter wasm
 bun run verify:wasm       # Verify the graph-wasm C-ABI surface
 ```
 
 `build:debug:quick` is for feature checks on the local machine. It uses
 Tauri/Cargo's debug profile, skips bundling, and therefore avoids the release
-profile's fat LTO, single-codegen-unit build. Use `build:app` for release-like
-performance checks; use a bundled Linux target only when packaging is needed.
+profile's fat LTO, single-codegen-unit build. Append `:bench` to also bake in
+the benchmark commands (`dev:watchdog`, `dev:editor-benchmark`, the ADR-053
+surface suite) on a quick build. Debug Rust timings are not representative —
+use `build:bench` for release-like performance numbers, and a bundled Linux
+target only when packaging is needed.
 
 ## Documentation
 
