@@ -49,21 +49,15 @@ function recordScrollAtKeystroke(view: EditorView): number[] {
   const origDispatch = view.dispatch.bind(view);
   (view as any).dispatch = (...args: Parameters<EditorView["dispatch"]>) => {
     const tr: unknown = args[0];
+    // The two benchmarks dispatch a single `{changes: {from}}` spec per
+    // keystroke; anything else records nothing and the assertions fail.
     if (tr && typeof tr === "object" && "changes" in tr) {
       const changes: unknown = tr.changes;
-      let from = 0;
       if (changes && typeof changes === "object" && "from" in changes) {
         const raw: unknown = changes.from;
-        if (typeof raw === "number") from = raw;
-      } else if (Array.isArray(changes)) {
-        const first: unknown = changes[0];
-        if (first && typeof first === "object" && "from" in first) {
-          const raw: unknown = first.from;
-          if (typeof raw === "number") from = raw;
+        if (typeof raw === "number" && raw > 0) {
+          scrollAtKeystroke.push(view.scrollDOM.scrollTop);
         }
-      }
-      if (from > 0) {
-        scrollAtKeystroke.push(view.scrollDOM.scrollTop);
       }
     }
     return origDispatch(...args);
