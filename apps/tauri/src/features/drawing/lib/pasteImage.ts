@@ -74,9 +74,13 @@ export function hasPasteContent(
  *  re-encoded to PNG via a canvas (Decision B — done feature-locally). */
 export async function buildImageFile(read: PastedImageData): Promise<File> {
   if (read.kind === "encoded") {
-    return new File([read.data], `pasted-image.${imageExtension(read.mime)}`, {
-      type: read.mime,
-    });
+    return new File(
+      [read.data as unknown as BlobPart],
+      `pasted-image.${imageExtension(read.mime)}`,
+      {
+        type: read.mime,
+      },
+    );
   }
   return await encodeRgbaToPngFile(read.data, read.width, read.height);
 }

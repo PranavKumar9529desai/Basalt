@@ -72,7 +72,9 @@ async function routePaste(format: boolean): Promise<void> {
   if (format) dt.setData(FORMAT_PASTE_MARKER, "1");
   if (image) {
     dt.items.add(
-      new File([image.data], "pasted-image.png", { type: "image/png" }),
+      new File([image.data as unknown as BlobPart], "pasted-image.png", {
+        type: "image/png",
+      }),
     );
     // Plugin path (Linux): raw RGBA pixels — ride the dimensions out of band
     // so the save boundary can re-encode a real PNG.
