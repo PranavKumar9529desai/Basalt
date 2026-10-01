@@ -148,23 +148,36 @@ function extractPreviewColors(
       (fallbackKey ? baseMap[fallbackKey] : undefined) ||
       "") as string;
 
+  const sanitize = (val: string, fallback: string) => {
+    if (!val || val.includes("var(") || val.startsWith("color-mix")) {
+      return fallback;
+    }
+    return val;
+  };
+
+  const textPrimary = get("text.primary", "palette.textPrimary");
+  const surface2 = get("surface.2", "palette.surface2");
+  const surface3 = get("surface.3", "palette.surface3") || surface2;
+  const rawHeading1 = get("editor.heading1");
+  const rawBorder = get("layout.border", "border.default");
+
   return {
-    surface1: get("surface.1", "palette.surface1"),
-    surface2: get("surface.2", "palette.surface2"),
-    surface3: get("surface.3", "palette.surface3") || get("surface.2", "palette.surface2"),
-    heading1: get("editor.heading1") || get("text.primary", "palette.textPrimary"),
-    textPrimary: get("text.primary", "palette.textPrimary"),
-    textMuted: get("text.muted", "palette.textMuted"),
-    accent: get("accent.primary", "palette.accent"),
-    border: get("layout.border", "border.default"),
-    codeBg: get("editor.codeBg", "surface.2"),
-    syntaxKeyword: get("syntax.keyword", "palette.codeKeyword"),
-    syntaxVariable: get("syntax.variable", "palette.codeVariable"),
-    syntaxFunction: get("syntax.function", "palette.codeFunction"),
-    syntaxString: get("syntax.string", "palette.codeString"),
-    syntaxComment: get("syntax.comment", "palette.codeComment"),
-    syntaxOperator: get("syntax.operator", "palette.codeOperator"),
-    stateSuccess: get("state.success", "palette.success"),
+    surface1: sanitize(get("surface.1", "palette.surface1"), "#121212"),
+    surface2: sanitize(surface2, "#181818"),
+    surface3: sanitize(surface3, surface2),
+    heading1: sanitize(rawHeading1, textPrimary),
+    textPrimary: sanitize(textPrimary, "#f2f4f8"),
+    textMuted: sanitize(get("text.muted", "palette.textMuted"), "#8a8f9e"),
+    accent: sanitize(get("accent.primary", "palette.accent"), "#ff6a00"),
+    border: sanitize(rawBorder, surface3),
+    codeBg: sanitize(get("editor.codeBg", "surface.2"), surface2),
+    syntaxKeyword: sanitize(get("syntax.keyword", "palette.codeKeyword"), "#ff7315"),
+    syntaxVariable: sanitize(get("syntax.variable", "palette.codeVariable"), "#e06c75"),
+    syntaxFunction: sanitize(get("syntax.function", "palette.codeFunction"), "#f97316"),
+    syntaxString: sanitize(get("syntax.string", "palette.codeString"), "#98c379"),
+    syntaxComment: sanitize(get("syntax.comment", "palette.codeComment"), "#5c6370"),
+    syntaxOperator: sanitize(get("syntax.operator", "palette.codeOperator"), "#abb2bf"),
+    stateSuccess: sanitize(get("state.success", "palette.success"), "#22c55e"),
   };
 }
 

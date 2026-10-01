@@ -404,10 +404,47 @@ function drawSettingsIcon(
 
 export function drawThemePreviewToCanvas(
   ctx: CanvasRenderingContext2D,
-  colors: ThemePreviewColors,
+  rawColors: ThemePreviewColors,
 ): void {
-  const surface3 = colors.surface3 || colors.surface2;
-  const headingColor = colors.heading1 || colors.textPrimary;
+  const safeColor = (c: string | undefined, fallback: string) => {
+    if (!c || c.includes("var(") || c.startsWith("color-mix")) return fallback;
+    return c;
+  };
+  const surface1 = safeColor(rawColors.surface1, "#0d0e12");
+  const surface2 = safeColor(rawColors.surface2, "#14151a");
+  const surface3 = safeColor(rawColors.surface3, surface2);
+  const textPrimary = safeColor(rawColors.textPrimary, "#f2f4f8");
+  const textMuted = safeColor(rawColors.textMuted, "#8a8f9e");
+  const accent = safeColor(rawColors.accent, "#ff6a00");
+  const border = safeColor(rawColors.border, "#232530");
+  const codeBg = safeColor(rawColors.codeBg, surface2);
+  const headingColor = safeColor(rawColors.heading1, textPrimary);
+  const stateSuccess = safeColor(rawColors.stateSuccess, "#22c55e");
+  const syntaxKeyword = safeColor(rawColors.syntaxKeyword, accent);
+  const syntaxVariable = safeColor(rawColors.syntaxVariable, textPrimary);
+  const syntaxFunction = safeColor(rawColors.syntaxFunction, accent);
+  const syntaxString = safeColor(rawColors.syntaxString, stateSuccess);
+  const syntaxComment = safeColor(rawColors.syntaxComment, textMuted);
+  const syntaxOperator = safeColor(rawColors.syntaxOperator, accent);
+
+  const colors: ThemePreviewColors = {
+    surface1,
+    surface2,
+    surface3,
+    heading1: headingColor,
+    textPrimary,
+    textMuted,
+    accent,
+    border,
+    codeBg,
+    syntaxKeyword,
+    syntaxVariable,
+    syntaxFunction,
+    syntaxString,
+    syntaxComment,
+    syntaxOperator,
+    stateSuccess,
+  };
 
   // 0. Base Canvas Fill (Editor Surface 1)
   ctx.fillStyle = colors.surface1;
@@ -821,46 +858,32 @@ export function drawThemePreviewToCanvas(
   ctx.fillText("Ln 1, Col 1  •  UTF-8  •  Spaces: 2", 585, 471.5);
 }
 
-const themeCanvasCache = new Map<string, HTMLCanvasElement>();
-
 /**
  * Returns a pre-rendered offscreen canvas holding the hardware texture for a theme.
- * Renders in <0.05ms on first access and cached permanently in memory.
  */
 export function getOrCreateThemeCanvas(
   theme: ThemeMeta,
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
-  let canvas = themeCanvasCache.get(theme.id);
-  if (!canvas) {
-    canvas = document.createElement("canvas");
-    canvas.width = 760;
-    canvas.height = 480;
-    try {
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        const colors =
-          theme.previewColors ??
-          (theme.mode === "light" ? FALLBACK_LIGHT : FALLBACK_DARK);
-        drawThemePreviewToCanvas(ctx, colors);
-      }
-    } catch {
-      // jsdom headless fallback
+  const canvas = document.createElement("canvas");
+  canvas.width = 760;
+  canvas.height = 480;
+  try {
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const colors =
+        theme.previewColors ??
+        (theme.mode === "light" ? FALLBACK_LIGHT : FALLBACK_DARK);
+      drawThemePreviewToCanvas(ctx, colors);
     }
-    themeCanvasCache.set(theme.id, canvas);
+  } catch {
+    // jsdom headless fallback
   }
   return canvas;
 }
 
-/**
- * Pre-warms hardware canvas textures for all themes.
- * Runs in <3ms for the entire 56-theme catalog.
- */
-export function prewarmThemePreviews(themeList: ThemeMeta[]): void {
-  if (typeof document === "undefined") return;
-  for (const theme of themeList) {
-    getOrCreateThemeCanvas(theme);
-  }
+export function prewarmThemePreviews(_themeList: ThemeMeta[]): void {
+  // Direct DOM canvas rendering eliminates the need for 56 offscreen GPU textures
 }
 
 export function getThemePreviewUrl(theme: ThemeMeta): string {
@@ -878,10 +901,10 @@ export function getThemePreviewUrl(theme: ThemeMeta): string {
 /**
  * ThemePreviewCard — Hardware-accelerated GPU Canvas theme preview (ADR-002 / T1).
  *
- * Implemented with a direct <canvas> element blitted from pre-warmed GPU texture cache:
+ * Implemented with a direct <canvas> element drawn on theme change:
  * - 0ms vector re-rasterization on CSS transform/scale in WebKitGTK
  * - 0ms SVG XML parsing
- * - Blits in 0.005ms from offscreen canvas
+ * - Renders in <0.05ms directly to the element canvas
  * - Semantic sr-only DOM for accessibility and test specs
  */
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
@@ -895,11 +918,11 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
         const targetCtx = targetCanvas.getContext("2d");
         if (!targetCtx) return;
 
-        const cached = getOrCreateThemeCanvas(theme);
-        if (cached) {
-          targetCtx.clearRect(0, 0, 760, 480);
-          targetCtx.drawImage(cached, 0, 0);
-        }
+        targetCtx.clearRect(0, 0, 760, 480);
+        const colors =
+          theme.previewColors ??
+          (theme.mode === "light" ? FALLBACK_LIGHT : FALLBACK_DARK);
+        drawThemePreviewToCanvas(targetCtx, colors);
       } catch {
         // jsdom headless fallback
       }

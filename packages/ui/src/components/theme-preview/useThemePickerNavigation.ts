@@ -19,12 +19,12 @@ export interface UseThemePickerNavigationOptions {
 }
 
 /**
- * Held-key floor. OS auto-repeat fires every ~30ms, which restarts the card
- * transitions before they finish and piles mount work on top of them. Manual
- * taps (`repeat: false`) are never throttled — a deliberate second tap is
- * already slower than this floor.
+ * Held-key floor. OS auto-repeat fires every ~25-30ms. With discrete instant
+ * paging, a 50ms interval allows fast, fluid held-key scrolling (~20 steps/sec)
+ * without thrashing the render pipeline. Manual taps (`repeat: false`) are
+ * never throttled.
  */
-export const REPEAT_STEP_INTERVAL_MS = 120;
+export const REPEAT_STEP_INTERVAL_MS = 50;
 
 /**
  * useThemePickerNavigation — Keyboard & gesture input engine for the Theme Carousel (T4).
