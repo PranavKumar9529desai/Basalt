@@ -20,7 +20,6 @@ export interface ThemeCarouselProps {
 // Cards rendered either side of the centre: VISIBLE_HALF is the fan the user
 // sees. In the 7-slot pool, 2 additional slots act as offscreen staged slots.
 const VISIBLE_HALF = 2;
-const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 /**
  * ThemeCarousel — Omarchy-inspired 3D / 2.5D Coverflow Stage (ADR-002 / T2).
@@ -198,10 +197,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 transform: `translate3d(${translateX}px, 0, 0) scale(${scale})`,
                 opacity: staged ? 0 : opacity,
                 zIndex,
-                transition: staged
-                  ? "none"
-                  : `transform 100ms ${EASE}, opacity 100ms ${EASE}`,
-                willChange: absOffset <= 1 ? "transform" : undefined,
+                transition: "none",
                 visibility: staged ? "hidden" : undefined,
                 contain: "layout paint style",
               }}
