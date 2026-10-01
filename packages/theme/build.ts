@@ -108,6 +108,8 @@ type ThemeMode = "dark" | "light";
 export interface ThemePreviewColors {
   surface1: string;
   surface2: string;
+  surface3?: string;
+  heading1?: string;
   textPrimary: string;
   textMuted: string;
   accent: string;
@@ -149,6 +151,8 @@ function extractPreviewColors(
   return {
     surface1: get("surface.1", "palette.surface1"),
     surface2: get("surface.2", "palette.surface2"),
+    surface3: get("surface.3", "palette.surface3") || get("surface.2", "palette.surface2"),
+    heading1: get("editor.heading1") || get("text.primary", "palette.textPrimary"),
     textPrimary: get("text.primary", "palette.textPrimary"),
     textMuted: get("text.muted", "palette.textMuted"),
     accent: get("accent.primary", "palette.accent"),
@@ -223,6 +227,16 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
   lines.push("  --input: var(--sat-layout-border);");
   lines.push("  --ring: var(--sat-control-focus-ring);");
   lines.push("  --radius: var(--sat-layout-radius-md);");
+  lines.push("  /* obsidian bridge vars */");
+  lines.push("  --text-normal: var(--sat-text-primary);");
+  lines.push("  --text-muted: var(--sat-text-muted);");
+  lines.push("  --text-faint: var(--sat-text-muted);");
+  lines.push("  --background-primary: var(--sat-surface-1);");
+  lines.push("  --background-secondary: var(--sat-surface-2);");
+  lines.push("  --background-secondary-alt: var(--sat-surface-3);");
+  lines.push("  --background-modifier-border: var(--sat-layout-border);");
+  lines.push("  --interactive-accent: var(--sat-accent-primary);");
+  lines.push("  --interactive-accent-hover: var(--sat-accent-strong);");
   lines.push("}");
 
   for (const theme of themes) {
@@ -253,6 +267,8 @@ export type ThemeMode = "dark" | "light";
 export interface ThemePreviewColors {
   surface1: string;
   surface2: string;
+  surface3?: string;
+  heading1?: string;
   textPrimary: string;
   textMuted: string;
   accent: string;
