@@ -51,7 +51,12 @@ class DrawingWidget extends WidgetType {
       wrapper.appendChild(codeBtn);
     }
 
-    const cached = drawingSvgCache.get(this.path);
+    const themeMode =
+      typeof document !== "undefined"
+        ? document.documentElement.dataset.themeMode ?? "dark"
+        : "dark";
+    const cacheKey = `${themeMode}:${this.path}`;
+    const cached = drawingSvgCache.get(cacheKey);
     if (cached) {
       const holder = document.createElement("div");
       holder.className = "cm-embed-drawing-svg";
@@ -79,7 +84,12 @@ class DrawingWidget extends WidgetType {
       const svg = await getDrawingSvg(this.path);
       if (!view.dom.isConnected) return;
       if (!svg) return;
-      drawingSvgCache.set(this.path, svg);
+      const themeMode =
+        typeof document !== "undefined"
+          ? document.documentElement.dataset.themeMode ?? "dark"
+          : "dark";
+      const cacheKey = `${themeMode}:${this.path}`;
+      drawingSvgCache.set(cacheKey, svg);
       placeholder.remove();
       const holder = document.createElement("div");
       holder.className = "cm-embed-drawing-svg";

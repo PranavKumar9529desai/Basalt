@@ -22,6 +22,7 @@ import type {
   ExcalidrawSceneData,
 } from "../types";
 import { CANVAS_BG } from "../lib/scene";
+import { detectTheme } from "../lib/export";
 import { loadDefaultLibraries } from "../lib/defaultLibraries";
 import { useLeafServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
@@ -92,13 +93,6 @@ export interface ExcalidrawWrapperProps {
   onApiReady?: (api: ExcalidrawImperativeAPI) => void;
 }
 
-/** Read the binary mode signal written by ThemeProvider — never parse theme ids. */
-function detectTheme(): "light" | "dark" {
-  if (typeof document === "undefined") return "dark";
-  const m = document.documentElement.dataset.themeMode;
-  if (m === "light") return "light";
-  return "dark";
-}
 
 const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   canvasActions: {

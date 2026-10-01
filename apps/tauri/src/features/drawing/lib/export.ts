@@ -21,18 +21,27 @@ export interface ExportSceneOptions {
   background?: ExportBackground;
 }
 
-function exportAppState(
+/** Read the binary mode signal written by ThemeProvider — never parse theme ids. */
+export function detectTheme(): "light" | "dark" {
+  if (typeof document === "undefined") return "dark";
+  const m = document.documentElement.dataset.themeMode;
+  if (m === "light") return "light";
+  return "dark";
+}
+
+export function exportAppState(
   appState: Partial<ExcalidrawAppStateStub> | undefined,
   background: ExportBackground,
 ): Partial<Omit<AppState, "offsetTop" | "offsetLeft">> {
-  const exportWithDarkMode = appState?.theme === "dark";
+  const theme = appState?.theme ?? detectTheme();
+  const exportWithDarkMode = theme === "dark";
   // ExcalidrawAppStateStub's loose shapes (e.g. zoom) don't satisfy the
   // branded AppState types; the original code cast similarly.
   return {
     ...appState,
     exportBackground: background === "theme",
     exportWithDarkMode,
-    theme: appState?.theme,
+    theme,
     viewBackgroundColor:
       background === "theme"
         ? exportWithDarkMode
