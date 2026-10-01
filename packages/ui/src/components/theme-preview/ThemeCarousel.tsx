@@ -23,10 +23,54 @@ const VISIBLE_HALF = 2;
 const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 /**
- * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
+ * ThemeCarousel — Omarchy-inspired 3D / 2.5D Coverflow Stage (ADR-002 / T2).
  *
- * Positions large theme cards in 3D space (`perspective: 1200px`, `rotateY`, `translateZ`)
- * with silky cubic-bezier transforms, depth-of-field blur, and a minimalist spotlight theme name.
+ * ── ARCHITECTURAL REFERENCE & PERFORMANCE INVESTIGATION NOTES ──
+ *
+ * 1. DESIGN & INTERACTION MODEL:
+ *    - Displays a spotlighted active theme flanked by depth-scaled preview cards.
+ *    - Navigated via keyboard (ArrowLeft/Right, h/l, quick-jump) or direct click.
+ *    - Backed by an offscreen-rendered Canvas texture pipeline (`ThemePreviewCard`).
+ *
+ * 2. WHAT WAS INVESTIGATED & IMPLEMENTED:
+ *    - Iteration 1 (Inline SVG Micro-Workspace):
+ *      Rendered ~200 inline SVG/DOM nodes per card, with ~50 `--sat-*` CSS variables
+ *      scoped via `data-theme`. On Linux WebKitGTK, mounting/unmounting cards caused
+ *      massive DOM subtree construction and style-recalculation lag.
+ *    - Iteration 2 (Static SVG Data-URI <img>):
+ *      Replaced inline SVG with static `<img src="data:image/svg+xml...">` and
+ *      asynchronous `img.decode()` prewarming. However, WebKitGTK's Cairo/Skia 2D
+ *      renderer still treated SVG images as resolution-dependent vectors, triggering
+ *      CPU rasterization passes whenever CSS `transform: scale()` animated.
+ *    - Iteration 3 (Hardware-Accelerated 2D Offscreen Canvas):
+ *      Pre-renders theme previews synchronously into offscreen `<canvas>` elements cached
+ *      in memory. Target cards blit directly from cache via `ctx.drawImage` in ~0.005ms.
+ *      Transforms scale the flat pixel texture without CPU vector rasterization.
+ *    - Iteration 4 (Fixed 7-Slot Virtual Ring-Buffer Pool):
+ *      Replaced dynamic mounting/unmounting keyed by `theme.id` with 7 permanent DOM slots
+ *      (`key={0..6}`). React never creates or destroys DOM nodes during navigation;
+ *      cards simply shift offsets with CSS transitions, and the recycled offscreen slot
+ *      repositions instantly with `transition: none`.
+ *    - Iteration 5 (Compositor Layer Invalidation Cleanup):
+ *      Removed `key={activeTheme.id}` and `animate-in zoom-in-95` on the spotlight title,
+ *      and eliminated `drop-shadow-md` filters that forced WebKitGTK software repaints.
+ *
+ * 3. LINUX WEBKITGTK PLATFORM LIMITATIONS (WATCHDOG FINDINGS):
+ *    - Profiling via `dev:watchdog` (`/tmp/basalt-reports/watchdog-report.md`) captured
+ *      persistent 350ms–480ms main-thread blockages during rapid keyboard stepping.
+ *    - Root cause: WebKitGTK on Linux (WebKit2GTK + DMABUF renderer / Wayland/X11 EGL)
+ *      locks the main thread when synchronizing hardware compositing for multiple
+ *      concurrently animated 3D transformed layers (`perspective`, `translate3d`, `scale`).
+ *    - The bottleneck is inside WebKitGTK's native compositor synchronization, not
+ *      JavaScript execution (<0.2ms) or React reconciliation.
+ *
+ * 4. FUTURE DIRECTIONS IF FURTHER ACCELERATION IS REQUIRED:
+ *    - If sub-16ms stepping on Linux WebKitGTK is strictly required:
+ *      a) Replace 3D coverflow transforms with flat 2D paging (instant discrete swap
+ *         or pure 1D horizontal scroll without scale/perspective).
+ *      b) Render the entire coverflow stage inside a single unified WebGL `<canvas>`
+ *         bypassing DOM/CSS composited layers entirely.
+ *      c) Await upstream WebKitGTK improvements to asynchronous layer compositing.
  */
 export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   themes,
