@@ -1,7 +1,6 @@
 import { themes } from "@workspace/theme/manifest";
 import {
   ThemeCarousel,
-  prewarmThemePreviews,
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
 import React, { useCallback, useEffect, useState } from "react";
@@ -37,10 +36,9 @@ export const ThemePickerModal: React.FC = () => {
 
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // When modal opens, sync activeIndex to initialThemeId and pre-warm image decode cache
+  // When modal opens, sync activeIndex to initialThemeId
   useEffect(() => {
     if (isOpen) {
-      prewarmThemePreviews(themes);
       const targetId = initialThemeId || "dark";
       const found = themes.findIndex((t) => t.id === targetId);
       setActiveIndex(found >= 0 ? found : 0);

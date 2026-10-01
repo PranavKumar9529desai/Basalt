@@ -78,13 +78,13 @@
   --sat-editor-font-size: 16px;
   --sat-editor-line-height: 1.6;
   --sat-editor-readable-width: 700px;
-  --sat-editor-heading1: var(--h1-color, var(--sat-text-primary));
-  --sat-editor-heading2: var(--h2-color, var(--sat-text-primary));
-  --sat-editor-heading3: var(--h3-color, var(--sat-text-primary));
-  --sat-editor-heading4: var(--h4-color, var(--sat-text-primary));
-  --sat-editor-heading5: var(--h5-color, var(--sat-text-primary));
-  --sat-editor-heading6: var(--h6-color, var(--sat-text-primary));
-  --sat-editor-heading7: var(--h6-color, var(--sat-text-muted));
+  --sat-editor-heading1: #f2f4f8;
+  --sat-editor-heading2: #f2f4f8;
+  --sat-editor-heading3: #f2f4f8;
+  --sat-editor-heading4: #f2f4f8;
+  --sat-editor-heading5: #f2f4f8;
+  --sat-editor-heading6: #f2f4f8;
+  --sat-editor-heading7: #cbd5e1;
   --sat-editor-title-size: 2em;
   --sat-editor-title-weight: 700;
   --sat-editor-title-line-height: 1.15;
@@ -110,7 +110,7 @@
   --sat-editor-inline-bg: #121318;
   --sat-editor-hr: var(--sat-layout-border);
   --sat-editor-blockquote-border: var(--sat-accent-primary);
-  --sat-editor-blockquote-text: var(--sat-text-muted);
+  --sat-editor-blockquote-text: #cbd5f5;
   --sat-editor-code-bg: #121318;
   --sat-editor-code-muted: #8a8f9e;
   --sat-editor-code-hover-bg: #1e2029;
@@ -182,16 +182,6 @@
   --input: var(--sat-layout-border);
   --ring: var(--sat-control-focus-ring);
   --radius: var(--sat-layout-radius-md);
-  /* obsidian bridge vars */
-  --text-normal: var(--sat-text-primary);
-  --text-muted: var(--sat-text-muted);
-  --text-faint: var(--sat-text-muted);
-  --background-primary: var(--sat-surface-1);
-  --background-secondary: var(--sat-surface-2);
-  --background-secondary-alt: var(--sat-surface-3);
-  --background-modifier-border: var(--sat-layout-border);
-  --interactive-accent: var(--sat-accent-primary);
-  --interactive-accent-hover: var(--sat-accent-strong);
 }
 
 [data-theme="ayu-dark"] {
