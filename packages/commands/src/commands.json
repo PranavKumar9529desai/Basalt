@@ -162,6 +162,12 @@
     "icon": "IconPencil"
   },
   {
+    "id": "dev:bench:theme-carousel",
+    "name": "Run Theme Carousel Benchmark",
+    "category": "App",
+    "icon": "IconPalette"
+  },
+  {
     "id": "dev:bench:all",
     "name": "Run All Surface Benchmarks",
     "category": "App",

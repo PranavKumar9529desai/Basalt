@@ -1,6 +1,7 @@
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconBook,
   IconCalendar,
   IconCalendarEvent,
   IconCalendarMonth,
@@ -41,6 +42,7 @@ import type { ComponentType } from "react";
 const ICONS: Record<string, ComponentType<{ size?: number }>> = {
   IconArrowLeft,
   IconArrowRight,
+  IconBook,
   IconCalendar,
   IconCalendarEvent,
   IconCalendarMonth,
