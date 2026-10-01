@@ -17,12 +17,9 @@ export interface ThemeCarouselProps {
   className?: string;
 }
 
-// Cards rendered either side of the centre: `VISIBLE_HALF` is the fan the user
-// sees, and the staged slot is mounted one step early but hidden, because the
-// window is keyed by `theme.id` — a card that mounts at the visible edge pops
-// into place and pays its mount cost inside the band.
+// Cards rendered either side of the centre: VISIBLE_HALF is the fan the user
+// sees. In the 7-slot pool, 2 additional slots act as offscreen staged slots.
 const VISIBLE_HALF = 2;
-const MOUNT_HALF = VISIBLE_HALF + 1;
 const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 /**
@@ -69,30 +66,39 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     [],
   );
 
-  // Window: VISIBLE_HALF cards each side of the active index, plus one staged
-  // (hidden, pre-mounted) slot each side. Nothing is unmounted while it is
-  // visible, so a step only ever mounts/unmounts a hidden card.
-  const visibleCards = useMemo(() => {
+  // Fixed 7-slot virtual pool: exactly 7 physical DOM slots are mounted once and
+  // never unmounted. On activeIndex change, cards smoothly shift positions via
+  // translate3d transforms, and only the recycled offscreen slot repositions instantly.
+  const slotCards = useMemo(() => {
     const count = themes.length;
     if (count <= VISIBLE_HALF * 2) {
       return themes.map((theme, index) => {
         const offset = index - activeIndex;
-        return { theme, index, offset, absOffset: Math.abs(offset) };
+        return {
+          slotKey: theme.id,
+          theme,
+          index,
+          offset,
+          absOffset: Math.abs(offset),
+        };
       });
     }
 
-    // 2*half+1 slots must stay distinct — wrap-around would render the same
-    // theme twice (duplicate React keys) on short lists.
-    const half = count >= MOUNT_HALF * 2 + 1 ? MOUNT_HALF : VISIBLE_HALF;
-    const list = [];
-    for (let offset = -half; offset <= half; offset++) {
-      const index = (activeIndex + offset + count) % count;
-      const theme = themes[index];
-      if (theme) {
-        list.push({ theme, index, offset, absOffset: Math.abs(offset) });
-      }
-    }
-    return list;
+    return [0, 1, 2, 3, 4, 5, 6].map((slotIndex) => {
+      let diff = (((slotIndex - (activeIndex % 7)) % 7) + 7) % 7;
+      if (diff > 3) diff -= 7;
+      const offset = diff;
+      const absOffset = Math.abs(offset);
+      const index = (((activeIndex + offset) % count) + count) % count;
+      const theme = themes[index]!;
+      return {
+        slotKey: slotIndex,
+        theme,
+        index,
+        offset,
+        absOffset,
+      };
+    });
   }, [themes, activeIndex]);
 
   return (
@@ -128,7 +134,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           <IconChevronRight size={22} stroke={2} />
         </Button>
 
-        {visibleCards.map(({ theme, index, offset, absOffset }) => {
+        {slotCards.map(({ slotKey, theme, index, offset, absOffset }) => {
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
           const staged = absOffset > VISIBLE_HALF;
@@ -143,12 +149,14 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
 
           return (
             <div
-              key={theme.id}
+              key={slotKey}
               style={{
                 transform: `translate3d(${translateX}px, 0, 0) scale(${scale})`,
                 opacity: staged ? 0 : opacity,
                 zIndex,
-                transition: `transform 100ms ${EASE}, opacity 100ms ${EASE}, visibility 0s${staged ? " 100ms" : ""}`,
+                transition: staged
+                  ? "none"
+                  : `transform 100ms ${EASE}, opacity 100ms ${EASE}`,
                 willChange: absOffset <= 1 ? "transform" : undefined,
                 visibility: staged ? "hidden" : undefined,
                 contain: "layout paint style",
