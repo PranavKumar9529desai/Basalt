@@ -67,4 +67,12 @@ describe("LeafIcon", () => {
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
   });
+
+  it("falls back to specialized extension when leafKind is default markdown", () => {
+    const { container } = render(
+      <LeafIcon path="/vault/diagram.excalidraw.md" leafKind="markdown" />,
+    );
+    const svg = container.querySelector("svg");
+    expect(svg).toBeInTheDocument();
+  });
 });

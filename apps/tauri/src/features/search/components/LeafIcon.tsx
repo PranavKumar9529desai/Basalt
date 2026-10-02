@@ -22,7 +22,11 @@ export const LeafIcon = memo(function LeafIcon({
   size = 16,
   stroke = 1.5,
 }: LeafIconProps) {
-  const leafType = leafKind ?? leafRegistry.leafTypeForPath(path) ?? "markdown";
+  const leafType =
+    (leafKind && leafKind !== "markdown" ? leafKind : null) ??
+    leafRegistry.leafTypeForPath(path) ??
+    leafKind ??
+    "markdown";
   const descriptor = leafRegistry.get(leafType);
   const Icon = descriptor?.icon ?? IconFileText;
 

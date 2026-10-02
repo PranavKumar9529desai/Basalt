@@ -83,9 +83,11 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     selectedItem?.type === "match" ? selectedItem : undefined;
 
   const selectedLeafType = selectedMatch
-    ? (selectedMatch.file.leafKind ??
-      leafRegistry.leafTypeForPath(selectedMatch.file.path) ??
-      "markdown")
+    ? (selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
+        ? selectedMatch.file.leafKind
+        : leafRegistry.leafTypeForPath(selectedMatch.file.path) ??
+          selectedMatch.file.leafKind ??
+          "markdown")
     : "markdown";
   const customPreview = previewRegistry.get(selectedLeafType);
 
