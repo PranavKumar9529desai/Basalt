@@ -97,20 +97,27 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
   // Identify which node matched the search query or matchText
   const matchedNodeId = useMemo(() => {
     if (!doc || !doc.nodes || doc.nodes.length === 0) return null;
-    const target = (matchText || query || "").trim().toLowerCase();
-    if (!target) return doc.nodes[0]?.id ?? null;
+    const target = (matchText || "").trim().toLowerCase();
+    const q = (query || "").trim().toLowerCase();
+    if (!target && !q) return doc.nodes[0]?.id ?? null;
+
+    const matches = (s?: string) => {
+      if (!s) return false;
+      const lower = s.toLowerCase();
+      return (target ? lower.includes(target) : false) || (q ? lower.includes(q) : false);
+    };
 
     for (const node of doc.nodes) {
-      if (node.type === "text" && node.text.toLowerCase().includes(target)) {
+      if (node.type === "text" && matches(node.text)) {
         return node.id;
       }
-      if (node.type === "file" && node.file.toLowerCase().includes(target)) {
+      if (node.type === "file" && (matches(node.file) || matches(node.subpath))) {
         return node.id;
       }
-      if (node.type === "link" && node.url.toLowerCase().includes(target)) {
+      if (node.type === "link" && matches(node.url)) {
         return node.id;
       }
-      if (node.type === "group" && node.label?.toLowerCase().includes(target)) {
+      if (node.type === "group" && matches(node.label)) {
         return node.id;
       }
     }

@@ -74,17 +74,30 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
 
   // Identify which lane and card matches the search query or matchText
   const { matchedLaneIdx, matchedCardId } = useMemo(() => {
-    if (!board) return { matchedLaneIdx: 0, matchedCardId: null };
+    if (!board || board.lanes.length === 0) return { matchedLaneIdx: 0, matchedCardId: null };
 
-    const searchTarget = (matchText || query || "").trim().toLowerCase();
-    if (!searchTarget) return { matchedLaneIdx: 0, matchedCardId: null };
+    const cleanMatch = (matchText || "")
+      .replace(/^[-*]\s*\[.\]\s*/, "")
+      .trim()
+      .toLowerCase();
+    const cleanQuery = (query || "").trim().toLowerCase();
+    if (!cleanMatch && !cleanQuery) return { matchedLaneIdx: 0, matchedCardId: null };
 
     for (let li = 0; li < board.lanes.length; li++) {
       const lane = board.lanes[li];
+      if (
+        (cleanMatch && lane.title.toLowerCase().includes(cleanMatch)) ||
+        (cleanQuery && lane.title.toLowerCase().includes(cleanQuery))
+      ) {
+        return { matchedLaneIdx: li, matchedCardId: null };
+      }
       const cards = getCards(lane);
       for (const card of cards) {
         const fullCardText = [card.title_raw, ...card.lines].join(" ").toLowerCase();
-        if (fullCardText.includes(searchTarget)) {
+        if (
+          (cleanMatch && fullCardText.includes(cleanMatch)) ||
+          (cleanQuery && fullCardText.includes(cleanQuery))
+        ) {
           return { matchedLaneIdx: li, matchedCardId: card.title_raw };
         }
       }

@@ -6,6 +6,9 @@ import { IconPencil, IconPhotoOff } from "@tabler/icons-react";
 export interface DrawingPreviewProps {
   path: string;
   query?: string;
+  matchText?: string;
+  matchLine?: number;
+  rawContent?: string;
 }
 
 const previewCache = new Map<string, string>();
@@ -14,7 +17,7 @@ const previewCache = new Map<string, string>();
  * Rich vector SVG preview for Excalidraw drawings (.excalidraw and .excalidraw.md)
  * rendered directly inside the search modal preview pane.
  */
-export function DrawingPreview({ path }: DrawingPreviewProps) {
+export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
   const [svgHtml, setSvgHtml] = useState<string | null>(() => previewCache.get(path) ?? null);
   const [loading, setLoading] = useState<boolean>(() => !previewCache.has(path));
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +94,17 @@ export function DrawingPreview({ path }: DrawingPreviewProps) {
           <IconPencil size={13} className="text-[var(--sat-accent-primary)]" />
           <span>Excalidraw Vector Preview</span>
         </div>
-        <span className="text-[10px] opacity-75">Auto-scaled</span>
+        <div className="flex items-center gap-2">
+          {matchText && (
+            <div className="flex items-center gap-1 max-w-[260px] truncate text-[10px] bg-[var(--sat-surface-3)] px-2 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              <span className="text-[var(--sat-text-muted)]">Matched:</span>
+              <span className="font-semibold text-[var(--sat-text-primary)] truncate">
+                {matchText}
+              </span>
+            </div>
+          )}
+          <span className="text-[10px] opacity-75">Auto-scaled</span>
+        </div>
       </div>
       <div
         className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto [&>svg]:drop-shadow-sm"
