@@ -56,6 +56,21 @@ impl LeafKind {
             Self::Custom(s) => s.as_str(),
         }
     }
+
+    /// Inverse of [`LeafKind::as_str`] — the wire form is a plain string
+    /// (see the bincode note above), so anything reading a stored or
+    /// indexed kind parses it here. An unrecognised tag is a `Custom` kind:
+    /// a plugin leaf type is data, not an error.
+    pub fn from_str(s: &str) -> Self {
+        match s {
+            "markdown" => Self::Markdown,
+            "drawing" => Self::Drawing,
+            "canvas" => Self::Canvas,
+            "kanban" => Self::Kanban,
+            "calendar" => Self::Calendar,
+            other => Self::Custom(other.to_string()),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ import {
   IconArtboard,
   IconNetwork,
 } from "@tabler/icons-react";
-import { leafRegistry, viewRegistry, type LeafProps } from "@workspace/views";
+import { leafRegistry, previewRegistry, viewRegistry, type LeafProps } from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
@@ -73,6 +73,26 @@ const Kanban = lazy(() =>
 // resolved by `shared/resolveLeafType.ts`.
 const EventCalendar = lazy(() =>
   import("../features/calendar").then((m) => ({ default: m.EventCalendarView })),
+);
+
+// Import the COMPONENT module, not the feature barrel (same rule and reason
+// as Overlays.tsx): the barrels re-export the full leaf surface —
+// `features/canvas` pulls in `CanvasView` and its WebGL2 viewport — so a
+// barrel import would ship the whole canvas graph to render a preview card.
+const DrawingPreview = lazy(() =>
+  import("../features/drawing/components/DrawingPreview").then((m) => ({
+    default: m.DrawingPreview,
+  })),
+);
+const KanbanPreview = lazy(() =>
+  import("../features/kanban/components/KanbanPreview").then((m) => ({
+    default: m.KanbanPreview,
+  })),
+);
+const CanvasPreview = lazy(() =>
+  import("../features/canvas/components/CanvasPreview").then((m) => ({
+    default: m.CanvasPreview,
+  })),
 );
 
 /**
@@ -180,3 +200,21 @@ leafRegistry.register({
   extensions: [],
   component: EventCalendar,
 });
+
+// Rich previews for the search modal. Calendar notes are deliberately absent:
+// no CalendarPreview component exists yet, so they fall back to the markdown
+// PreviewView. That is a known gap, not an oversight — add a `calendar`
+// entry here once the card is built.
+previewRegistry.register({
+  type: "drawing",
+  component: DrawingPreview,
+});
+previewRegistry.register({
+  type: "kanban",
+  component: KanbanPreview,
+});
+previewRegistry.register({
+  type: "canvas",
+  component: CanvasPreview,
+});
+

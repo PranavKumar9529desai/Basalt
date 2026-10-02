@@ -47,7 +47,15 @@ fn bench_search_reindex(c: &mut Criterion) {
                     std::fs::create_dir_all(&dir).unwrap();
                     let mut index = TantivyIndex::open_or_create(&dir).expect("open_or_create");
                     for (path, title, body, tags) in &docs {
-                        index.update_document(path, title, body, tags).unwrap();
+                        index
+                            .update_document(
+                                path,
+                                title,
+                                body,
+                                tags,
+                                &basalt_types::LeafKind::Markdown,
+                            )
+                            .unwrap();
                     }
                     index.commit().unwrap();
                     (dir, index)
@@ -60,6 +68,7 @@ fn bench_search_reindex(c: &mut Criterion) {
                                 black_box(title),
                                 black_box(body),
                                 black_box(tags),
+                                &basalt_types::LeafKind::Markdown,
                             )
                             .unwrap();
                     }

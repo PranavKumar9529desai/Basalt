@@ -1,14 +1,16 @@
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
+import { leafRegistry, previewRegistry } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
+import { LeafIcon } from "./LeafIcon";
 import type { FileMatch, LineMatch, PreviewDeps } from "../types";
 
 /** Centered placeholder for an empty pane. */
@@ -80,6 +82,13 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const selectedMatch =
     selectedItem?.type === "match" ? selectedItem : undefined;
 
+  const selectedLeafType = selectedMatch
+    ? (selectedMatch.file.leafKind ??
+      leafRegistry.leafTypeForPath(selectedMatch.file.path) ??
+      "markdown")
+    : "markdown";
+  const customPreview = previewRegistry.get(selectedLeafType);
+
   const virtualizer = useVirtualizer({
     count: flatItems.length,
     getScrollElement: () => scrollRef.current,
@@ -93,9 +102,32 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [searchSelectedIndex, selectedFlatIndex, virtualizer]);
 
+  const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+
   useEffect(() => {
-    if (selectedMatch?.file.path) void loadPreview(selectedMatch.file.path);
-  }, [selectedMatch?.file.path, loadPreview]);
+    const targetPath = selectedMatch?.file.path;
+    if (!targetPath) return;
+
+    if (previewPath === targetPath && previewText !== null) return;
+
+    const isCached =
+      useSearchStore.getState().previewCache[targetPath] !== undefined;
+    if (isCached) {
+      void loadPreview(targetPath);
+      return;
+    }
+
+    clearTimeout(previewDebounceRef.current);
+    previewDebounceRef.current = setTimeout(() => {
+      void loadPreview(targetPath);
+    }, 70);
+
+    return () => {
+      clearTimeout(previewDebounceRef.current);
+    };
+  }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 
   const showCount = searchQuery.trim().length > 0;
 
@@ -108,6 +140,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   useEffect(() => {
     return () => {
       clearTimeout(debounceRef.current);
+      clearTimeout(previewDebounceRef.current);
     };
   }, []);
 
@@ -196,7 +229,14 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               </span>
             )}
           </div>
-          <div className="flex items-center justify-center px-4 py-3 text-center">
+          <div className="flex items-center justify-center gap-2 px-4 py-3 text-center">
+            {selectedMatch && (
+              <LeafIcon
+                path={selectedMatch.file.path}
+                leafKind={selectedMatch.file.leafKind}
+                className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
+              />
+            )}
             <span className="truncate text-[12px] font-medium text-[var(--sat-text-primary)]">
               {selectedMatch ? selectedMatch.file.title : "Preview"}
             </span>
@@ -269,40 +309,54 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           </div>
 
           <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
-            {selectedMatch && previewText !== null && (
-              <div
-                className={
-                  previewPath === selectedMatch.file.path
-                    ? "h-full w-full"
-                    : "hidden"
-                }
-              >
-                <PreviewView
-                  text={previewText}
-                  path={previewPath ?? selectedMatch.file.path}
-                  matchLine={selectedMatch.match.lineNumber}
-                  highlights={selectedMatch.match.highlights}
-                  deps={previewDeps}
-                />
-              </div>
-            )}
             {previewError ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={previewError}
-              />
-            ) : selectedMatch &&
-              (previewPath !== selectedMatch.file.path || isPreviewLoading) ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Loading preview…"
               />
             ) : !selectedMatch ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text="Select a match to preview"
               />
-            ) : null}
+            ) : isPreviewLoading ||
+              previewPath !== selectedMatch.file.path ||
+              previewText === null ? (
+              <EmptyPane
+                icon={<IconFileSearch className="size-8" />}
+                text="Loading preview…"
+              />
+            ) : (
+              <div className="h-full w-full">
+                {customPreview ? (
+                  <Suspense
+                    fallback={
+                      <EmptyPane
+                        icon={<IconFileSearch className="size-8" />}
+                        text="Rendering preview…"
+                      />
+                    }
+                  >
+                    <customPreview.component
+                      key={selectedMatch.file.path}
+                      path={selectedMatch.file.path}
+                      query={searchQuery}
+                      matchLine={selectedMatch.match.lineNumber}
+                      matchText={selectedMatch.match.text}
+                      rawContent={previewText}
+                    />
+                  </Suspense>
+                ) : (
+                  <PreviewView
+                    text={previewText}
+                    path={selectedMatch.file.path}
+                    matchLine={selectedMatch.match.lineNumber}
+                    highlights={selectedMatch.match.highlights}
+                    deps={previewDeps}
+                  />
+                )}
+              </div>
+            )}
           </div>
         </div>
 

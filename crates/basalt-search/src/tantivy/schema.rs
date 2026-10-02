@@ -6,6 +6,7 @@ pub fn build_schema() -> (
     tantivy::schema::Field,
     tantivy::schema::Field,
     tantivy::schema::Field,
+    tantivy::schema::Field,
 ) {
     let mut builder = Schema::builder();
 
@@ -32,11 +33,19 @@ pub fn build_schema() -> (
         )
         .set_stored();
     let tags_field = builder.add_text_field("tags", tag_text);
+    // Leaf kind is metadata, never a search term — STORED only, no index. It
+    // MUST be persisted rather than re-derived at query time: the indexed
+    // `body` is the *extracted* text (drawing text elements, canvas JSON text),
+    // not the file on disk, so `classify_leaf(path, body)` cannot see the
+    // frontmatter that decides the kind and would report every drawing as
+    // `markdown`, leaving DrawingPreview unreachable from the search modal.
+    let leaf_kind_field = builder.add_text_field("leaf_kind", STORED);
     (
         builder.build(),
         path_field,
         title_field,
         body_field,
         tags_field,
+        leaf_kind_field,
     )
 }

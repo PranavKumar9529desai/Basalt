@@ -25,6 +25,7 @@ export interface LineMatch {
 export interface FileMatch {
   path: string;
   title: string;
+  leafKind?: string;
   score: number;
   matches: LineMatch[];
 }

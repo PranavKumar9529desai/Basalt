@@ -37,6 +37,7 @@ export const FileRow = memo(function FileRow({
     >
       <LeafIcon
         path={file.path}
+        leafKind={file.leafKind}
         className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
       />
       <span className="flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">

@@ -40,7 +40,15 @@ fn populate_index(dir: &std::path::Path, count: usize) -> TantivyIndex {
     let mut index = TantivyIndex::open_or_create(dir).expect("open_or_create");
     for i in 0..count {
         let (path, title, body, tags) = generate_doc(i, count);
-        index.update_document(&path, &title, &body, &tags).unwrap();
+        index
+            .update_document(
+                &path,
+                &title,
+                &body,
+                &tags,
+                &basalt_types::LeafKind::Markdown,
+            )
+            .unwrap();
     }
     index.commit().unwrap();
     index
