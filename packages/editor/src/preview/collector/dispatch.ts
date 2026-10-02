@@ -104,7 +104,7 @@ export function dispatchNodeCategory(
       if (!onActiveLine) {
         collector.addReplace(line.from, line.to, new HorizontalRuleWidget());
       }
-      return false;
+      return true;
     }
 
     case "HTMLBlock":
@@ -171,7 +171,7 @@ export function dispatchNodeCategory(
     case "InlineMathMark":
     case "BlockMathMark":
       handleMarkHidingNode(node, ctx, collector);
-      return false;
+      return true;
 
     default: {
       // Plugin seam: unknown node types get a block-widget pass before the
