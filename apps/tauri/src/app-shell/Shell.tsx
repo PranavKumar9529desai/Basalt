@@ -241,7 +241,10 @@ function Workspace() {
               onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
             />
           </div>
-          <HeaderBandRule className="col-start-1 -col-end-1 row-start-1 self-end" />
+          <HeaderBandRule
+            className="col-start-1 -col-end-1 row-start-1 self-end"
+            data-tauri-drag-region=""
+          />
         </RenderProbe>
 
         <RenderProbe id="dock-left">

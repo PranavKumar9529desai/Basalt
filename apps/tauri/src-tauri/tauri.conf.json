@@ -17,7 +17,7 @@
         "height": 600,
         "backgroundColor": "#0d0e12",
         "visible": true,
-        "decorations": true,
+        "decorations": false,
         "dragDropEnabled": false,
         "devtools": true
       }
