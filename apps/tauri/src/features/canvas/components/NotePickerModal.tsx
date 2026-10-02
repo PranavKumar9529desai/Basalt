@@ -88,7 +88,7 @@ export function NotePickerModal({
       }}
     >
       <DialogContent
-        overlayClassName="bg-black/50 backdrop-blur-xs"
+        overlayClassName="bg-[var(--sat-overlay-scrim)]/50"
         showCloseButton={false}
         aria-label="Pick note"
         className="flex w-full flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-lg"
