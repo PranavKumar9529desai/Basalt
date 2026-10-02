@@ -154,6 +154,7 @@ pub fn start_fused_indexing(
                                         &note.title,
                                         &note.content,
                                         &note.tags,
+                                        &note.leaf_kind,
                                     );
                                 }
                                 docs_since_commit += prepared_batch.len();
@@ -347,6 +348,7 @@ pub fn start_background_mtime_sync(
                                     &note.title,
                                     &note.content,
                                     &note.tags,
+                                    &note.leaf_kind,
                                 );
                             }
                             docs_since_commit += prepared_batch.len();

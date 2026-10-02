@@ -176,16 +176,18 @@ impl SearchState {
 
     /// Index or re-index a document into tantivy without re-adding it to nucleo.
     /// Used during background bulk indexing where nucleo already holds all paths.
+    /// `body` is the already-prepared indexed text and `leaf_kind` is the
+    /// classification from `prepare_note_batch`.
     pub fn update_document_tantivy_only(
         &mut self,
         path: &str,
         title: &str,
-        content: &str,
+        body: &str,
         tags: &str,
+        leaf_kind: &LeafKind,
     ) -> Result<()> {
-        let (body, kind) = prepare_document_search_body(Path::new(path), content);
         self.tantivy
-            .update_document(path, title, &body, tags, &kind)?;
+            .update_document(path, title, body, tags, leaf_kind)?;
         self.mark_pending();
         Ok(())
     }
@@ -413,5 +415,32 @@ mod tests {
         let file_results = state.search_files("uncommitted", 5);
         assert!(!file_results.is_empty());
         assert_eq!(file_results[0].path, note_path.to_str().unwrap());
+    }
+
+    /// Regression guard: update_document_tantivy_only must persist the passed
+    /// leaf_kind directly, ensuring stripped drawing/canvas text elements don't
+    /// cause an erroneous downgrade to Markdown.
+    #[test]
+    fn test_update_document_tantivy_only_preserves_leaf_kind() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::new();
+        let mut state = SearchState::open_or_create(dir.path(), &vault, &HashMap::new()).unwrap();
+
+        let drawing_path = "/vault/architecture.excalidraw.md";
+        state
+            .update_document_tantivy_only(
+                drawing_path,
+                "architecture",
+                "first arrow\nsecond arrow\ncircle node",
+                "",
+                &LeafKind::Drawing,
+            )
+            .unwrap();
+        state.commit().unwrap();
+
+        let results = state.search_content("first arrow", 5);
+        assert_eq!(results.files.len(), 1);
+        assert_eq!(results.files[0].path, drawing_path);
+        assert_eq!(results.files[0].leaf_kind, LeafKind::Drawing);
     }
 }

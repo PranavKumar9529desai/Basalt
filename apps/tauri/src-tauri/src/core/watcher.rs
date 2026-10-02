@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use basalt_types::is_searchable_path;
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
 use tauri::Emitter;
@@ -56,7 +57,7 @@ pub fn start_watcher(
                 }
             }
 
-            if changed_path.extension().and_then(|e| e.to_str()) == Some("md") {
+            if is_searchable_path(&changed_path) {
                 if let Ok(mut guard) = search_arc.write() {
                     if let Some(ref mut search) = *guard {
                         let path_str = changed_path.to_string_lossy().to_string();
