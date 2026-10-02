@@ -19,3 +19,4 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 /tmp-bench/
 plugins/**/ui/dist/
 plugins/**/ui/bun.lock
+omp-session-*.html

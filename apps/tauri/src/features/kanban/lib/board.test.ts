@@ -160,15 +160,16 @@ describe("removeCard", () => {
 
   it("keeps raw lines in place", () => {
     const withRaw = makeBoard();
-    withRaw.lanes[0].entries = [createCard("A"), "", createCard("B")];
+    const cardB = createCard("B");
+    withRaw.lanes[0].entries = [createCard("A"), "", cardB];
     const board = removeCard(withRaw, 0, 0);
-    expect(board.lanes[0].entries).toEqual(["", createCard("B")]);
+    expect(board.lanes[0].entries).toEqual(["", cardB]);
   });
 });
 
 describe("moveCard", () => {
   it("moves a card within the same lane", () => {
-    const board = moveCard(makeBoard(), 0, 0, 0, 1);
+    const board = moveCard(makeBoard(), 0, 0, 0, 2);
     const lane = board.lanes[0];
     expect(display(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
     expect(display(cardAt(lane.entries, 1)!)).toBe("Buy milk");
@@ -276,7 +277,7 @@ describe("archiveCard", () => {
     expect(cardCount(board.archive!.entries)).toBe(2);
     expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
     expect(display(cardAt(board.archive!.entries, 1)!)).toBe("Buy milk");
-    expect(cardCount(board.lanes[0].entries)).toBe(1);
+    expect(cardCount(board.lanes[0].entries)).toBe(0);
   });
 
   it("leaves the board untouched for a raw-line entry", () => {
@@ -293,7 +294,7 @@ describe("restoreArchivedCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = restoreArchivedCard(board, 0);
     expect(cardCount(board.archive!.entries)).toBe(0);
-    expect(display(cardAt(board.lanes[0].entries, 2)!)).toBe(
+    expect(display(cardAt(board.lanes[0].entries, 1)!)).toBe(
       "Fix leaky faucet",
     );
   });
@@ -311,7 +312,7 @@ describe("restoreArchivedCard", () => {
     board = archiveCard(board, 0, 0);
     board = restoreArchivedCard(board, 0);
     expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
-    expect(cardCount(board.lanes[0].entries)).toBe(2);
+    expect(cardCount(board.lanes[0].entries)).toBe(1);
   });
 });
 

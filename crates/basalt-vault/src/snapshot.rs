@@ -328,7 +328,7 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
     let pad_bytes = ((4 - (json_bytes.len() % 4)) % 4) as u32;
     buf.extend_from_slice(&pad_bytes.to_le_bytes());
     buf.extend_from_slice(&json_bytes);
-    buf.extend(std::iter::repeat(0u8).take(pad_bytes as usize));
+    buf.extend(std::iter::repeat_n(0u8, pad_bytes as usize));
     for e in &snap.edges {
         buf.extend_from_slice(&e.to_le_bytes());
     }
@@ -369,14 +369,14 @@ fn cc_clusters(node_count: usize, edges: &[u32]) -> Vec<u32> {
     let mut root_to_cluster = HashMap::new();
     let mut next_cluster = 0;
     let mut clusters = vec![0u32; node_count];
-    for i in 0..node_count {
+    for (i, cluster_slot) in clusters.iter_mut().enumerate() {
         let r = cc_find(&mut parent, i as u32);
         let cluster = *root_to_cluster.entry(r).or_insert_with(|| {
             let c = next_cluster;
             next_cluster += 1;
             c
         });
-        clusters[i] = cluster;
+        *cluster_slot = cluster;
     }
     clusters
 }
@@ -432,8 +432,10 @@ mod tests {
         };
         let edge_pairs: Vec<(u32, u32)> = snapshot
             .edges
-            .chunks_exact(2)
-            .map(|pair| (pair[0], pair[1]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[a, b]| (a, b))
             .collect();
 
         assert!(edge_pairs.contains(&(node_index("folder"), node_index("folder/sub"))));

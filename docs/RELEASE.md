@@ -60,7 +60,7 @@ Consequences:
 
 ## 3. Release checklist (follow exactly)
 
-1. **Bump version in ALL THREE places** — must stay in sync (currently `0.2.0`):
+1. **Bump version in ALL THREE places** — must stay in sync (currently `0.3.0`):
    - `apps/tauri/src-tauri/tauri.conf.json` → `"version"`
    - `apps/tauri/src-tauri/Cargo.toml` → `version`
    - `apps/tauri/package.json` → `"version"`

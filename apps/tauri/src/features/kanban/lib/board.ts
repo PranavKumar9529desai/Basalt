@@ -211,6 +211,8 @@ function updateCard(
   entryIndex: number,
   update: (card: Card) => Card,
 ): KanbanBoard {
+  const lane = board.lanes[laneIndex];
+  if (!lane || !isCardEntry(lane.entries, entryIndex)) return board;
   return mapBoard(board, (lanes) =>
     lanes.map((lane, li) => {
       if (li !== laneIndex) return lane;

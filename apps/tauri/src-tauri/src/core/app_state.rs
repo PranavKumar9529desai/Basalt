@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use basalt_search::SearchState;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 
+#[derive(Default)]
 pub struct FolderSuggestionCache {
     root: Option<PathBuf>,
     scanned_at: Option<Instant>,
@@ -28,16 +29,6 @@ impl FolderSuggestionCache {
             self.scanned_at = Some(Instant::now());
         }
         &self.folders
-    }
-}
-
-impl Default for FolderSuggestionCache {
-    fn default() -> Self {
-        Self {
-            root: None,
-            scanned_at: None,
-            folders: Vec::new(),
-        }
     }
 }
 

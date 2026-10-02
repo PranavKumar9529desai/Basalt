@@ -61,7 +61,14 @@ impl LeafKind {
     /// (see the bincode note above), so anything reading a stored or
     /// indexed kind parses it here. An unrecognised tag is a `Custom` kind:
     /// a plugin leaf type is data, not an error.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
+        Self::from(s)
+    }
+}
+
+impl From<&str> for LeafKind {
+    fn from(s: &str) -> Self {
         match s {
             "markdown" => Self::Markdown,
             "drawing" => Self::Drawing,
@@ -70,6 +77,14 @@ impl LeafKind {
             "calendar" => Self::Calendar,
             other => Self::Custom(other.to_string()),
         }
+    }
+}
+
+impl std::str::FromStr for LeafKind {
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(Self::from(s))
     }
 }
 

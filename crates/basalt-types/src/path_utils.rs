@@ -149,7 +149,7 @@ pub fn resolve_creation_path(
     if name.chars().all(|c| c == '/' || c == '\\') {
         return Err(PathError::OnlySeparators);
     }
-    if name.as_bytes().len() > 255 {
+    if name.len() > 255 {
         return Err(PathError::NameTooLong);
     }
     // Reject characters invalid on Windows (also conservative for Unix).

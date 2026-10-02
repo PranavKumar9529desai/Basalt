@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn status_and_color_round_trip() {
         let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Dentist\nSTATUS:COMPLETED\nX-BASALT-COLOR:teal\nEND:VEVENT\nEND:VCALENDAR\n```\n";
-        let mut model = crate::parse::parse_calendar(note).unwrap();
+        let model = crate::parse::parse_calendar(note).unwrap();
         assert_eq!(model.events[0].status.as_deref(), Some("COMPLETED"));
         assert_eq!(model.events[0].color.as_deref(), Some("teal"));
         let out = serialize_calendar(&model);
