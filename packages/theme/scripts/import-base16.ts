@@ -1,17 +1,110 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import {
-  convertOmarchyToBasalt,
-  rebuildTokens,
-  type OmarchyColors,
-} from "./import-omarchy.ts";
 
 const BASE_URL =
   "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11/base16";
 const CACHE_DIR = path.join(os.homedir(), ".cache/basalt/base16");
 const THEME_PACKAGE_ROOT = path.resolve(import.meta.dirname, "..");
 const BASALT_THEMES_DIR = path.resolve(THEME_PACKAGE_ROOT, "themes");
+
+export interface ColorPalette {
+  mode?: "dark" | "light";
+  accent?: string;
+  selection?: string;
+  muted?: string;
+  background?: string;
+  dark_background?: string;
+  darker_background?: string;
+  lighter_background?: string;
+  foreground?: string;
+  dark_foreground?: string;
+  light_foreground?: string;
+  bright_foreground?: string;
+  red?: string;
+  yellow?: string;
+  orange?: string;
+  green?: string;
+  cyan?: string;
+  blue?: string;
+  magenta?: string;
+  brown?: string;
+  bright_red?: string;
+  bright_yellow?: string;
+  bright_green?: string;
+  bright_cyan?: string;
+  bright_blue?: string;
+  bright_magenta?: string;
+  [key: string]: string | undefined;
+}
+
+export interface BasaltThemeJson {
+  id: string;
+  label: string;
+  mode: "dark" | "light";
+  description: string;
+  overrides: {
+    surface: {
+      "1": string;
+      "2": string;
+      "3": string;
+    };
+    text: {
+      primary: string;
+      muted: string;
+      inverse: string;
+    };
+    accent: {
+      primary: string;
+      strong: string;
+    };
+    layout: {
+      border: string;
+    };
+    editor: {
+      background: string;
+      inlineBg: string;
+      blockquoteBorder: string;
+      blockquoteText: string;
+      codeBg: string;
+      codeMuted: string;
+      codeHoverBg: string;
+      codeHoverText: string;
+      popoverBg: string;
+      popoverBorder: string;
+      popoverText: string;
+      popoverMuted: string;
+      popoverActiveBg: string;
+      popoverActiveText: string;
+      taskAccent: string;
+      heading7: string;
+    };
+    syntax: {
+      keyword: string;
+      string: string;
+      number: string;
+      comment: string;
+      function: string;
+      type: string;
+      variable: string;
+      operator: string;
+      atom: string;
+      property: string;
+      tag: string;
+      attribute: string;
+      punctuation: string;
+      regexp: string;
+      doc: string;
+      macro: string;
+      meta: string;
+      link: string;
+      changed: string;
+      deleted: string;
+      inserted: string;
+    };
+  };
+}
 
 interface CuratedEntry {
   /** Basalt theme id (must not collide with existing themes/*.json). */
@@ -22,7 +115,6 @@ interface CuratedEntry {
   description: string;
 }
 
-/** Popular flavors missing from the Omarchy pool; ids avoid existing themes. */
 export const CURATED_BASE16: CuratedEntry[] = [
   { slug: "catppuccin-frappe", file: "catppuccin-frappe", label: "Catppuccin Frappé", description: "Catppuccin mid-dark frappé via tinted-theming base16." },
   { slug: "catppuccin-macchiato", file: "catppuccin-macchiato", label: "Catppuccin Macchiato", description: "Catppuccin mid-dark macchiato via tinted-theming base16." },
@@ -71,15 +163,10 @@ export function parseBase16Yaml(content: string): {
   return { variant: vm?.[1] === "light" ? "light" : "dark", palette };
 }
 
-/**
- * base16 → OmarchyColors shim reusing convertOmarchyToBasalt's mapping.
- * Canonical roles: 00 bg, 01 darker bg, 02 selection, 03 muted, 05 fg,
- * 06 light fg, 08–0F red/orange/yellow/green/cyan/blue/purple/brown.
- */
-export function base16ToOmarchyColors(
+export function base16ToPalette(
   palette: Record<string, string>,
   mode: "dark" | "light",
-): OmarchyColors {
+): ColorPalette {
   return {
     mode,
     accent: palette["base0D"]!,
@@ -110,6 +197,122 @@ export function base16ToOmarchyColors(
   };
 }
 
+export function convertPaletteToBasalt(
+  slug: string,
+  colors: ColorPalette,
+): BasaltThemeJson {
+  const mode = colors.mode === "light" ? "light" : "dark";
+  const isLight = mode === "light";
+
+  const bg = colors.background || colors.bg || (isLight ? "#fafafa" : "#1e1e2e");
+  const darkBg = colors.dark_background || colors.dark_bg || bg;
+  const darkerBg = colors.darker_background || colors.darker_bg || darkBg;
+  const lighterBg = colors.lighter_background || colors.lighter_bg || colors.selection || darkBg;
+
+  const fg = colors.foreground || colors.fg || (isLight ? "#24292f" : "#cdd6f4");
+  const darkFg = colors.dark_foreground || colors.dark_fg || colors.muted || fg;
+  const lightFg = colors.light_foreground || colors.light_fg || fg;
+
+  const accent = colors.accent || colors.blue || "#89b4fa";
+  const strongAccent = colors.bright_blue || colors.blue || accent;
+
+  const red = colors.red || "#f38ba8";
+  const brightRed = colors.bright_red || red;
+  const yellow = colors.yellow || "#f9e2af";
+  const brightYellow = colors.bright_yellow || yellow;
+  const green = colors.green || "#a6e3a1";
+  const brightGreen = colors.bright_green || green;
+  const cyan = colors.cyan || "#94e2d5";
+  const brightCyan = colors.bright_cyan || cyan;
+  const blue = colors.blue || "#89b4fa";
+  const brightBlue = colors.bright_blue || blue;
+  const magenta = colors.magenta || "#f5c2e7";
+  const brightMagenta = colors.bright_magenta || magenta;
+  const orange = colors.orange || yellow;
+
+  const border = isLight ? (colors.selection || colors.dark_background || lighterBg) : lighterBg;
+  const inverseText = isLight ? (colors.background || "#ffffff") : (darkerBg || "#101019");
+
+  return {
+    id: slug,
+    label: slug,
+    mode,
+    description: `${slug} theme.`,
+    overrides: {
+      surface: {
+        "1": bg,
+        "2": darkBg,
+        "3": darkerBg,
+      },
+      text: {
+        primary: fg,
+        muted: darkFg,
+        inverse: inverseText,
+      },
+      accent: {
+        primary: accent,
+        strong: strongAccent,
+      },
+      layout: {
+        border,
+      },
+      editor: {
+        background: bg,
+        inlineBg: darkBg,
+        blockquoteBorder: accent,
+        blockquoteText: fg,
+        codeBg: darkBg,
+        codeMuted: darkFg,
+        codeHoverBg: lighterBg,
+        codeHoverText: fg,
+        popoverBg: bg,
+        popoverBorder: border,
+        popoverText: fg,
+        popoverMuted: darkFg,
+        popoverActiveBg: lighterBg,
+        popoverActiveText: accent,
+        taskAccent: green,
+        heading7: fg,
+      },
+      syntax: {
+        keyword: magenta,
+        string: green,
+        number: orange,
+        comment: darkFg,
+        function: brightBlue,
+        type: yellow,
+        variable: lightFg,
+        operator: accent,
+        atom: orange,
+        property: cyan,
+        tag: magenta,
+        attribute: brightYellow,
+        punctuation: darkFg,
+        regexp: brightMagenta,
+        doc: darkFg,
+        macro: brightRed,
+        meta: darkFg,
+        link: brightCyan,
+        changed: yellow,
+        deleted: red,
+        inserted: brightGreen,
+      },
+    },
+  };
+}
+
+export function rebuildTokens(): void {
+  console.log("Rebuilding Basalt design tokens & manifest...");
+  try {
+    execSync("bun run build.ts", {
+      cwd: THEME_PACKAGE_ROOT,
+      stdio: "inherit",
+    });
+  } catch (err) {
+    console.error("Failed to run build.ts:", err);
+  }
+}
+
 async function loadSchemeYaml(file: string): Promise<string> {
   const cached = path.join(CACHE_DIR, `${file}.yaml`);
   if (existsSync(cached)) return readFileSync(cached, "utf8");
@@ -124,9 +327,9 @@ async function loadSchemeYaml(file: string): Promise<string> {
 export async function importBase16Entry(entry: CuratedEntry): Promise<boolean> {
   const yaml = await loadSchemeYaml(entry.file);
   const { variant, palette } = parseBase16Yaml(yaml);
-  const theme = convertOmarchyToBasalt(
+  const theme = convertPaletteToBasalt(
     entry.slug,
-    base16ToOmarchyColors(palette, variant),
+    base16ToPalette(palette, variant),
   );
   theme.label = entry.label;
   theme.description = entry.description;
