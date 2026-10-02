@@ -6,8 +6,8 @@ use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path,
-    is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path, is_searchable_path,
+    mtime_secs, stem_of, FileMetadata, LeafKind,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -114,21 +114,23 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                 // overwrite is a no-op instead of a Markdown downgrade.
                 let kind = classify_leaf(path_ref, Some(&content));
                 meta.leaf_kind = Some(kind.clone());
-                let (indexed_content, tags) = if kind == LeafKind::Drawing {
-                    let payload = parse_drawing_content(&content);
-                    (payload.text_elements.join("\n"), meta.tags.join(" "))
+                // Drawings index their text elements instead of raw markdown,
+                // but they tag exactly like every other kind — frontmatter
+                // first, inline `#hashtag` scan when it declares none.
+                let indexed_content = if kind == LeafKind::Drawing {
+                    parse_drawing_content(&content).text_elements.join("\n")
                 } else {
-                    let tags = if !meta.tags.is_empty() {
-                        meta.tags.join(" ")
-                    } else {
-                        content
-                            .split_whitespace()
-                            .filter(|w| w.starts_with('#') && w.len() > 1)
-                            .map(|w| w.trim_start_matches('#'))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    };
-                    (content, tags)
+                    content.clone()
+                };
+                let tags = if !meta.tags.is_empty() {
+                    meta.tags.join(" ")
+                } else {
+                    content
+                        .split_whitespace()
+                        .filter(|w| w.starts_with('#') && w.len() > 1)
+                        .map(|w| w.trim_start_matches('#'))
+                        .collect::<Vec<_>>()
+                        .join(" ")
                 };
                 Some(PreparedNote {
                     path: path.clone(),
@@ -320,10 +322,16 @@ mod tests {
         let vault = index_directory(&temp_dir);
 
         // note.md should be indexed as a note
-        assert!(vault.arena.get_id(temp_dir.join("note.md").to_str().unwrap()).is_some());
+        assert!(vault
+            .arena
+            .get_id(temp_dir.join("note.md").to_str().unwrap())
+            .is_some());
 
         // doc.pdf is now searchable (is_searchable_path), so it's in arena, not asset index
-        assert!(vault.arena.get_id(temp_dir.join("doc.pdf").to_str().unwrap()).is_some());
+        assert!(vault
+            .arena
+            .get_id(temp_dir.join("doc.pdf").to_str().unwrap())
+            .is_some());
 
         // image.png should still be in asset index (not searchable)
         let assets: Vec<_> = vault.asset_index.iter().collect();
@@ -367,7 +375,8 @@ mod tests {
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).unwrap();
 
-        let canvas_json = r#"{"nodes":[{"id":"1","type":"text","text":"Hello Canvas","x":0,"y":0}]}"#;
+        let canvas_json =
+            r#"{"nodes":[{"id":"1","type":"text","text":"Hello Canvas","x":0,"y":0}]}"#;
         fs::write(temp_dir.join("board.canvas"), canvas_json).unwrap();
 
         let paths = vec![temp_dir.join("board.canvas").to_str().unwrap().to_string()];
@@ -390,7 +399,11 @@ mod tests {
         let drawing_json = r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"Hello Drawing","isDeleted":false}],"appState":{},"files":{}}"#;
         fs::write(temp_dir.join("sketch.excalidraw"), drawing_json).unwrap();
 
-        let paths = vec![temp_dir.join("sketch.excalidraw").to_str().unwrap().to_string()];
+        let paths = vec![temp_dir
+            .join("sketch.excalidraw")
+            .to_str()
+            .unwrap()
+            .to_string()];
         let prepared = prepare_note_batch(&paths);
         assert_eq!(prepared.len(), 1);
         assert_eq!(prepared[0].leaf_kind, LeafKind::Drawing);
@@ -400,7 +413,11 @@ mod tests {
         // Also test .excalidraw.md hybrid format
         let md_drawing = "---\nexcalidraw-plugin: parsed\ntags:\n  - sketch\n---\n\n# Excalidraw Data\n\n## Text Elements\nHello Excalidraw MD ^t1\n\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"Hello Excalidraw MD\"}]}\n```\n";
         fs::write(temp_dir.join("diagram.excalidraw.md"), md_drawing).unwrap();
-        let paths_md = vec![temp_dir.join("diagram.excalidraw.md").to_str().unwrap().to_string()];
+        let paths_md = vec![temp_dir
+            .join("diagram.excalidraw.md")
+            .to_str()
+            .unwrap()
+            .to_string()];
         let prepared_md = prepare_note_batch(&paths_md);
         assert_eq!(prepared_md.len(), 1);
         assert_eq!(prepared_md[0].leaf_kind, LeafKind::Drawing);

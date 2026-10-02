@@ -74,14 +74,24 @@ const EventCalendar = lazy(() =>
   import("../features/calendar").then((m) => ({ default: m.EventCalendarView })),
 );
 
+// Import the COMPONENT module, not the feature barrel (same rule and reason
+// as Overlays.tsx): the barrels re-export the full leaf surface —
+// `features/canvas` pulls in `CanvasView` and its WebGL2 viewport — so a
+// barrel import would ship the whole canvas graph to render a preview card.
 const DrawingPreview = lazy(() =>
-  import("../features/drawing").then((m) => ({ default: m.DrawingPreview })),
+  import("../features/drawing/components/DrawingPreview").then((m) => ({
+    default: m.DrawingPreview,
+  })),
 );
 const KanbanPreview = lazy(() =>
-  import("../features/kanban").then((m) => ({ default: m.KanbanPreview })),
+  import("../features/kanban/components/KanbanPreview").then((m) => ({
+    default: m.KanbanPreview,
+  })),
 );
 const CanvasPreview = lazy(() =>
-  import("../features/canvas").then((m) => ({ default: m.CanvasPreview })),
+  import("../features/canvas/components/CanvasPreview").then((m) => ({
+    default: m.CanvasPreview,
+  })),
 );
 
 /**
@@ -190,6 +200,10 @@ leafRegistry.register({
   component: EventCalendar,
 });
 
+// Rich previews for the search modal. Calendar notes are deliberately absent:
+// no CalendarPreview component exists yet, so they fall back to the markdown
+// PreviewView. That is a known gap, not an oversight — add a `calendar`
+// entry here once the card is built.
 previewRegistry.register({
   type: "drawing",
   component: DrawingPreview,

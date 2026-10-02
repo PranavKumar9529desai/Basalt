@@ -8,16 +8,16 @@ use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
 
 use basalt_types::FileMatch;
-use basalt_vault::classify_leaf;
 
 use super::schema::build_schema;
 use crate::error::SearchError;
 
 type Result<T> = std::result::Result<T, SearchError>;
 
-/// Wraps a tantivy index storing four fields per note.
-/// `body` is indexed but not stored — snippets are built by re-scanning the raw
-/// content string supplied to `update_document`.
+/// Wraps a tantivy index storing five fields per note: `path`, `title`,
+/// `body`, `tags`, and `leaf_kind`. `body` and `leaf_kind` are stored so
+/// snippets and result classification come straight from the index — the
+/// caller never has to re-read the file to answer a query.
 pub struct TantivyIndex {
     index: Index,
     writer: IndexWriter,
@@ -26,6 +26,7 @@ pub struct TantivyIndex {
     pub(crate) title_field: tantivy::schema::Field,
     pub(crate) body_field: tantivy::schema::Field,
     pub(crate) tags_field: tantivy::schema::Field,
+    pub(crate) leaf_kind_field: tantivy::schema::Field,
 }
 
 impl TantivyIndex {
@@ -52,7 +53,8 @@ impl TantivyIndex {
     fn try_open_or_create(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
 
-        let (schema, path_field, title_field, body_field, tags_field) = build_schema();
+        let (schema, path_field, title_field, body_field, tags_field, leaf_kind_field) =
+            build_schema();
 
         let mmap_dir =
             MmapDirectory::open(dir).map_err(|e| SearchError::Io(std::io::Error::other(e)))?;
@@ -103,26 +105,35 @@ impl TantivyIndex {
             title_field,
             body_field,
             tags_field,
+            leaf_kind_field,
         })
     }
 
     /// Add or replace a document. Call after any file save.
     /// `title` is the filename stem. `tags` is space-separated tag tokens.
+    ///
+    /// `leaf_kind` is the classification of the file ON DISK, produced by
+    /// `classify_leaf` in `basalt-vault`. It is a required argument rather
+    /// than a default because `body` is the *extracted* text: re-deriving the
+    /// kind from it at query time cannot see the frontmatter that decides it
+    /// (ADR-052 §1.1 — content wins over filename).
     pub fn update_document(
         &mut self,
         path: &str,
         title: &str,
         body: &str,
         tags: &str,
+        leaf_kind: &basalt_types::LeafKind,
     ) -> Result<()> {
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         self.writer.delete_term(path_term);
 
         self.writer.add_document(doc!(
-            self.path_field  => path,
-            self.title_field => title,
-            self.body_field  => body,
-            self.tags_field  => tags,
+            self.path_field     => path,
+            self.title_field    => title,
+            self.body_field     => body,
+            self.tags_field     => tags,
+            self.leaf_kind_field => leaf_kind.as_str(),
         ))?;
 
         Ok(())
@@ -348,9 +359,13 @@ impl TantivyIndex {
                 _ => vec![],
             };
 
-            let leaf_kind = classify_leaf(
-                Path::new(&path),
-                if body.is_empty() { None } else { Some(&body) },
+            // Read the kind stored at index time. Re-classifying here would
+            // use the extracted body, not the file, and miss the frontmatter
+            // that marks a `.excalidraw.md` note as a drawing.
+            let leaf_kind = basalt_types::LeafKind::from_str(
+                doc.get_first(self.leaf_kind_field)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("markdown"),
             );
 
             results.push(FileMatch {
@@ -375,8 +390,14 @@ mod tests {
     fn test_open_create_and_index() {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
-        idx.update_document("/vault/hello.md", "hello", "Hello World", "")
-            .unwrap();
+        idx.update_document(
+            "/vault/hello.md",
+            "hello",
+            "Hello World",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
         idx.commit().unwrap();
         let (results, _) = idx.search("hello", 10).unwrap();
         assert!(!results.is_empty(), "expected at least one result");
@@ -392,6 +413,7 @@ mod tests {
             "package manager",
             "Install packages with cargo",
             "",
+            &basalt_types::LeafKind::Markdown,
         )
         .unwrap();
         idx.commit().unwrap();
@@ -411,8 +433,14 @@ mod tests {
     fn test_remove_document() {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
-        idx.update_document("/vault/a.md", "alpha", "Alpha note body", "")
-            .unwrap();
+        idx.update_document(
+            "/vault/a.md",
+            "alpha",
+            "Alpha note body",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
         idx.commit().unwrap();
         idx.remove_document("/vault/a.md").unwrap();
         idx.commit().unwrap();
@@ -433,6 +461,7 @@ mod tests {
             "project plan",
             "Build the plan",
             "project",
+            &basalt_types::LeafKind::Markdown,
         )
         .unwrap();
         idx.update_document(
@@ -440,10 +469,17 @@ mod tests {
             "ideas",
             "project ideas here",
             "project ideas",
+            &basalt_types::LeafKind::Markdown,
         )
         .unwrap();
-        idx.update_document("/vault/other.md", "other", "unrelated note", "misc")
-            .unwrap();
+        idx.update_document(
+            "/vault/other.md",
+            "other",
+            "unrelated note",
+            "misc",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
         idx.commit().unwrap();
         (dir, idx)
     }
@@ -509,10 +545,17 @@ mod tests {
             "note1",
             "A fast runner and an apple.",
             "a",
+            &basalt_types::LeafKind::Markdown,
         )
         .unwrap();
-        idx.update_document("/vault/note2.md", "note2", "Another person entirely.", "b")
-            .unwrap();
+        idx.update_document(
+            "/vault/note2.md",
+            "note2",
+            "Another person entirely.",
+            "b",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
         idx.commit().unwrap();
 
         // Single-character word query "a" should match exact "a", not prefix-expand to "another", "apple", "and".
@@ -526,8 +569,14 @@ mod tests {
         let dir = tempdir().unwrap();
         {
             let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
-            idx.update_document("/vault/initial.md", "initial", "Initial text", "")
-                .unwrap();
+            idx.update_document(
+                "/vault/initial.md",
+                "initial",
+                "Initial text",
+                "",
+                &basalt_types::LeafKind::Markdown,
+            )
+            .unwrap();
             idx.commit().unwrap();
         }
 
@@ -544,7 +593,13 @@ mod tests {
 
         // Verify index is fully functional after recovery.
         recovered_idx
-            .update_document("/vault/new.md", "new", "Fresh content after recovery", "")
+            .update_document(
+                "/vault/new.md",
+                "new",
+                "Fresh content after recovery",
+                "",
+                &basalt_types::LeafKind::Markdown,
+            )
             .unwrap();
         recovered_idx.commit().unwrap();
 
@@ -559,21 +614,51 @@ mod tests {
 
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
-        idx.update_document("/vault/drawing.excalidraw", "drawing", "Architecture diagram with camera node", "")
-            .unwrap();
-        idx.update_document("/vault/board.canvas", "board", "Canvas board with cards and ideas", "")
-            .unwrap();
-        idx.update_document("/vault/tasks.md", "tasks", "---\nkanban-plugin: board\n---\n\n## In Progress\n- [ ] Fix auth bug", "")
-            .unwrap();
-        idx.update_document("/vault/standard.md", "standard", "Plain markdown note with camera review", "")
-            .unwrap();
+        idx.update_document(
+            "/vault/drawing.excalidraw",
+            "drawing",
+            "Architecture diagram with camera node",
+            "",
+            &LeafKind::Drawing,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/board.canvas",
+            "board",
+            "Canvas board with cards and ideas",
+            "",
+            &LeafKind::Canvas,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/tasks.md",
+            "tasks",
+            "---\nkanban-plugin: board\n---\n\n## In Progress\n- [ ] Fix auth bug",
+            "",
+            &LeafKind::Kanban,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/standard.md",
+            "standard",
+            "Plain markdown note with camera review",
+            "",
+            &LeafKind::Markdown,
+        )
+        .unwrap();
         idx.commit().unwrap();
 
         let (results, _) = idx.search("camera", 10).unwrap();
         assert_eq!(results.len(), 2);
-        let drawing_res = results.iter().find(|r| r.path.ends_with(".excalidraw")).unwrap();
+        let drawing_res = results
+            .iter()
+            .find(|r| r.path.ends_with(".excalidraw"))
+            .unwrap();
         assert_eq!(drawing_res.leaf_kind, LeafKind::Drawing);
-        let md_res = results.iter().find(|r| r.path.ends_with("standard.md")).unwrap();
+        let md_res = results
+            .iter()
+            .find(|r| r.path.ends_with("standard.md"))
+            .unwrap();
         assert_eq!(md_res.leaf_kind, LeafKind::Markdown);
 
         let (kanban_results, _) = idx.search("auth", 10).unwrap();
@@ -583,5 +668,31 @@ mod tests {
         let (canvas_results, _) = idx.search("ideas", 10).unwrap();
         assert_eq!(canvas_results.len(), 1);
         assert_eq!(canvas_results[0].leaf_kind, LeafKind::Canvas);
+    }
+
+    /// The bug this field exists to prevent: a drawing's indexed `body` is its
+    /// extracted text elements, with the `excalidraw-plugin` frontmatter
+    /// stripped out. Re-deriving the kind from that body yields `markdown`, so
+    /// `previewRegistry.get("markdown")` misses and DrawingPreview never
+    /// renders. The kind is written at index time and read back verbatim.
+    #[test]
+    fn stored_leaf_kind_survives_body_that_no_longer_classifies() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        // Body is the text-element extraction: no frontmatter, nothing that
+        // `classify_leaf` would read as a drawing.
+        idx.update_document(
+            "/vault/diagram.excalidraw.md",
+            "diagram",
+            "Architecture diagram with camera node",
+            "",
+            &basalt_types::LeafKind::Drawing,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (results, _) = idx.search("camera", 10).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].leaf_kind, basalt_types::LeafKind::Drawing);
     }
 }

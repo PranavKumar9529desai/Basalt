@@ -38,6 +38,9 @@ pub struct SearchState {
     last_change: Option<Instant>,
 }
 
+/// The single place a file is turned into (indexed body, leaf kind) for
+/// search. Both halves come from ONE `classify_leaf` call on the file's real
+/// content, so the text we index and the kind we report can never disagree.
 fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind) {
     let kind = classify_leaf(path, Some(content));
     let body = match kind {
@@ -46,6 +49,26 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind
         _ => content.to_string(),
     };
     (body, kind)
+}
+
+/// Frontmatter tags, falling back to inline `#hashtag` tokens when the
+/// frontmatter declares none. Drawings get the same fallback as every other
+/// kind — their body is stripped to text elements before indexing, so
+/// skipping the scan made them permanently untaggable.
+fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
+    let declared = vault
+        .metadata(path)
+        .map(|meta| meta.tags.join(" "))
+        .unwrap_or_default();
+    if !declared.is_empty() {
+        return declared;
+    }
+    content
+        .split_whitespace()
+        .filter(|w| w.starts_with('#') && w.len() > 1)
+        .map(|w| w.trim_start_matches('#'))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl SearchState {
@@ -123,32 +146,21 @@ impl SearchState {
 
             if is_canvas_path(path_ref) {
                 let content = std::fs::read_to_string(path).ok().unwrap_or_default();
-                let body = extract_text_from_json(&content).join("\n");
-                if let Err(e) = state.tantivy.update_document(path, &title, &body, "") {
+                let (body, kind) = prepare_document_search_body(path_ref, &content);
+                if let Err(e) = state
+                    .tantivy
+                    .update_document(path, &title, &body, "", &kind)
+                {
                     eprintln!("[search] failed to index canvas {path}: {e}");
                 }
                 any_indexed = true;
             } else if let Ok(content) = std::fs::read_to_string(path) {
                 let (body, kind) = prepare_document_search_body(path_ref, &content);
-                let tags = if kind == LeafKind::Drawing {
-                    vault
-                        .metadata(path)
-                        .map(|meta| meta.tags.join(" "))
-                        .unwrap_or_default()
-                } else {
-                    vault
-                        .metadata(path)
-                        .map(|meta| meta.tags.join(" "))
-                        .unwrap_or_else(|| {
-                            content
-                                .split_whitespace()
-                                .filter(|w| w.starts_with('#') && w.len() > 1)
-                                .map(|w| w.trim_start_matches('#'))
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                        })
-                };
-                if let Err(e) = state.tantivy.update_document(path, &title, &body, &tags) {
+                let tags = tags_for_index(vault, path, &content);
+                if let Err(e) = state
+                    .tantivy
+                    .update_document(path, &title, &body, &tags, &kind)
+                {
                     eprintln!("[search] failed to index {path}: {e}");
                 }
                 any_indexed = true;
@@ -171,8 +183,9 @@ impl SearchState {
         content: &str,
         tags: &str,
     ) -> Result<()> {
-        let (body, _) = prepare_document_search_body(Path::new(path), content);
-        self.tantivy.update_document(path, title, &body, tags)?;
+        let (body, kind) = prepare_document_search_body(Path::new(path), content);
+        self.tantivy
+            .update_document(path, title, &body, tags, &kind)?;
         self.mark_pending();
         Ok(())
     }
@@ -212,9 +225,10 @@ impl SearchState {
     /// Does NOT commit — callers must call `commit()` after batching updates.
     pub fn update_document(&mut self, path: &str, content: &str, tags: &str) -> Result<()> {
         let title = stem_of(path).unwrap_or(path).to_string();
-        let (body, _) = prepare_document_search_body(Path::new(path), content);
+        let (body, kind) = prepare_document_search_body(Path::new(path), content);
 
-        self.tantivy.update_document(path, &title, &body, tags)?;
+        self.tantivy
+            .update_document(path, &title, &body, tags, &kind)?;
         self.nucleo.add_item(path.to_string(), title);
         self.mark_pending();
         Ok(())
@@ -308,6 +322,58 @@ mod tests {
         assert_eq!(results.files[0].path, note_path.to_str().unwrap());
         assert!(!results.files[0].matches.is_empty());
         assert_eq!(results.files[0].matches[0].line_number, 1);
+    }
+
+    /// End-to-end guard for the search preview pipeline: a `.excalidraw.md`
+    /// note must reach the modal tagged `Drawing`, so `previewRegistry` picks
+    /// `DrawingPreview`. Its indexed body is the text elements only — the
+    /// frontmatter that marks it as a drawing is gone by then.
+    #[test]
+    fn hybrid_drawing_note_indexes_as_drawing() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::new();
+        let mut state = SearchState::open_or_create(dir.path(), &vault, &HashMap::new()).unwrap();
+
+        let content = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\n## Text Elements\nArchitecture diagram with camera node\n";
+        let note_path = dir.path().join("diagram.excalidraw.md");
+        std::fs::write(&note_path, content).unwrap();
+
+        state
+            .update_document(note_path.to_str().unwrap(), content, "")
+            .unwrap();
+        state.commit().unwrap();
+
+        let results = state.search_content("camera", 5);
+        let hit = results
+            .files
+            .iter()
+            .find(|f| f.path.ends_with("diagram.excalidraw.md"))
+            .expect("drawing note should match on its text element");
+        assert_eq!(hit.leaf_kind, LeafKind::Drawing);
+    }
+
+    /// Drawings get the same inline `#hashtag` fallback as every other kind.
+    /// Their body is stripped to text elements before indexing, so skipping the
+    /// scan made them permanently untaggable.
+    #[test]
+    fn drawing_note_falls_back_to_inline_hashtags() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::new();
+        let mut state = SearchState::open_or_create(dir.path(), &vault, &HashMap::new()).unwrap();
+
+        let content = "---\nexcalidraw-plugin: parsed\n---\n\n## Text Elements\nCamera node\n#architecture #sketch\n";
+        let note_path = dir.path().join("diagram.excalidraw.md");
+        std::fs::write(&note_path, content).unwrap();
+
+        let tags = tags_for_index(&vault, note_path.to_str().unwrap(), content);
+        assert!(tags.contains("architecture"), "got {tags:?}");
+        assert!(tags.contains("sketch"), "got {tags:?}");
+
+        state
+            .update_document(note_path.to_str().unwrap(), content, &tags)
+            .unwrap();
+        state.commit().unwrap();
+        assert!(!state.search_content("architecture", 5).files.is_empty());
     }
 
     #[test]
