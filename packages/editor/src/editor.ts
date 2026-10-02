@@ -2,7 +2,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
+import { matchCodeLanguage } from "./syntax/code-languages";
 import { embedMediaPlugin, EMBED_MEDIA_THEME } from "./input/embed-media";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
@@ -69,7 +69,7 @@ export function readingExtensions(config: {
     // Same markdown grammar + live-preview as edit mode.
     markdown({
       base: markdownLanguage,
-      codeLanguages: languages,
+      codeLanguages: matchCodeLanguage,
       extensions: createBasaltGrammar(),
     }),
     codeSyntaxHighlightingExtension(),
