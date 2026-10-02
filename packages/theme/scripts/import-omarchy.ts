@@ -113,10 +113,6 @@ const KNOWN_THEME_METADATA: Record<string, { label: string; description: string 
     label: "Kanagawa",
     description: "Wave-inspired Katsushika Hokusai dark palette.",
   },
-  "rose-pine": {
-    label: "Rose Pine Dawn",
-    description: "Minimalist warm paper and muted pine palette.",
-  },
   gruvbox: {
     label: "Gruvbox",
     description: "Retro groove warm autumnal dark palette.",
@@ -187,7 +183,6 @@ export const INITIAL_CURATED_SLUGS = [
   "osaka-jade",
   "tokyo-night",
   "kanagawa",
-  "rose-pine",
   "gruvbox",
   "everforest",
   "nord",

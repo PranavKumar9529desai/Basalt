@@ -26,9 +26,6 @@ interface CuratedEntry {
 export const CURATED_BASE16: CuratedEntry[] = [
   { slug: "catppuccin-frappe", file: "catppuccin-frappe", label: "Catppuccin Frappé", description: "Catppuccin mid-dark frappé via tinted-theming base16." },
   { slug: "catppuccin-macchiato", file: "catppuccin-macchiato", label: "Catppuccin Macchiato", description: "Catppuccin mid-dark macchiato via tinted-theming base16." },
-  { slug: "rose-pine-main", file: "rose-pine", label: "Rosé Pine", description: "Rosé Pine dark main via tinted-theming base16." },
-  { slug: "rose-pine-moon", file: "rose-pine-moon", label: "Rosé Pine Moon", description: "Rosé Pine muted moonlit dark via tinted-theming base16." },
-  { slug: "tokyo-night-storm", file: "tokyo-night-storm", label: "Tokyo Night Storm", description: "Tokyo Night storm blue-grey dark via tinted-theming base16." },
   { slug: "tokyo-night-moon", file: "tokyo-night-moon", label: "Tokyo Night Moon", description: "Tokyo Night moon blue dark via tinted-theming base16." },
   { slug: "tokyo-night-light", file: "tokyo-night-light", label: "Tokyo Night Light", description: "Tokyo Night light via tinted-theming base16." },
   { slug: "gruvbox-light", file: "gruvbox-light", label: "Gruvbox Light", description: "Gruvbox warm autumnal light via tinted-theming base16." },
@@ -39,13 +36,10 @@ export const CURATED_BASE16: CuratedEntry[] = [
   { slug: "ayu-mirage", file: "ayu-mirage", label: "Ayu Mirage", description: "Ayu mirage blue-grey dark via tinted-theming base16." },
   { slug: "horizon-dark", file: "horizon-dark", label: "Horizon Dark", description: "Horizon sunset dark via tinted-theming base16." },
   { slug: "horizon-light", file: "horizon-light", label: "Horizon Light", description: "Horizon sunset light via tinted-theming base16." },
-  { slug: "nord-light", file: "nord-light", label: "Nord Light", description: "Nord arctic light via tinted-theming base16." },
   { slug: "one-light", file: "one-light", label: "One Light", description: "Atom One light via tinted-theming base16." },
-  { slug: "onedark", file: "onedark", label: "One Dark", description: "Atom OneDark via tinted-theming base16." },
   { slug: "github-light", file: "github", label: "GitHub Light", description: "GitHub Primer light via tinted-theming base16." },
   { slug: "github-dark", file: "github-dark", label: "GitHub Dark", description: "GitHub Primer dark via tinted-theming base16." },
   { slug: "monokai", file: "monokai", label: "Monokai", description: "Monokai classic warm dark via tinted-theming base16." },
-  { slug: "tokyodark", file: "tokyodark", label: "Tokyodark", description: "Tokyodark deep-navy dark via tinted-theming base16." },
   { slug: "kanagawa-dragon", file: "kanagawa-dragon", label: "Kanagawa Dragon", description: "Kanagawa darker dragon ink via tinted-theming base16." },
 ];
 
