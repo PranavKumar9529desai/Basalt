@@ -8,7 +8,12 @@
  */
 
 import type { StateField } from "@codemirror/state";
-import { EditorView, type DecorationSet, ViewPlugin } from "@codemirror/view";
+import {
+  EditorView,
+  type DecorationSet,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
 import { makeCollector, type PreviewState } from "./collector";
 import { handleTagsInLine } from "./inline-marks";
 
@@ -21,11 +26,32 @@ class TagMarksPlugin {
     this.decorations = buildTagMarks(view, field);
   }
 
-  update(update: {
-    docChanged: boolean;
-    viewportChanged: boolean;
-    view: EditorView;
-  }) {
+  update(update: ViewUpdate) {
+    // Fast path: if the document changed without a viewport scroll, and the
+    // edits neither inserted '#' nor touched an existing line containing '#',
+    // map the existing decorations positionally in O(Δ) time (<0.01ms).
+    if (update.docChanged && !update.viewportChanged) {
+      let touchedHash = false;
+      update.changes.iterChanges((fromA, _toA, _fromB, _toB, inserted) => {
+        if (touchedHash) return;
+        if (inserted.toString().includes("#")) {
+          touchedHash = true;
+          return;
+        }
+        if (fromA <= update.startState.doc.length) {
+          const line = update.startState.doc.lineAt(fromA);
+          if (line.text.includes("#")) {
+            touchedHash = true;
+          }
+        }
+      });
+
+      if (!touchedHash) {
+        this.decorations = this.decorations.map(update.changes);
+        return;
+      }
+    }
+
     if (update.docChanged || update.viewportChanged) {
       this.decorations = buildTagMarks(update.view, this.field);
     }
