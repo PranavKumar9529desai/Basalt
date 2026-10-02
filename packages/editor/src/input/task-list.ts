@@ -154,9 +154,8 @@ export class TaskCheckboxWidget extends WidgetType {
   eq(other: TaskCheckboxWidget) {
     return (
       other.marker === this.marker &&
-      other.from === this.from &&
-      other.to === this.to &&
-      other.signifiers?.priority === this.signifiers?.priority
+      other.signifiers?.priority === this.signifiers?.priority &&
+      other.signifiers?.status === this.signifiers?.status
     );
   }
 
@@ -206,8 +205,33 @@ export class TaskCheckboxWidget extends WidgetType {
         : cycleStatus(currentStatus);
       const newChar = statusToCheckboxChar(nextStatus);
       const replacement = `[${newChar}]`;
+
+      // Resolve live document position through the DOM node so position
+      // shifts from preceding edits don't dispatch to stale offsets.
+      let from = this.from;
+      let to = this.to;
+      try {
+        const livePos = view.posAtDOM(wrapper);
+        if (
+          typeof livePos === "number" &&
+          livePos >= 0 &&
+          livePos + this.marker.length <= view.state.doc.length
+        ) {
+          const slice = view.state.doc.sliceString(
+            livePos,
+            livePos + this.marker.length,
+          );
+          if (slice.startsWith("[") && slice.endsWith("]")) {
+            from = livePos;
+            to = livePos + this.marker.length;
+          }
+        }
+      } catch {
+        // Fallback to static from/to if detached
+      }
+
       view.dispatch({
-        changes: { from: this.from, to: this.to, insert: replacement },
+        changes: { from, to, insert: replacement },
       });
       view.focus();
     });
