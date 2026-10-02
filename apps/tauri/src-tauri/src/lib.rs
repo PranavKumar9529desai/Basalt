@@ -83,8 +83,28 @@ pub fn run() {
     // compositing (Tauri issue #10702).
     #[cfg(target_os = "linux")]
     {
-        if std::path::Path::new("/proc/driver/nvidia").exists() {
+        // On hybrid GPU systems (Intel/AMD iGPU + NVIDIA dGPU) where the Wayland
+        // display is driven by the integrated GPU (Mesa), route libglvnd EGL to Mesa
+        // so WebKitGTK gets direct, zero-stall hardware-accelerated DMA-BUF compositing
+        // without querying the NVIDIA driver.
+        let mesa_egl = std::path::Path::new("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
+        let has_nvidia = std::path::Path::new("/proc/driver/nvidia").exists();
+        let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+
+        if mesa_egl.exists()
+            && has_nvidia
+            && is_wayland
+            && std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_none()
+        {
+            std::env::set_var(
+                "__EGL_VENDOR_LIBRARY_FILENAMES",
+                "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+            );
+        } else if has_nvidia && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+
+        if has_nvidia && std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
             std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
         }
 
@@ -94,7 +114,7 @@ pub fn run() {
         }
 
         // Prioritize native Wayland over XWayland when running inside a Wayland compositor
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
+        if is_wayland && std::env::var_os("GDK_BACKEND").is_none() {
             std::env::set_var("GDK_BACKEND", "wayland,x11");
         }
     }

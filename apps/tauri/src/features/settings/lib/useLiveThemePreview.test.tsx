@@ -4,9 +4,11 @@ import { themes, themeMode, type ThemeId } from "@workspace/theme/manifest";
 // Mock the settings module
 vi.mock("./settings-data", () => ({
   setSetting: vi.fn(),
-  getSetting: vi.fn().mockImplementation((key: string) =>
-    key === "themeTransitionShape" ? "circle" : "",
-  ),
+  getSetting: vi
+    .fn()
+    .mockImplementation((key: string) =>
+      key === "themeTransitionShape" ? "circle" : "",
+    ),
   useSetting: () => undefined,
 }));
 
@@ -15,8 +17,16 @@ vi.mock("@workspace/theme/manifest", () => {
   const realThemes = [
     { id: "dark", label: "Dark", mode: "dark" as const },
     { id: "light", label: "Light", mode: "light" as const },
-    { id: "catppuccin-mocha", label: "Catppuccin Mocha", mode: "dark" as const },
-    { id: "catppuccin-latte", label: "Catppuccin Latte", mode: "light" as const },
+    {
+      id: "catppuccin-mocha",
+      label: "Catppuccin Mocha",
+      mode: "dark" as const,
+    },
+    {
+      id: "catppuccin-latte",
+      label: "Catppuccin Latte",
+      mode: "light" as const,
+    },
     { id: "dracula", label: "Dracula", mode: "dark" as const },
     { id: "solarized-dark", label: "Solarized Dark", mode: "dark" as const },
     { id: "solarized-light", label: "Solarized Light", mode: "light" as const },
@@ -133,7 +143,8 @@ describe("useLiveThemePreviewStore", () => {
     it("commit() calls setSetting with candidateThemeId and closes", () => {
       stubStorage();
       resetStore();
-      const { open, setCandidate, commit } = useLiveThemePreviewStore.getState();
+      const { open, setCandidate, commit } =
+        useLiveThemePreviewStore.getState();
       open("dark" as ThemeId);
       setCandidate("light" as ThemeId);
 
@@ -178,7 +189,8 @@ describe("useLiveThemePreviewStore", () => {
       HTMLElement.prototype.animate = mockAnimate;
 
       try {
-        const { open, setCandidate, commit } = useLiveThemePreviewStore.getState();
+        const { open, setCandidate, commit } =
+          useLiveThemePreviewStore.getState();
         open("dark" as ThemeId);
         setCandidate("catppuccin-mocha" as ThemeId);
 
@@ -221,7 +233,8 @@ describe("useLiveThemePreviewStore", () => {
       HTMLElement.prototype.animate = mockAnimate;
 
       try {
-        const { open, setCandidate, commit } = useLiveThemePreviewStore.getState();
+        const { open, setCandidate, commit } =
+          useLiveThemePreviewStore.getState();
         open("dark" as ThemeId);
         setCandidate("solarized-dark" as ThemeId);
 
@@ -229,7 +242,9 @@ describe("useLiveThemePreviewStore", () => {
 
         expect(mockAnimate).toHaveBeenCalledWith(
           expect.arrayContaining([
-            expect.objectContaining({ clipPath: expect.stringContaining("polygon(") }),
+            expect.objectContaining({
+              clipPath: expect.stringContaining("polygon("),
+            }),
           ]),
           expect.objectContaining({
             easing: "linear",
@@ -248,7 +263,8 @@ describe("useLiveThemePreviewStore", () => {
     it("revert() restores initialThemeId to DOM and closes without calling setSetting", () => {
       stubStorage();
       resetStore();
-      const { open, setCandidate, revert } = useLiveThemePreviewStore.getState();
+      const { open, setCandidate, revert } =
+        useLiveThemePreviewStore.getState();
       open("dark" as ThemeId);
       setCandidate("light" as ThemeId);
 
@@ -293,7 +309,9 @@ describe("useLiveThemePreviewStore", () => {
       resetStore();
       applyThemeToDOM("catppuccin-mocha" as ThemeId);
 
-      expect(document.documentElement.getAttribute("data-theme")).toBe("catppuccin-mocha");
+      expect(document.documentElement.getAttribute("data-theme")).toBe(
+        "catppuccin-mocha",
+      );
       expect(document.documentElement.dataset.themeMode).toBe("dark");
     });
 
@@ -333,7 +351,9 @@ describe("useLiveThemePreviewStore", () => {
         expect(children?.length).toBe(3); // primary ring, harmonic echo ring, epicenter flare
         const primaryRing = children?.[0] as HTMLElement;
         expect(primaryRing.style.border).toContain("var(--sat-accent-primary)");
-        expect(primaryRing.style.boxShadow).toContain("var(--sat-accent-primary)");
+        expect(primaryRing.style.boxShadow).toContain(
+          "var(--sat-accent-primary)",
+        );
 
         const echoRing = children?.[1] as HTMLElement;
         expect(echoRing.style.border).toContain("var(--sat-accent-primary)");
@@ -368,7 +388,9 @@ describe("useLiveThemePreviewStore", () => {
 
       try {
         triggerCircularThemeReveal("solarized-light" as ThemeId);
-        expect(document.getElementById("basalt-theme-ripple-overlay")).toBeNull();
+        expect(
+          document.getElementById("basalt-theme-ripple-overlay"),
+        ).toBeNull();
       } finally {
         window.matchMedia = origMatchMedia;
         HTMLElement.prototype.animate = origAnimate;
@@ -397,13 +419,29 @@ describe("getThemeTransitionClipPaths", () => {
   const vh = 600;
 
   it("generates circle clip paths", () => {
-    const [start, end] = getThemeTransitionClipPaths("circle", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "circle",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start).toMatch(/^circle\(0% at \d+(\.\d+)?% \d+(\.\d+)?%\)$/);
-    expect(end).toMatch(/^circle\(\d+(\.\d+)?% at \d+(\.\d+)?% \d+(\.\d+)?%\)$/);
+    expect(end).toMatch(
+      /^circle\(\d+(\.\d+)?% at \d+(\.\d+)?% \d+(\.\d+)?%\)$/,
+    );
   });
 
   it("generates square clip paths with 4 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("square", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "square",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const endVerts = end.slice("polygon(".length, -1).split(", ");
@@ -411,7 +449,14 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("generates triangle clip paths with 3 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("triangle", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "triangle",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const endVerts = end.slice("polygon(".length, -1).split(", ");
@@ -419,7 +464,14 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("generates diamond clip paths with 4 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("diamond", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "diamond",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const endVerts = end.slice("polygon(".length, -1).split(", ");
@@ -427,7 +479,14 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("generates hexagon clip paths with 6 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("hexagon", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "hexagon",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const endVerts = end.slice("polygon(".length, -1).split(", ");
@@ -435,7 +494,14 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("generates star clip paths with 10 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("star", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "star",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const startVerts = start.slice("polygon(".length, -1).split(", ");
@@ -445,7 +511,14 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("generates rectangle clip paths with 4 vertices", () => {
-    const [start, end] = getThemeTransitionClipPaths("rectangle", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "rectangle",
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start.startsWith("polygon(")).toBe(true);
     expect(end.startsWith("polygon(")).toBe(true);
     const endVerts = end.slice("polygon(".length, -1).split(", ");
@@ -453,10 +526,15 @@ describe("getThemeTransitionClipPaths", () => {
   });
 
   it("falls back to circle for unknown shapes", () => {
-    // @ts-expect-error testing fallback for invalid shape variant
-    const [start, end] = getThemeTransitionClipPaths("nonexistent-shape", cx, cy, maxRadius, vw, vh);
+    const [start, end] = getThemeTransitionClipPaths(
+      "nonexistent-shape" as any,
+      cx,
+      cy,
+      maxRadius,
+      vw,
+      vh,
+    );
     expect(start).toMatch(/^circle\(0% at /);
     expect(end).toMatch(/^circle\(/);
   });
 });
-
