@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { getDrawingSvgPreview } from "../lib/export";
+import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { IconPencil, IconPhotoOff } from "@tabler/icons-react";
 
 export interface DrawingPreviewProps {
@@ -18,13 +18,27 @@ const previewCache = new Map<string, string>();
  * rendered directly inside the search modal preview pane.
  */
 export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
-  const [svgHtml, setSvgHtml] = useState<string | null>(() => previewCache.get(path) ?? null);
-  const [loading, setLoading] = useState<boolean>(() => !previewCache.has(path));
+  const [themeMode, setThemeMode] = useState<"light" | "dark">(detectTheme);
+
+  useEffect(() => {
+    const el = document.documentElement;
+    const observer = new MutationObserver(() => setThemeMode(detectTheme()));
+    observer.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-theme-mode"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const cacheKey = `${themeMode}:${path}`;
+  const [svgHtml, setSvgHtml] = useState<string | null>(() => previewCache.get(cacheKey) ?? null);
+  const [loading, setLoading] = useState<boolean>(() => !previewCache.has(cacheKey));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    const cached = previewCache.get(path);
+    const currentKey = `${themeMode}:${path}`;
+    const cached = previewCache.get(currentKey);
     if (cached) {
       setSvgHtml(cached);
       setLoading(false);
@@ -46,7 +60,7 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
             setError("Empty drawing or no visible elements.");
             setSvgHtml(null);
           } else {
-            previewCache.set(path, svg);
+            previewCache.set(currentKey, svg);
             if (previewCache.size > 50) {
               const firstKey = previewCache.keys().next().value;
               if (firstKey) previewCache.delete(firstKey);
@@ -67,7 +81,7 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [path]);
+  }, [path, themeMode]);
 
   if (loading) {
     return (
@@ -107,10 +121,11 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
         </div>
       </div>
       <div
-        className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto [&>svg]:drop-shadow-sm"
+        className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: svgHtml }}
       />
     </div>
   );
 }
+

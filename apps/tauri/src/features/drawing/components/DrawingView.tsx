@@ -6,6 +6,7 @@ import { DrawingHeaderActions } from "./DrawingHeaderActions";
 import { setActiveDrawing } from "../lib/activeDrawing";
 
 import {
+  detectTheme,
   downloadBlob,
   exportSceneToBlob,
   exportSceneToSvg,
@@ -46,7 +47,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
         sceneDataRef.current.elements,
         sceneDataRef.current.appState,
         sceneDataRef.current.files,
-        { background: "theme" },
+        { background: "theme", theme: detectTheme() },
       );
       const svgString = new XMLSerializer().serializeToString(svg);
       const blob = new Blob([svgString], {
@@ -65,7 +66,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
         sceneDataRef.current.elements,
         sceneDataRef.current.appState,
         sceneDataRef.current.files,
-        { background: "theme" },
+        { background: "theme", theme: detectTheme() },
       );
       const filename = `${stemOf(tab.path) || "drawing"}.png`;
       downloadBlob(blob, filename);

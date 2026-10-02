@@ -19,6 +19,7 @@ export type ExportBackground = "none" | "theme";
 
 export interface ExportSceneOptions {
   background?: ExportBackground;
+  theme?: "light" | "dark";
 }
 
 /** Read the binary mode signal written by ThemeProvider — never parse theme ids. */
@@ -32,8 +33,9 @@ export function detectTheme(): "light" | "dark" {
 export function exportAppState(
   appState: Partial<ExcalidrawAppStateStub> | undefined,
   background: ExportBackground,
+  overrideTheme?: "light" | "dark",
 ): Partial<Omit<AppState, "offsetTop" | "offsetLeft">> {
-  const theme = appState?.theme ?? detectTheme();
+  const theme = overrideTheme ?? appState?.theme ?? detectTheme();
   const exportWithDarkMode = theme === "dark";
   // ExcalidrawAppStateStub's loose shapes (e.g. zoom) don't satisfy the
   // branded AppState types; the original code cast similarly.
@@ -80,13 +82,21 @@ export async function exportSceneToSvg(
   // Excalidraw's export engine applies its own dark inversion via ctx.filter
   // in bootstrapCanvas; our setter mapping must be off for those canvases or
   // every color double-inverts. Held across the async pipeline.
-  return withDarkCanvasMappingSuspended(() =>
+  const svg = await withDarkCanvasMappingSuspended(() =>
     exportToSvg({
       elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
-      appState: exportAppState(appState, opts.background ?? "none"),
+      appState: exportAppState(appState, opts.background ?? "none", opts.theme),
       files: (files || {}) as unknown as BinaryFiles,
     }),
   );
+  // Excalidraw sets `filter` as an XML attribute on the <svg>, but WebKit
+  // (WebKitGTK on Linux) and stylesheet rules require `style.filter` to
+  // properly apply CSS filter functions like `invert(93%) hue-rotate(180deg)`.
+  const filterAttr = svg.getAttribute("filter");
+  if (filterAttr && !svg.style.filter) {
+    svg.style.filter = filterAttr;
+  }
+  return svg;
 }
 
 /**
@@ -104,7 +114,7 @@ export async function exportSceneToBlob(
   return withDarkCanvasMappingSuspended(() =>
     exportToBlob({
       elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
-      appState: exportAppState(appState, opts.background ?? "none"),
+      appState: exportAppState(appState, opts.background ?? "none", opts.theme),
       files: (files || {}) as unknown as BinaryFiles,
       mimeType: "image/png",
     }),
@@ -134,8 +144,10 @@ export async function getDrawingSvgPreview(
     };
     const elements = (scene.elements ?? []).filter((e) => !e.isDeleted);
     if (elements.length === 0) return null;
+    const currentTheme = detectTheme();
     const svg = await exportSceneToSvg(elements, scene.appState, scene.files, {
       background: "none",
+      theme: currentTheme,
     });
     return new XMLSerializer().serializeToString(svg);
   } catch (err) {

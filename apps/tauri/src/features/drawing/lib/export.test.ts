@@ -48,4 +48,11 @@ describe("exportAppState", () => {
     expect(state.exportWithDarkMode).toBe(false);
     expect(state.theme).toBe("light");
   });
+
+  it("prioritizes overrideTheme over appState.theme", () => {
+    document.documentElement.dataset.themeMode = "light";
+    const state = exportAppState({ theme: "light" }, "none", "dark");
+    expect(state.exportWithDarkMode).toBe(true);
+    expect(state.theme).toBe("dark");
+  });
 });
