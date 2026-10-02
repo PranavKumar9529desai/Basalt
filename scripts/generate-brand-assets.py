@@ -5,6 +5,7 @@ Generates all branding assets, app icons, favicons, banners, and SVGs
 from the high-resolution source image at ~/Downloads/basalt.png.
 """
 
+import base64
 import os
 import sys
 import subprocess
@@ -43,84 +44,54 @@ def write_pam(w, h, rgba_bytes, out_path):
     proc.stdin.close()
     proc.wait()
 
-def process_emblem():
-    print("Processing Emblem...")
-    # Crop emblem from source (Y: 130 to 890, X: 230 to 1025)
-    # Centered bounding box in original image: 820x820 centered around (627, 509) -> (217, 99)
-    crop_box = "820x820+217+99"
-    raw_emblem = SCRATCH / "emblem_cropped_raw.png"
-    subprocess.run(['magick', str(SOURCE_PATH), '-crop', crop_box, '+repage', str(raw_emblem)], check=True)
-    
-    # Process transparency and dark-mode adaptation
-    w, h, data = read_ppm(raw_emblem)
-    
-    # Generate 3 variants:
-    # 1. transparent: alpha calculated from lightness & orange saturation
-    # 2. dark_bg: composited over #0d0e12 with glowing ember enhancement
-    # 3. light_bg: clean on pure white
-    
-    trans_out = bytearray(w * h * 4)
-    dark_out = bytearray(w * h * 4)
-    
-    for i in range(w * h):
-        r = data[i*3]
-        g = data[i*3+1]
-        b = data[i*3+2]
-        
-        # Check for white background:
-        # Near neutral and high luminance
-        is_near_white = (r > 242 and g > 242 and b > 242 and abs(r - b) < 14 and abs(r - g) < 14)
-        
-        # Orange glow detection:
-        # Red is noticeably higher than blue
-        is_orange_glow = (r > 160 and r > b + 35)
-        
-        brightness = (r * 299 + g * 587 + b * 114) / 1000.0
-        
-        if is_near_white:
-            # Fully transparent
-            trans_out[i*4 : i*4+4] = b'\x00\x00\x00\x00'
-            dark_out[i*4 : i*4+4] = bytes([13, 14, 18, 255])
-        elif is_orange_glow:
-            # Glowing conduit or orange reflection
-            # On transparent:
-            alpha = min(255, int(255 * max(0.0, (255 - b) / 180.0)))
-            trans_out[i*4] = r
-            trans_out[i*4+1] = g
-            trans_out[i*4+2] = b
-            trans_out[i*4+3] = alpha
-            
-            # On dark mode: vibrant magma orange glow radiating into #0d0e12
-            glow_intensity = max(0.0, min(1.0, (255.0 - b) / 220.0))
-            dark_r = int(13 + (r - 13) * glow_intensity)
-            dark_g = int(14 + (g - 14) * glow_intensity)
-            dark_b = int(18 + (b - 18) * glow_intensity * 0.4)
-            dark_out[i*4] = min(255, dark_r)
-            dark_out[i*4+1] = min(255, dark_g)
-            dark_out[i*4+2] = min(255, dark_b)
-            dark_out[i*4+3] = 255
-        else:
-            # Dark basalt column body
-            alpha = min(255, int(255 * max(0.0, (245 - brightness) / 200.0)))
-            trans_out[i*4] = r
-            trans_out[i*4+1] = g
-            trans_out[i*4+2] = b
-            trans_out[i*4+3] = alpha
-            
-            dark_out[i*4] = r
-            dark_out[i*4+1] = g
-            dark_out[i*4+2] = b
-            dark_out[i*4+3] = 255
+def raster_svg(source_png, size, label):
+    """Embed `source_png` into a square `size` SVG as a PNG data URI."""
+    scaled = SCRATCH / f"svg_{size}.png"
+    subprocess.run([
+        'magick', str(source_png), '-resize', f'{size}x{size}',
+        '-colors', '256', str(scaled),
+    ], check=True)
+    b64 = base64.b64encode(scaled.read_bytes()).decode('ascii')
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" '
+        f'xmlns:xlink="http://www.w3.org/1999/xlink" '
+        f'viewBox="0 0 {size} {size}" fill="none" role="img" aria-label="{label}">'
+        f'<image width="{size}" height="{size}" '
+        f'xlink:href="data:image/png;base64,{b64}"/></svg>\n'
+    )
 
-    emblem_trans = ASSETS_BRANDING / "basalt-mark-transparent.png"
+def process_emblem():
+    """Derive icon/lockup variants from the committed transparent mark.
+
+    basalt-mark-transparent.png is the source of truth: it already carries
+    alpha. Cropping a master out of a marketing PNG hard-coded whatever
+    artwork that PNG held — and the old crop baked a solid dark square into
+    every icon, so the icon path needs the alpha-preserving variant.
+    """
+    print("Processing Emblem...")
+    src = ASSETS_BRANDING / "basalt-mark-transparent.png"
+    if not src.exists():
+        print(f"Error: missing mark source at {src}")
+        sys.exit(1)
+
+    # Square-pad the art so icon/lockup geometry (which assumes a square
+    # source, as the previous 820x820 crop was) keeps its proportions.
+    canvas, fill = 512, int(512 * 0.92)
+    padded = SCRATCH / "emblem_padded.png"
+    subprocess.run([
+        'magick', str(src), '-resize', f'{fill}x{fill}',
+        '-background', 'none', '-gravity', 'center',
+        '-extent', f'{canvas}x{canvas}',
+        str(padded),
+    ], check=True)
+
+    # Opaque variants for the lockups, which paint their own background.
     emblem_dark = ASSETS_BRANDING / "basalt-mark-dark.png"
     emblem_light = ASSETS_BRANDING / "basalt-mark-light.png"
-    
-    write_pam(w, h, bytes(trans_out), emblem_trans)
-    write_pam(w, h, bytes(dark_out), emblem_dark)
-    subprocess.run(['magick', str(raw_emblem), str(emblem_light)], check=True)
-    
-    return emblem_trans, emblem_dark, emblem_light
+    subprocess.run(['magick', str(padded), '-background', DARK_BG, '-flatten', str(emblem_dark)], check=True)
+    subprocess.run(['magick', str(padded), '-background', 'white', '-flatten', str(emblem_light)], check=True)
+
+    return padded, emblem_dark, emblem_light
 
 def process_wordmark():
     print("Processing Wordmark...")
@@ -226,83 +197,15 @@ def generate_svgs():
     (ASSETS_BRANDING / "basalt-wordmark.svg").write_text(wordmark_svg_content)
     (TAURI_SRC_ASSETS / "basalt-wordmark.svg").write_text(wordmark_svg_content)
 
-    # 2. Vector Emblem SVG (clean geometric representation)
-    emblem_svg_content = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" role="img" aria-label="Basalt Emblem">
-  <defs>
-    <!-- Molten Magma Conduits Gradient -->
-    <linearGradient id="conduit-top-right" x1="100" y1="45" x2="155" y2="85" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ff3a00" />
-      <stop offset="50%" stop-color="#ff7700" />
-      <stop offset="100%" stop-color="#ffaa00" />
-    </linearGradient>
-    <linearGradient id="conduit-right-bottom" x1="155" y1="85" x2="120" y2="140" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffaa00" />
-      <stop offset="50%" stop-color="#ff7700" />
-      <stop offset="100%" stop-color="#ff3a00" />
-    </linearGradient>
-    <!-- Glow filter -->
-    <filter id="magma-glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="4" result="blur" />
-      <feComposite in="SourceGraphic" in2="blur" operator="over" />
-    </filter>
-  </defs>
-
-  <!-- Magma connectors glow underlayer -->
-  <line x1="100" y1="45" x2="155" y2="85" stroke="#ff5500" stroke-width="8" stroke-linecap="round" opacity="0.6" filter="url(#magma-glow)" />
-  <line x1="155" y1="85" x2="120" y2="140" stroke="#ff5500" stroke-width="8" stroke-linecap="round" opacity="0.6" filter="url(#magma-glow)" />
-
-  <!-- Dark graphite connectors -->
-  <line x1="100" y1="45" x2="62" y2="100" stroke="#232530" stroke-width="5" stroke-linecap="round" />
-  <line x1="62" y1="100" x2="120" y2="140" stroke="#232530" stroke-width="5" stroke-linecap="round" />
-
-  <!-- Glowing orange rods -->
-  <line x1="100" y1="45" x2="155" y2="85" stroke="url(#conduit-top-right)" stroke-width="4.5" stroke-linecap="round" />
-  <line x1="155" y1="85" x2="120" y2="140" stroke="url(#conduit-right-bottom)" stroke-width="4.5" stroke-linecap="round" />
-
-  <!-- 1. Top Hexagonal Basalt Column -->
-  <g transform="translate(100, 45)">
-    <!-- Facets -->
-    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#1b1c22" stroke="#2e313d" stroke-width="1.2" />
-    <polygon points="0,0 19,-11 19,11 0,22" fill="#262833" />
-    <polygon points="0,0 0,22 -19,11 -19,-11" fill="#131418" />
-    <polygon points="0,0 -19,-11 0,-22 19,-11" fill="#323544" />
-    <!-- Magma reflection on right edge -->
-    <line x1="0" y1="22" x2="19" y2="11" stroke="#ff6a00" stroke-width="1.5" opacity="0.8" />
-  </g>
-
-  <!-- 2. Left Large Basalt Column -->
-  <g transform="translate(62, 100) scale(1.4)">
-    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#1b1c22" stroke="#2e313d" stroke-width="1" />
-    <polygon points="0,0 19,-11 19,11 0,22" fill="#252732" />
-    <polygon points="0,0 0,22 -19,11 -19,-11" fill="#111216" />
-    <polygon points="0,0 -19,-11 0,-22 19,-11" fill="#2d2f3d" />
-  </g>
-
-  <!-- 3. Right Basalt Column -->
-  <g transform="translate(155, 85)">
-    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#1b1c22" stroke="#2e313d" stroke-width="1.2" />
-    <polygon points="0,0 19,-11 19,11 0,22" fill="#262833" />
-    <polygon points="0,0 0,22 -19,11 -19,-11" fill="#14151a" />
-    <polygon points="0,0 -19,-11 0,-22 19,-11" fill="#333646" />
-    <!-- Magma reflection -->
-    <line x1="-19" y1="-11" x2="0" y2="0" stroke="#ff6a00" stroke-width="1.5" opacity="0.9" />
-    <line x1="0" y1="0" x2="-19" y2="11" stroke="#ff6a00" stroke-width="1.5" opacity="0.9" />
-  </g>
-
-  <!-- 4. Bottom Basalt Column -->
-  <g transform="translate(120, 140)">
-    <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#1b1c22" stroke="#2e313d" stroke-width="1.2" />
-    <polygon points="0,0 19,-11 19,11 0,22" fill="#252732" />
-    <polygon points="0,0 0,22 -19,11 -19,-11" fill="#121317" />
-    <polygon points="0,0 -19,-11 0,-22 19,-11" fill="#303240" />
-    <!-- Magma reflection on top-right facet -->
-    <line x1="0" y1="-22" x2="19" y2="-11" stroke="#ff6a00" stroke-width="1.5" opacity="0.9" />
-  </g>
-</svg>
-"""
+    # 2. Emblem SVG — embedded raster, same artwork as basalt-mark-transparent.png.
+    #    The mark is an illustration (rendered rock, not geometry), so it ships
+    #    as a PNG data URI; keep these in sync by regenerating, never by hand.
+    mark_png = ASSETS_BRANDING / "basalt-mark-transparent.png"
+    favicon_mark = raster_svg(mark_png, 64, "Basalt Emblem")
+    emblem_svg_content = raster_svg(mark_png, 512, "Basalt Emblem")
     (ASSETS_BRANDING / "basalt-mark.svg").write_text(emblem_svg_content)
     (TAURI_SRC_ASSETS / "basalt-mark.svg").write_text(emblem_svg_content)
-    (TAURI_PUBLIC / "favicon.svg").write_text(emblem_svg_content)
+    (TAURI_PUBLIC / "favicon.svg").write_text(favicon_mark)
 
 def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
     print("Generating Lockups & Banners...")
@@ -358,16 +261,19 @@ def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
     ]
     subprocess.run(cmd, check=True)
 
-def generate_icons(emblem_dark):
+def generate_icons(emblem):
+    # MUST be the transparent variant: emblem_dark forces alpha=255 on every
+    # pixel, which baked a solid #0d0e12 square into every icon — that is what
+    # made the taskbar/launcher icon look wrong on Linux and Windows.
     print("Generating Desktop & Web Icons...")
     # Master icon: 512x512
     icon_512 = TAURI_ICONS / "icon.png"
-    subprocess.run(['magick', str(emblem_dark), '-resize', '512x512', str(icon_512)], check=True)
-    
+    subprocess.run(['magick', str(emblem), '-resize', '512x512', str(icon_512)], check=True)
+
     # 128x128 and 128x128@2x (256x256)
-    subprocess.run(['magick', str(emblem_dark), '-resize', '128x128', str(TAURI_ICONS / "128x128.png")], check=True)
-    subprocess.run(['magick', str(emblem_dark), '-resize', '256x256', str(TAURI_ICONS / "128x128@2x.png")], check=True)
-    subprocess.run(['magick', str(emblem_dark), '-resize', '32x32', str(TAURI_ICONS / "32x32.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '128x128', str(TAURI_ICONS / "128x128.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '256x256', str(TAURI_ICONS / "128x128@2x.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(TAURI_ICONS / "32x32.png")], check=True)
 
     # Windows Store tiles:
     tiles = {
@@ -383,12 +289,12 @@ def generate_icons(emblem_dark):
         "StoreLogo.png": "50x50"
     }
     for name, size in tiles.items():
-        subprocess.run(['magick', str(emblem_dark), '-resize', size, str(TAURI_ICONS / name)], check=True)
+        subprocess.run(['magick', str(emblem), '-resize', size, str(TAURI_ICONS / name)], check=True)
 
     # Multi-resolution ICO (16, 24, 32, 48, 64, 128, 256)
     ico_path = TAURI_ICONS / "icon.ico"
     subprocess.run([
-        'magick', str(emblem_dark),
+        'magick', str(emblem),
         '-define', 'icon:auto-resize=256,128,64,48,32,24,16',
         str(ico_path)
     ], check=True)
@@ -401,8 +307,8 @@ def generate_icons(emblem_dark):
         subprocess.run(['magick', str(icon_512), str(icns_path)], check=True)
 
     # Web public favicons:
-    subprocess.run(['magick', str(emblem_dark), '-resize', '32x32', str(TAURI_PUBLIC / "favicon.png")], check=True)
-    subprocess.run(['magick', str(emblem_dark), '-resize', '180x180', str(TAURI_PUBLIC / "apple-touch-icon.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(TAURI_PUBLIC / "favicon.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '180x180', str(TAURI_PUBLIC / "apple-touch-icon.png")], check=True)
     subprocess.run(['cp', str(ico_path), str(TAURI_PUBLIC / "favicon.ico")], check=True)
 
 def copy_to_surfaces():
@@ -421,7 +327,7 @@ def main():
     wm_dark, wm_light = process_wordmark()
     generate_svgs()
     generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light)
-    generate_icons(emblem_dark)
+    generate_icons(emblem_trans)
     copy_to_surfaces()
     print("All branding assets generated successfully!")
 
