@@ -1,4 +1,5 @@
 import type { LeafProps } from "@workspace/views";
+import { normalizePath } from "@workspace/ui";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
@@ -95,6 +96,9 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
   const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    // Normalizing converts Windows backslashes so marker search and file URLs are uniform
+    const normalizedDir = normalizePath(uiDir);
+
     // Linux WebKitGTK has no `asset://` handler (same reason embeds use the
     // loopback media server); other platforms use `convertFileSrc` directly.
     if (isLinux()) {
@@ -102,14 +106,16 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
         // The media server only serves vault-relative paths; strip the
         // plugin dir (`<vault>/.basalt/plugins/<id>`) to its vault tail.
         const marker = "/.basalt/plugins/";
-        const idx = uiDir.indexOf(marker);
-        const rel = idx >= 0 ? uiDir.slice(idx + 1) : null;
+        const idx = `/${normalizedDir}`.indexOf(marker);
+        const rel = idx >= 0 ? normalizedDir.slice(idx) : null;
         setEntryUrl(
-          rel ? mediaUrlForMemo(`${rel}/index.html`) : convertFileSrc(`${uiDir}/index.html`),
+          rel
+            ? mediaUrlForMemo(`${rel}/index.html`)
+            : convertFileSrc(`${normalizedDir}/index.html`),
         );
       });
     } else {
-      setEntryUrl(convertFileSrc(`${uiDir}/index.html`));
+      setEntryUrl(convertFileSrc(`${normalizedDir}/index.html`));
     }
   }, [uiDir]);
   useEffect(() => {
