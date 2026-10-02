@@ -104,10 +104,17 @@ export function createSuggestionsPlugin(
         const tagMatch = context.matchBefore(/#([^\s]*)/);
         if (tagMatch && onFetchTags) {
           const line = context.state.doc.lineAt(context.pos);
+          // A tag must be at the start of a line or preceded by whitespace (e.g. not in URLs like foo#bar)
+          if (
+            tagMatch.from > line.from &&
+            !/\s/.test(line.text[tagMatch.from - line.from - 1])
+          ) {
+            return null;
+          }
           const beforeCursor = line.text.slice(0, context.pos - line.from);
-          // A line-start hash is Markdown heading syntax, not a tag. Avoid
-          // starting the async tag provider while the user is typing a title.
-          if (/^\s{0,3}#\s*$/.test(beforeCursor)) return null;
+          // Line-start hashes are Markdown heading syntax (H1-H6), not tags. Avoid
+          // starting the async tag provider while the user is typing a heading.
+          if (/^\s{0,3}#{1,6}\s*$/.test(beforeCursor)) return null;
           const query = tagMatch.text.slice(1); // skip `#`
           const results = await onFetchTags(query);
 
