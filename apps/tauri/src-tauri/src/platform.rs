@@ -56,12 +56,10 @@ mod linux {
                     // for an Intel/AMD Wayland display.
                     // Routing EGL to Mesa allows WebKitGTK to use native hardware DMA-BUF
                     // without stalling or falling back to CPU software rendering.
-                    let mesa_egl = Path::new("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
-                    if mesa_egl.exists() && is_wayland {
-                        std::env::set_var(
-                            "__EGL_VENDOR_LIBRARY_FILENAMES",
-                            "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
-                        );
+                    if is_wayland {
+                        if let Some(mesa_path) = find_mesa_egl_config() {
+                            std::env::set_var("__EGL_VENDOR_LIBRARY_FILENAMES", mesa_path);
+                        }
                     }
                 }
                 Some("nvidia") => {
@@ -100,6 +98,20 @@ mod linux {
             }
         }
         None
+    }
+
+    /// Searches standard GLVND vendor configuration paths across distributions
+    /// (FHS, /usr/local, and NixOS).
+    fn find_mesa_egl_config() -> Option<&'static str> {
+        const CANDIDATE_PATHS: &[&str] = &[
+            "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+            "/usr/local/share/glvnd/egl_vendor.d/50_mesa.json",
+            "/run/current-system/sw/share/glvnd/egl_vendor.d/50_mesa.json",
+        ];
+        CANDIDATE_PATHS
+            .iter()
+            .copied()
+            .find(|&path| Path::new(path).exists())
     }
 
     /// Ensures WebKitGTK hardware compositing is active from frame 0
