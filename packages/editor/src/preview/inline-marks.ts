@@ -125,6 +125,8 @@ export function handleTagsInLine(
   codeBlockRanges: { from: number; to: number }[],
   collector: DecorationCollector,
 ): void {
+  if (!lineText.includes("#")) return;
+
   const matches = lineText.matchAll(TAG_RE);
   let iterations = 0;
 
