@@ -82,9 +82,21 @@ pub fn run() {
     // sync; __NV_DISABLE_EXPLICIT_SYNC=1 resolves this without disabling
     // compositing (Tauri issue #10702).
     #[cfg(target_os = "linux")]
-    if std::path::Path::new("/proc/driver/nvidia").exists() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    {
+        if std::path::Path::new("/proc/driver/nvidia").exists() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+        }
+
+        // Force hardware compositing from frame 0 (avoids dynamic CPU->GPU switching jank)
+        if std::env::var_os("WEBKIT_FORCE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_FORCE_COMPOSITING_MODE", "1");
+        }
+
+        // Prioritize native Wayland over XWayland when running inside a Wayland compositor
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
+            std::env::set_var("GDK_BACKEND", "wayland,x11");
+        }
     }
 
     let _ = PROCESS_START.set(std::time::Instant::now());
