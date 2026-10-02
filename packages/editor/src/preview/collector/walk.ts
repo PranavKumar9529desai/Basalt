@@ -111,13 +111,11 @@ export function buildPreviewState(
 
       // Track potential heading-7 lines when encountering Paragraph nodes (ADR-040)
       if (name === "Paragraph") {
-        const firstChar = doc.sliceString(node.from, node.from + 1);
-        if (firstChar === "#" || firstChar === " ") {
-          const sample = doc.sliceString(
-            node.from,
-            Math.min(node.to, node.from + 11),
-          );
-          if (sample.includes("#######")) {
+        const maxLen = Math.min(node.to, node.from + 11);
+        if (node.from < maxLen) {
+          const sample = doc.sliceString(node.from, maxLen);
+          const first = sample.charCodeAt(0);
+          if ((first === 35 || first === 32) && sample.includes("#######")) {
             (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
           }
         }
