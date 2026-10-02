@@ -7,7 +7,7 @@
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
+import { matchCodeLanguage } from "./syntax/code-languages";
 import {
   bracketMatching,
   codeFolding,
@@ -204,7 +204,7 @@ export function createEditorExtensionGroups(
     base: [
       markdown({
         base: markdownLanguage,
-        codeLanguages: languages,
+        codeLanguages: matchCodeLanguage,
         extensions: createBasaltGrammar(),
       }),
       ...themeStack,
