@@ -45,11 +45,15 @@ pub fn parse_drawing_content(content: &str) -> DrawingPayload {
         let data_json = parsed
             .data_json
             .unwrap_or_else(|| EMPTY_DRAWING_JSON.to_string());
-        let text_elements = if parsed.text_elements.is_empty() {
-            extract_text_elements_from_json(&data_json)
-        } else {
-            parsed.text_elements
-        };
+        let mut text_elements = parsed.text_elements;
+        let json_elements = extract_text_elements_from_json(&data_json);
+        let mut seen: std::collections::HashSet<String> =
+            text_elements.iter().cloned().collect();
+        for el in json_elements {
+            if seen.insert(el.clone()) {
+                text_elements.push(el);
+            }
+        }
         return DrawingPayload {
             data_json,
             text_elements,
@@ -179,5 +183,26 @@ mod tests {
         let parsed = parse_drawing_content(json);
         assert_eq!(parsed.data_json, json);
         assert_eq!(parsed.text_elements, vec!["Hello World".to_string()]);
+    }
+
+    #[test]
+    fn test_hybrid_drawing_merges_markdown_and_json_text_elements() {
+        let md = "\
+---
+excalidraw-plugin: parsed
+---
+# Excalidraw Data
+## Text Elements
+From Markdown ^abc
+## Drawing
+```json
+{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"From JSON\",\"isDeleted\":false},{\"type\":\"text\",\"text\":\"From Markdown\",\"isDeleted\":false}]}
+```
+";
+        let parsed = parse_drawing_content(md);
+        assert_eq!(
+            parsed.text_elements,
+            vec!["From Markdown".to_string(), "From JSON".to_string()]
+        );
     }
 }
