@@ -76,9 +76,15 @@ pub fn run() {
     // 2.8s with WEBKIT_DISABLE_DMABUF_RENDERER=1). Force the non-DMABUF path
     // only when the proprietary driver is loaded — Intel/AMD keep hardware
     // compositing. Must run before any WebKitWebView is created.
+    //
+    // Additionally, NVIDIA drivers (555+) on Wayland trigger protocol crashes
+    // ("Error 71 dispatching to Wayland display") under WebKitGTK explicit
+    // sync; __NV_DISABLE_EXPLICIT_SYNC=1 resolves this without disabling
+    // compositing (Tauri issue #10702).
     #[cfg(target_os = "linux")]
     if std::path::Path::new("/proc/driver/nvidia").exists() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
     }
 
     let _ = PROCESS_START.set(std::time::Instant::now());
