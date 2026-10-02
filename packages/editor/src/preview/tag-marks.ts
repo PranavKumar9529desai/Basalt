@@ -27,31 +27,6 @@ class TagMarksPlugin {
   }
 
   update(update: ViewUpdate) {
-    // Fast path: if the document changed without a viewport scroll, and the
-    // edits neither inserted '#' nor touched an existing line containing '#',
-    // map the existing decorations positionally in O(Δ) time (<0.01ms).
-    if (update.docChanged && !update.viewportChanged) {
-      let touchedHash = false;
-      update.changes.iterChanges((fromA, _toA, _fromB, _toB, inserted) => {
-        if (touchedHash) return;
-        if (inserted.toString().includes("#")) {
-          touchedHash = true;
-          return;
-        }
-        if (fromA <= update.startState.doc.length) {
-          const line = update.startState.doc.lineAt(fromA);
-          if (line.text.includes("#")) {
-            touchedHash = true;
-          }
-        }
-      });
-
-      if (!touchedHash) {
-        this.decorations = this.decorations.map(update.changes);
-        return;
-      }
-    }
-
     if (update.docChanged || update.viewportChanged) {
       this.decorations = buildTagMarks(update.view, this.field);
     }
@@ -62,7 +37,6 @@ function buildTagMarks(
   view: EditorView,
   field: StateField<PreviewState>,
 ): DecorationSet {
-  if (import.meta.env.DEV) performance.mark("basalt:buildTagMarks:start");
   const { collector, finish } = makeCollector();
   const ranges = view.state.field(field).codeBlockRanges;
 
@@ -78,14 +52,6 @@ function buildTagMarks(
         break;
       line = view.state.doc.lineAt(line.to + 1);
     }
-  }
-  if (import.meta.env.DEV) {
-    performance.mark("basalt:buildTagMarks:end");
-    performance.measure(
-      "basalt:buildTagMarks",
-      "basalt:buildTagMarks:start",
-      "basalt:buildTagMarks:end",
-    );
   }
   return finish();
 }
