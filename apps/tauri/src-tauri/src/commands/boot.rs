@@ -209,7 +209,12 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     phase(&mut timings, "rust:load_config", t);
 
     let vault_path = match config.last_vault {
-        Some(p) => p,
+        Some(p) => {
+            let clean = basalt_types::path_utils::sanitize_path_for_fs(&p);
+            basalt_types::path_utils::canonicalize(&clean)
+                .map(|cp| cp.to_string_lossy().to_string())
+                .unwrap_or(p)
+        }
         None => {
             *state
                 .vault_path
@@ -419,8 +424,8 @@ pub fn set_vault(
     state: State<AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<BootResult> {
-    let root = Path::new(&path)
-        .canonicalize()
+    let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
+    let root = basalt_types::path_utils::canonicalize(&clean_path)
         .map_err(AppError::InvalidVaultPath)?;
 
     if !root.is_dir() {

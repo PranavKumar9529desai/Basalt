@@ -40,10 +40,6 @@ impl DirEntry {
 /// The returned `Vec` is ready for the frontend to render directly — the only
 /// state the frontend needs to maintain is a `Set<rel_path>` of open folders.
 pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
-    let root_abs = vault_root.to_string_lossy();
-    // Normalise: strip any trailing slash so prefix-stripping is consistent.
-    let root_prefix = format!("{}/", root_abs.trim_end_matches('/'));
-
     let root_name = vault_root
         .file_name()
         .and_then(|n| n.to_str())
@@ -62,16 +58,21 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     paths.sort_unstable();
 
     for abs_path in &paths {
-        let rel = abs_path
-            .strip_prefix(&root_prefix)
-            .unwrap_or(abs_path)
-            .trim_start_matches('/');
+        let abs = Path::new(abs_path);
+        let rel_str = if let Ok(rel) = abs.strip_prefix(vault_root) {
+            rel.to_string_lossy().replace('\\', "/")
+        } else {
+            abs_path
+                .trim_start_matches('/')
+                .trim_start_matches('\\')
+                .replace('\\', "/")
+        };
 
-        if rel.is_empty() {
+        if rel_str.is_empty() {
             continue;
         }
 
-        let parts: Vec<&str> = rel.split('/').collect();
+        let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
         insert_path(&mut root, &parts, leaf_kind);
     }
@@ -82,7 +83,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     }
 
     let mut out = Vec::new();
-    flatten_children(&root, "", &root_prefix, 0, &mut out);
+    flatten_children(&root, "", vault_root, 0, &mut out);
     out
 }
 
@@ -103,10 +104,6 @@ const MAX_SCAN_DEPTH: usize = 64;
 ///
 /// Cost is a single `getdents64`-backed walk; no file contents are read.
 pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
-    let root_abs = vault_root.to_string_lossy();
-    // Normalise: strip any trailing slash so prefix-stripping is consistent.
-    let root_prefix = format!("{}/", root_abs.trim_end_matches('/'));
-
     let root_name = vault_root
         .file_name()
         .and_then(|n| n.to_str())
@@ -137,7 +134,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         let Ok(rel) = path.strip_prefix(vault_root) else {
             continue;
         };
-        let rel_str = rel.to_string_lossy();
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
         if rel_str.is_empty() {
             continue;
         }
@@ -145,7 +142,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
             continue;
         };
         if ft.is_file() && is_searchable_path(path) {
-            let parts: Vec<&str> = rel_str.split('/').collect();
+            let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
             // Fast scan reads no content: emit the deterministic kind for
             // non-`.md` paths, and NOTHING for `.md` — a content marker
             // (renamed board/drawing) can override the extension, so the
@@ -166,7 +163,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     }
 
     let mut out = Vec::new();
-    flatten_children(&root, "", &root_prefix, 0, &mut out);
+    flatten_children(&root, "", vault_root, 0, &mut out);
     out
 }
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
@@ -232,7 +229,7 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
 fn flatten_children(
     node: &DirEntry,
     parent_rel: &str,
-    root_prefix: &str,
+    vault_root: &Path,
     depth: u32,
     out: &mut Vec<FlatTreeNode>,
 ) {
@@ -245,7 +242,7 @@ fn flatten_children(
         } else {
             format!("{}/{}", parent_rel, folder.name)
         };
-        let abs_path = format!("{}{}", root_prefix, rel_path);
+        let abs_path = vault_root.join(Path::new(&rel_path)).to_string_lossy().to_string();
 
         out.push(FlatTreeNode {
             name: folder.name.clone(),
@@ -256,7 +253,7 @@ fn flatten_children(
             child_count: folder.children.len() as u32,
             leaf_kind: None,
         });
-        flatten_children(folder, &rel_path, root_prefix, depth + 1, out);
+        flatten_children(folder, &rel_path, vault_root, depth + 1, out);
     }
 
     for file in files {
@@ -265,7 +262,7 @@ fn flatten_children(
         } else {
             format!("{}/{}", parent_rel, file.name)
         };
-        let abs_path = format!("{}{}", root_prefix, rel_path);
+        let abs_path = vault_root.join(Path::new(&rel_path)).to_string_lossy().to_string();
 
         out.push(FlatTreeNode {
             name: file.name.clone(),

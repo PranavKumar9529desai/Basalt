@@ -67,7 +67,7 @@ pub(super) fn index_remove(state: &AppState, path_str: &str) {
 }
 
 pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {
-    let p = Path::new(path);
+    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
     let ext = p
         .extension()
         .and_then(|e| e.to_str())
@@ -78,7 +78,7 @@ pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBu
             "only .md, .canvas and .excalidraw files are supported",
         ));
     }
-    p.canonicalize()
+    basalt_types::path_utils::canonicalize(&p)
 }
 
 /// Extract inline tags (#tag) from content for the search index tags field.
@@ -98,9 +98,8 @@ pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {
         .map_err(|_| AppError::LockPoisoned("vault path"))?
         .clone()
         .ok_or(AppError::NoVault)?;
-    Path::new(&vault_path_str)
-        .canonicalize()
-        .map_err(AppError::InvalidVaultPath)
+    let p = basalt_types::path_utils::sanitize_path_for_fs(&vault_path_str);
+    basalt_types::path_utils::canonicalize(&p).map_err(AppError::InvalidVaultPath)
 }
 
 pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<()> {
@@ -118,20 +117,19 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
 /// the vault root (checked inside the vault when the target exists, and for
 /// not-yet-existing relative paths too so writes can't escape).
 pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let p = Path::new(path);
+    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
     if p.is_absolute() && p.exists() {
-        return p
-            .canonicalize()
+        return basalt_types::path_utils::canonicalize(&p)
             .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
     }
 
     if let Ok(guard) = state.vault_path.read() {
         if let Some(vault_path_str) = guard.as_ref() {
-            if let Ok(vault_root) = Path::new(vault_path_str).canonicalize() {
-                let candidate = vault_root.join(path);
+            let vault_root_p = basalt_types::path_utils::sanitize_path_for_fs(vault_path_str);
+            if let Ok(vault_root) = basalt_types::path_utils::canonicalize(&vault_root_p) {
+                let candidate = vault_root.join(&p);
                 if candidate.exists() {
-                    let canonical = candidate
-                        .canonicalize()
+                    let canonical = basalt_types::path_utils::canonicalize(&candidate)
                         .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
                     ensure_inside_vault(&canonical, &vault_root)?;
                     return Ok(canonical);
@@ -144,7 +142,7 @@ pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<Path
         }
     }
 
-    p.canonicalize()
+    basalt_types::path_utils::canonicalize(&p)
         .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
 }
 
@@ -202,10 +200,10 @@ pub(super) fn validate_name(raw: &str) -> AppResult<String> {
 pub(super) fn resolve_parent_dir(vault_root: &Path, parent: Option<&str>) -> AppResult<PathBuf> {
     match parent {
         Some(rel) if !rel.is_empty() => {
-            let candidate = vault_root.join(rel);
+            let clean_rel = basalt_types::path_utils::sanitize_path_for_fs(rel);
+            let candidate = vault_root.join(&clean_rel);
             if candidate.exists() {
-                let canonical = candidate
-                    .canonicalize()
+                let canonical = basalt_types::path_utils::canonicalize(&candidate)
                     .map_err(|e| AppError::Io(format!("invalid parent path: {e}")))?;
                 ensure_inside_vault(&canonical, vault_root)?;
                 Ok(canonical)
@@ -279,8 +277,7 @@ pub(super) fn write_markdown_note(
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
-    let abs_path = file_path
-        .canonicalize()
+    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
         .to_string_lossy()
         .to_string();

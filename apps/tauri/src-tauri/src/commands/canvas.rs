@@ -17,25 +17,24 @@ pub struct CreateCanvasResult {
 }
 
 fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let p = Path::new(path);
+    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
     if p.extension().and_then(|e| e.to_str()) != Some("canvas") {
         return Err(AppError::Validation(
             "only .canvas files are supported".to_string(),
         ));
     }
     if p.is_absolute() && p.exists() {
-        return p
-            .canonicalize()
+        return basalt_types::path_utils::canonicalize(&p)
             .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
     }
 
     if let Ok(guard) = state.vault_path.read() {
         if let Some(vault_path_str) = guard.as_ref() {
-            if let Ok(vault_root) = Path::new(vault_path_str).canonicalize() {
-                let candidate = vault_root.join(path);
+            let vault_root_p = basalt_types::path_utils::sanitize_path_for_fs(vault_path_str);
+            if let Ok(vault_root) = basalt_types::path_utils::canonicalize(&vault_root_p) {
+                let candidate = vault_root.join(&p);
                 if candidate.exists() {
-                    let canonical = candidate
-                        .canonicalize()
+                    let canonical = basalt_types::path_utils::canonicalize(&candidate)
                         .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
                     ensure_inside_vault(&canonical, &vault_root)?;
                     return Ok(canonical);
@@ -48,7 +47,7 @@ fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
         }
     }
 
-    p.canonicalize()
+    basalt_types::path_utils::canonicalize(&p)
         .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
 }
 

@@ -9,7 +9,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
-import { segmentsOf, stemOf } from "@workspace/ui";
+import { getVaultRelativePath, segmentsOf, stemOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -96,10 +96,7 @@ export function LeafHeader({
       const reg = leafRegistry.get(leafType);
       return [reg?.name ?? tab.title ?? leafType];
     }
-    const relative =
-      vaultPath && tab.path.startsWith(`${vaultPath}/`)
-        ? tab.path.slice(vaultPath.length + 1)
-        : tab.path;
+    const relative = getVaultRelativePath(vaultPath, tab.path);
     return segmentsOf(relative);
   })();
   const lastPart = titleParts[titleParts.length - 1] ?? "";
@@ -108,10 +105,7 @@ export function LeafHeader({
     titleParts.length >= 2
       ? `${titleParts[titleParts.length - 2]} / ${nameStem}`
       : nameStem;
-  const relativePath =
-    vaultPath && tab.path.startsWith(`${vaultPath}/`)
-      ? tab.path.slice(vaultPath.length + 1)
-      : tab.path;
+  const relativePath = getVaultRelativePath(vaultPath, tab.path);
 
   const close = () => setOpen(false);
 
@@ -300,9 +294,7 @@ export function LeafHeader({
                     {entry.title}
                   </span>
                   <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
-                    {vaultPath && entry.path.startsWith(`${vaultPath}/`)
-                      ? entry.path.slice(vaultPath.length + 1)
-                      : entry.path}
+                    {getVaultRelativePath(vaultPath, entry.path)}
                   </span>
                 </ContextMenuItem>
               ))}
@@ -367,9 +359,7 @@ export function LeafHeader({
                     {entry.title}
                   </span>
                   <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
-                    {vaultPath && entry.path.startsWith(`${vaultPath}/`)
-                      ? entry.path.slice(vaultPath.length + 1)
-                      : entry.path}
+                    {getVaultRelativePath(vaultPath, entry.path)}
                   </span>
                 </ContextMenuItem>
               ))}

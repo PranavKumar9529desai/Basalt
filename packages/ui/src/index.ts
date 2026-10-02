@@ -8,6 +8,7 @@ export { cn } from "./lib/utils";
 export {
   basename,
   extensionOf,
+  getVaultRelativePath,
   isCanvasPath,
   isDrawingPath,
   isMarkdownPath,

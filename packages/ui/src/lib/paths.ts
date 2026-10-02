@@ -116,3 +116,20 @@ export function pathWithoutExt(path: string): string {
   if (dotIndex <= 0) return normalized;
   return normalized.slice(0, dotIndex);
 }
+
+/**
+ * Strips the vault path prefix from an absolute path, returning the relative path.
+ * Normalizes backslashes and forward slashes so Windows and Unix paths match consistently.
+ */
+export function getVaultRelativePath(
+  vaultPath: string | null | undefined,
+  fullPath: string,
+): string {
+  if (!vaultPath || !fullPath) return fullPath;
+  const normVault = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normPath = fullPath.replace(/\\/g, "/");
+  if (normPath.startsWith(`${normVault}/`)) {
+    return normPath.slice(normVault.length + 1);
+  }
+  return fullPath;
+}

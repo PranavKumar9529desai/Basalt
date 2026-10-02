@@ -54,7 +54,8 @@ function resolveEmbedTarget(
   vaultPath: string,
   treeNodes: FlatTreeNode[] | undefined,
 ): string | null {
-  const direct = target.startsWith("/") ? target : `${vaultPath}/${target}`;
+  const isAbs = target.startsWith("/") || /^[a-zA-Z]:[/\\]/.test(target);
+  const direct = isAbs ? target : `${vaultPath.replace(/\\/g, "/")}/${target}`;
   // Always try stem match first for ALL targets — Obsidian resolves embeds
   // by filename anywhere in the vault, not just _attachments.
   const byStem = stemMatch(treeNodes, target);

@@ -7,6 +7,25 @@
 
 use std::path::{Path, PathBuf};
 
+pub use dunce::canonicalize;
+pub use dunce::simplified;
+
+/// Sanitize a path string for filesystem operations:
+/// On Windows, strips extended-length `\\?\` verbatim prefixes if safe to avoid strict Win32 verbatim rules,
+/// and normalizes forward slashes to backslashes when resolving against Windows file systems.
+pub fn sanitize_path_for_fs(path: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let stripped = path.strip_prefix(r"\\?\").unwrap_or(path);
+        let normalized = stripped.replace('/', "\\");
+        PathBuf::from(normalized)
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from(path)
+    }
+}
+
 /// Extract the filename stem from a path string.
 ///
 /// `"/vault/notes/borrow-checker.md"` → `Some("borrow-checker")`
@@ -168,7 +187,7 @@ pub fn resolve_creation_path(
     if let Some(parent) = parent {
         let parent = parent.trim().trim_matches('/').trim_matches('\\');
         if !parent.is_empty() {
-            for segment in parent.split('/') {
+            for segment in parent.split(['/', '\\']) {
                 if segment == ".." {
                     return Err(PathError::EscapesRoot);
                 }
@@ -177,10 +196,10 @@ pub fn resolve_creation_path(
         }
     }
 
-    // The name may itself contain `/` segments (VS Code style + daily nested
+    // The name may itself contain `/` or `\` segments (VS Code style + daily nested
     // formats like `2026/March/2026-Mar-08`): all but the last become
     // intermediate folders under the target dir.
-    let mut segments: Vec<&str> = name.split('/').collect();
+    let mut segments: Vec<&str> = name.split(['/', '\\']).collect();
     let mut final_name = segments.pop().unwrap_or("").trim().to_string();
     if final_name.is_empty() {
         return Err(PathError::EmptyName);
@@ -399,6 +418,22 @@ mod tests {
         let vault = Path::new("/vault");
         assert!(resolve_creation_path(vault, None, "note<.md", false).is_err());
         assert!(resolve_creation_path(vault, None, "note|.md", false).is_err());
+    }
+
+    #[test]
+    fn resolve_creation_path_windows_separators() {
+        let vault = Path::new("/vault");
+        let (dir, file, name) =
+            resolve_creation_path(vault, Some("folder\\sub"), "nested\\note.md", false).unwrap();
+        assert_eq!(name, "note.md");
+        assert_eq!(dir, Path::new("/vault/folder/sub/nested"));
+        assert_eq!(file, Path::new("/vault/folder/sub/nested/note.md"));
+    }
+
+    #[test]
+    fn sanitize_path_for_fs_basic() {
+        let path = "some/normal/path.md";
+        assert_eq!(sanitize_path_for_fs(path), PathBuf::from(path));
     }
 
     #[test]

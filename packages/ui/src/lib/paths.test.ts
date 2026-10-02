@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   basename,
   extensionOf,
+  getVaultRelativePath,
   isCanvasPath,
   isDrawingPath,
   isMarkdownPath,
@@ -136,5 +137,46 @@ describe("segmentsOf", () => {
   it("returns [] for empty or root-only paths", () => {
     expect(segmentsOf("")).toEqual([]);
     expect(segmentsOf("/")).toEqual([]);
+  });
+});
+
+describe("getVaultRelativePath", () => {
+  it("strips unix vault path correctly", () => {
+    expect(getVaultRelativePath("/vault", "/vault/notes/meeting.md")).toBe(
+      "notes/meeting.md",
+    );
+  });
+
+  it("strips windows vault path with matching backslashes", () => {
+    expect(
+      getVaultRelativePath(
+        "C:\\Users\\user\\vault",
+        "C:\\Users\\user\\vault\\notes\\meeting.md",
+      ),
+    ).toBe("notes/meeting.md");
+  });
+
+  it("strips windows vault path with mixed slashes", () => {
+    expect(
+      getVaultRelativePath(
+        "C:\\Users\\user\\vault",
+        "C:/Users/user/vault/notes/meeting.md",
+      ),
+    ).toBe("notes/meeting.md");
+    expect(
+      getVaultRelativePath(
+        "C:/Users/user/vault",
+        "C:\\Users\\user\\vault\\notes\\meeting.md",
+      ),
+    ).toBe("notes/meeting.md");
+  });
+
+  it("returns full path when not inside vault", () => {
+    expect(getVaultRelativePath("/vault", "/other/notes/meeting.md")).toBe(
+      "/other/notes/meeting.md",
+    );
+    expect(getVaultRelativePath(null, "/vault/notes.md")).toBe(
+      "/vault/notes.md",
+    );
   });
 });

@@ -25,7 +25,7 @@ import { useTabsStore } from "../features/tabs";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import { useVaultMutations } from "../features/vault";
-import { isMarkdownPath, stemOf } from "@workspace/ui";
+import { getVaultRelativePath, isMarkdownPath, stemOf } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
 interface NoteSelection {
@@ -223,11 +223,8 @@ export function useWorkspace({
         if (moves.length > 0) state.updateTabPaths(moves);
 
         if (target.isFolder && vaultPath) {
-          const prefix = `${vaultPath}/`;
-          const rel = result.path.startsWith(prefix)
-            ? result.path.slice(prefix.length)
-            : result.path;
-          if (rel) openFolder(rel);
+          const rel = getVaultRelativePath(vaultPath, result.path);
+          if (rel && rel !== result.path) openFolder(rel);
         }
         return { ok: true, path: result.path };
       } catch (err) {

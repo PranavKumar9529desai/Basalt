@@ -1,4 +1,5 @@
 import type { FileNode } from "@workspace/ui/components/file-tree";
+import { getVaultRelativePath } from "@workspace/ui";
 import type { FlatTreeNode } from "../types";
 import type { UseVaultMutationsReturn } from "../hooks/useVaultMutations";
 import type { RenameTarget, VaultNoteController } from "./types";
@@ -69,11 +70,8 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
     if (isFolder || node.isFolder) {
       const folderPath = await mutations.createFolder(leaf, parentRelPath);
       if (folderPath && vaultPath) {
-        const prefix = `${vaultPath}/`;
-        const relPath = folderPath.startsWith(prefix)
-          ? folderPath.slice(prefix.length)
-          : folderPath;
-        if (relPath) openFolder(relPath);
+        const relPath = getVaultRelativePath(vaultPath, folderPath);
+        if (relPath && relPath !== folderPath) openFolder(relPath);
       }
       await refreshTree();
     } else {
