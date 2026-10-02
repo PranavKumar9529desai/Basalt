@@ -64,11 +64,11 @@ Consequences:
    - `apps/tauri/src-tauri/tauri.conf.json` → `"version"`
    - `apps/tauri/src-tauri/Cargo.toml` → `version`
    - `apps/tauri/package.json` → `"version"`
-2. **Regenerate WASM if Rust compute crates changed** (graph/parser crates):
-   `bun run build:wasm`, then **commit the regenerated `.wasm` files** — they are
-   checked in and embedded at build time; a release built from stale wasm is a
-   silent regression. (`graph_sim-*.wasm`, `frontmatter-*.wasm` in
-   `apps/tauri/src`.)
+2. **Regenerate and verify release assets (WASM & icons)**:
+   - Run `bun run build:wasm` to rebuild `graph_sim.wasm` and `frontmatter.wasm`.
+   - Run `bun run verify:wasm` to verify graph physics and parser calculations.
+   - **Commit any updated `.wasm` files and lockfiles**: CI does NOT build WASM. The release runner packages whatever `.wasm` binaries are committed into git. Releasing without this step will silently ship stale compute engines despite a green CI build.
+   - Verify app icons under `apps/tauri/src-tauri/icons/` match current branding.
 3. Ensure `main` is pushed and CI `build` job (Linux+Windows) is green on the
    tip commit.
 4. Cut the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
@@ -110,6 +110,15 @@ URL(...))` or wasm import path must resolve from the file that contains it
   `../lib/graphWorker.ts` (file lives in `lib/`, moved there by ADR-038).
   The `ci.yml` frontend build catches these on free Linux runners BEFORE the
   paid-OS matrix runs — don't delete that step.
+- **Stale checked-in release assets (WASM / icon trap).** The GitHub Actions
+  release workflow (`release.yml`) builds frontend and native Tauri bundles,
+  but it does **not** compile WASM binaries from source on the runner. The app
+  embeds checked-in `.wasm` files from git at build time. If Rust crates
+  (`basalt-types`, `basalt-graph`, `basalt-parser`) or dependencies change and
+  `bun run build:wasm` is not run locally and committed before cutting the tag,
+  the release artifacts will ship with stale compute binaries despite a green CI
+  build. Always run `bun run build:wasm && bun run verify:wasm` prior to cutting
+  any release tag.
 - **Rust cache** (`Swatinem/rust-cache`, `workspaces: target`) is keyed per
   runner OS — Windows and macOS builds have their own caches. A cache hit is
   per-OS; "works on Linux CI" ≠ "cached on Windows".
