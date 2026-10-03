@@ -55,9 +55,10 @@ pub fn process_uptime_ms() -> Option<u64> {
 
 use commands::{
     autocomplete_links, autocomplete_tags, boot, calendar_activity, cleanup_assets, create_folder,
-    create_note, create_untitled_calendar, create_untitled_canvas, create_untitled_drawing,
-    create_untitled_kanban, create_untitled_note, delete_file, delete_paths, dispatch_plugin_event,
-    get_asset_audit, get_assets, get_backlinks, get_graph, get_tag_counts, get_task_line,
+    create_new_vault, create_note, create_untitled_calendar, create_untitled_canvas,
+    create_untitled_drawing, create_untitled_kanban, create_untitled_note, delete_file,
+    delete_paths, dispatch_plugin_event, get_asset_audit, get_assets, get_backlinks,
+    get_default_vault_parent, get_graph, get_tag_counts, get_task_line,
     get_tasks, get_tti_marks, get_vault_tree, get_workspace, list_plugins, list_templates,
     media_server_url, move_paths, open_canvas, open_daily_note, open_note, open_vault_dialog,
     parse_drawing, plugin_ui_prompt_result, read_calendar, read_drawing, read_kanban,
@@ -127,6 +128,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             boot,
             set_vault,
+            create_new_vault,
+            get_default_vault_parent,
             set_setting,
             get_tti_marks,
             reindex_vault,

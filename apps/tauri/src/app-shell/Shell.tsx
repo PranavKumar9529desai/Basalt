@@ -61,7 +61,14 @@ interface ShellProps {
 }
 
 export function Shell({ boot }: ShellProps) {
-  const { isIndexing, status, pickAndSetVault } = useVaultMutations();
+  const {
+    isIndexing,
+    status,
+    pickAndSetVault,
+    createNewVault,
+    getDefaultVaultParent,
+    pickVaultParent,
+  } = useVaultMutations();
 
   if (!boot.vault_path) {
     return (
@@ -69,6 +76,9 @@ export function Shell({ boot }: ShellProps) {
         isIndexing={isIndexing}
         status={status}
         onOpenVault={pickAndSetVault}
+        onCreateVaultSubmit={createNewVault}
+        onPickParentPath={pickVaultParent}
+        getDefaultParentPath={getDefaultVaultParent}
       />
     );
   }

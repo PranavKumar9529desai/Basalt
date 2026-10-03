@@ -80,12 +80,13 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<Vec<basalt_vault::Fla
 
 /// Open the native folder-picker dialog and return the chosen path (or null).
 #[tauri::command]
-pub async fn open_vault_dialog(app: tauri::AppHandle) -> Option<String> {
+pub async fn open_vault_dialog(app: tauri::AppHandle, title: Option<String>) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
 
+    let dialog_title = title.unwrap_or_else(|| "Choose your Basalt vault folder".to_string());
     app.dialog()
         .file()
-        .set_title("Choose your Basalt vault folder")
+        .set_title(dialog_title)
         .blocking_pick_folder()
         .map(|p| p.to_string())
 }

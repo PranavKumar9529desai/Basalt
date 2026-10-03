@@ -61,6 +61,9 @@ export interface UseVaultMutationsReturn {
   setStatus: (msg: string | null) => void;
   pickAndSetVault: () => Promise<void>;
   reindexVault: () => Promise<void>;
+  createNewVault: (parentPath: string, name: string) => Promise<boolean>;
+  getDefaultVaultParent: () => Promise<string | null>;
+  pickVaultParent: () => Promise<string | null>;
   // Shared
   error: string | null;
   isLoading: boolean;
@@ -127,6 +130,49 @@ export function useVaultMutations(): UseVaultMutationsReturn {
       setIsIndexing(false);
     }
   }, [router]);
+
+  const getDefaultVaultParent = useCallback(async () => {
+    try {
+      return await invoke<string | null>("get_default_vault_parent");
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const pickVaultParent = useCallback(async () => {
+    try {
+      return await invoke<string | null>("open_vault_dialog", {
+        title: "Choose location for new vault",
+      });
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const createNewVault = useCallback(
+    async (parentPath: string, name: string) => {
+      try {
+        setIsIndexing(true);
+        setStatus("Creating and initializing vault…");
+
+        await invoke<BootResult>("create_new_vault", {
+          parentPath,
+          name,
+        });
+
+        await router.invalidate();
+        setStatus(null);
+        return true;
+      } catch (err) {
+        console.error("[useVaultMutations] create_new_vault failed:", err);
+        setStatus(`Error: ${String(err)}`);
+        throw err;
+      } finally {
+        setIsIndexing(false);
+      }
+    },
+    [router],
+  );
 
   const createNoteInline = useCallback(
     (opts?: { parentRelPath?: string; depth?: number }) => {
@@ -287,6 +333,9 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     setStatus,
     pickAndSetVault,
     reindexVault,
+    createNewVault,
+    getDefaultVaultParent,
+    pickVaultParent,
     error,
     isLoading,
   };

@@ -305,4 +305,75 @@ describe("useVaultMutations", () => {
       expect(result.current.status).toContain("Re-index error");
     });
   });
+
+  describe("createNewVault", () => {
+    it("creates vault, invalidates router, and returns true", async () => {
+      const { result, invalidate } = setup();
+      vi.mocked(invoke).mockResolvedValueOnce({
+        vault_path: "/home/user/docs/My Vault",
+        note_count: 1,
+        status: "cold_boot",
+      });
+
+      let success: boolean | undefined;
+      await act(async () => {
+        success = await result.current.createNewVault("/home/user/docs", "My Vault");
+      });
+
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_new_vault", {
+        parentPath: "/home/user/docs",
+        name: "My Vault",
+      });
+      expect(invalidate).toHaveBeenCalledTimes(1);
+      expect(success).toBe(true);
+      expect(result.current.isIndexing).toBe(false);
+      expect(result.current.status).toBe(null);
+    });
+
+    it("records an error status and throws when create fails", async () => {
+      const { result } = setup();
+      vi.mocked(invoke).mockRejectedValue(new Error("A folder with this name already exists"));
+
+      await act(async () => {
+        await expect(
+          result.current.createNewVault("/home/user/docs", "Existing"),
+        ).rejects.toThrow("A folder with this name already exists");
+      });
+
+      expect(result.current.status).toContain("Error: Error: A folder with this name already exists");
+      expect(result.current.isIndexing).toBe(false);
+    });
+  });
+
+  describe("getDefaultVaultParent", () => {
+    it("returns default path from backend", async () => {
+      const { result } = setup();
+      vi.mocked(invoke).mockResolvedValueOnce("/home/user/Documents");
+
+      let path: string | null = null;
+      await act(async () => {
+        path = await result.current.getDefaultVaultParent();
+      });
+
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_default_vault_parent");
+      expect(path).toBe("/home/user/Documents");
+    });
+  });
+
+  describe("pickVaultParent", () => {
+    it("opens dialog with specific title", async () => {
+      const { result } = setup();
+      vi.mocked(invoke).mockResolvedValueOnce("/chosen/folder");
+
+      let path: string | null = null;
+      await act(async () => {
+        path = await result.current.pickVaultParent();
+      });
+
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_vault_dialog", {
+        title: "Choose location for new vault",
+      });
+      expect(path).toBe("/chosen/folder");
+    });
+  });
 });

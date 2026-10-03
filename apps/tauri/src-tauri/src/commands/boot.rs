@@ -582,3 +582,21 @@ pub fn set_vault(
         })
     }
 }
+
+/// Returns the default parent directory for a new vault (e.g. ~/Documents or ~).
+#[tauri::command]
+pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
+    crate::platform::get_default_vault_parent(&app)
+}
+
+/// Create a new vault folder with an initial note and immediately set it as the active vault.
+#[tauri::command]
+pub fn create_new_vault(
+    parent_path: String,
+    name: String,
+    state: State<AppState>,
+    app: AppHandle,
+) -> AppResult<BootResult> {
+    let vault_dir = crate::platform::create_vault_folder(&parent_path, &name, &app)?;
+    set_vault(vault_dir.to_string_lossy().to_string(), state, app)
+}
