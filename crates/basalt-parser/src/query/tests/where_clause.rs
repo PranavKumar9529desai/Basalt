@@ -56,3 +56,22 @@ fn parse_where_empty_string_literal() {
         _ => panic!("Expected comparison with empty string literal"),
     }
 }
+
+#[test]
+fn parse_where_escaped_and_single_quoted_strings() {
+    let plan_single = parse_query("TABLE WHERE status = 'in_progress'").unwrap();
+    match &plan_single.commands[0] {
+        DataCommand::Where(Expr::Comparison { right, .. }) => {
+            assert_eq!(**right, Expr::Literal(Literal::Text("in_progress".into())));
+        }
+        _ => panic!("Expected single quoted string"),
+    }
+
+    let plan_escaped = parse_query(r#"TABLE WHERE note = "She said \"hello\"""#).unwrap();
+    match &plan_escaped.commands[0] {
+        DataCommand::Where(Expr::Comparison { right, .. }) => {
+            assert_eq!(**right, Expr::Literal(Literal::Text("She said \"hello\"".into())));
+        }
+        _ => panic!("Expected escaped double quotes in string"),
+    }
+}

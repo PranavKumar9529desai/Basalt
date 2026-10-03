@@ -1,6 +1,6 @@
 use nom::{
     branch::alt,
-    bytes::complete::{tag, tag_no_case, take_while, take_while1},
+    bytes::complete::{tag, tag_no_case, take_while1},
     character::complete::{char, multispace0, multispace1},
     combinator::{map, opt, value, verify},
     multi::{many0, separated_list0},
@@ -100,11 +100,45 @@ fn call(input: &str) -> IResult<&str, Expr> {
 }
 
 pub(super) fn quoted_string(input: &str) -> IResult<&str, String> {
-    delimited(
-        char('"'),
-        map(take_while(|c: char| c != '"'), |s: &str| s.to_string()),
-        char('"'),
-    )(input)
+    let mut chars = input.char_indices();
+    let delim = match chars.next() {
+        Some((_, c)) if c == '"' || c == '\'' => c,
+        _ => return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag))),
+    };
+
+    let mut out = String::new();
+    let mut escaping = false;
+    let mut end_idx = None;
+
+    for (idx, c) in chars {
+        if escaping {
+            match c {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                '\\' => out.push('\\'),
+                '"' => out.push('"'),
+                '\'' => out.push('\''),
+                other => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            }
+            escaping = false;
+        } else if c == '\\' {
+            escaping = true;
+        } else if c == delim {
+            end_idx = Some(idx + c.len_utf8());
+            break;
+        } else {
+            out.push(c);
+        }
+    }
+
+    match end_idx {
+        Some(len) => Ok((&input[len..], out)),
+        None => Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag))),
+    }
 }
 
 fn literal(input: &str) -> IResult<&str, Literal> {
