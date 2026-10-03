@@ -652,3 +652,23 @@ fn multi_column_sort_execution() {
     assert_eq!(res.rows[1][0], TypedValue::Text { value: "t1".into() });
     assert_eq!(res.rows[2][0], TypedValue::Text { value: "t3".into() });
 }
+
+#[test]
+fn table_without_id_execution() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "tasks/t1.md",
+        "---\nscore: 95\n---\n# Note 1",
+    );
+
+    let res = execute_query(
+        &vault,
+        "TABLE WITHOUT ID score AS \"Score\"",
+    )
+    .unwrap();
+
+    assert_eq!(res.columns.len(), 1);
+    assert_eq!(res.columns[0].name, "Score");
+    assert_eq!(res.rows.len(), 1);
+    assert_eq!(res.rows[0][0], TypedValue::Number { value: 95.0 });
+}

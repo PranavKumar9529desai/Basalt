@@ -116,4 +116,5 @@ pub struct QueryPlan {
     pub fields: Vec<QueryField>,
     pub from: Option<SourceFilter>,
     pub commands: Vec<DataCommand>,
+    pub without_id: bool,
 }

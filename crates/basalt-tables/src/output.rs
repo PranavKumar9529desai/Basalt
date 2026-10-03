@@ -77,6 +77,9 @@ fn first_page(row: &WorkRow) -> Option<&PageRow> {
 
 fn build_columns(plan: &QueryPlan, rows: &[WorkRow]) -> Vec<QueryColumn> {
     if plan.fields.is_empty() {
+        if plan.without_id {
+            return vec![];
+        }
         // Default: show file link
         return vec![QueryColumn {
             name: "File".to_string(),

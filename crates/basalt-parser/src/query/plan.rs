@@ -15,11 +15,20 @@ use nom::{
 // Query planning
 // ---------------------------------------------------------------------------
 
-fn query_type(input: &str) -> IResult<&str, QueryType> {
+fn query_header(input: &str) -> IResult<&str, (QueryType, bool)> {
     alt((
-        value(QueryType::Table, tag_no_case("TABLE")),
-        value(QueryType::List, tag_no_case("LIST")),
-        value(QueryType::Task, tag_no_case("TASK")),
+        map(
+            pair(
+                tag_no_case("TABLE"),
+                opt(preceded(
+                    multispace1,
+                    tuple((tag_no_case("WITHOUT"), multispace1, tag_no_case("ID"))),
+                )),
+            ),
+            |(_, without_id)| (QueryType::Table, without_id.is_some()),
+        ),
+        value((QueryType::List, false), tag_no_case("LIST")),
+        value((QueryType::Task, false), tag_no_case("TASK")),
     ))(input)
 }
 
@@ -92,7 +101,7 @@ fn data_command(input: &str) -> IResult<&str, DataCommand> {
 }
 
 fn query_plan(input: &str) -> IResult<&str, QueryPlan> {
-    let (input, qt) = query_type(input)?;
+    let (input, (qt, without_id)) = query_header(input)?;
     let (input, _) = multispace0(input)?;
 
     // For TABLE queries, parse comma-separated field list.
@@ -119,6 +128,7 @@ fn query_plan(input: &str) -> IResult<&str, QueryPlan> {
             fields,
             from,
             commands,
+            without_id,
         },
     ))
 }
