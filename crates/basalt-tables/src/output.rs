@@ -111,6 +111,13 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
         Expr::Literal(Literal::Number(n)) => format!("{}", n),
         Expr::Literal(Literal::Bool(b)) => b.to_string(),
         Expr::Literal(Literal::Null) => "null".to_string(),
+        Expr::Literal(Literal::List(items)) => {
+            let parts: Vec<String> = items
+                .iter()
+                .map(|lit| expr_text(&Expr::Literal(lit.clone())))
+                .collect();
+            format!("[{}]", parts.join(", "))
+        }
         Expr::Func { name, args } => {
             let args_s: Vec<String> = args.iter().map(expr_text).collect();
             format!("{}({})", name, args_s.join(", "))
@@ -129,6 +136,7 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
                 CompareOp::Le => "<=",
                 CompareOp::Ge => ">=",
                 CompareOp::Contains => "contains",
+                CompareOp::In => "in",
             },
             expr_text(right),
         ),

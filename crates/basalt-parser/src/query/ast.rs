@@ -65,6 +65,7 @@ pub enum Literal {
     Number(f64),
     Bool(bool),
     Null,
+    List(Vec<Literal>),
 }
 
 /// An expression in a WHERE clause.
@@ -96,6 +97,7 @@ pub enum CompareOp {
     Le,
     Ge,
     Contains,
+    In,
 }
 
 /// FROM source filter.

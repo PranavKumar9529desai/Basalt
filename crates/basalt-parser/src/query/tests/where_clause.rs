@@ -75,3 +75,22 @@ fn parse_where_escaped_and_single_quoted_strings() {
         _ => panic!("Expected escaped double quotes in string"),
     }
 }
+
+#[test]
+fn parse_where_in_operator_and_list_literal() {
+    let plan = parse_query("TABLE WHERE status in [\"todo\", \"doing\"]").unwrap();
+    match &plan.commands[0] {
+        DataCommand::Where(Expr::Comparison { left, op, right }) => {
+            assert!(matches!(**left, Expr::Field(_)));
+            assert_eq!(*op, CompareOp::In);
+            assert_eq!(
+                **right,
+                Expr::Literal(Literal::List(vec![
+                    Literal::Text("todo".into()),
+                    Literal::Text("doing".into())
+                ]))
+            );
+        }
+        _ => panic!("Expected IN comparison with list literal"),
+    }
+}

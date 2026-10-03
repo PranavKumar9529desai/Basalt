@@ -672,3 +672,30 @@ fn table_without_id_execution() {
     assert_eq!(res.rows.len(), 1);
     assert_eq!(res.rows[0][0], TypedValue::Number { value: 95.0 });
 }
+
+#[test]
+fn where_in_operator_execution() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "tasks/t1.md",
+        "---\nstatus: todo\n---\n# Task 1",
+    );
+    vault.add_note(
+        "tasks/t2.md",
+        "---\nstatus: in_progress\n---\n# Task 2",
+    );
+    vault.add_note(
+        "tasks/t3.md",
+        "---\nstatus: archived\n---\n# Task 3",
+    );
+
+    let res = execute_query(
+        &vault,
+        "TABLE file.name, status WHERE status in [\"todo\", \"in_progress\"] SORT file.name ASC",
+    )
+    .unwrap();
+
+    assert_eq!(res.rows.len(), 2);
+    assert_eq!(res.rows[0][0], TypedValue::Text { value: "t1".into() });
+    assert_eq!(res.rows[1][0], TypedValue::Text { value: "t2".into() });
+}

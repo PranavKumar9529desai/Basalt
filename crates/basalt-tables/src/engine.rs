@@ -469,6 +469,7 @@ fn collect_where_task_filters(expr: &Expr, filters: &mut Vec<TaskFilter>) {
                     Literal::Number(n) => n.to_string(),
                     Literal::Bool(b) => b.to_string(),
                     Literal::Null => "".to_string(),
+                    Literal::List(_) => "".to_string(),
                 };
                 if (field_name == "status" || field_name == "completed")
                     && (val_str == "done" || val_str == "true")
@@ -518,7 +519,7 @@ fn collect_where_task_filters(expr: &Expr, filters: &mut Vec<TaskFilter>) {
                     }
                     CompareOp::Le => "on_or_before",
                     CompareOp::Ge => "on_or_after",
-                    CompareOp::Contains => "includes",
+                    CompareOp::Contains | CompareOp::In => "includes",
                 };
 
                 filters.push(TaskFilter {

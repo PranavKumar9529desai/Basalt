@@ -17,7 +17,7 @@ use super::ast::*;
 
 const DQL_KEYWORDS: &[&str] = &[
     "from", "where", "sort", "limit", "group", "flatten", "asc", "desc", "as", "table", "list",
-    "task", "and", "or", "not", "contains", "true", "false", "null",
+    "task", "and", "or", "not", "contains", "true", "false", "null", "in", "without", "id",
 ];
 
 fn is_keyword(s: &str) -> bool {
@@ -141,6 +141,21 @@ pub(super) fn quoted_string(input: &str) -> IResult<&str, String> {
     }
 }
 
+fn list_literal(input: &str) -> IResult<&str, Literal> {
+    delimited(
+        char('['),
+        delimited(
+            multispace0,
+            map(
+                separated_list0(tuple((multispace0, char(','), multispace0)), literal),
+                Literal::List,
+            ),
+            multispace0,
+        ),
+        char(']'),
+    )(input)
+}
+
 fn literal(input: &str) -> IResult<&str, Literal> {
     alt((
         value(Literal::Bool(true), tag_no_case("true")),
@@ -148,7 +163,18 @@ fn literal(input: &str) -> IResult<&str, Literal> {
         value(Literal::Null, tag_no_case("null")),
         map(quoted_string, Literal::Text),
         map(double, Literal::Number),
+        list_literal,
     ))(input)
+}
+
+fn in_op(input: &str) -> IResult<&str, CompareOp> {
+    let (rest, _) = tag_no_case("in")(input)?;
+    if let Some(c) = rest.chars().next() {
+        if is_ident_char(c) {
+            return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag)));
+        }
+    }
+    Ok((rest, CompareOp::In))
 }
 
 fn compare_op(input: &str) -> IResult<&str, CompareOp> {
@@ -159,6 +185,7 @@ fn compare_op(input: &str) -> IResult<&str, CompareOp> {
         value(CompareOp::Eq, tag("=")),
         value(CompareOp::Lt, char('<')),
         value(CompareOp::Gt, char('>')),
+        in_op,
     ))(input)
 }
 

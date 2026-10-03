@@ -62,6 +62,7 @@ pub fn eval_expr(expr: &Expr, ctx: &EvalCtx) -> bool {
                     }
                 }
                 CompareOp::Contains => eval_contains_values(&lv, &rv),
+                CompareOp::In => eval_contains_values(&rv, &lv),
             }
         }
         Expr::Not(inner) => !eval_expr(inner, ctx),
@@ -133,6 +134,12 @@ pub fn eval_to_typed(expr: &Expr, ctx: &EvalCtx) -> TypedValue {
         Expr::Literal(Literal::Number(n)) => TypedValue::Number { value: *n },
         Expr::Literal(Literal::Bool(b)) => TypedValue::Checkbox { value: *b },
         Expr::Literal(Literal::Null) => TypedValue::Null,
+        Expr::Literal(Literal::List(items)) => TypedValue::List {
+            items: items
+                .iter()
+                .map(|lit| eval_to_typed(&Expr::Literal(lit.clone()), ctx))
+                .collect(),
+        },
         Expr::Comparison { .. } | Expr::Not(_) | Expr::And(_, _) | Expr::Or(_, _) => {
             TypedValue::Checkbox {
                 value: eval_expr(expr, ctx),
