@@ -53,6 +53,7 @@ const config: Config = {
       logo: {
         alt: 'Basalt logo',
         src: 'img/basalt-mark-dark.png',
+        srcDark: 'img/basalt-mark-light.png',
       },
       items: [
         {
