@@ -8,11 +8,19 @@
 
 ---
 
+## Active — docs website (2026-10-03)
+
+`website/` scaffolded: Docusaurus 3, 27 stub pages, green (build + lint + tsc).
+**Read `docs/basalt-docs-website-handoff.md` first** — framework/versioning/
+deploy/workspace decisions and the full IA live there; do not relitigate.
+Search question closed (user, 2026-10-03). Next: fill stub content from
+ADRs/`docs/STATUS.md` per the IA, then Cloudflare Pages deploy.
+
 ## Charted — frontier
 
-No active workstream. Last shipped (2026-09-27, commit `14a567f2`): docs sync
-after ADR-058 iframe leaf UI, ADR-059 core calendar Markdown notes, Pomodoro
-Clock, theme picker T1–T5, and boot-perf fixes. Status: `docs/STATUS.md`.
+Last shipped (2026-09-27, commit `14a567f2`): docs sync after ADR-058 iframe
+leaf UI, ADR-059 core calendar Markdown notes, Pomodoro Clock, theme picker
+T1–T5, and boot-perf fixes. Status: `docs/STATUS.md`.
 Map: `docs/wayfinder/plugin-system-map.md`.
 
 **Next candidates (unblocked):**

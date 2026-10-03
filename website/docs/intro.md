@@ -1,0 +1,38 @@
+---
+sidebar_position: 1
+---
+
+# Basalt
+
+Basalt is an Obsidian-class desktop Markdown workspace: a Tauri (Rust) backend
+with a React frontend, built for power users with huge vaults. The bar is
+sub-16ms input latency, &lt;800ms TTI, and &lt;150ms search on 5k notes — every
+change is measured against that feel.
+
+## What's here
+
+- **[Guides](./guides/tasks/format.md)** — how to use Tasks, DQL, search,
+  graph, canvas, and the rest of the feature set.
+- **[Reference](./reference/dql-syntax.md)** — syntax: task signifiers, DQL
+  grammar, commands, settings.
+- **[Architecture](./architecture/layers.md)** — how the codebase is put
+  together: the four-layer model, registries, lexicon, Rust crates.
+
+## Source of truth
+
+ADRs in
+[`docs/adr/`](https://github.com/PranavKumar9529desai/Basalt/tree/main/docs/adr)
+record *why* decisions were made; these docs curate *how to use* and *how it
+fits together*, and link back rather than copy. Feature ship status lives in
+[`docs/STATUS.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/STATUS.md).
+
+## Working on the code
+
+```bash
+bun install        # workspace deps (includes this website)
+bun run dev        # Tauri dev server
+bun run lint       # oxlint
+cd apps/tauri && bunx tsc --noEmit
+```
+
+Full rules live in the repo's `AGENTS.md` and `CONVENTIONS.md`.

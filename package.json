@@ -2,7 +2,8 @@
   "name": "basalt",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "website"
   ],
   "type": "module",
   "scripts": {
