@@ -10,6 +10,7 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
     fontSize: "0.9em",
     fontFamily: "inherit",
     position: "relative",
+    maxWidth: "100%",
   },
   ".cm-dql-loading": {
     color: "var(--sat-text-secondary, #94a3b8)",
@@ -29,10 +30,42 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
     fontStyle: "italic",
     padding: "0.25em 0",
   },
-  ".cm-dql-table": {
+  ".cm-dql-table-container": {
     width: "100%",
+    maxWidth: "100%",
+    overflowX: "auto",
+    overflowY: "hidden",
+    margin: "0.25rem 0",
+    scrollbarWidth: "thin",
+    scrollbarColor: "var(--sat-layout-divider, #334155) transparent",
+  },
+  ".cm-dql-table-container::-webkit-scrollbar": {
+    height: "6px",
+  },
+  ".cm-dql-table-container::-webkit-scrollbar-track": {
+    background: "transparent",
+  },
+  ".cm-dql-table-container::-webkit-scrollbar-thumb": {
+    background:
+      "color-mix(in srgb, var(--sat-layout-divider, #334155) 70%, transparent)",
+    borderRadius: "3px",
+  },
+  ".cm-dql-table-container::-webkit-scrollbar-thumb:hover": {
+    background: "var(--sat-layout-divider, #334155)",
+  },
+  '[data-slot="cm-dql-content"]': {
+    width: "100%",
+    maxWidth: "100%",
+  },
+  ".cm-dql-table": {
+    minWidth: "100%",
+    width: "max-content",
     borderCollapse: "collapse",
     fontSize: "inherit",
+  },
+  ".cm-dql-table tbody tr:hover": {
+    backgroundColor:
+      "color-mix(in srgb, var(--sat-surface-3, #1e293b) 50%, transparent)",
   },
   ".cm-dql-th": {
     textAlign: "left",
@@ -46,14 +79,11 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
     padding: "0.35em 0.8em",
     borderBottom: "1px solid var(--sat-layout-border, #334155)",
     color: "var(--sat-text-secondary, #cbd5e1)",
-    maxWidth: "300px",
+    maxWidth: "360px",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-  },
-  ".cm-dql-td:hover": {
-    whiteSpace: "normal",
-    overflow: "visible",
+    verticalAlign: "middle",
   },
   ".cm-dql-link": {
     color: "var(--sat-accent-primary, #60a5fa)",

@@ -39,7 +39,7 @@ function renderTableHtml(result: QueryResult): string {
     result.total > result.rows.length
       ? `<div class="cm-dql-footer">Showing ${result.rows.length} of ${result.total}</div>`
       : "";
-  return `<table class="cm-dql-table"><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table>${footer}`;
+  return `<div class="cm-dql-table-container"><table class="cm-dql-table"><thead><tr>${headerHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></div>${footer}`;
 }
 
 function renderListHtml(result: QueryResult): string {
