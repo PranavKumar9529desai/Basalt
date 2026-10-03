@@ -7,8 +7,9 @@ member: the root `bun.lock` is authoritative, never add an orphan lockfile here.
 
 ```bash
 bun run --cwd website start    # dev server
-bun run --cwd website build    # static build → website/build
-bun run --cwd website serve    # preview the build
+bun run build:website          # static build → website/build
+bun run deploy:website         # build + deploy to Cloudflare Pages
+bun run --cwd website serve    # preview the build locally
 ```
 
 ## Deploy

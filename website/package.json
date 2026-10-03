@@ -9,7 +9,8 @@
     "swizzle": "docusaurus swizzle",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "deploy": "bun run build && bunx wrangler pages deploy build --project-name basalt-docs --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
