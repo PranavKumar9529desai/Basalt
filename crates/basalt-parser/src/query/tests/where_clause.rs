@@ -12,3 +12,47 @@ fn parse_where_clause() {
         _ => panic!("Expected comparison"),
     }
 }
+
+#[test]
+fn parse_where_and_or_not_clauses() {
+    let plan = parse_query("TABLE FROM #tag WHERE rating > 7 AND status = \"done\"").unwrap();
+    match &plan.commands[0] {
+        DataCommand::Where(Expr::And(left, right)) => {
+            assert!(matches!(**left, Expr::Comparison { op: CompareOp::Gt, .. }));
+            assert!(matches!(**right, Expr::Comparison { op: CompareOp::Eq, .. }));
+        }
+        _ => panic!("Expected Expr::And"),
+    }
+
+    let plan_or = parse_query("TABLE WHERE (rating > 7 OR status = \"active\") AND published").unwrap();
+    match &plan_or.commands[0] {
+        DataCommand::Where(Expr::And(left, right)) => {
+            assert!(matches!(**left, Expr::Or(_, _)));
+            assert!(matches!(**right, Expr::Field(_)));
+        }
+        _ => panic!("Expected Expr::And with nested Or"),
+    }
+
+    let plan_not = parse_query("TABLE WHERE NOT done AND rating >= 5").unwrap();
+    match &plan_not.commands[0] {
+        DataCommand::Where(Expr::And(left, right)) => {
+            assert!(matches!(**left, Expr::Not(_)));
+            assert!(matches!(**right, Expr::Comparison { op: CompareOp::Ge, .. }));
+        }
+        _ => panic!("Expected Expr::And with Expr::Not"),
+    }
+}
+
+#[test]
+fn parse_where_empty_string_literal() {
+    let plan = parse_query("TABLE FLATTEN file.tags AS \"tag\" WHERE tag != \"\" LIMIT 5").unwrap();
+    assert_eq!(plan.commands.len(), 3);
+    match &plan.commands[1] {
+        DataCommand::Where(Expr::Comparison { left, op, right }) => {
+            assert!(matches!(**left, Expr::Field(_)));
+            assert_eq!(*op, CompareOp::Ne);
+            assert_eq!(**right, Expr::Literal(Literal::Text("".into())));
+        }
+        _ => panic!("Expected comparison with empty string literal"),
+    }
+}

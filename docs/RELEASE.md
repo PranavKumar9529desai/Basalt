@@ -77,6 +77,24 @@ Consequences:
 6. If anything fails on one OS, fix → commit → push → **re-tag at the new
    commit** (tags point at a commit; the release workflow runs per tag push).
 
+### Local Linux bundle build & upload (zero CI credits)
+
+If GitHub Actions compute credits are limited or you only need to refresh Linux binaries (`.deb`, `.AppImage`, `.rpm`) without triggering a paid-OS CI matrix:
+
+1. Build release bundles locally on Linux:
+   ```bash
+   bun run --cwd apps/tauri tauri build
+   ```
+2. Upload and overwrite the Linux binaries on the target release via `gh`:
+   ```bash
+   gh release upload vX.Y.Z \
+     apps/tauri/src-tauri/target/release/bundle/deb/*.deb \
+     apps/tauri/src-tauri/target/release/bundle/appimage/*.AppImage \
+     apps/tauri/src-tauri/target/release/bundle/rpm/*.rpm \
+     --clobber
+   ```
+   *(Note: macOS `.dmg` and Windows `.msi` cannot be cross-compiled locally on Linux and require native OS toolchains or the `release.yml` GitHub Actions runner).*
+
 ---
 
 ## 4. Deliberate decisions / known gaps (DO NOT "fix" without asking)

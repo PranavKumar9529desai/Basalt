@@ -57,6 +57,7 @@
     "**/dist/**",
     "**/.tauri/**",
     "apps/tauri/src/routeTree.gen.ts",
-    "packages/theme/src/generated/**"
+    "packages/theme/src/generated/**",
+    "website/**"
   ]
 }

@@ -1,7 +1,7 @@
 use nom::{
     branch::alt,
-    bytes::complete::{tag, tag_no_case, take_while1},
-    character::complete::{char, multispace0},
+    bytes::complete::{tag, tag_no_case, take_while, take_while1},
+    character::complete::{char, multispace0, multispace1},
     combinator::{map, opt, value, verify},
     multi::{many0, separated_list0},
     number::complete::double,
@@ -102,7 +102,7 @@ fn call(input: &str) -> IResult<&str, Expr> {
 pub(super) fn quoted_string(input: &str) -> IResult<&str, String> {
     delimited(
         char('"'),
-        map(take_while1(|c: char| c != '"'), |s: &str| s.to_string()),
+        map(take_while(|c: char| c != '"'), |s: &str| s.to_string()),
         char('"'),
     )(input)
 }
@@ -139,12 +139,8 @@ pub(super) fn simple_expr(input: &str) -> IResult<&str, Expr> {
     ))(input)
 }
 
-pub(super) fn where_expr(input: &str) -> IResult<&str, Expr> {
+fn where_comparison(input: &str) -> IResult<&str, Expr> {
     let (input, left) = simple_expr(input)?;
-    // Consume an optional comparison clause. We deliberately do NOT eat the
-    // trailing whitespace when there's no comparison, so the data-command
-    // separator (multispace1) can still match the next command
-    // (`WHERE x GROUP BY y`).
     match opt(compare_clause)(input)? {
         (input, Some((op, right))) => Ok((
             input,
@@ -156,6 +152,43 @@ pub(super) fn where_expr(input: &str) -> IResult<&str, Expr> {
         )),
         (input, None) => Ok((input, left)),
     }
+}
+
+fn keyword_with_ws<'a>(input: &'a str, kw: &'a str) -> IResult<&'a str, (&'a str, &'a str)> {
+    tuple((tag_no_case(kw), multispace1))(input)
+}
+
+fn where_not(input: &str) -> IResult<&str, Expr> {
+    let trimmed = input.trim_start();
+    if let Ok((rest, _)) = keyword_with_ws(trimmed, "NOT") {
+        let (rest, expr) = where_not(rest)?;
+        return Ok((rest, Expr::Not(Box::new(expr))));
+    }
+    if let Some(rest) = trimmed.strip_prefix('!') {
+        let (rest, expr) = where_not(rest.trim_start())?;
+        return Ok((rest, Expr::Not(Box::new(expr))));
+    }
+    where_comparison(input)
+}
+
+fn where_and(input: &str) -> IResult<&str, Expr> {
+    let (mut rest, mut left) = where_not(input)?;
+    while let Ok((after, _)) = keyword_with_ws(rest.trim_start(), "AND") {
+        let (after, right) = where_not(after)?;
+        left = Expr::And(Box::new(left), Box::new(right));
+        rest = after;
+    }
+    Ok((rest, left))
+}
+
+pub(super) fn where_expr(input: &str) -> IResult<&str, Expr> {
+    let (mut rest, mut left) = where_and(input)?;
+    while let Ok((after, _)) = keyword_with_ws(rest.trim_start(), "OR") {
+        let (after, right) = where_and(after)?;
+        left = Expr::Or(Box::new(left), Box::new(right));
+        rest = after;
+    }
+    Ok((rest, left))
 }
 
 fn compare_clause(input: &str) -> IResult<&str, (CompareOp, Expr)> {

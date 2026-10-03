@@ -62,6 +62,59 @@ pub fn extract_projected_frontmatter(
     }
 }
 
+/// Find the common directory prefix among absolute note paths (e.g. `/vault/path/`).
+pub fn find_vault_root_prefix<'a>(mut paths: impl Iterator<Item = &'a str>) -> Option<String> {
+    let first = paths.next()?;
+    if !first.starts_with('/') {
+        return None;
+    }
+    let slash_idx = first.rfind('/')?;
+    let first_dir = &first[..=slash_idx];
+    let mut common = first_dir;
+    for p in paths {
+        while !p.starts_with(common) {
+            let without_slash = &common[..common.len().saturating_sub(1)];
+            if let Some(parent_slash) = without_slash.rfind('/') {
+                common = &common[..=parent_slash];
+            } else {
+                return None;
+            }
+        }
+    }
+    if common == "/" {
+        None
+    } else {
+        Some(common.to_string())
+    }
+}
+
+/// Matches a folder against a pattern, handling both relative and absolute paths,
+/// exact matches, subfolders, and path suffixes.
+pub fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
+    let pat = pattern.trim_matches('/');
+    let cur = cur_folder.trim_matches('/');
+    if pat.is_empty() {
+        return true;
+    }
+    if cur == pat {
+        return true;
+    }
+    // Subtree: cur starts with pat/
+    if cur.starts_with(pat) && cur[pat.len()..].starts_with('/') {
+        return true;
+    }
+    // Absolute path ending in pat: e.g. .../obsidian/DSA
+    if cur.ends_with(pat) && (cur.len() == pat.len() || cur[..cur.len() - pat.len()].ends_with('/')) {
+        return true;
+    }
+    // Absolute path containing pat as directory component: e.g. .../obsidian/DSA/sub
+    let needle = format!("/{}/", pat);
+    if cur.contains(&needle) {
+        return true;
+    }
+    false
+}
+
 /// Build `PageRow`s with predicate push-down and column projection.
 /// Only notes matching `source` (if given) have rows materialized.
 /// Frontmatter, tags, and links are only cloned/extracted if requested.
@@ -71,7 +124,15 @@ pub fn build_page_rows_projected(
     projected_frontmatter: Option<&HashSet<String>>,
     needs_tags: bool,
     needs_links: bool,
+    vault_root: Option<&str>,
 ) -> Vec<PageRow> {
+    let root_prefix = vault_root
+        .map(|r| {
+            let r_trimmed = r.trim_end_matches('/');
+            format!("{}/", r_trimmed)
+        })
+        .or_else(|| find_vault_root_prefix(vault.notes().map(|(_, p, _)| p)));
+
     let capacity = if source.is_none() {
         vault.note_count()
     } else {
@@ -79,7 +140,15 @@ pub fn build_page_rows_projected(
     };
     let mut pages = Vec::with_capacity(capacity);
     for (_node_id, path_str, meta) in vault.notes() {
-        let folder_str = path_str.rfind('/').map(|i| &path_str[..i]).unwrap_or("");
+        let rel_path = if let Some(ref prefix) = root_prefix {
+            path_str
+                .strip_prefix(prefix.as_str())
+                .unwrap_or(path_str)
+                .trim_start_matches('/')
+        } else {
+            path_str
+        };
+        let folder_str = rel_path.rfind('/').map(|i| &rel_path[..i]).unwrap_or("");
 
         // Predicate push-down: evaluate FROM filter before constructing row or parsing frontmatter
         if let Some(src) = source {
@@ -95,7 +164,7 @@ pub fn build_page_rows_projected(
         };
 
         pages.push(PageRow {
-            path: path_str.to_string(),
+            path: rel_path.to_string(),
             tags: if needs_tags {
                 meta.tags.clone()
             } else {
@@ -128,9 +197,7 @@ pub fn matches_source_raw(
             })
         }
         SourceFilter::Folder(pattern) => {
-            let pat = pattern.trim_matches('/');
-            let cur = folder.trim_matches('/');
-            cur == pat || (cur.starts_with(pat) && cur[pat.len()..].starts_with('/'))
+            folder_matches(folder, pattern)
         }
         SourceFilter::Link(target) => {
             let clean_target = target.trim_matches(&['[', ']'][..]);

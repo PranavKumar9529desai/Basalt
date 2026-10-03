@@ -41,6 +41,14 @@ pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering {
                 return ts_a.cmp(&ts_b);
             }
         }
+        // Cross-type empty list vs empty string interoperability
+        if let (TypedValue::List { items }, TypedValue::Text { value })
+            | (TypedValue::Text { value }, TypedValue::List { items }) = (a, b)
+        {
+            if items.is_empty() && value.is_empty() {
+                return Ordering::Equal;
+            }
+        }
         return tier_a.cmp(&tier_b);
     }
 

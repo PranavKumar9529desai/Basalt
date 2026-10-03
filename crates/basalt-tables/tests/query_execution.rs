@@ -516,3 +516,109 @@ fn where_length_filters_list() {
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0][0], TypedValue::Text { value: "a".into() });
 }
+
+#[test]
+fn where_compound_and_or_not_execution() {
+    let vault = vault_with_frontmatter();
+    // notes/a: status todo, priority 2
+    // notes/b: status todo, priority 4
+    // notes/c: status done, priority 1
+    let result = execute_query(
+        &vault,
+        "TABLE file.name WHERE priority > 1 AND status = \"todo\"",
+    )
+    .unwrap();
+    assert_eq!(result.rows.len(), 2);
+
+    let result_or = execute_query(
+        &vault,
+        "TABLE file.name WHERE priority = 1 OR priority = 4",
+    )
+    .unwrap();
+    assert_eq!(result_or.rows.len(), 2);
+
+    let result_not = execute_query(
+        &vault,
+        "TABLE file.name WHERE NOT status = \"todo\" AND priority = 1",
+    )
+    .unwrap();
+    assert_eq!(result_not.rows.len(), 1);
+    assert_eq!(result_not.rows[0][0], TypedValue::Text { value: "c".into() });
+}
+
+#[test]
+fn flatten_unroll_tags_where_not_empty_string() {
+    let mut vault = Vault::new();
+    vault.add_note("notes/tagged.md", "# Tagged\n\n#algorithms #rust");
+    vault.add_note("notes/untagged.md", "# Untagged\n\nPlain text without tags");
+
+    let result = execute_query(
+        &vault,
+        "TABLE file.name, tag FLATTEN file.tags AS \"tag\" WHERE tag != \"\" LIMIT 5",
+    )
+    .unwrap();
+
+    // The note without tags produces tag = "" which is filtered out by `tag != ""`
+    // The note with tags produces 2 rows
+    assert_eq!(result.rows.len(), 2);
+}
+
+#[test]
+fn group_by_sort_expression_count_rows_desc() {
+    let mut vault = Vault::new();
+    vault.add_note("DSA/a.md", "# A");
+    vault.add_note("DSA/b.md", "# B");
+    vault.add_note("DSA/c.md", "# C");
+    vault.add_note("Daily/today.md", "# Today");
+
+    let result = execute_query(
+        &vault,
+        "TABLE file.folder, count(rows) GROUP BY file.folder SORT count(rows) DESC LIMIT 5",
+    )
+    .unwrap();
+
+    assert_eq!(result.rows.len(), 2);
+    // DSA has 3 notes, Daily has 1 note. DESC sort puts DSA first.
+    assert_eq!(result.rows[0][0], TypedValue::Text { value: "DSA".into() });
+    assert_eq!(result.rows[0][1], TypedValue::Number { value: 3.0 });
+    assert_eq!(result.rows[1][0], TypedValue::Text { value: "Daily".into() });
+    assert_eq!(result.rows[1][1], TypedValue::Number { value: 1.0 });
+}
+
+#[test]
+fn absolute_path_vault_root_and_folder_matching() {
+    use basalt_tables::execute_query_with_root;
+
+    let mut vault = Vault::new();
+    vault.add_note(
+        "/home/pranav/Documents/obsidian/DSA/Binary Search.md",
+        "# Binary Search\n\n#leetcode",
+    );
+    vault.add_note(
+        "/home/pranav/Documents/obsidian/DSA/Graph BFS.md",
+        "# Graph BFS\n\n#leetcode",
+    );
+    vault.add_note(
+        "/home/pranav/Documents/obsidian/Daily/2026-10-01.md",
+        "# Daily note",
+    );
+
+    // 1. FROM "DSA" auto-detects vault root prefix
+    let res_from = execute_query(&vault, "TABLE file.name, file.folder FROM \"DSA\"").unwrap();
+    assert_eq!(res_from.rows.len(), 2);
+    assert_eq!(res_from.rows[0][1], TypedValue::Text { value: "DSA".into() });
+
+    // 2. WHERE file.folder = "DSA" matches correctly because folder is relative to root
+    let res_where = execute_query(&vault, "TABLE file.name WHERE file.folder = \"DSA\"").unwrap();
+    assert_eq!(res_where.rows.len(), 2);
+
+    // 3. Explicit root passed via execute_query_with_root
+    let res_root = execute_query_with_root(
+        &vault,
+        "TABLE file.name, file.folder WHERE file.folder = \"DSA\"",
+        Some("/home/pranav/Documents/obsidian"),
+    )
+    .unwrap();
+    assert_eq!(res_root.rows.len(), 2);
+    assert_eq!(res_root.rows[0][1], TypedValue::Text { value: "DSA".into() });
+}

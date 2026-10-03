@@ -65,6 +65,8 @@ pub fn eval_expr(expr: &Expr, ctx: &EvalCtx) -> bool {
             }
         }
         Expr::Not(inner) => !eval_expr(inner, ctx),
+        Expr::And(left, right) => eval_expr(left, ctx) && eval_expr(right, ctx),
+        Expr::Or(left, right) => eval_expr(left, ctx) || eval_expr(right, ctx),
         Expr::Func { name, args } => {
             if name == "contains" {
                 eval_func_contains(args, ctx)
@@ -131,12 +133,11 @@ pub fn eval_to_typed(expr: &Expr, ctx: &EvalCtx) -> TypedValue {
         Expr::Literal(Literal::Number(n)) => TypedValue::Number { value: *n },
         Expr::Literal(Literal::Bool(b)) => TypedValue::Checkbox { value: *b },
         Expr::Literal(Literal::Null) => TypedValue::Null,
-        Expr::Comparison { .. } => TypedValue::Checkbox {
-            value: eval_expr(expr, ctx),
-        },
-        Expr::Not(_) => TypedValue::Checkbox {
-            value: eval_expr(expr, ctx),
-        },
+        Expr::Comparison { .. } | Expr::Not(_) | Expr::And(_, _) | Expr::Or(_, _) => {
+            TypedValue::Checkbox {
+                value: eval_expr(expr, ctx),
+            }
+        }
         Expr::Func { name, args } => {
             if matches!(ctx, EvalCtx::Group { .. }) && is_aggregate(name) {
                 return eval_aggregate(name, args, ctx);
@@ -203,14 +204,30 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                     }
                 }
                 "tags" => {
-                    return TypedValue::Text {
-                        value: page.tags.join(", "),
-                    }
+                    return TypedValue::List {
+                        items: page
+                            .tags
+                            .iter()
+                            .map(|t| TypedValue::Text {
+                                value: if t.starts_with('#') {
+                                    t.clone()
+                                } else {
+                                    format!("#{}", t)
+                                },
+                            })
+                            .collect(),
+                    };
                 }
                 "links" | "outlinks" => {
-                    return TypedValue::Text {
-                        value: page.links.join(", "),
-                    }
+                    return TypedValue::List {
+                        items: page
+                            .links
+                            .iter()
+                            .map(|l| TypedValue::Text {
+                                value: l.clone(),
+                            })
+                            .collect(),
+                    };
                 }
                 _ => return TypedValue::Null,
             }
@@ -256,11 +273,27 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
             "folder" => TypedValue::Text {
                 value: page.folder().to_string(),
             },
-            "tags" => TypedValue::Text {
-                value: page.tags.join(", "),
+            "tags" => TypedValue::List {
+                items: page
+                    .tags
+                    .iter()
+                    .map(|t| TypedValue::Text {
+                        value: if t.starts_with('#') {
+                            t.clone()
+                        } else {
+                            format!("#{}", t)
+                        },
+                    })
+                    .collect(),
             },
-            "links" => TypedValue::Text {
-                value: page.links.join(", "),
+            "links" => TypedValue::List {
+                items: page
+                    .links
+                    .iter()
+                    .map(|l| TypedValue::Text {
+                        value: l.clone(),
+                    })
+                    .collect(),
             },
             _ => TypedValue::Null,
         }
@@ -408,7 +441,9 @@ fn is_truthy(v: &TypedValue) -> bool {
 pub fn collect_expr_fields(expr: &Expr, fields: &mut Vec<FieldRef>) {
     match expr {
         Expr::Field(f) => fields.push(f.clone()),
-        Expr::Comparison { left, right, .. } => {
+        Expr::Comparison { left, right, .. }
+        | Expr::And(left, right)
+        | Expr::Or(left, right) => {
             collect_expr_fields(left, fields);
             collect_expr_fields(right, fields);
         }
@@ -440,7 +475,9 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
             basalt_parser::query::DataCommand::Where(expr) => {
                 collect_expr_fields(expr, &mut fields)
             }
-            basalt_parser::query::DataCommand::Sort { field, .. } => fields.push(field.clone()),
+            basalt_parser::query::DataCommand::Sort { expr, .. } => {
+                collect_expr_fields(expr, &mut fields);
+            }
             basalt_parser::query::DataCommand::GroupBy { expr, .. } => {
                 collect_expr_fields(expr, &mut fields)
             }

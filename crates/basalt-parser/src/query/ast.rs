@@ -40,7 +40,7 @@ pub struct QueryField {
 pub enum DataCommand {
     Where(Expr),
     Sort {
-        field: FieldRef,
+        expr: Expr,
         direction: SortDirection,
     },
     GroupBy {
@@ -74,6 +74,8 @@ pub enum Expr {
         right: Box<Expr>,
     },
     Not(Box<Expr>),
+    And(Box<Expr>, Box<Expr>),
+    Or(Box<Expr>, Box<Expr>),
     Func {
         name: String,
         args: Vec<Expr>,

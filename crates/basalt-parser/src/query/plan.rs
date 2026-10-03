@@ -1,5 +1,5 @@
 use super::ast::*;
-use super::expr::{field_ref, quoted_string, simple_expr, where_expr};
+use super::expr::{quoted_string, simple_expr, where_expr};
 use super::source::from_clause;
 use nom::{
     branch::alt,
@@ -53,9 +53,9 @@ fn data_command(input: &str) -> IResult<&str, DataCommand> {
         preceded(
             tuple((tag_no_case("SORT"), multispace1)),
             map(
-                tuple((field_ref, multispace0, opt(sort_direction))),
-                |(field, _, dir)| DataCommand::Sort {
-                    field,
+                tuple((simple_expr, multispace0, opt(sort_direction))),
+                |(expr, _, dir)| DataCommand::Sort {
+                    expr,
                     direction: dir.unwrap_or(SortDirection::Asc),
                 },
             ),

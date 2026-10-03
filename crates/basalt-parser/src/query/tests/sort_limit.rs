@@ -6,8 +6,30 @@ fn parse_sort() {
     let plan = parse_query("TABLE SORT file.name DESC").unwrap();
     assert_eq!(plan.commands.len(), 1);
     match &plan.commands[0] {
-        DataCommand::Sort { field, direction } => {
-            assert_eq!(field.0, vec!["file", "name"]);
+        DataCommand::Sort { expr, direction } => {
+            assert_eq!(
+                *expr,
+                Expr::Field(FieldRef(vec!["file".into(), "name".into()]))
+            );
+            assert_eq!(*direction, SortDirection::Desc);
+        }
+        _ => panic!("Expected sort"),
+    }
+}
+
+#[test]
+fn parse_sort_expression() {
+    let plan = parse_query("TABLE GROUP BY file.folder SORT count(rows) DESC LIMIT 5").unwrap();
+    assert_eq!(plan.commands.len(), 3);
+    match &plan.commands[1] {
+        DataCommand::Sort { expr, direction } => {
+            assert_eq!(
+                *expr,
+                Expr::Func {
+                    name: "count".into(),
+                    args: vec![Expr::Field(FieldRef(vec!["rows".into()]))],
+                }
+            );
             assert_eq!(*direction, SortDirection::Desc);
         }
         _ => panic!("Expected sort"),

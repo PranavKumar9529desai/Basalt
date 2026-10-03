@@ -254,3 +254,17 @@ fn dql_task_query_dispatches_to_task_engine() {
     // 10 base columns + Start/Created/Recurrence (appended, not inserted).
     assert_eq!(result.columns.len(), 13);
 }
+
+#[test]
+fn dql_task_query_filters_and_limits() {
+    let vault = vault_with_tasks(today());
+    // Filter by status = "done"
+    let result_done = execute_query(&vault, "TASK WHERE status = \"done\"").unwrap();
+    assert_total(&result_done, 1);
+    assert_eq!(first_row_desc(&result_done.rows[0]), "Ship report");
+
+    // Filter by priority and limit
+    let result_limit = execute_query(&vault, "TASK SORT due ASC LIMIT 2").unwrap();
+    assert_eq!(result_limit.rows.len(), 2);
+    assert_total(&result_limit, 5);
+}

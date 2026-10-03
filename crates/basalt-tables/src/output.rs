@@ -90,8 +90,10 @@ fn build_columns(plan: &QueryPlan, rows: &[WorkRow]) -> Vec<QueryColumn> {
             // Infer type from first non-null value
             let type_ = rows
                 .iter()
-                .map(|r| QueryColumnType::from_typed(&eval_to_typed(&f.expr, &r.ctx())))
-                .next()
+                .map(|r| eval_to_typed(&f.expr, &r.ctx()))
+                .find(|val| !matches!(val, TypedValue::Null))
+                .as_ref()
+                .map(QueryColumnType::from_typed)
                 .unwrap_or(QueryColumnType::Text);
             QueryColumn { name, type_ }
         })
@@ -111,6 +113,8 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
             format!("{}({})", name, args_s.join(", "))
         }
         Expr::Not(inner) => format!("!{}", expr_text(inner)),
+        Expr::And(left, right) => format!("{} AND {}", expr_text(left), expr_text(right)),
+        Expr::Or(left, right) => format!("{} OR {}", expr_text(left), expr_text(right)),
         Expr::Comparison { left, op, right } => format!(
             "{} {} {}",
             expr_text(left),
