@@ -14,8 +14,8 @@ const config: Config = {
     v4: true, // Improve compatibility with the upcoming Docusaurus v4
   },
 
-  // Cloudflare Pages project domain; confirm when the project is created.
-  url: 'https://basalt.pages.dev',
+  // Cloudflare Pages project domain
+  url: 'https://basalt-docs-83p.pages.dev',
   baseUrl: '/',
 
   onBrokenLinks: 'throw',
