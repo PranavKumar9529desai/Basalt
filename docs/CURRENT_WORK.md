@@ -10,11 +10,11 @@
 
 ## Active — docs website (2026-10-03)
 
-`website/` scaffolded: Docusaurus 3, 27 stub pages, green (build + lint + tsc).
-**Read `docs/basalt-docs-website-handoff.md` first** — framework/versioning/
-deploy/workspace decisions and the full IA live there; do not relitigate.
-Search question closed (user, 2026-10-03). Next: fill stub content from
-ADRs/`docs/STATUS.md` per the IA, then Cloudflare Pages deploy.
+`website/` fully populated and green: Docusaurus 3, 27 pages authored across
+Guides (Tasks, DQL, Search, Graph, Canvas, Calendar, Kanban, Templates, Export),
+Reference (Signifiers, Queries, DQL grammar, Commands, Settings), and Architecture
+(Layers, Registries, Lexicon, Rust Crates, Styling, Performance).
+CI build verification step added (`build:website`). Ready for Cloudflare Pages deploy.
 
 ## Charted — frontier
 

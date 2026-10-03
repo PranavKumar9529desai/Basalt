@@ -34,6 +34,10 @@ jobs:
         working-directory: apps/tauri
         run: bun run build
 
+      - name: Build docs website
+        working-directory: website
+        run: bun run build
+
       - name: Test
         run: bun run test
 

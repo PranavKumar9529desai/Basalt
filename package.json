@@ -24,7 +24,8 @@
     "build:app": "bash scripts/with-limits.sh heavy bun run --cwd apps/tauri tauri build --no-bundle",
     "build:debug:quick": "bash scripts/with-limits.sh heavy bun run --cwd apps/tauri tauri build --debug --no-bundle",
     "build:debug:quick:bench": "VITE_BENCH=1 bun run build:debug:quick",
-    "build:bench": "VITE_BENCH=1 bun run build:app"
+    "build:bench": "VITE_BENCH=1 bun run build:app",
+    "build:website": "bun run --cwd website build"
   },
   "devDependencies": {
     "oxfmt": "^0.65.0",
