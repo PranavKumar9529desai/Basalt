@@ -171,7 +171,12 @@ pub fn execute_query_with_root(
                 rows.retain(|r| eval_expr(expr, &r.ctx()));
                 cmd_idx += 1;
             }
-            DataCommand::Sort { expr, direction } => {
+            DataCommand::Sort(fields) => {
+                if fields.is_empty() {
+                    cmd_idx += 1;
+                    continue;
+                }
+
                 // Check if immediately followed by LIMIT k (Top-K Heap Selection optimization)
                 let next_limit = if cmd_idx + 1 < plan.commands.len() {
                     match plan.commands[cmd_idx + 1] {
@@ -188,29 +193,44 @@ pub fn execute_query_with_root(
 
                     if k == 0 {
                         rows.clear();
-                    } else if rows.len() > k {
+                    } else if fields.len() == 1 && rows.len() > k {
                         // Top-K Selection: O(N log k) streaming heap selection
                         rows = select_top_k(
                             rows,
-                            expr,
+                            &fields[0].expr,
                             k,
-                            matches!(direction, SortDirection::Desc),
+                            matches!(fields[0].direction, SortDirection::Desc),
                         );
                     } else {
-                        // rows.len() <= k: just sort all rows with Schwartzian Transform
-                        let mut sort_keys: Vec<(TypedValue, usize)> = rows
+                        // Multi-column or rows.len() <= k sort with Schwartzian Transform
+                        let mut sort_keys: Vec<(Vec<TypedValue>, usize)> = rows
                             .iter()
                             .enumerate()
-                            .map(|(idx, row)| (eval_to_typed(expr, &row.ctx()), idx))
+                            .map(|(idx, row)| {
+                                let keys = fields
+                                    .iter()
+                                    .map(|f| eval_to_typed(&f.expr, &row.ctx()))
+                                    .collect();
+                                (keys, idx)
+                            })
                             .collect();
 
                         sort_keys.sort_by(|(ka, _), (kb, _)| {
-                            let cmp = compare_typed(ka, kb);
-                            match direction {
-                                SortDirection::Asc => cmp,
-                                SortDirection::Desc => cmp.reverse(),
+                            for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
+                                let mut cmp = compare_typed(va, vb);
+                                if f.direction == SortDirection::Desc {
+                                    cmp = cmp.reverse();
+                                }
+                                if cmp != Ordering::Equal {
+                                    return cmp;
+                                }
                             }
+                            Ordering::Equal
                         });
+
+                        if rows.len() > k {
+                            sort_keys.truncate(k);
+                        }
 
                         let mut row_slots: Vec<Option<WorkRow>> =
                             rows.into_iter().map(Some).collect();
@@ -224,18 +244,29 @@ pub fn execute_query_with_root(
                     cmd_idx += 2;
                 } else {
                     // Schwartzian Transform: pre-evaluate sort key once per row
-                    let mut sort_keys: Vec<(TypedValue, usize)> = rows
+                    let mut sort_keys: Vec<(Vec<TypedValue>, usize)> = rows
                         .iter()
                         .enumerate()
-                        .map(|(idx, row)| (eval_to_typed(expr, &row.ctx()), idx))
+                        .map(|(idx, row)| {
+                            let keys = fields
+                                .iter()
+                                .map(|f| eval_to_typed(&f.expr, &row.ctx()))
+                                .collect();
+                            (keys, idx)
+                        })
                         .collect();
 
                     sort_keys.sort_by(|(ka, _), (kb, _)| {
-                        let cmp = compare_typed(ka, kb);
-                        match direction {
-                            SortDirection::Asc => cmp,
-                            SortDirection::Desc => cmp.reverse(),
+                        for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
+                            let mut cmp = compare_typed(va, vb);
+                            if f.direction == SortDirection::Desc {
+                                cmp = cmp.reverse();
+                            }
+                            if cmp != Ordering::Equal {
+                                return cmp;
+                            }
                         }
+                        Ordering::Equal
                     });
 
                     let mut row_slots: Vec<Option<WorkRow>> = rows.into_iter().map(Some).collect();
@@ -341,13 +372,15 @@ fn plan_to_task_query(plan: &QueryPlan) -> TaskQuery {
             DataCommand::Where(expr) => {
                 collect_where_task_filters(expr, &mut filters);
             }
-            DataCommand::Sort { expr, direction } => {
-                if let Expr::Field(field) = expr {
-                    if let Some(first) = field.0.first() {
-                        sorts.push(TaskSort {
-                            field: first.clone(),
-                            reverse: matches!(direction, SortDirection::Desc),
-                        });
+            DataCommand::Sort(sort_fields) => {
+                for sf in sort_fields {
+                    if let Expr::Field(field) = &sf.expr {
+                        if let Some(first) = field.0.first() {
+                            sorts.push(TaskSort {
+                                field: first.clone(),
+                                reverse: matches!(sf.direction, SortDirection::Desc),
+                            });
+                        }
                     }
                 }
             }

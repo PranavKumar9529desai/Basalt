@@ -475,8 +475,10 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
             basalt_parser::query::DataCommand::Where(expr) => {
                 collect_expr_fields(expr, &mut fields)
             }
-            basalt_parser::query::DataCommand::Sort { expr, .. } => {
-                collect_expr_fields(expr, &mut fields);
+            basalt_parser::query::DataCommand::Sort(sort_fields) => {
+                for sf in sort_fields {
+                    collect_expr_fields(&sf.expr, &mut fields);
+                }
             }
             basalt_parser::query::DataCommand::GroupBy { expr, .. } => {
                 collect_expr_fields(expr, &mut fields)

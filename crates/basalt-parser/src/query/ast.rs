@@ -28,6 +28,13 @@ pub enum SortDirection {
     Desc,
 }
 
+/// A field in a SORT clause: `expr [ASC|DESC]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SortField {
+    pub expr: Expr,
+    pub direction: SortDirection,
+}
+
 /// A column in a TABLE query: `expr AS "alias"`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryField {
@@ -39,10 +46,7 @@ pub struct QueryField {
 #[derive(Debug, Clone, PartialEq)]
 pub enum DataCommand {
     Where(Expr),
-    Sort {
-        expr: Expr,
-        direction: SortDirection,
-    },
+    Sort(Vec<SortField>),
     GroupBy {
         expr: Expr,
         alias: Option<String>,

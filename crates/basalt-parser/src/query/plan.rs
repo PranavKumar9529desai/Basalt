@@ -6,7 +6,7 @@ use nom::{
     bytes::complete::tag_no_case,
     character::complete::{char, digit1, multispace0, multispace1},
     combinator::{map, opt, value},
-    multi::separated_list0,
+    multi::{separated_list0, separated_list1},
     sequence::{pair, preceded, tuple},
     IResult,
 };
@@ -44,6 +44,16 @@ fn sort_direction(input: &str) -> IResult<&str, SortDirection> {
     ))(input)
 }
 
+fn sort_field(input: &str) -> IResult<&str, SortField> {
+    map(
+        tuple((simple_expr, multispace0, opt(sort_direction))),
+        |(expr, _, dir)| SortField {
+            expr,
+            direction: dir.unwrap_or(SortDirection::Asc),
+        },
+    )(input)
+}
+
 fn data_command(input: &str) -> IResult<&str, DataCommand> {
     alt((
         preceded(
@@ -53,11 +63,8 @@ fn data_command(input: &str) -> IResult<&str, DataCommand> {
         preceded(
             tuple((tag_no_case("SORT"), multispace1)),
             map(
-                tuple((simple_expr, multispace0, opt(sort_direction))),
-                |(expr, _, dir)| DataCommand::Sort {
-                    expr,
-                    direction: dir.unwrap_or(SortDirection::Asc),
-                },
+                separated_list1(tuple((multispace0, char(','), multispace0)), sort_field),
+                DataCommand::Sort,
             ),
         ),
         preceded(

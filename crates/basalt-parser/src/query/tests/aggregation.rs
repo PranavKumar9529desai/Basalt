@@ -24,5 +24,5 @@ fn parse_groupby_preserves_command_order() {
             .unwrap();
     assert_eq!(plan.commands.len(), 4);
     assert!(matches!(&plan.commands[1], DataCommand::GroupBy { .. }));
-    assert!(matches!(&plan.commands[2], DataCommand::Sort { .. }));
+    assert!(matches!(&plan.commands[2], DataCommand::Sort(_)));
 }

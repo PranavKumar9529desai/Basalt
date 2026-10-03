@@ -622,3 +622,33 @@ fn absolute_path_vault_root_and_folder_matching() {
     assert_eq!(res_root.rows.len(), 2);
     assert_eq!(res_root.rows[0][1], TypedValue::Text { value: "DSA".into() });
 }
+
+#[test]
+fn multi_column_sort_execution() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "tasks/t1.md",
+        "---\ncategory: backend\npriority: 1\n---\n# Task 1",
+    );
+    vault.add_note(
+        "tasks/t2.md",
+        "---\ncategory: backend\npriority: 3\n---\n# Task 2",
+    );
+    vault.add_note(
+        "tasks/t3.md",
+        "---\ncategory: frontend\npriority: 2\n---\n# Task 3",
+    );
+
+    // Primary sort: category ASC ("backend", "backend", "frontend")
+    // Secondary sort: priority DESC (Task 2 with priority 3 before Task 1 with priority 1)
+    let res = execute_query(
+        &vault,
+        "TABLE file.name, category, priority SORT category ASC, priority DESC",
+    )
+    .unwrap();
+
+    assert_eq!(res.rows.len(), 3);
+    assert_eq!(res.rows[0][0], TypedValue::Text { value: "t2".into() });
+    assert_eq!(res.rows[1][0], TypedValue::Text { value: "t1".into() });
+    assert_eq!(res.rows[2][0], TypedValue::Text { value: "t3".into() });
+}
