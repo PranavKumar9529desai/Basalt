@@ -6,6 +6,7 @@ import {
   ViewPlugin,
   WidgetType,
   type DecorationSet,
+  type ViewUpdate,
 } from "@codemirror/view";
 
 import {
@@ -157,6 +158,54 @@ export class TaskCheckboxWidget extends WidgetType {
       other.signifiers?.priority === this.signifiers?.priority &&
       other.signifiers?.status === this.signifiers?.status
     );
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    const box = dom.querySelector<HTMLElement>(".cm-task-checkbox");
+    const input = dom.querySelector<HTMLInputElement>(".cm-task-checkbox-input");
+    if (!box || !input) return false;
+
+    // If priority badge presence changed, let toDOM recreate
+    const hasBadge = !!dom.querySelector(".cm-task-priority-badge");
+    const needsBadge = !!(
+      this.signifiers && this.signifiers.priority !== "none"
+    );
+    if (hasBadge !== needsBadge) return false;
+
+    const c = this.statusChar;
+    box.dataset.status =
+      this.signifiers?.status ?? statusFromCheckboxChar(this.statusChar);
+    input.checked = c === "x" || c === "X";
+    input.indeterminate = c === "/" || c === "?";
+    const labels: Record<string, string> = {
+      " ": "To-do task",
+      "/": "Task in progress",
+      "?": "Task on hold",
+      x: "Completed task",
+      X: "Completed task",
+      "-": "Cancelled task",
+    };
+    input.setAttribute("aria-label", labels[c] ?? "Task checkbox");
+    if (c === "/" || c === "?") {
+      input.title = c === "/" ? "In progress" : "On hold";
+    } else {
+      input.removeAttribute("title");
+    }
+
+    if (needsBadge) {
+      const badge = dom.querySelector<HTMLElement>(".cm-task-priority-badge");
+      if (badge && this.signifiers) {
+        badge.textContent =
+          PRIORITY_BADGE_LABEL[this.signifiers.priority] ??
+          this.signifiers.priority;
+        const color = PRIORITY_COLORS[this.signifiers.priority];
+        if (color) {
+          badge.style.color = color;
+          badge.style.border = `1px solid ${color}`;
+        }
+      }
+    }
+    return true;
   }
 
   toDOM(view: EditorView) {
@@ -333,6 +382,13 @@ class InlineChipWidget extends WidgetType {
     return other.html === this.html;
   }
 
+  updateDOM(dom: HTMLElement): boolean {
+    if (dom.innerHTML !== this.html) {
+      dom.innerHTML = this.html;
+    }
+    return true;
+  }
+
   toDOM() {
     const span = document.createElement("span");
     span.className = "cm-task-inline-chips";
@@ -401,6 +457,67 @@ export function buildTaskDecorations(view: EditorView) {
   return builder.finish();
 }
 
+/**
+ * Fast-path check: returns false if doc changes did not touch any task lines,
+ * brackets, or existing task decorations. When false, mapping existing
+ * decorations through `update.changes` is completely identical to re-scanning.
+ */
+function mightAffectTasks(
+  update: ViewUpdate,
+  decorations: DecorationSet,
+): boolean {
+  let affected = false;
+  update.changes.iterChanges(
+    (
+      fromA: number,
+      toA: number,
+      fromB: number,
+      toB: number,
+      inserted: { toString(): string },
+    ) => {
+      if (affected) return;
+      // 1. Did the edit touch an existing task decoration?
+      decorations.between(fromA, toA, () => {
+        affected = true;
+        return false;
+      });
+      if (affected) return;
+
+      // 2. Did the inserted text contain brackets?
+      const insertedText = inserted.toString();
+      if (insertedText.includes("[") || insertedText.includes("]")) {
+        affected = true;
+        return;
+      }
+
+      // 3. Did the deleted text contain brackets?
+      if (
+        toA > fromA &&
+        (update.startState.doc.sliceString(fromA, toA).includes("[") ||
+          update.startState.doc.sliceString(fromA, toA).includes("]"))
+      ) {
+        affected = true;
+        return;
+      }
+
+      // 4. Does any line touched by the edit currently contain '['?
+      const doc = update.state.doc;
+      const startLine = doc.lineAt(fromB);
+      const endLine = doc.lineAt(toB);
+      let line = startLine;
+      while (line.number <= endLine.number) {
+        if (line.text.includes("[")) {
+          affected = true;
+          return;
+        }
+        if (line.number >= endLine.number || line.to >= doc.length) break;
+        line = doc.lineAt(line.to + 1);
+      }
+    },
+  );
+  return affected;
+}
+
 // ---------------------------------------------------------------------------
 // View plugin
 // ---------------------------------------------------------------------------
@@ -413,13 +530,17 @@ export const taskListPlugin = ViewPlugin.fromClass(
       this.decorations = buildTaskDecorations(view);
     }
 
-    update(update: {
-      docChanged: boolean;
-      viewportChanged: boolean;
-      view: EditorView;
-    }) {
-      if (update.docChanged || update.viewportChanged) {
+    update(update: ViewUpdate) {
+      if (update.viewportChanged) {
         this.decorations = buildTaskDecorations(update.view);
+        return;
+      }
+      if (update.docChanged) {
+        if (mightAffectTasks(update, this.decorations)) {
+          this.decorations = buildTaskDecorations(update.view);
+        } else {
+          this.decorations = this.decorations.map(update.changes);
+        }
       }
     }
   },
