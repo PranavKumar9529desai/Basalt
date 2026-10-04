@@ -89,7 +89,20 @@ describe("PreviewView.windowPreview", () => {
       text,
       matchLine: 2,
       highlights: hl,
+      startLine: 1,
+      endLine: 4,
+      isFullDoc: true,
     });
+  });
+
+  it("reuses the active window when match is inside it", () => {
+    const lines = Array.from({ length: 1000 }, (_, i) => `line-${i + 1}`);
+    const text = lines.join("\n");
+    const hl = [{ start: 0, end: 5 }];
+    const first = windowPreview(text, 500, hl);
+    const second = windowPreview(text, 510, hl, first);
+    expect(second.text).toBe(first.text); // exact same slice reference
+    expect(second.matchLine).toBe(211); // 510 - 300 + 1
   });
 
   it("windows a match deep in a large file around it", () => {

@@ -383,8 +383,7 @@ export function QuickSwitcher({
           "aria-expanded": displayResults.length > 0,
           "aria-controls": "quick-switcher-results",
           "aria-activedescendant":
-            switcherCanCreate &&
-            switcherSelectedIndex === displayResults.length
+            switcherCanCreate && switcherSelectedIndex === displayResults.length
               ? "quick-switcher-create"
               : displayResults[switcherSelectedIndex]
                 ? `quick-switcher-${switcherSelectedIndex}`

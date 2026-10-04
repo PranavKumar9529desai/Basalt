@@ -127,7 +127,9 @@ describe("QuickSwitcher create row", () => {
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     });
-    expect(onOpen).toHaveBeenCalledWith("/vault/canvas.canvas", { split: true });
+    expect(onOpen).toHaveBeenCalledWith("/vault/canvas.canvas", {
+      split: true,
+    });
     expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
   });
 
@@ -152,4 +154,3 @@ describe("QuickSwitcher create row", () => {
     expect(buttons[0]).toHaveTextContent("beta");
   });
 });
-

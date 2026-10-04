@@ -1,16 +1,14 @@
-//! Search preview pane — instant lightweight preview during rapid arrow
-//! navigation, switching to a full CodeMirror view once the result settles.
+//! Search preview pane — displays the matched note content in CodeMirror.
 //!
 //! Windowed parse keeps the synchronous O(doc) pass bounded around the match
 //! line; the LRU cache avoids re-parsing unchanged files.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { EditorView } from "@codemirror/view";
 import type { Highlight, PreviewDeps } from "../../types";
 import { cachedPreviewState } from "../../lib/preview/state";
 import { windowPreview } from "../../lib/preview/window";
 import { buildDecorations, setMatchDeco } from "../../lib/preview/decorations";
-import { LightweightPreview } from "./LightweightPreview";
 
 interface PreviewViewProps {
   text: string;
@@ -20,11 +18,6 @@ interface PreviewViewProps {
   deps: PreviewDeps;
 }
 
-/**
- * Lightweight instant preview rendered during rapid arrow navigation.
- * Keeps keystroke response locked at 60 FPS by bypassing heavy CM6 reading
- * extensions until the user pauses on a result.
- */
 export function PreviewView({
   text,
   path,
@@ -34,37 +27,30 @@ export function PreviewView({
 }: PreviewViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const currentWindowRef = useRef<{
+    path: string;
+    startLine: number;
+    endLine: number;
+    text: string;
+    isFullDoc: boolean;
+  } | null>(null);
 
-  // Rapid navigation debouncing: 80 ms of quiet after the last input before
-  // the full CM6 view is swapped in.
-  const [isSettled, setIsSettled] = useState(true);
-  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const lastNavTimeRef = useRef<number>(0);
-
-  useEffect(() => {
-    const now = performance.now();
-    const elapsed = now - lastNavTimeRef.current;
-    lastNavTimeRef.current = now;
-
-    if (elapsed < 80) {
-      setIsSettled(false);
-      clearTimeout(settleTimerRef.current);
-      settleTimerRef.current = setTimeout(() => {
-        setIsSettled(true);
-      }, 80);
-    } else {
-      setIsSettled(true);
-    }
-
-    return () => clearTimeout(settleTimerRef.current);
+  const windowed = useMemo(() => {
+    const cur =
+      currentWindowRef.current?.path === path
+        ? currentWindowRef.current
+        : undefined;
+    const res = windowPreview(text, matchLine, highlights, cur);
+    currentWindowRef.current = {
+      path,
+      startLine: res.startLine,
+      endLine: res.endLine,
+      text: res.text,
+      isFullDoc: res.isFullDoc,
+    };
+    return res;
   }, [text, path, matchLine, highlights]);
 
-  const windowed = useMemo(
-    () => windowPreview(text, matchLine, highlights),
-    [text, matchLine, highlights],
-  );
   const winText = windowed.text;
   const winMatchLine = windowed.matchLine;
   const winHighlights = windowed.highlights;
@@ -87,19 +73,19 @@ export function PreviewView({
     return () => view.destroy();
     // Create the EditorView once; subsequent updates are done via transactions
     // in the effect below so livePreviewPlugin updates incrementally instead of
-    // re-instantiating extensions (which re-parsed the whole file and froze the
-    // app on every keystroke / result navigation).
+    // re-instantiating extensions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!isSettled) return;
     const view = viewRef.current;
     if (!view) return;
+
     if (currentTextRef.current !== winText) {
       view.setState(cachedPreviewState(winText, path, deps));
       currentTextRef.current = winText;
     }
+
     const lineNo = Math.max(1, Math.min(winMatchLine, view.state.doc.lines));
     const pos = view.state.doc.line(lineNo).from;
     view.dispatch({
@@ -136,22 +122,11 @@ export function PreviewView({
         });
       });
     }
-  }, [isSettled, winText, path, winMatchLine, winHighlights, deps]);
+  }, [winText, path, winMatchLine, winHighlights, deps]);
 
   return (
     <div className="h-full w-full relative overflow-hidden">
-      {!isSettled && (
-        <LightweightPreview
-          text={winText}
-          matchLine={winMatchLine}
-          highlights={winHighlights}
-        />
-      )}
-      <div
-        ref={hostRef}
-        className="h-full w-full overflow-hidden"
-        style={{ display: isSettled ? "block" : "none" }}
-      />
+      <div ref={hostRef} className="h-full w-full overflow-hidden" />
     </div>
   );
 }
