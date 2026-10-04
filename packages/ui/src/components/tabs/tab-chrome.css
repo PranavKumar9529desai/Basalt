@@ -4,7 +4,10 @@
 .sat-tab-active {
   background-color: var(--sat-editor-background);
   border-radius: 6px 6px 0 0;
-  box-shadow: 0 0 0 1px var(--sat-layout-divider, var(--sat-layout-border));
+  box-shadow:
+    0 -1px 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
+    -1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
+    1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border));
   position: relative;
   z-index: 20;
 }

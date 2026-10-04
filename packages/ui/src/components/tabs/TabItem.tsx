@@ -153,6 +153,13 @@ export const TabItem = memo(function TabItem({
                 <IconX size={12} />
               </Button>
             ) : null}
+
+            {tab.isActive ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 inset-x-0 h-[1.5px] bg-[var(--sat-editor-background)] z-30"
+              />
+            ) : null}
           </div>
         }
       >

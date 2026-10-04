@@ -252,7 +252,7 @@ function Workspace() {
             />
           </div>
           <HeaderBandRule
-            className="col-start-1 -col-end-1 row-start-1 self-end"
+            className="col-start-2 -col-end-1 row-start-1 self-end"
             data-tauri-drag-region=""
           />
         </RenderProbe>

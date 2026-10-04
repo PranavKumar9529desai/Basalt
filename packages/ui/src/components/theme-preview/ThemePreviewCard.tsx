@@ -224,7 +224,9 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 {/* Inactive Tab 2 */}
                 <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
                   <IconPencil size={13} stroke={1.5} />
-                  <span className="truncate max-w-[90px]">Architecture Drawing</span>
+                  <span className="truncate max-w-[90px]">
+                    Architecture Drawing
+                  </span>
                 </div>
 
                 {/* Active Tab — real Chrome concave fillets via .sat-tab-active */}
@@ -237,6 +239,10 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                     size={12}
                     stroke={2}
                     className="opacity-50 hover:opacity-100 ml-0.5"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 inset-x-0 h-[1.5px] bg-[var(--sat-editor-background)] z-30"
                   />
                 </div>
 
@@ -285,8 +291,9 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               {/* Prose Content (matches editor.css headings & typography) */}
               <div className="flex flex-col gap-1 text-[11.5px] leading-relaxed text-[var(--sat-text-muted)]">
                 <p>
-                  Obsidian-class desktop Markdown workspace powered by Tauri & Rust.
-                  Engineered for sub-16ms typing latency and instant search on 25k+ notes.
+                  Obsidian-class desktop Markdown workspace powered by Tauri &
+                  Rust. Engineered for sub-16ms typing latency and instant
+                  search on 25k+ notes.
                 </p>
                 <h2 className="text-xs font-semibold text-[var(--sat-editor-heading2,var(--sat-text-primary))] mt-0.5">
                   Core Architectural Features
@@ -305,11 +312,15 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[9px] shrink-0 font-bold">
                     <IconCheck size={10} stroke={3} />
                   </span>
-                  <span>Tantivy native full-text & Nucleo fuzzy search indexing</span>
+                  <span>
+                    Tantivy native full-text & Nucleo fuzzy search indexing
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-[var(--sat-text-muted)]">
                   <span className="w-3.5 h-3.5 rounded border border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)] shrink-0" />
-                  <span>Bidirectional link graph with WASM force simulation</span>
+                  <span>
+                    Bidirectional link graph with WASM force simulation
+                  </span>
                 </div>
               </div>
 
@@ -373,7 +384,8 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   ;
                 </div>
                 <div className="sat-syntax-comment text-[var(--sat-syntax-comment,#5c6370)] italic opacity-75 mt-0.5">
-                  // Native Rust search engine with sub-150ms recall on 25k notes
+                  // Native Rust search engine with sub-150ms recall on 25k
+                  notes
                 </div>
               </div>
 
@@ -385,7 +397,8 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   className="text-[var(--sat-accent-primary)] shrink-0"
                 />
                 <span>
-                  Zero-AST SIMD scanner & decoupled background indexing (ADR-041/046).
+                  Zero-AST SIMD scanner & decoupled background indexing
+                  (ADR-041/046).
                 </span>
               </div>
             </div>
@@ -403,7 +416,9 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               Ready
             </span>
             <span className="text-[var(--sat-text-muted)]">358 words</span>
-            <span className="text-[var(--sat-text-muted)]">2,517 characters</span>
+            <span className="text-[var(--sat-text-muted)]">
+              2,517 characters
+            </span>
           </div>
 
           <div className="flex items-center gap-3 text-[var(--sat-text-muted)]">
@@ -437,6 +452,5 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
     );
   },
   (prev, next) =>
-    prev.theme.id === next.theme.id &&
-    prev.isSelected === next.isSelected
+    prev.theme.id === next.theme.id && prev.isSelected === next.isSelected,
 );
