@@ -145,7 +145,7 @@ export function TabsBar({
       // carve through it. A z-index on this root would lift the opaque
       // background above the line and hide it.
       className={cn(
-        "pt-[0.5px] relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2 overflow-hidden",
+        "relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2",
         className,
       )}
       onKeyDown={(event) => {
@@ -198,7 +198,7 @@ export function TabsBar({
       {/* Tab strip — overflow hidden keeps every tab inside one row */}
       <div
         ref={containerRef}
-        className="relative flex-1 min-w-0 h-full overflow-hidden"
+        className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden"
       >
         <div className="flex h-full items-end gap-0 px-3">
           {tabs.map((tab, index) => (

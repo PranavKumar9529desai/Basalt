@@ -209,7 +209,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             {/* Tab Bar — Strictly matches TabsBar.tsx */}
             <div
               role="tablist"
-              className="pt-[0.5px] relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2 overflow-hidden border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]"
+              className="relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]"
             >
               <div className="flex h-full items-end gap-0">
                 {/* Inactive Tab 1 */}
@@ -242,7 +242,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   />
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-0 inset-x-0 h-[1.5px] bg-[var(--sat-editor-background)] z-30"
+                    className="pointer-events-none absolute -bottom-[1px] inset-x-0 h-[2.5px] bg-[var(--sat-editor-background)] z-30"
                   />
                 </div>
 
