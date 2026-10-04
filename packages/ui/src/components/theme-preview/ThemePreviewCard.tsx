@@ -1,9 +1,16 @@
 import "../tabs/tab-chrome.css";
 import {
+  IconBookmark,
   IconCalendarEvent,
   IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
   IconColumns,
   IconDots,
+  IconDotsVertical,
+  IconFilePlus,
+  IconFolder,
+  IconFolderPlus,
   IconInfoCircle,
   IconLayoutBoardSplit,
   IconLayoutSidebarLeftCollapse,
@@ -18,6 +25,7 @@ import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { memo } from "react";
 import { BasaltMark } from "../brand";
 import { ChevronRight, FileIcon, FolderIcon } from "../file-tree/icons";
+import { HeaderBandRule } from "../header-band";
 import { BookOpenIcon } from "../icons";
 
 export interface ThemePreviewCardProps {
@@ -36,9 +44,10 @@ export interface ThemePreviewCardProps {
  *
  * Faithfully mirrors Basalt's real shell layout and exact CSS classes:
  * - Far left: Full-height Ribbon bar (`Ribbon.tsx`) with active accent indicator and BasaltMark
- * - Left column: File Explorer sidebar (`DockPanel.tsx` + `FileTreeNode.tsx`) with real tree rows
+ * - Left column: File Explorer sidebar (`DockPanel.tsx` + `DockGroupStrip.tsx` + `FileTreeNode.tsx`)
  * - Center pane: TabsBar (`TabsBar.tsx` + `tab-chrome.css` with real `.sat-tab-active` chrome fillets),
  *   LeafHeader (`LeafHeader.tsx`), and `.cm-editor` live preview surface showcasing Basalt features
+ * - Continuous header hairline: `HeaderBandRule` across dock and pane headers
  * - Status bar: Real `StatusBar.tsx` footer with "Ready", word count, character count, Ln/Col, and theme palette swatches
  */
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
@@ -58,10 +67,10 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             : "border-[var(--sat-layout-border)] opacity-85 hover:opacity-100 hover:border-[var(--sat-text-muted)]/50 shadow-md"
         } bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] font-sans antialiased ${className}`}
       >
-        {/* ── Main Workspace Layout: Ribbon | Explorer | Editor Pane ── */}
-        <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* ── Main Workspace Layout: Ribbon | Explorer | Editor Pane (Grid matches Shell.tsx) ── */}
+        <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr] grid-rows-[36px_1fr] overflow-hidden">
           {/* 1. Far-Left Ribbon Bar (matches Ribbon.tsx) */}
-          <div className="flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
+          <div className="col-start-1 row-span-full flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
             {/* Top toggle */}
             <div className="flex h-9 w-full items-center justify-center shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
               <IconLayoutSidebarLeftCollapse size={16} stroke={1.5} />
@@ -102,18 +111,38 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             </div>
           </div>
 
-          {/* 2. File Explorer Sidebar (matches DockPanel.tsx + FileTreeNode.tsx) */}
-          <div className="w-48 shrink-0 bg-[var(--sat-surface-2)] border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] flex flex-col overflow-hidden">
-            {/* Explorer Header */}
-            <div className="h-9 shrink-0 px-3 flex items-center justify-between border-b border-[var(--sat-layout-divider,var(--sat-layout-border))] text-xs font-semibold text-[var(--sat-text-muted)] tracking-wider uppercase">
-              <span>Explorer</span>
-              <div className="flex items-center gap-1 opacity-70">
-                <FolderIcon />
+          {/* 2. HeaderBandRule across Dock and Panes (matches Shell.tsx) */}
+          <HeaderBandRule className="col-start-2 -col-end-1 row-start-1 self-end z-10" />
+
+          {/* 3. Left Dock (matches SideDock.tsx + DockGroupStrip.tsx + FileExplorerView) */}
+          <div className="col-start-2 row-span-full w-48 shrink-0 bg-[var(--sat-surface-2)] border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] flex flex-col min-h-0 overflow-hidden">
+            {/* Dock Header Strip (matches DockGroupStrip.tsx + FileExplorerHeaderActions) */}
+            <div className="h-9 shrink-0 flex items-center px-1.5 gap-0.5 bg-[var(--sat-surface-2)]">
+              {/* Active Files dock tab */}
+              <div className="relative flex h-7 w-7 items-center justify-center rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
+                <IconFolder size={14} stroke={1.5} />
+              </div>
+              {/* Inactive Search dock tab */}
+              <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
+                <IconSearch size={14} stroke={1.5} />
+              </div>
+              {/* Inactive Bookmarks dock tab */}
+              <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
+                <IconBookmark size={14} stroke={1.5} />
+              </div>
+              {/* Right dock header actions (matches FileExplorerHeaderActions) */}
+              <div className="ml-auto flex items-center gap-0.5 text-[var(--sat-text-muted)]">
+                <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
+                  <IconFilePlus size={14} stroke={1.5} />
+                </div>
+                <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
+                  <IconFolderPlus size={14} stroke={1.5} />
+                </div>
               </div>
             </div>
 
             {/* File Tree Nodes */}
-            <div className="p-1 flex flex-col gap-0.5 text-[12px] overflow-hidden">
+            <div className="flex-1 p-1 flex flex-col gap-0.5 text-[12px] overflow-hidden">
               {/* Folder 1: Daily */}
               <div className="h-6 px-1 flex items-center">
                 <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
@@ -204,51 +233,53 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             </div>
           </div>
 
-          {/* 3. Center Editor Pane (TabBar + LeafHeader + .cm-editor Surface) */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-editor-background,var(--sat-surface-1))] overflow-hidden">
+          {/* 4. Center Editor Pane (TabBar + LeafHeader + .cm-editor Surface) */}
+          <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col bg-[var(--sat-editor-background,var(--sat-surface-1))] overflow-hidden">
             {/* Tab Bar — Strictly matches TabsBar.tsx */}
             <div
               role="tablist"
-              className="relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]"
+              className="relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2"
             >
-              <div className="flex h-full items-end gap-0">
-                {/* Inactive Tab 1 */}
-                <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                  <IconSitemap size={13} stroke={1.5} />
-                  <span className="truncate max-w-[70px]">Graph</span>
-                </div>
+              <div className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden">
+                <div className="flex h-full items-end gap-0 px-1">
+                  {/* Inactive Tab 1 */}
+                  <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
+                    <IconSitemap size={13} stroke={1.5} />
+                    <span className="truncate max-w-[70px]">Graph</span>
+                  </div>
 
-                {/* Chrome hairline separator */}
-                <span className="h-3.5 w-px self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
+                  {/* Chrome hairline separator */}
+                  <span className="h-3.5 w-px self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
 
-                {/* Inactive Tab 2 */}
-                <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                  <IconPencil size={13} stroke={1.5} />
-                  <span className="truncate max-w-[90px]">
-                    Architecture Drawing
+                  {/* Inactive Tab 2 */}
+                  <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
+                    <IconPencil size={13} stroke={1.5} />
+                    <span className="truncate max-w-[90px]">
+                      Architecture Drawing
+                    </span>
+                  </div>
+
+                  {/* Active Tab — real Chrome concave fillets via .sat-tab-active */}
+                  <div className="sat-tab-active z-20 relative flex h-[34px] items-center gap-2 rounded-t-[6px] px-3 text-[var(--sat-text-primary)] font-medium select-none text-xs">
+                    <FileIcon />
+                    <span className="truncate max-w-[170px]">
+                      Basalt Workspace
+                    </span>
+                    <IconX
+                      size={12}
+                      stroke={2}
+                      className="opacity-50 hover:opacity-100 ml-0.5"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-[1px] inset-x-0 h-[2.5px] bg-[var(--sat-editor-background)] z-30"
+                    />
+                  </div>
+
+                  <span className="text-[var(--sat-text-muted)] px-1.5 pb-1 text-sm opacity-50 cursor-default">
+                    +
                   </span>
                 </div>
-
-                {/* Active Tab — real Chrome concave fillets via .sat-tab-active */}
-                <div className="sat-tab-active z-20 relative flex h-[34px] items-center gap-2 rounded-t-[6px] px-3 text-[var(--sat-text-primary)] font-medium select-none text-xs">
-                  <FileIcon />
-                  <span className="truncate max-w-[170px]">
-                    Basalt Workspace
-                  </span>
-                  <IconX
-                    size={12}
-                    stroke={2}
-                    className="opacity-50 hover:opacity-100 ml-0.5"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-[1px] inset-x-0 h-[2.5px] bg-[var(--sat-editor-background)] z-30"
-                  />
-                </div>
-
-                <span className="text-[var(--sat-text-muted)] px-1.5 pb-1 text-sm opacity-50 cursor-default">
-                  +
-                </span>
               </div>
 
               {/* Right Split Controls */}
@@ -261,12 +292,12 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             {/* Leaf Header (Navigation & Breadcrumbs — matches LeafHeader.tsx) */}
             <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-3 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]/60 text-xs">
               <div className="flex items-center gap-1 text-[var(--sat-text-muted)]">
-                <span className="opacity-60 cursor-default">‹</span>
-                <span className="opacity-40 cursor-default">›</span>
+                <IconChevronLeft size={14} className="opacity-60 cursor-default" />
+                <IconChevronRight size={14} className="opacity-40 cursor-default" />
               </div>
 
               {/* Centered Note Title */}
-              <div className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center">
+              <div className="absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center justify-center pointer-events-none">
                 <span className="truncate text-xs font-medium text-[var(--sat-text-primary)]">
                   Basalt Workspace
                 </span>
@@ -275,7 +306,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               {/* Right mode toggle + actions */}
               <div className="ml-auto flex items-center gap-1.5 text-[var(--sat-text-muted)]">
                 <BookOpenIcon size={14} />
-                <IconDots size={14} stroke={1.5} className="rotate-90" />
+                <IconDotsVertical size={14} stroke={1.5} />
               </div>
             </div>
 
