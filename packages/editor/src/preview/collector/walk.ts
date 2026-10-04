@@ -100,8 +100,10 @@ export function buildPreviewState(
       const name = node.type.name;
 
       // 1. O(1) Fast-skip leaf & container nodes that never contribute decorations
+      if (name === "Text" || name === "CodeText") {
+        return false;
+      }
       if (
-        name === "Text" ||
         name === "Document" ||
         name === "BulletList" ||
         name === "OrderedList"
@@ -112,15 +114,12 @@ export function buildPreviewState(
       // Track potential heading-7 lines when encountering Paragraph nodes (ADR-040)
       if (name === "Paragraph") {
         if (node.from < node.to) {
-          const firstChar = doc.sliceString(node.from, node.from + 1);
-          if (firstChar === "#" || firstChar === " ") {
-            const sample = doc.sliceString(
-              node.from,
-              Math.min(node.to, node.from + 11),
-            );
-            if (sample.includes("#######")) {
-              (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
-            }
+          const sample = doc.sliceString(
+            node.from,
+            Math.min(node.to, node.from + 9),
+          );
+          if (sample.startsWith("#######") || sample.startsWith(" #######")) {
+            (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
           }
         }
         return;
