@@ -77,6 +77,11 @@ export class TableBlockWidget extends WidgetType {
     return true;
   }
 
+  get estimatedHeight(): number {
+    const rowCount = (this.model.body?.length ?? 1) + 1;
+    return Math.max(64, rowCount * 36 + 24);
+  }
+
   ignoreEvent(): boolean {
     return true;
   }

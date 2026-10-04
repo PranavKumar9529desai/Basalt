@@ -58,6 +58,21 @@ class MathBlockWidget extends WidgetType {
     return this.latex === other.latex;
   }
 
+  get estimatedHeight(): number {
+    return 64;
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    const cached = mathBlockCache.get(this.latex);
+    if (cached) {
+      if (dom.innerHTML !== cached) {
+        dom.innerHTML = cached;
+      }
+      return true;
+    }
+    return false;
+  }
+
   toDOM(_view?: EditorView): HTMLElement {
     const container = document.createElement("div");
     container.className = "cm-math-block";
@@ -170,6 +185,21 @@ export class MathInlineWidget extends WidgetType {
 
   eq(other: MathInlineWidget): boolean {
     return this.latex === other.latex;
+  }
+
+  get estimatedHeight(): number {
+    return 24;
+  }
+
+  updateDOM(dom: HTMLElement): boolean {
+    const cached = mathInlineCache.get(this.latex);
+    if (cached) {
+      if (dom.innerHTML !== cached) {
+        dom.innerHTML = cached;
+      }
+      return true;
+    }
+    return false;
   }
 
   toDOM(_view?: EditorView): HTMLElement {

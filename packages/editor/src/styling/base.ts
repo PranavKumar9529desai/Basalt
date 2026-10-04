@@ -67,6 +67,9 @@ const baseTheme = EditorView.theme({
   ".cm-line.HyperMD-table-row, .cm-table-widget, .cm-table-block": {
     maxWidth: "100%",
   },
+  ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container": {
+    contain: "layout style",
+  },
   ".cm-scroller-title button, .cm-scroller-title input": {
     fontSize: "var(--sat-editor-title-size, 2em)",
     fontWeight: "var(--sat-editor-title-weight, 700)",
@@ -77,21 +80,28 @@ const baseTheme = EditorView.theme({
   "&.cm-focused": {
     outline: "none",
   },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "var(--sat-editor-selection, color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent))",
-  },
-  "&:not(.cm-focused) > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-    backgroundColor: "var(--sat-editor-selection-blur, color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent))",
-  },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
+    {
+      backgroundColor:
+        "var(--sat-editor-selection, color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent))",
+    },
+  "&:not(.cm-focused) > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
+    {
+      backgroundColor:
+        "var(--sat-editor-selection-blur, color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent))",
+    },
   ".cm-cursor, .cm-dropCursor": {
     borderLeft: "2px solid var(--sat-editor-caret, var(--sat-text-primary))",
   },
   ".cm-matchingBracket": {
-    backgroundColor: "color-mix(in srgb, var(--sat-accent-primary, #6366f1) 25%, transparent)",
-    outline: "1px solid color-mix(in srgb, var(--sat-accent-primary, #6366f1) 50%, transparent)",
+    backgroundColor:
+      "color-mix(in srgb, var(--sat-accent-primary, #6366f1) 25%, transparent)",
+    outline:
+      "1px solid color-mix(in srgb, var(--sat-accent-primary, #6366f1) 50%, transparent)",
   },
   ".cm-nonmatchingBracket": {
-    backgroundColor: "color-mix(in srgb, var(--sat-state-danger, #ef4444) 25%, transparent)",
+    backgroundColor:
+      "color-mix(in srgb, var(--sat-state-danger, #ef4444) 25%, transparent)",
     color: "var(--sat-state-danger, #ef4444)",
   },
   ".cm-specialChar": {
