@@ -144,11 +144,11 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
 
         <div className="pointer-events-auto">
           <CanvasToolbar
-            onAddTextCard={scene.creators.handleAddTextCard}
+            onAddTextCard={() => scene.creators.handleAddTextCard()}
             onAddNote={() => setIsNotePickerOpen(true)}
             onAddMedia={() => setIsAssetPickerOpen(true)}
-            onAddLink={scene.creators.handleAddLink}
-            onAddGroup={scene.creators.handleAddGroup}
+            onAddLink={() => scene.creators.handleAddLink()}
+            onAddGroup={() => scene.creators.handleAddGroup()}
             onZoomToFit={() =>
               reactFlowInstance.fitView({ padding: 0.2, duration: 200 })
             }

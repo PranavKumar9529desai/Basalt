@@ -32,6 +32,10 @@ export function mapToXYFlow(doc: CanvasDocument): {
         id: node.id,
         type: "canvasUnknown",
         position: { x: node.x, y: node.y },
+        width: node.width,
+        height: node.height,
+        initialWidth: node.width,
+        initialHeight: node.height,
         style: { width: node.width, height: node.height, zIndex: 1 },
         data: { raw: node },
       };

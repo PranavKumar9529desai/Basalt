@@ -264,10 +264,14 @@ function externalFromPastePayload(p: PastePayload): ExternalContent[] {
 /** Insertion point for intake without an explicit position: the pane center
  *  in flow coordinates. */
 function flowCenterOf(instance: ReactFlowInstance): XYPosition {
-  return instance.screenToFlowPosition({
+  const pos = instance.screenToFlowPosition({
     x: window.innerWidth / 2,
     y: window.innerHeight / 2,
   });
+  return {
+    x: Number.isFinite(pos.x) ? Math.round(pos.x) : 0,
+    y: Number.isFinite(pos.y) ? Math.round(pos.y) : 0,
+  };
 }
 
 /** Route external content to canvas nodes: for each item, the first node

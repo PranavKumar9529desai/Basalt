@@ -43,7 +43,7 @@ function ToolButton({
             variant="ghost"
             size="icon"
             aria-label={label}
-            onClick={onClick}
+            onClick={() => onClick?.()}
             className="text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] hover:scale-105 active:scale-95"
           >
             <Icon size={17} stroke={1.5} />

@@ -183,7 +183,21 @@ export function useCanvasScene({
         x: window.innerWidth / 2,
         y: window.innerHeight / 2,
       });
-      const node = def.create(at ?? center, opts);
+      const resolvedCenter = {
+        x: Number.isFinite(center.x) ? Math.round(center.x) : 0,
+        y: Number.isFinite(center.y) ? Math.round(center.y) : 0,
+      };
+      const pos = {
+        x:
+          at && typeof at.x === "number" && Number.isFinite(at.x)
+            ? Math.round(at.x)
+            : resolvedCenter.x,
+        y:
+          at && typeof at.y === "number" && Number.isFinite(at.y)
+            ? Math.round(at.y)
+            : resolvedCenter.y,
+      };
+      const node = def.create(pos, opts);
       apply((nds) => [...nds, node], null, "now");
     },
     [apply, reactFlowInstance],
@@ -258,15 +272,21 @@ export function useCanvasScene({
           ...selected.map((n) => n.position.y + resolveSize(n).height),
         );
         const PADDING = 24;
+        const width = Math.max(120, right - left + PADDING * 2);
+        const height = Math.max(80, bottom - top + PADDING * 2);
         return [
           ...nds,
           {
             id: `group-${Date.now()}`,
             type: "canvasGroup" as const,
             position: { x: left - PADDING, y: top - PADDING },
+            width,
+            height,
+            initialWidth: width,
+            initialHeight: height,
             style: {
-              width: Math.max(120, right - left + PADDING * 2),
-              height: Math.max(80, bottom - top + PADDING * 2),
+              width,
+              height,
               zIndex: -1,
             },
             data: { label: "Group" },

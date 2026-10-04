@@ -15,13 +15,9 @@ export function useCanvasModals({ scene }: UseCanvasModalsOptions) {
 
   const addFileNode = useCallback(
     (filePath: string, fileType?: "image" | "audio" | "file") => {
-      const center = scene.reactFlowInstance.screenToFlowPosition({
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2,
-      });
       scene.addNode(
         "file",
-        { x: center.x, y: center.y },
+        undefined,
         {
           file: filePath,
           fileType,

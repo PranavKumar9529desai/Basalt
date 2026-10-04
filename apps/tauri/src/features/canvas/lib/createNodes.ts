@@ -27,10 +27,14 @@ export interface NodeCreators {
 /** Screen-space center of the viewport, converted to flow coordinates — the
  *  default position for nodes added without an explicit pointer position. */
 function flowCenter(scene: SceneCore): { x: number; y: number } {
-  return scene.reactFlowInstance.screenToFlowPosition({
+  const pos = scene.reactFlowInstance.screenToFlowPosition({
     x: window.innerWidth / 2,
     y: window.innerHeight / 2,
   });
+  return {
+    x: Number.isFinite(pos.x) ? Math.round(pos.x) : 0,
+    y: Number.isFinite(pos.y) ? Math.round(pos.y) : 0,
+  };
 }
 
 export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
@@ -38,7 +42,9 @@ export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
 
   const handleAddTextCard = (wx?: number, wy?: number) => {
     const center = flowCenter(scene);
-    scene.addNode("text", { x: wx ?? center.x, y: wy ?? center.y });
+    const x = typeof wx === "number" && Number.isFinite(wx) ? Math.round(wx) : center.x;
+    const y = typeof wy === "number" && Number.isFinite(wy) ? Math.round(wy) : center.y;
+    scene.addNode("text", { x, y });
   };
 
   const handleAddGroup = () => {
@@ -57,10 +63,14 @@ export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
       x: event.clientX,
       y: event.clientY,
     });
+    const at = {
+      x: Number.isFinite(pos.x) ? Math.round(pos.x) : 0,
+      y: Number.isFinite(pos.y) ? Math.round(pos.y) : 0,
+    };
     void routeExternalContent(externalFromDragEvent(event), {
       scene,
       tab,
-      at: pos,
+      at,
     });
   };
 
@@ -93,7 +103,9 @@ export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
         x: e.clientX,
         y: e.clientY,
       });
-      handleAddTextCard(pos.x, pos.y);
+      const x = Number.isFinite(pos.x) ? pos.x : undefined;
+      const y = Number.isFinite(pos.y) ? pos.y : undefined;
+      handleAddTextCard(x, y);
     }
   };
 

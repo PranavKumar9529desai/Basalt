@@ -61,6 +61,8 @@ export function syncDimensions(
       if (target) {
         const newW = Math.round(change.dimensions.width);
         const newH = Math.round(change.dimensions.height);
+        target.width = newW;
+        target.height = newH;
         target.style = {
           ...target.style,
           width: newW,

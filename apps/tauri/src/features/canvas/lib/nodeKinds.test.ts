@@ -53,19 +53,29 @@ describe("canvas node-kind registry", () => {
     const text = kindByDocumentType("text")!.create({ x: 1, y: 2 });
     expect(text.type).toBe("canvasText");
     expect(text.style).toMatchObject({ width: 250, height: 140 });
+    expect(text.width).toBe(250);
+    expect(text.height).toBe(140);
+    expect(text.initialWidth).toBe(250);
+    expect(text.initialHeight).toBe(140);
     expect(text.position).toEqual({ x: 1, y: 2 });
 
     const link = kindByDocumentType("link")!.create({ x: 0, y: 0 });
     expect(link.type).toBe("canvasLink");
     expect(link.style).toMatchObject({ width: 260, height: 100 });
+    expect(link.width).toBe(260);
+    expect(link.height).toBe(100);
 
     const group = kindByDocumentType("group")!.create({ x: 0, y: 0 });
     expect(group.type).toBe("canvasGroup");
     expect(group.style).toMatchObject({ width: 400, height: 300, zIndex: -1 });
+    expect(group.width).toBe(400);
+    expect(group.height).toBe(300);
 
     const file = kindByDocumentType("file")!.create({ x: 0, y: 0 });
     expect(file.type).toBe("canvasFile");
     expect(file.style).toMatchObject({ width: 300, height: 220 });
+    expect(file.width).toBe(300);
+    expect(file.height).toBe(220);
   });
 
   it("routes plain text to the text kind", () => {

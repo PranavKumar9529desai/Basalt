@@ -110,6 +110,10 @@ export function createGhostHandlers(deps: GhostHandlersDeps): GhostHandlers {
           id: ghostNodeId,
           type: "canvasGhost" as CanvasXYNode["type"],
           position: { x: pos.x - 110, y: pos.y - 50 },
+          width: 220,
+          height: 100,
+          initialWidth: 220,
+          initialHeight: 100,
           style: { width: 220, height: 100 },
           data: {
             onCommit: () =>
