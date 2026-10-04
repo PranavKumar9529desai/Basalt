@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -75,10 +75,15 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
     [reactFlowInstance],
   );
 
+  // Memoized or every card re-renders on any scene change (context updates
+  // bypass React.memo): `scene` is rebuilt each render by design.
+  const contextValue = useMemo(
+    () => ({ updateNodeData: scene.updateNodeData, saveNow: scene.saveNow }),
+    [scene.updateNodeData, scene.saveNow],
+  );
+
   return (
-    <CanvasContext.Provider
-      value={{ updateNodeData: scene.updateNodeData, saveNow: scene.saveNow }}
-    >
+    <CanvasContext.Provider value={contextValue}>
       <div
         ref={scene.containerRef}
         tabIndex={-1}

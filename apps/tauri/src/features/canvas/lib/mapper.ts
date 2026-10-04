@@ -2,6 +2,7 @@ import { type Node, type Edge, MarkerType } from "@xyflow/react";
 import type { CanvasDocument, CanvasNode, CanvasEdge, Side } from "../types";
 import { resolveCanvasColor } from "./colors";
 import { kindByDocumentType, kindByNodeType } from "./nodeKinds";
+import { withExplicitSize } from "./nodeChanges";
 
 export type CanvasXYNode = Node<
   Record<string, any>,
@@ -22,26 +23,28 @@ export function mapToXYFlow(doc: CanvasDocument): {
   nodes: CanvasXYNode[];
   edges: Edge[];
 } {
-  const xyNodes: CanvasXYNode[] = (doc.nodes ?? []).map((node) => {
-    const kind = kindByDocumentType(node.type);
-    if (!kind) {
-      console.warn(
-        `Canvas: unknown node type "${node.type}" — preserved verbatim`,
-      );
-      return {
-        id: node.id,
-        type: "canvasUnknown",
-        position: { x: node.x, y: node.y },
-        width: node.width,
-        height: node.height,
-        initialWidth: node.width,
-        initialHeight: node.height,
-        style: { width: node.width, height: node.height, zIndex: 1 },
-        data: { raw: node },
-      };
-    }
-    return kind.toXYFlow(node);
-  });
+  const xyNodes: CanvasXYNode[] = (doc.nodes ?? [])
+    .map((node): CanvasXYNode => {
+      const kind = kindByDocumentType(node.type);
+      if (!kind) {
+        console.warn(
+          `Canvas: unknown node type "${node.type}" — preserved verbatim`,
+        );
+        return {
+          id: node.id,
+          type: "canvasUnknown",
+          position: { x: node.x, y: node.y },
+          width: node.width,
+          height: node.height,
+          initialWidth: node.width,
+          initialHeight: node.height,
+          style: { width: node.width, height: node.height, zIndex: 1 },
+          data: { raw: node },
+        };
+      }
+      return kind.toXYFlow(node);
+    })
+    .map((n) => withExplicitSize(n));
 
   const xyEdges: Edge[] = (doc.edges ?? []).map((edge) => {
     const toEnd = edge.toEnd ?? "arrow";

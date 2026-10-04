@@ -49,6 +49,37 @@ export function applySnapChanges(
   return { nextChanges, hasSnapChange, guidelines };
 }
 
+/**
+ * Fill a node's size fields from its style (optional `fallback` when neither
+ * field nor style carries one) and pre-mark that size as `measured`.
+ *
+ * Without the `measured` claim ReactFlow fires a dimensions change for every
+ * node on mount — a second full-scene re-render after each load or bulk
+ * insert, which is most of a 200-node install. A wrong claim self-heals: the
+ * ResizeObserver still reports a real size change and `syncDimensions`
+ * corrects it.
+ */
+export function withExplicitSize(
+  n: CanvasXYNode,
+  fallback?: { width: number; height: number },
+): CanvasXYNode {
+  const w =
+    n.width ??
+    (typeof n.style?.width === "number" ? n.style.width : fallback?.width);
+  const h =
+    n.height ??
+    (typeof n.style?.height === "number" ? n.style.height : fallback?.height);
+  if (w === undefined || h === undefined) return n;
+  return {
+    ...n,
+    width: w,
+    height: h,
+    initialWidth: n.initialWidth ?? w,
+    initialHeight: n.initialHeight ?? h,
+    measured: n.measured ?? { width: w, height: h },
+  };
+}
+
 /** Sync each node's style width/height whenever a dimensions change reports
  * a new measured size (resize stays in sync even without a re-render). */
 export function syncDimensions(
