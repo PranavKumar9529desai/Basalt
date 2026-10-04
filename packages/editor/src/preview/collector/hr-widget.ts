@@ -17,6 +17,8 @@ export class HorizontalRuleWidget extends WidgetType {
   }
 }
 
+export const horizontalRuleWidget = new HorizontalRuleWidget();
+
 export const HR_THEME = EditorView.baseTheme({
   ".cm-live-hr": {
     border: "none",

@@ -24,7 +24,7 @@ import { handleListNode } from "../lists";
 import { handleMarkHidingNode } from "../mark-hiding";
 import { handleTableNode } from "../tables";
 import type { DecorationCollector, DecorationContext } from "../types";
-import { HorizontalRuleWidget } from "./hr-widget";
+import { horizontalRuleWidget } from "./hr-widget";
 
 /**
  * Frontmatter-widget outcomes from the block-widget arms of the category
@@ -102,7 +102,7 @@ export function dispatchNodeCategory(
       const line = doc.lineAt(node.from);
       const onActiveLine = ctx.activeLine?.number === line.number;
       if (!onActiveLine) {
-        collector.addReplace(line.from, line.to, new HorizontalRuleWidget());
+        collector.addReplace(line.from, line.to, horizontalRuleWidget);
       }
       return true;
     }

@@ -52,10 +52,12 @@ export function makeCollector() {
   };
 
   function finish(): DecorationSet {
+    if (widgets.length === 0) return Decoration.none;
     return Decoration.set(widgets, true);
   }
 
   function finishAtomic(): DecorationSet {
+    if (replaces.length === 0) return Decoration.none;
     return Decoration.set(replaces, true);
   }
 

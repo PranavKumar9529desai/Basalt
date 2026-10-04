@@ -110,6 +110,8 @@ export class CodeFooterWidget extends WidgetType {
   }
 }
 
+export const codeFooterWidget = new CodeFooterWidget();
+
 export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // Obsidian-style invariant-height box: the whole block background is painted
   // with per-line begin/mid/end classes that are present in BOTH caret states,
@@ -310,7 +312,7 @@ export function handleCodeBlockNode(
       );
 
       if (endLine.number > startLine.number) {
-        collector.addReplace(endLine.from, endLine.to, new CodeFooterWidget());
+        collector.addReplace(endLine.from, endLine.to, codeFooterWidget);
       }
     }
   }
