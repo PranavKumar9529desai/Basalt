@@ -27,10 +27,70 @@ class TagMarksPlugin {
   }
 
   update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged) {
+    if (update.viewportChanged) {
       this.decorations = buildTagMarks(update.view, this.field);
+      return;
+    }
+    if (update.docChanged) {
+      if (mightAffectTags(update, this.decorations)) {
+        this.decorations = buildTagMarks(update.view, this.field);
+      } else {
+        this.decorations = this.decorations.map(update.changes);
+      }
     }
   }
+}
+
+/**
+ * Fast-path check: returns false if doc changes did not touch any tag markers,
+ * '#' characters, or existing tag decorations. When false, mapping existing
+ * decorations through `update.changes` is completely identical to re-scanning.
+ */
+function mightAffectTags(
+  update: ViewUpdate,
+  decorations: DecorationSet,
+): boolean {
+  let affected = false;
+  update.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    if (affected) return;
+    // 1. Did the edit touch an existing tag decoration?
+    decorations.between(fromA, toA, () => {
+      affected = true;
+      return false;
+    });
+    if (affected) return;
+
+    // 2. Did inserted text contain '#'?
+    const insertedText = inserted.toString();
+    if (insertedText.includes("#")) {
+      affected = true;
+      return;
+    }
+
+    // 3. Did deleted text contain '#'?
+    if (
+      toA > fromA &&
+      update.startState.doc.sliceString(fromA, toA).includes("#")
+    ) {
+      affected = true;
+      return;
+    }
+
+    // 4. Does any line touched by the edit currently contain '#'?
+    const doc = update.state.doc;
+    const startLine = doc.lineAt(fromB);
+    const endLine = doc.lineAt(toB);
+    let line = startLine;
+    while (line.number <= endLine.number) {
+      if (line.text.includes("#")) {
+        affected = true;
+        return;
+      }
+      if (line.number >= endLine.number || line.to >= doc.length) break;
+      line = doc.lineAt(line.to + 1);
+    }
+  });
+  return affected;
 }
 
 function buildTagMarks(
