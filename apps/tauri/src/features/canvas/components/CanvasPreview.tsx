@@ -44,8 +44,14 @@ function getNodeLabel(node: CanvasNode): string {
  * the search modal preview pane. Focuses on the card containing the match, displays
  * incoming/outgoing connections, and renders a compact topological radar.
  */
-export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProps) {
-  const [doc, setDoc] = useState<CanvasDocument | null>(() => canvasCache.get(path) ?? null);
+export function CanvasPreview({
+  path,
+  query = "",
+  matchText,
+}: CanvasPreviewProps) {
+  const [doc, setDoc] = useState<CanvasDocument | null>(
+    () => canvasCache.get(path) ?? null,
+  );
   const [loading, setLoading] = useState<boolean>(() => !canvasCache.has(path));
   const [error, setError] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -104,14 +110,20 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
     const matches = (s?: string) => {
       if (!s) return false;
       const lower = s.toLowerCase();
-      return (target ? lower.includes(target) : false) || (q ? lower.includes(q) : false);
+      return (
+        (target ? lower.includes(target) : false) ||
+        (q ? lower.includes(q) : false)
+      );
     };
 
     for (const node of doc.nodes) {
       if (node.type === "text" && matches(node.text)) {
         return node.id;
       }
-      if (node.type === "file" && (matches(node.file) || matches(node.subpath))) {
+      if (
+        node.type === "file" &&
+        (matches(node.file) || matches(node.subpath))
+      ) {
         return node.id;
       }
       if (node.type === "link" && matches(node.url)) {
@@ -168,11 +180,15 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
       {/* Header bar */}
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[11px] text-[var(--sat-text-muted)]">
         <div className="flex items-center gap-1.5 font-medium">
-          <IconArtboard size={13} className="text-[var(--sat-accent-primary)]" />
+          <IconArtboard
+            size={13}
+            className="text-[var(--sat-accent-primary)]"
+          />
           <span>Canvas Document</span>
         </div>
         <span className="text-[10px] opacity-75">
-          {nodes.length} {nodes.length === 1 ? "card" : "cards"} · {edges.length} connections
+          {nodes.length} {nodes.length === 1 ? "card" : "cards"} ·{" "}
+          {edges.length} connections
         </span>
       </div>
 
@@ -197,12 +213,21 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
                   : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)]/60 hover:text-[var(--sat-text-primary)]",
               )}
             >
-              {n.type === "text" && <IconFileText size={11} className="opacity-60" />}
-              {n.type === "file" && <IconFolder size={11} className="opacity-60" />}
-              {n.type === "link" && <IconLink size={11} className="opacity-60" />}
+              {n.type === "text" && (
+                <IconFileText size={11} className="opacity-60" />
+              )}
+              {n.type === "file" && (
+                <IconFolder size={11} className="opacity-60" />
+              )}
+              {n.type === "link" && (
+                <IconLink size={11} className="opacity-60" />
+              )}
               <span className="max-w-[120px] truncate">{label}</span>
               {isMatch && (
-                <span className="size-1.5 rounded-full bg-[var(--sat-accent-primary)]" title="Contains search match" />
+                <span
+                  className="size-1.5 rounded-full bg-[var(--sat-accent-primary)]"
+                  title="Contains search match"
+                />
               )}
             </Button>
           );
@@ -224,13 +249,29 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
             {/* Card Header & Node Type Badge */}
             <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)]/60 pb-2">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--sat-text-secondary)]">
-                {currentNode.type === "text" && <IconFileText size={13} className="text-[var(--sat-accent-primary)]" />}
-                {currentNode.type === "file" && <IconFolder size={13} className="text-[var(--sat-accent-primary)]" />}
-                {currentNode.type === "link" && <IconLink size={13} className="text-[var(--sat-accent-primary)]" />}
+                {currentNode.type === "text" && (
+                  <IconFileText
+                    size={13}
+                    className="text-[var(--sat-accent-primary)]"
+                  />
+                )}
+                {currentNode.type === "file" && (
+                  <IconFolder
+                    size={13}
+                    className="text-[var(--sat-accent-primary)]"
+                  />
+                )}
+                {currentNode.type === "link" && (
+                  <IconLink
+                    size={13}
+                    className="text-[var(--sat-accent-primary)]"
+                  />
+                )}
                 <span className="capitalize">{currentNode.type} Card</span>
               </div>
               <span className="text-[10px] text-[var(--sat-text-muted)] tabular-nums">
-                {Math.round(currentNode.width)} × {Math.round(currentNode.height)} px
+                {Math.round(currentNode.width)} ×{" "}
+                {Math.round(currentNode.height)} px
               </span>
             </div>
 
@@ -243,10 +284,15 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
 
             {currentNode.type === "file" && (
               <div className="flex items-center gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-3 text-xs text-[var(--sat-text-primary)]">
-                <IconFileText size={16} className="text-[var(--sat-accent-primary)]" />
+                <IconFileText
+                  size={16}
+                  className="text-[var(--sat-accent-primary)]"
+                />
                 <span className="font-medium truncate">{currentNode.file}</span>
                 {currentNode.subpath && (
-                  <span className="text-[11px] text-[var(--sat-text-muted)]">#{currentNode.subpath}</span>
+                  <span className="text-[11px] text-[var(--sat-text-muted)]">
+                    #{currentNode.subpath}
+                  </span>
                 )}
               </div>
             )}
@@ -363,9 +409,17 @@ export function CanvasPreview({ path, query = "", matchText }: CanvasPreviewProp
                       width={n.width}
                       height={n.height}
                       rx={6}
-                      fill={isCurrent ? "var(--sat-accent-primary)" : "var(--sat-surface-3, #333)"}
+                      fill={
+                        isCurrent
+                          ? "var(--sat-accent-primary)"
+                          : "var(--sat-surface-3, #333)"
+                      }
                       opacity={isCurrent ? 0.9 : 0.4}
-                      stroke={isCurrent ? "var(--sat-accent-primary)" : "var(--sat-layout-border)"}
+                      stroke={
+                        isCurrent
+                          ? "var(--sat-accent-primary)"
+                          : "var(--sat-layout-border)"
+                      }
                       strokeWidth={isCurrent ? 2 : 1}
                     />
                   );

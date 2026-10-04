@@ -205,8 +205,23 @@ export function useCanvasScene({
 
   const addNodes = useCallback(
     (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
+      const normalizedNodes = xyNodes.map((n) => {
+        const w =
+          n.width ??
+          (typeof n.style?.width === "number" ? n.style.width : 250);
+        const h =
+          n.height ??
+          (typeof n.style?.height === "number" ? n.style.height : 140);
+        return {
+          ...n,
+          width: w,
+          height: h,
+          initialWidth: n.initialWidth ?? w,
+          initialHeight: n.initialHeight ?? h,
+        };
+      });
       apply(
-        (nds) => [...nds, ...xyNodes],
+        (nds) => [...nds, ...normalizedNodes],
         (eds) => [...eds, ...(xyEdges ?? [])],
         "debounced",
       );
@@ -215,8 +230,23 @@ export function useCanvasScene({
   );
   const resetNodes = useCallback(
     (xyNodes: CanvasXYNode[], xyEdges?: Edge[]) => {
+      const normalizedNodes = xyNodes.map((n) => {
+        const w =
+          n.width ??
+          (typeof n.style?.width === "number" ? n.style.width : 250);
+        const h =
+          n.height ??
+          (typeof n.style?.height === "number" ? n.style.height : 140);
+        return {
+          ...n,
+          width: w,
+          height: h,
+          initialWidth: n.initialWidth ?? w,
+          initialHeight: n.initialHeight ?? h,
+        };
+      });
       apply(
-        () => xyNodes,
+        () => normalizedNodes,
         () => xyEdges ?? [],
         "none",
       );
