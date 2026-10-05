@@ -24,6 +24,12 @@
     "icon": "IconLayoutKanban"
   },
   {
+    "id": "calendar:new",
+    "name": "Create New Calendar",
+    "category": "File",
+    "icon": "IconCalendarPlus"
+  },
+  {
     "id": "kanban:open-as-markdown",
     "name": "Open Kanban Board as Markdown",
     "category": "View",
@@ -160,6 +166,12 @@
     "name": "Run Drawing Benchmark",
     "category": "App",
     "icon": "IconPencil"
+  },
+  {
+    "id": "dev:bench:theme-carousel",
+    "name": "Run Theme Carousel Benchmark",
+    "category": "App",
+    "icon": "IconPalette"
   },
   {
     "id": "dev:bench:all",
