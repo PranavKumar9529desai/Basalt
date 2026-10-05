@@ -297,7 +297,7 @@ Urgency is a composite score combining priority rank (0–25 points, highest = 2
 ADR-048 §2 capability matrix / task-cleanup workstream). Nothing in this
 section has shipped: there is no `packages/icons`, no glyph widget
 replacement, and the existing emoji/date-chip rendering is **unchanged**. This
-section is a *proposal*, not a record of current behavior — it supersedes
+section is a _proposal_, not a record of current behavior — it supersedes
 nothing yet. The §2 markdown format is likewise unchanged.
 
 ### 17.1 Context
@@ -324,7 +324,7 @@ The _rendered_ view, however, currently shows raw OS-font emoji, which:
 Keep emoji as the markdown format; replace emoji **rendering** with a custom
 Basalt SVG glyph set:
 
-- **`packages/icons`** *(proposed, not built — this package does not exist)* — a glyph module of ~20 themed icon paths (hand-authored
+- **`packages/icons`** _(proposed, not built — this package does not exist)_ — a glyph module of ~20 themed icon paths (hand-authored
   or derived from an ISC/Apache-licensed set such as Lucide, which the Obsidian
   ecosystem already uses for this exact purpose). Shapes use
   `fill="currentColor"` so they inherit text color by default.

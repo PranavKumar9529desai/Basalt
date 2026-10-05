@@ -10,26 +10,26 @@
 
 ## The baseline every calendar is measured against
 
-| Interaction | Google / Apple / Notion | Why users expect it |
-| --- | --- | --- |
-| Click a day -> new event | yes | Zero-friction capture |
-| **Drag a range -> new event with that start/end** | Google, Apple, Notion | Fastest timed-event capture; a bare day click forces manual end entry |
-| Click event -> edit in modal | all | Non-destructive; the grid stays live |
-| Drag event -> reschedule | all | Re-plan without opening anything |
-| Drag edge -> change duration | all | Fixing a 30-min meeting that became 2h |
-| **Mark done / complete** | Tasks, Todos, Notion checkboxes | A calendar is a to-do surface, not just a schedule |
-| **Hide completed** | all task-calendars | Otherwise last quarter fills the grid |
-| **Color / category per event** | all | Visual triage at a glance |
-| Keyboard: `T` today, `M/W/D`, arrows, `N` new | all desktop | Muscle memory from Google/Outlook |
-| Search / filter inside the calendar | Motion, Notion | Long calendars are unusable unfiltered |
-| Agenda (list) view | all | Scanning what is upcoming |
-| Recurrence + edit single instance | all | Meetings repeat |
-| Reminders / notifications | all | The "don't forget" half |
-| Timezones (TZID, conversion) | Google, Apple, Fantastical | Remote work |
-| Link an event to a note | Obsidian-class | The reason to keep events in your vault |
-| Undo | Google | Trust in destructive edits |
-| Availability / booking links | Cal.com, Calendly | Teams, not personal vaults |
-| AI auto-scheduling | Motion, Reclaim | Re-plans tasks into free time |
+| Interaction                                       | Google / Apple / Notion         | Why users expect it                                                   |
+| ------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------- |
+| Click a day -> new event                          | yes                             | Zero-friction capture                                                 |
+| **Drag a range -> new event with that start/end** | Google, Apple, Notion           | Fastest timed-event capture; a bare day click forces manual end entry |
+| Click event -> edit in modal                      | all                             | Non-destructive; the grid stays live                                  |
+| Drag event -> reschedule                          | all                             | Re-plan without opening anything                                      |
+| Drag edge -> change duration                      | all                             | Fixing a 30-min meeting that became 2h                                |
+| **Mark done / complete**                          | Tasks, Todos, Notion checkboxes | A calendar is a to-do surface, not just a schedule                    |
+| **Hide completed**                                | all task-calendars              | Otherwise last quarter fills the grid                                 |
+| **Color / category per event**                    | all                             | Visual triage at a glance                                             |
+| Keyboard: `T` today, `M/W/D`, arrows, `N` new     | all desktop                     | Muscle memory from Google/Outlook                                     |
+| Search / filter inside the calendar               | Motion, Notion                  | Long calendars are unusable unfiltered                                |
+| Agenda (list) view                                | all                             | Scanning what is upcoming                                             |
+| Recurrence + edit single instance                 | all                             | Meetings repeat                                                       |
+| Reminders / notifications                         | all                             | The "don't forget" half                                               |
+| Timezones (TZID, conversion)                      | Google, Apple, Fantastical      | Remote work                                                           |
+| Link an event to a note                           | Obsidian-class                  | The reason to keep events in your vault                               |
+| Undo                                              | Google                          | Trust in destructive edits                                            |
+| Availability / booking links                      | Cal.com, Calendly               | Teams, not personal vaults                                            |
+| AI auto-scheduling                                | Motion, Reclaim                 | Re-plans tasks into free time                                         |
 
 ## Status in Basalt's core calendar
 

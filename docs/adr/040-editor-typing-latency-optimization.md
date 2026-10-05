@@ -48,6 +48,30 @@ against unrendered text. See `docs/performance-baseline.md` § "Typing
 benchmark correction" and
 `packages/editor/tests/perf/anchor-in-viewport.test.ts`.
 
+**Resolution (2026-10-04).** The in-viewport bottleneck was diagnosed and
+resolved across four architectural phases:
+1. **Targeted Viewport Change-Filtering:** `taskListPlugin` and `tagMarksPlugin`
+   now filter incoming edits using `mightAffectTasks` and `mightAffectTags`
+   guards. Keystrokes that cannot alter tasks or tags bypass viewport AST
+   traversals entirely and map existing decorations in $O(\Delta)$ time.
+2. **In-Place DOM Recycling (`updateDOM`):** Added `updateDOM()` implementations
+   to `TaskCheckboxWidget`, `InlineChipWidget`, and math widgets, eliminating
+   DOM teardown and reconstruction cycles during active editing.
+3. **Lezer AST Leaf Short-Circuits & Singletons:** Fast-exits on leaf tokens
+   (`Text`, `CodeText`) eliminate redundant `firstChild()` probes across ~50%
+   of AST nodes, empty decoration ranges bypass tree builds directly to
+   `Decoration.none`, and static widgets (`horizontalRuleWidget`,
+   `codeFooterWidget`) reuse singletons.
+4. **Layout Containment & Height Estimation:** Block widgets specify explicit
+   `estimatedHeight` (e.g. `TableBlockWidget`, `MathBlockWidget`) and are
+   wrapped in CSS `contain: layout style`, eliminating line-measurement
+   reflow thrashing and preventing local edits from triggering document-wide
+   relayouts.
+
+**Measured Result:** Corrected in-viewport typing on 100 KB documents dropped
+from **38.1 ms mean / 55.3 ms p95** down to **2.50 ms mean / 3.30 ms p95**,
+comfortably below the 16.67 ms 60 FPS frame budget.
+
 ---
 
 ## Obsidian vs. Basalt Comparison
@@ -109,14 +133,14 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 
 ## Comprehensive Edge-Case Handling
 
-| Edge Case Scenario                                | Failure Mechanism                                                                    | Architectural Solution                                                                                                                 |
-| :------------------------------------------------ | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| **Large Note Boundary ($4\text{KB}$ Threshold)** | Keystrokes near the $4\text{KB}$ threshold flip between full rebuild and lazy map | `LAZY_DOC_THRESHOLD = 4 * 1024` with 1 KB hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter. |
-| **Rapid Selection Moves vs. Typing**              | Click or arrow keys moving into a widget require instant reveal                      | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.                     |
-| **Fast Typing at Document Start (Pos 0)**         | Inserting `#` at pos 0 can desynchronize heading line styles                         | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                                |
-| **Nested Elements (Callouts inside Lists)**       | Inner nodes double-triggering line classes                                           | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                                    |
-| **Widget Replacement Detachment**                 | Async widgets (DQL, Mermaid) replacing mid-typing                                    | Widget `toDOM` verifies element attachment and query matching before committing paints.                                                |
-| **Key Repeat / Hold-Backspace Backlog**           | Unprevented `keydown` falls through to native `contenteditable`, buffering in WebKit | Register `defaultKeymap` + `closeBracketsKeymap` in `input`: in-memory CM dispatches call `preventDefault()`, eliminating queue bloat. |
+| Edge Case Scenario                               | Failure Mechanism                                                                    | Architectural Solution                                                                                                                 |
+| :----------------------------------------------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| **Large Note Boundary ($4\text{KB}$ Threshold)** | Keystrokes near the $4\text{KB}$ threshold flip between full rebuild and lazy map    | `LAZY_DOC_THRESHOLD = 4 * 1024` with 1 KB hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter.       |
+| **Rapid Selection Moves vs. Typing**             | Click or arrow keys moving into a widget require instant reveal                      | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.                     |
+| **Fast Typing at Document Start (Pos 0)**        | Inserting `#` at pos 0 can desynchronize heading line styles                         | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                                |
+| **Nested Elements (Callouts inside Lists)**      | Inner nodes double-triggering line classes                                           | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                                    |
+| **Widget Replacement Detachment**                | Async widgets (DQL, Mermaid) replacing mid-typing                                    | Widget `toDOM` verifies element attachment and query matching before committing paints.                                                |
+| **Key Repeat / Hold-Backspace Backlog**          | Unprevented `keydown` falls through to native `contenteditable`, buffering in WebKit | Register `defaultKeymap` + `closeBracketsKeymap` in `input`: in-memory CM dispatches call `preventDefault()`, eliminating queue bloat. |
 
 ---
 

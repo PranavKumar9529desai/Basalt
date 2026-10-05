@@ -11,6 +11,7 @@ How should the 3D perspective carousel stage be structured in CSS transforms (`p
 ## Context & Details
 
 The signature visual element of the Omarchy theme picker is its coverflow carousel:
+
 1. **Perspective Container**:
    - `perspective: 1000px` to `1200px` with `transform-style: preserve-3d`.
    - Centered viewport with `overflow: visible` or bounded overflow.

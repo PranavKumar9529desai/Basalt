@@ -14,6 +14,7 @@ The user specified: "Live morphing I have more plan for this (it will be one of 
 When the user arrows through the carousel, we want the entire Basalt application behind the semi-transparent dimmed overlay to dynamically update to match the highlighted theme in real time!
 
 Requirements:
+
 1. **Transient Application**:
    - As `activeIndex` changes, temporarily update `document.documentElement.setAttribute("data-theme", candidateThemeId)` and `document.documentElement.dataset.themeMode = themeMode(candidateThemeId)`.
    - Do NOT persist to `localStorage` or `config.json` while merely browsing.

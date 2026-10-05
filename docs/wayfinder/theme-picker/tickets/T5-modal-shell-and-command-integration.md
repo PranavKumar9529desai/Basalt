@@ -11,6 +11,7 @@ How should the theme picker modal be integrated into Basalt's command system, la
 ## Context & Details
 
 Architecture compliance:
+
 1. **Command Registration**:
    - Register command `"theme:open-picker"` with title `"Open theme picker"` in the command registry (`packages/commands/src/commands.json` or dynamic registration).
    - Show in Command Palette (`Cmd/Ctrl+P`).

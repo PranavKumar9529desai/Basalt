@@ -93,7 +93,7 @@ If GitHub Actions compute credits are limited or you only need to refresh Linux 
      apps/tauri/src-tauri/target/release/bundle/rpm/*.rpm \
      --clobber
    ```
-   *(Note: macOS `.dmg` and Windows `.msi` cannot be cross-compiled locally on Linux and require native OS toolchains or the `release.yml` GitHub Actions runner).*
+   _(Note: macOS `.dmg` and Windows `.msi` cannot be cross-compiled locally on Linux and require native OS toolchains or the `release.yml` GitHub Actions runner)._
 
 ---
 

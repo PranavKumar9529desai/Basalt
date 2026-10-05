@@ -280,96 +280,98 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 
 <!-- ADR_INDEX_START -->
 
-| File                                                                                                             | Decision                                                                    |
-| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [002-sat-css-theme-tokens](docs/adr/002-sat-css-theme-tokens.md)                                                 | ADR-002: `--sat-*` CSS Custom Properties for All Colors                     |
-| [003-shadcn-radix-over-raw-html](docs/adr/003-shadcn-radix-over-raw-html.md)                                     | ADR-003: shadcn/Radix Over Raw Tailwind Markup                              |
-| [004-state-driven-navigation](docs/adr/004-state-driven-navigation.md)                                           | ADR-004: State-Driven Navigation Within the Workspace                       |
-| [005-zustand-feature-state](docs/adr/005-zustand-feature-state.md)                                               | ADR-005: Zustand for Feature State Management                               |
-| [007-typescript-rust-responsibilities](docs/adr/007-typescript-rust-responsibilities.md)                         | ADR-007: TypeScript vs Rust Responsibility Split                            |
-| [008-native-search-architecture](docs/adr/008-native-search-architecture.md)                                     | ADR-008: Native Search Architecture — Tantivy + Nucleo                      |
-| [009-rust-crate-restructure](docs/adr/009-rust-crate-restructure.md)                                             | ADR-009: Rust Crate Restructure — Hyphenated Names, Single Responsibility   |
-| [010-obsidian-style-note-creation](docs/adr/010-obsidian-style-note-creation.md)                                 | ADR-010: Obsidian-Style Instant Note Creation                               |
-| [011-prose-typography-system](docs/adr/011-prose-typography-system.md)                                           | ADR-011: Prose Typography System — Inter, Heading Scale, Editor Font Wiring |
-| [017-benchmark-infrastructure](docs/adr/017-benchmark-infrastructure.md)                                         | ADR-017: Benchmark Infrastructure — Criterion for Performance Measurement   |
-| [018-registry-driven-workbench](docs/adr/018-registry-driven-workbench.md)                                       | ADR-018: Registry-Driven Workbench                                          |
-| [019-editor-decoration-pipeline](docs/adr/019-editor-decoration-pipeline.md)                                     | ADR-019: Editor Decoration Pipeline — Single-Pass Architecture              |
-| [020-desktop-tier-performance](docs/adr/020-desktop-tier-performance.md)                                         | ADR-020: Desktop-Tier Performance Architecture                              |
-| [021-graph-view-architecture](docs/adr/021-graph-view-architecture.md)                                           | ADR-021: Graph View Architecture                                            |
-| [022-frontmatter-engine](docs/adr/022-frontmatter-engine.md)                                                     | ADR-022: Frontmatter Engine — Structured, Typed, First-Class Properties     |
-| [023-inline-title-rename](docs/adr/023-inline-title-rename.md)                                                   | ADR-023: Inline Note Title + Rename — Scroller-Injected React Title         |
-| [024-editor-surface-typography](docs/adr/024-editor-surface-typography.md)                                       | ADR-024: Editor Surface Typography and Spatial Rhythm                       |
-| [025-tab-lifecycle-and-persistence](docs/adr/025-tab-lifecycle-and-persistence.md)                               | ADR-025: Tab Lifecycle and Workspace Persistence                            |
-| [026-html-rendering-in-markdown](docs/adr/026-html-rendering-in-markdown.md)                                     | ADR-026: HTML Rendering in Markdown — Sanitization and Rendering Pipeline   |
-| [027-dql-query-engine](docs/adr/027-dql-query-engine.md)                                                         | ADR-027: DQL Query Engine — basalt-tables Crate                             |
-| [028-dql-aggregation](docs/adr/028-dql-aggregation.md)                                                           | ADR-028: DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions           |
-| [029-single-renderer-architecture](docs/adr/029-single-renderer-architecture.md)                                 | ADR-029: Single Renderer — Unify Edit and Reading Modes                     |
-| [030-rust-crates-quality-refactor](docs/adr/030-rust-crates-quality-refactor.md)                                 | ADR-030: Rust Crates Quality Refactor — Practices, Structure, Plan          |
-| [031-pdf-export-snapshot-reading-mode](docs/adr/031-pdf-export-snapshot-reading-mode.md)                         | ADR-031: PDF Export — Snapshot of Reading Mode                              |
-| [032-split-pane-layout-tree](docs/adr/032-split-pane-layout-tree.md)                                             | ADR-032: Split Pane Layout Tree — VS Code Grid + Obsidian Flexibility       |
-| [033-syntax-registry](docs/adr/033-syntax-registry.md)                                                           | ADR-033: Syntax Registry — Single-Parser Grammar Manifests                  |
-| [034-embed-rendering](docs/adr/034-embed-rendering.md)                                                           | ADR-034: Embed Rendering — Real Media in Every Surface                      |
-| [035-infinite-canvas](docs/adr/035-infinite-canvas.md)                                                           | ADR-035: Infinite Canvas — Spatial Note Layout                              |
-| [036-core-plugin-architecture](docs/adr/036-core-plugin-architecture.md)                                         | ADR-036: Core Plugin Architecture — Self-Contained First-Party Plugins      |
-| [037-settings-system-architecture](docs/adr/037-settings-system-architecture.md)                                 | ADR-037: Settings System Architecture — Registry-Driven Settings Modal      |
-| [038-file-decomposition-structural-clarity](docs/adr/038-file-decomposition-structural-clarity.md)               | ADR-038: File Decomposition for Structural Clarity                          |
-| [039-mermaid-math-rendering](docs/adr/039-mermaid-math-rendering.md)                                             | ADR-039: Mermaid Diagrams + KaTeX Math Rendering                            |
-| [040-editor-typing-latency-optimization](docs/adr/040-editor-typing-latency-optimization.md)                     | ADR-040: Editor Typing Latency & Live-Preview Pipeline Optimization         |
-| [041-zero-ast-parser-simd-optimization](docs/adr/041-zero-ast-parser-simd-optimization.md)                       | ADR-041: Markdown & Frontmatter Zero-AST Scanner + SIMD Optimization        |
-| [042-vault-parallel-indexing-and-binary-cache](docs/adr/042-vault-parallel-indexing-and-binary-cache.md)         | ADR-042: Vault Parallel Indexing & Binary Cache Architecture                |
-| [043-full-text-and-fuzzy-search-architecture](docs/adr/043-full-text-and-fuzzy-search-architecture.md)           | ADR-043: Full-Text & Fuzzy Search Engine Architecture                       |
-| [044-graph-view-layout-and-wasm-simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md)               | ADR-044: Graph View Layout & WASM Force Simulation                          |
-| [045-dql-query-engine-execution-and-optimization](docs/adr/045-dql-query-engine-execution-and-optimization.md)   | ADR-045: DQL Query Engine Execution & Optimization                          |
-| [046-instant-two-tier-boot-and-decoupled-indexing](docs/adr/046-instant-two-tier-boot-and-decoupled-indexing.md) | ADR-046: Instant Two-Tier Boot & Decoupled Indexing Architecture            |
-| [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md) | ADR-047: Native Drawing and Infinite Whiteboard Integration |
-| [048-native-task-management-system](docs/adr/048-native-task-management-system.md) | ADR-048: Native Task Management System |
-| [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md) | ADR-049: Clipboard Service Architecture — VS Code Model |
-| [050-native-kanban-board](docs/adr/050-native-kanban-board.md) | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core |
-| [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md) | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances |
-| [052-leaf-kind-resolution](docs/adr/052-leaf-kind-resolution.md) | ADR-052: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization |
-| [053-benchmark-framework](docs/adr/053-benchmark-framework.md) | ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel |
-| [054-wasm-plugin-host](docs/adr/054-wasm-plugin-host.md) | ADR-054: WASM Plugin Host — Wasmtime Component Model, WIT Contract, Registry Integration |
-| [055-paste-cleaning-format-paste](docs/adr/055-paste-cleaning-format-paste.md) | ADR-055: Paste Cleaning & Format Paste — Terminal-to-Markdown on Insert |
-| [056-plugin-workbench-integration-and-runtime](docs/adr/056-plugin-workbench-integration-and-runtime.md) | ADR-056: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
-| [057-dynamic-plugin-leaf-types](docs/adr/057-dynamic-plugin-leaf-types.md) | ADR-057: Dynamic Plugin Leaf Types — Extensible LeafKind, register-leaf WIT, PluginLeafHost Container |
-| [058-sandboxed-iframe-leaf-ui](docs/adr/058-sandboxed-iframe-leaf-ui.md) | ADR-058: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves |
-| [059-core-calendar-markdown-notes](docs/adr/059-core-calendar-markdown-notes.md) | ADR-059: Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin |
+| File                                                                                                             | Decision                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [002-sat-css-theme-tokens](docs/adr/002-sat-css-theme-tokens.md)                                                 | ADR-002: `--sat-*` CSS Custom Properties for All Colors                                                    |
+| [003-shadcn-radix-over-raw-html](docs/adr/003-shadcn-radix-over-raw-html.md)                                     | ADR-003: shadcn/Radix Over Raw Tailwind Markup                                                             |
+| [004-state-driven-navigation](docs/adr/004-state-driven-navigation.md)                                           | ADR-004: State-Driven Navigation Within the Workspace                                                      |
+| [005-zustand-feature-state](docs/adr/005-zustand-feature-state.md)                                               | ADR-005: Zustand for Feature State Management                                                              |
+| [007-typescript-rust-responsibilities](docs/adr/007-typescript-rust-responsibilities.md)                         | ADR-007: TypeScript vs Rust Responsibility Split                                                           |
+| [008-native-search-architecture](docs/adr/008-native-search-architecture.md)                                     | ADR-008: Native Search Architecture — Tantivy + Nucleo                                                     |
+| [009-rust-crate-restructure](docs/adr/009-rust-crate-restructure.md)                                             | ADR-009: Rust Crate Restructure — Hyphenated Names, Single Responsibility                                  |
+| [010-obsidian-style-note-creation](docs/adr/010-obsidian-style-note-creation.md)                                 | ADR-010: Obsidian-Style Instant Note Creation                                                              |
+| [011-prose-typography-system](docs/adr/011-prose-typography-system.md)                                           | ADR-011: Prose Typography System — Inter, Heading Scale, Editor Font Wiring                                |
+| [017-benchmark-infrastructure](docs/adr/017-benchmark-infrastructure.md)                                         | ADR-017: Benchmark Infrastructure — Criterion for Performance Measurement                                  |
+| [018-registry-driven-workbench](docs/adr/018-registry-driven-workbench.md)                                       | ADR-018: Registry-Driven Workbench                                                                         |
+| [019-editor-decoration-pipeline](docs/adr/019-editor-decoration-pipeline.md)                                     | ADR-019: Editor Decoration Pipeline — Single-Pass Architecture                                             |
+| [020-desktop-tier-performance](docs/adr/020-desktop-tier-performance.md)                                         | ADR-020: Desktop-Tier Performance Architecture                                                             |
+| [021-graph-view-architecture](docs/adr/021-graph-view-architecture.md)                                           | ADR-021: Graph View Architecture                                                                           |
+| [022-frontmatter-engine](docs/adr/022-frontmatter-engine.md)                                                     | ADR-022: Frontmatter Engine — Structured, Typed, First-Class Properties                                    |
+| [023-inline-title-rename](docs/adr/023-inline-title-rename.md)                                                   | ADR-023: Inline Note Title + Rename — Scroller-Injected React Title                                        |
+| [024-editor-surface-typography](docs/adr/024-editor-surface-typography.md)                                       | ADR-024: Editor Surface Typography and Spatial Rhythm                                                      |
+| [025-tab-lifecycle-and-persistence](docs/adr/025-tab-lifecycle-and-persistence.md)                               | ADR-025: Tab Lifecycle and Workspace Persistence                                                           |
+| [026-html-rendering-in-markdown](docs/adr/026-html-rendering-in-markdown.md)                                     | ADR-026: HTML Rendering in Markdown — Sanitization and Rendering Pipeline                                  |
+| [027-dql-query-engine](docs/adr/027-dql-query-engine.md)                                                         | ADR-027: DQL Query Engine — basalt-tables Crate                                                            |
+| [028-dql-aggregation](docs/adr/028-dql-aggregation.md)                                                           | ADR-028: DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions                                          |
+| [029-single-renderer-architecture](docs/adr/029-single-renderer-architecture.md)                                 | ADR-029: Single Renderer — Unify Edit and Reading Modes                                                    |
+| [030-rust-crates-quality-refactor](docs/adr/030-rust-crates-quality-refactor.md)                                 | ADR-030: Rust Crates Quality Refactor — Practices, Structure, Plan                                         |
+| [031-pdf-export-snapshot-reading-mode](docs/adr/031-pdf-export-snapshot-reading-mode.md)                         | ADR-031: PDF Export — Snapshot of Reading Mode                                                             |
+| [032-split-pane-layout-tree](docs/adr/032-split-pane-layout-tree.md)                                             | ADR-032: Split Pane Layout Tree — VS Code Grid + Obsidian Flexibility                                      |
+| [033-syntax-registry](docs/adr/033-syntax-registry.md)                                                           | ADR-033: Syntax Registry — Single-Parser Grammar Manifests                                                 |
+| [034-embed-rendering](docs/adr/034-embed-rendering.md)                                                           | ADR-034: Embed Rendering — Real Media in Every Surface                                                     |
+| [035-infinite-canvas](docs/adr/035-infinite-canvas.md)                                                           | ADR-035: Infinite Canvas — Spatial Note Layout                                                             |
+| [036-core-plugin-architecture](docs/adr/036-core-plugin-architecture.md)                                         | ADR-036: Core Plugin Architecture — Self-Contained First-Party Plugins                                     |
+| [037-settings-system-architecture](docs/adr/037-settings-system-architecture.md)                                 | ADR-037: Settings System Architecture — Registry-Driven Settings Modal                                     |
+| [038-file-decomposition-structural-clarity](docs/adr/038-file-decomposition-structural-clarity.md)               | ADR-038: File Decomposition for Structural Clarity                                                         |
+| [039-mermaid-math-rendering](docs/adr/039-mermaid-math-rendering.md)                                             | ADR-039: Mermaid Diagrams + KaTeX Math Rendering                                                           |
+| [040-editor-typing-latency-optimization](docs/adr/040-editor-typing-latency-optimization.md)                     | ADR-040: Editor Typing Latency & Live-Preview Pipeline Optimization                                        |
+| [041-zero-ast-parser-simd-optimization](docs/adr/041-zero-ast-parser-simd-optimization.md)                       | ADR-041: Markdown & Frontmatter Zero-AST Scanner + SIMD Optimization                                       |
+| [042-vault-parallel-indexing-and-binary-cache](docs/adr/042-vault-parallel-indexing-and-binary-cache.md)         | ADR-042: Vault Parallel Indexing & Binary Cache Architecture                                               |
+| [043-full-text-and-fuzzy-search-architecture](docs/adr/043-full-text-and-fuzzy-search-architecture.md)           | ADR-043: Full-Text & Fuzzy Search Engine Architecture                                                      |
+| [044-graph-view-layout-and-wasm-simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md)               | ADR-044: Graph View Layout & WASM Force Simulation                                                         |
+| [045-dql-query-engine-execution-and-optimization](docs/adr/045-dql-query-engine-execution-and-optimization.md)   | ADR-045: DQL Query Engine Execution & Optimization                                                         |
+| [046-instant-two-tier-boot-and-decoupled-indexing](docs/adr/046-instant-two-tier-boot-and-decoupled-indexing.md) | ADR-046: Instant Two-Tier Boot & Decoupled Indexing Architecture                                           |
+| [047-native-drawing-infinite-canvas](docs/adr/047-native-drawing-infinite-canvas.md)                             | ADR-047: Native Drawing and Infinite Whiteboard Integration                                                |
+| [048-native-task-management-system](docs/adr/048-native-task-management-system.md)                               | ADR-048: Native Task Management System                                                                     |
+| [049-clipboard-service-architecture](docs/adr/049-clipboard-service-architecture.md)                             | ADR-049: Clipboard Service Architecture — VS Code Model                                                    |
+| [050-native-kanban-board](docs/adr/050-native-kanban-board.md)                                                   | ADR-050: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core                |
+| [051-obsidian-style-side-dock](docs/adr/051-obsidian-style-side-dock.md)                                         | ADR-051: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances                        |
+| [052-leaf-kind-resolution](docs/adr/052-leaf-kind-resolution.md)                                                 | ADR-052: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization                                |
+| [053-benchmark-framework](docs/adr/053-benchmark-framework.md)                                                   | ADR-053: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel               |
+| [054-wasm-plugin-host](docs/adr/054-wasm-plugin-host.md)                                                         | ADR-054: WASM Plugin Host — Wasmtime Component Model, WIT Contract, Registry Integration                   |
+| [055-paste-cleaning-format-paste](docs/adr/055-paste-cleaning-format-paste.md)                                   | ADR-055: Paste Cleaning & Format Paste — Terminal-to-Markdown on Insert                                    |
+| [056-plugin-workbench-integration-and-runtime](docs/adr/056-plugin-workbench-integration-and-runtime.md)         | ADR-056: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
+| [057-dynamic-plugin-leaf-types](docs/adr/057-dynamic-plugin-leaf-types.md)                                       | ADR-057: Dynamic Plugin Leaf Types — Extensible LeafKind, register-leaf WIT, PluginLeafHost Container      |
+| [058-sandboxed-iframe-leaf-ui](docs/adr/058-sandboxed-iframe-leaf-ui.md)                                         | ADR-058: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves                                |
+| [059-core-calendar-markdown-notes](docs/adr/059-core-calendar-markdown-notes.md)                                 | ADR-059: Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin                                      |
+
 <!-- ADR_INDEX_END -->
 
 ## Quick Reference: Where Does It Go?
 
-| I need to...                          | Put it in...                               |
-| ------------------------------------- | ------------------------------------------ |
-| Create a visual component             | `packages/ui/src/components/`              |
-| Add a shadcn primitive                | `packages/ui/src/components/ui/`           |
-| Add tab/pane business logic           | `apps/tauri/src/features/tabs/`            |
-| Add editor business logic             | `apps/tauri/src/features/editor/`          |
-| Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`           |
-| Add vault/file-tree business logic    | `apps/tauri/src/features/vault/`           |
-| Add calendar leaf (ADR-059)           | `apps/tauri/src/features/calendar/`        |
-| Add kanban board (ADR-050)            | `apps/tauri/src/features/kanban/`          |
-| Add task widgets (ADR-048)            | `apps/tauri/src/features/tasks/`           |
-| Add drawing leaf (ADR-047)            | `apps/tauri/src/features/drawing/`         |
-| Add templates/dailies (ADR-036)       | `apps/tauri/src/features/templates/`       |
-| Add PDF export (ADR-031)              | `apps/tauri/src/features/export/`          |
-| Add asset health audit                | `apps/tauri/src/features/assets/`          |
-| Add calendar compute (Rust)           | `crates/basalt-calendar/`                  |
-| Wire views + tabs + editor together   | `apps/tauri/src/shared/`                   |
-| Register a global keyboard shortcut   | `packages/keybindings/` (keybindings.json) |
-| Add a Tauri command handler           | `apps/tauri/src-tauri/src/lib.rs`          |
-| Add markdown parsing logic            | `crates/basalt-parser/`                    |
-| Add vault/filesystem operations       | `crates/basalt-vault/`                     |
-| Add shared Rust domain types          | `crates/basalt-types/`                     |
-| Add graph/backlinks compute           | `crates/basalt-graph/`                     |
-| Add canvas business logic / rendering | `apps/tauri/src/features/canvas/`          |
-| Add canvas compute (Rust)             | `crates/basalt-canvas/`                    |
-| Add search/indexing compute           | `crates/basalt-search/`                    |
-| Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`         |
-| Add plugin host runtime / lifecycle   | `plugins/host/`                            |
-| Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`   |
+| I need to...                          | Put it in...                                                                |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| Create a visual component             | `packages/ui/src/components/`                                               |
+| Add a shadcn primitive                | `packages/ui/src/components/ui/`                                            |
+| Add tab/pane business logic           | `apps/tauri/src/features/tabs/`                                             |
+| Add editor business logic             | `apps/tauri/src/features/editor/`                                           |
+| Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`                                            |
+| Add vault/file-tree business logic    | `apps/tauri/src/features/vault/`                                            |
+| Add calendar leaf (ADR-059)           | `apps/tauri/src/features/calendar/`                                         |
+| Add kanban board (ADR-050)            | `apps/tauri/src/features/kanban/`                                           |
+| Add task widgets (ADR-048)            | `apps/tauri/src/features/tasks/`                                            |
+| Add drawing leaf (ADR-047)            | `apps/tauri/src/features/drawing/`                                          |
+| Add templates/dailies (ADR-036)       | `apps/tauri/src/features/templates/`                                        |
+| Add PDF export (ADR-031)              | `apps/tauri/src/features/export/`                                           |
+| Add asset health audit                | `apps/tauri/src/features/assets/`                                           |
+| Add calendar compute (Rust)           | `crates/basalt-calendar/`                                                   |
+| Wire views + tabs + editor together   | `apps/tauri/src/shared/`                                                    |
+| Register a global keyboard shortcut   | `packages/keybindings/` (keybindings.json)                                  |
+| Add a Tauri command handler           | `apps/tauri/src-tauri/src/lib.rs`                                           |
+| Add markdown parsing logic            | `crates/basalt-parser/`                                                     |
+| Add vault/filesystem operations       | `crates/basalt-vault/`                                                      |
+| Add shared Rust domain types          | `crates/basalt-types/`                                                      |
+| Add graph/backlinks compute           | `crates/basalt-graph/`                                                      |
+| Add canvas business logic / rendering | `apps/tauri/src/features/canvas/`                                           |
+| Add canvas compute (Rust)             | `crates/basalt-canvas/`                                                     |
+| Add search/indexing compute           | `crates/basalt-search/`                                                     |
+| Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`                                          |
+| Add plugin host runtime / lifecycle   | `plugins/host/`                                                             |
+| Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`                                    |
 | Add plugin leaf UI (third-party pane) | `<plugin>/ui/` (self-contained bundle, ADR-058 — never `shared/`/`App.css`) |
 
 ---
+
 ## Git Commit Rules
 
 - 🚫 **NEVER** add a `Co-Authored-By` trailer (or any auto-generated trailer such as `Co-Authored-By: ...`) to commit messages. This is a hard, user-mandated rule — commit messages must carry **no trailers**. When asked to commit, write the message body yourself and omit trailers entirely.

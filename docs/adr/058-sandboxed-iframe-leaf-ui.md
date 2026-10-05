@@ -11,7 +11,7 @@
 
 ## 1. Context & Problem
 
-ADR-057 gave plugins leaf *registration* (`ui::register-leaf` → `leafRegistry` → tab) but no leaf *rendering*: every custom leaf bottomed out in `PluginLeafHost`, a debug container pretty-printing guest JSON. A third party shipping only `manifest.json` + `plugin.wasm` could never produce a real pane — every pixel on screen was host-owned code (the calendar's `CalendarLeafHost` era). Obsidian parity (`registerView(type, factory)` + `ItemView.onOpen` owning its DOM) requires a UI supply path that keeps the WASM sandbox intact: guests cannot execute in the webview DOM.
+ADR-057 gave plugins leaf _registration_ (`ui::register-leaf` → `leafRegistry` → tab) but no leaf _rendering_: every custom leaf bottomed out in `PluginLeafHost`, a debug container pretty-printing guest JSON. A third party shipping only `manifest.json` + `plugin.wasm` could never produce a real pane — every pixel on screen was host-owned code (the calendar's `CalendarLeafHost` era). Obsidian parity (`registerView(type, factory)` + `ItemView.onOpen` owning its DOM) requires a UI supply path that keeps the WASM sandbox intact: guests cannot execute in the webview DOM.
 
 Three architectures were considered (researched 2026-09-26: Obsidian `ItemView` factory docs, VS Code webview API guide, Tauri `asset://` scope docs):
 
@@ -33,7 +33,7 @@ my-plugin/
     └── src/{main.tsx, App.tsx, bridge.ts, index.css}
 ```
 
-- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). *(The example that served as this pipeline's proof — `plugins/examples/calendar/ui/` — was deleted when the calendar moved to core Markdown features, ADR-059. Use `plugins/template/` as the copy-me starter instead.)*
+- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). _(The example that served as this pipeline's proof — `plugins/examples/calendar/ui/` — was deleted when the calendar moved to core Markdown features, ADR-059. Use `plugins/template/` as the copy-me starter instead.)_
 - **Install:** `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`.
 - **Rules:** no imports from `apps/` or `packages/`; no remote resources (entry carries `default-src 'none'` CSP); snapshot JSON is the only data channel — the vault file stays the source of truth.
 

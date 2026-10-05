@@ -210,6 +210,7 @@ my-plugin/
 - **Theme**: the host pushes live `--sat-*` values over `basalt:theme` on iframe ready + every `data-theme` flip (CSS variables can't cross the sandbox boundary, so values are pushed, not shared). Style everything off `var(--sat-*)`; keep a `:root` fallback palette for first paint + set `color-scheme` so native controls (date pickers, scrollbars) match until the first theme lands. `bridge.ts:applyTheme` already applies it — no guest/WIT change.
 
 ### `events`
+
 - `events::on(event_name: &str) -> Result<(), String>`: Subscribes to an event (e.g. `vault:modify`, `vault:delete`, `tick:second`).
 - `events::emit(event_name: &str, payload: &str) -> Result<(), String>`: Emits a custom event namespaced under your plugin ID (e.g. `basalt.myplugin:updated`).
 

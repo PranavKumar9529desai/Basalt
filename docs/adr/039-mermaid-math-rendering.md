@@ -142,10 +142,8 @@ preview and reading mode) using:
 
 ### How the existing pipeline works (for context)
 
-The single-pass decoration engine in `preview/collector/`::buildPreviewState()`
-walks the Lezer syntax tree once per rebuild. The walk calls specialized
-handlers for each node type. `handleBlockWidgetsNode` reads all registered
-`BlockWidgetSpec`s (via the `blockWidgetSpecsFacet`) and for each matching node
+The single-pass decoration engine in `preview/collector/`::buildPreviewState()`walks the Lezer syntax tree once per rebuild. The walk calls specialized
+handlers for each node type.`handleBlockWidgetsNode`reads all registered`BlockWidgetSpec`s (via the `blockWidgetSpecsFacet`) and for each matching node
 calls:
 
 - `spec.matches(node)` — cheap gate
@@ -332,7 +330,7 @@ exceptions from crashing the widget.
 | `packages/editor/src/block-widgets/math-widget.ts`    | **NEW**    | `MathBlockWidget`, `mathBlockSpec`, `MathInlineWidget`, `handleInlineMathNode`, caches, KaTeX CSS injection |
 | `packages/editor/src/block-widgets/math-theme.ts`     | **NEW**    | `MATH_WIDGET_THEME` using `--sat-*` tokens                                                                  |
 | `packages/editor/src/syntax/registry.ts`              | **MODIFY** | Add `math` `SyntaxManifest` with `markdownMath()` grammar                                                   |
-| `packages/editor/src/preview/collector/`            | **MODIFY** | Call `handleInlineMathNode` in tree walk                                                                    |
+| `packages/editor/src/preview/collector/`              | **MODIFY** | Call `handleInlineMathNode` in tree walk                                                                    |
 | `packages/editor/src/editor.ts`                       | **MODIFY** | Register both specs in `commonBlockWidgetExtensions()`                                                      |
 | `packages/editor/src/index.ts`                        | **MODIFY** | Export new symbols                                                                                          |
 | `packages/editor/package.json`                        | **MODIFY** | Add `katex`, `mermaid`, `@types/katex`                                                                      |

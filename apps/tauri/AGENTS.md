@@ -105,14 +105,14 @@ layers. Depth: `./README.md#2-directory-map`.
 
 ## Key seams / where things are
 
-| Area                            | Read first                                                                                   |
-| ------------------------------- | -------------------------------------------------------------------------------------------- |
-| Add a sidebar dock / tab leaf   | `app-shell/registrations.ts` + `packages/views`                                              |
-| Wire two features together      | `shared/` (never inside a feature)                                                           |
-| Note open → editor → save       | `shared/useWorkspace.ts` → `useEditor` → `features/editor/lib/saveManager.ts`                 |
-| Editor typing path              | `packages/editor` (CM6 extensions) — keep it React-free                                      |
-| Add / trace IPC commands        | `src-tauri/src/lib.rs` + `src-tauri/src/commands/*`                                          |
-| Boot flow / TTI                 | `app-shell/Boot.tsx`, `routes/index.tsx`, `src-tauri/src/commands/boot.rs`                   |
+| Area                            | Read first                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Add a sidebar dock / tab leaf   | `app-shell/registrations.ts` + `packages/views`                                                  |
+| Wire two features together      | `shared/` (never inside a feature)                                                               |
+| Note open → editor → save       | `shared/useWorkspace.ts` → `useEditor` → `features/editor/lib/saveManager.ts`                    |
+| Editor typing path              | `packages/editor` (CM6 extensions) — keep it React-free                                          |
+| Add / trace IPC commands        | `src-tauri/src/lib.rs` + `src-tauri/src/commands/*`                                              |
+| Boot flow / TTI                 | `app-shell/Boot.tsx`, `routes/index.tsx`, `src-tauri/src/commands/boot.rs`                       |
 | Frontend↔backend event contract | `vault://file-changed` (external changes only); reconcile via `features/editor/lib/reconcile.ts` |
 
 Depth for boot, state, seams, and the registry spine:

@@ -9,6 +9,7 @@
 Deliver an Omarchy-inspired 3D coverflow theme picker for Basalt, callable via the "Open theme picker" command and from Settings > Appearance. Features a buttery 60fps 3D perspective carousel with keyboard navigation (arrows + type-to-jump), token-scoped live miniature workspace preview cards, and real-time live morphing of the background app with commit-on-Enter and revert-on-Escape.
 
 Reaching the end of this map:
+
 1. Command `"theme:open-picker"` opens the full-screen 3D coverflow overlay.
 2. Each carousel card shows a crisp, token-accurate miniature Basalt window (file tree, tab bar, editor with syntax highlighting, ribbon, status bar).
 3. Stepping through themes dynamically morphs the background vault in real time.
@@ -37,13 +38,13 @@ Reaching the end of this map:
 
 ## Tickets
 
-| Ticket | Type | Blocked by | Status |
-| --- | --- | --- | --- |
-| [T1 — Live Miniature Workspace Preview Card](tickets/T1-preview-card-micro-canvas.md) | prototype | — | **closed** |
-| [T2 — Coverflow 3D Perspective Stage](tickets/T2-coverflow-3d-stage.md) | prototype | [T1](tickets/T1-preview-card-micro-canvas.md) | **closed** |
-| [T3 — Live-Morphing Controller & Revert Machine](tickets/T3-live-morphing-controller.md) | task | — | **closed** |
-| [T4 — Navigation & Input Engine (Arrows + Type-to-Jump)](tickets/T4-navigation-and-input-engine.md) | task | [T2](tickets/T2-coverflow-3d-stage.md) | **closed** |
-| [T5 — Command, Modal Shell & Integration](tickets/T5-modal-shell-and-command-integration.md) | task | [T2](tickets/T2-coverflow-3d-stage.md), [T3](tickets/T3-live-morphing-controller.md), [T4](tickets/T4-navigation-and-input-engine.md) | **closed** |
+| Ticket                                                                                              | Type      | Blocked by                                                                                                                            | Status     |
+| --------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| [T1 — Live Miniature Workspace Preview Card](tickets/T1-preview-card-micro-canvas.md)               | prototype | —                                                                                                                                     | **closed** |
+| [T2 — Coverflow 3D Perspective Stage](tickets/T2-coverflow-3d-stage.md)                             | prototype | [T1](tickets/T1-preview-card-micro-canvas.md)                                                                                         | **closed** |
+| [T3 — Live-Morphing Controller & Revert Machine](tickets/T3-live-morphing-controller.md)            | task      | —                                                                                                                                     | **closed** |
+| [T4 — Navigation & Input Engine (Arrows + Type-to-Jump)](tickets/T4-navigation-and-input-engine.md) | task      | [T2](tickets/T2-coverflow-3d-stage.md)                                                                                                | **closed** |
+| [T5 — Command, Modal Shell & Integration](tickets/T5-modal-shell-and-command-integration.md)        | task      | [T2](tickets/T2-coverflow-3d-stage.md), [T3](tickets/T3-live-morphing-controller.md), [T4](tickets/T4-navigation-and-input-engine.md) | **closed** |
 
 ## Not yet specified (Fog of war)
 

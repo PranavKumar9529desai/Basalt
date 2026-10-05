@@ -13,6 +13,7 @@ How should the live miniature Basalt workspace preview card be constructed and s
 In the Omarchy theme picker, each card represents a rich snapshot of the system in that theme. For Basalt, the user chose **Option A: Live Miniature App Canvas**.
 
 Key requirements:
+
 1. **Scoped Theming**: The card root container sets `data-theme="{themeId}"` and `data-theme-mode="{mode}"`. Because all Basalt colors are driven by `--sat-*` CSS variables, every child element immediately inherits that theme's palette.
 2. **Visual Components in the Mini Workspace**:
    - Left Ribbon: Mini accent icon, activity icons.

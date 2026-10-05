@@ -86,7 +86,7 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                      | `StatRow`, `formatBenchmarkReport`                  |
 | **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-054)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
 | **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle               | `PluginHost::boot()`, `PluginHost`                  |
-| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin@0.2.0`, `plugin.wit`          |
+| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin@0.2.0`, `plugin.wit`                 |
 | **capability**           | Manifest-declared permission token enforced at the host seam              | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
 | **guest SDK**            | Crate exporting WIT-generated bindings + author helpers                   | `basalt-plugin-sdk`, `generate_plugin!`             |
 | **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |

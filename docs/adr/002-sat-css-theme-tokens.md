@@ -69,11 +69,12 @@ references across layers and emits exactly two artifacts:
 tinted-theming base16 flavors — see `packages/theme/README.md` §Themes for the
 import scripts). Each is a JSON file in `packages/theme/themes/` containing only the overrides relative to the dark baseline. The build pipeline emits them as:
 [data-theme="light"] {
-  --sat-surface-1: #f8fafc;
-  --sat-editor-background: #ffffff;
-  /* only what differs from :root defaults */
+--sat-surface-1: #f8fafc;
+--sat-editor-background: #ffffff;
+/* only what differs from :root defaults */
 }
-```
+
+````
 
 `ThemeProvider` (`apps/tauri/src/app-shell/ThemeProvider.tsx`) sets `document.documentElement.setAttribute("data-theme", id)` — the entire CSS cascade updates instantly with no React re-renders.
 
@@ -88,7 +89,7 @@ The CSS-variable architecture is already compatible with user-defined themes. A 
   --sat-surface-1: #1a1a2e;
   --sat-accent-primary: #e94560;
 }
-```
+````
 
 Injected as a `<style>` tag at runtime, with `data-theme="my-theme"` set on `<html>`. No rebuild required.
 

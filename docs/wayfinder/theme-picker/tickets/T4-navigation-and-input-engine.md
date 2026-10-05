@@ -13,6 +13,7 @@ How should keyboard navigation (arrow keys, wrapping/clamping, first-character k
 User requirement: "simple arrow navigation and type first character to go that theme".
 
 Requirements:
+
 1. **Arrow Keys & Vim Navigation**:
    - `ArrowLeft` / `h`: Move to previous theme. Clamped or circularly wrapped (configurable).
    - `ArrowRight` / `l`: Move to next theme.

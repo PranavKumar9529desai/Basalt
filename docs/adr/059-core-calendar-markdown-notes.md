@@ -83,16 +83,16 @@ Two storage rules came out of it:
 
 **Performance.** A calendar note is one small per-file markdown document: parse is `O(file size)`, loaded on demand, never on the 25k-note cold path. Open = one file read + one Rust parse + one React mount; FullCalendar lazy-loads with the leaf.
 
-**Architecture.** The calendar is a *document surface* (leaf), consistent with drawing/kanban/canvas — not shell surgery, not a plugin storage exception. The plugin system loses its only core-format exception and keeps its rendering pipeline for real third parties.
+**Architecture.** The calendar is a _document surface_ (leaf), consistent with drawing/kanban/canvas — not shell surgery, not a plugin storage exception. The plugin system loses its only core-format exception and keeps its rendering pipeline for real third parties.
 
 ### Risks & mitigations
 
-| Risk | Mitigation |
-| --- | --- |
-| Old `.ics` vaults lose their calendar UI | Explicit `import_calendar` converts on demand; `.ics` files remain as assets, never deleted |
+| Risk                                                                   | Mitigation                                                                                                                      |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Old `.ics` vaults lose their calendar UI                               | Explicit `import_calendar` converts on demand; `.ics` files remain as assets, never deleted                                     |
 | Concurrent markdown tab + calendar leaf on the same note clobber edits | Same-note-two-surfaces reconcile through the existing indexed-truth path (`open.ts`); save goes through the self-write contract |
-| Autosave crash window (~450 ms) | Same accepted window as kanban/canvas; flush on unmount closes it in practice |
-| FullCalendar v7 breaks the used API | Pinned 6.1.18; pin rather than adapt |
+| Autosave crash window (~450 ms)                                        | Same accepted window as kanban/canvas; flush on unmount closes it in practice                                                   |
+| FullCalendar v7 breaks the used API                                    | Pinned 6.1.18; pin rather than adapt                                                                                            |
 
 ## 4. Alternatives Considered
 

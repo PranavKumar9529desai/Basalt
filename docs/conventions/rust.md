@@ -250,6 +250,7 @@ All `#[error("...")]` messages in `thiserror` enums:
 ### 12.11 Dependency direction for utilities
 
 Dependency arrows in `crates/` flow **downward only**:
+
 ```
 basalt-types (leaf — no internal deps)
   ↑
