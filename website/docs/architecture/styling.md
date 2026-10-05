@@ -10,7 +10,7 @@ Basalt follows strict styling rules to ensure theme flexibility, visual consiste
 
 ## 1. The `--sat-*` Token System (ADR-002)
 
-All colors across the application flow through CSS custom properties prefixed with `--sat-*`. 
+All colors across the application flow through CSS custom properties prefixed with `--sat-*`.
 
 :::danger No Hardcoded Colors
 Using hardcoded hex colors, RGB literals, or arbitrary Tailwind color classes (such as `bg-blue-600` or `text-gray-400`) is strictly prohibited. Every color must reference a `--sat-*` variable.
@@ -18,14 +18,14 @@ Using hardcoded hex colors, RGB literals, or arbitrary Tailwind color classes (s
 
 ### Token Families
 
-| Family | Purpose | Canonical Tokens |
-| :--- | :--- | :--- |
+| Family      | Purpose                                | Canonical Tokens                                                                     |
+| :---------- | :------------------------------------- | :----------------------------------------------------------------------------------- |
 | **Surface** | Background planes and elevation layers | `--sat-surface-base`, `--sat-surface-1`, `--sat-surface-2`, `--sat-surface-elevated` |
-| **Text** | Hierarchical typography colors | `--sat-text-primary`, `--sat-text-secondary`, `--sat-text-muted`, `--sat-text-faint` |
-| **Accent** | Interactive focal points and buttons | `--sat-accent-primary`, `--sat-accent-hover`, `--sat-accent-subtle` |
-| **Layout** | Structural outlines and separators | `--sat-layout-border`, `--sat-layout-divider`, `--sat-layout-ring` |
-| **State** | Feedback for user interaction | `--sat-state-hover`, `--sat-state-active`, `--sat-state-selected` |
-| **Editor** | Prose writing surface elements | `--sat-editor-bg`, `--sat-editor-cursor`, `--sat-editor-selection` |
+| **Text**    | Hierarchical typography colors         | `--sat-text-primary`, `--sat-text-secondary`, `--sat-text-muted`, `--sat-text-faint` |
+| **Accent**  | Interactive focal points and buttons   | `--sat-accent-primary`, `--sat-accent-hover`, `--sat-accent-subtle`                  |
+| **Layout**  | Structural outlines and separators     | `--sat-layout-border`, `--sat-layout-divider`, `--sat-layout-ring`                   |
+| **State**   | Feedback for user interaction          | `--sat-state-hover`, `--sat-state-active`, `--sat-state-selected`                    |
+| **Editor**  | Prose writing surface elements         | `--sat-editor-bg`, `--sat-editor-cursor`, `--sat-editor-selection`                   |
 
 ### Styling Examples
 

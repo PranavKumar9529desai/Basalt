@@ -13,7 +13,9 @@ This enables clean modularity across core features and allows runtime extensions
 ## Core Registries
 
 ### 1. View Registry (`viewRegistry`)
+
 Manages side-dock panels mounted in the collapsible left and right docks:
+
 - **Location**: `packages/views/`
 - **Core Registrations**:
   - `file-explorer` — Vault directory tree navigation
@@ -28,7 +30,9 @@ Manages side-dock panels mounted in the collapsible left and right docks:
 Each view defines an icon, title, initial dock placement (left/right), and a React component that mounts when focused.
 
 ### 2. Leaf Registry (`leafRegistry`)
+
 Controls the content rendered inside split-pane tabs:
+
 - **Core Leaf Types**:
   - `markdown` — CodeMirror 6 live-preview and source editor
   - `canvas` — Infinite spatial layout canvas (ADR-035)
@@ -40,7 +44,9 @@ Controls the content rendered inside split-pane tabs:
 When a tab is opened, its `tab.leafType` is matched against the registry to resolve the appropriate view component and state controller.
 
 ### 3. Command Registry (`commandRegistry`)
+
 The single source of truth for all user actions, shortcuts, and menu triggers:
+
 - **Location**: `packages/commands/`
 - **Responsibilities**:
   - Command palette (`Ctrl+P` / `Cmd+P`) indexing and fuzzy matching.
@@ -48,12 +54,16 @@ The single source of truth for all user actions, shortcuts, and menu triggers:
   - Action execution with dependency injection of active workspace context.
 
 ### 4. Settings Registry (`settingsRegistry`)
+
 Declaratively describes all configurable preferences across the workspace:
+
 - Features contribute settings schemas (type, default, label, description, validator).
 - The Settings modal dynamically renders forms, inputs, switches, and sliders directly from the schema without custom UI per feature.
 
 ### 5. Benchmark Registry (`registerBenchmark`)
+
 Registers performance benchmark entries with the bench kernel (ADR-053):
+
 - Enables automated micro-benchmarks and latency tests for any surface across 1k, 5k, and 25k note tiers.
 
 ---

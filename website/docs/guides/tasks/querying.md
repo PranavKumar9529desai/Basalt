@@ -25,6 +25,7 @@ Each line in the block represents a single query instruction. Instructions are p
 ## Filtering Tasks
 
 ### Status Filters
+
 - `not done` — Matches all open tasks (`todo`, `in_progress`, `on_hold`).
 - `done` — Matches completed tasks (`done`, `cancelled`).
 - `status is in progress` — Matches only in-progress tasks (`[/]`).
@@ -32,6 +33,7 @@ Each line in the block represents a single query instruction. Instructions are p
 - `status is cancelled` — Matches cancelled tasks (`[-]`).
 
 ### Date Filters
+
 Filter tasks by date proximity using natural language or ISO dates:
 
 - `due before tomorrow`
@@ -44,12 +46,14 @@ Filter tasks by date proximity using natural language or ISO dates:
 - `start before next month`
 
 ### Priority Filters
+
 - `priority is highest`
 - `priority above medium` (matches Highest and High)
 - `priority below high` (matches Medium, Low, Lowest, and None)
 - `no priority`
 
 ### Text & Path Filters
+
 - `description includes "client meeting"`
 - `tags include #work`
 - `path includes Projects/`
@@ -57,11 +61,13 @@ Filter tasks by date proximity using natural language or ISO dates:
 - `filename includes "2026"`
 
 ### Recurrence & Dependencies
+
 - `is recurring` / `is not recurring`
 - `is blocked` (waiting on another task via `⛔`)
 - `is not blocked`
 
 ### Boolean Logic
+
 Group expressions with parentheses and logical operators:
 
 ```
@@ -74,6 +80,7 @@ Group expressions with parentheses and logical operators:
 Use `sort by <field> [reverse]` to order your tasks. Multiple sort clauses are applied hierarchically in the order written.
 
 Available sort fields:
+
 - `urgency` — Calculated composite urgency score (priority + due proximity + status)
 - `due` — Due date
 - `priority` — Priority rank
@@ -85,7 +92,9 @@ Available sort fields:
 - `created` — Creation date
 
 ### Default Sort Order
+
 If you omit `sort by`, Basalt automatically applies an optimal default sort:
+
 1. `status.type` (open before completed)
 2. `urgency` (highest urgency first)
 3. `due` (earliest due dates first)
@@ -113,6 +122,7 @@ Supported grouping fields: `status`, `priority`, `due`, `scheduled`, `folder`, `
 ## Common Recipes
 
 ### Today's Focus
+
 ````markdown
 ```tasks
 not done
@@ -122,6 +132,7 @@ sort by urgency
 ````
 
 ### Overdue High-Priority Items
+
 ````markdown
 ```tasks
 not done
@@ -132,6 +143,7 @@ sort by due
 ````
 
 ### Project Backlog
+
 ````markdown
 ```tasks
 not done
@@ -145,6 +157,7 @@ sort by priority
 ## Interactive Capabilities
 
 Tasks rendered within query blocks are fully interactive:
+
 - Clicking the checkbox toggles the task state in the underlying Markdown file on disk immediately.
 - Hovering shows full date metadata and backlinks.
 - Double-clicking or using the edit icon opens the [Task Modal](./modal.md).

@@ -39,13 +39,13 @@ Signifiers can appear in any order on the line. Basalt parses them greedily and 
 
 Basalt recognizes five distinct task statuses based on the character inside the bracket:
 
-| Markdown | Status | Category | Description |
-| :--- | :--- | :--- | :--- |
-| `- [ ]` | `todo` | Open | Default open task awaiting action |
-| `- [/]` | `in_progress` | Open | Currently active or underway |
-| `- [?]` | `on_hold` | Open | Paused or waiting on external input |
-| `- [x]` or `- [X]` | `done` | Completed | Finished task; automatically appends `✅ YYYY-MM-DD` if enabled |
-| `- [-]` | `cancelled` | Completed | Dropped or obsolete task; automatically appends `❌ YYYY-MM-DD` if enabled |
+| Markdown           | Status        | Category  | Description                                                                |
+| :----------------- | :------------ | :-------- | :------------------------------------------------------------------------- |
+| `- [ ]`            | `todo`        | Open      | Default open task awaiting action                                          |
+| `- [/]`            | `in_progress` | Open      | Currently active or underway                                               |
+| `- [?]`            | `on_hold`     | Open      | Paused or waiting on external input                                        |
+| `- [x]` or `- [X]` | `done`        | Completed | Finished task; automatically appends `✅ YYYY-MM-DD` if enabled            |
+| `- [-]`            | `cancelled`   | Completed | Dropped or obsolete task; automatically appends `❌ YYYY-MM-DD` if enabled |
 
 Any unfamiliar character inside brackets (for example `- [z]`) is safely treated as an open `todo` task.
 
@@ -53,16 +53,17 @@ Any unfamiliar character inside brackets (for example `- [z]`) is safely treated
 
 Priority levels are indicated by an inline emoji:
 
-| Signifier | Priority Level | Score Boost | UI Badge |
-| :--- | :--- | :--- | :--- |
-| `🔺` | **Highest** | +25 | Red badge |
-| `⏫` | **High** | +15 | Orange badge |
-| `🔼` | **Medium** | +5 | Yellow badge |
-| *(none)* | **None** (Normal) | 0 | Default text |
-| `🔽` | **Low** | -5 | Blue badge |
-| `⏬` | **Lowest** | -15 | Muted badge |
+| Signifier | Priority Level    | Score Boost | UI Badge     |
+| :-------- | :---------------- | :---------- | :----------- |
+| `🔺`      | **Highest**       | +25         | Red badge    |
+| `⏫`      | **High**          | +15         | Orange badge |
+| `🔼`      | **Medium**        | +5          | Yellow badge |
+| _(none)_  | **None** (Normal) | 0           | Default text |
+| `🔽`      | **Low**           | -5          | Blue badge   |
+| `⏬`      | **Lowest**        | -15         | Muted badge  |
 
 Example:
+
 ```markdown
 - [ ] Fix critical security bug 🔺
 - [ ] Reorganize archive folder ⏬
@@ -72,16 +73,17 @@ Example:
 
 Dates use standard ISO format (`YYYY-MM-DD`) preceded by their signifier emoji:
 
-| Signifier | Meaning | Description |
-| :--- | :--- | :--- |
-| `📅 YYYY-MM-DD` | **Due Date** | When the task must be completed |
-| `🛫 YYYY-MM-DD` | **Start Date** | Earliest date work should begin |
+| Signifier       | Meaning            | Description                            |
+| :-------------- | :----------------- | :------------------------------------- |
+| `📅 YYYY-MM-DD` | **Due Date**       | When the task must be completed        |
+| `🛫 YYYY-MM-DD` | **Start Date**     | Earliest date work should begin        |
 | `⏳ YYYY-MM-DD` | **Scheduled Date** | The date allocated to work on the task |
-| `➕ YYYY-MM-DD` | **Created Date** | When the task was initially created |
-| `✅ YYYY-MM-DD` | **Done Date** | When the task was marked completed |
-| `❌ YYYY-MM-DD` | **Cancelled Date** | When the task was cancelled |
+| `➕ YYYY-MM-DD` | **Created Date**   | When the task was initially created    |
+| `✅ YYYY-MM-DD` | **Done Date**      | When the task was marked completed     |
+| `❌ YYYY-MM-DD` | **Cancelled Date** | When the task was cancelled            |
 
 Example:
+
 ```markdown
 - [ ] Prepare quarterly budget 📅 2026-11-01 🛫 2026-10-20 ⏳ 2026-10-25
 ```
@@ -97,6 +99,7 @@ Repeating tasks use the `🔁` signifier followed by natural English recurrence 
 ```
 
 ### Recurrence from Completion
+
 By default, recurrence advances from the previous target date. You can add `when done` to calculate the next date from when you actually finished the task:
 
 ```markdown

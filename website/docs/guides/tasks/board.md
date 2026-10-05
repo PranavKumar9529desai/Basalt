@@ -9,6 +9,7 @@ The Task Board provides a Kanban-style visual interface for tasks across your va
 ## Opening the Task Board
 
 You can open the Task Board via:
+
 - The command palette (`Ctrl+P` / `Cmd+P`): search for `Tasks: Open board view`.
 - The left-hand ribbon icon or side dock view.
 
@@ -16,12 +17,12 @@ You can open the Task Board via:
 
 By default, the board displays four workflow columns corresponding to Basalt's task statuses:
 
-| Column | Checkbox State | Description |
-| :--- | :--- | :--- |
-| **To Do** | `- [ ]` | Backlog and tasks waiting to be started |
-| **In Progress** | `- [/]` | Tasks currently being worked on |
-| **On Hold** | `- [?]` | Paused or blocked tasks |
-| **Done** | `- [x]` | Completed tasks |
+| Column          | Checkbox State | Description                             |
+| :-------------- | :------------- | :-------------------------------------- |
+| **To Do**       | `- [ ]`        | Backlog and tasks waiting to be started |
+| **In Progress** | `- [/]`        | Tasks currently being worked on         |
+| **On Hold**     | `- [?]`        | Paused or blocked tasks                 |
+| **Done**        | `- [x]`        | Completed tasks                         |
 
 You can customize which columns appear and their sequence in [Task Settings](./settings.md).
 
@@ -40,6 +41,7 @@ When you drag a task card from one column to another:
 ## Task Card Information
 
 Each card on the board shows:
+
 - **Checkbox**: Clickable toggle to quickly complete a task.
 - **Description**: Formatted task text with links and inline code rendered.
 - **Priority Indicator**: Visual colored pill indicating Highest (`🔺`), High (`⏫`), Medium (`🔼`), Low (`🔽`), or Lowest (`⏬`).
@@ -50,6 +52,7 @@ Each card on the board shows:
 ## Filtering the Board
 
 At the top of the board, a quick filter bar allows you to:
+
 - Filter cards by keyword or tag (`#work`, `#bug`).
 - Filter by priority tier.
 - Hide completed tasks or toggle display of past items.

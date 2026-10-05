@@ -22,8 +22,8 @@ change is measured against that feel.
 
 ADRs in
 [`docs/adr/`](https://github.com/PranavKumar9529desai/Basalt/tree/main/docs/adr)
-record *why* decisions were made; these docs curate *how to use* and *how it
-fits together*, and link back rather than copy. Feature ship status lives in
+record _why_ decisions were made; these docs curate _how to use_ and _how it
+fits together_, and link back rather than copy. Feature ship status lives in
 [`docs/STATUS.md`](https://github.com/PranavKumar9529desai/Basalt/blob/main/docs/STATUS.md).
 
 ## Working on the code

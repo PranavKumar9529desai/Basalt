@@ -35,19 +35,20 @@ In the example above, `rows.file.name` renders as an array list of links to all 
 
 Aggregate functions only evaluate inside a `GROUP BY` context and operate across the `rows` collection:
 
-| Function | Signature | Description | Example |
-| :--- | :--- | :--- | :--- |
-| `count` | `count(rows)` | Returns total notes in the group | `count(rows)` |
-| `length` | `length(rows)` | Equivalent to `count(rows)` | `length(rows)` |
-| `sum` | `sum(rows.<field>)` | Sums numeric values, ignoring nulls | `sum(rows.cost)` |
-| `avg` / `average` | `avg(rows.<field>)` | Arithmetic mean of numeric values | `avg(rows.score)` |
-| `min` | `min(rows.<field>)` | Smallest numeric value or earliest date | `min(rows.due)` |
-| `max` | `max(rows.<field>)` | Largest numeric value or latest date | `max(rows.priority)` |
+| Function          | Signature           | Description                             | Example              |
+| :---------------- | :------------------ | :-------------------------------------- | :------------------- |
+| `count`           | `count(rows)`       | Returns total notes in the group        | `count(rows)`        |
+| `length`          | `length(rows)`      | Equivalent to `count(rows)`             | `length(rows)`       |
+| `sum`             | `sum(rows.<field>)` | Sums numeric values, ignoring nulls     | `sum(rows.cost)`     |
+| `avg` / `average` | `avg(rows.<field>)` | Arithmetic mean of numeric values       | `avg(rows.score)`    |
+| `min`             | `min(rows.<field>)` | Smallest numeric value or earliest date | `min(rows.due)`      |
+| `max`             | `max(rows.<field>)` | Largest numeric value or latest date    | `max(rows.priority)` |
 
 ### Example: Project Budget Summary
+
 ```sql
-TABLE department, 
-      count(rows) AS "Projects", 
+TABLE department,
+      count(rows) AS "Projects",
       sum(rows.budget) AS "Total Allocated",
       avg(rows.budget) AS "Avg Budget",
       min(rows.deadline) AS "Next Deadline"
@@ -65,6 +66,7 @@ SORT sum(rows.budget) DESC
 If a note has `tags: [work, client, q3]`, standard queries display the array in a single row. `FLATTEN tags AS tag` splits that single note into three distinct rows.
 
 ### Example: Unrolling Tags
+
 ```sql
 TABLE file.name, tag
 FROM "Notes"
@@ -73,6 +75,7 @@ WHERE tag != null
 ```
 
 ### Using FLATTEN for Calculated Columns
+
 `FLATTEN` can also compute derived expressions once per row and give them a readable alias for filtering or sorting:
 
 ```sql

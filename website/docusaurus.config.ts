@@ -1,13 +1,13 @@
-import {themes as prismThemes} from 'prism-react-renderer';
-import type {Config} from '@docusaurus/types';
-import type * as Preset from '@docusaurus/preset-classic';
+import { themes as prismThemes } from "prism-react-renderer";
+import type { Config } from "@docusaurus/types";
+import type * as Preset from "@docusaurus/preset-classic";
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const config: Config = {
-  title: 'Basalt',
-  tagline: 'An Obsidian-class desktop Markdown workspace',
-  favicon: 'img/favicon.ico',
+  title: "Basalt",
+  tagline: "An Obsidian-class desktop Markdown workspace",
+  favicon: "img/favicon.ico",
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
   future: {
@@ -15,86 +15,86 @@ const config: Config = {
   },
 
   // Cloudflare Pages project domain
-  url: 'https://basalt-docs-83p.pages.dev',
-  baseUrl: '/',
+  url: "https://basalt-docs-83p.pages.dev",
+  baseUrl: "/",
 
-  onBrokenLinks: 'throw',
+  onBrokenLinks: "throw",
 
   i18n: {
-    defaultLocale: 'en',
-    locales: ['en'],
+    defaultLocale: "en",
+    locales: ["en"],
   },
 
   presets: [
     [
-      'classic',
+      "classic",
       {
         docs: {
-          sidebarPath: './sidebars.ts',
+          sidebarPath: "./sidebars.ts",
           editUrl:
-            'https://github.com/PranavKumar9529desai/Basalt/tree/main/website/',
-          onInlineTags: 'warn',
+            "https://github.com/PranavKumar9529desai/Basalt/tree/main/website/",
+          onInlineTags: "warn",
         },
         blog: false,
         theme: {
-          customCss: './src/css/custom.css',
+          customCss: "./src/css/custom.css",
         },
       } satisfies Preset.Options,
     ],
   ],
 
   themeConfig: {
-    image: 'img/basalt-banner.png',
+    image: "img/basalt-banner.png",
     colorMode: {
       respectPrefersColorScheme: true,
     },
     navbar: {
-      title: 'Basalt',
+      title: "Basalt",
       logo: {
-        alt: 'Basalt logo',
-        src: 'img/basalt-mark-dark.png',
-        srcDark: 'img/basalt-mark-light.png',
+        alt: "Basalt logo",
+        src: "img/basalt-mark-dark.png",
+        srcDark: "img/basalt-mark-light.png",
       },
       items: [
         {
-          type: 'docSidebar',
-          sidebarId: 'docs',
-          position: 'left',
-          label: 'Docs',
+          type: "docSidebar",
+          sidebarId: "docs",
+          position: "left",
+          label: "Docs",
         },
         {
-          href: 'https://github.com/PranavKumar9529desai/Basalt',
-          label: 'GitHub',
-          position: 'right',
+          href: "https://github.com/PranavKumar9529desai/Basalt",
+          label: "GitHub",
+          position: "right",
         },
       ],
     },
     footer: {
-      style: 'dark',
+      style: "dark",
       links: [
         {
-          title: 'Docs',
+          title: "Docs",
           items: [
             {
-              label: 'Introduction',
-              to: '/docs/intro',
+              label: "Introduction",
+              to: "/docs/intro",
             },
             {
-              label: 'Architecture',
-              to: '/docs/architecture/layers',
+              label: "Architecture",
+              to: "/docs/architecture/layers",
             },
           ],
         },
         {
-          title: 'Project',
+          title: "Project",
           items: [
             {
-              label: 'GitHub',
-              href: 'https://github.com/PranavKumar9529desai/Basalt',
+              label: "GitHub",
+              href: "https://github.com/PranavKumar9529desai/Basalt",
             },
             {
-              label: 'Issue tracker',
-              href: 'https://github.com/PranavKumar9529desai/Basalt/issues',
+              label: "Issue tracker",
+              href: "https://github.com/PranavKumar9529desai/Basalt/issues",
             },
           ],
         },

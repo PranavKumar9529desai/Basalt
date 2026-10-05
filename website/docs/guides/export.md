@@ -13,6 +13,7 @@ Basalt includes built-in document export capabilities to generate publication-re
 In traditional editors, PDF export often uses a separate rendering pipeline from the live editor, resulting in broken margins, missing diagram fonts, or misaligned math equations.
 
 Basalt exports a **direct snapshot of Reading Mode**:
+
 - **Math**: KaTeX formulas render with vector clarity.
 - **Diagrams**: Mermaid sequence, flowchart, and class diagrams render at native resolution.
 - **Code**: Syntax-highlighted code blocks maintain theme token styling.
@@ -38,5 +39,6 @@ Basalt exports a **direct snapshot of Reading Mode**:
 ## Print Stylesheet (`@media print`)
 
 Basalt uses clean print stylesheets designed for ink efficiency:
+
 - Background colors default to clean white, while preserving typography hierarchy and table borders.
 - Page breaks avoid splitting inside headings, code blocks, or image figures (`break-inside: avoid`).

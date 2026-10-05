@@ -29,16 +29,20 @@ The Graph View visualizes your entire vault as an interactive, force-directed ne
 The graph toolbar provides granular control over what is displayed:
 
 ### 1. Filters
+
 - **Search Query**: Filter nodes by text or file path.
 - **Tags**: Show or hide nodes containing specific tags.
 - **Orphan Nodes**: Toggle visibility of unlinked notes (degree = 0).
-- **Depth Slider** *(Local Graph)*: Adjust neighborhood radius (1 to 5 hops away from the active note).
+- **Depth Slider** _(Local Graph)_: Adjust neighborhood radius (1 to 5 hops away from the active note).
 
 ### 2. Group Colors
+
 Assign distinct colors to nodes based on directory or tag patterns (e.g. `path:Projects` in emerald, `tag:#research` in purple).
 
 ### 3. Physics Forces
+
 Customize the physical layout simulation:
+
 - **Center Force**: Pulls nodes toward the origin.
 - **Repulsion (Charge)**: Distance between non-linked nodes.
 - **Link Distance & Strength**: Length and rigidity of connecting edges.
@@ -50,6 +54,7 @@ Customize the physical layout simulation:
 In JavaScript-based tools, calculating n-body forces for thousands of nodes results in stuttering animations and high CPU temperature.
 
 Basalt offloads force calculation to a compiled **WebAssembly** module (`graph_sim.wasm`):
+
 - Runs velocity-Verlet numerical integration in parallel.
 - Utilizes quadtree Barnes-Hut spatial approximation for $O(N \log N)$ repulsion calculations.
 - Renders smoothly at 60 FPS on high-refresh desktop monitors.

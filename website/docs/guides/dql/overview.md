@@ -27,6 +27,7 @@ LIMIT 10
 Basalt supports three primary query forms:
 
 ### 1. `TABLE`
+
 Presents metadata in a structured grid with customizable columns and headers:
 
 ```sql
@@ -36,6 +37,7 @@ WHERE status != "completed"
 ```
 
 ### 2. `LIST`
+
 Produces an unordered Markdown bullet list, optionally displaying an evaluated expression next to each link:
 
 ```sql
@@ -45,6 +47,7 @@ WHERE rating != null
 ```
 
 ### 3. `TASK`
+
 Collects checklist tasks matching metadata conditions across notes:
 
 ```sql
@@ -70,30 +73,34 @@ LIMIT 20                            -- 7. Truncation
 ## Available Fields
 
 ### Note Frontmatter
+
 Any key defined in a note's YAML frontmatter is accessible directly by name:
+
 ```sql
 TABLE author, rating, category, summary
 ```
 
 ### Note Metadata (`file.*`)
+
 Each note automatically exposes a rich set of built-in file properties:
 
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `file.name` | `string` | The note's filename without extension (e.g. `Meeting 2026-10`) |
-| `file.path` | `string` | Relative path from vault root (e.g. `Work/Meetings/2026-10.md`) |
-| `file.folder` | `string` | Parent directory path (e.g. `Work/Meetings`) |
-| `file.size` | `number` | File size in bytes |
-| `file.ctime` | `date` | Creation timestamp |
-| `file.mtime` | `date` | Last modified timestamp |
-| `file.tags` | `array` | All tags occurring in the note (frontmatter + inline `#tags`) |
-| `file.outlinks` | `array` | Links originating from this note |
-| `file.inlinks` | `array` | Backlinks referencing this note |
-| `file.tasks` | `array` | Tasks contained within this note |
+| Field           | Type     | Description                                                     |
+| :-------------- | :------- | :-------------------------------------------------------------- |
+| `file.name`     | `string` | The note's filename without extension (e.g. `Meeting 2026-10`)  |
+| `file.path`     | `string` | Relative path from vault root (e.g. `Work/Meetings/2026-10.md`) |
+| `file.folder`   | `string` | Parent directory path (e.g. `Work/Meetings`)                    |
+| `file.size`     | `number` | File size in bytes                                              |
+| `file.ctime`    | `date`   | Creation timestamp                                              |
+| `file.mtime`    | `date`   | Last modified timestamp                                         |
+| `file.tags`     | `array`  | All tags occurring in the note (frontmatter + inline `#tags`)   |
+| `file.outlinks` | `array`  | Links originating from this note                                |
+| `file.inlinks`  | `array`  | Backlinks referencing this note                                 |
+| `file.tasks`    | `array`  | Tasks contained within this note                                |
 
 ## Boolean Expressions & Operators
 
 ### Comparison Operators
+
 `=`, `!=`, `<`, `<=`, `>`, `>=`
 
 ```sql
@@ -101,6 +108,7 @@ WHERE rating >= 8 AND status != "abandoned"
 ```
 
 ### Logical Operators
+
 `AND`, `OR`, `NOT` (or `!`)
 
 ```sql

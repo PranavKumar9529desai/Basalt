@@ -16,11 +16,14 @@ The Task Modal offers a focused interface for creating new tasks or editing exis
 The modal presents dedicated controls for every task attribute:
 
 ### 1. Description & Status
+
 - **Description**: The main task title. Supports standard Markdown formatting (bold, italic, code).
 - **Status Selector**: Quick dropdown to set `To Do` (`[ ]`), `In Progress` (`[/]`), `On Hold` (`[?]`), `Done` (`[x]`), or `Cancelled` (`[-]`).
 
 ### 2. Priority
+
 Select from the standard priority scale:
+
 - Highest (`🔺`)
 - High (`⏫`)
 - Medium (`🔼`)
@@ -29,6 +32,7 @@ Select from the standard priority scale:
 - Lowest (`⏬`)
 
 ### 3. Dates with Interactive Pickers
+
 - **Due Date (`📅`)**: Deadline for the task.
 - **Scheduled Date (`⏳`)**: The date when work should be performed.
 - **Start Date (`🛫`)**: The earliest date the task becomes actionable.
@@ -37,12 +41,15 @@ Select from the standard priority scale:
 Each date field includes quick-select buttons for **Today**, **Tomorrow**, and **Next Week**, or opens a full calendar picker.
 
 ### 4. Recurrence Builder
+
 Configure repeating intervals with a human-readable builder:
+
 - **Frequency**: Every `n` days, weeks, months, or years.
-- **Days of Week**: Choose specific days (e.g. *every Monday and Thursday*).
+- **Days of Week**: Choose specific days (e.g. _every Monday and Thursday_).
 - **Calculation Mode**: Choose whether the next occurrence is calculated strictly from the scheduled due date or **when done** (based on the actual completion date).
 
 ### 5. Identification & Dependencies
+
 - **Task ID (`🆔`)**: Assign a reference slug (e.g., `audit-q3`).
 - **Depends On (`⛔`)**: Enter the ID of another task that must be completed before this task can start.
 
