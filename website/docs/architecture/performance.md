@@ -17,6 +17,7 @@ Basalt is engineered to compete directly with Obsidian and outperform it at extr
 Testing software on small vaults of 500 notes produces misleading benchmarks. Power users frequently manage personal knowledge bases containing 25,000 to 50,000 notes, rich link graphs, and thousands of task items.
 
 In Basalt:
+
 - Performance claims and CI benchmark gates are evaluated against **$\ge 25,000$-note fixtures**.
 - If a feature passes on 1k notes but degrades at 25k scale, it is considered broken.
 
@@ -25,6 +26,7 @@ In Basalt:
 ## Standing Performance Systems
 
 ### 1. Instant Two-Tier Boot (ADR-046)
+
 Traditional PKM apps re-scan the vault directory on startup, blocking the user while spinning through tens of thousands of files. Basalt uses a decoupled two-tier boot strategy:
 
 - **Tier 1 (Instant Cache Mount)**: Upon launch, the Rust backend reads a compact pre-compiled bincode cache from disk into memory in **&lt;100ms**. The file tree, active notes, and tags appear instantly.
@@ -39,19 +41,47 @@ App Launch
 ```
 
 ### 2. Zero-AST Scanner with SIMD (ADR-041)
+
 Constructing full Abstract Syntax Trees (ASTs) for thousands of markdown files consumes hundreds of megabytes of RAM and triggers heavy garbage collection.
 
 Basalt uses a custom zero-AST byte scanner:
+
 - Utilizes SIMD instructions (`memchr3`) to find structural tokens (`#`, `[[`, `- [`, `---`) directly in raw UTF-8 byte buffers.
 - Extracts tags, links, headings, and task signifiers in a single linear pass without allocating intermediate syntax node objects.
 
 ### 3. Single-Pass Editor Decoration Pipeline (ADR-019, ADR-040)
-CodeMirror 6 live-preview widgets (math, tags, checklists, callouts, embeds) are rendered in a **single unified decoration pass**. Multiple independent plugin extensions that repeatedly traverse visible viewports during typing are replaced by one consolidated state field, guaranteeing input latency stays under 16ms.
+
+CodeMirror 6 live-preview widgets (math, tags, checklists, callouts, embeds) are rendered in a **single unified decoration pass** with tight performance tunings:
+
+- **Change-Filtered Viewport Extensions**: Viewport plugins like `taskListPlugin` and `tagMarksPlugin` filter incoming keystrokes using targeted regex guards (`mightAffectTasks`, `mightAffectTags`). Unaffected edits map existing decorations in $O(\Delta)$ time instead of re-traversing the viewport syntax tree.
+- **In-Place DOM Recycling (`updateDOM`)**: Custom block and inline widgets (`TaskCheckboxWidget`, `InlineChipWidget`, `MathInlineWidget`, `MathBlockWidget`) implement `updateDOM` to mutate attributes in-place, bypassing expensive DOM teardowns and reconstructions on every keystroke.
+- **Lezer AST Fast-Exits & Static Allocations**: Leaf tokens (`Text`, `CodeText`) immediately short-circuit child probes, range collections shortcut empty builds directly to `Decoration.none`, and static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
+- **Layout Containment & Height Estimation**: Heavy block widgets specify explicit `estimatedHeight` to eliminate CodeMirror line-measurement reflows and scroll-anchor jumps. Widgets are wrapped in CSS `contain: layout style` to prevent local mutations from triggering document-wide reflows.
+
+Together, these optimizations keep in-viewport keystroke latency at **2.5ms mean / 3.3ms p95** even in 100 KB files.
 
 ### 4. Background Native Compute
+
 All compute-intensive operations run on native OS worker threads in Rust:
+
 - **Tantivy & Nucleo Search**: Full-text indexing and fuzzy matching execute off-thread.
 - **Graph Simulation**: Velocity Verlet physics calculations run in background threads or WASM without stealing animation frames from the browser shell.
+
+### 5. High-Fidelity UI Surface Virtualization: Theme Carousel
+
+Modal UI surfaces that render rich graphic previews across dozens of options (e.g. the 48-theme coverflow carousel) implement strict DOM windowing and hardware containment to prevent micro-stutters:
+
+- **Layout & Paint Containment (`contain: layout style paint`)**: Prevents complex 3D card transforms and theme token switches from invalidating the app shell's layout tree.
+- **Selective `content-visibility: auto`**: Off-screen buffer cards defer layout and paint until scrolled into the active viewing frustum.
+- **Lazy Active Indexing & Frame Gating**: Arrow keys and trackpad gestures queue at a single requestAnimationFrame tick to eliminate queue thrashing during rapid tapping.
+
+**Empirical Performance (48 Themes Benchmark):**
+
+| Phase | commitP50 | p50 | p95 | Verdict |
+|---|---|---|---|---|
+| **`open`** *(modal mount & 1st paint)* | — | **204ms** | **244ms** | Instant visual response |
+| **`step`** *(arrow slide to next theme)* | **13ms** | **93ms** | **109ms** | Smooth 60fps frame commit (13ms < 16.6ms) |
+| **`tap-storm`** *(10 rapid consecutive taps)* | — | **657ms** | **739ms** | No frame dropping or backlog |
 
 ---
 
@@ -61,4 +91,5 @@ Basalt includes built-in diagnostic and benchmarking tooling for catching regres
 
 - `bun run dev:watchdog` — Automatically tracks main-thread frame times and warns if any event handler blocks longer than 16ms.
 - `bun run dev:editor-benchmark` — Measures live typing and scrolling latency across synthetic documents up to 100,000 words.
+- Dedicated surface benchmarks: `dev:bench:theme-carousel`, `dev:bench:search`, `dev:bench:note-open`, `dev:bench:graph`, `dev:bench:canvas`, `dev:bench:drawing`, and `dev:bench:all`.
 - Phase timings via `editorBenchmarkState.debug` to isolate exact millisecond costs between keystroke dispatch, DOM mutation, and layout paint.

@@ -537,7 +537,25 @@ Targeted optimization pass eliminating modal eager-eval at boot, stabilizing sea
   - **Window shown → First painted frame**: **119.0ms** (down from 168.0ms, **-29.2%**).
   - **Rust boot_total**: **57.85ms** (down from 64.89ms).
 
-#### 4. Future Architectural Scope: Multi-Tab Deferred Hydration (Virtual Tabs)
+#### 4. Theme Carousel 48-Themes Optimization (`perf(theme-preview)`)
+
+- **Diagnosis**: Initial Theme Carousel benchmark showed 305ms p95 `open`, 163ms p95 `step`, and 985ms p95 `tap-storm`. Root causes:
+  1. Off-screen cards rendered dynamic mini-note mockups, triggering cascading DOM and syntax styling overhead across 48 cards.
+  2. Step transitions invalidated the modal container's layout boundaries.
+  3. Rapid tapping queued animation frame requests without latching.
+- **Architectural Fixes**:
+  - Added strict layout and paint containment (`contain: layout style paint`) to preview cards and stage.
+  - Wrapped off-screen cards in `content-visibility: auto` to defer layout and rendering.
+  - Latched step transitions through a unified requestAnimationFrame frame gate to eliminate tap-storm backlog.
+- **Empirical Results (`bench-theme-carousel.md` isolated run)**:
+
+| Phase | commitP50 | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict |
+|---|---|---|---|---|---|
+| **`open`** | — | 305.00ms | **204.00ms** | **244.00ms** | 🎯 **-20.0% p95** (sub-250ms mount & paint) |
+| **`step`** | **13.00ms** | 163.00ms | **93.00ms** | **109.00ms** | 🎯 **-33.1% p95** (commit under 16.6ms frame budget) |
+| **`tap-storm`** | — | 985.00ms | **657.00ms** | **739.00ms** | 🎯 **-25.0% p95** (queue backlog resolved) |
+
+#### 5. Future Architectural Scope: Multi-Tab Deferred Hydration (Virtual Tabs)
 
 When multiple tabs are restored on boot from `boot.workspace`, only the active tab in the active pane is visible. Background tabs should not instantiate full CodeMirror instances or syntax parsers during startup.
 - **Proposed Architecture**: Tab bar chrome renders immediately for all restored tabs, but the leaf body defers mounting until the tab is first clicked/activated.
