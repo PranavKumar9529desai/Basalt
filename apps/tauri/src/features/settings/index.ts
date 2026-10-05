@@ -6,6 +6,7 @@
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
 export { useSettingsModalStore } from "./store";
+export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";
 export {
   getSetting,
   initSettings,

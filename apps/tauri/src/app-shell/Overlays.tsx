@@ -4,8 +4,20 @@ import {
   type CopyAsFormat,
   type FileTreeContextTargetKind,
 } from "@workspace/ui/components/file-tree";
-import { lazy, Suspense, useCallback } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { PreviewDeps } from "../features/search";
+import { useSearchStore } from "../features/search";
+import {
+  useSettingsModalStore,
+  useLiveThemePreviewStore,
+} from "../features/settings";
+import { useExportStore } from "../features/export";
+import { useTemplatePickerStore } from "../features/templates";
+import { useTaskModalStore } from "../features/tasks";
+import {
+  getPendingPasteAs,
+  subscribePasteAsPicker,
+} from "../features/editor";
 import {
   PluginModalDialog,
   PluginNoticeContainer,
@@ -118,6 +130,23 @@ export function Overlays({
   previewDeps,
   taskModal,
 }: OverlaysProps) {
+  const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
+  const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
+  const isSettingsOpen = useSettingsModalStore((s) => s.isOpen);
+  const isExportOpen = useExportStore((s) => s.isOpen);
+  const isTemplatePickerOpen = useTemplatePickerStore((s) => s.isOpen);
+  const isTaskModalOpen = useTaskModalStore((s) => s.isOpen);
+  const isThemePickerOpen = useLiveThemePreviewStore((s) => s.isOpen);
+  const [hasPasteAs, setHasPasteAs] = useState(() =>
+    Boolean(getPendingPasteAs()),
+  );
+
+  useEffect(() => {
+    return subscribePasteAsPicker(() => {
+      setHasPasteAs(Boolean(getPendingPasteAs()));
+    });
+  }, []);
+
   const getRecentPaths = useCallback(() => {
     const s = useTabsStore.getState();
     const paths: string[] = [];
@@ -184,20 +213,28 @@ export function Overlays({
       />
 
       <Suspense fallback={null}>
-        <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
-        <QuickSwitcher
-          onOpen={onSearchOpen}
-          onCreate={onCreateNote}
-          getRecentPaths={getRecentPaths}
-        />
-        <CommunityPluginProvider>
-          <SettingsModal />
-        </CommunityPluginProvider>
-        <ExportDialog previewDeps={previewDeps} />
-        <TemplatePicker />
-        <CreateTaskModal getActivePath={taskModal.getActivePath} />
-        <PasteAsPicker />
-        <ThemePickerModal />
+        {isSearchOpen && (
+          <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
+        )}
+        {isSwitcherOpen && (
+          <QuickSwitcher
+            onOpen={onSearchOpen}
+            onCreate={onCreateNote}
+            getRecentPaths={getRecentPaths}
+          />
+        )}
+        {isSettingsOpen && (
+          <CommunityPluginProvider>
+            <SettingsModal />
+          </CommunityPluginProvider>
+        )}
+        {isExportOpen && <ExportDialog previewDeps={previewDeps} />}
+        {isTemplatePickerOpen && <TemplatePicker />}
+        {isTaskModalOpen && (
+          <CreateTaskModal getActivePath={taskModal.getActivePath} />
+        )}
+        {hasPasteAs && <PasteAsPicker />}
+        {isThemePickerOpen && <ThemePickerModal />}
       </Suspense>
 
       <IndexingProgressToast />
