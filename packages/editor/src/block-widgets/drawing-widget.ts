@@ -53,7 +53,7 @@ class DrawingWidget extends WidgetType {
 
     const themeMode =
       typeof document !== "undefined"
-        ? document.documentElement.dataset.themeMode ?? "dark"
+        ? (document.documentElement.dataset.themeMode ?? "dark")
         : "dark";
     const cacheKey = `${themeMode}:${this.path}`;
     const cached = drawingSvgCache.get(cacheKey);
@@ -86,7 +86,7 @@ class DrawingWidget extends WidgetType {
       if (!svg) return;
       const themeMode =
         typeof document !== "undefined"
-          ? document.documentElement.dataset.themeMode ?? "dark"
+          ? (document.documentElement.dataset.themeMode ?? "dark")
           : "dark";
       const cacheKey = `${themeMode}:${this.path}`;
       drawingSvgCache.set(cacheKey, svg);

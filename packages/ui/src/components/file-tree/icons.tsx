@@ -102,7 +102,9 @@ export function CanvasIcon({ className }: { className?: string }) {
       size={14}
       stroke={1.5}
       aria-hidden="true"
-      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+      className={
+        className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
+      }
     />
   );
 }
@@ -113,7 +115,9 @@ export function DrawingIcon({ className }: { className?: string }) {
       size={14}
       stroke={1.5}
       aria-hidden="true"
-      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+      className={
+        className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
+      }
     />
   );
 }
@@ -124,7 +128,9 @@ export function KanbanIcon({ className }: { className?: string }) {
       size={14}
       stroke={1.5}
       aria-hidden="true"
-      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+      className={
+        className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
+      }
     />
   );
 }
@@ -135,8 +141,9 @@ export function CalendarIcon({ className }: { className?: string }) {
       size={14}
       stroke={1.5}
       aria-hidden="true"
-      className={className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"}
+      className={
+        className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
+      }
     />
   );
 }
-

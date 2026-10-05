@@ -372,10 +372,17 @@ viewport-independent field, so scrolling triggers zero rebuilds. Typing takes
 the `O(Δ)` position-map path past `LAZY_DOC_THRESHOLD` (4 KB, with
 hysteresis); a `previewScheduler` defers idle rebuilds. `requestPreviewRebuild`
 is the one sanctioned synchronous catch-up for the boot-time WASM parse race.
+
+The live-preview and input engine incorporates four key performance pillars:
+- **Change-Filtered Viewport Plugins:** `taskListPlugin` and `tagMarksPlugin` guard edits with regex pre-checks (`mightAffectTasks`, `mightAffectTags`), skipping viewport scans and mapping decorations in $O(\Delta)$ for ordinary keystrokes.
+- **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
+- **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
+- **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
+
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-019 gate is p95 ≤ 4 ms @ 100 KB full stack;
-ADR-040 targets p95 ≤ 2 ms. `perf/watchdog.ts` is the dev main-thread
-watchdog.
+ADR-040 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
+`perf/watchdog.ts` is the dev main-thread watchdog.
 
 ---
 

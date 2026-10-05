@@ -73,8 +73,7 @@ function tick(now: number): void {
     stats.maxFrameGapMs = Math.max(stats.maxFrameGapMs, delta);
     // Running average: avg = (prev_avg * (n-1) + new) / n
     stats.avgFrameMs =
-      (stats.avgFrameMs * (stats.sampleCount - 1) + delta) /
-      stats.sampleCount;
+      (stats.avgFrameMs * (stats.sampleCount - 1) + delta) / stats.sampleCount;
 
     if (delta > thresholdMs) {
       const event: WatchdogEvent = {

@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
-import { runDeleteBenchmark, runTypingBenchmark } from "../../src/perf/benchmark";
+import {
+  runDeleteBenchmark,
+  runTypingBenchmark,
+} from "../../src/perf/benchmark";
 
 function makeConfig() {
   return {
@@ -89,7 +92,11 @@ describe("benchmark anchors its keystrokes on rendered text", () => {
     const view = makeView();
     const scrollAtKeystroke = recordScrollAtKeystroke(view);
 
-    runTypingBenchmark(view, { sizes: [100 * 1024], keystrokes: 20, warmup: 5 });
+    runTypingBenchmark(view, {
+      sizes: [100 * 1024],
+      keystrokes: 20,
+      warmup: 5,
+    });
 
     expect(scrollAtKeystroke.length).toBeGreaterThan(0);
     expect(scrollAtKeystroke[0]).toBeGreaterThan(1000);
@@ -100,7 +107,11 @@ describe("benchmark anchors its keystrokes on rendered text", () => {
     const view = makeView();
     const scrollAtKeystroke = recordScrollAtKeystroke(view);
 
-    runDeleteBenchmark(view, { sizes: [100 * 1024], keystrokes: 20, warmup: 5 });
+    runDeleteBenchmark(view, {
+      sizes: [100 * 1024],
+      keystrokes: 20,
+      warmup: 5,
+    });
 
     expect(scrollAtKeystroke.length).toBeGreaterThan(0);
     expect(scrollAtKeystroke[0]).toBeGreaterThan(1000);

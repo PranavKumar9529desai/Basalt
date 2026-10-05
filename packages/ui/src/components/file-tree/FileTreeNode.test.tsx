@@ -24,7 +24,9 @@ describe("FileTreeNode", () => {
       depth: 0,
     };
 
-    const { container } = render(<FileTreeNode {...defaultProps} node={node} />);
+    const { container } = render(
+      <FileTreeNode {...defaultProps} node={node} />,
+    );
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("folder");
     expect(screen.getByText("My Folder")).toBeDefined();

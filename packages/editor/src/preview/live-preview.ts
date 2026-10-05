@@ -120,8 +120,7 @@ export const livePreviewField = StateField.define<PreviewState>({
     const lazy =
       !forced &&
       !focusChanged &&
-      (isRepeat ||
-        (tr.state.doc.length > threshold && !tr.selection));
+      (isRepeat || (tr.state.doc.length > threshold && !tr.selection));
 
     const path = lazy ? (tr.docChanged ? "lazy-map" : "no-op") : "full-rebuild";
     if (path !== "no-op" && import.meta.env.DEV && editorBenchmarkState.debug) {

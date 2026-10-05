@@ -32,7 +32,10 @@ function buildEditor(doc: string, selection?: EditorSelection | number) {
   const view = new EditorView({
     doc,
     parent,
-    selection: typeof selection === "number" ? { anchor: selection } : selection ?? { anchor: 0 },
+    selection:
+      typeof selection === "number"
+        ? { anchor: selection }
+        : (selection ?? { anchor: 0 }),
     extensions,
   });
 
@@ -40,7 +43,11 @@ function buildEditor(doc: string, selection?: EditorSelection | number) {
   return { view, parent, groups };
 }
 
-function dispatchKey(view: EditorView, key: string, mods?: { ctrl?: boolean; shift?: boolean }): boolean {
+function dispatchKey(
+  view: EditorView,
+  key: string,
+  mods?: { ctrl?: boolean; shift?: boolean },
+): boolean {
   const event = new KeyboardEvent("keydown", {
     key,
     ctrlKey: mods?.ctrl ?? false,

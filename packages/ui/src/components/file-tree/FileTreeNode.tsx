@@ -78,7 +78,11 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
 
     const displayName = isFolder
       ? node.name
-      : isDrawing || isCanvas || isKanban || isCalendar || isMarkdownPath(node.name)
+      : isDrawing ||
+          isCanvas ||
+          isKanban ||
+          isCalendar ||
+          isMarkdownPath(node.name)
         ? stemOf(node.name)
         : node.name;
 
