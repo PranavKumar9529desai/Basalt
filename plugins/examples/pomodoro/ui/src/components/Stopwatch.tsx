@@ -66,7 +66,10 @@ export function Stopwatch() {
   // Keyboard controls: Space (Start/Pause), Enter (Lap), R (Reset)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       if (e.code === "Space") {
@@ -163,17 +166,25 @@ export function Stopwatch() {
 
       {/* Inspired by Image 2: Bottom Keyboard Shortcut Pill Banner */}
       <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-white/60 select-none">
-        <span className="text-white/40 uppercase tracking-wider text-[11px] font-semibold mr-1">Shortcut</span>
+        <span className="text-white/40 uppercase tracking-wider text-[11px] font-semibold mr-1">
+          Shortcut
+        </span>
         <div className="flex items-center gap-1.5 bg-black/40 px-2 py-1 rounded-md border border-white/10">
-          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">Space</kbd>
+          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">
+            Space
+          </kbd>
           <span>Start/Pause</span>
         </div>
         <div className="flex items-center gap-1.5 bg-black/40 px-2 py-1 rounded-md border border-white/10">
-          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">Enter</kbd>
+          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">
+            Enter
+          </kbd>
           <span>Lap</span>
         </div>
         <div className="flex items-center gap-1.5 bg-black/40 px-2 py-1 rounded-md border border-white/10">
-          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">R Key</kbd>
+          <kbd className="px-1 py-0.5 rounded bg-white/15 text-white font-mono text-[10px]">
+            R Key
+          </kbd>
           <span>Reset</span>
         </div>
       </div>

@@ -27,7 +27,10 @@ export function App() {
         if (snap.bgTheme && snap.bgTheme !== bgTheme) {
           setBgTheme(snap.bgTheme);
         }
-        if (snap.soundEnabled !== undefined && snap.soundEnabled !== soundEnabled) {
+        if (
+          snap.soundEnabled !== undefined &&
+          snap.soundEnabled !== soundEnabled
+        ) {
           setSoundEnabled(snap.soundEnabled);
         }
       }
@@ -53,7 +56,10 @@ export function App() {
   // M: Cycle mode, B: Cycle background (none -> celestial -> mountains)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       if (e.key.toLowerCase() === "m") {

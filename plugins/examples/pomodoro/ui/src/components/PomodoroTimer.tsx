@@ -19,12 +19,16 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
     phase === "focus"
       ? (snapshot?.focusDuration ?? 25 * 60)
       : phase === "shortBreak"
-      ? (snapshot?.shortBreakDuration ?? 5 * 60)
-      : (snapshot?.longBreakDuration ?? 15 * 60);
+        ? (snapshot?.shortBreakDuration ?? 5 * 60)
+        : (snapshot?.longBreakDuration ?? 15 * 60);
 
   // Trigger completion chime
   useEffect(() => {
-    if (prevRemainingRef.current === 1 && remaining === totalDuration && !running) {
+    if (
+      prevRemainingRef.current === 1 &&
+      remaining === totalDuration &&
+      !running
+    ) {
       if (snapshot?.soundEnabled ?? true) {
         playChime();
       }
@@ -60,7 +64,10 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
   // Keyboard shortcut listener: Space (Start/Pause), R (Reset), Enter (Skip)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
       if (e.code === "Space") {
@@ -116,7 +123,10 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
 
       {/* Circular Progress Display */}
       <div className="relative w-[310px] h-[310px] sm:w-[350px] sm:h-[350px] flex items-center justify-center">
-        <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 320 320">
+        <svg
+          className="w-full h-full -rotate-90 transform"
+          viewBox="0 0 320 320"
+        >
           <circle
             cx="160"
             cy="160"
@@ -133,8 +143,8 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
               phase === "focus"
                 ? "var(--sat-accent-primary, #e2b714)"
                 : phase === "shortBreak"
-                ? "#10b981"
-                : "#0ea5e9"
+                  ? "#10b981"
+                  : "#0ea5e9"
             }
             strokeWidth="12"
             strokeDasharray={circumference}
@@ -160,7 +170,9 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
               <span
                 key={i}
                 className={`w-2.5 h-2.5 rounded-full transition-all ${
-                  i < (completed % 4 || (completed > 0 && completed % 4 === 0 ? 4 : 0))
+                  i <
+                  (completed % 4 ||
+                    (completed > 0 && completed % 4 === 0 ? 4 : 0))
                     ? "bg-[var(--sat-accent-primary,#e2b714)] shadow-[0_0_8px_var(--sat-accent-primary,#e2b714)]"
                     : "bg-[var(--sat-layout-border,rgba(255,255,255,0.15))]"
                 }`}
@@ -215,13 +227,22 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
       {/* Keyboard Shortcut Hint Pill */}
       <div className="mt-8 flex items-center gap-3 text-xs text-[var(--sat-text-muted,#71717a)] select-none">
         <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">Space</kbd> Start/Pause
+          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">
+            Space
+          </kbd>{" "}
+          Start/Pause
         </span>
         <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">R</kbd> Reset
+          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">
+            R
+          </kbd>{" "}
+          Reset
         </span>
         <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">Enter</kbd> Skip
+          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sat-surface-2,rgba(255,255,255,0.08))] text-[var(--sat-text-secondary,#a0a0a8)] border border-[var(--sat-layout-border,rgba(255,255,255,0.1))]">
+            Enter
+          </kbd>{" "}
+          Skip
         </span>
       </div>
     </div>

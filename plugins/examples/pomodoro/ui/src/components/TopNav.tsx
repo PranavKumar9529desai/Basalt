@@ -37,7 +37,10 @@ export function TopNav({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (clockMenuRef.current && !clockMenuRef.current.contains(e.target as Node)) {
+      if (
+        clockMenuRef.current &&
+        !clockMenuRef.current.contains(e.target as Node)
+      ) {
         setClockMenuOpen(false);
       }
       if (bgMenuRef.current && !bgMenuRef.current.contains(e.target as Node)) {
@@ -81,7 +84,9 @@ export function TopNav({
                   setClockMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentMode === "clock" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentMode === "clock"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>🕒 Digital Clock</span>
@@ -92,7 +97,9 @@ export function TopNav({
                   setClockMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentMode === "analog" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentMode === "analog"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>⌚ Analog Clock</span>
@@ -103,7 +110,9 @@ export function TopNav({
                   setClockMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentMode === "pomodoro" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentMode === "pomodoro"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>🍅 Pomodoro Timer</span>
@@ -114,7 +123,9 @@ export function TopNav({
                   setClockMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentMode === "stopwatch" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentMode === "stopwatch"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>⏱️ Stopwatch</span>
@@ -138,14 +149,18 @@ export function TopNav({
 
           {bgMenuOpen && (
             <div className="absolute right-0 mt-2 w-48 rounded-xl glass-panel p-1.5 shadow-xl border border-white/15 animate-in fade-in zoom-in-95 duration-150">
-              <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-white/40">Theme</div>
+              <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-white/40">
+                Theme
+              </div>
               <button
                 onClick={() => {
                   onSelectBg("none");
                   setBgMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentBg === "none" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentBg === "none"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>✦ None (Default)</span>
@@ -156,7 +171,9 @@ export function TopNav({
                   setBgMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentBg === "celestial" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentBg === "celestial"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>🌌 Celestial Moon</span>
@@ -167,7 +184,9 @@ export function TopNav({
                   setBgMenuOpen(false);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between ${
-                  currentBg === "mountains" ? "bg-white/15 text-white font-semibold" : "hover:bg-white/10 text-white/80"
+                  currentBg === "mountains"
+                    ? "bg-white/15 text-white font-semibold"
+                    : "hover:bg-white/10 text-white/80"
                 }`}
               >
                 <span>🏔️ Misty Mountain</span>
@@ -179,7 +198,9 @@ export function TopNav({
         {/* Sound Chime Toggle */}
         <button
           onClick={() => onToggleSound(!soundEnabled)}
-          title={soundEnabled ? "Mute Completion Chime" : "Enable Completion Chime"}
+          title={
+            soundEnabled ? "Mute Completion Chime" : "Enable Completion Chime"
+          }
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
         >
           {soundEnabled ? (
@@ -187,7 +208,9 @@ export function TopNav({
           ) : (
             <VolumeX className="w-3.5 h-3.5 opacity-60" />
           )}
-          <span className="hidden sm:inline">{soundEnabled ? "Sound" : "Muted"}</span>
+          <span className="hidden sm:inline">
+            {soundEnabled ? "Sound" : "Muted"}
+          </span>
         </button>
 
         {/* Fullscreen Button */}
@@ -196,7 +219,11 @@ export function TopNav({
           title="Toggle Fullscreen (F)"
           className="flex items-center gap-1 px-2 py-1.5 rounded-lg hover:bg-white/10 transition-colors"
         >
-          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          {isFullscreen ? (
+            <Minimize2 className="w-3.5 h-3.5" />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5" />
+          )}
           <span className="hidden md:inline">Full Screen</span>
         </button>
 

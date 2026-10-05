@@ -14,7 +14,15 @@ export function DigitalClock({ use24Hour = false }: DigitalClockProps) {
     return () => clearInterval(timer);
   }, []);
 
-  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const days = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ];
   const dayName = days[time.getDay()];
   const year = time.getFullYear();
   const month = String(time.getMonth() + 1).padStart(2, "0");
@@ -41,9 +49,13 @@ export function DigitalClock({ use24Hour = false }: DigitalClockProps) {
         <div className="flex items-baseline justify-between w-full">
           <div className="text-6xl sm:text-8xl md:text-[9.5rem] font-light tracking-tight text-[var(--sat-text-primary,#faf8f0)] tabular-nums flex items-baseline leading-none">
             <span>{hours}</span>
-            <span className="text-[var(--sat-text-muted,#71717a)] mx-1 sm:mx-2.5 font-normal select-none">:</span>
+            <span className="text-[var(--sat-text-muted,#71717a)] mx-1 sm:mx-2.5 font-normal select-none">
+              :
+            </span>
             <span>{minutes}</span>
-            <span className="text-[var(--sat-text-muted,#71717a)] mx-1 sm:mx-2.5 font-normal select-none">:</span>
+            <span className="text-[var(--sat-text-muted,#71717a)] mx-1 sm:mx-2.5 font-normal select-none">
+              :
+            </span>
             <span>{seconds}</span>
           </div>
 

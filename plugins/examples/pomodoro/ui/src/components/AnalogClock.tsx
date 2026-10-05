@@ -1,8 +1,18 @@
 import { useEffect, useState } from "react";
 
 const ROMAN_NUMERALS = [
-  "XII", "I", "II", "III", "IV", "V",
-  "VI", "VII", "VIII", "IX", "X", "XI"
+  "XII",
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
 ];
 
 export function AnalogClock() {
@@ -27,7 +37,20 @@ export function AnalogClock() {
   const minDeg = minutes * 6; // 360 / 60
   const hourDeg = hours * 30; // 360 / 12
 
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const monthName = months[time.getMonth()];
   const dayName = days[time.getDay()];
@@ -165,7 +188,14 @@ export function AnalogClock() {
           </g>
 
           {/* Center Pivot Bezel */}
-          <circle cx={center} cy={center} r="9" fill="#cca01f" stroke="#141c28" strokeWidth="2" />
+          <circle
+            cx={center}
+            cy={center}
+            r="9"
+            fill="#cca01f"
+            stroke="#141c28"
+            strokeWidth="2"
+          />
           <circle cx={center} cy={center} r="4" fill="#ffd84d" />
         </svg>
       </div>

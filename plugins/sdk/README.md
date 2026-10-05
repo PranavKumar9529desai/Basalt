@@ -73,16 +73,16 @@ export!(MyPlugin);
 
 ## Supported Interfaces & Capabilities
 
-| Module     | Purpose                                                         | Required Capability         |
-| :--------- | :-------------------------------------------------------------- | :-------------------------- |
-| `vault`    | Reading, writing, listing, renaming notes                       | `vault:read`, `vault:write` |
-| `net`      | Outbound HTTP/HTTPS network requests                            | `net:http`                  |
-| `storage`  | Persistent key-value storage (`.basalt/plugins/<id>/data.json`) | `storage:kv`                |
-| `ui`       | Commands (with Tabler icon), side-dock views, custom leaves (register + open), modals, prompts, notices, ribbon + status bar | `ui:register` |
-| `events`   | Subscribing to and emitting events                              | None / ID Prefix            |
-| `metadata` | Frontmatter, backlinks, tags                                    | `metadata:read`             |
-| `search`   | Full-text vault search                                          | `search:query`              |
-| `logging`  | Info, warn, error host logging                                  | None                        |
+| Module     | Purpose                                                                                                                      | Required Capability         |
+| :--------- | :--------------------------------------------------------------------------------------------------------------------------- | :-------------------------- |
+| `vault`    | Reading, writing, listing, renaming notes                                                                                    | `vault:read`, `vault:write` |
+| `net`      | Outbound HTTP/HTTPS network requests                                                                                         | `net:http`                  |
+| `storage`  | Persistent key-value storage (`.basalt/plugins/<id>/data.json`)                                                              | `storage:kv`                |
+| `ui`       | Commands (with Tabler icon), side-dock views, custom leaves (register + open), modals, prompts, notices, ribbon + status bar | `ui:register`               |
+| `events`   | Subscribing to and emitting events                                                                                           | None / ID Prefix            |
+| `metadata` | Frontmatter, backlinks, tags                                                                                                 | `metadata:read`             |
+| `search`   | Full-text vault search                                                                                                       | `search:query`              |
+| `logging`  | Info, warn, error host logging                                                                                               | None                        |
 
 ---
 

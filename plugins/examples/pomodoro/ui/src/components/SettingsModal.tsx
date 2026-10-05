@@ -18,13 +18,13 @@ export function SettingsModal({
   onToggle24Hour,
 }: SettingsModalProps) {
   const [focusMin, setFocusMin] = useState(
-    Math.round((snapshot?.focusDuration ?? 25 * 60) / 60)
+    Math.round((snapshot?.focusDuration ?? 25 * 60) / 60),
   );
   const [shortBreakMin, setShortBreakMin] = useState(
-    Math.round((snapshot?.shortBreakDuration ?? 5 * 60) / 60)
+    Math.round((snapshot?.shortBreakDuration ?? 5 * 60) / 60),
   );
   const [longBreakMin, setLongBreakMin] = useState(
-    Math.round((snapshot?.longBreakDuration ?? 15 * 60) / 60)
+    Math.round((snapshot?.longBreakDuration ?? 15 * 60) / 60),
   );
 
   if (!isOpen) return null;
@@ -43,7 +43,9 @@ export function SettingsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
       <div className="glass-panel rounded-2xl w-full max-w-md p-6 shadow-2xl relative border border-white/15">
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
-          <h2 className="text-lg font-semibold text-white">Timer & Clock Settings</h2>
+          <h2 className="text-lg font-semibold text-white">
+            Timer & Clock Settings
+          </h2>
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors"
@@ -54,7 +56,10 @@ export function SettingsModal({
 
         <div className="py-5 space-y-4 text-sm">
           <div>
-            <label htmlFor="focus-duration-input" className="block text-white/70 font-medium mb-1.5">
+            <label
+              htmlFor="focus-duration-input"
+              className="block text-white/70 font-medium mb-1.5"
+            >
               Focus Duration (minutes)
             </label>
             <input
@@ -70,7 +75,10 @@ export function SettingsModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="short-break-input" className="block text-white/70 font-medium mb-1.5">
+              <label
+                htmlFor="short-break-input"
+                className="block text-white/70 font-medium mb-1.5"
+              >
                 Short Break (min)
               </label>
               <input
@@ -84,7 +92,10 @@ export function SettingsModal({
               />
             </div>
             <div>
-              <label htmlFor="long-break-input" className="block text-white/70 font-medium mb-1.5">
+              <label
+                htmlFor="long-break-input"
+                className="block text-white/70 font-medium mb-1.5"
+              >
                 Long Break (min)
               </label>
               <input
@@ -100,7 +111,10 @@ export function SettingsModal({
           </div>
 
           <div className="pt-3 border-t border-white/10 flex items-center justify-between">
-            <label htmlFor="use-24-hour-format" className="text-white/80 font-medium cursor-pointer">
+            <label
+              htmlFor="use-24-hour-format"
+              className="text-white/80 font-medium cursor-pointer"
+            >
               Use 24-Hour Time Format
             </label>
             <input

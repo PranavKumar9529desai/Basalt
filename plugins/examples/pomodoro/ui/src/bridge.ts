@@ -48,8 +48,12 @@ function setSnapshot(snapshot: PomodoroSnapshot | null) {
 }
 
 export function emit(name: string, payload: unknown = "") {
-  const serialized = typeof payload === "string" ? payload : JSON.stringify(payload);
-  window.parent.postMessage({ kind: "basalt:emit", name, payload: serialized }, "*");
+  const serialized =
+    typeof payload === "string" ? payload : JSON.stringify(payload);
+  window.parent.postMessage(
+    { kind: "basalt:emit", name, payload: serialized },
+    "*",
+  );
 }
 
 export function emitAction(action: Record<string, unknown>) {
@@ -74,7 +78,8 @@ window.addEventListener("message", (ev: MessageEvent) => {
   if (msg.kind === "basalt:event") {
     const raw = msg.payload as string | PomodoroSnapshot;
     try {
-      const parsed = typeof raw === "string" ? (JSON.parse(raw) as PomodoroSnapshot) : raw;
+      const parsed =
+        typeof raw === "string" ? (JSON.parse(raw) as PomodoroSnapshot) : raw;
       if (parsed && typeof parsed === "object") {
         setSnapshot(parsed);
       }

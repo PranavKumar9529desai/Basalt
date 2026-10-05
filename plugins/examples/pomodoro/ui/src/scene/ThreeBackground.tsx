@@ -74,7 +74,14 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
         const y = Math.random() * 512;
         const r = Math.random() * 14 + 3;
 
-        const cGrad = ctx.createRadialGradient(x - r * 0.25, y - r * 0.25, 0, x, y, r);
+        const cGrad = ctx.createRadialGradient(
+          x - r * 0.25,
+          y - r * 0.25,
+          0,
+          x,
+          y,
+          r,
+        );
         cGrad.addColorStop(0, "rgba(42, 45, 50, 0.5)");
         cGrad.addColorStop(0.7, "rgba(55, 58, 64, 0.3)");
         cGrad.addColorStop(1, "rgba(70, 74, 82, 0)");
@@ -117,7 +124,10 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
         starPositions[i + 1] = (Math.random() - 0.5) * 44;
         starPositions[i + 2] = -Math.random() * 30 - 2;
       }
-      starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+      starGeo.setAttribute(
+        "position",
+        new THREE.BufferAttribute(starPositions, 3),
+      );
       const starMat = new THREE.PointsMaterial({
         color: 0xffffff,
         size: 0.055,
@@ -142,7 +152,10 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
 
       const earthTex = new THREE.CanvasTexture(earthCanvas);
       const earthGeo = new THREE.SphereGeometry(0.7, 32, 32);
-      const earthMat = new THREE.MeshBasicMaterial({ map: earthTex, transparent: true });
+      const earthMat = new THREE.MeshBasicMaterial({
+        map: earthTex,
+        transparent: true,
+      });
       const earth = new THREE.Mesh(earthGeo, earthMat);
       earth.position.set(-2.2, 1.4, -6);
       sceneGroup.add(earth);
@@ -173,7 +186,8 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
           const y = pos.getY(i);
           if (y > 0) {
             const x = pos.getX(i);
-            const peak = Math.sin(x * 0.8 + m * 2) * 1.2 + Math.cos(x * 1.5) * 0.6;
+            const peak =
+              Math.sin(x * 0.8 + m * 2) * 1.2 + Math.cos(x * 1.5) * 0.6;
             pos.setY(i, y + Math.max(0, peak));
           }
         }
@@ -274,5 +288,7 @@ export function ThreeBackground({ theme }: ThreeBackgroundProps) {
 
   if (theme === "none" || !theme) return null;
 
-  return <div ref={mountRef} className="absolute inset-0 pointer-events-none z-0" />;
+  return (
+    <div ref={mountRef} className="absolute inset-0 pointer-events-none z-0" />
+  );
 }
