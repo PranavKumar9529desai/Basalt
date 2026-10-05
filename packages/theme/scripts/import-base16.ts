@@ -116,23 +116,109 @@ interface CuratedEntry {
 }
 
 export const CURATED_BASE16: CuratedEntry[] = [
-  { slug: "catppuccin-frappe", file: "catppuccin-frappe", label: "Catppuccin Frappé", description: "Catppuccin mid-dark frappé via tinted-theming base16." },
-  { slug: "catppuccin-macchiato", file: "catppuccin-macchiato", label: "Catppuccin Macchiato", description: "Catppuccin mid-dark macchiato via tinted-theming base16." },
-  { slug: "tokyo-night-moon", file: "tokyo-night-moon", label: "Tokyo Night Moon", description: "Tokyo Night moon blue dark via tinted-theming base16." },
-  { slug: "tokyo-night-light", file: "tokyo-night-light", label: "Tokyo Night Light", description: "Tokyo Night light via tinted-theming base16." },
-  { slug: "gruvbox-light", file: "gruvbox-light", label: "Gruvbox Light", description: "Gruvbox warm autumnal light via tinted-theming base16." },
-  { slug: "gruvbox-dark-hard", file: "gruvbox-dark-hard", label: "Gruvbox Dark Hard", description: "Gruvbox high-contrast hard dark via tinted-theming base16." },
-  { slug: "everforest-light", file: "everforest-light-medium", label: "Everforest Light", description: "Everforest comfortable green light via tinted-theming base16." },
-  { slug: "ayu-dark", file: "ayu-dark", label: "Ayu Dark", description: "Ayu bright dark via tinted-theming base16." },
-  { slug: "ayu-light", file: "ayu-light", label: "Ayu Light", description: "Ayu bright light via tinted-theming base16." },
-  { slug: "ayu-mirage", file: "ayu-mirage", label: "Ayu Mirage", description: "Ayu mirage blue-grey dark via tinted-theming base16." },
-  { slug: "horizon-dark", file: "horizon-dark", label: "Horizon Dark", description: "Horizon sunset dark via tinted-theming base16." },
-  { slug: "horizon-light", file: "horizon-light", label: "Horizon Light", description: "Horizon sunset light via tinted-theming base16." },
-  { slug: "one-light", file: "one-light", label: "One Light", description: "Atom One light via tinted-theming base16." },
-  { slug: "github-light", file: "github", label: "GitHub Light", description: "GitHub Primer light via tinted-theming base16." },
-  { slug: "github-dark", file: "github-dark", label: "GitHub Dark", description: "GitHub Primer dark via tinted-theming base16." },
-  { slug: "monokai", file: "monokai", label: "Monokai", description: "Monokai classic warm dark via tinted-theming base16." },
-  { slug: "kanagawa-dragon", file: "kanagawa-dragon", label: "Kanagawa Dragon", description: "Kanagawa darker dragon ink via tinted-theming base16." },
+  {
+    slug: "catppuccin-frappe",
+    file: "catppuccin-frappe",
+    label: "Catppuccin Frappé",
+    description: "Catppuccin mid-dark frappé via tinted-theming base16.",
+  },
+  {
+    slug: "catppuccin-macchiato",
+    file: "catppuccin-macchiato",
+    label: "Catppuccin Macchiato",
+    description: "Catppuccin mid-dark macchiato via tinted-theming base16.",
+  },
+  {
+    slug: "tokyo-night-moon",
+    file: "tokyo-night-moon",
+    label: "Tokyo Night Moon",
+    description: "Tokyo Night moon blue dark via tinted-theming base16.",
+  },
+  {
+    slug: "tokyo-night-light",
+    file: "tokyo-night-light",
+    label: "Tokyo Night Light",
+    description: "Tokyo Night light via tinted-theming base16.",
+  },
+  {
+    slug: "gruvbox-light",
+    file: "gruvbox-light",
+    label: "Gruvbox Light",
+    description: "Gruvbox warm autumnal light via tinted-theming base16.",
+  },
+  {
+    slug: "gruvbox-dark-hard",
+    file: "gruvbox-dark-hard",
+    label: "Gruvbox Dark Hard",
+    description: "Gruvbox high-contrast hard dark via tinted-theming base16.",
+  },
+  {
+    slug: "everforest-light",
+    file: "everforest-light-medium",
+    label: "Everforest Light",
+    description:
+      "Everforest comfortable green light via tinted-theming base16.",
+  },
+  {
+    slug: "ayu-dark",
+    file: "ayu-dark",
+    label: "Ayu Dark",
+    description: "Ayu bright dark via tinted-theming base16.",
+  },
+  {
+    slug: "ayu-light",
+    file: "ayu-light",
+    label: "Ayu Light",
+    description: "Ayu bright light via tinted-theming base16.",
+  },
+  {
+    slug: "ayu-mirage",
+    file: "ayu-mirage",
+    label: "Ayu Mirage",
+    description: "Ayu mirage blue-grey dark via tinted-theming base16.",
+  },
+  {
+    slug: "horizon-dark",
+    file: "horizon-dark",
+    label: "Horizon Dark",
+    description: "Horizon sunset dark via tinted-theming base16.",
+  },
+  {
+    slug: "horizon-light",
+    file: "horizon-light",
+    label: "Horizon Light",
+    description: "Horizon sunset light via tinted-theming base16.",
+  },
+  {
+    slug: "one-light",
+    file: "one-light",
+    label: "One Light",
+    description: "Atom One light via tinted-theming base16.",
+  },
+  {
+    slug: "github-light",
+    file: "github",
+    label: "GitHub Light",
+    description: "GitHub Primer light via tinted-theming base16.",
+  },
+  {
+    slug: "github-dark",
+    file: "github-dark",
+    label: "GitHub Dark",
+    description: "GitHub Primer dark via tinted-theming base16.",
+  },
+  {
+    slug: "monokai",
+    file: "monokai",
+    label: "Monokai",
+    description: "Monokai classic warm dark via tinted-theming base16.",
+  },
+  {
+    slug: "kanagawa-dragon",
+    file: "kanagawa-dragon",
+    label: "Kanagawa Dragon",
+    description: "Kanagawa darker dragon ink via tinted-theming base16.",
+  },
 ];
 
 /** Scale an #rrggbb hex; f < 1 darkens, f > 1 lightens. */
@@ -204,12 +290,18 @@ export function convertPaletteToBasalt(
   const mode = colors.mode === "light" ? "light" : "dark";
   const isLight = mode === "light";
 
-  const bg = colors.background || colors.bg || (isLight ? "#fafafa" : "#1e1e2e");
+  const bg =
+    colors.background || colors.bg || (isLight ? "#fafafa" : "#1e1e2e");
   const darkBg = colors.dark_background || colors.dark_bg || bg;
   const darkerBg = colors.darker_background || colors.darker_bg || darkBg;
-  const lighterBg = colors.lighter_background || colors.lighter_bg || colors.selection || darkBg;
+  const lighterBg =
+    colors.lighter_background ||
+    colors.lighter_bg ||
+    colors.selection ||
+    darkBg;
 
-  const fg = colors.foreground || colors.fg || (isLight ? "#24292f" : "#cdd6f4");
+  const fg =
+    colors.foreground || colors.fg || (isLight ? "#24292f" : "#cdd6f4");
   const darkFg = colors.dark_foreground || colors.dark_fg || colors.muted || fg;
   const lightFg = colors.light_foreground || colors.light_fg || fg;
 
@@ -230,8 +322,12 @@ export function convertPaletteToBasalt(
   const brightMagenta = colors.bright_magenta || magenta;
   const orange = colors.orange || yellow;
 
-  const border = isLight ? (colors.selection || colors.dark_background || lighterBg) : lighterBg;
-  const inverseText = isLight ? (colors.background || "#ffffff") : (darkerBg || "#101019");
+  const border = isLight
+    ? colors.selection || colors.dark_background || lighterBg
+    : lighterBg;
+  const inverseText = isLight
+    ? colors.background || "#ffffff"
+    : darkerBg || "#101019";
 
   return {
     id: slug,
@@ -347,7 +443,9 @@ async function main() {
       const installed = existsSync(
         path.join(BASALT_THEMES_DIR, `${e.slug}.json`),
       );
-      console.log(`  ${(installed ? "[installed]" : "[available]").padEnd(12)} ${e.slug}`);
+      console.log(
+        `  ${(installed ? "[installed]" : "[available]").padEnd(12)} ${e.slug}`,
+      );
     }
     return;
   }
