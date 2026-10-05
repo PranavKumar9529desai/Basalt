@@ -27,8 +27,14 @@ function getDisplayTitle(card: CardModel): string {
  * Shows the lane containing the match at 100% scale with full card metadata,
  * with a horizontal lane-strip switcher at the top.
  */
-export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProps) {
-  const [board, setBoard] = useState<KanbanBoard | null>(() => boardCache.get(path) ?? null);
+export function KanbanPreview({
+  path,
+  query = "",
+  matchText,
+}: KanbanPreviewProps) {
+  const [board, setBoard] = useState<KanbanBoard | null>(
+    () => boardCache.get(path) ?? null,
+  );
   const [loading, setLoading] = useState<boolean>(() => !boardCache.has(path));
   const [error, setError] = useState<string | null>(null);
   const [selectedLaneIdx, setSelectedLaneIdx] = useState<number>(0);
@@ -74,14 +80,16 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
 
   // Identify which lane and card matches the search query or matchText
   const { matchedLaneIdx, matchedCardId } = useMemo(() => {
-    if (!board || board.lanes.length === 0) return { matchedLaneIdx: 0, matchedCardId: null };
+    if (!board || board.lanes.length === 0)
+      return { matchedLaneIdx: 0, matchedCardId: null };
 
     const cleanMatch = (matchText || "")
       .replace(/^[-*]\s*\[.\]\s*/, "")
       .trim()
       .toLowerCase();
     const cleanQuery = (query || "").trim().toLowerCase();
-    if (!cleanMatch && !cleanQuery) return { matchedLaneIdx: 0, matchedCardId: null };
+    if (!cleanMatch && !cleanQuery)
+      return { matchedLaneIdx: 0, matchedCardId: null };
 
     for (let li = 0; li < board.lanes.length; li++) {
       const lane = board.lanes[li];
@@ -93,7 +101,9 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
       }
       const cards = getCards(lane);
       for (const card of cards) {
-        const fullCardText = [card.title_raw, ...card.lines].join(" ").toLowerCase();
+        const fullCardText = [card.title_raw, ...card.lines]
+          .join(" ")
+          .toLowerCase();
         if (
           (cleanMatch && fullCardText.includes(cleanMatch)) ||
           (cleanQuery && fullCardText.includes(cleanQuery))
@@ -125,7 +135,9 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconTableOff className="size-8 opacity-40" />
-        <span className="text-xs">{error ?? "Empty or invalid kanban board."}</span>
+        <span className="text-xs">
+          {error ?? "Empty or invalid kanban board."}
+        </span>
       </div>
     );
   }
@@ -141,7 +153,9 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
           <IconTable size={13} className="text-[var(--sat-accent-primary)]" />
           <span>Kanban Board</span>
         </div>
-        <span className="text-[10px] opacity-75">{board.lanes.length} lanes</span>
+        <span className="text-[10px] opacity-75">
+          {board.lanes.length} lanes
+        </span>
       </div>
 
       {/* Lane switcher tabs */}
@@ -170,7 +184,10 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
                 {cards.length}
               </span>
               {isMatchLane && (
-                <span className="size-1.5 rounded-full bg-[var(--sat-accent-primary)]" title="Contains match" />
+                <span
+                  className="size-1.5 rounded-full bg-[var(--sat-accent-primary)]"
+                  title="Contains match"
+                />
               )}
             </Button>
           );
@@ -185,7 +202,8 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
               {currentLane.title}
             </span>
             <span className="text-[11px] text-[var(--sat-text-muted)]">
-              {currentCards.length} {currentCards.length === 1 ? "card" : "cards"}
+              {currentCards.length}{" "}
+              {currentCards.length === 1 ? "card" : "cards"}
             </span>
           </div>
 
@@ -196,7 +214,8 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
           ) : (
             currentCards.map((card, cIdx) => {
               const done = card.check_char !== " ";
-              const isMatch = matchedCardId !== null && card.title_raw === matchedCardId;
+              const isMatch =
+                matchedCardId !== null && card.title_raw === matchedCardId;
               const displayTitle = getDisplayTitle(card);
 
               return (
@@ -232,7 +251,9 @@ export function KanbanPreview({ path, query = "", matchText }: KanbanPreviewProp
                   </div>
 
                   {/* Classic metadata tags and dates */}
-                  {(card.metadata.tags.length > 0 || card.metadata.date || card.metadata.time) && (
+                  {(card.metadata.tags.length > 0 ||
+                    card.metadata.date ||
+                    card.metadata.time) && (
                     <div className="flex flex-wrap items-center gap-1 pl-5 pt-0.5">
                       {card.metadata.date && (
                         <span className="rounded bg-[var(--sat-surface-1)] px-1.5 py-0.5 text-[10px] text-[var(--sat-text-muted)]">

@@ -48,7 +48,10 @@ describe("calendar event ops", () => {
   });
 
   it("edits title and description", () => {
-    const next = editEvent(makeModel(), "a", { title: "New", description: "x" });
+    const next = editEvent(makeModel(), "a", {
+      title: "New",
+      description: "x",
+    });
     expect(next.events[0].title).toBe("New");
     expect(next.events[0].description).toBe("x");
   });

@@ -285,7 +285,11 @@ export function moveLane(
 /** True when the lane is one of the three default lanes. */
 export function isDefaultLane(title: string): boolean {
   const normalized = title.trim().toLowerCase();
-  return normalized === "to do" || normalized === "in progress" || normalized === "done";
+  return (
+    normalized === "to do" ||
+    normalized === "in progress" ||
+    normalized === "done"
+  );
 }
 
 /**
@@ -293,10 +297,7 @@ export function isDefaultLane(title: string): boolean {
  * be removed — returns the board unchanged. Cards in the removed lane are
  * archived; raw lines are dropped (same semantics as `archiveCard` per-entry).
  */
-export function removeLane(
-  board: KanbanBoard,
-  laneIndex: number,
-): KanbanBoard {
+export function removeLane(board: KanbanBoard, laneIndex: number): KanbanBoard {
   const lane = board.lanes[laneIndex];
   if (!lane) return board;
   if (isDefaultLane(lane.title)) return board;

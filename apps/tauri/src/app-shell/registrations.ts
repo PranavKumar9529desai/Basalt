@@ -13,7 +13,12 @@ import {
   IconArtboard,
   IconNetwork,
 } from "@tabler/icons-react";
-import { leafRegistry, previewRegistry, viewRegistry, type LeafProps } from "@workspace/views";
+import {
+  leafRegistry,
+  previewRegistry,
+  viewRegistry,
+  type LeafProps,
+} from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
@@ -72,7 +77,9 @@ const Kanban = lazy(() =>
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
 // resolved by `shared/resolveLeafType.ts`.
 const EventCalendar = lazy(() =>
-  import("../features/calendar").then((m) => ({ default: m.EventCalendarView })),
+  import("../features/calendar").then((m) => ({
+    default: m.EventCalendarView,
+  })),
 );
 
 // Import the COMPONENT module, not the feature barrel (same rule and reason
@@ -217,4 +224,3 @@ previewRegistry.register({
   type: "canvas",
   component: CanvasPreview,
 });
-

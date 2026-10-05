@@ -17,7 +17,11 @@
   --fc-neutral-bg-color: var(--sat-surface-2);
   --fc-neutral-text-color: var(--sat-text-muted);
   --fc-list-event-hover-bg-color: var(--sat-state-hover);
-  --fc-today-bg-color: color-mix(in srgb, var(--sat-accent-primary) 8%, transparent);
+  --fc-today-bg-color: color-mix(
+    in srgb,
+    var(--sat-accent-primary) 8%,
+    transparent
+  );
   --fc-event-bg-color: var(--sat-accent-primary);
   --fc-event-border-color: var(--sat-accent-primary);
   --fc-event-text-color: var(--sat-text-inverse);

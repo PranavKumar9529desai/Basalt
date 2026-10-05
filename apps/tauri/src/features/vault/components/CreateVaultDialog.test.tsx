@@ -14,7 +14,9 @@ describe("CreateVaultDialog", () => {
     );
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Create New Vault" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Create New Vault" }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/vault name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/location/i)).toBeInTheDocument();
   });
@@ -103,20 +105,27 @@ describe("CreateVaultDialog", () => {
     const nameInput = screen.getByLabelText(/vault name/i);
     fireEvent.change(nameInput, { target: { value: "Personal Notes" } });
 
-    expect(screen.getByText("/home/user/Documents/Personal Notes")).toBeInTheDocument();
+    expect(
+      screen.getByText("/home/user/Documents/Personal Notes"),
+    ).toBeInTheDocument();
 
     const createButton = screen.getByRole("button", { name: /create vault/i });
     expect(createButton).not.toBeDisabled();
     fireEvent.click(createButton);
 
     await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith("/home/user/Documents", "Personal Notes");
+      expect(onSubmit).toHaveBeenCalledWith(
+        "/home/user/Documents",
+        "Personal Notes",
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
 
   it("displays error when onSubmit fails", async () => {
-    const onSubmit = vi.fn().mockRejectedValue(new Error("Folder already exists"));
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValue(new Error("Folder already exists"));
     render(
       <CreateVaultDialog
         open={true}
@@ -150,7 +159,9 @@ describe("CreateVaultDialog", () => {
     const nameInput = screen.getByLabelText(/vault name/i);
     fireEvent.change(nameInput, { target: { value: "Personal Notes" } });
 
-    expect(screen.getByText("C:\\Users\\User\\Documents\\Personal Notes")).toBeInTheDocument();
+    expect(
+      screen.getByText("C:\\Users\\User\\Documents\\Personal Notes"),
+    ).toBeInTheDocument();
   });
 
   it("rejects Windows reserved system names like CON, NUL, AUX", () => {
@@ -167,9 +178,13 @@ describe("CreateVaultDialog", () => {
     fireEvent.change(nameInput, { target: { value: "CON" } });
 
     expect(
-      screen.getByText(/vault name cannot use reserved system device name "CON"/i),
+      screen.getByText(
+        /vault name cannot use reserved system device name "CON"/i,
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create vault/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /create vault/i }),
+    ).toBeDisabled();
   });
 
   it("rejects vault names ending with a dot or space", () => {
@@ -188,6 +203,8 @@ describe("CreateVaultDialog", () => {
     expect(
       screen.getByText(/vault name cannot end with a dot or space/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create vault/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /create vault/i }),
+    ).toBeDisabled();
   });
 });

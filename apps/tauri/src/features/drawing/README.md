@@ -65,7 +65,7 @@ exact token colour (verified round-trip; near-black surfaces saturate to
 
 Excalidraw's `theme` prop (grid colour, element dark-filtering, chrome class)
 tracks Basalt's `data-theme-mode` attribute (the first-class `dark|light` signal
-— the theme *id* is never parsed) via a `MutationObserver` — so even mid-session
+— the theme _id_ is never parsed) via a `MutationObserver` — so even mid-session
 theme switches keep grid and chrome consistent. Only the background
 needs no handling; the rest of Excalidraw's theming still keys off its own
 light/dark mode.

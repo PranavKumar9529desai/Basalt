@@ -40,8 +40,22 @@ function makeBoard(): KanbanBoard {
         collapsed: false,
         prelude: [],
         entries: [
-          { prefix: "- [ ] ", check_char: " ", title_raw: "Buy milk ^a1b2c3d", block_id: "a1b2c3d", metadata: { date: null, time: null, tags: [] }, lines: [] },
-          { prefix: "- [ ] ", check_char: " ", title_raw: "Fix leaky faucet ^e4f5g6h", block_id: "e4f5g6h", metadata: { date: null, time: null, tags: [] }, lines: [] },
+          {
+            prefix: "- [ ] ",
+            check_char: " ",
+            title_raw: "Buy milk ^a1b2c3d",
+            block_id: "a1b2c3d",
+            metadata: { date: null, time: null, tags: [] },
+            lines: [],
+          },
+          {
+            prefix: "- [ ] ",
+            check_char: " ",
+            title_raw: "Fix leaky faucet ^e4f5g6h",
+            block_id: "e4f5g6h",
+            metadata: { date: null, time: null, tags: [] },
+            lines: [],
+          },
         ],
       },
       {
@@ -52,7 +66,14 @@ function makeBoard(): KanbanBoard {
         collapsed: false,
         prelude: [],
         entries: [
-          { prefix: "- [x] ", check_char: "x", title_raw: "Draft feature spec ^i7j8k9l", block_id: "i7j8k9l", metadata: { date: "2024-01-15", time: "14:30", tags: ["work"] }, lines: [] },
+          {
+            prefix: "- [x] ",
+            check_char: "x",
+            title_raw: "Draft feature spec ^i7j8k9l",
+            block_id: "i7j8k9l",
+            metadata: { date: "2024-01-15", time: "14:30", tags: ["work"] },
+            lines: [],
+          },
         ],
       },
       {
@@ -63,7 +84,14 @@ function makeBoard(): KanbanBoard {
         collapsed: false,
         prelude: [],
         entries: [
-          { prefix: "- [x] ", check_char: "x", title_raw: "Ship v0.1 ^m0n1o2p", block_id: "m0n1o2p", metadata: { date: "2024-01-10", time: null, tags: ["release"] }, lines: [] },
+          {
+            prefix: "- [x] ",
+            check_char: "x",
+            title_raw: "Ship v0.1 ^m0n1o2p",
+            block_id: "m0n1o2p",
+            metadata: { date: "2024-01-10", time: null, tags: ["release"] },
+            lines: [],
+          },
         ],
       },
     ],
@@ -155,7 +183,9 @@ describe("removeCard", () => {
   it("removes the card at the entry index", () => {
     const board = removeCard(makeBoard(), 0, 0);
     expect(board.lanes[0].entries).toHaveLength(1);
-    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
   });
 
   it("keeps raw lines in place", () => {
@@ -267,7 +297,9 @@ describe("archiveCard", () => {
     expect(board.archive).not.toBeNull();
     expect(board.archive!.heading).toBe("## Archive\n");
     expect(cardCount(board.archive!.entries)).toBe(1);
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
     expect(cardCount(board.lanes[0].entries)).toBe(1);
   });
 
@@ -275,7 +307,9 @@ describe("archiveCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = archiveCard(board, 0, 0);
     expect(cardCount(board.archive!.entries)).toBe(2);
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
+      "Fix leaky faucet",
+    );
     expect(display(cardAt(board.archive!.entries, 1)!)).toBe("Buy milk");
     expect(cardCount(board.lanes[0].entries)).toBe(0);
   });
@@ -355,7 +389,11 @@ describe("removeLane", () => {
     const withCard = addCard(board, 3, createCard("New task"));
     const removed = removeLane(withCard, 3);
     expect(removed.lanes).toHaveLength(3);
-    expect(removed.lanes.map((l) => l.title)).toEqual(["To Do", "In Progress", "Done"]);
+    expect(removed.lanes.map((l) => l.title)).toEqual([
+      "To Do",
+      "In Progress",
+      "Done",
+    ]);
     expect(removed.archive).not.toBeNull();
     expect(cardCount(removed.archive!.entries)).toBe(1);
     expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("New task");
@@ -390,15 +428,28 @@ describe("removeLane", () => {
 
   it("keeps other lanes in order", () => {
     const board = addLane(addLane(makeBoard(), "A"), "B");
-    const withCards = addCard(addCard(board, 3, createCard("A1")), 4, createCard("B1"));
+    const withCards = addCard(
+      addCard(board, 3, createCard("A1")),
+      4,
+      createCard("B1"),
+    );
     const removed = removeLane(withCards, 3); // remove "A"
-    expect(removed.lanes.map((l) => l.title)).toEqual(["To Do", "In Progress", "Done", "B"]);
+    expect(removed.lanes.map((l) => l.title)).toEqual([
+      "To Do",
+      "In Progress",
+      "Done",
+      "B",
+    ]);
     expect(cardCount(removed.archive!.entries)).toBe(1);
   });
 
   it("archives multiple cards from the removed lane", () => {
     const board = addLane(makeBoard(), "Custom");
-    const withCards = addCard(addCard(board, 3, createCard("Card 1")), 3, createCard("Card 2"));
+    const withCards = addCard(
+      addCard(board, 3, createCard("Card 1")),
+      3,
+      createCard("Card 2"),
+    );
     const removed = removeLane(withCards, 3);
     expect(cardCount(removed.archive!.entries)).toBe(2);
     expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("Card 1");
@@ -410,7 +461,12 @@ describe("removeLane", () => {
     const withRaw: KanbanBoard = {
       ...board,
       lanes: board.lanes.map((lane, i) =>
-        i === 3 ? { ...lane, entries: [createCard("Card"), "raw line", createCard("Another")] } : lane,
+        i === 3
+          ? {
+              ...lane,
+              entries: [createCard("Card"), "raw line", createCard("Another")],
+            }
+          : lane,
       ),
     };
     const removed = removeLane(withRaw, 3);

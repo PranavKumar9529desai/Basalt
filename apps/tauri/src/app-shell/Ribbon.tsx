@@ -1,5 +1,6 @@
 import {
   IconCalendarEvent,
+  IconCalendarMonth,
   IconLayoutBoardSplit,
   IconLayoutKanban,
   IconLayoutSidebarLeftCollapse,
@@ -92,6 +93,12 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       icon: <IconCalendarEvent size={20} stroke={1.5} />,
       label: "Open today's daily note",
       onClick: () => commandService.execute("dailies:open-today"),
+    },
+    {
+      id: "calendar",
+      icon: <IconCalendarMonth size={20} stroke={1.5} />,
+      label: "Open calendar",
+      onClick: () => commandService.execute("dock:open-calendar"),
     },
     {
       id: "drawing",

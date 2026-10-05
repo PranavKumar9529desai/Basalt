@@ -9,7 +9,10 @@ interface VaultSplashProps {
   status: string | null;
   onOpenVault: () => void;
   onCreateVault?: () => void;
-  onCreateVaultSubmit?: (parentPath: string, name: string) => Promise<boolean | void>;
+  onCreateVaultSubmit?: (
+    parentPath: string,
+    name: string,
+  ) => Promise<boolean | void>;
   onPickParentPath?: () => Promise<string | null>;
   getDefaultParentPath?: () => Promise<string | null>;
   defaultParentPath?: string | null;

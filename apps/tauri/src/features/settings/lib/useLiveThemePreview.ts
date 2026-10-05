@@ -1,10 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import {
-  themeMode,
-  themes,
-  type ThemeId,
-} from "@workspace/theme/manifest";
+import { themeMode, themes, type ThemeId } from "@workspace/theme/manifest";
 import {
   getSetting,
   setSetting,
@@ -499,10 +495,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
 
             // Animate geometric reveal clip-path outward from epicenter (Magic UI style)
             const anim = clone.animate(
-              [
-                { clipPath: startClip },
-                { clipPath: endClip },
-              ],
+              [{ clipPath: startClip }, { clipPath: endClip }],
               {
                 duration,
                 easing,

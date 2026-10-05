@@ -93,7 +93,6 @@ export interface ExcalidrawWrapperProps {
   onApiReady?: (api: ExcalidrawImperativeAPI) => void;
 }
 
-
 const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   canvasActions: {
     loadScene: false,

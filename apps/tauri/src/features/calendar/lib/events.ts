@@ -25,7 +25,10 @@ export function createEvent(input: {
   };
 }
 
-export function addEvent(model: CalendarModel, event: CalendarEvent): CalendarModel {
+export function addEvent(
+  model: CalendarModel,
+  event: CalendarEvent,
+): CalendarModel {
   return { ...model, events: [...model.events, event] };
 }
 
@@ -43,7 +46,9 @@ export function moveEvent(
 export function editEvent(
   model: CalendarModel,
   uid: string,
-  patch: Partial<Pick<CalendarEvent, "title" | "start" | "end" | "allDay" | "description">>,
+  patch: Partial<
+    Pick<CalendarEvent, "title" | "start" | "end" | "allDay" | "description">
+  >,
 ): CalendarModel {
   return {
     ...model,

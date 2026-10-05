@@ -102,9 +102,11 @@ export function ColumnHeader({
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             onClick={onRemoveLane}
-            className={isDefault
-              ? "text-[var(--sat-text-secondary)] opacity-50 cursor-not-allowed"
-              : "text-[var(--sat-state-danger)]"}
+            className={
+              isDefault
+                ? "text-[var(--sat-text-secondary)] opacity-50 cursor-not-allowed"
+                : "text-[var(--sat-state-danger)]"
+            }
             disabled={isDefault}
           >
             <IconTrash className="h-3.5 w-3.5" />

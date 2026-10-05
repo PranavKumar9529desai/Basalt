@@ -101,7 +101,8 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
   let validationError: string | null = null;
   if (name.length > 0) {
     if (hasForbiddenChars(name)) {
-      validationError = 'Vault name cannot contain special characters (\\, /, :, *, ?, ", <, >, |)';
+      validationError =
+        'Vault name cannot contain special characters (\\, /, :, *, ?, ", <, >, |)';
     } else if (name === "." || name === ".." || name.includes("..")) {
       validationError = "Vault name cannot contain relative path segments (..)";
     } else if (name.endsWith(".") || name.endsWith(" ")) {
@@ -163,7 +164,8 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
             Create New Vault
           </DialogTitle>
           <DialogDescription className="text-xs text-[var(--sat-text-muted)]">
-            Initialize a new local Markdown workspace folder with instant indexing.
+            Initialize a new local Markdown workspace folder with instant
+            indexing.
           </DialogDescription>
         </DialogHeader>
 

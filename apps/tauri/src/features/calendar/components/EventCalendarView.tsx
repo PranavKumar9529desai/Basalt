@@ -83,8 +83,9 @@ const toLocalDay = (d: Date): string =>
 const toLocalDateTime = (d: Date): string =>
   `${toLocalDay(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
-
-export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafProps) {
+export const EventCalendarView = memo(function EventCalendarView({
+  tab,
+}: LeafProps) {
   const { model, isLoaded, applyMutation } = useEventCalendar({ tab });
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -120,7 +121,9 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
   if (!model) {
     return (
       <div className="event-calendar-leaf">
-        <div className="event-calendar-empty">Couldn&apos;t load this calendar.</div>
+        <div className="event-calendar-empty">
+          Couldn&apos;t load this calendar.
+        </div>
       </div>
     );
   }
@@ -149,7 +152,9 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
   const submitDialog = () => {
     if (!dialog || form.title.trim().length === 0) return;
     const start = fromLocalInput(form.date, form.allDay);
-    const end = form.endDate ? fromLocalInput(form.endDate, form.allDay) : undefined;
+    const end = form.endDate
+      ? fromLocalInput(form.endDate, form.allDay)
+      : undefined;
     if (dialog.mode === "edit") {
       const uid = dialog.event.uid;
       applyMutation((m) =>
@@ -244,7 +249,10 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
             api?.next();
             break;
           case "n":
-            openCreate(toLocalDateTime(api?.view.currentStart ?? new Date()), true);
+            openCreate(
+              toLocalDateTime(api?.view.currentStart ?? new Date()),
+              true,
+            );
             break;
           case "/":
             searchRef.current?.focus();
@@ -303,7 +311,12 @@ export const EventCalendarView = memo(function EventCalendarView({ tab }: LeafPr
           ref={(ref: { getApi: () => CalendarApi } | null) => {
             apiRef.current = ref?.getApi() ?? null;
           }}
-          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+          plugins={[
+            dayGridPlugin,
+            timeGridPlugin,
+            listPlugin,
+            interactionPlugin,
+          ]}
           initialView="dayGridMonth"
           headerToolbar={{
             left: "prev,next today",

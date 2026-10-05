@@ -50,9 +50,7 @@ describe("ThemePickerModal", () => {
     mockState = { ...mockState, isOpen: true };
     render(<ThemePickerModal />);
     expect(screen.getByText("Dark")).toBeTruthy();
-    expect(
-      screen.getAllByText("Basalt Workspace").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Basalt Workspace").length).toBeGreaterThan(0);
   });
 
   it("calls revert when clicking the backdrop", () => {

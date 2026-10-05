@@ -32,11 +32,7 @@ describe("VaultSplash", () => {
   it("calls onOpenVault when clicking 'Open Existing Vault'", () => {
     const onOpen = vi.fn();
     render(
-      <VaultSplash
-        isIndexing={false}
-        status={null}
-        onOpenVault={onOpen}
-      />,
+      <VaultSplash isIndexing={false} status={null} onOpenVault={onOpen} />,
     );
 
     const openCard = screen.getByText("Open Existing Vault").closest("button");
@@ -69,11 +65,7 @@ describe("VaultSplash", () => {
   it("opens Create New Vault dialog when clicking 'Create New Vault'", () => {
     const onOpen = vi.fn();
     render(
-      <VaultSplash
-        isIndexing={false}
-        status={null}
-        onOpenVault={onOpen}
-      />,
+      <VaultSplash isIndexing={false} status={null} onOpenVault={onOpen} />,
     );
 
     const createCard = screen.getByText("Create New Vault").closest("button");

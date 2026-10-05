@@ -317,7 +317,10 @@ describe("useVaultMutations", () => {
 
       let success: boolean | undefined;
       await act(async () => {
-        success = await result.current.createNewVault("/home/user/docs", "My Vault");
+        success = await result.current.createNewVault(
+          "/home/user/docs",
+          "My Vault",
+        );
       });
 
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_new_vault", {
@@ -332,7 +335,9 @@ describe("useVaultMutations", () => {
 
     it("records an error status and throws when create fails", async () => {
       const { result } = setup();
-      vi.mocked(invoke).mockRejectedValue(new Error("A folder with this name already exists"));
+      vi.mocked(invoke).mockRejectedValue(
+        new Error("A folder with this name already exists"),
+      );
 
       await act(async () => {
         await expect(
@@ -340,7 +345,9 @@ describe("useVaultMutations", () => {
         ).rejects.toThrow("A folder with this name already exists");
       });
 
-      expect(result.current.status).toContain("Error: Error: A folder with this name already exists");
+      expect(result.current.status).toContain(
+        "Error: Error: A folder with this name already exists",
+      );
       expect(result.current.isIndexing).toBe(false);
     });
   });
@@ -355,7 +362,9 @@ describe("useVaultMutations", () => {
         path = await result.current.getDefaultVaultParent();
       });
 
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_default_vault_parent");
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+        "get_default_vault_parent",
+      );
       expect(path).toBe("/home/user/Documents");
     });
   });

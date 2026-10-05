@@ -31,8 +31,12 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
   }, []);
 
   const cacheKey = `${themeMode}:${path}`;
-  const [svgHtml, setSvgHtml] = useState<string | null>(() => previewCache.get(cacheKey) ?? null);
-  const [loading, setLoading] = useState<boolean>(() => !previewCache.has(cacheKey));
+  const [svgHtml, setSvgHtml] = useState<string | null>(
+    () => previewCache.get(cacheKey) ?? null,
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !previewCache.has(cacheKey),
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,4 +132,3 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
     </div>
   );
 }
-

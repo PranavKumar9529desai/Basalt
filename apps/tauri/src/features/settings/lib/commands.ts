@@ -14,4 +14,3 @@ commandService.registerCommand("theme:open-picker", () => {
     (useSettingsStore.getState().values.theme as ThemeId) || "dark";
   useLiveThemePreviewStore.getState().open(currentTheme);
 });
-
