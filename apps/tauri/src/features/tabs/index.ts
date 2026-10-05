@@ -18,4 +18,4 @@ export type {
   DockTabState,
   DockState,
 } from "./types";
-export { createLeaf, findLeaf, collectLeaves } from "./lib/layoutTree";
+export { createLeaf, findLeaf, findLeafByTab, collectLeaves } from "./lib/layoutTree";

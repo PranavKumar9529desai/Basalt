@@ -119,7 +119,10 @@ export function pruneEmptyLeaves(root: LayoutNode): LayoutNode {
       (child): child is LayoutNode =>
         child.type !== "leaf" || child.tabGroup.tabIds.length > 0,
     );
-  if (pruned.length === 0) return root; // degenerate — keep as-is
+  if (pruned.length === 0) {
+    const leaves = collectLeaves(root);
+    return leaves[0] ?? root;
+  }
   if (pruned.length === 1) return pruned[0];
   return { ...root, children: pruned };
 }

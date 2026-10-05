@@ -28,6 +28,21 @@ describe("openClose slice", () => {
     expect(store.getState().root.type).toBe("leaf");
   });
 
+  it("closing the clone tab of a split pane closes the clone pane itself", () => {
+    store.getState().openPinned({ path: "a.md" });
+    store.getState().splitActivePane("vertical");
+    const leaves = collectLeaves(store.getState().root);
+    expect(leaves).toHaveLength(2);
+
+    const cloneId = leaves[1].tabGroup.tabIds[0];
+    store.getState().markTabDirty(cloneId, true);
+    // Closing dirty tab with default force: true closes it and unwraps split
+    store.getState().closeTab(cloneId, { force: true });
+
+    expect(store.getState().root.type).toBe("leaf");
+    expect(collectLeaves(store.getState().root)).toHaveLength(1);
+  });
+
   it("openView attaches a view tab to the active leaf and activates it", () => {
     store.getState().openPinned({ path: "a.md" });
     const graphId = store.getState().openView("graph", { title: "Graph" });

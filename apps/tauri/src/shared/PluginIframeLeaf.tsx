@@ -91,7 +91,12 @@ function collectSatTokens(): Record<string, string> {
  * protocol (already scoped `**` in `tauri.conf.json`), so no dev server or
  * localhost port is needed and CSP stays intact.
  */
-export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIframeLeafProps) {
+export function PluginIframeLeaf({
+  tab,
+  leafType,
+  pluginId,
+  uiDir,
+}: PluginIframeLeafProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
@@ -129,13 +134,20 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
       `${pluginId}:leaf:${tab.id}`,
       `${pluginId}:state`,
     ];
-    const unlistenTauri = listen<PluginEventMessage>("plugin://event", (event) => {
-      if (event.payload.pluginId !== pluginId) return;
-      if (!channels.includes(event.payload.name)) return;
-      // Mirror into the local bus (devtools / co-mounted hosts) and the frame.
-      pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
-      post({ kind: "basalt:event", name: event.payload.name, payload: event.payload.payload });
-    })
+    const unlistenTauri = listen<PluginEventMessage>(
+      "plugin://event",
+      (event) => {
+        if (event.payload.pluginId !== pluginId) return;
+        if (!channels.includes(event.payload.name)) return;
+        // Mirror into the local bus (devtools / co-mounted hosts) and the frame.
+        pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
+        post({
+          kind: "basalt:event",
+          name: event.payload.name,
+          payload: event.payload.payload,
+        });
+      },
+    )
       .then((unlisten) => unlisten)
       .catch(() => () => {});
 
@@ -232,4 +244,3 @@ export function PluginIframeLeaf({ tab, leafType, pluginId, uiDir }: PluginIfram
     />
   );
 }
-

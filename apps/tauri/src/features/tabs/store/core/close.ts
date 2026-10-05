@@ -4,6 +4,7 @@ import {
   collectLeaves,
   findLeafByTab,
   mapLeaf,
+  pruneEmptyLeaves,
   removeLeaf,
 } from "../../lib/layoutTree";
 
@@ -38,8 +39,9 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       // Closing the last tab of a pane closes the pane itself (ADR-032
       // validation), unless it is the only pane left.
       if (isLastInPane && !onlyPane) {
-        const newRoot = removeLeaf(state.root, leaf.id);
-        if (!newRoot) return { ...state, tabs };
+        const unprunedRoot = removeLeaf(state.root, leaf.id);
+        if (!unprunedRoot) return { ...state, tabs };
+        const newRoot = pruneEmptyLeaves(unprunedRoot);
         const remainingLeaves = collectLeaves(newRoot);
         const activePaneId =
           state.activePaneId === leaf.id

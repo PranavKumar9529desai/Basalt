@@ -17,7 +17,6 @@ import { editorControllerRegistry } from "../features/editor";
 import type { EditorController } from "../features/editor";
 import {
   findLeaf,
-  getTabByPath,
   useTabsStore,
   type TabModel,
 } from "../features/tabs";
@@ -32,12 +31,11 @@ export function resolveActiveController(): EditorController | null {
 
 /** The active pane's active tab, or null when there's no open note. */
 export function resolveActiveTab(): TabModel | null {
-  const selected = useActiveNoteStore.getState().activeNote;
-  if (!selected?.path) return null;
   const { root, activePaneId, tabs } = useTabsStore.getState();
   const leaf = findLeaf(root, activePaneId);
   if (!leaf) return null;
-  return getTabByPath(leaf.tabGroup.tabIds, tabs, selected.path);
+  const activeTabId = leaf.tabGroup.activeTabId;
+  return activeTabId ? (tabs[activeTabId] ?? null) : null;
 }
 
 /**
@@ -54,6 +52,13 @@ export function startEditorContextSync(): () => void {
     keybindingService.updateContext({
       editorFocused: resolveActiveController() !== null,
     });
+    const activeTab = resolveActiveTab();
+    if (activeTab) {
+      useActiveNoteStore.getState().setActiveNote({
+        path: activeTab.path,
+        name: activeTab.title,
+      });
+    }
   };
 
   const unsubRegistry = editorControllerRegistry.subscribe(sync);

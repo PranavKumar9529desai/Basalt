@@ -25,10 +25,18 @@ import {
   ContextMenuSeparator,
 } from "@workspace/ui/components/ui/context-menu";
 import { cn } from "@workspace/ui/lib/utils";
-import { leafRegistry, type LeafTabInfo, type RenameResult } from "@workspace/views";
+import {
+  leafRegistry,
+  type LeafTabInfo,
+  type RenameResult,
+} from "@workspace/views";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRenameSignalStore } from "../features/editor";
-import { useTabsStore } from "../features/tabs";
+import {
+  collectLeaves,
+  findLeafByTab,
+  useTabsStore,
+} from "../features/tabs";
 
 /**
  * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
@@ -72,6 +80,7 @@ export function LeafHeader({
   const isPinned = useTabsStore((s) => s.tabs[tab.id]?.isPinned ?? false);
   const viewMode = useTabsStore((s) => s.tabs[tab.id]?.viewMode ?? "edit");
   const liveTab = useTabsStore((s) => s.tabs[tab.id]);
+  const hasMultiplePanes = useTabsStore((s) => collectLeaves(s.root).length > 1);
 
   const history = liveTab?.history ?? [];
   const historyIndex = liveTab?.historyIndex ?? 0;
@@ -515,7 +524,7 @@ export function LeafHeader({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => {
-                  useTabsStore.getState().closeTab(tab.id, { force: false });
+                  useTabsStore.getState().closeTab(tab.id, { force: true });
                   close();
                 }}
               >
@@ -524,6 +533,25 @@ export function LeafHeader({
                 </span>
                 Close tab
               </ContextMenuItem>
+              {hasMultiplePanes && (
+                <ContextMenuItem
+                  onClick={() => {
+                    const leaf = findLeafByTab(
+                      useTabsStore.getState().root,
+                      tab.id,
+                    );
+                    if (leaf) {
+                      useTabsStore.getState().closePane(leaf.id);
+                    }
+                    close();
+                  }}
+                >
+                  <span className="inline-flex min-w-4 items-center justify-center">
+                    <IconX size={14} />
+                  </span>
+                  Close split pane
+                </ContextMenuItem>
+              )}
             </ContextMenuContent>
           )}
         </ContextMenu>

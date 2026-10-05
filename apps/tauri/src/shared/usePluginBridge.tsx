@@ -81,7 +81,9 @@ export function usePluginBridge(): void {
         name,
         category,
         callback,
-        icon: IconComponent ? createElement(IconComponent, { size: 16 }) : undefined,
+        icon: IconComponent
+          ? createElement(IconComponent, { size: 16 })
+          : undefined,
       });
     },
     [],
@@ -117,9 +119,18 @@ export function usePluginBridge(): void {
         pluginId,
         component: (props) =>
           uiDir ? (
-            <PluginIframeLeaf leafType={leafType} pluginId={pluginId} uiDir={uiDir} {...props} />
+            <PluginIframeLeaf
+              leafType={leafType}
+              pluginId={pluginId}
+              uiDir={uiDir}
+              {...props}
+            />
           ) : (
-            <PluginLeafHost leafType={leafType} pluginId={pluginId} {...props} />
+            <PluginLeafHost
+              leafType={leafType}
+              pluginId={pluginId}
+              {...props}
+            />
           ),
       });
     },

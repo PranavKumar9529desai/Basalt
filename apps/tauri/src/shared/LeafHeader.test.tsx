@@ -50,12 +50,10 @@ describe("LeafHeader", () => {
   });
 
   it("enters title edit mode on click and commits a rename on Enter", async () => {
-    const renameNote = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true as const,
-        path: "/vault/Board/Renamed.canvas",
-      });
+    const renameNote = vi.fn().mockResolvedValue({
+      ok: true as const,
+      path: "/vault/Board/Renamed.canvas",
+    });
     const canvasTab: LeafTabInfo = {
       id: "tab:/vault/Board/Whiteboard.canvas",
       path: "/vault/Board/Whiteboard.canvas",
