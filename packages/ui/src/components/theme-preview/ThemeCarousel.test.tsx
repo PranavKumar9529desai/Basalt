@@ -4,9 +4,24 @@ import type { ThemeMeta } from "@workspace/theme/manifest";
 import { ThemeCarousel } from "./ThemeCarousel";
 
 const mockThemes: ThemeMeta[] = [
-  { id: "dark", label: "Dark", mode: "dark", description: "Default dark theme" },
-  { id: "light", label: "Light", mode: "light", description: "Bright light theme" },
-  { id: "dracula", label: "Dracula", mode: "dark", description: "Classic purple" },
+  {
+    id: "dark",
+    label: "Dark",
+    mode: "dark",
+    description: "Default dark theme",
+  },
+  {
+    id: "light",
+    label: "Light",
+    mode: "light",
+    description: "Bright light theme",
+  },
+  {
+    id: "dracula",
+    label: "Dracula",
+    mode: "dark",
+    description: "Classic purple",
+  },
 ];
 
 describe("ThemeCarousel", () => {
@@ -74,11 +89,7 @@ describe("ThemeCarousel", () => {
       mode: "dark",
     }));
     const { container } = render(
-      <ThemeCarousel
-        themes={many}
-        activeIndex={4}
-        onSelectIndex={vi.fn()}
-      />,
+      <ThemeCarousel themes={many} activeIndex={4} onSelectIndex={vi.fn()} />,
     );
 
     const cards = [

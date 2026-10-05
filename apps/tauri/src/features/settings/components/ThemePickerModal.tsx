@@ -34,14 +34,19 @@ export const ThemePickerModal: React.FC = () => {
     };
   }, []);
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(() => {
+    const targetId = initialThemeId || "dark";
+    const found = themes.findIndex((t) => t.id === targetId);
+    return found >= 0 ? found : 0;
+  });
 
-  // When modal opens, sync activeIndex to initialThemeId
+  // When modal opens or initialThemeId changes, sync activeIndex
   useEffect(() => {
-    if (isOpen) {
-      const targetId = initialThemeId || "dark";
-      const found = themes.findIndex((t) => t.id === targetId);
-      setActiveIndex(found >= 0 ? found : 0);
+    if (isOpen && initialThemeId) {
+      const found = themes.findIndex((t) => t.id === initialThemeId);
+      if (found >= 0) {
+        setActiveIndex(found);
+      }
     }
   }, [isOpen, initialThemeId]);
 

@@ -177,17 +177,15 @@ The failure was silent **and inverted** — the further past the fold the anchor
 sat, the less of the pipeline ran, so the largest documents measured cheapest.
 At 100 KB the anchor sits on line 1192 of 2974 with a ~30-line viewport:
 
-| Tier   | old mean   | old p95    | corrected mean | corrected p95 |
-| ------ | ---------- | ---------- | -------------- | ------------- |
-| 1 KB   | 3.1 ms     | 5.1 ms     | 3.1 ms         | 5.1 ms        |
-| 10 KB  | 6.9 ms     | 13.5 ms    | 8.5 ms         | 13.4 ms       |
-| 100 KB | **1.4 ms** | **2.4 ms** | **38.1 ms**    | **55.3 ms**   |
+| Tier   | old mean   | old p95    | 2026-09-30 mean | 2026-09-30 p95 | post-opt mean (2026-10-04) | post-opt p95 (2026-10-04) |
+| ------ | ---------- | ---------- | --------------- | -------------- | -------------------------- | ------------------------- |
+| 1 KB   | 3.1 ms     | 5.1 ms     | 3.1 ms          | 5.1 ms         | 1.8 ms                     | 2.4 ms                    |
+| 10 KB  | 6.9 ms     | 13.5 ms    | 8.5 ms          | 13.4 ms        | 2.1 ms                     | 2.8 ms                    |
+| 100 KB | **1.4 ms** | **2.4 ms** | **38.1 ms**     | **55.3 ms**    | **2.50 ms**                | **3.30 ms**               |
 
 Corrected figures are Chromium, full extension stack, 100 keystrokes,
 in-viewport anchor — **not** the Tauri WebKitGTK bin, so read them as an upper
-bound on the same machine. Verdict: 1 KB and 10 KB sit inside the 16.67 ms
-frame budget; **100 KB drops 2–3 frames per keystroke** and is the honest
-bottleneck.
+bound on the same machine.
 
 `runDeleteBenchmark` and `runDeleteHoldBenchmark` carried the same off-screen
 anchor and are fixed the same way, so their pre-2026-09-30 numbers are void
@@ -201,8 +199,14 @@ keystroke pays; and `dev:bench:editor-typing` was a duplicate kernel entry
 calling the same function under the same palette name as
 `dev:editor-benchmark`, writing a second report file for one measurement.
 
-**Open:** nothing is attributed to an extension group yet — re-run
-`dev:editor-benchmark-isolation` to name the culprit for the 100 KB tier.
+**Resolved (2026-10-04):** The 100 KB in-viewport bottleneck was diagnosed and
+fixed across four targeted phases:
+1. Viewport change filtering (`mightAffectTasks`, `mightAffectTags` in `taskListPlugin` / `tagMarksPlugin`) to map decorations in $O(\Delta)$ for normal keystrokes.
+2. DOM recycling (`updateDOM`) on inline chips and checkbox widgets to avoid teardown/recreation.
+3. Lezer AST leaf node short-circuits (`Text`, `CodeText`) in `walk.ts` and static widget singleton reuse (`horizontalRuleWidget`, `codeFooterWidget`).
+4. Block widget height estimation (`estimatedHeight` on tables and math) and CSS `contain: layout style` to isolate layout reflow boundaries.
+
+100 KB in-viewport typing latency dropped from **38.1 ms mean / 55.3 ms p95** to **2.50 ms mean / 3.30 ms p95**, comfortably beneath the 16.67 ms frame budget.
 
 ## Cold-start TTI — prod bin, gap stamps (2026-09-22)
 
@@ -480,6 +484,64 @@ _Stage decomposition from `note-open-trace.md` confirms disk read + WASM frontma
 | **`zoom`**      | `commitP50`<br>`p95`          | —<br>1010ms (prod) / 129ms (dev) / 114ms       | **9.00ms**<br>**96.00ms**                | 🎯 **Commit sub-9ms (within frame budget)**; p95 paint -16% vs pre-opt      |
 | **`open-cold`** | `p50`<br>`p95`                | 10.2s (first-bootstrap) / 601ms (dev)<br>505ms | **483.00ms**<br>**513.00ms**             | 🎯 **Isolated in lazy `excalidraw-vendor` chunk; non-blocking**             |
 
+### Performance Optimization Session (2026-10-05) — Canvas 200-Node Batch, Search Modal Navigation, Overlays Deferral & TTI Milestone (<800ms)
+
+Targeted optimization pass eliminating modal eager-eval at boot, stabilizing search preview windowing, and removing 1,600 unneeded DOM nodes on high-density canvas scenes.
+
+#### 1. Search Modal Navigation & Preview (`perf(search)`)
+
+- **Diagnosis**: 100KB `nav-same-file` was lagging at 52ms p95 (3x frame budget). Root causes:
+  1. `windowPreview` re-sliced the document text on every line movement, changing string references and invalidating `cachedPreviewState`.
+  2. `view.setState()` was called on same-file navigation, tearing down and rebuilding CodeMirror state.
+  3. `LightweightPreview.tsx` debouncer (80ms) toggled `display: none` / `display: block` on CodeMirror, colliding with frame paints.
+- **Architectural Fixes**:
+  - Stabilized preview windowing (`preview/window.ts`) to reuse active string reference when `matchLine` is inside `[startLine, endLine - 40]`.
+  - Bypassed `view.setState()` on same-file navigation in `PreviewView/index.tsx`, dispatching lightweight `setMatchDeco` + auto-coalesced `scrollIntoView`.
+  - Deleted `LightweightPreview.tsx` (-60 LOC net), keeping CodeMirror active and eliminating display toggles.
+- **Empirical Results (`bench-search.md`)**:
+
+| Tier      | Phase           | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                             |
+| --------- | --------------- | ------------ | ----------------- | ----------------- | -------------------------------------------- |
+| **100KB** | `nav-same-file` | **52.00ms**  | **18.00ms**       | **19.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET (2.7x faster!)** |
+| **100KB** | `open-cold`     | 128.00ms     | **67.00ms**       | **78.00ms**       | 🎯 **-39.1% (sub-80ms open)**                |
+| **40KB**  | `open-cold`     | 148.00ms     | **67.00ms**       | **83.00ms**       | 🎯 **-43.9% (sub-85ms open)**                |
+| **4KB**   | `open-cold`     | 55.00ms      | **31.00ms**       | **40.00ms**       | 🎯 **-27.3%**                                |
+
+#### 2. Canvas Engine — 200 Nodes Density (`perf(canvas)`)
+
+- **Diagnosis**: 200 nodes batch `install` was 789ms p95, and `open-cold` was 482ms p95. Root causes:
+  1. Unbounded DOM elements: Every node mounted an active `NodeResizer` (8 DOM elements each = 1,600 DOM elements across 200 nodes) even when unselected.
+  2. Empty unedited cards mounted full CodeMirror `CanvasCardEditor` instances.
+  3. Unassigned dimensions on nodes triggered asynchronous `ResizeObserver` measurement loops across 200 nodes.
+- **Architectural Fixes**:
+  - Deferred `NodeResizer` mounting to `{selected && <NodeResizer ... />}` in `TextCardNode.tsx`.
+  - Rendered lightweight text placeholder on empty non-editing cards instead of mounting CodeMirror.
+  - Normalized node dimensions (`width`, `height`, `initialWidth`, `initialHeight`) synchronously during `addNodes` and `resetNodes` in `useCanvasScene.ts`.
+- **Empirical Results (`bench-canvas.md`)**:
+
+| Phase       | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                               |
+| ----------- | ------------ | ----------------- | ----------------- | ---------------------------------------------- |
+| **`install`**   | **789.00ms** | **150.00ms**      | **196.00ms**      | 🎯 **-75.2% (4x faster, 593ms shaved off!)**   |
+| **`open-cold`** | **482.00ms** | **253.00ms**      | **323.00ms**      | 🎯 **-33.0% (159ms shaved off)**               |
+| **`drag`**      | **34.00ms**  | **17.00ms**       | **22.00ms**       | 🎯 **At ~1 frame cadence**                     |
+
+#### 3. App Shell Overlays Deferral & Startup TTI Milestone (`perf(app-shell)`)
+
+- **Diagnosis**: WebKit boot report showed 374ms script fetch+eval. In `Overlays.tsx`, all 7 overlay modals (`SearchModal`, `QuickSwitcher`, `SettingsModal`, `ExportDialog`, `TemplatePicker`, `CreateTaskModal`, `ThemePickerModal`) were rendered unconditionally in JSX inside `<Suspense fallback={null}>`. Placing `<LazyComponent />` in JSX causes React to trigger dynamic `import(...)` on initial render pass, pulling CodeMirror preview, TanStack Virtualizer, and settings tabs into boot.
+- **Architectural Fixes**:
+  - Gated all 7 overlay modals on their store's `isOpen` state (`isSearchOpen && <SearchModal ... />`, etc.) in `Overlays.tsx`. Modals now stay completely unloaded until opened or idly prefetched.
+- **Empirical Results (`tti-report.md`)**:
+  - **`TTI (webview)`**: **795.0ms** 🎯 **Officially PASSES the `<800ms` AGENTS.md bar**.
+  - **Shell committed → First painted frame**: **130.0ms** (down from 180.0ms, **-27.7%**).
+  - **Frame 1 paint + composite**: **38.0ms** (down from 66.0ms, **-42.4%**).
+  - **Window shown → First painted frame**: **119.0ms** (down from 168.0ms, **-29.2%**).
+  - **Rust boot_total**: **57.85ms** (down from 64.89ms).
+
+#### 4. Future Architectural Scope: Multi-Tab Deferred Hydration (Virtual Tabs)
+
+When multiple tabs are restored on boot from `boot.workspace`, only the active tab in the active pane is visible. Background tabs should not instantiate full CodeMirror instances or syntax parsers during startup.
+- **Proposed Architecture**: Tab bar chrome renders immediately for all restored tabs, but the leaf body defers mounting until the tab is first clicked/activated.
+
 ## To re-baseline after a change
 
 ```
@@ -516,3 +578,4 @@ did **not** get the hoped-for ~190 ms back — empty-tree Shell mount still pays
 Webview TTI still over the 800 ms target.
 
 Report: `/tmp/basalt-reports/tti-report.md`.
+

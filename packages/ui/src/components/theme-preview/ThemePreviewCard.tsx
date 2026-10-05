@@ -58,12 +58,10 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
         data-theme={theme.id}
         data-theme-mode={theme.mode}
         onClick={onClick}
-        // The 40px-blur shadow rides only the selected card: a large blurred
-        // shadow on every card is re-rastered as the fan moves, and the flank
-        // cards are occluded by their neighbours anyway.
-        className={`relative w-[560px] sm:w-[680px] md:w-[760px] h-[370px] sm:h-[440px] md:h-[480px] rounded-2xl border flex flex-col text-left select-none overflow-hidden transition-[border-color,opacity] duration-150 cursor-pointer ${
+        style={{ contain: "layout paint" }}
+        className={`relative w-[560px] sm:w-[680px] md:w-[760px] h-[370px] sm:h-[440px] md:h-[480px] rounded-2xl border flex flex-col text-left select-none overflow-hidden transition-[border-color] duration-150 cursor-pointer ${
           isSelected
-            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/70 shadow-2xl"
+            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/70 shadow-xl"
             : "border-[var(--sat-layout-border)] opacity-85 hover:opacity-100 hover:border-[var(--sat-text-muted)]/50 shadow-md"
         } bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] font-sans antialiased ${className}`}
       >

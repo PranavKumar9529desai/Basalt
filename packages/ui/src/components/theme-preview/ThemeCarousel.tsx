@@ -136,6 +136,9 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
                 // `visibility: hidden` alone also takes the staged card out of
                 // painting, hit-testing and the tab order.
                 visibility: staged ? "hidden" : undefined,
+                contentVisibility: staged ? "hidden" : undefined,
+                contain: "layout paint",
+                pointerEvents: staged ? "none" : undefined,
               }}
               className={`absolute ${isSelected ? "cursor-default" : "cursor-pointer"}`}
             >
@@ -149,12 +152,9 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
         })}
       </div>
 
-      {/* ── Active Theme Spotlight: Bold theme name with snappy keyframe swap ── */}
+      {/* ── Active Theme Spotlight: Bold theme name ── */}
       {activeTheme && (
-        <div
-          key={activeTheme.id}
-          className="mt-8 flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-150"
-        >
+        <div className="mt-8 flex flex-col items-center text-center">
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
             {activeTheme.label}
           </h2>
