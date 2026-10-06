@@ -83,6 +83,28 @@ Modal UI surfaces that render rich graphic previews across dozens of options (e.
 | **`step`** *(arrow slide to next theme)* | **13ms** | **93ms** | **109ms** | Smooth 60fps frame commit (13ms < 16.6ms) |
 | **`tap-storm`** *(10 rapid consecutive taps)* | — | **657ms** | **739ms** | No frame dropping or backlog |
 
+### 6. Isolated Leaf Boundaries & Entry Preload Gates
+
+Rich document leaves (whiteboards, kanban boards, node graphs, code editors) rely on specialized third-party runtimes (`@excalidraw/excalidraw`, `@xyflow/react`, `mermaid`, `@codemirror/*`). Allowing any of these to be statically imported on the initial startup path bloats the startup JavaScript bundle by multiple megabytes and degrades Time-to-Interactive (TTI).
+
+Basalt enforces clean leaf boundaries through three standing constraints:
+
+- **Component-Free Constant Modules**: Domain tokens, link prefixes, and format regexes are strictly isolated in leaf-level `constants.ts` or `types.ts` files, ensuring lightweight handlers (such as drag-and-drop or file resolution) never drag the heavy component tree into their importers.
+- **Dynamic Service Gateways**: Global and cross-feature orchestration services (`shared/useLeafServices.ts`) dynamically load heavy leaf functions via on-demand `import()` calls only when the specific action (such as generating an SVG export) is invoked.
+- **Automated Entry Preload Gates**: The build pipeline (`vite.config.ts`) machine-checks all root entry chunk dependencies via `assert-clean-entry-preload`, failing the build immediately if any forbidden heavy vendor is hoisted into `<link rel="modulepreload">`.
+
+**Empirical Startup & TTI Benchmarks (Linux Release Binary, Warm Boot):**
+
+| Metric | Leaked Preload Baseline | Clean Lazy Preload | Impact |
+|---|---|---|---|
+| **Root Entry Chunk Size** | 710 KB (+ 4.1 MB leaked vendor) | **346 KB** (isolated) | **-51.3% entry** (4.1 MB vendor deferred) |
+| **Document Load (`started → finished`)** | 467.9 ms | **128.2 ms** | **3.65× faster** |
+| **Scripts Fetch + Eval (`responseEnd → js_entry`)** | 436.0 ms | **300.0 ms** | **-136.0 ms** |
+| **Splash Screen Duration (`splash → painted`)** | 848.0 ms | **667.0 ms** | **-181.0 ms** |
+| **Webview TTI (`nav start → painted`)** | 874.0 ms | **689.0 ms** | **Target Met (<800ms)** |
+| **Document Load Milestone (`page_load_finished`)** | 1,554.3 ms | **950.9 ms** | **Sub-second milestone** |
+| **Rust Preboot (`rust:boot_total`)** | 87.8 ms | **66.5 ms** | Sub-100ms Tier 1 cache mount |
+
 ---
 
 ## Profiling & Bottleneck Hunting

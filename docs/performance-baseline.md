@@ -285,6 +285,16 @@ WebKit nav start (199 ms), focus lag (196 ms).
 variance (194–740 ms), defer `opener`/`dialog`/`clipboard` off spawn→setup,
 prefer `window_mapped` over focus for TTI math.
 
+### Bundle hygiene & entry preload leaks (2026-10-06)
+
+- **Problem diagnosed**: In production builds, `scripts fetch+eval` measured ~436ms. Inspection of `dist/index.html` revealed `excalidraw-vendor-*.js` (4.0 MB) and its 142 KB stylesheet were being preloaded upfront. The cause was transitive barrel contamination: `useLeafServices.ts` statically imported `getDrawingSvgPreview` from `features/drawing`, whose barrel re-exported `dropNote.ts`, which imported `DRAWING_NOTE_LINK_PREFIX` from `ExcalidrawWrapper.tsx`.
+- **Architectural remedy**:
+  1. **Pure constants**: Extracted `DRAWING_NOTE_LINK_PREFIX` and link regexes to standalone `features/drawing/constants.ts` (0 dependencies).
+  2. **Lazy service gateway**: Switched `useLeafServices.getDrawingSvg` to on-demand dynamic `import("../features/drawing")`.
+  3. **Build gate**: Added `assert-clean-entry-preload` plugin to `vite.config.ts` to hard-fail builds if `excalidraw-vendor`, `codemirror-vendor`, `mermaid-vendor`, `xyflow-vendor`, or `katex` ever leak into root entry imports.
+  4. **Lint guard**: Added `basalt/no-heavy-vendor-in-shell` rule in `oxlint-plugins/basalt-architecture.mjs` to flag any static import of heavy vendors in `shared/`, `app-shell/`, or `routes/`.
+- **Result**: Root entry chunk dropped from 710 KB to 346 KB, and the 4.1 MB vendor chunk was completely removed from the initial boot preload graph.
+
 ## Frontend surface baselines — `dev:bench` suite (ADR-053), prod bin, 2026-09-19
 
 First complete `dev:bench:all` — every surface ran, including drawing, and the

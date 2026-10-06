@@ -26,12 +26,12 @@ import { detectTheme } from "../lib/export";
 import { loadDefaultLibraries } from "../lib/defaultLibraries";
 import { useLeafServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
+import {
+  DRAWING_NOTE_LINK_PREFIX,
+  DRAWING_WIKI_LINK_RE,
+} from "../constants";
 
-/** Prefix for note links set on text elements (`element.link`). */
-export const DRAWING_NOTE_LINK_PREFIX = "basalt://note/" as const;
-
-/** `[[target]]` / `[[target|alias]]` anywhere in a text element's content. */
-export const DRAWING_WIKI_LINK_RE = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/;
+export { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE };
 
 /**
  * Once per session: the first wrapper mount merges vendored shape packs

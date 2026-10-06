@@ -3,7 +3,6 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import { pluginRuntime, type ExtensionSpec } from "../features/editor";
-import { getDrawingSvgPreview } from "../features/drawing";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
@@ -192,12 +191,14 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             return convertFileSrc(absPath); // asset:// works on macOS/Windows
           }
         : undefined,
-      getDrawingSvg: (path: string): Promise<string | null> =>
-        getDrawingSvgPreview(
+      getDrawingSvg: async (path: string): Promise<string | null> => {
+        const { getDrawingSvgPreview } = await import("../features/drawing");
+        return getDrawingSvgPreview(
           (p: string) =>
             invoke<{ data_json: string }>("read_drawing", { path: p }),
           path,
-        ),
+        );
+      },
       onToggleTask,
       onEditTask: editTaskRow,
       getPluginExtensions,

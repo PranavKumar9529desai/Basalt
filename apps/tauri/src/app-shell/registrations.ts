@@ -40,12 +40,49 @@ const CalendarView = lazy(() =>
 const AssetsView = lazy(() =>
   import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
 );
-const Markdown = lazy(() =>
-  import("../features/editor/components/EditorView").then((m) => {
+import type { BootResult } from "../features/vault";
+
+let editorPrefetchPromise: Promise<{
+  default: React.ComponentType<LeafProps>;
+}> | null = null;
+
+/**
+ * Speculative prefetch for the editor chunk on warm boots where an active
+ * markdown tab is restored. Fires as soon as invoke("boot") resolves so the
+ * 200ms chunk eval overlaps React's workspace mount.
+ */
+export function prefetchEditorChunk(): void {
+  if (!editorPrefetchPromise) {
+    editorPrefetchPromise = import(
+      "../features/editor/components/EditorView"
+    ).then((m) => {
+      ttiMark("editor_chunk_loaded");
+      return { default: m.EditorView };
+    });
+  }
+}
+
+/** Gate: only prefetch on warm boot with open markdown tabs — cold splash skips. */
+export function shouldPrefetchEditor(boot: BootResult): boolean {
+  if (!boot.vault_path) return false;
+  const snap = boot.workspace?.tabsWorkspace as
+    | { tabs?: Record<string, { leafType?: string }> }
+    | undefined;
+  if (snap?.tabs) {
+    const tabs = Object.values(snap.tabs);
+    if (tabs.length === 0) return false;
+    return tabs.some((t) => !t.leafType || t.leafType === "markdown");
+  }
+  return true;
+}
+
+const Markdown = lazy(() => {
+  if (editorPrefetchPromise) return editorPrefetchPromise;
+  return import("../features/editor/components/EditorView").then((m) => {
     ttiMark("editor_chunk_loaded");
     return { default: m.EditorView };
-  }),
-);
+  });
+});
 /** Shell-level wrapper — captures editor DOM commit for the mount profiler. */
 function MarkdownLeaf(props: LeafProps) {
   useLayoutEffect(() => {

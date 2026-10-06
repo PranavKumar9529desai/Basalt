@@ -7,7 +7,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { stemOf } from "@workspace/ui";
 import { getActiveDrawing } from "./activeDrawing";
-import { DRAWING_NOTE_LINK_PREFIX } from "../components/ExcalidrawWrapper";
+import { DRAWING_NOTE_LINK_PREFIX } from "../constants";
 
 /** Create a linked note card in the active drawing. False when no leaf is live. */
 export function drawingFileDrop(notePath: string): boolean {

@@ -34,6 +34,11 @@ The two rules that trip up most newcomers:
 - **The shell renders from registries, not hardcoded imports** — new panels and
   leaves register in `app-shell/registrations.ts` (ADR-018). You almost
   never edit `app-shell/SideDock.tsx` or the tab rendering to add a view.
+- **Heavy leaf runtimes stay lazy** — packages like `@excalidraw/excalidraw`,
+  `@codemirror/*`, `mermaid`, and `@xyflow/*` must never be statically imported
+  by shell or shared code. Constants live in `constants.ts` (not component files),
+  cross-feature services dynamically import on demand, and the build-time
+  `assert-clean-entry-preload` gate prevents leaks into entry preloads.
 
 Each feature directory has an `index.ts` barrel — the only legal import
 surface for other layers.

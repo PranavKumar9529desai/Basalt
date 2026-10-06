@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl } from "../shared";
 import { ttiMark } from "../app-shell/tti";
-import { Boot } from "../app-shell";
+import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
 import type { BootResult } from "../features/vault";
 
 interface LoaderData {
@@ -19,6 +19,9 @@ export const Route = createFileRoute("/")({
     void ensureMediaServerUrl();
     const boot = await bootPromise;
     ttiMark("boot_resolved");
+    if (shouldPrefetchEditor(boot)) {
+      prefetchEditorChunk();
+    }
     return { boot };
   },
   pendingComponent: function PendingLoader() {

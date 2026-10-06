@@ -382,6 +382,63 @@ const noStripVocabulary = {
   },
 };
 
+/**
+ * Rule: no-heavy-vendor-in-shell
+ *
+ * Shell, shared, and routes layers must NEVER statically import heavy vendor
+ * libraries (@excalidraw/*, mermaid, @xyflow/*, katex). Heavy modules must stay
+ * inside their isolated feature leaves and be dynamically imported (e.g.
+ * await import()) so they do not leak into the entry chunk's modulepreload.
+ *
+ * Type-only imports (import type ...) are exempt because they are elided at build time.
+ */
+const FORBIDDEN_SHELL_LAYERS = [
+  "/apps/tauri/src/shared/",
+  "/apps/tauri/src/app-shell/",
+  "/apps/tauri/src/routes/",
+];
+const HEAVY_VENDOR_PATTERNS = [
+  /^@excalidraw\//,
+  /^mermaid/,
+  /^@xyflow\//,
+  /^katex/,
+];
+
+const noHeavyVendorInShell = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inShell = FORBIDDEN_SHELL_LAYERS.some((layer) => file.includes(layer));
+    if (!inShell) return {};
+
+    const check = (node, sourceValue) => {
+      if (typeof sourceValue !== "string") return;
+      if (isTypeOnlyImport(node)) return;
+      const isHeavy = HEAVY_VENDOR_PATTERNS.some((pat) => pat.test(sourceValue));
+      if (!isHeavy) return;
+      context.report({
+        node,
+        message:
+          `Heavy vendor import in shell/shared/routes: "${sourceValue}". ` +
+          `Heavy libraries must never be statically imported by shell or shared services ` +
+          `to protect startup TTI. Lazy-load via dynamic import() instead.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source.value);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source.value);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -393,5 +450,6 @@ export default {
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,
     "no-deep-feature-imports": noDeepFeatureImports,
+    "no-heavy-vendor-in-shell": noHeavyVendorInShell,
   },
 };

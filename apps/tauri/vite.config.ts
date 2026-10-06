@@ -97,6 +97,33 @@ export default defineConfig(async () => ({
         }
       },
     },
+    {
+      name: "assert-clean-entry-preload",
+      generateBundle(_opts, bundle) {
+        const FORBIDDEN_ENTRY_PATTERNS = [
+          /excalidraw-vendor/,
+          /codemirror-vendor/,
+          /editor-controller/,
+          /mermaid-vendor/,
+          /xyflow-vendor/,
+          /katex/,
+        ];
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+          const leaked = (chunk.imports || []).filter((f) =>
+            FORBIDDEN_ENTRY_PATTERNS.some((pat) => pat.test(f)),
+          );
+          if (leaked.length > 0) {
+            this.error(
+              `\n🚨 [ENTRY PRELOAD LEAK] Heavy lazy vendor leaked into entry chunk '${chunk.fileName}':\n` +
+                `  Leaked: ${leaked.join(", ")}\n` +
+                `  Heavy leaf dependencies must stay off the boot critical path.\n` +
+                `  Check for static imports of components or barrels in shared/ or app-shell/.\n`,
+            );
+          }
+        }
+      },
+    },
     process.env.BUILD_DEBUG_CHUNKS && {
       name: "debug-chunk-edges",
       generateBundle(_opts, bundle) {

@@ -31,6 +31,8 @@
     // Feature barrel discipline — consumers outside a feature must import
     // from its index.ts, never its internals (CONVENTIONS §1.5).
     "basalt/no-deep-feature-imports": "error",
+    // Protect startup TTI — shell/shared/routes must never statically import heavy vendor runtimes.
+    "basalt/no-heavy-vendor-in-shell": "error",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",
