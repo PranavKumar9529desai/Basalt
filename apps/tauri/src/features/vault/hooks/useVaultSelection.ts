@@ -53,25 +53,31 @@ export function useVaultSelectionState(): VaultSelectionApi {
     ) => {
       const isMeta = Boolean(modifiers.metaKey || modifiers.ctrlKey);
       const isShift = Boolean(modifiers.shiftKey);
-      const next = new Set(selectedIds);
-      const indexById = new Map<string, number>();
-      visibleNodes.forEach((n, idx) => {
-        indexById.set(n.path, idx);
-      });
       const clickedId = node.id;
+      let next: Set<string>;
 
-      if (isShift && anchorId && indexById.has(anchorId)) {
-        const start = indexById.get(anchorId) ?? 0;
-        const end = indexById.get(clickedId) ?? start;
-        const [lo, hi] = start < end ? [start, end] : [end, start];
-        next.clear();
-        for (let i = lo; i <= hi; i++) next.add(visibleNodes[i].path);
+      if (isShift && anchorId) {
+        next = new Set();
+        let start = -1;
+        let end = -1;
+        for (let i = 0; i < visibleNodes.length; i++) {
+          const p = visibleNodes[i].path;
+          if (p === anchorId) start = i;
+          if (p === clickedId) end = i;
+          if (start !== -1 && end !== -1) break;
+        }
+        if (start !== -1 && end !== -1) {
+          const [lo, hi] = start < end ? [start, end] : [end, start];
+          for (let i = lo; i <= hi; i++) next.add(visibleNodes[i].path);
+        } else {
+          next.add(clickedId);
+        }
       } else if (isMeta) {
+        next = new Set(selectedIds);
         if (next.has(clickedId)) next.delete(clickedId);
         else next.add(clickedId);
       } else {
-        next.clear();
-        next.add(clickedId);
+        next = new Set([clickedId]);
         setAnchorId(clickedId);
       }
 

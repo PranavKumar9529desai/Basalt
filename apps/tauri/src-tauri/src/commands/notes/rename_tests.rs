@@ -245,3 +245,32 @@ fn rename_canvas_file_preserves_extension() {
     );
     assert!(!root.join("board.canvas").exists(), "old canvas removed");
 }
+
+#[test]
+fn rename_kanban_file_preserves_extension() {
+    let (root, state) = temp_vault();
+    let kanban_path = root.join("project.kanban.md");
+    let content = "---\nkanban-plugin: board\n---\n\n## Todo\n";
+    std::fs::write(&kanban_path, content).unwrap();
+    state
+        .vault
+        .write()
+        .unwrap()
+        .add_note(&kanban_path.to_string_lossy(), content);
+
+    let res = rename_note_impl(
+        &kanban_path.to_string_lossy(),
+        "sprint_42",
+        &state,
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(res.name, "sprint_42");
+    assert!(res.path.ends_with("sprint_42.kanban.md"));
+    assert!(
+        root.join("sprint_42.kanban.md").exists(),
+        "file renamed with .kanban.md preserved"
+    );
+    assert!(!root.join("project.kanban.md").exists(), "old kanban removed");
+}

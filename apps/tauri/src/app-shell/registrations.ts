@@ -53,12 +53,11 @@ let editorPrefetchPromise: Promise<{
  */
 export function prefetchEditorChunk(): void {
   if (!editorPrefetchPromise) {
-    editorPrefetchPromise = import(
-      "../features/editor/components/EditorView"
-    ).then((m) => {
-      ttiMark("editor_chunk_loaded");
-      return { default: m.EditorView };
-    });
+    editorPrefetchPromise =
+      import("../features/editor/components/EditorView").then((m) => {
+        ttiMark("editor_chunk_loaded");
+        return { default: m.EditorView };
+      });
   }
 }
 

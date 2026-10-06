@@ -42,8 +42,10 @@ export function createNodeCreators(deps: NodeCreatorsDeps): NodeCreators {
 
   const handleAddTextCard = (wx?: number, wy?: number) => {
     const center = flowCenter(scene);
-    const x = typeof wx === "number" && Number.isFinite(wx) ? Math.round(wx) : center.x;
-    const y = typeof wy === "number" && Number.isFinite(wy) ? Math.round(wy) : center.y;
+    const x =
+      typeof wx === "number" && Number.isFinite(wx) ? Math.round(wx) : center.x;
+    const y =
+      typeof wy === "number" && Number.isFinite(wy) ? Math.round(wy) : center.y;
     scene.addNode("text", { x, y });
   };
 

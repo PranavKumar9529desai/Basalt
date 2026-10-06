@@ -7,16 +7,18 @@
 use basalt_calendar::is_calendar_content;
 use basalt_drawing::is_drawing_content;
 use basalt_kanban::is_kanban_content;
-use basalt_types::{is_canvas_path, is_drawing_path, is_md_path, LeafKind};
+use basalt_types::{
+    is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, LeafKind,
+};
 use std::path::Path;
+
 /// Classify the document leaf a path opens as.
 ///
 /// - `.md`-suffixed path with content: content markers decide (drawing, then
-///   kanban, else markdown). No content (unindexed file): the `.excalidraw.md`
-///   suffix is a provisional drawing hint, otherwise markdown — consumers must
-///   reconcile with indexed truth when it lands.
-/// - `.canvas` → canvas, `.excalidraw` → drawing: their formats are their
-///   extensions; no marker ambiguity class exists.
+///   kanban, else markdown). No content (unindexed / fast scan): extension patterns
+///   decide (`.excalidraw.md` / `.drawing.md` -> drawing, `.kanban.md` -> kanban,
+///   `.calendar.md` -> calendar, otherwise markdown).
+/// - `.canvas` → canvas, `.excalidraw` → drawing, `.kanban` → kanban.
 /// - Anything else → markdown (attachments have no document leaf).
 pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
     if is_md_path(path) {
@@ -35,6 +37,10 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
             None => {
                 if is_drawing_path(path) {
                     LeafKind::Drawing
+                } else if is_kanban_path(path) {
+                    LeafKind::Kanban
+                } else if is_calendar_path(path) {
+                    LeafKind::Calendar
                 } else {
                     LeafKind::Markdown
                 }
@@ -44,6 +50,8 @@ pub fn classify_leaf(path: &Path, content: Option<&str>) -> LeafKind {
         LeafKind::Canvas
     } else if is_drawing_path(path) {
         LeafKind::Drawing
+    } else if is_kanban_path(path) {
+        LeafKind::Kanban
     } else {
         LeafKind::Markdown
     }
@@ -113,10 +121,22 @@ mod tests {
             classify_leaf(Path::new("notes.md"), None),
             LeafKind::Markdown
         );
-        // Provisional hint: excalidraw.md suffix says drawing until content arrives.
+        // Extension hints decide during fast scan before content is read
         assert_eq!(
             classify_leaf(Path::new("foo.excalidraw.md"), None),
             LeafKind::Drawing
+        );
+        assert_eq!(
+            classify_leaf(Path::new("foo.drawing.md"), None),
+            LeafKind::Drawing
+        );
+        assert_eq!(
+            classify_leaf(Path::new("board.kanban.md"), None),
+            LeafKind::Kanban
+        );
+        assert_eq!(
+            classify_leaf(Path::new("events.calendar.md"), None),
+            LeafKind::Calendar
         );
     }
     #[test]

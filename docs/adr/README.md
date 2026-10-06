@@ -57,7 +57,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [057](057-dynamic-plugin-leaf-types.md)                    | Dynamic plugin leaf types: extensible `LeafKind`, `register-leaf` WIT, `PluginLeafHost` container                     |
 | [058](058-sandboxed-iframe-leaf-ui.md)                     | Sandboxed iframe leaf UI: plugins ship a self-contained `ui/` bundle, bridged over `postMessage`                      |
 | [059](059-core-calendar-markdown-notes.md)                 | Core calendar: marker Markdown notes (`.md` + fenced `ics`), Rust core `basalt-calendar` — not the `.ics` plugin      |
-| [060](060-incremental-acid-vault-cache-redb.md)           | Incremental ACID vault cache: `VaultDb` with `redb`, atomic single-row saves, sub-0.05 ms graph neighborhood queries   |
+| [060](060-incremental-acid-vault-cache-redb.md)            | Incremental ACID vault cache: `VaultDb` with `redb`, atomic single-row saves, sub-0.05 ms graph neighborhood queries  |
 
 **Note:** the missing numbers (001, 006, 012–016) never existed or were
 superseded before this index was maintained.

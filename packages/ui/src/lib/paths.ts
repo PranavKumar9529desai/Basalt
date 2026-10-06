@@ -31,8 +31,20 @@ export function stemOf(path: string): string {
   if (/\.excalidraw\.md$/i.test(base)) {
     return base.slice(0, -".excalidraw.md".length);
   }
+  if (/\.drawing\.md$/i.test(base)) {
+    return base.slice(0, -".drawing.md".length);
+  }
+  if (/\.kanban\.md$/i.test(base)) {
+    return base.slice(0, -".kanban.md".length);
+  }
+  if (/\.calendar\.md$/i.test(base)) {
+    return base.slice(0, -".calendar.md".length);
+  }
   if (/\.excalidraw$/i.test(base)) {
     return base.slice(0, -".excalidraw".length);
+  }
+  if (/\.kanban$/i.test(base)) {
+    return base.slice(0, -".kanban".length);
   }
   const dotIndex = base.lastIndexOf(".");
   if (dotIndex <= 0) return base;
@@ -86,12 +98,32 @@ export function isCanvasPath(path: string): boolean {
 }
 
 /**
- * Checks if a path or filename is a Drawing document (`.excalidraw.md` or
- * `.excalidraw`). Case-insensitive.
+ * Checks if a path or filename is a Drawing document (`.excalidraw.md`,
+ * `.drawing.md`, or `.excalidraw`). Case-insensitive.
  */
 export function isDrawingPath(path: string): boolean {
   if (!path) return false;
-  return /\.excalidraw\.md$/i.test(path) || /\.excalidraw$/i.test(path);
+  return (
+    /\.excalidraw\.md$/i.test(path) ||
+    /\.drawing\.md$/i.test(path) ||
+    /\.excalidraw$/i.test(path)
+  );
+}
+
+/**
+ * Checks if a path or filename is a Kanban board (`.kanban.md` or `.kanban`). Case-insensitive.
+ */
+export function isKanbanPath(path: string): boolean {
+  if (!path) return false;
+  return /\.kanban\.md$/i.test(path) || /\.kanban$/i.test(path);
+}
+
+/**
+ * Checks if a path or filename is a Calendar document (`.calendar.md`). Case-insensitive.
+ */
+export function isCalendarPath(path: string): boolean {
+  if (!path) return false;
+  return /\.calendar\.md$/i.test(path);
 }
 
 /**

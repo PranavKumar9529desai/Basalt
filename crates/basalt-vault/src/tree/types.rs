@@ -36,12 +36,9 @@ pub struct FlatTreeNode {
     /// Lets the frontend render `▶ docs (3)` without extra data.
     pub child_count: u32,
 
-    /// Leaf kind (ADR-052): indexed truth from the indexed tree; the
-    /// deterministic extension kind (canvas/drawing) from the fast scan; and
-    /// **absent for `.md` paths from the fast scan** — those must resolve
-    /// through the backend (`resolve_note_kind`) because a content marker
-    /// (kanban/drawing) can override the extension. Skipped when `None` so
-    /// the 25k-row tree payload stays compact.
+    /// Leaf kind: extension-first deterministic classification from fast scan
+    /// (`LeafKind::Markdown`, `Canvas`, `Drawing`, `Kanban`, `Calendar`),
+    /// reconciled with content markers in the indexed tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaf_kind: Option<LeafKind>,
 }

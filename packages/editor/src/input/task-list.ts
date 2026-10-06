@@ -162,7 +162,9 @@ export class TaskCheckboxWidget extends WidgetType {
 
   updateDOM(dom: HTMLElement): boolean {
     const box = dom.querySelector<HTMLElement>(".cm-task-checkbox");
-    const input = dom.querySelector<HTMLInputElement>(".cm-task-checkbox-input");
+    const input = dom.querySelector<HTMLInputElement>(
+      ".cm-task-checkbox-input",
+    );
     if (!box || !input) return false;
 
     // If priority badge presence changed, let toDOM recreate

@@ -5,7 +5,6 @@ import type { FileChangeEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { segmentsOf } from "@workspace/ui";
 
-
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
   treeNodes: FlatTreeNode[];
@@ -142,7 +141,6 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
           const tree = decodeBinaryTree(raw);
           setTreeNodes(tree);
         } catch (err) {
-
           console.error("[useVaultTree] get_vault_tree failed:", err);
         }
       } while (refreshPendingRef.current);

@@ -247,7 +247,9 @@ routes/            (TanStack Router routes)
 - Pure utilities that cut across features or packages belong in `@workspace/ui` (`packages/ui/src/lib/`), NEVER in `shared/`.
 
 #### Lazy Leaf Boundaries & Pure Constants (Startup TTI Protection)
+
 Heavy leaf runtime engines (`@excalidraw/excalidraw`, `mermaid`, `@codemirror/*`, `@xyflow/*`, `katex`) must **never** leak into the root entry chunk's `<link rel="modulepreload">`:
+
 1. **Pure Constants**: UI components must never export domain constants, tokens, or regexes. A leaf wrapper importing heavy dependencies will pull them into any caller importing the constant. Keep constants in standalone `constants.ts` or `types.ts`.
 2. **Lazy Service Gateways**: Cross-feature or shared service hooks (e.g. `shared/useLeafServices.ts`) must dynamically import heavy feature methods via `await import(...)` inside the callback, rather than statically importing from the feature barrel.
 3. **Build-Time Entry Preload Gate**: Vite enforces this via `assert-clean-entry-preload` in `vite.config.ts`, failing `bun run build` if any forbidden heavy vendor lands in entry chunk imports.
@@ -269,7 +271,7 @@ future agents, so it is enforced, not recommended.
 | `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                     | In `apps/tauri/src/`                                                                                                            |
 | `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                         | In `apps/tauri/src/` (inline-disable comments for the documented exempt chrome)                                                 |
 | `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                           | Any identifier matching the banned patterns, minus data-compat exemptions                                                       |
-| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes         | In `apps/tauri/src/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
+| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes        | In `apps/tauri/src/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
 | `import/no-cycle`                                      | Module cycle > 20 hops                                                                                                   | Project module graph, multi-file                                                                                                |
 
 **Implication for agents:** never "fix" an architecture violation in code-only

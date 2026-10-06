@@ -3,8 +3,10 @@ import {
   basename,
   extensionOf,
   getVaultRelativePath,
+  isCalendarPath,
   isCanvasPath,
   isDrawingPath,
+  isKanbanPath,
   isMarkdownPath,
   normalizePath,
   segmentsOf,
@@ -43,12 +45,19 @@ describe("paths utility", () => {
       expect(stemOf("notes/untitled")).toBe("untitled");
     });
 
-    it("strips .excalidraw.md and .excalidraw extensions", () => {
+    it("strips compound extensions correctly", () => {
       expect(stemOf("sketch.excalidraw.md")).toBe("sketch");
       expect(stemOf("diagrams/architecture.EXCALIDRAW.MD")).toBe(
         "architecture",
       );
+      expect(stemOf("flowchart.drawing.md")).toBe("flowchart");
+      expect(stemOf("FLOWCHART.DRAWING.MD")).toBe("FLOWCHART");
+      expect(stemOf("sprint.kanban.md")).toBe("sprint");
+      expect(stemOf("SPRINT.KANBAN.MD")).toBe("SPRINT");
+      expect(stemOf("events.calendar.md")).toBe("events");
+      expect(stemOf("EVENTS.CALENDAR.MD")).toBe("EVENTS");
       expect(stemOf("whiteboard.excalidraw")).toBe("whiteboard");
+      expect(stemOf("board.kanban")).toBe("board");
     });
 
     it("handles multiple dots correctly", () => {
@@ -75,11 +84,29 @@ describe("paths utility", () => {
     it("identifies drawing files case-insensitively", () => {
       expect(isDrawingPath("diagram.excalidraw.md")).toBe(true);
       expect(isDrawingPath("sketch.EXCALIDRAW.MD")).toBe(true);
+      expect(isDrawingPath("diagram.drawing.md")).toBe(true);
+      expect(isDrawingPath("sketch.DRAWING.MD")).toBe(true);
       expect(isDrawingPath("scene.excalidraw")).toBe(true);
       expect(isDrawingPath("scene.EXCALIDRAW")).toBe(true);
       expect(isDrawingPath("note.md")).toBe(false);
       expect(isDrawingPath("board.canvas")).toBe(false);
       expect(isDrawingPath("")).toBe(false);
+    });
+
+    it("identifies kanban files case-insensitively", () => {
+      expect(isKanbanPath("board.kanban.md")).toBe(true);
+      expect(isKanbanPath("board.KANBAN.MD")).toBe(true);
+      expect(isKanbanPath("board.kanban")).toBe(true);
+      expect(isKanbanPath("board.KANBAN")).toBe(true);
+      expect(isKanbanPath("note.md")).toBe(false);
+      expect(isKanbanPath("")).toBe(false);
+    });
+
+    it("identifies calendar files case-insensitively", () => {
+      expect(isCalendarPath("events.calendar.md")).toBe(true);
+      expect(isCalendarPath("events.CALENDAR.MD")).toBe(true);
+      expect(isCalendarPath("events.md")).toBe(false);
+      expect(isCalendarPath("")).toBe(false);
     });
   });
 

@@ -84,7 +84,6 @@ export function FileTree({
         }) satisfies FileNode,
     );
 
-
     // The renaming node replaces its row in place with an editing input. Notes
     // show their stem (the backend re-appends .md); folders show their name.
     if (renamingNode) {

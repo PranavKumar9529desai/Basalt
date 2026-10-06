@@ -11,7 +11,8 @@ use basalt_kanban::{
 };
 
 use super::common::{
-    index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
+    first_available_untitled_name, index_upsert, register_self_writes, resolve_parent_dir,
+    resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -122,7 +123,8 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
 }
 
 /// Create a new untitled board (`Untitled.md`, `Untitled 1.md`, …) under the
-/// given parent directory, with the canonical three-lane shell.
+/// Create a new untitled `.kanban.md` file with `kanban-plugin: board` frontmatter
+/// under the given parent directory, with the canonical three-lane shell.
 #[tauri::command]
 pub fn create_untitled_kanban(
     parent: Option<String>,
@@ -141,27 +143,44 @@ pub fn create_untitled_kanban(
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
-    for i in 0u32..=99 {
-        let name = if i == 0 {
-            "Untitled".to_string()
-        } else {
-            format!("Untitled {i}")
-        };
+    let name = first_available_untitled_name(&parent_dir, |dir, name| {
+        Ok(dir.join(format!("{name}.kanban.md")).exists())
+    })?;
 
-        let file_path = parent_dir.join(format!("{name}.md"));
-        if file_path.exists() {
-            continue;
-        }
+    let file_path = parent_dir.join(format!("{name}.kanban.md"));
 
-        let (abs_path, clean_name) =
-            write_markdown_note(&state, &parent_dir, &name, &create_untitled_board())?;
-        return Ok(CreateKanbanResult {
-            path: abs_path.to_string_lossy().to_string(),
-            name: clean_name,
-        });
+    if !parent_dir.exists() {
+        std::fs::create_dir_all(&parent_dir)
+            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
     }
 
-    Err(AppError::Other(
-        "too many untitled boards (Untitled through Untitled 99 all exist)".to_string(),
-    ))
+    let content = create_untitled_board();
+
+    register_self_writes(&state, std::slice::from_ref(&file_path));
+    if let Err(e) = atomic_write_file(&file_path, &content) {
+        if let Ok(mut guard) = state.self_writes.lock() {
+            guard.remove(&file_path);
+        }
+        return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
+
+    let abs_path = file_path
+        .canonicalize()
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
+        .to_string_lossy()
+        .to_string();
+
+    {
+        let mut vault = state
+            .vault
+            .write()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault.add_note(&abs_path, &content);
+    }
+    index_upsert(&state, &abs_path, &content);
+
+    Ok(CreateKanbanResult {
+        path: abs_path,
+        name,
+    })
 }

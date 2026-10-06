@@ -1,10 +1,7 @@
 export { CommandPalette } from "./components/CommandPalette";
 export { EditorView } from "./components/EditorView";
 export { PasteAsPicker } from "./components/PasteAsPicker";
-export {
-  getPendingPasteAs,
-  subscribePasteAsPicker,
-} from "./lib/pasteAsPicker";
+export { getPendingPasteAs, subscribePasteAsPicker } from "./lib/pasteAsPicker";
 export {
   useActiveNoteStore,
   useRenameSignalStore,

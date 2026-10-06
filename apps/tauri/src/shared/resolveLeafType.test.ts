@@ -50,67 +50,54 @@ describe("resolveLeafType", () => {
     mockedInvoke.mockReset();
   });
   it("uses the extension fast path without any IPC — non-markdown paths only", async () => {
-    mockedInvoke.mockResolvedValue("markdown");
     // `.excalidraw` / `.canvas` are unambiguous: extension decides.
     expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
     expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
-  it("never short-circuits on an md-suffixed path, even a drawing-looking one", async () => {
-    // `.excalidraw.md` is plain markdown storage (ADR-052): the back-end
-    // decides from content — a stale `.md` rename must not be a drawing.
-    mockedInvoke.mockResolvedValue("markdown");
-    expect(await resolveLeafType("diagram.excalidraw.md")).toBe("markdown");
-    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
-      path: "diagram.excalidraw.md",
-    });
+  it("routes drawing-suffixed md paths to drawing without any IPC", async () => {
+    expect(await resolveLeafType("diagram.excalidraw.md")).toBe("drawing");
+    expect(await resolveLeafType("flowchart.drawing.md")).toBe("drawing");
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  it("routes kanban-suffixed paths to kanban without any IPC", async () => {
+    expect(await resolveLeafType("board.kanban.md")).toBe("kanban");
+    expect(await resolveLeafType("board.kanban")).toBe("kanban");
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  it("routes calendar-suffixed paths to calendar without any IPC", async () => {
+    expect(await resolveLeafType("events.calendar.md")).toBe("calendar");
+    expect(mockedInvoke).not.toHaveBeenCalled();
+  });
+
+  it("resolves standard md notes to markdown immediately without any IPC", async () => {
+    expect(await resolveLeafType("notes.md")).toBe("markdown");
+    expect(await resolveLeafType("A Architecto Excepteur Voluptas.md")).toBe(
+      "markdown",
+    );
+    expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("consumes the indexed leaf-kind payload without any IPC", async () => {
-    mockedInvoke.mockResolvedValue("drawing");
     expect(await resolveLeafType("carfleet.md", "drawing")).toBe("drawing");
     expect(await resolveLeafType("board.md", "kanban")).toBe("kanban");
     expect(await resolveLeafType("events.md", "calendar")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
-  it("routes a renamed drawing (.md carrying the marker) to the drawing leaf", async () => {
-    mockedInvoke.mockResolvedValue("drawing");
-    expect(await resolveLeafType("carfleet.md")).toBe("drawing");
+
+  it("queries the backend for non-standard/unrecognized extensions when leafKind is absent", async () => {
+    mockedInvoke.mockResolvedValue("custom");
+    expect(await resolveLeafType("data_blob")).toBe("custom");
     expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
-      path: "carfleet.md",
-    });
-  });
-  it("routes a renamed kanban board (.md carrying the kanban marker) to the kanban leaf", async () => {
-    mockedInvoke.mockResolvedValue("kanban");
-    expect(await resolveLeafType("board.md")).toBe("kanban");
-    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
-      path: "board.md",
+      path: "data_blob",
     });
   });
 
-  it("routes a marker calendar note (.md carrying the calendar marker) to the calendar leaf", async () => {
-    mockedInvoke.mockResolvedValue("calendar");
-    expect(await resolveLeafType("events.md")).toBe("calendar");
-    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
-      path: "events.md",
-    });
-  });
-  it("keeps plain markdown as markdown", async () => {
-    mockedInvoke.mockResolvedValue("markdown");
-    expect(await resolveLeafType("notes.md")).toBe("markdown");
-  });
-
-  it("falls back to markdown when classification errors", async () => {
+  it("falls back to markdown when backend classification errors", async () => {
     mockedInvoke.mockRejectedValue(new Error("io"));
-    expect(await resolveLeafType("gone.md")).toBe("markdown");
-  });
-
-  it("ignores a null payload and asks the backend", async () => {
-    mockedInvoke.mockResolvedValue("drawing");
-    expect(await resolveLeafType("carfleet.md", null)).toBe("drawing");
-    expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
-      path: "carfleet.md",
-    });
+    expect(await resolveLeafType("unknown_file")).toBe("markdown");
   });
 });

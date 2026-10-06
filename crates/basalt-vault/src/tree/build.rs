@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::{is_md_path, is_searchable_path, LeafKind};
+use basalt_types::{is_searchable_path, LeafKind};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_leaf;
@@ -143,15 +143,9 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         };
         if ft.is_file() && is_searchable_path(path) {
             let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
-            // Fast scan reads no content: emit the deterministic kind for
-            // non-`.md` paths, and NOTHING for `.md` — a content marker
-            // (renamed board/drawing) can override the extension, so the
-            // frontend must resolve those through the backend.
-            let leaf_kind = if is_md_path(path) {
-                None
-            } else {
-                Some(classify_leaf(path, None))
-            };
+            // Fast scan reads no content: classify deterministically by extension
+            // (.md -> Markdown, .canvas -> Canvas, .excalidraw/.drawing.md -> Drawing, etc.).
+            let leaf_kind = Some(classify_leaf(path, None));
             insert_path(&mut root, &parts, leaf_kind);
         }
     }
@@ -383,21 +377,10 @@ mod tests {
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
 
-        // Fast scan intentionally omits `leaf_kind` on `.md` files (content
-        // markers like renamed boards can override the extension), while the
-        // indexed tree resolves it fully. Compare structure only.
-        let strip_kind = |tree: Vec<FlatTreeNode>| -> Vec<FlatTreeNode> {
-            tree.into_iter()
-                .map(|mut n| {
-                    n.leaf_kind = None;
-                    n
-                })
-                .collect()
-        };
+        // Fast scan emits the same structure and extension leaf_kind as the vault index.
         assert_eq!(
-            strip_kind(via_vault),
-            strip_kind(via_disk),
-            "fast scan must emit the same tree structure as the vault index"
+            via_vault, via_disk,
+            "fast scan must emit the same tree as the vault index"
         );
     }
 

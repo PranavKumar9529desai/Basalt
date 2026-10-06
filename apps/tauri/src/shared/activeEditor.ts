@@ -15,11 +15,7 @@ import { keybindingService } from "@workspace/keybindings";
 import { useActiveNoteStore } from "../features/editor";
 import { editorControllerRegistry } from "../features/editor";
 import type { EditorController } from "../features/editor";
-import {
-  findLeaf,
-  useTabsStore,
-  type TabModel,
-} from "../features/tabs";
+import { findLeaf, useTabsStore, type TabModel } from "../features/tabs";
 
 /** The controller of the currently active pane, or null when it isn't an
  *  editor pane (or isn't mounted yet). */

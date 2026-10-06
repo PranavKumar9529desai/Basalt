@@ -1,8 +1,10 @@
 import { cn } from "@workspace/ui/lib/utils";
 import { type FC, memo } from "react";
 import {
+  isCalendarPath,
   isCanvasPath,
   isDrawingPath,
+  isKanbanPath,
   isMarkdownPath,
   stemOf,
 } from "../../lib/paths";
@@ -61,8 +63,10 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
       !isFolder && (node.leafKind === "drawing" || isDrawingPath(node.name));
     const isCanvas =
       !isFolder && (node.leafKind === "canvas" || isCanvasPath(node.name));
-    const isKanban = !isFolder && node.leafKind === "kanban";
-    const isCalendar = !isFolder && node.leafKind === "calendar";
+    const isKanban =
+      !isFolder && (node.leafKind === "kanban" || isKanbanPath(node.name));
+    const isCalendar =
+      !isFolder && (node.leafKind === "calendar" || isCalendarPath(node.name));
 
     const leafKind = isFolder
       ? "folder"

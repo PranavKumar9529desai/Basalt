@@ -3,7 +3,16 @@ import { decodeBinaryTree } from "./binaryTree";
 
 describe("decodeBinaryTree", () => {
   it("returns array if input is already FlatTreeNode[]", () => {
-    const raw = [{ name: "test.md", path: "/v/test.md", relPath: "test.md", kind: "file" as const, depth: 0, childCount: 0 }];
+    const raw = [
+      {
+        name: "test.md",
+        path: "/v/test.md",
+        relPath: "test.md",
+        kind: "file" as const,
+        depth: 0,
+        childCount: 0,
+      },
+    ];
     expect(decodeBinaryTree(raw)).toEqual(raw);
   });
 

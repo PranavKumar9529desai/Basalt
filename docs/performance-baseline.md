@@ -201,6 +201,7 @@ calling the same function under the same palette name as
 
 **Resolved (2026-10-04):** The 100 KB in-viewport bottleneck was diagnosed and
 fixed across four targeted phases:
+
 1. Viewport change filtering (`mightAffectTasks`, `mightAffectTags` in `taskListPlugin` / `tagMarksPlugin`) to map decorations in $O(\Delta)$ for normal keystrokes.
 2. DOM recycling (`updateDOM`) on inline chips and checkbox widgets to avoid teardown/recreation.
 3. Lezer AST leaf node short-circuits (`Text`, `CodeText`) in `walk.ts` and static widget singleton reuse (`horizontalRuleWidget`, `codeFooterWidget`).
@@ -522,12 +523,12 @@ Targeted optimization pass eliminating modal eager-eval at boot, stabilizing sea
   - Deleted `LightweightPreview.tsx` (-60 LOC net), keeping CodeMirror active and eliminating display toggles.
 - **Empirical Results (`bench-search.md`)**:
 
-| Tier      | Phase           | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                             |
-| --------- | --------------- | ------------ | ----------------- | ----------------- | -------------------------------------------- |
+| Tier      | Phase           | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                              |
+| --------- | --------------- | ------------ | ----------------- | ----------------- | --------------------------------------------- |
 | **100KB** | `nav-same-file` | **52.00ms**  | **18.00ms**       | **19.00ms**       | 🎯 **AT 16.67ms FRAME BUDGET (2.7x faster!)** |
-| **100KB** | `open-cold`     | 128.00ms     | **67.00ms**       | **78.00ms**       | 🎯 **-39.1% (sub-80ms open)**                |
-| **40KB**  | `open-cold`     | 148.00ms     | **67.00ms**       | **83.00ms**       | 🎯 **-43.9% (sub-85ms open)**                |
-| **4KB**   | `open-cold`     | 55.00ms      | **31.00ms**       | **40.00ms**       | 🎯 **-27.3%**                                |
+| **100KB** | `open-cold`     | 128.00ms     | **67.00ms**       | **78.00ms**       | 🎯 **-39.1% (sub-80ms open)**                 |
+| **40KB**  | `open-cold`     | 148.00ms     | **67.00ms**       | **83.00ms**       | 🎯 **-43.9% (sub-85ms open)**                 |
+| **4KB**   | `open-cold`     | 55.00ms      | **31.00ms**       | **40.00ms**       | 🎯 **-27.3%**                                 |
 
 #### 2. Canvas Engine — 200 Nodes Density (`perf(canvas)`)
 
@@ -541,11 +542,11 @@ Targeted optimization pass eliminating modal eager-eval at boot, stabilizing sea
   - Normalized node dimensions (`width`, `height`, `initialWidth`, `initialHeight`) synchronously during `addNodes` and `resetNodes` in `useCanvasScene.ts`.
 - **Empirical Results (`bench-canvas.md`)**:
 
-| Phase       | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                               |
-| ----------- | ------------ | ----------------- | ----------------- | ---------------------------------------------- |
-| **`install`**   | **789.00ms** | **150.00ms**      | **196.00ms**      | 🎯 **-75.2% (4x faster, 593ms shaved off!)**   |
-| **`open-cold`** | **482.00ms** | **253.00ms**      | **323.00ms**      | 🎯 **-33.0% (159ms shaved off)**               |
-| **`drag`**      | **34.00ms**  | **17.00ms**       | **22.00ms**       | 🎯 **At ~1 frame cadence**                     |
+| Phase           | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                             |
+| --------------- | ------------ | ----------------- | ----------------- | -------------------------------------------- |
+| **`install`**   | **789.00ms** | **150.00ms**      | **196.00ms**      | 🎯 **-75.2% (4x faster, 593ms shaved off!)** |
+| **`open-cold`** | **482.00ms** | **253.00ms**      | **323.00ms**      | 🎯 **-33.0% (159ms shaved off)**             |
+| **`drag`**      | **34.00ms**  | **17.00ms**       | **22.00ms**       | 🎯 **At ~1 frame cadence**                   |
 
 #### 3. App Shell Overlays Deferral & Startup TTI Milestone (`perf(app-shell)`)
 
@@ -571,15 +572,16 @@ Targeted optimization pass eliminating modal eager-eval at boot, stabilizing sea
   - Latched step transitions through a unified requestAnimationFrame frame gate to eliminate tap-storm backlog.
 - **Empirical Results (`bench-theme-carousel.md` isolated run)**:
 
-| Phase | commitP50 | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict |
-|---|---|---|---|---|---|
-| **`open`** | — | 305.00ms | **204.00ms** | **244.00ms** | 🎯 **-20.0% p95** (sub-250ms mount & paint) |
-| **`step`** | **13.00ms** | 163.00ms | **93.00ms** | **109.00ms** | 🎯 **-33.1% p95** (commit under 16.6ms frame budget) |
-| **`tap-storm`** | — | 985.00ms | **657.00ms** | **739.00ms** | 🎯 **-25.0% p95** (queue backlog resolved) |
+| Phase           | commitP50   | Baseline p95 | **Optimized p50** | **Optimized p95** | Target / Verdict                                     |
+| --------------- | ----------- | ------------ | ----------------- | ----------------- | ---------------------------------------------------- |
+| **`open`**      | —           | 305.00ms     | **204.00ms**      | **244.00ms**      | 🎯 **-20.0% p95** (sub-250ms mount & paint)          |
+| **`step`**      | **13.00ms** | 163.00ms     | **93.00ms**       | **109.00ms**      | 🎯 **-33.1% p95** (commit under 16.6ms frame budget) |
+| **`tap-storm`** | —           | 985.00ms     | **657.00ms**      | **739.00ms**      | 🎯 **-25.0% p95** (queue backlog resolved)           |
 
 #### 5. Future Architectural Scope: Multi-Tab Deferred Hydration (Virtual Tabs)
 
 When multiple tabs are restored on boot from `boot.workspace`, only the active tab in the active pane is visible. Background tabs should not instantiate full CodeMirror instances or syntax parsers during startup.
+
 - **Proposed Architecture**: Tab bar chrome renders immediately for all restored tabs, but the leaf body defers mounting until the tab is first clicked/activated.
 
 ## To re-baseline after a change
@@ -618,4 +620,3 @@ did **not** get the hoped-for ~190 ms back — empty-tree Shell mount still pays
 Webview TTI still over the 800 ms target.
 
 Report: `/tmp/basalt-reports/tti-report.md`.
-

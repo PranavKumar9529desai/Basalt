@@ -50,6 +50,7 @@ benchmark correction" and
 
 **Resolution (2026-10-04).** The in-viewport bottleneck was diagnosed and
 resolved across four architectural phases:
+
 1. **Targeted Viewport Change-Filtering:** `taskListPlugin` and `tagMarksPlugin`
    now filter incoming edits using `mightAffectTasks` and `mightAffectTags`
    guards. Keystrokes that cannot alter tasks or tags bypass viewport AST

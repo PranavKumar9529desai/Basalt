@@ -290,8 +290,14 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             {/* Leaf Header (Navigation & Breadcrumbs — matches LeafHeader.tsx) */}
             <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-3 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]/60 text-xs">
               <div className="flex items-center gap-1 text-[var(--sat-text-muted)]">
-                <IconChevronLeft size={14} className="opacity-60 cursor-default" />
-                <IconChevronRight size={14} className="opacity-40 cursor-default" />
+                <IconChevronLeft
+                  size={14}
+                  className="opacity-60 cursor-default"
+                />
+                <IconChevronRight
+                  size={14}
+                  className="opacity-40 cursor-default"
+                />
               </div>
 
               {/* Centered Note Title */}

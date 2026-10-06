@@ -374,6 +374,7 @@ hysteresis); a `previewScheduler` defers idle rebuilds. `requestPreviewRebuild`
 is the one sanctioned synchronous catch-up for the boot-time WASM parse race.
 
 The live-preview and input engine incorporates four key performance pillars:
+
 - **Change-Filtered Viewport Plugins:** `taskListPlugin` and `tagMarksPlugin` guard edits with regex pre-checks (`mightAffectTasks`, `mightAffectTags`), skipping viewport scans and mapping decorations in $O(\Delta)$ for ordinary keystrokes.
 - **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.

@@ -9,7 +9,9 @@
 ## Active Workstream: 25k Vault Warm Boot & Note-Open ANR Resolution (2026-10-06)
 
 ### 1. Problem Statement
+
 When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1`), clicking any file in the sidebar (e.g. `A Architecto Excepteur Voluptas.md`):
+
 - Fails to open the file in the center editor (editor stays pitch black).
 - Freezes the UI event loop, triggering Hyprland/Wayland's **"Application Not Responding" (ANR)** modal.
 - In contrast, the smaller 79-note vault (`/home/pranav/Documents/obsidian`) opens notes immediately.
@@ -19,6 +21,7 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
 ### 2. Root Cause Analysis & Key Findings
 
 #### A. The ADR-052 Flaw: Unnecessary IPC Round-Trips for Plain `.md` Notes
+
 - In `crates/basalt-vault/src/tree/build.rs` (`fast_scan_flat_tree`), line 150:
   ```rust
   let leaf_kind = if is_md_path(path) {
@@ -40,6 +43,7 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
 - The IPC traffic and lock contention stall the webview event loop, exceeding Wayland's 5-second `xdg_wm_base.ping` timeout.
 
 #### B. Selection Overhead on Every Click
+
 - In `apps/tauri/src/features/vault/hooks/useVaultSelection.ts` (`handleSelect`):
   On **every single click**, the code iterates all 25,022 nodes:
   ```ts
@@ -51,6 +55,7 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
   Allocating a 25k-entry JavaScript `Map` on plain clicks (where Shift is not pressed) creates unnecessary GC pressure and execution latency on the UI thread.
 
 #### C. Cache Load Latency (29 MB Bincode)
+
 - The current `.bincode` cache stores the full in-memory `Vault` data structures (deeply nested `HashMap`s of frontmatter, tags, links, and backlinks).
 - Synchronous or background deserialization of 29 MB requires allocating hundreds of thousands of heap objects, taking ~1.7 seconds.
 
@@ -59,6 +64,7 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
 ### 3. Architectural Direction & Plan
 
 #### Phase A: Extension-First Deterministic Classification (Fixes Note Open & Eliminates IPC)
+
 1. **Rust `fast_scan_flat_tree` (`crates/basalt-vault/src/tree/build.rs`)**:
    - Change line 150 to use `classify_leaf(path, None)`:
      - Plain `*.md` / `*.markdown` -> `LeafKind::Markdown`
@@ -74,12 +80,14 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
    - Only compute range indices when `modifiers.shiftKey` is `true`. Plain single clicks skip map allocation completely.
 
 #### Phase B: Super-Fast Cache Hydration (Architectural Target)
+
 - Investigate zero-copy / memory-mapped caching (e.g. `rkyv` or memory-mapped flat buffers) for the 25k graph so cache load drops from 1.7s to <50ms without massive heap re-allocation.
 - The 550KB binary flat tree (`BTRE` format from Phase 2) already provides instant tree hydration.
 
 ---
 
 ### 4. Implementation & Verification Status (Completed 2026-10-06)
+
 - [x] **Rust `fast_scan_flat_tree` (`crates/basalt-vault/src/tree/build.rs`)**:
   - Changed line 150 to `Some(classify_leaf(path, None))` so all files are tagged with their deterministic extension kind on boot (`Markdown`, `Drawing`, `Canvas`, `Kanban`, `Calendar`).
   - Added `.drawing.md`, `is_kanban_path`, and `is_calendar_path` helpers to `basalt-types` and `classify_leaf`.
@@ -108,6 +116,7 @@ When testing with a 25,000-note root vault (`/home/pranav/Documents/temp_vault_1
 ---
 
 ### 5. Persistent Cache Architecture: Phase B (ACID Incremental `VaultDb` with `redb`)
+
 - [x] **ADR Evaluation**: Evaluated `rkyv` and `memmap2` against safe, crash-resilient alternatives. Rejected `rkyv`/`memmap2` due to parallel type complexity (`Archived*`), Unix `SIGBUS` hazards, and Windows kernel file-locking preventing atomic file updates.
 - [x] **`VaultDb` Engine (`crates/basalt-vault/src/db.rs`)**:
   - Implemented embedded, ACID transactional key-value store using pure-Rust `redb`.

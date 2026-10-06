@@ -77,11 +77,11 @@ Modal UI surfaces that render rich graphic previews across dozens of options (e.
 
 **Empirical Performance (48 Themes Benchmark):**
 
-| Phase | commitP50 | p50 | p95 | Verdict |
-|---|---|---|---|---|
-| **`open`** *(modal mount & 1st paint)* | — | **204ms** | **244ms** | Instant visual response |
-| **`step`** *(arrow slide to next theme)* | **13ms** | **93ms** | **109ms** | Smooth 60fps frame commit (13ms < 16.6ms) |
-| **`tap-storm`** *(10 rapid consecutive taps)* | — | **657ms** | **739ms** | No frame dropping or backlog |
+| Phase                                         | commitP50 | p50       | p95       | Verdict                                   |
+| --------------------------------------------- | --------- | --------- | --------- | ----------------------------------------- |
+| **`open`** _(modal mount & 1st paint)_        | —         | **204ms** | **244ms** | Instant visual response                   |
+| **`step`** _(arrow slide to next theme)_      | **13ms**  | **93ms**  | **109ms** | Smooth 60fps frame commit (13ms < 16.6ms) |
+| **`tap-storm`** _(10 rapid consecutive taps)_ | —         | **657ms** | **739ms** | No frame dropping or backlog              |
 
 ### 6. Isolated Leaf Boundaries & Entry Preload Gates
 
@@ -95,15 +95,15 @@ Basalt enforces clean leaf boundaries through three standing constraints:
 
 **Empirical Startup & TTI Benchmarks (Linux Release Binary, Warm Boot):**
 
-| Metric | Leaked Preload Baseline | Clean Lazy Preload | + Warm Editor Prefetch | Cumulative Impact |
-|---|---|---|---|---|
-| **Root Entry Chunk Size** | 710 KB (+ 4.1 MB leaked vendor) | **346 KB** (isolated) | **346 KB** (isolated) | **-51.3% entry** (4.1 MB vendor deferred) |
-| **Document Load (`started → finished`)** | 467.9 ms | **128.2 ms** | **134.0 ms** | **3.5× faster** |
-| **Scripts Fetch + Eval (`responseEnd → js_entry`)** | 436.0 ms | **300.0 ms** | **300.0 ms** | **-136.0 ms** |
-| **Shell Committed → First Painted Frame** | 285.0 ms | 285.0 ms | **169.0 ms** | **-116.0 ms (-40.7%)** |
-| **Splash Screen Duration (`splash → painted`)** | 848.0 ms | 667.0 ms | **591.0 ms** | **-257.0 ms (-30.3%)** |
-| **Webview TTI (`nav start → painted`)** | 874.0 ms | 689.0 ms | **614.0 ms** | **-260.0 ms (Target Met: <800ms)** |
-| **Rust Preboot (`rust:boot_total`)** | 87.8 ms | 66.5 ms | **82.0 ms** | Sub-100ms Tier 1 cache mount |
+| Metric                                              | Leaked Preload Baseline         | Clean Lazy Preload    | + Warm Editor Prefetch | Cumulative Impact                         |
+| --------------------------------------------------- | ------------------------------- | --------------------- | ---------------------- | ----------------------------------------- |
+| **Root Entry Chunk Size**                           | 710 KB (+ 4.1 MB leaked vendor) | **346 KB** (isolated) | **346 KB** (isolated)  | **-51.3% entry** (4.1 MB vendor deferred) |
+| **Document Load (`started → finished`)**            | 467.9 ms                        | **128.2 ms**          | **134.0 ms**           | **3.5× faster**                           |
+| **Scripts Fetch + Eval (`responseEnd → js_entry`)** | 436.0 ms                        | **300.0 ms**          | **300.0 ms**           | **-136.0 ms**                             |
+| **Shell Committed → First Painted Frame**           | 285.0 ms                        | 285.0 ms              | **169.0 ms**           | **-116.0 ms (-40.7%)**                    |
+| **Splash Screen Duration (`splash → painted`)**     | 848.0 ms                        | 667.0 ms              | **591.0 ms**           | **-257.0 ms (-30.3%)**                    |
+| **Webview TTI (`nav start → painted`)**             | 874.0 ms                        | 689.0 ms              | **614.0 ms**           | **-260.0 ms (Target Met: <800ms)**        |
+| **Rust Preboot (`rust:boot_total`)**                | 87.8 ms                         | 66.5 ms               | **82.0 ms**            | Sub-100ms Tier 1 cache mount              |
 
 ### 7. Warm Boot vs. Cold Boot Prefetching
 

@@ -14,10 +14,7 @@ import {
 import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
 import { useTaskModalStore } from "../features/tasks";
-import {
-  getPendingPasteAs,
-  subscribePasteAsPicker,
-} from "../features/editor";
+import { getPendingPasteAs, subscribePasteAsPicker } from "../features/editor";
 import {
   PluginModalDialog,
   PluginNoticeContainer,

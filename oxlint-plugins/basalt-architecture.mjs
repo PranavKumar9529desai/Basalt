@@ -408,13 +408,17 @@ const noHeavyVendorInShell = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    const inShell = FORBIDDEN_SHELL_LAYERS.some((layer) => file.includes(layer));
+    const inShell = FORBIDDEN_SHELL_LAYERS.some((layer) =>
+      file.includes(layer),
+    );
     if (!inShell) return {};
 
     const check = (node, sourceValue) => {
       if (typeof sourceValue !== "string") return;
       if (isTypeOnlyImport(node)) return;
-      const isHeavy = HEAVY_VENDOR_PATTERNS.some((pat) => pat.test(sourceValue));
+      const isHeavy = HEAVY_VENDOR_PATTERNS.some((pat) =>
+        pat.test(sourceValue),
+      );
       if (!isHeavy) return;
       context.report({
         node,

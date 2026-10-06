@@ -12,6 +12,11 @@ const baseTheme = EditorView.theme({
     fontFamily: "var(--sat-font-sans)",
     fontOpticalSizing: "auto",
     fontFeatureSettings: '"cv01", "ss01"',
+    // Layout boundary: prevents editor line geometry/measurement reflows from bubbling up
+    // to the parent split-panes, dock, ribbon, or status-bar.
+    contain: "layout style",
+    // Fast text shaping: disables costly algorithmic synthetic bold/italic transformations.
+    fontSynthesis: "none",
   },
   ".cm-scroller": {
     overflowY: "auto",

@@ -22,7 +22,11 @@ fn sanitize_name(raw: &str) -> AppResult<String> {
     let mut name = raw.trim().to_string();
     for ext in [
         ".excalidraw.md",
+        ".drawing.md",
+        ".kanban.md",
+        ".calendar.md",
         ".excalidraw",
+        ".kanban",
         ".canvas",
         ".md",
         ".markdown",
@@ -92,8 +96,25 @@ fn rename_note_impl(
                 ".excalidraw.md",
                 file_name[..file_name.len() - 14].to_string(),
             )
+        } else if lower.ends_with(".drawing.md") {
+            (
+                ".drawing.md",
+                file_name[..file_name.len() - 11].to_string(),
+            )
+        } else if lower.ends_with(".kanban.md") {
+            (
+                ".kanban.md",
+                file_name[..file_name.len() - 10].to_string(),
+            )
+        } else if lower.ends_with(".calendar.md") {
+            (
+                ".calendar.md",
+                file_name[..file_name.len() - 12].to_string(),
+            )
         } else if lower.ends_with(".excalidraw") {
             (".excalidraw", file_name[..file_name.len() - 11].to_string())
+        } else if lower.ends_with(".kanban") {
+            (".kanban", file_name[..file_name.len() - 7].to_string())
         } else if lower.ends_with(".canvas") {
             (".canvas", file_name[..file_name.len() - 7].to_string())
         } else {

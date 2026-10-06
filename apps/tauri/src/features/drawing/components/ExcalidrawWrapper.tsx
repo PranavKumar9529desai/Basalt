@@ -26,10 +26,7 @@ import { detectTheme } from "../lib/export";
 import { loadDefaultLibraries } from "../lib/defaultLibraries";
 import { useLeafServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
-import {
-  DRAWING_NOTE_LINK_PREFIX,
-  DRAWING_WIKI_LINK_RE,
-} from "../constants";
+import { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE } from "../constants";
 
 export { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE };
 

@@ -15,14 +15,10 @@ export function useCanvasModals({ scene }: UseCanvasModalsOptions) {
 
   const addFileNode = useCallback(
     (filePath: string, fileType?: "image" | "audio" | "file") => {
-      scene.addNode(
-        "file",
-        undefined,
-        {
-          file: filePath,
-          fileType,
-        },
-      );
+      scene.addNode("file", undefined, {
+        file: filePath,
+        fileType,
+      });
     },
     [scene],
   );

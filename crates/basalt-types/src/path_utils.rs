@@ -31,10 +31,17 @@ pub fn sanitize_path_for_fs(path: &str) -> PathBuf {
 /// `"/vault/notes/borrow-checker.md"` → `Some("borrow-checker")`
 /// `"/vault/canvases/board.canvas"` → `Some("board")`
 /// `"/vault/diagrams/arch.excalidraw.md"` → `Some("arch")`
+/// `"/vault/boards/sprint.kanban.md"` → `Some("sprint")`
 #[inline]
 pub fn stem_of(path: &str) -> Option<&str> {
     let stem = Path::new(path).file_stem()?.to_str()?;
     if let Some(stripped) = stem.strip_suffix(".excalidraw") {
+        Some(stripped)
+    } else if let Some(stripped) = stem.strip_suffix(".drawing") {
+        Some(stripped)
+    } else if let Some(stripped) = stem.strip_suffix(".kanban") {
+        Some(stripped)
+    } else if let Some(stripped) = stem.strip_suffix(".calendar") {
         Some(stripped)
     } else {
         Some(stem)
@@ -86,23 +93,46 @@ pub fn is_canvas_path(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("canvas"))
 }
 
-/// True when the path is a drawing document (`.excalidraw.md` or `.excalidraw`).
+/// True when the path is a drawing document (`.excalidraw.md`, `.drawing.md`, or `.excalidraw`).
 #[inline]
 pub fn is_drawing_path(path: &Path) -> bool {
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
     name.get(name.len().saturating_sub(14)..)
         .is_some_and(|s| s.eq_ignore_ascii_case(".excalidraw.md"))
+        || name
+            .get(name.len().saturating_sub(11)..)
+            .is_some_and(|s| s.eq_ignore_ascii_case(".drawing.md"))
         || path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("excalidraw"))
 }
 
+/// True when the path is a kanban board (`.kanban.md` or `.kanban`).
+#[inline]
+pub fn is_kanban_path(path: &Path) -> bool {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    name.get(name.len().saturating_sub(10)..)
+        .is_some_and(|s| s.eq_ignore_ascii_case(".kanban.md"))
+        || path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("kanban"))
+}
+
+/// True when the path is a calendar document (`.calendar.md`).
+#[inline]
+pub fn is_calendar_path(path: &Path) -> bool {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    name.get(name.len().saturating_sub(12)..)
+        .is_some_and(|s| s.eq_ignore_ascii_case(".calendar.md"))
+}
+
 /// True for document kinds the vault indexes and the tree shows:
-/// Markdown notes, canvas, and drawing (`.ics` files are plain assets again).
+/// Markdown notes, canvas, drawing, and kanban (`.ics` files are plain assets again).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path)
+    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path) || is_kanban_path(path)
 }
 
 /// True when the path has a `.pdf` extension (case-insensitive).
@@ -285,6 +315,10 @@ mod tests {
     fn stem_of_excalidraw_suffix() {
         assert_eq!(stem_of("sketch.excalidraw.md"), Some("sketch"));
         assert_eq!(stem_of("drawing.excalidraw"), Some("drawing"));
+        assert_eq!(stem_of("flowchart.drawing.md"), Some("flowchart"));
+        assert_eq!(stem_of("board.kanban.md"), Some("board"));
+        assert_eq!(stem_of("board.kanban"), Some("board"));
+        assert_eq!(stem_of("schedule.calendar.md"), Some("schedule"));
     }
 
     #[test]
@@ -316,8 +350,26 @@ mod tests {
         assert!(is_drawing_path(Path::new("SKETCH.EXCALIDRAW")));
         assert!(is_drawing_path(Path::new("diagram.excalidraw.md")));
         assert!(is_drawing_path(Path::new("DIAGRAM.EXCALIDRAW.MD")));
+        assert!(is_drawing_path(Path::new("flowchart.drawing.md")));
+        assert!(is_drawing_path(Path::new("FLOWCHART.DRAWING.MD")));
         assert!(!is_drawing_path(Path::new("note.md")));
         assert!(!is_drawing_path(Path::new("board.canvas")));
+    }
+
+    #[test]
+    fn is_kanban_path_variants() {
+        assert!(is_kanban_path(Path::new("board.kanban")));
+        assert!(is_kanban_path(Path::new("BOARD.KANBAN")));
+        assert!(is_kanban_path(Path::new("project.kanban.md")));
+        assert!(is_kanban_path(Path::new("PROJECT.KANBAN.MD")));
+        assert!(!is_kanban_path(Path::new("note.md")));
+    }
+
+    #[test]
+    fn is_calendar_path_variants() {
+        assert!(is_calendar_path(Path::new("schedule.calendar.md")));
+        assert!(is_calendar_path(Path::new("SCHEDULE.CALENDAR.MD")));
+        assert!(!is_calendar_path(Path::new("note.md")));
     }
 
     #[test]
