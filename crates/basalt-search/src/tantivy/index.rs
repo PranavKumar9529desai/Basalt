@@ -95,7 +95,24 @@ impl TantivyIndex {
             .reload_policy(ReloadPolicy::OnCommitWithDelay)
             .try_into()?;
 
-        let writer = index.writer(50_000_000)?; // 50 MB heap
+        let writer = match index.writer(50_000_000) {
+            Ok(w) => w,
+            Err(e) => {
+                let lockfile = dir.join(".tantivy-writer.lock");
+                let meta_lock = dir.join(".tantivy-meta.lock");
+                if lockfile.exists() || meta_lock.exists() {
+                    eprintln!(
+                        "[search] clearing stale tantivy lockfile at {}",
+                        dir.display()
+                    );
+                    let _ = std::fs::remove_file(&lockfile);
+                    let _ = std::fs::remove_file(&meta_lock);
+                    index.writer(50_000_000)?
+                } else {
+                    return Err(e.into());
+                }
+            }
+        };
 
         Ok(Self {
             index,
@@ -695,4 +712,31 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].leaf_kind, basalt_types::LeafKind::Drawing);
     }
+
+    #[test]
+    fn test_stale_lockfile_auto_recovery() {
+        let dir = tempdir().unwrap();
+        {
+            let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+            idx.update_document(
+                "/vault/test.md",
+                "test",
+                "hello world",
+                "",
+                &basalt_types::LeafKind::Markdown,
+            )
+            .unwrap();
+            idx.commit().unwrap();
+        }
+
+        // Simulate abrupt process exit leaving stale lockfile behind
+        std::fs::write(dir.path().join(".tantivy-writer.lock"), b"stale-lock").unwrap();
+
+        // Reopening should auto-clear the lock and retain existing documents
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        assert_eq!(idx.doc_count(), 1);
+        let (results, _) = idx.search("hello", 10).unwrap();
+        assert_eq!(results.len(), 1);
+    }
 }
+
