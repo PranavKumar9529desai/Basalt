@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use basalt_vault::{fast_scan_flat_tree, indexer::index_directory, VaultCache};
+use basalt_vault::{fast_scan_flat_tree, indexer::index_directory, VaultCache, VaultDb};
 use serde::Serialize;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::cache::cache_path;
+use crate::cache::{cache_path, db_path};
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -25,6 +25,22 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
     let vault = index_directory(Path::new(&vault_path));
     let note_count = vault.note_count();
 
+    // 1. Persist to VaultDb in a single atomic transaction
+    let redb_file = db_path(&app, &vault_path);
+    if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+        let mut batch: Vec<(&str, u64, &basalt_types::FileMetadata)> = Vec::new();
+        let notes: Vec<(basalt_graph::NodeId, &str, &basalt_types::FileMetadata)> =
+            vault.notes().collect();
+        for (_id, path, meta) in &notes {
+            let mtime = basalt_types::mtime_secs(Path::new(*path)).unwrap_or(0);
+            batch.push((*path, mtime, *meta));
+        }
+        if let Err(e) = db.batch_upsert_notes(&batch) {
+            eprintln!("[vault-db] reindex batch upsert failed: {e}");
+        }
+    }
+
+    // 2. Persist legacy cache for fallback
     let cache = VaultCache::build(&vault_path, vault);
     let cache_file = cache_path(&app, &vault_path);
     if let Err(e) = cache.save(&cache_file) {
