@@ -202,7 +202,10 @@ Canonical locations for known shared utilities:
 | `mtime_secs(path) → Option<u64>`    | `basalt-types`               | Used by vault, search             |
 | `is_md_path(path) → bool`           | `basalt-types`               | Used by vault (5 places), search  |
 | `is_canvas_path(path) → bool`       | `basalt-types`               | Used by vault (3 places), search  |
-| `is_note_path(path) → bool`         | `basalt-types`               | Union of md + canvas + drawing    |
+| `is_drawing_path(path) → bool`      | `basalt-types`               | Drawing/excalidraw path detector  |
+| `is_kanban_path(path) → bool`       | `basalt-types`               | Kanban board path detector        |
+| `is_calendar_path(path) → bool`     | `basalt-types`               | Calendar note path detector       |
+| `is_note_path(path) → bool`         | `basalt-types`               | Union of all note types           |
 | Frontmatter fence bounds            | `basalt-parser::frontmatter` | One detector, consumed by all     |
 | Wikilink `[[…]]` scanner            | `basalt-parser`              | One grammar, all consumers import |
 | TypedValue comparison               | `basalt-types::value`        | Type owns its operations (§12.9)  |

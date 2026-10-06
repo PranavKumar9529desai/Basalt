@@ -92,6 +92,8 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |
 | **plugin adapter**       | App-side concrete implementation of a plugin port                         | `AppVaultPort`, `AppStoragePort`                    |
 | **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment              |
+| **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-060)      | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
+| **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-046)   | `encode_flat_tree_binary`, `decodeBinaryTree`       |
 
 Rules for every new component, hook, store, and file:
 

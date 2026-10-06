@@ -198,7 +198,7 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **🚫 No cross-feature or upward imports** — features never import each other; features NEVER import `shared/` or `app-shell/`; wiring goes through `shared/` (types-only exception via `types.ts`)
 - **Every feature folder has `index.ts`** — the only legal import surface for other layers
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
-- **Shared path utilities**: always use `{ basename, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing
+- **Shared path utilities**: always use `{ basename, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing
 
 ---
 

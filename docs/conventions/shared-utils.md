@@ -16,7 +16,9 @@ import {
   segmentsOf, // "folder/note.md" → ["folder", "note.md"]
   isMarkdownPath, // true for .md / .markdown
   isCanvasPath, // true for .canvas
-  isDrawingPath, // true for .drawing.md / .excalidraw.md
+  isDrawingPath, // true for .drawing.md / .excalidraw.md / .drawing / .excalidraw
+  isKanbanPath, // true for .kanban.md / .kanban
+  isCalendarPath, // true for .calendar.md / .calendar
   normalizePath, // normalizes backslashes to forward slashes and trims leading/trailing slashes
   pathWithoutExt, // "folder/note.md" → "folder/note"
 } from "@workspace/ui";
