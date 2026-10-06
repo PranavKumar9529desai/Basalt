@@ -192,6 +192,57 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
     collect_ui_marks().into_iter().collect()
 }
 
+/// Spawns a background thread to deserialize the binary cache (29MB bincode)
+/// and initialize search + mtime sync off the TTI critical path.
+fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
+    let _ = std::thread::Builder::new()
+        .name("cache-loader".into())
+        .spawn(move || {
+            let state = app.state::<AppState>();
+            let t = Instant::now();
+            match crate::cache::load_cached_vault(&vault_path, &state, &app) {
+                Ok((note_count, known_mtimes)) => {
+                    eprintln!(
+                        "[cache] background load finished in {:.1}ms ({} notes)",
+                        t.elapsed().as_secs_f64() * 1000.0,
+                        note_count
+                    );
+                    let index_dir = crate::cache::search_index_dir(&app, &vault_path);
+                    let paths: Vec<String> = {
+                        if let Ok(vault) = state.vault.read() {
+                            vault.note_paths()
+                        } else {
+                            Vec::new()
+                        }
+                    };
+                    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, paths) {
+                        if let Ok(mut search_guard) = state.search.write() {
+                            *search_guard = Some(search_state);
+                        }
+                    }
+                    crate::core::indexing::start_background_mtime_sync(
+                        &state,
+                        &app,
+                        vault_path,
+                        known_mtimes,
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
+                    let tree = fast_scan_flat_tree(Path::new(&vault_path));
+                    let paths: Vec<String> = tree
+                        .into_iter()
+                        .filter(|n| n.kind == basalt_vault::NodeKind::File)
+                        .map(|n| n.path)
+                        .collect();
+                    if !paths.is_empty() {
+                        crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+                    }
+                }
+            }
+        });
+}
+
 /// The full boot pipeline. Shared by the `boot` command and the speculative
 /// preboot thread (ADR-020).
 fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
@@ -286,68 +337,35 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         (tree, started.elapsed())
     });
 
-    // Loading the cache is also the validity check. Do not deserialize the
-    // same cache twice just to validate it and then populate state.
-    let cached = {
+    // Fast header check (<0.05ms): check if binary cache exists and is valid.
+    // The 29MB bincode payload is deserialized on a background thread so warm boot
+    // TTI stays under 100ms.
+    let has_cache = {
         let t = Instant::now();
-        let result =
-            crate::cache::load_cached_vault_timed(&vault_path, state, app, Some(&mut timings)).ok();
-        phase(&mut timings, "rust:vault_load_or_index", t);
-        result
+        let valid = crate::cache::has_valid_cache(app, &vault_path);
+        phase(&mut timings, "rust:cache_header_check", t);
+        valid
     };
 
-    if let Some((note_count, known_mtimes)) = cached {
-        // ── Mode 1: warm cache hit → O(1) cache load (<20ms) ──
-        // Fast search init (<10ms): open tantivy index + nucleo scorer immediately.
-        let t = Instant::now();
-        let index_dir = crate::cache::search_index_dir(app, &vault_path);
-        let paths: Vec<String> = {
-            let vault = state
-                .vault
-                .read()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
-            vault.note_paths()
-        };
+    if has_cache {
+        // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
+        spawn_background_cache_load(app.clone(), vault_path.clone());
 
-        let search_state = match basalt_search::SearchState::open_fast(&index_dir, paths.clone()) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                eprintln!("[boot] fast search init failed: {e}");
-                None
-            }
-        };
-
-        if let Ok(mut search_guard) = state.search.write() {
-            *search_guard = search_state;
-        }
-        phase(&mut timings, "rust:search_init_fast", t);
-
-        let (mut tree, tree_duration) = tree_handle
+        let (tree, tree_duration) = tree_handle
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
         phase_duration(&mut timings, "rust:build_flat_tree", tree_duration);
 
-        if let Ok(vault) = state.vault.read() {
-            for node in &mut tree {
-                if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                    node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
-                }
-            }
-        }
+        let note_count = tree
+            .iter()
+            .filter(|n| n.kind == basalt_vault::NodeKind::File)
+            .count();
 
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
-
-        // Spawn background mtime sync to reconcile any disk changes without blocking boot
-        crate::core::indexing::start_background_mtime_sync(
-            state,
-            app,
-            vault_path.clone(),
-            known_mtimes,
-        );
 
         Ok(BootResult {
             vault_path: Some(vault_path),
@@ -459,55 +477,21 @@ pub fn set_vault(
 
     // ADR-046: Two-tier set_vault — branch on cache state.
     // The load itself validates the cache; avoid a second full bincode decode.
-    let cached = crate::cache::load_cached_vault(&vault_path, &state, &app).ok();
+    let has_cache = crate::cache::has_valid_cache(&app, &vault_path);
 
-    if let Some((note_count, known_mtimes)) = cached {
-        // ── Mode 1: warm cache → instant load + background mtime sync ──
-        // Initialise the search index.
-        {
-            use crate::cache::search_index_dir;
-            use basalt_search::SearchState;
-
-            let index_dir = search_index_dir(&app, &vault_path);
-
-            if let Ok(mut search_guard) = state.search.write() {
-                *search_guard = None;
-            }
-
-            let paths: Vec<String> = {
-                let vault = state
-                    .vault
-                    .read()
-                    .map_err(|_| AppError::LockPoisoned("vault"))?;
-                vault.note_paths()
-            };
-
-            let search_state = match SearchState::open_fast(&index_dir, paths.clone()) {
-                Ok(s) => Some(s),
-                Err(e) => {
-                    eprintln!("[set_vault] search index fast open failed: {e}");
-                    None
-                }
-            };
-
-            if let Ok(mut search_guard) = state.search.write() {
-                *search_guard = search_state;
-            }
-        }
+    if has_cache {
+        // ── Mode 1: warm cache → background deserialization, instant switch (<100ms) ──
+        spawn_background_cache_load(app.clone(), vault_path.clone());
 
         let tree = tree_handle
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
+        let note_count = tree
+            .iter()
+            .filter(|n| n.kind == basalt_vault::NodeKind::File)
+            .count();
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
-
-        // Spawn background mtime sync
-        crate::core::indexing::start_background_mtime_sync(
-            &state,
-            &app,
-            vault_path.clone(),
-            known_mtimes,
-        );
 
         let boot_result = BootResult {
             vault_path: Some(vault_path),
@@ -525,7 +509,7 @@ pub fn set_vault(
             *guard = Some(boot_result.clone());
         }
 
-        Ok(boot_result)
+        Ok(slim(boot_result))
     } else {
         // ── Mode 2: cold boot → fast scan + fused background indexing ──
         let tree = tree_handle
@@ -570,7 +554,7 @@ pub fn set_vault(
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
-        Ok(BootResult {
+        let boot_result = BootResult {
             vault_path: Some(vault_path),
             note_count,
             status: "cold_boot".into(),
@@ -579,7 +563,13 @@ pub fn set_vault(
             workspace,
             timings: HashMap::new(),
             indexing: true,
-        })
+        };
+
+        if let Ok(mut guard) = preboot_mutex().lock() {
+            *guard = Some(boot_result.clone());
+        }
+
+        Ok(slim(boot_result))
     }
 }
 

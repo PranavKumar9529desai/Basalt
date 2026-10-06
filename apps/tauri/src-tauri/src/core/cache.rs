@@ -32,6 +32,12 @@ pub(crate) fn cache_path(app: &tauri::AppHandle, vault_path: &str) -> PathBuf {
         .join(cache_filename(vault_path))
 }
 
+/// Fast (<0.05ms) check if a binary cache exists and is valid without deserializing.
+pub fn has_valid_cache(app: &tauri::AppHandle, vault_path: &str) -> bool {
+    let path = cache_path(app, vault_path);
+    VaultCache::is_valid_header(&path)
+}
+
 /// Fast O(1) cache load (<20ms).
 /// Populates `state.vault` directly from the binary cache without running
 /// synchronous disk scans or cache reserialization during boot.

@@ -100,6 +100,24 @@ impl VaultCache {
         Ok(())
     }
 
+    /// Fast (<0.05ms) check if a binary cache exists and has a valid magic header
+    /// and compatible version, without deserializing the full payload.
+    pub fn is_valid_header(cache_path: &Path) -> bool {
+        let Ok(file) = std::fs::File::open(cache_path) else {
+            return false;
+        };
+        let mut reader = std::io::BufReader::new(file);
+        let mut magic = [0u8; 4];
+        if reader.read_exact(&mut magic).is_err() || &magic != CACHE_MAGIC {
+            return false;
+        }
+        let mut version_bytes = [0u8; 4];
+        if reader.read_exact(&mut version_bytes).is_err() {
+            return false;
+        }
+        u32::from_le_bytes(version_bytes) == CACHE_VERSION
+    }
+
     /// Load and deserialize a binary cache from `cache_path`.
     /// Returns `None` if the file is missing (silent — first run), or logs a
     /// `[cache] reject …` reason and returns `None` for any present-but-unusable
