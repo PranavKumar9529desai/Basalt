@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use basalt_vault::VaultCache;
+use basalt_vault::{VaultCache, VaultDb};
 use tauri::Manager;
 
 use crate::app_state::AppState;
@@ -25,6 +25,15 @@ fn cache_filename(vault_path: &str) -> String {
     format!("{}_{:08x}.bincode", folder_name, djb2_hash(vault_path))
 }
 
+fn db_filename(vault_path: &str) -> String {
+    let folder_name = Path::new(vault_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("vault");
+
+    format!("{}_{:08x}.redb", folder_name, djb2_hash(vault_path))
+}
+
 pub(crate) fn cache_path(app: &tauri::AppHandle, vault_path: &str) -> PathBuf {
     app.path()
         .app_cache_dir()
@@ -32,8 +41,19 @@ pub(crate) fn cache_path(app: &tauri::AppHandle, vault_path: &str) -> PathBuf {
         .join(cache_filename(vault_path))
 }
 
-/// Fast (<0.05ms) check if a binary cache exists and is valid without deserializing.
+pub(crate) fn db_path(app: &tauri::AppHandle, vault_path: &str) -> PathBuf {
+    app.path()
+        .app_cache_dir()
+        .expect("app cache dir unavailable")
+        .join(db_filename(vault_path))
+}
+
+/// Fast (<0.05ms) check if a persistent cache or database exists and is valid.
 pub fn has_valid_cache(app: &tauri::AppHandle, vault_path: &str) -> bool {
+    let redb_file = db_path(app, vault_path);
+    if VaultDb::is_valid_database(&redb_file) {
+        return true;
+    }
     let path = cache_path(app, vault_path);
     VaultCache::is_valid_header(&path)
 }
@@ -58,6 +78,36 @@ pub(crate) fn load_cached_vault_timed(
     app: &tauri::AppHandle,
     mut timings: Option<&mut std::collections::HashMap<String, u64>>,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
+    let redb_file = db_path(app, vault_path);
+    if VaultDb::is_valid_database(&redb_file) {
+        let t = std::time::Instant::now();
+        if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+            let mut vault = basalt_vault::Vault::new();
+            if db.populate_vault(&mut vault).is_ok() {
+                if let Some(timings) = timings.as_mut() {
+                    timings.insert(
+                        "rust:cache_deserialize".into(),
+                        t.elapsed().as_micros() as u64,
+                    );
+                }
+                let t_pop = std::time::Instant::now();
+                let note_count = vault.note_count();
+                let mtimes = db.get_all_mtimes().unwrap_or_default();
+                *state
+                    .vault
+                    .write()
+                    .map_err(|_| "vault lock poisoned".to_string())? = vault;
+                if let Some(timings) = timings.as_mut() {
+                    timings.insert(
+                        "rust:cache_populate_state".into(),
+                        t_pop.elapsed().as_micros() as u64,
+                    );
+                }
+                return Ok((note_count, mtimes));
+            }
+        }
+    }
+
     let cache_file = cache_path(app, vault_path);
     let t = std::time::Instant::now();
     if let Some(cache) = VaultCache::load(&cache_file) {

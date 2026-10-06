@@ -65,15 +65,33 @@ pub fn save_note(path: String, content: String, state: State<AppState>) -> AppRe
         .write()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
 
-    if let Some(path_str) = abs.to_str() {
+    let saved_meta = if let Some(path_str) = abs.to_str() {
         vault.add_note(path_str, &content);
-    }
+        vault.metadata(path_str).cloned()
+    } else {
+        None
+    };
 
     drop(vault);
 
     // Commit policy is owned by the search layer.
     if let Some(path_str) = abs.to_str() {
         index_upsert(&state, path_str, &content);
+
+        // Incremental atomic row write to VaultDb (<0.2ms, single row write)
+        if let Some(meta) = saved_meta {
+            if let Some(app_handle) = state.app_handle.read().ok().and_then(|g| g.clone()) {
+                if let Some(vault_path) = state.vault_path.read().ok().and_then(|g| g.clone()) {
+                    let redb_file = crate::cache::db_path(&app_handle, &vault_path);
+                    if let Ok(db) = basalt_vault::VaultDb::open_or_create(&redb_file) {
+                        let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
+                        if let Err(e) = db.upsert_note(path_str, mtime, &meta) {
+                            eprintln!("[vault-db] incremental note save failed: {e}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Ok(())

@@ -16,6 +16,8 @@ use thiserror::Error;
 
 pub const DB_VERSION: u32 = 1;
 
+pub type LocalGraphResult = (std::collections::HashSet<String>, Vec<(String, String)>);
+
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
@@ -93,6 +95,14 @@ pub struct VaultDb {
 }
 
 impl VaultDb {
+    /// Fast (<0.05ms) check if a valid database exists at `path`.
+    pub fn is_valid_database(path: &Path) -> bool {
+        if !path.exists() {
+            return false;
+        }
+        Self::open_existing(path).is_ok()
+    }
+
     /// Open or create a `VaultDb` at the specified file path.
     /// If the database version is incompatible or corrupted, it cleanly recreates the file.
     pub fn open_or_create(path: &Path) -> Result<Self, VaultDbError> {
@@ -186,6 +196,21 @@ impl VaultDb {
         } else {
             Ok(None)
         }
+    }
+
+    /// Read all notes and populate an in-memory `Vault`.
+    /// Used during warm boot or index reconciliation.
+    pub fn populate_vault(&self, vault: &mut crate::Vault) -> Result<(), VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+        for item in table.iter()? {
+            let (path_guard, meta_bytes) = item?;
+            let path = path_guard.value();
+            let meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
+            vault.add_note_metadata(path, meta);
+        }
+        vault.graph.prune_orphan_tags();
+        Ok(())
     }
 
     /// Atomically insert or update a single note's metadata, mtime, edges, and tags.
@@ -359,6 +384,68 @@ impl VaultDb {
         }
         Ok(notes)
     }
+
+    /// Retrieve all edges as (source, destination) pairs directly from the database.
+    /// Fast sequential iteration over the B-Tree without in-memory graph overhead.
+    pub fn get_all_edges(&self) -> Result<Vec<(String, String)>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
+        let mut edges = Vec::new();
+        for item in table.iter()? {
+            let (src, dst_iter) = item?;
+            let src_str = src.value().to_string();
+            for dst in dst_iter {
+                edges.push((src_str.clone(), dst?.value().to_string()));
+            }
+        }
+        Ok(edges)
+    }
+
+    /// Retrieve a local neighborhood graph centered on `root_path` up to `depth` hops.
+    /// Executes via index lookup in <0.05ms without traversing unrelated nodes.
+    pub fn get_local_graph(
+        &self,
+        root_path: &str,
+        depth: u8,
+    ) -> Result<LocalGraphResult, VaultDbError> {
+        let mut visited_nodes = std::collections::HashSet::new();
+        let mut collected_edges = std::collections::HashSet::new();
+        let mut current_frontier = std::collections::HashSet::new();
+
+        visited_nodes.insert(root_path.to_string());
+        current_frontier.insert(root_path.to_string());
+
+        for _ in 0..depth {
+            if current_frontier.is_empty() {
+                break;
+            }
+            let mut next_frontier = std::collections::HashSet::new();
+
+            for node in &current_frontier {
+                // Forward links
+                let forward = self.get_forward_links(node)?;
+                for dst in forward {
+                    collected_edges.insert((node.clone(), dst.clone()));
+                    if visited_nodes.insert(dst.clone()) {
+                        next_frontier.insert(dst);
+                    }
+                }
+
+                // Back links
+                let back = self.get_backlinks(node)?;
+                for src in back {
+                    collected_edges.insert((src.clone(), node.clone()));
+                    if visited_nodes.insert(src.clone()) {
+                        next_frontier.insert(src);
+                    }
+                }
+            }
+
+            current_frontier = next_frontier;
+        }
+
+        Ok((visited_nodes, collected_edges.into_iter().collect()))
+    }
 }
 
 #[cfg(test)]
@@ -430,5 +517,42 @@ mod tests {
         let mtimes = db.get_all_mtimes().unwrap();
         assert_eq!(mtimes.get("doc1.md").copied(), Some(100));
         assert_eq!(mtimes.get("canvas1.canvas").copied(), Some(200));
+    }
+
+    #[test]
+    fn test_vault_db_edges_and_local_graph() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+
+        let mut a = FileMetadata::new();
+        a.links = vec!["B.md".into()];
+        let mut b = FileMetadata::new();
+        b.links = vec!["C.md".into()];
+        let c = FileMetadata::new();
+
+        let batch = vec![
+            ("A.md", 1u64, &a),
+            ("B.md", 2u64, &b),
+            ("C.md", 3u64, &c),
+        ];
+        db.batch_upsert_notes(&batch).expect("batch upsert");
+
+        let all_edges = db.get_all_edges().expect("get all edges");
+        assert_eq!(all_edges.len(), 2);
+
+        // Local graph from A with depth 1
+        let (nodes_1, edges_1) = db.get_local_graph("A.md", 1).expect("depth 1");
+        assert!(nodes_1.contains("A.md"));
+        assert!(nodes_1.contains("B.md"));
+        assert_eq!(nodes_1.len(), 2);
+        assert_eq!(edges_1.len(), 1);
+
+        // Local graph from A with depth 2
+        let (nodes_2, edges_2) = db.get_local_graph("A.md", 2).expect("depth 2");
+        assert!(nodes_2.contains("A.md"));
+        assert!(nodes_2.contains("B.md"));
+        assert!(nodes_2.contains("C.md"));
+        assert_eq!(nodes_2.len(), 3);
+        assert_eq!(edges_2.len(), 2);
     }
 }

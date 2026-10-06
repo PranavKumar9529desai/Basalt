@@ -5,13 +5,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs};
-use basalt_vault::{prepare_note_batch, PreparedNote, VaultCache};
+use basalt_vault::{
+    prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultCache, VaultDb,
+};
 use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::app_state::AppState;
-use crate::cache::cache_path;
+use crate::cache::{cache_path, db_path};
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -196,7 +198,7 @@ pub fn start_fused_indexing(
                 }
             }
 
-            // Prune orphan tags and persist the complete .bincode cache
+            // Prune orphan tags and persist both VaultDb and legacy cache
             if generation_arc.load(Ordering::Relaxed) == generation {
                 let vault_clone = {
                     if let Ok(mut vault_guard) = vault_arc.write() {
@@ -208,6 +210,22 @@ pub fn start_fused_indexing(
                 };
 
                 if let Some(vault) = vault_clone {
+                    // 1. Persist to ACID VaultDb
+                    let redb_file = db_path(&app_handle, &vault_path);
+                    if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                        let mut batch: Vec<(&str, u64, &basalt_types::FileMetadata)> = Vec::new();
+                        let notes: Vec<(basalt_graph::NodeId, &str, &basalt_types::FileMetadata)> =
+                            vault.notes().collect();
+                        for (_id, path, meta) in &notes {
+                            let mtime = basalt_types::mtime_secs(std::path::Path::new(*path)).unwrap_or(0);
+                            batch.push((*path, mtime, *meta));
+                        }
+                        if let Err(e) = db.batch_upsert_notes(&batch) {
+                            eprintln!("[vault-db] fused-index batch upsert failed: {e}");
+                        }
+                    }
+
+                    // 2. Persist to binary cache for backwards compatibility
                     let cache = VaultCache::build(&vault_path, vault);
                     let cache_file = cache_path(&app_handle, &vault_path);
                     if let Err(e) = cache.save(&cache_file) {
@@ -297,6 +315,8 @@ pub fn start_background_mtime_sync(
                 return;
             }
 
+            let mut prepared_for_sync = Vec::new();
+
             // Changes detected: patch vault in background if notes changed or were deleted
             if !stale_paths.is_empty() || has_deletions {
                 // Read & parse note files concurrently without holding the vault write lock
@@ -317,6 +337,7 @@ pub fn start_background_mtime_sync(
                         &cached_mtimes,
                     );
                 }
+                prepared_for_sync = prepared;
             }
 
 
@@ -389,10 +410,19 @@ pub fn start_background_mtime_sync(
                 }
             }
 
-            // Re-save binary cache with fresh mtimes if changes occurred
+            // Sync updates to VaultDb and legacy binary cache
             if (!stale_paths.is_empty() || has_deletions)
                 && generation_arc.load(Ordering::Relaxed) == generation
             {
+                // 1. Incremental sync to VaultDb
+                let redb_file = db_path(&app_handle, &vault_path);
+                if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                    if let Err(e) = sync_incremental_updates_to_db(&db, &prepared_for_sync, &disk_mtimes, &cached_mtimes) {
+                        eprintln!("[vault-db] mtime-sync failed: {e}");
+                    }
+                }
+
+                // 2. Fallback update to legacy cache
                 if let Ok(vault_guard) = vault_arc.read() {
                     let cache = VaultCache::build(&vault_path, vault_guard.clone());
                     let cache_file = cache_path(&app_handle, &vault_path);
