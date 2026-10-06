@@ -2,9 +2,10 @@
 
 **Decision (TL;DR):** Graph view: Rust compute + WebGL2 renderer, WASM force sim
 
-**Status:** Accepted (2026-08-29)
+**Status:** Accepted (2026-08-29), Extended by ADR-060 (2026-10-06)
 **Date:** 2026-08-29
 **Supersedes/extends:** ADR-018 (view registry), ADR-020 (moves 3–6), ADR-004 (navigation), ADR-007 (Rust responsibility)
+**Extended By:** [ADR-060](060-incremental-acid-vault-cache-redb.md) (Incremental ACID Vault Cache with `redb` & Sub-0.05ms Local Graph Queries)
 
 ## Context
 
@@ -188,6 +189,11 @@ on. No binary IPC (`tauri::ipc::Response` bytes), no slice-level paging, and no
 - **Risk — worker init failure:** the worker latches the failure and reports
   once (`{ action: "error" }`) instead of hanging every `await`; the graph
   degrades to a drawing-less area rather than freezing the app.
+- **Incremental Edge Store & Local Graph (ADR-060):**
+  Graph edges and backlinks are maintained as B-Tree indexed multimap tables in
+  `VaultDb` (`cache.redb`). Global edges stream directly via `get_all_edges` without
+  allocating intermediate in-memory graph objects, and local neighborhood graphs
+  (`get_local_graph`) execute in $<0.05\text{ms}$ without traversing unrelated notes.
 
 ## Verification
 

@@ -2,9 +2,10 @@
 
 **Decision (TL;DR):** Instant two-tier boot: O(1) warm load + fused progressive indexing worker
 
-**Status:** Accepted (2026-09-09)  
+**Status:** Accepted (2026-09-09), Extended by ADR-060 (2026-10-06)  
 **Date:** 2026-09-09  
-**Extends:** ADR-020 (Desktop-Tier Performance Architecture), ADR-040 (Editor Typing Latency Optimization), ADR-042 (Vault Parallel Indexing & Binary Cache Architecture)
+**Extends:** ADR-020 (Desktop-Tier Performance Architecture), ADR-040 (Editor Typing Latency Optimization), ADR-042 (Vault Parallel Indexing & Binary Cache Architecture)  
+**Extended By:** [ADR-060](060-incremental-acid-vault-cache-redb.md) (Incremental ACID Vault Cache with `redb`)
 
 ---
 
@@ -308,3 +309,4 @@ Measured via `cargo run --release --example measure_boot -- /home/pranav/Documen
 - **One disk read per file during indexing**: the fused worker eliminates the double-read today's vault-index + search-indexer split performs on 137MB.
 - **Warm boots stay boring**: the 470ms synchronous incremental path is untouched, so no regression risk on the common case.
 - **`reindex_vault` remains** as the deterministic force-rebuild escape hatch, re-pointed at the same two-tier path.
+- **Incremental Persistence (ADR-060)**: Cache persistence evolved from a 29MB monolithic bincode dump to an embedded ACID B-Tree (`redb`), allowing sub-0.2ms single-note writes without reserializing the entire vault.
