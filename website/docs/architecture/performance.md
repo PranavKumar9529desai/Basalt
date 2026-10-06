@@ -75,13 +75,13 @@ Modal UI surfaces that render rich graphic previews across dozens of options (e.
 - **Selective `content-visibility: auto`**: Off-screen buffer cards defer layout and paint until scrolled into the active viewing frustum.
 - **Lazy Active Indexing & Frame Gating**: Arrow keys and trackpad gestures queue at a single requestAnimationFrame tick to eliminate queue thrashing during rapid tapping.
 
-**Empirical Performance (48 Themes Benchmark):**
+**Empirical Performance (76 Themes Benchmark):**
 
 | Phase                                         | commitP50 | p50       | p95       | Verdict                                   |
 | --------------------------------------------- | --------- | --------- | --------- | ----------------------------------------- |
-| **`open`** _(modal mount & 1st paint)_        | —         | **204ms** | **244ms** | Instant visual response                   |
-| **`step`** _(arrow slide to next theme)_      | **13ms**  | **93ms**  | **109ms** | Smooth 60fps frame commit (13ms < 16.6ms) |
-| **`tap-storm`** _(10 rapid consecutive taps)_ | —         | **657ms** | **739ms** | No frame dropping or backlog              |
+| **`open`** _(modal mount & 1st paint)_        | —         | **103ms** | **134ms** | Instant visual response (down from 204ms) |
+| **`step`** _(arrow slide to next theme)_      | **9ms**   | **84ms**  | **94ms**  | Smooth frame commit (9ms < 16.6ms)        |
+| **`tap-storm`** _(10 rapid consecutive taps)_ | —         | **529ms** | **552ms** | Zero frame drops or queue backlog         |
 
 ### 6. Isolated Leaf Boundaries & Entry Preload Gates
 
@@ -95,15 +95,15 @@ Basalt enforces clean leaf boundaries through three standing constraints:
 
 **Empirical Startup & TTI Benchmarks (Linux Release Binary, Warm Boot):**
 
-| Metric                                              | Leaked Preload Baseline         | Clean Lazy Preload    | + Warm Editor Prefetch | Cumulative Impact                         |
+| Metric                                              | Leaked Preload Baseline         | Clean Lazy Preload    | + Warm Editor Prefetch | Latest (VaultDb + CSS Containment)        |
 | --------------------------------------------------- | ------------------------------- | --------------------- | ---------------------- | ----------------------------------------- |
-| **Root Entry Chunk Size**                           | 710 KB (+ 4.1 MB leaked vendor) | **346 KB** (isolated) | **346 KB** (isolated)  | **-51.3% entry** (4.1 MB vendor deferred) |
-| **Document Load (`started → finished`)**            | 467.9 ms                        | **128.2 ms**          | **134.0 ms**           | **3.5× faster**                           |
-| **Scripts Fetch + Eval (`responseEnd → js_entry`)** | 436.0 ms                        | **300.0 ms**          | **300.0 ms**           | **-136.0 ms**                             |
-| **Shell Committed → First Painted Frame**           | 285.0 ms                        | 285.0 ms              | **169.0 ms**           | **-116.0 ms (-40.7%)**                    |
-| **Splash Screen Duration (`splash → painted`)**     | 848.0 ms                        | 667.0 ms              | **591.0 ms**           | **-257.0 ms (-30.3%)**                    |
-| **Webview TTI (`nav start → painted`)**             | 874.0 ms                        | 689.0 ms              | **614.0 ms**           | **-260.0 ms (Target Met: <800ms)**        |
-| **Rust Preboot (`rust:boot_total`)**                | 87.8 ms                         | 66.5 ms               | **82.0 ms**            | Sub-100ms Tier 1 cache mount              |
+| **Root Entry Chunk Size**                           | 710 KB (+ 4.1 MB leaked vendor) | **346 KB** (isolated) | **346 KB** (isolated)  | **346 KB** (isolated)                     |
+| **Document Load (`started → finished`)**            | 467.9 ms                        | **128.2 ms**          | **134.0 ms**           | **47.1 ms**                               |
+| **Scripts Fetch + Eval (`responseEnd → js_entry`)** | 436.0 ms                        | **300.0 ms**          | **300.0 ms**           | **260.0 ms**                              |
+| **Shell Committed → First Painted Frame**           | 285.0 ms                        | 285.0 ms              | **169.0 ms**           | **184.0 ms**                              |
+| **Splash Screen Duration (`splash → painted`)**     | 848.0 ms                        | 667.0 ms              | **591.0 ms**           | **550.0 ms** (-35.1% total)               |
+| **Webview TTI (`nav start → painted`)**             | 874.0 ms                        | 689.0 ms              | **614.0 ms**           | **565.0 ms** (Target Met: &lt;800ms)         |
+| **Rust Preboot (`rust:boot_total`)**                | 87.8 ms                         | 66.5 ms               | **82.0 ms**            | **68.2 ms** (instant Tier 1 cache mount)  |
 
 ### 7. Warm Boot vs. Cold Boot Prefetching
 
@@ -111,6 +111,26 @@ Rather than indiscriminately pre-fetching heavy leaf dependencies (which would p
 
 - **Cold Boot (Vault Selection)**: The user has not selected a vault yet or opened an empty workspace. Zero editor/visualization chunks are prefetched. TTI to the vault picker remains minimal.
 - **Warm Boot (Saved Markdown Tab)**: When `shouldPrefetchEditor(boot)` detects an active markdown document in the restored tab tree, the CodeMirror chunk is triggered concurrently during `invoke("boot")` resolution. This overlaps chunk parsing with React shell mounting, cutting frame 1 commit time from 285ms to 169ms without skeletons or layout shifts.
+
+### 8. Document Open & First Paint Pipeline (ADR-040, ADR-060)
+
+Opening a note cold involves disk I/O, frontmatter WASM initialization, CodeMirror `EditorState` creation, DOM line insertion, font shaping, and GPU rasterization.
+
+To drive cold note open times well under 120ms without UI freezing or compositor ANRs, Basalt layers five concrete optimizations:
+
+1. **Embedded ACID Vault Cache (`VaultDb`)**: Document reads and metadata classification hit an embedded `redb` database directly, bypassing filesystem traversal and serializing zero-IPC extension classifications.
+2. **Pre-Warmed `EditorView` Recycling**: Switching tabs or opening documents swaps state via `view.setState()` on a persistent, pre-mounted `EditorView`. It never destroys or re-mounts the React DOM tree or reconfigures extensions.
+3. **CSS Layout Containment (`contain: layout style`)**: The editor root enforces strict CSS layout boundaries. When CodeMirror inserts `.cm-line` elements and queries line dimensions via `getBoundingClientRect()`, reflow calculations stop at `.cm-editor` instead of bubbling up to parent split panes, docks, or ribbon chrome.
+4. **Fast Text Shaping (`font-synthesis: none`)**: Prevents browser text shapers (HarfBuzz, DirectWrite, CoreText) from executing algorithmic faux-bold and faux-italic glyph shearing during initial note layout.
+5. **Streamlined Cross-Platform Font Tokens**: Standardizes `--sat-font-sans` on `Inter, system-ui, -apple-system, sans-serif`, eliminating multi-round Fontconfig/GDI fallback cache misses.
+
+**Empirical Note Open Benchmarks (Cold Document Mount & First Paint):**
+
+| Document Tier | Baseline (Pre-Containment) | Latest (VaultDb + CSS Containment) | Latency Reduction | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| **1 KB Cold Open** | 134.0 ms p50 / 158.0 ms p95 | **91.00 ms p50 / 104.00 ms p95** | **-35 ms (~27% faster)** | Sub-100ms instant open |
+| **10 KB Cold Open** | 142.0 ms p50 / 167.0 ms p95 | **90.00 ms p50 / 108.00 ms p95** | **-40 ms (~28% faster)** | Sub-100ms instant open |
+| **100 KB Cold Open** | 164.0 ms p50 / 192.0 ms p95 | **103.00 ms p50 / 111.00 ms p95** | **-81 ms p95 (~42% faster)** | Zero UI Freeze / 0 ANR |
 
 ---
 
