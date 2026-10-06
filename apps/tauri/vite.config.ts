@@ -245,10 +245,10 @@ export default defineConfig(async () => ({
   },
 
   build: {
-    // Desktop app: chunks load from local disk, no HTTP cache concerns.
-    // Vendor separation = parallel parse of independent chunks at startup
-    // and a smaller entry chunk (ADR-020 move 3).
-    modulePreload: { polyfill: false },
+    // Desktop app: chunks load from local disk via tauri:// protocol with zero network latency.
+    // Disabling modulePreload stops Vite from emitting spurious DOM preload links that trigger WebKitGTK warnings.
+    modulePreload: false,
+
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
