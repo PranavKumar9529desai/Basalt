@@ -51,19 +51,36 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
     Ok(VaultSummary { note_count })
 }
 
-/// Return the current vault's flat tree via a direct filesystem scan. Pure
-/// disk walk (ADR-046 Tier 1): the tree never depends on vault population or
-/// graph state, so refreshes are correct during background indexing. The
-/// frontend calls this after any `vault://file-changed` event to keep the
-/// sidebar in sync without a full restart.
+/// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-046 Tier 1).
+/// Reuses the cached tree from preboot/boot/set_vault if fresh, or walks disk directly.
 #[tauri::command]
-pub fn get_vault_tree(state: State<AppState>) -> AppResult<Vec<basalt_vault::FlatTreeNode>> {
+pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
     let vault_path = state
         .vault_path
         .read()
         .map_err(|_| AppError::LockPoisoned("vault path"))?
         .clone()
         .ok_or(AppError::NoVault)?;
+
+    let cached_bytes = {
+        let mut guard = state
+            .cached_tree
+            .lock()
+            .map_err(|_| AppError::LockPoisoned("cached tree"))?;
+        if let Some((ref cached_path, _)) = *guard {
+            if cached_path == &vault_path {
+                guard.take().map(|(_, bytes)| bytes)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    if let Some(bytes) = cached_bytes {
+        return Ok(tauri::ipc::Response::new(bytes));
+    }
 
     let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
 
@@ -75,8 +92,10 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<Vec<basalt_vault::Fla
         }
     }
 
-    Ok(tree)
+    let bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+    Ok(tauri::ipc::Response::new(bytes))
 }
+
 
 /// Open the native folder-picker dialog and return the chosen path (or null).
 #[tauri::command]

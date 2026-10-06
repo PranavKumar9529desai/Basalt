@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileChangeEvent, FlatTreeNode } from "../types";
+import { decodeBinaryTree } from "../lib/binaryTree";
 import { segmentsOf } from "@workspace/ui";
+
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -136,9 +138,11 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
       do {
         refreshPendingRef.current = false;
         try {
-          const tree = await invoke<FlatTreeNode[]>("get_vault_tree");
+          const raw = await invoke<ArrayBuffer>("get_vault_tree");
+          const tree = decodeBinaryTree(raw);
           setTreeNodes(tree);
         } catch (err) {
+
           console.error("[useVaultTree] get_vault_tree failed:", err);
         }
       } while (refreshPendingRef.current);

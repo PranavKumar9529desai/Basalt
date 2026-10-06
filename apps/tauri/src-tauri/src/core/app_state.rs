@@ -60,6 +60,8 @@ pub struct AppState {
     /// blocks, completed by the `plugin_ui_prompt_result` command (webview).
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
+    /// Pre-encoded binary flat tree from preboot/boot for instant post-mount hydration without redundant disk walks.
+    pub cached_tree: Arc<Mutex<Option<(String, Vec<u8>)>>>,
 }
 
 impl Default for AppState {
@@ -75,6 +77,8 @@ impl Default for AppState {
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
+            cached_tree: Arc::new(Mutex::new(None)),
         }
     }
 }
+

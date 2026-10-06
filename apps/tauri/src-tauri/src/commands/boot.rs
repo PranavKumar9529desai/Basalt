@@ -356,6 +356,11 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
         phase_duration(&mut timings, "rust:build_flat_tree", tree_duration);
 
+        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+        if let Ok(mut guard) = state.cached_tree.lock() {
+            *guard = Some((vault_path.clone(), tree_bytes));
+        }
+
         let note_count = tree
             .iter()
             .filter(|n| n.kind == basalt_vault::NodeKind::File)
@@ -384,6 +389,12 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
         phase_duration(&mut timings, "rust:fast_scan_flat_tree", tree_duration);
+
+        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+        if let Ok(mut guard) = state.cached_tree.lock() {
+            *guard = Some((vault_path.clone(), tree_bytes));
+        }
+
 
         // Collect all note paths from the fast scan for the search indexer.
         let paths: Vec<String> = tree
@@ -493,6 +504,11 @@ pub fn set_vault(
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
+        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+        if let Ok(mut guard) = state.cached_tree.lock() {
+            *guard = Some((vault_path.clone(), tree_bytes));
+        }
+
         let boot_result = BootResult {
             vault_path: Some(vault_path),
             note_count,
@@ -516,11 +532,17 @@ pub fn set_vault(
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
 
+        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+        if let Ok(mut guard) = state.cached_tree.lock() {
+            *guard = Some((vault_path.clone(), tree_bytes));
+        }
+
         let paths: Vec<String> = tree
             .iter()
             .filter(|n| n.kind == basalt_vault::NodeKind::File)
             .map(|n| n.path.clone())
             .collect();
+
         let note_count = paths.len();
 
         // Initialise the search index.

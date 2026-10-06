@@ -68,19 +68,22 @@ export function FileTree({
 
   // Map Tauri-specific nodes to the dumb UI primitives with memoization
   const mappedNodes: FileNode[] = useMemo(() => {
+    const hasOpen = openFolders.size > 0;
+    const hasCut = Boolean(cutIds && cutIds.size > 0);
     const list: FileNode[] = visibleNodes.map(
       (node) =>
         ({
           id: node.path,
           name: node.name,
           isFolder: node.kind === "folder",
-          isOpen: openFolders.has(node.relPath),
+          isOpen: hasOpen && openFolders.has(node.relPath),
           depth: node.depth,
           childCount: node.childCount,
-          isCut: cutIds?.has(node.path) ?? false,
+          isCut: hasCut && cutIds!.has(node.path),
           leafKind: node.leafKind,
         }) satisfies FileNode,
     );
+
 
     // The renaming node replaces its row in place with an editing input. Notes
     // show their stem (the backend re-appends .md); folders show their name.

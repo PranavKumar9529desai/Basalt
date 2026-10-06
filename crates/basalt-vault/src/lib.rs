@@ -16,5 +16,9 @@ pub use snapshot::{
     build_graph_snapshot, encode_graph_snapshot_binary, GraphNodeMeta, GraphSnapshot,
     GraphSnapshotError,
 };
-pub use tree::{build_flat_tree, fast_scan_flat_tree, FlatTreeNode, NodeKind};
+pub use tree::{
+    build_flat_tree, decode_flat_tree_binary, encode_flat_tree_binary, fast_scan_flat_tree,
+    FlatTreeNode, NodeKind,
+};
+
 pub use vault::Vault;
