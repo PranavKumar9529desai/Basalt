@@ -295,6 +295,18 @@ prefer `window_mapped` over focus for TTI math.
   4. **Lint guard**: Added `basalt/no-heavy-vendor-in-shell` rule in `oxlint-plugins/basalt-architecture.mjs` to flag any static import of heavy vendors in `shared/`, `app-shell/`, or `routes/`.
 - **Result**: Root entry chunk dropped from 710 KB to 346 KB, and the 4.1 MB vendor chunk was completely removed from the initial boot preload graph.
 
+### Warm-boot leaf prefetch & verified TTI (2026-10-06)
+
+- **Strategy**: Gated prefetching via `shouldPrefetchEditor(boot)`. If the restored workspace contains an active markdown tab, CodeMirror and EditorView are preloaded concurrently during `invoke("boot")` resolution, overlapping script fetch with React shell mount. Cold splash (vault picker) stays zero-overhead. No skeleton loaders.
+- **Verified telemetry (`target/debug/tauri`, warm boot, 873 notes)**:
+  - **TTI webview (`nav start → painted`)**: **614.0 ms** (was 874.0 ms baseline, −260.0 ms / −29.7%)
+  - **Visible splash (`splash → painted`)**: **591.0 ms** (was 848.0 ms baseline, −257.0 ms)
+  - **`Shell committed → first painted frame`**: **169.0 ms** (was 285.0 ms baseline, −116.0 ms)
+  - **Document load (`started → finished`)**: **134.0 ms** (was 467.9 ms baseline, 3.5× faster)
+  - **Scripts fetch + eval (`responseEnd → js_entry`)**: **300.0 ms** (was 436.0 ms baseline)
+  - **Rust preboot (`boot_total`)**: **82.0 ms** (mutex wait on invoke: 0.02 ms)
+  - **Plugin init**: 7 plugins booted in **216.8 ms** (background thread pool, non-blocking)
+
 ## Frontend surface baselines — `dev:bench` suite (ADR-053), prod bin, 2026-09-19
 
 First complete `dev:bench:all` — every surface ran, including drawing, and the
