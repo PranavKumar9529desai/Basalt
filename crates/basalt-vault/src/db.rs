@@ -245,11 +245,20 @@ impl VaultDb {
                 // 1. Update mtime
                 mtimes_table.insert(path, mtime)?;
 
-                // 2. Serialize and store metadata
+                // 2. Clear old tags if note previously existed
+                if let Some(old_val) = meta_table.get(path)? {
+                    if let Ok(old_meta) = bincode::deserialize::<FileMetadata>(old_val.value()) {
+                        for old_tag in &old_meta.tags {
+                            tags_table.remove(old_tag.as_str(), path)?;
+                        }
+                    }
+                }
+
+                // 3. Serialize and store metadata
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
 
-                // 3. Clear existing forward edges and their backlinks
+                // 4. Clear existing forward edges and their backlinks
                 let old_targets: Vec<String> = {
                     let mut targets = Vec::new();
                     let iter = fwd_table.get(path)?;
