@@ -223,11 +223,24 @@ pub fn incremental_reindex(
     notes_to_reindex.sort_unstable();
     let prepared = prepare_note_batch(&notes_to_reindex);
 
+    apply_incremental_updates(vault, &prepared, &new_mtimes, cached_mtimes);
+
+    new_mtimes
+}
+
+/// Apply prepared updates and deletions to the in-memory vault.
+/// Pure in-memory mutations (<1ms), does not perform any disk I/O.
+pub fn apply_incremental_updates(
+    vault: &mut Vault,
+    prepared: &[PreparedNote],
+    new_mtimes: &HashMap<String, u64>,
+    cached_mtimes: &HashMap<String, u64>,
+) {
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-052).
     for note in prepared {
-        let mut meta = note.meta.unwrap_or_default();
-        meta.leaf_kind = Some(note.leaf_kind);
+        let mut meta = note.meta.clone().unwrap_or_default();
+        meta.leaf_kind = Some(note.leaf_kind.clone());
         vault.add_note_metadata(&note.path, meta);
     }
 
@@ -266,9 +279,8 @@ pub fn incremental_reindex(
     for abs_path in stale_assets {
         vault.asset_index.remove(&abs_path);
     }
-
-    new_mtimes
 }
+
 
 #[cfg(test)]
 mod tests {

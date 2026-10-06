@@ -10,7 +10,10 @@ pub mod vault;
 pub mod watcher;
 pub use asset_index::{AssetAuditReport, AssetIndex, AssetInfo, FileType};
 pub use cache::{VaultCache, CACHE_VERSION};
-pub use indexer::{incremental_reindex, prepare_note_batch, PreparedNote};
+pub use indexer::{
+    apply_incremental_updates, incremental_reindex, prepare_note_batch, PreparedNote,
+};
+
 pub use links::{BacklinkContext, BacklinkMention};
 pub use snapshot::{
     build_graph_snapshot, encode_graph_snapshot_binary, GraphNodeMeta, GraphSnapshot,

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs};
-use basalt_vault::{indexer::incremental_reindex, prepare_note_batch, PreparedNote, VaultCache};
+use basalt_vault::{prepare_note_batch, PreparedNote, VaultCache};
 use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -299,10 +299,26 @@ pub fn start_background_mtime_sync(
 
             // Changes detected: patch vault in background if notes changed or were deleted
             if !stale_paths.is_empty() || has_deletions {
+                // Read & parse note files concurrently without holding the vault write lock
+                let prepared = if !stale_paths.is_empty() {
+                    let mut to_prep = stale_paths.clone();
+                    to_prep.sort_unstable();
+                    basalt_vault::prepare_note_batch(&to_prep)
+                } else {
+                    Vec::new()
+                };
+
+                // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
                 if let Ok(mut vault_guard) = vault_arc.write() {
-                    let _ = incremental_reindex(vault_root, &mut vault_guard, &cached_mtimes);
+                    basalt_vault::apply_incremental_updates(
+                        &mut vault_guard,
+                        &prepared,
+                        &disk_mtimes,
+                        &cached_mtimes,
+                    );
                 }
             }
+
 
             // Handle deleted files in search
             if has_deletions {
