@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-cupertino-dark",
+  "label": "Cupertino Dark (Obsidian)",
+  "mode": "dark",
+  "description": "Apple Human Interface Guidelines aesthetic (Gems of the Year winner). By svnaxis.",
+  "overrides": {
+    "surface": {
+      "1": "#1d1d20",
+      "2": "#2e2e32",
+      "3": "#28282c"
+    },
+    "text": {
+      "primary": "#ffffff",
+      "muted": "#d2d2d2",
+      "inverse": "#0d1117"
+    },
+    "accent": {
+      "primary": "#3584e4",
+      "strong": "#3d98ff"
+    },
+    "layout": {
+      "border": "#4d4d51"
+    },
+    "editor": {
+      "background": "#1d1d20",
+      "inlineBg": "#2e2e32",
+      "blockquoteBorder": "#3584e4",
+      "blockquoteText": "#d2d2d2",
+      "codeBg": "#2e2e32",
+      "codeMuted": "#d2d2d2",
+      "codeHoverBg": "#28282c",
+      "codeHoverText": "#ffffff",
+      "popoverBg": "#1d1d20",
+      "popoverBorder": "#4d4d51",
+      "popoverText": "#ffffff",
+      "popoverMuted": "#d2d2d2",
+      "popoverActiveBg": "#28282c",
+      "popoverActiveText": "#3584e4",
+      "taskAccent": "#26a269",
+      "heading7": "#d2d2d2"
+    },
+    "syntax": {
+      "keyword": "#e01b24",
+      "string": "#26a269",
+      "number": "#e66100",
+      "comment": "#d2d2d2",
+      "function": "#9141ac",
+      "type": "#f5c211",
+      "variable": "#ffffff",
+      "operator": "#2190a4",
+      "atom": "#e66100",
+      "property": "#3584e4",
+      "tag": "#e01b24",
+      "attribute": "#f5c211",
+      "punctuation": "#d2d2d2",
+      "regexp": "#e01b24",
+      "doc": "#d2d2d2",
+      "macro": "#9141ac",
+      "meta": "#d2d2d2",
+      "link": "#3584e4",
+      "changed": "#f5c211",
+      "deleted": "#e01b24",
+      "inserted": "#26a269"
+    }
+  }
+}

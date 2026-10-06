@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-baseline-light",
+  "label": "Baseline Light (Obsidian)",
+  "mode": "light",
+  "description": "Clean grid-aligned functional minimalism. By svnaxis.",
+  "overrides": {
+    "surface": {
+      "1": "#fdfcfc",
+      "2": "#f7f3f0",
+      "3": "#e9e8e8"
+    },
+    "text": {
+      "primary": "#333231",
+      "muted": "#807974",
+      "inverse": "#ffffff"
+    },
+    "accent": {
+      "primary": "#538a8a",
+      "strong": "#5c9e9e"
+    },
+    "layout": {
+      "border": "#eef0f4"
+    },
+    "editor": {
+      "background": "#fdfcfc",
+      "inlineBg": "#f7f3f0",
+      "blockquoteBorder": "#538a8a",
+      "blockquoteText": "#807974",
+      "codeBg": "#f7f3f0",
+      "codeMuted": "#807974",
+      "codeHoverBg": "#e9e8e8",
+      "codeHoverText": "#333231",
+      "popoverBg": "#fdfcfc",
+      "popoverBorder": "#eef0f4",
+      "popoverText": "#333231",
+      "popoverMuted": "#807974",
+      "popoverActiveBg": "#e9e8e8",
+      "popoverActiveText": "#538a8a",
+      "taskAccent": "#538a8a",
+      "heading7": "#807974"
+    },
+    "syntax": {
+      "keyword": "#ad514c",
+      "string": "#538a8a",
+      "number": "#d28450",
+      "comment": "#807974",
+      "function": "#804c6e",
+      "type": "#78716c",
+      "variable": "#333231",
+      "operator": "#78716c",
+      "atom": "#d28450",
+      "property": "#356b94",
+      "tag": "#ad514c",
+      "attribute": "#78716c",
+      "punctuation": "#807974",
+      "regexp": "#ad514c",
+      "doc": "#807974",
+      "macro": "#804c6e",
+      "meta": "#807974",
+      "link": "#356b94",
+      "changed": "#78716c",
+      "deleted": "#ad514c",
+      "inserted": "#538a8a"
+    }
+  }
+}

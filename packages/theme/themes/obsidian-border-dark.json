@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-border-dark",
+  "label": "Border Dark (Obsidian)",
+  "mode": "dark",
+  "description": "Modern modular UI defined by clean borders and clear visual separation. By Akifyss.",
+  "overrides": {
+    "surface": {
+      "1": "#1e1e1e",
+      "2": "#242424",
+      "3": "#2a2a2a"
+    },
+    "text": {
+      "primary": "#dadada",
+      "muted": "#8b949e",
+      "inverse": "#0d1117"
+    },
+    "accent": {
+      "primary": "#58a6ff",
+      "strong": "#65bfff"
+    },
+    "layout": {
+      "border": "#363636"
+    },
+    "editor": {
+      "background": "#1e1e1e",
+      "inlineBg": "#242424",
+      "blockquoteBorder": "#58a6ff",
+      "blockquoteText": "#8b949e",
+      "codeBg": "#242424",
+      "codeMuted": "#8b949e",
+      "codeHoverBg": "#2a2a2a",
+      "codeHoverText": "#dadada",
+      "popoverBg": "#1e1e1e",
+      "popoverBorder": "#363636",
+      "popoverText": "#dadada",
+      "popoverMuted": "#8b949e",
+      "popoverActiveBg": "#2a2a2a",
+      "popoverActiveText": "#58a6ff",
+      "taskAccent": "#3fb950",
+      "heading7": "#8b949e"
+    },
+    "syntax": {
+      "keyword": "#ff7b72",
+      "string": "#3fb950",
+      "number": "#ffa657",
+      "comment": "#8b949e",
+      "function": "#bc8cff",
+      "type": "#d29922",
+      "variable": "#dadada",
+      "operator": "#39c5cf",
+      "atom": "#ffa657",
+      "property": "#58a6ff",
+      "tag": "#ff7b72",
+      "attribute": "#d29922",
+      "punctuation": "#8b949e",
+      "regexp": "#ff7b72",
+      "doc": "#8b949e",
+      "macro": "#bc8cff",
+      "meta": "#8b949e",
+      "link": "#58a6ff",
+      "changed": "#d29922",
+      "deleted": "#ff7b72",
+      "inserted": "#3fb950"
+    }
+  }
+}

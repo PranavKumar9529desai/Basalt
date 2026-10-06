@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-blue-topaz-dark",
+  "label": "Blue Topaz Dark (Obsidian)",
+  "mode": "dark",
+  "description": "Rich jewel-tone blue/teal palette with high visual polish. By whyt-byte.",
+  "overrides": {
+    "surface": {
+      "1": "#222222",
+      "2": "#282828",
+      "3": "#323232"
+    },
+    "text": {
+      "primary": "#d4d4d4",
+      "muted": "#828fa6",
+      "inverse": "#0d1117"
+    },
+    "accent": {
+      "primary": "#95a503",
+      "strong": "#abbe03"
+    },
+    "layout": {
+      "border": "#151a1e"
+    },
+    "editor": {
+      "background": "#222222",
+      "inlineBg": "#282828",
+      "blockquoteBorder": "#95a503",
+      "blockquoteText": "#828fa6",
+      "codeBg": "#282828",
+      "codeMuted": "#828fa6",
+      "codeHoverBg": "#323232",
+      "codeHoverText": "#d4d4d4",
+      "popoverBg": "#222222",
+      "popoverBorder": "#151a1e",
+      "popoverText": "#d4d4d4",
+      "popoverMuted": "#828fa6",
+      "popoverActiveBg": "#323232",
+      "popoverActiveText": "#95a503",
+      "taskAccent": "#00ffc7",
+      "heading7": "#828fa6"
+    },
+    "syntax": {
+      "keyword": "#ff9090",
+      "string": "#00ffc7",
+      "number": "#f28d61",
+      "comment": "#828fa6",
+      "function": "#b073ff",
+      "type": "#fcdc00",
+      "variable": "#d4d4d4",
+      "operator": "#39c5cf",
+      "atom": "#f28d61",
+      "property": "#00a3b9",
+      "tag": "#ff9090",
+      "attribute": "#fcdc00",
+      "punctuation": "#828fa6",
+      "regexp": "#ff9090",
+      "doc": "#828fa6",
+      "macro": "#b073ff",
+      "meta": "#828fa6",
+      "link": "#00a3b9",
+      "changed": "#fcdc00",
+      "deleted": "#ff9090",
+      "inserted": "#00ffc7"
+    }
+  }
+}

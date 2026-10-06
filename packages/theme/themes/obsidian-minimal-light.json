@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-minimal-light",
+  "label": "Minimal Light (Obsidian)",
+  "mode": "light",
+  "description": "The #1 all-time Obsidian theme. Clean, distraction-free, and highly legible. By Steph Ango (@kepano).",
+  "overrides": {
+    "surface": {
+      "1": "#24262a",
+      "2": "#232428",
+      "3": "#212327"
+    },
+    "text": {
+      "primary": "#fbfbfb",
+      "muted": "#cbcccd",
+      "inverse": "#ffffff"
+    },
+    "accent": {
+      "primary": "#ffffff",
+      "strong": "#d9d9d9"
+    },
+    "layout": {
+      "border": "#3a3b3f"
+    },
+    "editor": {
+      "background": "#24262a",
+      "inlineBg": "#232428",
+      "blockquoteBorder": "#ffffff",
+      "blockquoteText": "#cbcccd",
+      "codeBg": "#232428",
+      "codeMuted": "#cbcccd",
+      "codeHoverBg": "#212327",
+      "codeHoverText": "#fbfbfb",
+      "popoverBg": "#24262a",
+      "popoverBorder": "#3a3b3f",
+      "popoverText": "#fbfbfb",
+      "popoverMuted": "#cbcccd",
+      "popoverActiveBg": "#212327",
+      "popoverActiveText": "#ffffff",
+      "taskAccent": "#4bbf5e",
+      "heading7": "#cbcccd"
+    },
+    "syntax": {
+      "keyword": "#ff306c",
+      "string": "#4bbf5e",
+      "number": "#ff9502",
+      "comment": "#cbcccd",
+      "function": "#b051de",
+      "type": "#ffd500",
+      "variable": "#fbfbfb",
+      "operator": "#49aea4",
+      "atom": "#ff9502",
+      "property": "#1b61c2",
+      "tag": "#ff306c",
+      "attribute": "#ffd500",
+      "punctuation": "#cbcccd",
+      "regexp": "#ff306c",
+      "doc": "#cbcccd",
+      "macro": "#b051de",
+      "meta": "#cbcccd",
+      "link": "#1b61c2",
+      "changed": "#ffd500",
+      "deleted": "#ff306c",
+      "inserted": "#4bbf5e"
+    }
+  }
+}

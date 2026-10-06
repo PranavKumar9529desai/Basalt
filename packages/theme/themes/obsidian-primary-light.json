@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-primary-light",
+  "label": "Primary Light (Obsidian)",
+  "mode": "light",
+  "description": "Warm, nostalgic storybook aesthetic with amber, ochre, and sepia tones. By Cecilia May.",
+  "overrides": {
+    "surface": {
+      "1": "#fcfaf8",
+      "2": "#f2ece3",
+      "3": "#ebe3d6"
+    },
+    "text": {
+      "primary": "#593e22",
+      "muted": "#836b49",
+      "inverse": "#ffffff"
+    },
+    "accent": {
+      "primary": "#3079b0",
+      "strong": "#296796"
+    },
+    "layout": {
+      "border": "#e4d7c3"
+    },
+    "editor": {
+      "background": "#fcfaf8",
+      "inlineBg": "#f2ece3",
+      "blockquoteBorder": "#3079b0",
+      "blockquoteText": "#836b49",
+      "codeBg": "#f2ece3",
+      "codeMuted": "#836b49",
+      "codeHoverBg": "#ebe3d6",
+      "codeHoverText": "#593e22",
+      "popoverBg": "#fcfaf8",
+      "popoverBorder": "#e4d7c3",
+      "popoverText": "#593e22",
+      "popoverMuted": "#836b49",
+      "popoverActiveBg": "#ebe3d6",
+      "popoverActiveText": "#3079b0",
+      "taskAccent": "#4fab77",
+      "heading7": "#836b49"
+    },
+    "syntax": {
+      "keyword": "#cd4242",
+      "string": "#4fab77",
+      "number": "#d58534",
+      "comment": "#836b49",
+      "function": "#7d71c1",
+      "type": "#de9f0d",
+      "variable": "#593e22",
+      "operator": "#4caeaa",
+      "atom": "#d58534",
+      "property": "#3079b0",
+      "tag": "#cd4242",
+      "attribute": "#de9f0d",
+      "punctuation": "#836b49",
+      "regexp": "#cd4242",
+      "doc": "#836b49",
+      "macro": "#7d71c1",
+      "meta": "#836b49",
+      "link": "#3079b0",
+      "changed": "#de9f0d",
+      "deleted": "#cd4242",
+      "inserted": "#4fab77"
+    }
+  }
+}

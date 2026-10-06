@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-cybertron",
+  "label": "Cybertron (Obsidian)",
+  "mode": "dark",
+  "description": "High-contrast cyberpunk yellow-on-dark theme. By Nick Milo.",
+  "overrides": {
+    "surface": {
+      "1": "#2f3136",
+      "2": "#141414",
+      "3": "#222222"
+    },
+    "text": {
+      "primary": "#5dbcd2",
+      "muted": "#aaaaaa",
+      "inverse": "#0d1117"
+    },
+    "accent": {
+      "primary": "#b8b44f",
+      "strong": "#9e8aff"
+    },
+    "layout": {
+      "border": "#595959"
+    },
+    "editor": {
+      "background": "#2f3136",
+      "inlineBg": "#141414",
+      "blockquoteBorder": "#b8b44f",
+      "blockquoteText": "#aaaaaa",
+      "codeBg": "#141414",
+      "codeMuted": "#aaaaaa",
+      "codeHoverBg": "#222222",
+      "codeHoverText": "#5dbcd2",
+      "popoverBg": "#2f3136",
+      "popoverBorder": "#595959",
+      "popoverText": "#5dbcd2",
+      "popoverMuted": "#aaaaaa",
+      "popoverActiveBg": "#222222",
+      "popoverActiveText": "#b8b44f",
+      "taskAccent": "#3fb950",
+      "heading7": "#aaaaaa"
+    },
+    "syntax": {
+      "keyword": "#ff7b72",
+      "string": "#3fb950",
+      "number": "#ffa657",
+      "comment": "#aaaaaa",
+      "function": "#bc8cff",
+      "type": "#d29922",
+      "variable": "#5dbcd2",
+      "operator": "#39c5cf",
+      "atom": "#ffa657",
+      "property": "#b8b44f",
+      "tag": "#ff7b72",
+      "attribute": "#d29922",
+      "punctuation": "#aaaaaa",
+      "regexp": "#ff7b72",
+      "doc": "#aaaaaa",
+      "macro": "#bc8cff",
+      "meta": "#aaaaaa",
+      "link": "#b8b44f",
+      "changed": "#d29922",
+      "deleted": "#ff7b72",
+      "inserted": "#3fb950"
+    }
+  }
+}

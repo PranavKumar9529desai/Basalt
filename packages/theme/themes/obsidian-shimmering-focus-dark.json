@@ -1,0 +1,66 @@
+{
+  "id": "obsidian-shimmering-focus-dark",
+  "label": "Shimmering Focus Dark (Obsidian)",
+  "mode": "dark",
+  "description": "High-contrast typography-first dark theme engineered for long writing sessions. By Christian Bager Bach Houmann.",
+  "overrides": {
+    "surface": {
+      "1": "#292929",
+      "2": "#242424",
+      "3": "#202020"
+    },
+    "text": {
+      "primary": "#e6edf3",
+      "muted": "#8b949e",
+      "inverse": "#0d1117"
+    },
+    "accent": {
+      "primary": "#fe811b",
+      "strong": "#d85f0e"
+    },
+    "layout": {
+      "border": "#2d2d2d"
+    },
+    "editor": {
+      "background": "#292929",
+      "inlineBg": "#242424",
+      "blockquoteBorder": "#fe811b",
+      "blockquoteText": "#8b949e",
+      "codeBg": "#242424",
+      "codeMuted": "#8b949e",
+      "codeHoverBg": "#202020",
+      "codeHoverText": "#e6edf3",
+      "popoverBg": "#292929",
+      "popoverBorder": "#2d2d2d",
+      "popoverText": "#e6edf3",
+      "popoverMuted": "#8b949e",
+      "popoverActiveBg": "#202020",
+      "popoverActiveText": "#fe811b",
+      "taskAccent": "#b8ba26",
+      "heading7": "#8b949e"
+    },
+    "syntax": {
+      "keyword": "#f84935",
+      "string": "#b8ba26",
+      "number": "#fe811b",
+      "comment": "#8b949e",
+      "function": "#d4879c",
+      "type": "#fabd2e",
+      "variable": "#e6edf3",
+      "operator": "#8ec07c",
+      "atom": "#fe811b",
+      "property": "#83a598",
+      "tag": "#f84935",
+      "attribute": "#fabd2e",
+      "punctuation": "#8b949e",
+      "regexp": "#f84935",
+      "doc": "#8b949e",
+      "macro": "#d4879c",
+      "meta": "#8b949e",
+      "link": "#83a598",
+      "changed": "#fabd2e",
+      "deleted": "#f84935",
+      "inserted": "#b8ba26"
+    }
+  }
+}
