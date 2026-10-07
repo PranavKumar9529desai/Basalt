@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use crate::task_query::{execute_task_query, plan_to_task_query, TaskQueryError};
-use basalt_parser::query::{DataCommand, Expr, QueryType, SortDirection};
+use basalt_parser::query::{DataCommand, Expr, QueryType, SortDirection, SortField};
 use basalt_types::{compare_typed, TypedValue};
 use basalt_vault::Vault;
 
@@ -123,6 +123,51 @@ fn select_top_k(rows: Vec<WorkRow>, expr: &Expr, k: usize, desc: bool) -> Vec<Wo
     nodes.into_iter().map(|n| n.row).collect()
 }
 
+/// Sort rows using a Schwartzian Transform: pre-evaluates sort expressions once per row,
+/// sorts row indexes, optionally truncates to `limit`, then reconstructs the rows.
+fn sort_rows_schwartzian(
+    rows: Vec<WorkRow>,
+    fields: &[SortField],
+    limit: Option<usize>,
+) -> Vec<WorkRow> {
+    let mut sort_keys: Vec<(Vec<TypedValue>, usize)> = rows
+        .iter()
+        .enumerate()
+        .map(|(idx, row)| {
+            let keys = fields
+                .iter()
+                .map(|f| eval_to_typed(&f.expr, &row.ctx()))
+                .collect();
+            (keys, idx)
+        })
+        .collect();
+
+    sort_keys.sort_by(|(ka, _), (kb, _)| {
+        for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
+            let mut cmp = compare_typed(va, vb);
+            if f.direction == SortDirection::Desc {
+                cmp = cmp.reverse();
+            }
+            if cmp != Ordering::Equal {
+                return cmp;
+            }
+        }
+        Ordering::Equal
+    });
+
+    if let Some(k) = limit {
+        if rows.len() > k {
+            sort_keys.truncate(k);
+        }
+    }
+
+    let mut row_slots: Vec<Option<WorkRow>> = rows.into_iter().map(Some).collect();
+    sort_keys
+        .into_iter()
+        .filter_map(|(_, idx)| row_slots[idx].take())
+        .collect()
+}
+
 /// Execute a DQL query against the vault's indexed metadata.
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
     execute_query_with_root(vault, dql, None)
@@ -175,13 +220,9 @@ pub fn execute_query_with_root(
                 }
 
                 // Check if immediately followed by LIMIT k (Top-K Heap Selection optimization)
-                let next_limit = if cmd_idx + 1 < plan.commands.len() {
-                    match plan.commands[cmd_idx + 1] {
-                        DataCommand::Limit(k) => Some(k as usize),
-                        _ => None,
-                    }
-                } else {
-                    None
+                let next_limit = match plan.commands.get(cmd_idx + 1) {
+                    Some(DataCommand::Limit(k)) => Some(*k as usize),
+                    _ => None,
                 };
 
                 if let Some(k) = next_limit {
@@ -199,79 +240,13 @@ pub fn execute_query_with_root(
                             matches!(fields[0].direction, SortDirection::Desc),
                         );
                     } else {
-                        // Multi-column or rows.len() <= k sort with Schwartzian Transform
-                        let mut sort_keys: Vec<(Vec<TypedValue>, usize)> = rows
-                            .iter()
-                            .enumerate()
-                            .map(|(idx, row)| {
-                                let keys = fields
-                                    .iter()
-                                    .map(|f| eval_to_typed(&f.expr, &row.ctx()))
-                                    .collect();
-                                (keys, idx)
-                            })
-                            .collect();
-
-                        sort_keys.sort_by(|(ka, _), (kb, _)| {
-                            for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
-                                let mut cmp = compare_typed(va, vb);
-                                if f.direction == SortDirection::Desc {
-                                    cmp = cmp.reverse();
-                                }
-                                if cmp != Ordering::Equal {
-                                    return cmp;
-                                }
-                            }
-                            Ordering::Equal
-                        });
-
-                        if rows.len() > k {
-                            sort_keys.truncate(k);
-                        }
-
-                        let mut row_slots: Vec<Option<WorkRow>> =
-                            rows.into_iter().map(Some).collect();
-                        rows = sort_keys
-                            .into_iter()
-                            .filter_map(|(_, idx)| row_slots[idx].take())
-                            .collect();
+                        rows = sort_rows_schwartzian(rows, fields, Some(k));
                     }
 
                     // Handled both Sort and Limit together
                     cmd_idx += 2;
                 } else {
-                    // Schwartzian Transform: pre-evaluate sort key once per row
-                    let mut sort_keys: Vec<(Vec<TypedValue>, usize)> = rows
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, row)| {
-                            let keys = fields
-                                .iter()
-                                .map(|f| eval_to_typed(&f.expr, &row.ctx()))
-                                .collect();
-                            (keys, idx)
-                        })
-                        .collect();
-
-                    sort_keys.sort_by(|(ka, _), (kb, _)| {
-                        for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
-                            let mut cmp = compare_typed(va, vb);
-                            if f.direction == SortDirection::Desc {
-                                cmp = cmp.reverse();
-                            }
-                            if cmp != Ordering::Equal {
-                                return cmp;
-                            }
-                        }
-                        Ordering::Equal
-                    });
-
-                    let mut row_slots: Vec<Option<WorkRow>> = rows.into_iter().map(Some).collect();
-                    rows = sort_keys
-                        .into_iter()
-                        .filter_map(|(_, idx)| row_slots[idx].take())
-                        .collect();
-
+                    rows = sort_rows_schwartzian(rows, fields, None);
                     cmd_idx += 1;
                 }
             }
