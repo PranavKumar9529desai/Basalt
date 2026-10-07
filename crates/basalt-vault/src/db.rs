@@ -22,8 +22,6 @@ pub struct LocalGraph {
     pub edges: Vec<(String, String)>,
 }
 
-pub type LocalGraphResult = LocalGraph;
-
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
@@ -211,19 +209,16 @@ impl VaultDb {
     /// that no longer exist in the vault.
     pub fn persist_vault(&self, vault: &crate::Vault) -> Result<(), VaultDbError> {
         let existing = self.get_all_mtimes()?;
-        let notes: Vec<(basalt_graph::NodeId, &str, &basalt_types::FileMetadata)> =
-            vault.notes().collect();
+        let mut active_set = std::collections::HashSet::new();
+        let mut batch = Vec::new();
 
-        let mut stale_paths = Vec::new();
-        let mut active_set = std::collections::HashSet::with_capacity(notes.len());
-
-        let mut batch = Vec::with_capacity(notes.len());
-        for (_id, path, meta) in &notes {
-            active_set.insert(*path);
-            let mtime = basalt_types::mtime_secs(Path::new(*path)).unwrap_or(0);
-            batch.push((*path, mtime, *meta));
+        for (_id, path, meta) in vault.notes() {
+            active_set.insert(path);
+            let mtime = basalt_types::mtime_secs(Path::new(path)).unwrap_or(0);
+            batch.push((path, mtime, meta));
         }
 
+        let mut stale_paths = Vec::new();
         for existing_path in existing.keys() {
             if !active_set.contains(existing_path.as_str()) {
                 stale_paths.push(existing_path.as_str());
@@ -276,7 +271,7 @@ impl VaultDb {
                 meta_table.insert(path, meta_bytes.as_slice())?;
 
                 // 3. Clear existing outgoing edges
-                clear_outgoing_edges(&mut fwd_table, &mut back_table, path)?;
+                clear_multimap_pair(&mut fwd_table, &mut back_table, path)?;
 
                 // 4. Insert new forward edges and backlinks
                 for link in &meta.links {
@@ -317,8 +312,8 @@ impl VaultDb {
                 mtimes_table.remove(path)?;
                 clear_note_tags(&meta_table, &mut tags_table, path)?;
                 meta_table.remove(path)?;
-                clear_outgoing_edges(&mut fwd_table, &mut back_table, path)?;
-                clear_incoming_edges(&mut fwd_table, &mut back_table, path)?;
+                clear_multimap_pair(&mut fwd_table, &mut back_table, path)?;
+                clear_multimap_pair(&mut back_table, &mut fwd_table, path)?;
             }
         }
         write_txn.commit()?;
@@ -448,37 +443,20 @@ fn clear_note_tags(
     Ok(())
 }
 
-fn clear_outgoing_edges(
-    fwd_table: &mut MultimapTable<&str, &str>,
-    back_table: &mut MultimapTable<&str, &str>,
-    path: &str,
+fn clear_multimap_pair(
+    from_table: &mut MultimapTable<&str, &str>,
+    to_table: &mut MultimapTable<&str, &str>,
+    key: &str,
 ) -> Result<(), VaultDbError> {
     let mut targets = Vec::new();
-    let iter = fwd_table.get(path)?;
+    let iter = from_table.get(key)?;
     for item in iter {
         targets.push(item?.value().to_string());
     }
     for target in targets {
-        back_table.remove(target.as_str(), path)?;
+        to_table.remove(target.as_str(), key)?;
     }
-    fwd_table.remove_all(path)?;
-    Ok(())
-}
-
-fn clear_incoming_edges(
-    fwd_table: &mut MultimapTable<&str, &str>,
-    back_table: &mut MultimapTable<&str, &str>,
-    path: &str,
-) -> Result<(), VaultDbError> {
-    let mut sources = Vec::new();
-    let iter = back_table.get(path)?;
-    for item in iter {
-        sources.push(item?.value().to_string());
-    }
-    for source in sources {
-        fwd_table.remove(source.as_str(), path)?;
-    }
-    back_table.remove_all(path)?;
+    from_table.remove_all(key)?;
     Ok(())
 }
 
