@@ -77,7 +77,8 @@ export class GraphSim {
   private springBuf: WebGLBuffer | null = null;
   private massBuf: WebGLBuffer | null = null;
   private quadBuf: WebGLBuffer | null = null;
-  private positionsOut = new Float32Array(0);
+  private positionBuffers = [new Float32Array(0), new Float32Array(0)];
+  private positionTurn = 0;
   private bboxMin: [number, number] = [0, 0];
   private bboxSize: [number, number] = [1, 1];
 
@@ -125,7 +126,10 @@ export class GraphSim {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboField);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.positionsOut = new Float32Array(nodeCount * 2);
+    this.positionBuffers = [
+      new Float32Array(nodeCount * 2),
+      new Float32Array(nodeCount * 2),
+    ];
 
     // Initial state: golden spiral, zero velocity; alpha=1.
     const state = new Float32Array(this.tw * this.th * 4);
@@ -307,7 +311,8 @@ export class GraphSim {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.front === 0 ? this.fboA : this.fboStateB);
     gl.readPixels(0, 0, this.tw, this.th, gl.RGBA, gl.FLOAT, buf);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const out = this.positionsOut;
+    this.positionTurn = 1 - this.positionTurn;
+    const out = this.positionBuffers[this.positionTurn];
     for (let i = 0; i < this.nodeCount; i++) {
       out[i * 2] = buf[i * 4];
       out[i * 2 + 1] = buf[i * 4 + 1];
