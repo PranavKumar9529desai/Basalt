@@ -123,7 +123,10 @@ void main() {
   // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-4px screen
   // length (cosmograph linkVisibilityDistanceRange approach). Edges at overview
   // zoom fade gracefully instead of spiky starburst.
-  float edgeAlpha = smoothstep(0.5, 4.0, len);
+  // Global fade on zoom-out: at the 25k overview scale hundreds of edges
+  // overlap per pixel; compose them to a quiet dim network instead of mud.
+  // Full alpha once edges are individually legible (uScale >= ~0.35).
+  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
   // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
@@ -189,7 +192,10 @@ void main() {
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 4.0, len);
+  // Global fade on zoom-out: at the 25k overview scale hundreds of edges
+  // overlap per pixel; compose them to a quiet dim network instead of mud.
+  // Full alpha once edges are individually legible (uScale >= ~0.35).
+  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
   // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
