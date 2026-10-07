@@ -19,14 +19,13 @@ export interface Loader {
  * main-thread code never statically bundles it.
  */
 export function initLoader(ctx: EngineContext): Loader {
-  const worker = new Worker(
-    new URL("../../lib/graphWorker.ts", import.meta.url),
-    {
-      type: "module",
-    },
-  );
+  const worker = ctx.simRef.current
+    ? null
+    : new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
+        type: "module",
+      });
   ctx.workerRef.current = worker;
-  worker.onmessage = (e: MessageEvent) => {
+  if (worker) worker.onmessage = (e: MessageEvent) => {
     const data = e.data;
     if ("action" in data) {
       // The only union member with `action` is the error message.
@@ -39,13 +38,18 @@ export function initLoader(ctx: EngineContext): Loader {
     // position buffer to the worker's recycled pool so ticks stop allocating
     // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
     if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
-      worker.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
+      worker?.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
         prev.positions.buffer,
       ]);
     }
     ctx.frameRef.current = data;
     emitGraphFrame(data);
     ctx.dirtyRef.current = true;
+    if (!prev) {
+      console.log(
+        `[graph:frame] first sim frame: nodes=${data.nodeCount} alpha=${typeof data.alpha === "number" ? data.alpha.toFixed(3) : "?"} pos0=${data.positions.length > 1 ? `${data.positions[0].toFixed(2)},${data.positions[1].toFixed(2)}` : "empty"}`,
+      );
+    }
   };
 
   const loadSnapshot = async () => {
@@ -116,9 +120,11 @@ export function initLoader(ctx: EngineContext): Loader {
 
   return {
     destroy: () => {
-      worker.terminate();
+      worker?.terminate();
       window.clearTimeout(refreshTimer);
       void unlisten.then((dispose) => dispose());
+      ctx.simRef.current?.dispose();
+      ctx.simRef.current = null;
     },
   };
 }

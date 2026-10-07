@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { GraphRenderer } from "@workspace/graph";
+import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
@@ -59,6 +59,7 @@ export interface EngineContext {
   wrapRef: Ref<HTMLDivElement | null>;
   workerRef: Ref<Worker | null>;
   rendererRef: Ref<GraphRenderer | null>;
+  simRef: Ref<GraphSim | null>;
 
   // Full-graph data (set once on load).
   pathsRef: Ref<string[]>;
@@ -139,6 +140,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const rendererRef = useRef<GraphRenderer | null>(null);
+  const simRef = useRef<GraphSim | null>(null);
 
   // Full-graph data (set once on load).
   const pathsRef = useRef<string[]>([]);
@@ -210,6 +212,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     wrapRef,
     workerRef,
     rendererRef,
+    simRef,
     pathsRef,
     tagsRef,
     attachRef,

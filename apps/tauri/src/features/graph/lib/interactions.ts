@@ -6,7 +6,7 @@ import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
 import { zoomAt } from "./geometry";
 import type { GraphFrame } from "../types";
-import type { GraphRenderer } from "@workspace/graph";
+import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
 
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
@@ -66,6 +66,7 @@ export interface InteractionsContext {
   dirty: Ref<boolean>;
   lastWheel: Ref<number>;
   worker: Ref<Worker | null>;
+  sim: Ref<GraphSim | null>;
   openNote: Ref<(path: string) => void>;
   setMenu: (menu: MenuState | null) => void;
   setHover: (hover: HoverState | null) => void;
@@ -305,12 +306,18 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     const [mx, my] = canvasCoords(e);
     if (ctx.drag.current) {
       const [wx, wy] = ctx.toWorld(mx, my);
-      ctx.worker.current?.postMessage({
-        action: "pin",
-        index: ctx.drag.current.index,
-        x: wx,
-        y: wy,
-      });
+      if (ctx.sim.current) {
+        ctx.sim.current.setPosition(ctx.drag.current.index, wx, wy);
+        ctx.sim.current.reheat();
+        ctx.dirty.current = true;
+      } else {
+        ctx.worker.current?.postMessage({
+          action: "pin",
+          index: ctx.drag.current.index,
+          x: wx,
+          y: wy,
+        });
+      }
       ctx.drag.current.moved = true;
       return;
     }

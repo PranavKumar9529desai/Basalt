@@ -46,6 +46,12 @@ export function initScene(ctx: EngineContext): Scene | null {
 
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);
+  ctx.simRef.current = renderer.createSim();
+  if (ctx.simRef.current) {
+    console.log("[graph] GPU sim active");
+  } else {
+    console.log("[graph] GPU sim unavailable — WASM worker fallback");
+  }
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;

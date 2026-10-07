@@ -43,6 +43,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     dirty: ctx.dirtyRef,
     lastWheel: ctx.lastWheelRef,
     worker: ctx.workerRef,
+    sim: ctx.simRef,
     openNote: ctx.openNoteRef,
     setMenu: ctx.setMenu,
     setHover: ctx.setHover,

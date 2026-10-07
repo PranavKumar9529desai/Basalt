@@ -10,6 +10,7 @@
 
 import type { EngineContext } from "./context";
 import { drawOverlayLabels } from "../../lib/labels";
+import { emitGraphFrame } from "../../lib/benchState";
 import { ARROW_EDGE_CAP, buildArrows } from "../../lib/geometry";
 import { project } from "./camera";
 
@@ -23,18 +24,42 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   const labelCanvas = ctx.labelRef.current;
   const labelCtx = labelCanvas?.getContext("2d");
   let raf = 0;
+  let lastDrawLogAt = 0;
 
   // Cache of the positions array last uploaded to the GPU, so camera-only
   // frames skip the O(E) endpoint gather + upload entirely.
   let lastUploadedP: Float32Array | null = null;
 
   const draw = () => {
+    // GPU sim pump: one step per frame until the alpha cools below the
+    // stop threshold (mirrors the worker's tick loop). Readback produces the
+    // same GraphFrame the worker would post.
+    const sim = ctx.simRef.current;
+    if (sim && sim.ready && !sim.settled && !ctx.syntheticRef.current) {
+      sim.step();
+      const p = sim.readPositions();
+      ctx.frameRef.current = {
+        positions: p,
+        nodeCount: ctx.activeMapRef.current.length,
+        alpha: sim.alphaValue,
+      };
+      emitGraphFrame(ctx.frameRef.current);
+      ctx.dirtyRef.current = true;
+    }
     const f = ctx.frameRef.current;
     const map = ctx.activeMapRef.current;
     const count = map.length;
     // Only redraw when something changed: a new sim frame, camera move,
     // hover, resize, or rebuild.
     if (f && count > 0 && ctx.dirtyRef.current) {
+      if (performance.now() - lastDrawLogAt > 1000) {
+        lastDrawLogAt = performance.now();
+        const gl2 = ctx.glRef.current?.getContext("webgl2");
+        const st = ctx.rendererRef.current?.getLastRenderStats();
+        console.log(
+          `[graph:draw] n=${count} scale=${ctx.viewRef.current.scale.toFixed(4)} ox=${ctx.viewRef.current.ox.toFixed(1)} oy=${ctx.viewRef.current.oy.toFixed(1)} fit=${ctx.viewRef.current.fitted} canvas=${ctx.glRef.current ? `${ctx.glRef.current.clientWidth}x${ctx.glRef.current.clientHeight}` : "none"} lost=${gl2 ? gl2.isContextLost() : "no-gl"} stats=${st ? `n:${st.nodeCount}/e:${st.edgeCount} nodeMs:${st.nodeMs.toFixed(2)} edgeMs:${st.edgeMs.toFixed(2)}` : "null"} spatial=${ctx.spatialGridRef.current.count} pos0=${f.positions.length > 1 ? `${f.positions[0].toFixed(1)},${f.positions[1].toFixed(1)}` : "empty"}`,
+        );
+      }
       const p = f.positions;
       if (!ctx.viewRef.current.fitted) ctx.fitRef.current();
       const v = ctx.viewRef.current;
