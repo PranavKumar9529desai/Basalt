@@ -22,6 +22,7 @@ import {
 } from "../features/plugins";
 import { IndexingProgressToast } from "../features/vault";
 import { findLeaf, useTabsStore } from "../features/tabs";
+import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
 
 // Overlay modals are lazy (ADR-020 move 3): none are visible at first paint,
@@ -84,7 +85,10 @@ interface OverlaysProps {
     isOpen: boolean;
     menuState: {
       anchor: { x: number; y: number } | null;
-      target: { kind: FileTreeContextTargetKind } | null;
+      target: {
+        kind: FileTreeContextTargetKind;
+        node?: { path: string; name?: string; kind?: string } | null;
+      } | null;
     };
     closeMenu: () => void;
   };
@@ -169,6 +173,16 @@ export function Overlays({
     return paths;
   }, []);
 
+  const targetNode = contextMenu.menuState.target?.node;
+  const isTargetBookmarked = useBookmarksStore((s) =>
+    targetNode?.path ? s.isPathBookmarked(targetNode.path) : false,
+  );
+  const handleBookmarkTarget = useCallback(() => {
+    if (!targetNode?.path) return;
+    const type = targetNode.kind === "folder" ? "folder" : "file";
+    void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
+  }, [targetNode]);
+
   return (
     <>
       <FileTreeContextMenu
@@ -188,6 +202,8 @@ export function Overlays({
         onDelete={controller.onMenuDelete}
         onCopyPath={controller.onCopyPath}
         onCopyAs={controller.onCopyAs}
+        onBookmark={targetNode?.path ? handleBookmarkTarget : undefined}
+        isBookmarked={isTargetBookmarked}
       />
 
       <ConfirmDialog

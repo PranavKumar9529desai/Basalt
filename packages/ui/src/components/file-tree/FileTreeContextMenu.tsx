@@ -1,5 +1,6 @@
 import {
   IconArrowRight,
+  IconBookmark,
   IconBrackets,
   IconCopy,
   IconCut,
@@ -70,6 +71,8 @@ export interface FileTreeContextMenuProps {
   onDelete: () => void;
   onCopyPath: () => void;
   onCopyAs: (format: CopyAsFormat) => void;
+  onBookmark?: () => void;
+  isBookmarked?: boolean;
 }
 
 export function FileTreeContextMenu({
@@ -87,6 +90,8 @@ export function FileTreeContextMenu({
   onDelete,
   onCopyPath,
   onCopyAs,
+  onBookmark,
+  isBookmarked = false,
 }: FileTreeContextMenuProps) {
   const menuAnchor = useMemo(() => {
     if (!anchor) return null;
@@ -182,6 +187,14 @@ export function FileTreeContextMenu({
                 </ContextMenuItemIcon>
                 Rename
               </ContextMenuItem>
+              {onBookmark && (
+                <ContextMenuItem disabled={isRoot} onClick={onBookmark}>
+                  <ContextMenuItemIcon>
+                    <IconBookmark size={14} />
+                  </ContextMenuItemIcon>
+                  {isBookmarked ? "Remove Bookmark" : "Bookmark"}
+                </ContextMenuItem>
+              )}
               <ContextMenuItem disabled={isRoot} onClick={onCopyPath}>
                 <ContextMenuItemIcon>
                   <IconCopy size={14} />

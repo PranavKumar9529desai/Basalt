@@ -13,6 +13,7 @@
  * resolve the active tab at execution time.
  */
 import { commandService } from "@workspace/commands";
+import { useBookmarksStore } from "../../features/bookmarks";
 import { useTabsStore } from "../../features/tabs";
 import { resolveActiveTab } from "../activeEditor";
 
@@ -136,3 +137,14 @@ commandService.registerCommand(
   },
   () => resolveActiveTab()?.leafType === "kanban",
 );
+
+commandService.registerCommand(
+  "bookmark:active-file",
+  () => {
+    const tab = resolveActiveTab();
+    if (!tab?.path) return;
+    void useBookmarksStore.getState().toggleBookmarkPath(tab.path, "file");
+  },
+  () => Boolean(resolveActiveTab()?.path),
+);
+

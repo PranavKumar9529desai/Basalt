@@ -24,6 +24,7 @@ interface BookmarksState {
   collapseAllGroups: () => void;
   expandAllGroups: () => void;
   isPathBookmarked: (path: string) => boolean;
+  toggleBookmarkPath: (path: string, type?: "file" | "folder") => Promise<void>;
 }
 
 function addItemToTree(
@@ -181,4 +182,28 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
   isPathBookmarked: (path) => {
     return checkPathBookmarked(get().items, path);
   },
+
+  toggleBookmarkPath: async (path, type = "file") => {
+    const store = get();
+    if (store.isPathBookmarked(path)) {
+      const removeMatching = (items: BookmarkItem[]): BookmarkItem[] =>
+        items
+          .filter(
+            (i) =>
+              !(
+                (i.type === "file" || i.type === "folder" || i.type === "heading") &&
+                i.path === path
+              ),
+          )
+          .map((i) =>
+            i.type === "group" ? { ...i, items: removeMatching(i.items) } : i,
+          );
+      const nextItems = removeMatching(store.items);
+      set({ items: nextItems });
+      await saveBookmarksToBackend(nextItems);
+    } else {
+      await store.addBookmark({ type, path });
+    }
+  },
 }));
+
