@@ -29,6 +29,12 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   // Cache of the positions array last uploaded to the GPU, so camera-only
   // frames skip the O(E) endpoint gather + upload entirely.
   let lastUploadedP: Float32Array | null = null;
+  let lastSimLogAt = 0;
+  let stepCost = 0;
+  let readCost = 0;
+  let stepCount = 0;
+  let lastReadPosAt = 0;
+  let lastReadSettled = false;
 
   const draw = () => {
     // GPU sim pump: one step per frame until the alpha cools below the
@@ -36,14 +42,31 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     // same GraphFrame the worker would post.
     const sim = ctx.simRef.current;
     if (sim && sim.ready && !sim.settled && !ctx.syntheticRef.current) {
+      const t0 = performance.now();
       sim.step();
-      const p = sim.readPositions();
-      ctx.frameRef.current = {
-        positions: p,
-        nodeCount: ctx.activeMapRef.current.length,
-        alpha: sim.alphaValue,
-      };
-      emitGraphFrame(ctx.frameRef.current);
+      const tStep = performance.now() - t0;
+      const now = performance.now();
+      const needsRead =
+        now - lastReadPosAt > 150 || (sim.settled && !lastReadSettled);
+      let tRead = 0;
+      let p = ctx.frameRef.current?.positions ?? null;
+      if (needsRead) {
+        const t1 = performance.now();
+        p = sim.readPositions();
+        tRead = performance.now() - t1;
+        lastReadPosAt = now;
+        lastReadSettled = sim.settled;
+      }
+      stepCost += tStep; readCost += tRead; stepCount++;
+
+      if (p) {
+        ctx.frameRef.current = {
+          positions: p,
+          nodeCount: ctx.activeMapRef.current.length,
+          alpha: sim.alphaValue,
+        };
+        emitGraphFrame(ctx.frameRef.current);
+      }
       ctx.dirtyRef.current = true;
     }
     const f = ctx.frameRef.current;
@@ -57,7 +80,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         const gl2 = ctx.glRef.current?.getContext("webgl2");
         const st = ctx.rendererRef.current?.getLastRenderStats();
         console.log(
-          `[graph:draw] n=${count} scale=${ctx.viewRef.current.scale.toFixed(4)} ox=${ctx.viewRef.current.ox.toFixed(1)} oy=${ctx.viewRef.current.oy.toFixed(1)} fit=${ctx.viewRef.current.fitted} canvas=${ctx.glRef.current ? `${ctx.glRef.current.clientWidth}x${ctx.glRef.current.clientHeight}` : "none"} lost=${gl2 ? gl2.isContextLost() : "no-gl"} stats=${st ? `n:${st.nodeCount}/e:${st.edgeCount} nodeMs:${st.nodeMs.toFixed(2)} edgeMs:${st.edgeMs.toFixed(2)}` : "null"} spatial=${ctx.spatialGridRef.current.count} pos0=${f.positions.length > 1 ? `${f.positions[0].toFixed(1)},${f.positions[1].toFixed(1)}` : "empty"}`,
+          `[graph:draw] n=${count} scale=${ctx.viewRef.current.scale.toFixed(4)} ox=${ctx.viewRef.current.ox.toFixed(1)} oy=${ctx.viewRef.current.oy.toFixed(1)} fit=${ctx.viewRef.current.fitted} canvas=${ctx.glRef.current ? `${ctx.glRef.current.clientWidth}x${ctx.glRef.current.clientHeight}` : "none"} lost=${gl2 ? gl2.isContextLost() : "no-gl"} stats=${st ? `n:${st.nodeCount}/e:${st.edgeCount} nodeMs:${st.nodeMs.toFixed(2)} edgeMs:${st.edgeMs.toFixed(2)}` : "null"} spatial=${ctx.spatialGridRef.current.count} alpha=${ctx.simRef.current ? ctx.simRef.current.alphaValue.toFixed(4) : "worker"} pos0=${f.positions.length > 1 ? `${f.positions[0].toFixed(1)},${f.positions[1].toFixed(1)}` : "empty"}`,
         );
       }
       const p = f.positions;
@@ -129,6 +152,14 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         });
       }
       ctx.dirtyRef.current = false;
+    }
+    if (sim && sim.ready) {
+      const now = performance.now();
+      if (now - lastSimLogAt > 1000) {
+        lastSimLogAt = now;
+        console.log(`[graph:sim] alpha=${sim.alphaValue.toFixed(4)} settled=${sim.settled} steps=${stepCount} avgStepMs=${stepCount ? (stepCost / stepCount).toFixed(1) : 0} avgReadMs=${stepCount ? (readCost / stepCount).toFixed(1) : 0}`);
+        stepCost = readCost = stepCount = 0;
+      }
     }
     raf = requestAnimationFrame(draw);
   };

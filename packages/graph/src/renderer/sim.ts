@@ -45,8 +45,8 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
 // Golden-angle spiral seed, matching ForceGraph's initial scatter so the
 // GPU and WASM sims start from the same layout family (T5 parity).
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const FIELD_SIZE = 512;
-const REPULSION_RADIUS = 400;
+const FIELD_SIZE = 256;
+const REPULSION_RADIUS = 150;
 const ALPHA_DECAY = 0.94;
 const ALPHA_MIN = 0.015;
 const STOP_ALPHA = 0.03;
