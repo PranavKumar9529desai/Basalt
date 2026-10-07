@@ -16,7 +16,13 @@ use thiserror::Error;
 
 pub const DB_VERSION: u32 = 1;
 
-pub type LocalGraphResult = (std::collections::HashSet<String>, Vec<(String, String)>);
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LocalGraph {
+    pub nodes: std::collections::HashSet<String>,
+    pub edges: Vec<(String, String)>,
+}
+
+pub type LocalGraphResult = LocalGraph;
 
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
@@ -34,59 +40,39 @@ const TAGS_DOCS_TABLE: MultimapTableDefinition<&str, &str> =
 
 #[derive(Debug, Error)]
 pub enum VaultDbError {
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
     #[error("database open/create error: {0}")]
-    Database(#[from] Box<DatabaseError>),
-    #[error("database error: {0}")]
-    Db(#[from] Box<redb::Error>),
+    Database(Box<DatabaseError>),
     #[error("transaction error: {0}")]
-    Transaction(#[from] Box<redb::TransactionError>),
+    Transaction(Box<redb::TransactionError>),
     #[error("table error: {0}")]
-    Table(#[from] Box<redb::TableError>),
+    Table(Box<redb::TableError>),
     #[error("storage error: {0}")]
-    Storage(#[from] Box<redb::StorageError>),
+    Storage(Box<redb::StorageError>),
     #[error("commit error: {0}")]
-    Commit(#[from] Box<redb::CommitError>),
+    Commit(Box<redb::CommitError>),
     #[error("serialization error: {0}")]
     Serialization(#[from] bincode::Error),
     #[error("incompatible database version: found {found}, expected {expected}")]
     VersionMismatch { found: u32, expected: u32 },
 }
 
-impl From<DatabaseError> for VaultDbError {
-    fn from(err: DatabaseError) -> Self {
-        Self::Database(Box::new(err))
-    }
+macro_rules! impl_boxed_from {
+    ($from_ty:ty, $variant:ident) => {
+        impl From<$from_ty> for VaultDbError {
+            fn from(err: $from_ty) -> Self {
+                Self::$variant(Box::new(err))
+            }
+        }
+    };
 }
 
-impl From<redb::Error> for VaultDbError {
-    fn from(err: redb::Error) -> Self {
-        Self::Db(Box::new(err))
-    }
-}
-
-impl From<redb::TransactionError> for VaultDbError {
-    fn from(err: redb::TransactionError) -> Self {
-        Self::Transaction(Box::new(err))
-    }
-}
-
-impl From<redb::TableError> for VaultDbError {
-    fn from(err: redb::TableError) -> Self {
-        Self::Table(Box::new(err))
-    }
-}
-
-impl From<redb::StorageError> for VaultDbError {
-    fn from(err: redb::StorageError) -> Self {
-        Self::Storage(Box::new(err))
-    }
-}
-
-impl From<redb::CommitError> for VaultDbError {
-    fn from(err: redb::CommitError) -> Self {
-        Self::Commit(Box::new(err))
-    }
-}
+impl_boxed_from!(DatabaseError, Database);
+impl_boxed_from!(redb::TransactionError, Transaction);
+impl_boxed_from!(redb::TableError, Table);
+impl_boxed_from!(redb::StorageError, Storage);
+impl_boxed_from!(redb::CommitError, Commit);
 
 /// Thread-safe handle to the persistent vault database.
 #[derive(Clone)]
@@ -107,14 +93,21 @@ impl VaultDb {
     /// If the database version is incompatible or corrupted, it cleanly recreates the file.
     pub fn open_or_create(path: &Path) -> Result<Self, VaultDbError> {
         if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent)?;
+        }
+
+        if !path.exists() {
+            return Self::create_fresh(path);
         }
 
         match Self::open_existing(path) {
             Ok(db) => Ok(db),
             Err(e) => {
                 // Version mismatch or corruption: remove and recreate cleanly
-                eprintln!("[vault-db] recreating database at {}: {e}", path.display());
+                eprintln!(
+                    "[vault-db] recreating corrupted or outdated database at {}: {e}",
+                    path.display()
+                );
                 let _ = std::fs::remove_file(path);
                 Self::create_fresh(path)
             }
@@ -358,40 +351,33 @@ impl VaultDb {
         Ok(())
     }
 
+    fn get_multimap_values(
+        &self,
+        table_def: MultimapTableDefinition<&str, &str>,
+        key: &str,
+    ) -> Result<Vec<String>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_multimap_table(table_def)?;
+        let mut results = Vec::new();
+        for item in table.get(key)? {
+            results.push(item?.value().to_string());
+        }
+        Ok(results)
+    }
+
     /// Retrieve all forward links for a note.
     pub fn get_forward_links(&self, path: &str) -> Result<Vec<String>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-        let mut links = Vec::new();
-        let iter = table.get(path)?;
-        for item in iter {
-            links.push(item?.value().to_string());
-        }
-        Ok(links)
+        self.get_multimap_values(EDGES_FORWARD_TABLE, path)
     }
 
     /// Retrieve all backlinks pointing to a note.
     pub fn get_backlinks(&self, path: &str) -> Result<Vec<String>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_multimap_table(EDGES_BACK_TABLE)?;
-        let mut backlinks = Vec::new();
-        let iter = table.get(path)?;
-        for item in iter {
-            backlinks.push(item?.value().to_string());
-        }
-        Ok(backlinks)
+        self.get_multimap_values(EDGES_BACK_TABLE, path)
     }
 
     /// Retrieve all documents tagged with a specific tag.
     pub fn get_notes_with_tag(&self, tag: &str) -> Result<Vec<String>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
-        let mut notes = Vec::new();
-        let iter = table.get(tag)?;
-        for item in iter {
-            notes.push(item?.value().to_string());
-        }
-        Ok(notes)
+        self.get_multimap_values(TAGS_DOCS_TABLE, tag)
     }
 
     /// Retrieve all edges as (source, destination) pairs directly from the database.
@@ -416,7 +402,7 @@ impl VaultDb {
         &self,
         root_path: &str,
         depth: u8,
-    ) -> Result<LocalGraphResult, VaultDbError> {
+    ) -> Result<LocalGraph, VaultDbError> {
         let mut visited_nodes = std::collections::HashSet::new();
         let mut collected_edges = std::collections::HashSet::new();
         let mut current_frontier = std::collections::HashSet::new();
@@ -453,7 +439,10 @@ impl VaultDb {
             current_frontier = next_frontier;
         }
 
-        Ok((visited_nodes, collected_edges.into_iter().collect()))
+        Ok(LocalGraph {
+            nodes: visited_nodes,
+            edges: collected_edges.into_iter().collect(),
+        })
     }
 }
 
@@ -550,18 +539,18 @@ mod tests {
         assert_eq!(all_edges.len(), 2);
 
         // Local graph from A with depth 1
-        let (nodes_1, edges_1) = db.get_local_graph("A.md", 1).expect("depth 1");
-        assert!(nodes_1.contains("A.md"));
-        assert!(nodes_1.contains("B.md"));
-        assert_eq!(nodes_1.len(), 2);
-        assert_eq!(edges_1.len(), 1);
+        let graph_1 = db.get_local_graph("A.md", 1).expect("depth 1");
+        assert!(graph_1.nodes.contains("A.md"));
+        assert!(graph_1.nodes.contains("B.md"));
+        assert_eq!(graph_1.nodes.len(), 2);
+        assert_eq!(graph_1.edges.len(), 1);
 
         // Local graph from A with depth 2
-        let (nodes_2, edges_2) = db.get_local_graph("A.md", 2).expect("depth 2");
-        assert!(nodes_2.contains("A.md"));
-        assert!(nodes_2.contains("B.md"));
-        assert!(nodes_2.contains("C.md"));
-        assert_eq!(nodes_2.len(), 3);
-        assert_eq!(edges_2.len(), 2);
+        let graph_2 = db.get_local_graph("A.md", 2).expect("depth 2");
+        assert!(graph_2.nodes.contains("A.md"));
+        assert!(graph_2.nodes.contains("B.md"));
+        assert!(graph_2.nodes.contains("C.md"));
+        assert_eq!(graph_2.nodes.len(), 3);
+        assert_eq!(graph_2.edges.len(), 2);
     }
 }
