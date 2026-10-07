@@ -1,0 +1,29 @@
+import {
+  IconFileText,
+  IconFolder,
+  IconHash,
+  IconSearch,
+} from "@tabler/icons-react";
+import { leafRegistry } from "@workspace/views";
+import type { BookmarkItem } from "../types";
+
+export function BookmarkIcon({
+  item,
+  className = "size-3.5 shrink-0 text-[var(--sat-text-muted)]",
+}: {
+  item: BookmarkItem;
+  className?: string;
+}) {
+  if (item.type === "folder" || item.type === "group") {
+    return <IconFolder className={className} size={14} stroke={1.5} />;
+  }
+  if (item.type === "search") {
+    return <IconSearch className={className} size={14} stroke={1.5} />;
+  }
+  if (item.type === "heading") {
+    return <IconHash className={className} size={14} stroke={1.5} />;
+  }
+  const leafType = leafRegistry.leafTypeForPath(item.path) ?? "markdown";
+  const Icon = leafRegistry.get(leafType)?.icon ?? IconFileText;
+  return <Icon className={className} size={14} stroke={1.5} />;
+}

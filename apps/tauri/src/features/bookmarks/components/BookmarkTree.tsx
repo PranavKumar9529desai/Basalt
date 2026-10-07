@@ -1,0 +1,186 @@
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconEdit,
+  IconFolder,
+  IconFolderPlus,
+  IconTrash,
+} from "@tabler/icons-react";
+import { Button } from "@workspace/ui/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@workspace/ui/components/ui/context-menu";
+import { Input } from "@workspace/ui/components/ui/input";
+import { useCallback, useState } from "react";
+import { useBookmarksStore } from "../store";
+import type { BookmarkGroupItem, BookmarkItem } from "../types";
+import { BookmarkItemRow } from "./BookmarkItemRow";
+
+interface BookmarkTreeProps {
+  items: BookmarkItem[];
+  depth?: number;
+  onOpen: (item: BookmarkItem, options?: { split?: boolean }) => void;
+}
+
+export function BookmarkTree({ items, depth = 0, onOpen }: BookmarkTreeProps) {
+  return (
+    <div className="flex flex-col space-y-0.5">
+      {items.map((item) => {
+        if (item.type === "group") {
+          return (
+            <BookmarkGroupRow
+              key={item.id}
+              group={item}
+              depth={depth}
+              onOpen={onOpen}
+            />
+          );
+        }
+        return <BookmarkItemRow key={item.id} item={item} onOpen={onOpen} />;
+      })}
+    </div>
+  );
+}
+
+interface BookmarkGroupRowProps {
+  group: BookmarkGroupItem;
+  depth: number;
+  onOpen: (item: BookmarkItem, options?: { split?: boolean }) => void;
+}
+
+function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
+  const collapsedGroups = useBookmarksStore((s) => s.collapsedGroups);
+  const toggleGroupCollapse = useBookmarksStore((s) => s.toggleGroupCollapse);
+  const removeBookmark = useBookmarksStore((s) => s.removeBookmark);
+  const renameBookmark = useBookmarksStore((s) => s.renameBookmark);
+  const createGroup = useBookmarksStore((s) => s.createGroup);
+
+  const isCollapsed = Boolean(collapsedGroups[group.id]);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState(group.title);
+
+  const handleStartRename = useCallback(() => {
+    setRenameValue(group.title);
+    setIsRenaming(true);
+  }, [group.title]);
+
+  const handleCommitRename = useCallback(async () => {
+    const trimmed = renameValue.trim();
+    if (trimmed && trimmed !== group.title) {
+      await renameBookmark(group.id, trimmed);
+    }
+    setIsRenaming(false);
+  }, [renameValue, group.title, renameBookmark, group.id]);
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") {
+        void handleCommitRename();
+      } else if (e.key === "Escape") {
+        setIsRenaming(false);
+      }
+    },
+    [handleCommitRename],
+  );
+
+  return (
+    <div className="flex flex-col">
+      <ContextMenu>
+        <ContextMenuTrigger className="w-full">
+          {isRenaming ? (
+            <div className="flex items-center gap-1.5 px-2 py-0.5">
+              <IconFolder
+                size={14}
+                className="shrink-0 text-[var(--sat-text-muted)]"
+              />
+              <Input
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onBlur={() => void handleCommitRename()}
+                ref={(el) => el?.focus()}
+                className="h-6 text-xs px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] text-xs select-none">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => toggleGroupCollapse(group.id)}
+                className="h-5 w-5 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                aria-label={isCollapsed ? "Expand group" : "Collapse group"}
+              >
+                {isCollapsed ? (
+                  <IconChevronRight size={13} />
+                ) : (
+                  <IconChevronDown size={13} />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => toggleGroupCollapse(group.id)}
+                className="flex flex-1 items-center gap-1.5 min-w-0 text-left h-auto py-0.5 px-1 justify-start font-medium text-[var(--sat-text-primary)] hover:bg-transparent"
+              >
+                <IconFolder
+                  size={14}
+                  className="shrink-0 text-[var(--sat-text-muted)]"
+                />
+                <span className="flex-1 truncate">{group.title}</span>
+                <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+                  {group.items.length}
+                </span>
+              </Button>
+            </div>
+          )}
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-40 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+          <ContextMenuItem
+            onClick={() => void createGroup("New Group", group.id)}
+            className="flex items-center gap-2 text-xs"
+          >
+            <IconFolderPlus size={13} />
+            <span>New sub-group</span>
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onClick={handleStartRename}
+            className="flex items-center gap-2 text-xs"
+          >
+            <IconEdit size={13} />
+            <span>Rename</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={() => void removeBookmark(group.id)}
+            className="flex items-center gap-2 text-xs text-[var(--sat-state-error)]"
+          >
+            <IconTrash size={13} />
+            <span>Delete group</span>
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+
+      {!isCollapsed && (
+        <div className="ml-3 pl-1.5 border-l border-[var(--sat-layout-border)]">
+          {group.items.length === 0 ? (
+            <div className="px-2 py-1 text-[11px] text-[var(--sat-text-muted)] italic">
+              Empty group
+            </div>
+          ) : (
+            <BookmarkTree
+              items={group.items}
+              depth={depth + 1}
+              onOpen={onOpen}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

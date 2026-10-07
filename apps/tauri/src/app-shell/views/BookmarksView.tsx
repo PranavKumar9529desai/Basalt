@@ -1,19 +1,32 @@
-import { IconBookmark } from "@tabler/icons-react";
+import { useCallback } from "react";
+import { DockBookmarks } from "../../features/bookmarks";
+import { useSearchStore } from "../../features/search";
+import { useTabsStore } from "../../features/tabs";
+import { useAppContext } from "../../shared";
 
 /**
  * Left-dock Bookmarks section (ADR-018 view registry).
  */
 export function BookmarksView() {
+  const { openNote, revealFolder } = useAppContext();
+  const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
+  const runDockSearch = useSearchStore((s) => s.runDockSearch);
+
+  const handleOpenSearch = useCallback(
+    (query: string) => {
+      dockOpenView("left", "search", { expand: true });
+      setDockSearchQuery(query);
+      void runDockSearch(query);
+    },
+    [dockOpenView, setDockSearchQuery, runDockSearch],
+  );
+
   return (
-    <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center text-xs text-[var(--sat-text-muted)]">
-      <IconBookmark
-        size={24}
-        className="mb-2 opacity-50 text-[var(--sat-text-muted)]"
-      />
-      <p className="font-medium text-[var(--sat-text-primary)] mb-1">
-        No Bookmarks
-      </p>
-      <p>Bookmark notes, searches, and headings for quick access.</p>
-    </div>
+    <DockBookmarks
+      onOpenNote={openNote}
+      onRevealFolder={revealFolder}
+      onOpenSearch={handleOpenSearch}
+    />
   );
 }
