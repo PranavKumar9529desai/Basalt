@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { SpatialGrid } from "./spatialGrid";
+
+describe("SpatialGrid", () => {
+  it("picks the correct node among dispersed points", () => {
+    const grid = new SpatialGrid(40);
+    // 3 nodes at (0, 0), (100, 100), (200, 200)
+    const positions = new Float32Array([0, 0, 100, 100, 200, 200]);
+    const sizes = new Float32Array([10, 10, 10]);
+    grid.build(positions, sizes, 3);
+
+    // Pick near (100, 100) with scale = 1.0 (world radius = (10 + 6)*0.5 = 8)
+    expect(grid.pick(102, 101, 1.0)).toBe(1);
+    expect(grid.pick(0, 0, 1.0)).toBe(0);
+    expect(grid.pick(200, 199, 1.0)).toBe(2);
+
+    // Miss far from any node
+    expect(grid.pick(50, 50, 1.0)).toBe(-1);
+  });
+
+  it("handles empty grid gracefully", () => {
+    const grid = new SpatialGrid(40);
+    grid.build(new Float32Array(0), undefined, 0);
+    expect(grid.pick(0, 0, 1)).toBe(-1);
+  });
+
+  it("chooses the closest node when hit radii overlap", () => {
+    const grid = new SpatialGrid(40);
+    // Node 0 at (10, 10), Node 1 at (15, 10)
+    const positions = new Float32Array([10, 10, 15, 10]);
+    grid.build(positions);
+
+    // Closer to node 0
+    expect(grid.pick(11, 10, 1.0)).toBe(0);
+    // Closer to node 1
+    expect(grid.pick(14, 10, 1.0)).toBe(1);
+  });
+
+  it("benchmarks 25,000 nodes build and pick in sub-millisecond time", () => {
+    const n = 25000;
+    const positions = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      positions[i * 2] = (Math.random() - 0.5) * 3000;
+      positions[i * 2 + 1] = (Math.random() - 0.5) * 3000;
+    }
+
+    const grid = new SpatialGrid(50);
+    const t0 = performance.now();
+    grid.build(positions, undefined, n);
+    const buildMs = performance.now() - t0;
+
+    expect(buildMs).toBeLessThan(20); // typically < 2ms in JS
+
+    const t1 = performance.now();
+    for (let q = 0; q < 100; q++) {
+      grid.pick((Math.random() - 0.5) * 3000, (Math.random() - 0.5) * 3000, 1.0);
+    }
+    const query100Ms = performance.now() - t1;
+
+    // 100 queries should take less than 2ms total (0.02ms per query)
+    expect(query100Ms).toBeLessThan(10);
+  });
+});

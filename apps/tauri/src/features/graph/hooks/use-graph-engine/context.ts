@@ -5,6 +5,7 @@ import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
 import type { GraphFrame } from "../../types";
+import { SpatialGrid } from "../../lib/spatialGrid";
 
 /** Live mirror of the leaf controls, written during render so the mount-only
  * engine reads current values without re-mounting. */
@@ -79,6 +80,8 @@ export interface EngineContext {
   activeEdgesRef: Ref<Uint32Array>;
   activeEdgeWeightsRef: Ref<Float32Array>;
   activeAdjRef: Ref<number[][]>;
+  activeEdgeAdjRef: Ref<number[][]>;
+  spatialGridRef: Ref<SpatialGrid>;
 
   frameRef: Ref<GraphFrame | null>;
   viewRef: Ref<ViewTransform & { fitted: boolean }>;
@@ -157,6 +160,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const activeEdgesRef = useRef<Uint32Array>(new Uint32Array(0));
   const activeEdgeWeightsRef = useRef<Float32Array>(new Float32Array(0));
   const activeAdjRef = useRef<number[][]>([]);
+  const activeEdgeAdjRef = useRef<number[][]>([]);
+  const spatialGridRef = useRef<SpatialGrid>(new SpatialGrid());
 
   const frameRef = useRef<GraphFrame | null>(null);
   const viewRef = useRef<ViewTransform & { fitted: boolean }>({
@@ -222,6 +227,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     activeEdgesRef,
     activeEdgeWeightsRef,
     activeAdjRef,
+    activeEdgeAdjRef,
+    spatialGridRef,
     frameRef,
     viewRef,
     dragRef,

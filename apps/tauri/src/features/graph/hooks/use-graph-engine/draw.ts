@@ -43,6 +43,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         const positionsChanged = p !== lastUploadedP;
         if (positionsChanged) {
           renderer.setPositions(p);
+          ctx.spatialGridRef.current.build(p, ctx.sizesRef.current, count);
           lastUploadedP = p;
         }
         renderer.setView({ scale: v.scale, ox: v.ox, oy: v.oy });

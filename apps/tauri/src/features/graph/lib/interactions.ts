@@ -7,6 +7,7 @@ import { noteExcerpt } from "./excerpt";
 import { zoomAt } from "./geometry";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer } from "@workspace/graph";
+import type { SpatialGrid } from "./spatialGrid";
 
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
 export interface Ref<T> {
@@ -47,6 +48,7 @@ export interface InteractionsContext {
   hover: Ref<number>;
   activeMap: Ref<number[]>;
   activeAdj: Ref<number[][]>;
+  activeEdgeAdj?: Ref<number[][]>;
   activeEdges: Ref<Uint32Array>;
   flags: Ref<Float32Array>;
   flagsDirty: Ref<boolean>;
@@ -57,6 +59,7 @@ export interface InteractionsContext {
   isFolder: Ref<boolean[]>;
   paths: Ref<string[]>;
   renderer: Ref<GraphRenderer | null>;
+  spatialGrid?: Ref<SpatialGrid>;
   excerptCache: Ref<Map<string, string>>;
   hoverFetch: Ref<number>;
   hoverFull: Ref<number>;
@@ -110,23 +113,47 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
-  const hitTest = (sx: number, sy: number): number =>
-    ctx.renderer.current?.pickNode(sx, sy) ?? -1;
+  const hitTest = (sx: number, sy: number): number => {
+    if (ctx.spatialGrid?.current && ctx.spatialGrid.current.count > 0) {
+      const [wx, wy] = ctx.toWorld(sx, sy);
+      return ctx.spatialGrid.current.pick(wx, wy, ctx.view.current.scale);
+    }
+    return ctx.renderer.current?.pickNode(sx, sy) ?? -1;
+  };
+
   const clearHoverVisuals = () => {
+    const prevHit = ctx.hover.current;
     ctx.hover.current = -1;
     ctx.setHover(null);
     ctx.setPreview(null);
     ctx.hoverFull.current = -1;
     ctx.hoverFetch.current++;
-    if (ctx.flags.current.length > 0) ctx.flags.current.fill(0);
-    ctx.flagsDirty.current = true;
-    if (ctx.edgeFlags.current.length > 0) ctx.edgeFlags.current.fill(0);
-    ctx.edgeFlagsDirty.current = true;
+    if (prevHit >= 0) {
+      const fl = ctx.flags.current;
+      const prevNb = ctx.activeAdj.current[prevHit] ?? [];
+      if (prevHit < fl.length) fl[prevHit] = 0;
+      for (let k = 0; k < prevNb.length; k++) {
+        const j = prevNb[k];
+        if (j < fl.length) fl[j] = 0;
+      }
+      ctx.flagsDirty.current = true;
+      const ef = ctx.edgeFlags.current;
+      const prevEdges = ctx.activeEdgeAdj?.current?.[prevHit] ?? [];
+      for (let k = 0; k < prevEdges.length; k++) {
+        const eIdx = prevEdges[k];
+        if (eIdx < ef.length) ef[eIdx] = 0;
+      }
+      ctx.edgeFlagsDirty.current = true;
+    } else {
+      if (ctx.flags.current.length > 0) ctx.flags.current.fill(0);
+      if (ctx.edgeFlags.current.length > 0) ctx.edgeFlags.current.fill(0);
+    }
     ctx.hoverEdgeFull.current = -1;
     ctx.renderer.current?.setHasHover(false);
     ctx.dirty.current = true;
     ctx.canvas.style.cursor = "grab";
   };
+
   // Deferred hover body: runs at most once per frame with the latest coords.
   // Null-guards the frame/renderer (rebuild or unmount may land between the
   // event and this flush); compares full node ids so a same-subset-index
@@ -141,79 +168,108 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     if (ctx.drag.current || ctx.pan.current) return;
     if (performance.now() - ctx.lastWheel.current < 150) return;
     const hit = hitTest(sx, sy);
-    const prevFull =
-      ctx.hover.current >= 0 ? ctx.activeMap.current[ctx.hover.current] : -1;
-    const hitFull = hit >= 0 ? ctx.activeMap.current[hit] : -1;
-    ctx.hover.current = hit;
-    if (hit >= 0 && hitFull !== undefined) {
-      const [px, py] = ctx.toScreen(
-        f.positions[hit * 2],
-        f.positions[hit * 2 + 1],
-      );
-      const full = hitFull;
-      const nb = ctx.activeAdj.current[hit] ?? [];
-      const fl = ctx.flags.current;
-      const mapLen = ctx.activeMap.current.length;
-      if (fl.length === mapLen) {
-        for (let i = 0; i < fl.length; i++) fl[i] = 0;
-        fl[hit] = 1;
-        for (let k = 0; k < nb.length; k++) {
-          const j = nb[k];
-          if (j >= 0 && j < fl.length) fl[j] = 2;
-        }
-      }
-      ctx.flagsDirty.current = true;
-      renderer.setHasHover(true);
-      if (hit !== ctx.hoverEdgeFull.current) {
-        ctx.hoverEdgeFull.current = hit;
-        const ef = ctx.edgeFlags.current;
-        if (ef.length === ctx.activeEdges.current.length / 2) {
-          const edges = ctx.activeEdges.current;
-          for (let e = 0; e < edges.length; e += 2) {
-            ef[e / 2] = edges[e] === hit || edges[e + 1] === hit ? 1 : 0;
-          }
-          ctx.edgeFlagsDirty.current = true;
-        }
-      }
-      const isTag = ctx.isTag.current[full] ?? false;
-      const isFolder = ctx.isFolder.current[full] ?? false;
-      const title = isTag
-        ? `#${ctx.paths.current[full] ?? ""}`
-        : basename(ctx.paths.current[full] ?? "");
-      ctx.setHover({ x: px, y: py, title, full, isTag, isFolder });
-      if (hitFull === prevFull && prevFull >= 0) return;
-      if (isTag || isFolder) {
-        ctx.hoverFull.current = -1;
-        ctx.setPreview(null);
-      } else if (ctx.hoverFull.current !== full) {
-        ctx.hoverFull.current = full;
-        const path = ctx.paths.current[full] ?? "";
-        const cached = ctx.excerptCache.current.get(path);
-        if (cached !== undefined) {
-          ctx.setPreview({ excerpt: cached });
-        } else {
-          const token = ++ctx.hoverFetch.current;
-          window.setTimeout(() => {
-            if (token !== ctx.hoverFetch.current) return;
-            ctx
-              .openFile(path)
-              .then((text) => {
-                if (token !== ctx.hoverFetch.current) return;
-                const ex = noteExcerpt(text);
-                ctx.excerptCache.current.set(path, ex);
-                ctx.setPreview({ excerpt: ex });
-              })
-              .catch(() => {
-                if (token !== ctx.hoverFetch.current) return;
-                ctx.setPreview({ excerpt: "" });
-              });
-          }, 120);
-        }
-      }
-      ctx.canvas.style.cursor = "pointer";
-    } else {
+    const prevHit = ctx.hover.current;
+    if (hit === prevHit) return;
+
+    if (hit < 0) {
       clearHoverVisuals();
+      return;
     }
+
+    const hitFull = ctx.activeMap.current[hit];
+    if (hitFull === undefined) {
+      clearHoverVisuals();
+      return;
+    }
+
+    ctx.hover.current = hit;
+    const fl = ctx.flags.current;
+    const ef = ctx.edgeFlags.current;
+
+    // Delta-clear previous hover if any
+    if (prevHit >= 0) {
+      const prevNb = ctx.activeAdj.current[prevHit] ?? [];
+      if (prevHit < fl.length) fl[prevHit] = 0;
+      for (let k = 0; k < prevNb.length; k++) {
+        const j = prevNb[k];
+        if (j < fl.length) fl[j] = 0;
+      }
+      const prevEdges = ctx.activeEdgeAdj?.current?.[prevHit] ?? [];
+      for (let k = 0; k < prevEdges.length; k++) {
+        const eIdx = prevEdges[k];
+        if (eIdx < ef.length) ef[eIdx] = 0;
+      }
+    }
+
+    // Set new hover
+    const nb = ctx.activeAdj.current[hit] ?? [];
+    if (hit < fl.length) fl[hit] = 1;
+    for (let k = 0; k < nb.length; k++) {
+      const j = nb[k];
+      if (j < fl.length) fl[j] = 2;
+    }
+    ctx.flagsDirty.current = true;
+    renderer.setHasHover(true);
+
+    const hitEdges = ctx.activeEdgeAdj?.current?.[hit];
+    if (hitEdges) {
+      for (let k = 0; k < hitEdges.length; k++) {
+        const eIdx = hitEdges[k];
+        if (eIdx < ef.length) ef[eIdx] = 1;
+      }
+      ctx.edgeFlagsDirty.current = true;
+    } else {
+      // Fallback if activeEdgeAdj not built
+      const edges = ctx.activeEdges.current;
+      for (let e = 0; e < edges.length; e += 2) {
+        ef[e / 2] = edges[e] === hit || edges[e + 1] === hit ? 1 : 0;
+      }
+      ctx.edgeFlagsDirty.current = true;
+    }
+    ctx.hoverEdgeFull.current = hit;
+    ctx.dirty.current = true;
+
+    const [px, py] = ctx.toScreen(
+      f.positions[hit * 2],
+      f.positions[hit * 2 + 1],
+    );
+    const full = hitFull;
+    const isTag = ctx.isTag.current[full] ?? false;
+    const isFolder = ctx.isFolder.current[full] ?? false;
+    const title = isTag
+      ? `#${ctx.paths.current[full] ?? ""}`
+      : basename(ctx.paths.current[full] ?? "");
+    ctx.setHover({ x: px, y: py, title, full, isTag, isFolder });
+
+    if (isTag || isFolder) {
+      ctx.hoverFull.current = -1;
+      ctx.setPreview(null);
+    } else if (ctx.hoverFull.current !== full) {
+      ctx.hoverFull.current = full;
+      const path = ctx.paths.current[full] ?? "";
+      const cached = ctx.excerptCache.current.get(path);
+      if (cached !== undefined) {
+        ctx.setPreview({ excerpt: cached });
+      } else {
+        const token = ++ctx.hoverFetch.current;
+        window.setTimeout(() => {
+          if (token !== ctx.hoverFetch.current) return;
+          ctx
+            .openFile(path)
+            .then((text) => {
+              if (token !== ctx.hoverFetch.current) return;
+              const ex = noteExcerpt(text);
+              ctx.excerptCache.current.set(path, ex);
+              ctx.setPreview({ excerpt: ex });
+            })
+            .catch(() => {
+              if (token !== ctx.hoverFetch.current) return;
+              ctx.setPreview({ excerpt: "" });
+            });
+        }, 120);
+      }
+    }
+    ctx.canvas.style.cursor = "pointer";
   };
 
   const onWheel = (e: WheelEvent) => {

@@ -50,6 +50,7 @@ export interface SubsetResult {
   edges: number[];
   edgeWeights: number[];
   adj: number[][];
+  edgeAdj: number[][];
   sizes: Float32Array;
 }
 
@@ -91,9 +92,15 @@ export function buildSubset({
     }
   }
   const adj: number[][] = map.map(() => []);
+  const edgeAdj: number[][] = map.map(() => []);
   for (let e = 0; e < edges.length; e += 2) {
-    adj[edges[e]].push(edges[e + 1]);
-    adj[edges[e + 1]].push(edges[e]);
+    const u = edges[e];
+    const v = edges[e + 1];
+    adj[u].push(v);
+    adj[v].push(u);
+    const edgeIdx = e >> 1;
+    edgeAdj[u].push(edgeIdx);
+    edgeAdj[v].push(edgeIdx);
   }
-  return { map, edges, edgeWeights, adj, sizes };
+  return { map, edges, edgeWeights, adj, edgeAdj, sizes };
 }

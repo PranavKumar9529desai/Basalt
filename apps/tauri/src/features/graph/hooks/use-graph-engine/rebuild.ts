@@ -53,7 +53,15 @@ export function initRebuild(ctx: EngineContext): void {
     ctx.edgeFlagsRef.current = new Float32Array(subset.edges.length / 2);
     ctx.edgeFlagsDirtyRef.current = true;
     ctx.activeAdjRef.current = subset.adj;
+    ctx.activeEdgeAdjRef.current = subset.edgeAdj;
     ctx.sizesRef.current = subset.sizes;
+    if (ctx.frameRef.current) {
+      ctx.spatialGridRef.current.build(
+        ctx.frameRef.current.positions,
+        subset.sizes,
+        map.length,
+      );
+    }
     // Keep the current camera when narrowing the graph. The initial graph
     // still auto-fits because `fitted` starts false; users can explicitly
     // reframe any subset with the Fit graph action.
