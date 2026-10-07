@@ -21,6 +21,7 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
+uniform float uHasHover;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 out vec3 vColor;
@@ -39,9 +40,13 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  // CSS px diameter (pre-DPR) — the fragment stage gates the folder ring on
-  // it, so the threshold stays resolution-independent.
-  float psize = clamp(aSize * uScale, 2.0, 22.0);
+  // CSS px diameter (pre-DPR) — sub-pixel clamp down to 1.2px keeps full-vault
+  // views crisp without solid-ink saturation. When hovering, unrelated nodes
+  // shrink slightly so focused neighborhoods stand out without visual clutter.
+  float psize = clamp(aSize * uScale, 1.2, 22.0);
+  if (uHasHover > 0.5 && aFlag < 0.5) {
+    psize = clamp(psize * 0.65, 1.2, 8.0);
+  }
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -62,9 +67,7 @@ uniform sampler2D uSprite;
 out vec4 frag;
 void main() {
   // Node mask from the pre-rendered sprite (Pixi/Obsidian technique): a
-  // solid disc with a short AA ramp at the rim. A full gaussian sprite
-  // reads as a blurry star with lit quad corners; this stays a crisp circle
-  // down to the 2px point-size clamp.
+  // solid disc with a short AA ramp at the rim.
   float disc = texture(uSprite, gl_PointCoord).r;
   float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
   // Folders carry the same hue as notes, differentiated by WEIGHT only: a
@@ -76,13 +79,16 @@ void main() {
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
-      // Unrelated nodes recede (Obsidian fades the rest of the vault).
-      a *= 0.08;
-    } else if (vFlag > 1.5) {
-      // Hovered node: accent fill + a bright ring hugging the node edge.
-      // A hovered folder fills solid so the container reads as focused.
+      // Unrelated nodes recede cleanly as discrete background stars
+      a *= 0.15;
+    } else if (vFlag < 1.5) {
+      // Hovered node: accent fill + bright ring hugging node edge
       a = mix(a, disc, vFolder);
-      col = r > 0.84 ? uRing : uAccent;
+      col = r > 0.82 ? uRing : uAccent;
+    } else {
+      // Connected neighbors: brightened with accent hue
+      a = mix(a, disc, vFolder);
+      col = mix(vColor, uAccent, 0.45);
     }
   }
   frag = vec4(col * a, a);
@@ -287,9 +293,8 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  // +5px hit padding (cosmograph's picking mode adds the same) so hover is
-  // forgiving on small nodes.
-  gl_PointSize = (clamp(aSize * uScale, 2.0, 22.0) + 5.0) * uDpr;
+  // +4px hit padding so hover is forgiving on small nodes without excessive overlap.
+  gl_PointSize = (clamp(aSize * uScale, 1.2, 22.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
 
