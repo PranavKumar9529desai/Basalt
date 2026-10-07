@@ -17,6 +17,7 @@
 // readPixels under the cursor decodes the node — O(1) per query, no CPU
 // spatial structure to rebuild when the camera moves.
 
+import { GraphSim } from "./sim";
 import { ContextTracker } from "./context";
 import { ProgramSet } from "./setup";
 import { BufferSet } from "./buffers";
@@ -112,6 +113,19 @@ export class GraphRenderer {
   /** GPU pick: node index under (cssX, cssY) in CSS pixels, or -1. */
   pickNode(cssX: number, cssY: number): number {
     return this.frame.pickNode(cssX, cssY);
+  }
+
+  /**
+   * Create a GPU force sim bound to this renderer's GL context, or null when
+   * the device can't run it (no EXT_color_buffer_float / EXT_float_blend /
+   * incomplete float FBO). The engine owns the returned instance.
+   */
+  createSim(): GraphSim | null {
+    return GraphSim.isSupported(this.ctxGl) ? new GraphSim(this.ctxGl) : null;
+  }
+
+  private get ctxGl(): WebGL2RenderingContext {
+    return this.ctx.gl;
   }
 
   getLastRenderStats(): GraphRenderStats | null {

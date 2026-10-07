@@ -314,3 +314,132 @@ void main() {
     1.0
   );
 }`;
+
+// --- GPU force-simulation passes (GraphSim) -------------------------------
+// State texture: RGBA32F, node i at texel (i % tw, i / tw), RGBA = (x, y, vx, vy).
+// Force accumulation relies on additive blending into an RGBA32F texture
+// (requires EXT_float_blend; GraphSim probes it and falls back otherwise).
+
+// Spring pass: one point per directed edge endpoint. Each fragment adds the
+// spring force ON the source node FROM the other into uForce's source texel.
+export const VERT_SIM_SPRING = `#version 300 es
+layout(location = 0) in float aSrc;   // source node index (force applied to it)
+layout(location = 1) in float aDst;   // other endpoint index
+uniform float uTW;
+uniform float uTH;
+out float vDst;
+void main() {
+  int s = int(aSrc);
+  ivec2 t = ivec2(s % int(uTW), s / int(uTW));
+  gl_Position = vec4(((vec2(t) + 0.5) / vec2(uTW, uTH)) * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  vDst = aDst;
+}`;
+
+export const FRAG_SIM_SPRING = `#version 300 es
+precision highp float;
+uniform sampler2D uState;
+uniform float uTW;
+uniform float uTH;
+uniform float uSpringLength;
+uniform float uSpringStrength;
+in float vDst;
+out vec4 frag;
+void main() {
+  ivec2 st = ivec2(gl_FragCoord.xy);
+  vec2 pu = texelFetch(uState, st, 0).xy;
+  int d = int(vDst);
+  ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
+  vec2 pv = texelFetch(uState, dt2, 0).xy;
+  vec2 delta = pu - pv;
+  float dist = max(length(delta), 1e-4);
+  // Matches ForceGraph::compute_forces: force on u = -k*(dist-L)/dist * (pu-pv)
+  float f = -uSpringStrength * (dist - uSpringLength) / dist;
+  frag = vec4(f * delta, 0.0, 1.0);
+}`;
+
+// Repulsion field pass: one quad per node splat the node's repulsive force
+// vector field into uField over its influence disc. Overlapping splats sum
+// (additive blend), so the per-node force is the overlap-averaged field —
+// an approximation of Barnes-Hut with an exact 1/d^2 kernel inside each disc.
+export const VERT_SIM_FIELD = `#version 300 es
+layout(location = 0) in vec2 aCorner; // unit quad corner (-1..1)
+layout(location = 1) in float aMass;  // per-node, instanced
+uniform sampler2D uState;
+uniform float uTW;
+uniform float uTH;
+uniform vec2 uBBoxMin;
+uniform vec2 uBBoxSize;
+uniform float uRadius;
+out vec2 vWorld;
+out vec2 vCenter;
+out float vMass;
+void main() {
+  int i = gl_InstanceID;
+  ivec2 t = ivec2(i % int(uTW), i / int(uTW));
+  vec2 c = texelFetch(uState, t, 0).xy;
+  vCenter = c;
+  vMass = aMass;
+  vWorld = c + aCorner * uRadius;
+  vec2 uv = (vWorld - uBBoxMin) / max(uBBoxSize, vec2(1.0));
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+export const FRAG_SIM_FIELD = `#version 300 es
+precision highp float;
+uniform float uRepulsion;
+in vec2 vWorld;
+in vec2 vCenter;
+in float vMass;
+out vec4 frag;
+void main() {
+  vec2 delta = vWorld - vCenter;
+  float dist2 = dot(delta, delta) + 1e-6;
+  float inv = uRepulsion * vMass / (dist2 * sqrt(dist2));
+  frag = vec4(inv * delta, 0.0, 1.0);
+}`;
+
+// Integrate pass: fullscreen over the state texture. Combines spring force
+// (node-indexed) + repulsion (world-space field sample) + bounded gravity,
+// divides by mass, integrates velocity Verlet-style with damping + speed cap,
+// and advances position. Same constants as ForceGraph (T5 parity).
+export const FRAG_SIM_INTEGRATE = `#version 300 es
+precision highp float;
+uniform sampler2D uState;
+uniform sampler2D uMeta;   // r = mass
+uniform sampler2D uForce;  // spring accumulation
+uniform sampler2D uField;  // repulsion field
+uniform float uTW;
+uniform float uTH;
+uniform vec2 uBBoxMin;
+uniform vec2 uBBoxSize;
+uniform float uGravity;
+uniform float uDamping;
+uniform float uMaxV;
+uniform float uDt;
+uniform float uAlpha;
+uniform vec2 uCenter;
+out vec4 frag;
+void main() {
+  ivec2 st = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(uState, st, 0);
+  float mass = max(texelFetch(uMeta, st, 0).r, 1e-3);
+  vec2 force = texelFetch(uForce, st, 0).xy;
+  vec2 fUv = (s.xy - uBBoxMin) / max(uBBoxSize, vec2(1.0));
+  vec2 rep = texture(uField, fUv).xy;
+  vec2 toC = uCenter - s.xy;
+  float dist = length(toC) + 1e-4;
+  float g = min(uGravity * dist, 2.5);
+  vec2 acc = (force + rep + g * toC / dist) / mass;
+  vec2 v = s.zw * uDamping + acc * (uDt * uAlpha);
+  float sp2 = dot(v, v);
+  if (sp2 > uMaxV * uMaxV) v *= uMaxV / sqrt(sp2);
+  vec2 p = s.xy + v * uDt;
+  frag = vec4(p, v);
+}`;
+
+export const VERT_SIM_QUAD = `#version 300 es
+layout(location = 0) in vec2 aCorner;
+void main() {
+  gl_Position = vec4(aCorner, 0.0, 1.0);
+}`;
