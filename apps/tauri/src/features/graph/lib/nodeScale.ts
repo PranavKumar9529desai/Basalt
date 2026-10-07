@@ -15,10 +15,10 @@ export interface ScaleConfig {
 }
 
 const DEFAULT_SCALE: ScaleConfig = {
-  min: 2.6,
-  max: 22,
-  base: 5.2,
-  gain: 1.3,
+  min: 8,
+  max: 30,
+  base: 3,
+  gain: 3,
 };
 
 export function computeNodeSize(

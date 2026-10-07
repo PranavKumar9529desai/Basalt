@@ -18,7 +18,7 @@ export class FrameRenderer {
   private cssW = 800;
   private cssH = 600;
   private dpr = 1;
-  private showArrows = true;
+  private showArrows = false;
   private showEdges = true;
   private hasHover = false;
   private view: GraphTransform = { scale: 1, ox: 0, oy: 0 };
@@ -60,6 +60,11 @@ export class FrameRenderer {
     const canvas = this.gl.canvas as HTMLCanvasElement;
     canvas.width = Math.max(1, Math.round(cssW * dpr));
     canvas.height = Math.max(1, Math.round(cssH * dpr));
+    // Setting canvas.width/.height resets ALL WebGL state, including the
+    // viewport. Without an explicit restore the context stays at the default
+    // 300x150 after any double-init (which renders the whole scene into a
+    // tiny corner — the magic-corner-blob bug of 2026-10).
+    this.gl.viewport(0, 0, canvas.width, canvas.height);
   }
 
   setView(t: GraphTransform): void {
@@ -145,6 +150,9 @@ export class FrameRenderer {
     gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pickBuf);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
+    // Restore the main viewport: pickNode changes it for the FBO pass and
+    // the later scene/edge/arrow draws in the same frame depend on it.
+    gl.viewport(0, 0, this.gl.drawingBufferWidth, this.gl.drawingBufferHeight);
 
     const [r, g, b] = this.pickBuf;
     if (r === 0 && g === 0 && b === 0) return -1; // cleared = no node

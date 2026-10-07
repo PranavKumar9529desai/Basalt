@@ -33,7 +33,7 @@ void main() {
   clip.y = -clip.y;
   // Cull nodes whose glyph cannot touch the viewport. Margin = max node
   // glyph extent in clip units (22 * dpr device px -> 22 / uResolution).
-  vec2 hull = 1.0 + 22.0 / uResolution;
+  vec2 hull = 1.0 + 30.0 / uResolution;
   if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
     gl_Position = ${CULL_POS};
   } else {
@@ -42,7 +42,7 @@ void main() {
   // CSS px diameter (pre-DPR). 2.0px minimum keeps every node visible even at
   // full-vault overview zoom; the fragment shader's alpha dimming handles the
   // "unrelated nodes recede" effect without needing vertex-side size changes.
-  float psize = clamp(aSize * uScale, 2.0, 22.0);
+  float psize = clamp(aSize * uScale, 4.0, 30.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -283,14 +283,14 @@ void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  vec2 hull = 1.0 + 22.0 / uResolution;
+  vec2 hull = 1.0 + 30.0 / uResolution;
   if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
     gl_Position = ${CULL_POS};
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +4px hit padding so hover is forgiving on small nodes without excessive overlap.
-  gl_PointSize = (clamp(aSize * uScale, 2.0, 22.0) + 4.0) * uDpr;
+  gl_PointSize = (clamp(aSize * uScale, 4.0, 30.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
 
