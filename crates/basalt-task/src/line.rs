@@ -80,11 +80,16 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
     // Description = everything before the first signifier token —
     // signifiers are leaf suffixes in the canonical layout, so an
     // authoring round-trip never duplicates them.
-    let description = raw_desc
+    let mut description = String::new();
+    for token in raw_desc
         .split_whitespace()
         .take_while(|t| !is_signifier_token(t))
-        .collect::<Vec<_>>()
-        .join(" ");
+    {
+        if !description.is_empty() {
+            description.push(' ');
+        }
+        description.push_str(token);
+    }
 
     Some(TaskLineRef {
         indent,

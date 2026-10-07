@@ -211,18 +211,21 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
             // Recurrence — rule text up to the next signifier token.
             Some(emoji) if emoji == RECURRENCE => {
                 if out.recurrence.is_none() {
-                    let mut parts: Vec<&str> = Vec::new();
-                    let mut j = i + 1;
+                    let mut recurrence = String::new();
                     let glued = token.strip_prefix(RECURRENCE).unwrap_or("");
                     if !glued.is_empty() {
-                        parts.push(glued);
+                        recurrence.push_str(glued);
                     }
+                    let mut j = i + 1;
                     while j < tokens.len() && !is_signifier_token(tokens[j]) {
-                        parts.push(tokens[j]);
+                        if !recurrence.is_empty() {
+                            recurrence.push(' ');
+                        }
+                        recurrence.push_str(tokens[j]);
                         j += 1;
                     }
-                    if !parts.is_empty() {
-                        out.recurrence = Some(parts.join(" "));
+                    if !recurrence.is_empty() {
+                        out.recurrence = Some(recurrence);
                     }
                     i = j;
                 } else {
@@ -287,26 +290,26 @@ fn signifier_emoji(token: &str) -> Option<&'static str> {
 const TAG: &str = "#";
 
 fn is_priority_emoji(emoji: &str) -> bool {
-    [
-        PRIORITY_HIGHEST,
-        PRIORITY_HIGH,
-        PRIORITY_MEDIUM,
-        PRIORITY_LOW,
-        PRIORITY_LOWEST,
-    ]
-    .contains(&emoji)
+    matches!(
+        emoji,
+        PRIORITY_HIGHEST
+            | PRIORITY_HIGH
+            | PRIORITY_MEDIUM
+            | PRIORITY_LOW
+            | PRIORITY_LOWEST
+    )
 }
 
 fn is_date_emoji(emoji: &str) -> bool {
-    [
-        DATE_CREATED,
-        DATE_DUE,
-        DATE_SCHEDULED,
-        DATE_START,
-        DATE_DONE,
-        DATE_CANCELLED,
-    ]
-    .contains(&emoji)
+    matches!(
+        emoji,
+        DATE_CREATED
+            | DATE_DUE
+            | DATE_SCHEDULED
+            | DATE_START
+            | DATE_DONE
+            | DATE_CANCELLED
+    )
 }
 
 /// `YYYY-MM-DD` (strict, calendar-valid).
