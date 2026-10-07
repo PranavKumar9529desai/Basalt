@@ -11,6 +11,28 @@ use basalt_types::TaskStatus;
 
 use crate::signifiers::{is_signifier_token, parse_signifiers, status_from_symbol, Signifiers};
 
+// Extracted marker validation from parse_task_line to reduce nesting
+// in the main parser and make the validation logic self-documenting.
+/// Returns `true` if `marker` at position `marker_idx` is a valid task
+/// marker (`-`, `*`, or `N.`) that occurs first among non-indent content.
+fn is_valid_task_marker(marker_idx: usize, content_start: usize, bytes: &[u8]) -> bool {
+    let marker = bytes[marker_idx];
+    match marker {
+        b'-' | b'*' => marker_idx == content_start,
+        b'.' => {
+            // Walk backwards from the marker to find the start of the number.
+            let mut k = marker_idx;
+            while k > content_start && bytes[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            // The number must start right after the indent; e.g. "1. ", "10. ".
+            k == content_start
+        }
+        _ => false,
+    }
+}
+
+
 /// A parsed task checkbox line (strict authoring shape).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskLineRef<'a> {
@@ -50,18 +72,7 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
     // Marker: `-`, `*`, or `<digits>.` immediately before the space, and
     // the marker must be the first content on the line.
     let marker = bracket - 2;
-    let marker_ok = match bytes.get(marker) {
-        Some(b'-') | Some(b'*') => marker == content_start,
-        Some(b'.') => {
-            let mut k = marker;
-            while k > content_start && bytes[k - 1].is_ascii_digit() {
-                k -= 1;
-            }
-            k == content_start
-        }
-        _ => false,
-    };
-    if !marker_ok {
+    if !is_valid_task_marker(marker, content_start, bytes) {
         return None;
     }
 
