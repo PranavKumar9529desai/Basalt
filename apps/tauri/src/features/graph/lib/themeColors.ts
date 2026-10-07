@@ -16,8 +16,8 @@ export interface ThemeColors {
 }
 
 export const FALLBACK_COLORS: ThemeColors = {
-  note: [1, 0.416, 0],
-  attachment: [0.54, 0.58, 0.6],
+  note: [0.54, 0.56, 0.62],
+  attachment: [0.88, 0.75, 0.44],
   tag: [
     [0.3, 0.76, 1],
     [0.25, 0.73, 0.31],
@@ -26,8 +26,8 @@ export const FALLBACK_COLORS: ThemeColors = {
     [0.34, 0.65, 1],
     [0.9, 0.93, 0.95],
   ],
-  tagFill: [1, 0.416, 0],
-  edge: [0.54, 0.58, 0.6],
+  tagFill: [0.13, 0.77, 0.37],
+  edge: [0.14, 0.15, 0.19],
   label: "#c9d1d9",
   hoverFill: [0.3, 0.76, 1],
   hoverRing: [0.9, 0.93, 0.95],
@@ -58,8 +58,8 @@ export function readThemeColors(): ThemeColors {
     return tmp.fillStyle;
   };
   return {
-    note: resolve("--sat-graph-node", "#ff6a00"),
-    attachment: resolve("--sat-graph-attachment", "#8b949e"),
+    note: resolve("--sat-graph-node", "#8a8f9e"),
+    attachment: resolve("--sat-graph-attachment", "#f59e0b"),
     tag: [
       resolve("--sat-accent-primary", "#4cc2ff"),
       resolve("--sat-state-success", "#3fb950"),
@@ -68,8 +68,8 @@ export function readThemeColors(): ThemeColors {
       resolve("--sat-state-info", "#58a6ff"),
       resolve("--sat-text-primary", "#e6edf3"),
     ],
-    tagFill: resolve("--sat-graph-tag", "#ff6a00"),
-    edge: resolve("--sat-graph-edge", "#8b949e"),
+    tagFill: resolve("--sat-graph-tag", "#22c55e"),
+    edge: resolve("--sat-graph-edge", "#232530"),
     label: resolveCss("--sat-graph-label", "#e6edf3"),
     hoverFill: resolve("--sat-graph-hover-fill", "#4cc2ff"),
     hoverRing: resolve("--sat-graph-hover-ring", "#e6edf3"),

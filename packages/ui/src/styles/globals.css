@@ -137,10 +137,10 @@
   --sat-editor-popover-active-text: #ffffff;
   --sat-editor-task-accent: #ff6a00;
   --sat-graph-background: var(--sat-editor-background);
-  --sat-graph-node: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-accent-primary);
-  --sat-graph-attachment: var(--sat-text-muted);
-  --sat-graph-edge: var(--sat-text-muted);
+  --sat-graph-node: var(--sat-text-muted);
+  --sat-graph-tag: var(--sat-state-success);
+  --sat-graph-attachment: var(--sat-state-warning);
+  --sat-graph-edge: var(--sat-layout-border);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
   --sat-graph-hover-ring: var(--sat-text-primary);
