@@ -37,7 +37,7 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   springStrength: 0.04,
   gravity: 0.005,
   damping: 0.88,
-  maxVelocity: 25.0,
+  maxVelocity: 12.0,
   dt: 0.35,
   center: [0, 0],
 };
@@ -47,7 +47,7 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const FIELD_SIZE = 512;
 const REPULSION_RADIUS = 400;
-const ALPHA_DECAY = 0.99;
+const ALPHA_DECAY = 0.94;
 const ALPHA_MIN = 0.015;
 const STOP_ALPHA = 0.03;
 
