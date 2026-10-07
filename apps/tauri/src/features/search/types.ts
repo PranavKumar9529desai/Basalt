@@ -1,6 +1,13 @@
 import type { FrontmatterModel } from "@workspace/editor/types";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 
+export type SearchSortOrder =
+  | "relevance"
+  | "name-asc"
+  | "name-desc"
+  | "matches-desc"
+  | "matches-asc";
+
 export interface Highlight {
   start: number;
   end: number;

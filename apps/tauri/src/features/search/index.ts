@@ -5,6 +5,7 @@ import "./lib/commands";
 // them from an entry-resident barrel (store consumers above) forces them —
 // and their preview CodeMirror graph — into the boot chunk.
 export { useSearchStore } from "./store";
+export { DockSearch } from "./components/DockSearch";
 export type {
   ContextLine,
   FileMatch,
@@ -13,4 +14,6 @@ export type {
   LineMatch,
   PreviewDeps,
   SearchContentResult,
+  SearchSortOrder,
 } from "./types";
+

@@ -3,9 +3,11 @@ import { create } from "zustand";
 import {
   canCreateSwitcher,
   countMatches,
+  isDockSearchSeqCurrent,
   isPreviewSeqCurrent,
   isSearchSeqCurrent,
   isSwitcherSeqCurrent,
+  nextDockSearchSeq,
   nextPreviewSeq,
   nextSearchSeq,
   nextSwitcherSeq,
@@ -13,7 +15,7 @@ import {
   searchContent,
   searchFiles,
 } from "./lib/searchApi";
-import type { FileMatch, FileResult } from "./types";
+import type { FileMatch, FileResult, SearchSortOrder } from "./types";
 
 interface SearchStore {
   isSearchOpen: boolean;
@@ -38,6 +40,22 @@ interface SearchStore {
   searchSelectNext: () => void;
   searchSelectPrev: () => void;
   loadPreview: (path: string) => Promise<void>;
+
+  dockSearchQuery: string;
+  dockSearchResults: FileMatch[];
+  dockSearchTotalHits: number;
+  isDockSearchLoading: boolean;
+  dockSearchError: string | null;
+  dockSortOrder: SearchSortOrder;
+  dockCollapseAll: boolean;
+  dockShowMoreContext: boolean;
+
+  setDockSearchQuery: (query: string) => void;
+  runDockSearch: (query: string) => Promise<void>;
+  setDockSortOrder: (order: SearchSortOrder) => void;
+  toggleDockCollapseAll: () => void;
+  toggleDockShowMoreContext: () => void;
+  clearDockSearch: () => void;
 
   isSwitcherOpen: boolean;
   switcherQuery: string;
@@ -204,6 +222,62 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
       console.error("[search] preview open_file error:", err);
       set({ isPreviewLoading: false, previewError: "Preview unavailable." });
     }
+  },
+
+  dockSearchQuery: "",
+  dockSearchResults: [],
+  dockSearchTotalHits: 0,
+  isDockSearchLoading: false,
+  dockSearchError: null,
+  dockSortOrder: "relevance",
+  dockCollapseAll: false,
+  dockShowMoreContext: false,
+
+  setDockSearchQuery: (query) => set({ dockSearchQuery: query }),
+
+  runDockSearch: async (query) => {
+    const seq = nextDockSearchSeq();
+    const q = query.trim();
+    if (q.length < 2) {
+      set({
+        dockSearchResults: [],
+        dockSearchTotalHits: 0,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+      });
+      return;
+    }
+    set({ isDockSearchLoading: true, dockSearchError: null });
+    try {
+      const res = await searchContent(q, 100);
+      if (!isDockSearchSeqCurrent(seq)) return;
+      set({
+        dockSearchResults: res.files,
+        dockSearchTotalHits: res.totalHits,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+      });
+    } catch (err) {
+      if (!isDockSearchSeqCurrent(seq)) return;
+      console.error("[search] dock search_content error:", err);
+      set({ isDockSearchLoading: false, dockSearchError: "Search failed. Try again." });
+    }
+  },
+
+  setDockSortOrder: (order) => set({ dockSortOrder: order }),
+  toggleDockCollapseAll: () =>
+    set((s) => ({ dockCollapseAll: !s.dockCollapseAll })),
+  toggleDockShowMoreContext: () =>
+    set((s) => ({ dockShowMoreContext: !s.dockShowMoreContext })),
+  clearDockSearch: () => {
+    nextDockSearchSeq();
+    set({
+      dockSearchQuery: "",
+      dockSearchResults: [],
+      dockSearchTotalHits: 0,
+      isDockSearchLoading: false,
+      dockSearchError: null,
+    });
   },
 
   isSwitcherOpen: false,
