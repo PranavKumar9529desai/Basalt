@@ -74,11 +74,8 @@ pub fn find_vault_root_prefix<'a>(mut paths: impl Iterator<Item = &'a str>) -> O
     for p in paths {
         while !p.starts_with(common) {
             let without_slash = &common[..common.len().saturating_sub(1)];
-            if let Some(parent_slash) = without_slash.rfind('/') {
-                common = &common[..=parent_slash];
-            } else {
-                return None;
-            }
+            let parent_slash = without_slash.rfind('/')?;
+            common = &common[..=parent_slash];
         }
     }
     if common == "/" {
@@ -108,11 +105,12 @@ pub fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
         return true;
     }
     // Absolute path containing pat as directory component: e.g. .../obsidian/DSA/sub
-    let needle = format!("/{}/", pat);
-    if cur.contains(&needle) {
-        return true;
-    }
-    false
+    cur.match_indices(pat).any(|(idx, _)| {
+        let before_is_slash = idx > 0 && cur.as_bytes()[idx - 1] == b'/';
+        let after_idx = idx + pat.len();
+        let after_is_slash = after_idx < cur.len() && cur.as_bytes()[after_idx] == b'/';
+        before_is_slash && after_is_slash
+    })
 }
 
 /// Build `PageRow`s with predicate push-down and column projection.
