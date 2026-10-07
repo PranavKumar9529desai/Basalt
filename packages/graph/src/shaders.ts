@@ -21,7 +21,6 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
-uniform float uHasHover;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 out vec3 vColor;
@@ -40,13 +39,10 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  // CSS px diameter (pre-DPR) — sub-pixel clamp down to 1.2px keeps full-vault
-  // views crisp without solid-ink saturation. When hovering, unrelated nodes
-  // shrink slightly so focused neighborhoods stand out without visual clutter.
-  float psize = clamp(aSize * uScale, 1.2, 22.0);
-  if (uHasHover > 0.5 && aFlag < 0.5) {
-    psize = clamp(psize * 0.65, 1.2, 8.0);
-  }
+  // CSS px diameter (pre-DPR). 2.0px minimum keeps every node visible even at
+  // full-vault overview zoom; the fragment shader's alpha dimming handles the
+  // "unrelated nodes recede" effect without needing vertex-side size changes.
+  float psize = clamp(aSize * uScale, 2.0, 22.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -294,7 +290,7 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +4px hit padding so hover is forgiving on small nodes without excessive overlap.
-  gl_PointSize = (clamp(aSize * uScale, 1.2, 22.0) + 4.0) * uDpr;
+  gl_PointSize = (clamp(aSize * uScale, 2.0, 22.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
 
