@@ -57,6 +57,15 @@ pub struct PreparedNote {
     /// `.md`, extension truth for canvas/drawing.
     pub leaf_kind: LeafKind,
 }
+
+impl PreparedNote {
+    /// Resolved metadata with the indexed `leaf_kind` injected.
+    pub fn resolved_metadata(&self) -> FileMetadata {
+        let mut meta = self.meta.clone().unwrap_or_default();
+        meta.leaf_kind = Some(self.leaf_kind.clone());
+        meta
+    }
+}
 /// Parallel disk-read + metadata/tag extraction for a batch of note paths
 /// (markdown, canvas, drawing, and PDF). The shared kernel for full indexing,
 /// [`index_directory`], [`incremental_reindex`], and the app's fused boot
@@ -169,12 +178,9 @@ pub fn index_directory(path: &Path) -> Vault {
     let prepared = prepare_note_batch(&note_files);
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
-    // the leaf kind rides the metadata; canvas/drawing get an empty meta
-    // plus their extension-truth kind (ADR-052).
+    // the leaf kind rides the metadata (ADR-052).
     for note in prepared {
-        let mut meta = note.meta.unwrap_or_default();
-        meta.leaf_kind = Some(note.leaf_kind);
-        vault.add_note_metadata(&note.path, meta);
+        vault.add_note_metadata(&note.path, note.resolved_metadata());
     }
     vault.graph.prune_orphan_tags();
 
@@ -239,9 +245,7 @@ pub fn apply_incremental_updates(
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-052).
     for note in prepared {
-        let mut meta = note.meta.clone().unwrap_or_default();
-        meta.leaf_kind = Some(note.leaf_kind.clone());
-        vault.add_note_metadata(&note.path, meta);
+        vault.add_note_metadata(&note.path, note.resolved_metadata());
     }
 
     // Remove documents that have been deleted since the cache was written.
@@ -290,19 +294,17 @@ pub fn sync_incremental_updates_to_db(
     cached_mtimes: &HashMap<String, u64>,
 ) -> Result<(), crate::VaultDbError> {
     // 1. Batch upsert prepared notes
-    let mut upsert_batch = Vec::with_capacity(prepared.len());
-    for note in prepared {
-        let mtime = new_mtimes.get(&note.path).copied().unwrap_or(0);
-        let mut meta = note.meta.clone().unwrap_or_default();
-        meta.leaf_kind = Some(note.leaf_kind.clone());
-        upsert_batch.push((note.path.as_str(), mtime, meta));
-    }
-
-    let batch_refs: Vec<(&str, u64, &FileMetadata)> = upsert_batch
+    let metadata_items: Vec<FileMetadata> =
+        prepared.iter().map(|n| n.resolved_metadata()).collect();
+    let batch: Vec<(&str, u64, &FileMetadata)> = prepared
         .iter()
-        .map(|(p, m, meta)| (*p, *m, meta))
+        .zip(metadata_items.iter())
+        .map(|(note, meta)| {
+            let mtime = new_mtimes.get(&note.path).copied().unwrap_or(0);
+            (note.path.as_str(), mtime, meta)
+        })
         .collect();
-    db.batch_upsert_notes(&batch_refs)?;
+    db.batch_upsert_notes(&batch)?;
 
     // 2. Identify deletions
     let mut deleted_paths = Vec::new();
