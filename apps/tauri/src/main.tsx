@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -17,6 +18,27 @@ ttiMark("js_entry");
 // (window.__basaltStart is stamped by an inline script in index.html, before
 // any module was fetched).
 const basaltStart = window.__basaltStart ?? performance.now();
+// Route webview console output through the Rust stdout relay so the app can be
+// driven/inspected from the terminal without opening the WebKitGTK devtools
+// (which can't be attached to from a script). Keeping the local console
+// available too so devtools stay usable. In release builds BASALT_DEV_CONSOLE
+// is unset and the invoke is a no-op on the Rust side.
+if (import.meta.env.DEV) {
+  for (const level of ["log", "info", "warn", "error"] as const) {
+    const orig = console[level];
+    console[level] = (...args: unknown[]) => {
+      orig(...args);
+      try {
+        void invoke("dev_console", {
+          msg: args
+            .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
+            .join(" "),
+        });
+      } catch {}
+    };
+  }
+}
+
 console.log(
   `[boot] bundle fetch+eval: ${(performance.now() - basaltStart).toFixed(1)} ms (splash visible since nav start)`,
 );

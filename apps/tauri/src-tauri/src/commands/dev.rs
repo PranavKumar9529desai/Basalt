@@ -23,3 +23,13 @@ pub fn write_dev_report(file_name: String, contents: String) -> Result<String, A
     std::fs::write(&path, contents)?;
     Ok(path.to_string_lossy().into_owned())
 }
+
+/// Print a webview console message to Rust stdout so agents/logs can read it
+/// without opening devtools (WebKitGTK has no CDP so we can't attach from the
+/// shell otherwise). Debug-build-only; no stdout spam in release.
+#[tauri::command]
+pub fn dev_console(msg: String) {
+    if std::env::var("BASALT_DEV_CONSOLE").ok().as_deref() == Some("1") {
+        println!("[webview] {msg}");
+    }
+}

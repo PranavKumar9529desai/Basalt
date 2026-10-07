@@ -66,7 +66,7 @@ use commands::{
     resolve_path, run_plugin_command, run_query, save_attachment, save_bookmarks, save_calendar, save_canvas,
     save_drawing, save_kanban, save_note, search_content, search_files, serialize_drawing,
     set_plugin_enabled, set_setting, set_vault, set_workspace_key, toggle_task, update_task,
-    write_dev_report,
+    write_dev_report, dev_console,
 };
 
 use commands::copy_attachment_from_path;
@@ -171,7 +171,7 @@ pub fn run() {
             rename_path,
             search_content,
             search_files,
-            write_dev_report,
+            write_dev_report, dev_console,
             run_query,
             open_canvas,
             save_canvas,
