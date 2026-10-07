@@ -6,6 +6,10 @@
 //! order is the serializer's own — the parser is order-agnostic, so
 //! round-trips stay lossless.
 
+use basalt_types::task::{
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, RECURRENCE, TASK_ID,
+};
 use basalt_types::{TaskPriority, TaskStatus};
 
 use crate::signifiers::{priority_emoji, status_symbol};
@@ -46,28 +50,18 @@ pub fn build_task_line(parts: &TaskLineParts<'_>) -> String {
             out.push_str(emoji);
         }
     }
-    append_date(&mut out, "➕", parts.created);
-    append_date(&mut out, "📅", parts.due);
-    append_date(&mut out, "⏳", parts.scheduled);
-    append_date(&mut out, "🛫", parts.start);
-    append_date(&mut out, "✅", parts.done);
-    append_date(&mut out, "❌", parts.cancelled);
-    if let Some(rule) = parts.recurrence {
-        out.push_str(" 🔁");
-        out.push_str(rule);
-    }
-    if let Some(id) = parts.id {
-        out.push_str(" 🆔");
-        out.push_str(id);
-    }
+    append_signifier(&mut out, DATE_CREATED, parts.created);
+    append_signifier(&mut out, DATE_DUE, parts.due);
+    append_signifier(&mut out, DATE_SCHEDULED, parts.scheduled);
+    append_signifier(&mut out, DATE_START, parts.start);
+    append_signifier(&mut out, DATE_DONE, parts.done);
+    append_signifier(&mut out, DATE_CANCELLED, parts.cancelled);
+    append_signifier(&mut out, RECURRENCE, parts.recurrence);
+    append_signifier(&mut out, TASK_ID, parts.id);
     for dep in parts.depends_on {
-        out.push_str(" ⛔");
-        out.push_str(dep);
+        append_signifier(&mut out, DEPENDS_ON, Some(dep));
     }
-    if let Some(oc) = parts.on_completion {
-        out.push_str(" 🏁");
-        out.push_str(oc);
-    }
+    append_signifier(&mut out, ON_COMPLETION, parts.on_completion);
     if let Some(tags) = parts.tags {
         for tag in tags {
             // Tags are stored without '#'; the serializer adds it.
@@ -79,7 +73,7 @@ pub fn build_task_line(parts: &TaskLineParts<'_>) -> String {
 }
 
 /// Append ` <emoji><value>` when `value` is present.
-fn append_date(out: &mut String, emoji: &str, value: Option<&str>) {
+fn append_signifier(out: &mut String, emoji: &str, value: Option<&str>) {
     if let Some(v) = value {
         out.push(' ');
         out.push_str(emoji);
