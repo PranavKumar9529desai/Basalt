@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use basalt_types::FileMetadata;
 use redb::{
-    Database, DatabaseError, MultimapTableDefinition, ReadableMultimapTable, ReadableTable,
-    ReadableTableMetadata, TableDefinition,
+    Database, DatabaseError, MultimapTable, MultimapTableDefinition, ReadableMultimapTable,
+    ReadableTable, ReadableTableMetadata, Table, TableDefinition,
 };
 use thiserror::Error;
 
@@ -238,34 +238,13 @@ impl VaultDb {
                 // 1. Update mtime
                 mtimes_table.insert(path, mtime)?;
 
-                // 2. Clear old tags if note previously existed
-                if let Some(old_val) = meta_table.get(path)? {
-                    if let Ok(old_meta) = bincode::deserialize::<FileMetadata>(old_val.value()) {
-                        for old_tag in &old_meta.tags {
-                            tags_table.remove(old_tag.as_str(), path)?;
-                        }
-                    }
-                }
-
-                // 3. Serialize and store metadata
+                // 2. Clear old tags and insert new metadata
+                clear_note_tags(&meta_table, &mut tags_table, path)?;
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
 
-                // 4. Clear existing forward edges and their backlinks
-                let old_targets: Vec<String> = {
-                    let mut targets = Vec::new();
-                    let iter = fwd_table.get(path)?;
-                    for item in iter {
-                        let target = item?;
-                        targets.push(target.value().to_string());
-                    }
-                    targets
-                };
-
-                for old_target in old_targets {
-                    back_table.remove(old_target.as_str(), path)?;
-                }
-                fwd_table.remove_all(path)?;
+                // 3. Clear existing outgoing edges
+                clear_outgoing_edges(&mut fwd_table, &mut back_table, path)?;
 
                 // 4. Insert new forward edges and backlinks
                 for link in &meta.links {
@@ -304,46 +283,10 @@ impl VaultDb {
 
             for &path in paths {
                 mtimes_table.remove(path)?;
-
-                // If note has metadata, clean its tags from tags_table
-                if let Some(val) = meta_table.get(path)? {
-                    if let Ok(meta) = bincode::deserialize::<FileMetadata>(val.value()) {
-                        for tag in &meta.tags {
-                            tags_table.remove(tag.as_str(), path)?;
-                        }
-                    }
-                }
+                clear_note_tags(&meta_table, &mut tags_table, path)?;
                 meta_table.remove(path)?;
-
-                // Remove forward links & clean other notes' backlinks
-                let old_targets: Vec<String> = {
-                    let mut targets = Vec::new();
-                    let iter = fwd_table.get(path)?;
-                    for item in iter {
-                        let target = item?;
-                        targets.push(target.value().to_string());
-                    }
-                    targets
-                };
-                for old_target in old_targets {
-                    back_table.remove(old_target.as_str(), path)?;
-                }
-                fwd_table.remove_all(path)?;
-
-                // Remove as a target from backlinks pointing to us
-                let old_sources: Vec<String> = {
-                    let mut sources = Vec::new();
-                    let iter = back_table.get(path)?;
-                    for item in iter {
-                        let src = item?;
-                        sources.push(src.value().to_string());
-                    }
-                    sources
-                };
-                for old_src in old_sources {
-                    fwd_table.remove(old_src.as_str(), path)?;
-                }
-                back_table.remove_all(path)?;
+                clear_outgoing_edges(&mut fwd_table, &mut back_table, path)?;
+                clear_incoming_edges(&mut fwd_table, &mut back_table, path)?;
             }
         }
         write_txn.commit()?;
@@ -403,6 +346,10 @@ impl VaultDb {
         root_path: &str,
         depth: u8,
     ) -> Result<LocalGraph, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let fwd_table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
+        let back_table = read_txn.open_multimap_table(EDGES_BACK_TABLE)?;
+
         let mut visited_nodes = std::collections::HashSet::new();
         let mut collected_edges = std::collections::HashSet::new();
         let mut current_frontier = std::collections::HashSet::new();
@@ -418,20 +365,24 @@ impl VaultDb {
 
             for node in &current_frontier {
                 // Forward links
-                let forward = self.get_forward_links(node)?;
-                for dst in forward {
-                    collected_edges.insert((node.clone(), dst.clone()));
-                    if visited_nodes.insert(dst.clone()) {
-                        next_frontier.insert(dst);
+                if let Ok(iter) = fwd_table.get(node.as_str()) {
+                    for item in iter {
+                        let dst = item?.value().to_string();
+                        collected_edges.insert((node.clone(), dst.clone()));
+                        if visited_nodes.insert(dst.clone()) {
+                            next_frontier.insert(dst);
+                        }
                     }
                 }
 
                 // Back links
-                let back = self.get_backlinks(node)?;
-                for src in back {
-                    collected_edges.insert((src.clone(), node.clone()));
-                    if visited_nodes.insert(src.clone()) {
-                        next_frontier.insert(src);
+                if let Ok(iter) = back_table.get(node.as_str()) {
+                    for item in iter {
+                        let src = item?.value().to_string();
+                        collected_edges.insert((src.clone(), node.clone()));
+                        if visited_nodes.insert(src.clone()) {
+                            next_frontier.insert(src);
+                        }
                     }
                 }
             }
@@ -444,6 +395,59 @@ impl VaultDb {
             edges: collected_edges.into_iter().collect(),
         })
     }
+}
+
+// ---------------------------------------------------------------------------
+// Internal Transaction Mutation Helpers
+// ---------------------------------------------------------------------------
+
+fn clear_note_tags(
+    meta_table: &Table<&str, &[u8]>,
+    tags_table: &mut MultimapTable<&str, &str>,
+    path: &str,
+) -> Result<(), VaultDbError> {
+    if let Some(val) = meta_table.get(path)? {
+        if let Ok(meta) = bincode::deserialize::<FileMetadata>(val.value()) {
+            for tag in &meta.tags {
+                tags_table.remove(tag.as_str(), path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn clear_outgoing_edges(
+    fwd_table: &mut MultimapTable<&str, &str>,
+    back_table: &mut MultimapTable<&str, &str>,
+    path: &str,
+) -> Result<(), VaultDbError> {
+    let mut targets = Vec::new();
+    let iter = fwd_table.get(path)?;
+    for item in iter {
+        targets.push(item?.value().to_string());
+    }
+    for target in targets {
+        back_table.remove(target.as_str(), path)?;
+    }
+    fwd_table.remove_all(path)?;
+    Ok(())
+}
+
+fn clear_incoming_edges(
+    fwd_table: &mut MultimapTable<&str, &str>,
+    back_table: &mut MultimapTable<&str, &str>,
+    path: &str,
+) -> Result<(), VaultDbError> {
+    let mut sources = Vec::new();
+    let iter = back_table.get(path)?;
+    for item in iter {
+        sources.push(item?.value().to_string());
+    }
+    for source in sources {
+        fwd_table.remove(source.as_str(), path)?;
+    }
+    back_table.remove_all(path)?;
+    Ok(())
 }
 
 #[cfg(test)]
