@@ -206,6 +206,38 @@ impl VaultDb {
         Ok(())
     }
 
+    /// Persist an in-memory `Vault` to the database.
+    /// Upserts all active notes with their current disk mtimes and prunes notes
+    /// that no longer exist in the vault.
+    pub fn persist_vault(&self, vault: &crate::Vault) -> Result<(), VaultDbError> {
+        let existing = self.get_all_mtimes()?;
+        let notes: Vec<(basalt_graph::NodeId, &str, &basalt_types::FileMetadata)> =
+            vault.notes().collect();
+
+        let mut stale_paths = Vec::new();
+        let mut active_set = std::collections::HashSet::with_capacity(notes.len());
+
+        let mut batch = Vec::with_capacity(notes.len());
+        for (_id, path, meta) in &notes {
+            active_set.insert(*path);
+            let mtime = basalt_types::mtime_secs(Path::new(*path)).unwrap_or(0);
+            batch.push((*path, mtime, *meta));
+        }
+
+        for existing_path in existing.keys() {
+            if !active_set.contains(existing_path.as_str()) {
+                stale_paths.push(existing_path.as_str());
+            }
+        }
+
+        if !stale_paths.is_empty() {
+            self.delete_notes(&stale_paths)?;
+        }
+        self.batch_upsert_notes(&batch)?;
+
+        Ok(())
+    }
+
     /// Atomically insert or update a single note's metadata, mtime, edges, and tags.
     /// Executes in <0.2ms and writes only the affected rows to disk.
     pub fn upsert_note(
@@ -556,5 +588,29 @@ mod tests {
         assert!(graph_2.nodes.contains("C.md"));
         assert_eq!(graph_2.nodes.len(), 3);
         assert_eq!(graph_2.edges.len(), 2);
+    }
+
+    #[test]
+    fn test_vault_db_persist_vault() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+
+        let mut vault = crate::Vault::new();
+        vault.add_note("note1.md", "# Note 1\n#tag1\n[[note2.md]]");
+        vault.add_note("note2.md", "# Note 2\n#tag2");
+
+        db.persist_vault(&vault).expect("persist vault");
+        assert_eq!(db.note_count().unwrap(), 2);
+        assert_eq!(db.get_forward_links("note1.md").unwrap(), vec!["note2.md"]);
+        assert_eq!(db.get_backlinks("note2.md").unwrap(), vec!["note1.md"]);
+
+        // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
+        // and its links to note2 must be removed.
+        vault.remove_note("note1.md");
+        db.persist_vault(&vault).expect("persist updated vault");
+        assert_eq!(db.note_count().unwrap(), 1);
+        assert_eq!(db.get_note_metadata("note1.md").unwrap(), None);
+        assert_eq!(db.get_forward_links("note1.md").unwrap(), Vec::<String>::new());
+        assert_eq!(db.get_backlinks("note2.md").unwrap(), Vec::<String>::new());
     }
 }
