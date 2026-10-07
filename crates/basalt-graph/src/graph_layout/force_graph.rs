@@ -4,8 +4,8 @@ use super::quadtree::QuadTree;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
-const ALPHA_DECAY: f32 = 0.98;
-const ALPHA_MIN: f32 = 0.02;
+const ALPHA_DECAY: f32 = 0.99;
+const ALPHA_MIN: f32 = 0.015;
 
 /// Force-directed simulator over a `LayoutGraph`.
 ///
@@ -38,7 +38,7 @@ impl ForceGraph {
         let acc = vec![0.0f32; n * 2];
 
         let golden = std::f32::consts::PI * (3.0 - 5.0_f32.sqrt());
-        let c = 8.0f32;
+        let c = (18.0f32 + 10.0f32 * ((n as f32) / 25000.0).clamp(0.0, 1.0)).max(18.0);
         for i in 0..n {
             let r = c * (i as f32).sqrt();
             let a = i as f32 * golden;
@@ -147,15 +147,22 @@ impl ForceGraph {
             self.acc[vi + 1] += sfy;
         }
 
-        // Gravity toward center + divide net force by mass to get acceleration.
+        // Soft bounded gravity toward center + divide net force by mass to get acceleration.
+        // Bounding maximum inward pull prevents large 25k graphs from being crushed inward.
         let (gx, gy) = (self.params.center[0], self.params.center[1]);
         let gravity = self.params.gravity;
         let (acc_chunks, _) = self.acc.as_chunks_mut::<2>();
         let (pos_chunks, _) = self.pos.as_chunks::<2>();
         for (i, (a, p)) in acc_chunks.iter_mut().zip(pos_chunks).enumerate() {
             let inv_m = 1.0 / self.mass[i];
-            a[0] = (a[0] + gravity * (gx - p[0])) * inv_m;
-            a[1] = (a[1] + gravity * (gy - p[1])) * inv_m;
+            let dx = gx - p[0];
+            let dy = gy - p[1];
+            let dist = (dx * dx + dy * dy + 1e-4).sqrt();
+            let g_mag = (gravity * dist).min(2.5);
+            let pull_x = g_mag * (dx / dist);
+            let pull_y = g_mag * (dy / dist);
+            a[0] = (a[0] + pull_x) * inv_m;
+            a[1] = (a[1] + pull_y) * inv_m;
         }
     }
 
