@@ -1,8 +1,12 @@
-// lib/commands + lib/registrations are NOT imported here: this barrel is on
-// the boot-critical path (initSettings, useSetting, AppearanceEffects), and
-// the registrations pull every settings section (Hotkeys, Plugins, …) into
-// the entry chunk. Boot idle-prefetches both modules after first paint;
-// Overlays lazy-imports SettingsModal directly.
+// lib/registrations is NOT imported here: this barrel is on the boot-critical
+// path (initSettings, useSetting, AppearanceEffects), and the registrations
+// pull every settings section (Hotkeys, Plugins, …) into the entry chunk.
+// Boot idle-prefetches it after first paint; Overlays lazy-imports
+// SettingsModal directly. lib/commands is small (two commandService
+// registrations) and must be eager — the keybinding resolver skips
+// unregistered command ids, so deferred registration silently dead-ends
+// Ctrl+, / Ctrl+Shift+T and hides them from the palette.
+import "./lib/commands";
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
 export { useSettingsModalStore } from "./store";

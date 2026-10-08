@@ -96,7 +96,15 @@ pub fn run() {
         // driver dlopen fails with EACCES inside the GPU-process sandbox
         // ("dri_gbm.so: Permission denied" → SwiftShader fallback). Remove
         // once the sandbox/driver interaction is resolved upstream.
-        .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled);
+        .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled)
+        // Pre-document Chromium clear color. `BrowserSettings.background_color`
+        // (set on the webview builder in setup below) covers the first paint
+        // per CEF docs, but `CefSettings.background_color` is the documented
+        // "before a document is loaded" fallback — setting both kills the
+        // ~1 s white flash on window show.
+        .with_settings(|s| {
+            s.background_color = 0xFF0D_0E12;
+        });
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
     }
@@ -135,6 +143,29 @@ pub fn run() {
             use tauri::Manager;
             if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
                 *g = Some(handle.clone());
+            }
+            // The config window has `create: false` so we can build it ourselves:
+            // tauri maps `WindowConfig.background_color` onto the *window* but
+            // never into the CEF `WebviewAttributes`, so Chromium's first paint
+            // would clear to white (~1 s white flash on boot). Setting it on the
+            // WebviewWindowBuilder reaches `BrowserSettings.background_color`
+            // at browser creation — the only place it takes effect on Linux
+            // (tauri-runtime-cef's SetBackgroundColor is a documented no-op there).
+            if app.config().app.windows.iter().any(|w| w.label == "main")
+                && app.get_webview_window("main").is_none()
+            {
+                let config = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == "main")
+                    .cloned();
+                if let Some(config) = config {
+                    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                        .background_color(tauri::utils::config::Color(0x0d, 0x0e, 0x12, 0xff))
+                        .build()?;
+                }
             }
             if app.get_webview_window("main").is_some() {
                 let _ = WINDOW_READY.set(std::time::Instant::now());

@@ -24,16 +24,6 @@ export const ThemePickerModal: React.FC = () => {
   const revert = useLiveThemePreviewStore((s) => s.revert);
   const setCandidate = useLiveThemePreviewStore((s) => s.setCandidate);
 
-  // Safety cleanup: unexpected unmount rolls back uncommitted theme
-  useEffect(() => {
-    return () => {
-      const state = useLiveThemePreviewStore.getState();
-      if (state.isOpen && state.initialThemeId) {
-        state.revert();
-      }
-    };
-  }, []);
-
   const [activeIndex, setActiveIndex] = useState(() => {
     const targetId = initialThemeId || "dark";
     const found = themes.findIndex((t) => t.id === targetId);

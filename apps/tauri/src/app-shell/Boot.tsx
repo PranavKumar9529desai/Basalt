@@ -82,7 +82,6 @@ export function Boot({ boot }: BootProps) {
         idle(() => {
           void import("../features/search/components/QuickSwitcher");
           void import("../features/search/components/SearchModal");
-          void import("../features/settings/lib/commands");
           void import("../features/settings/lib/registrations");
         });
       });

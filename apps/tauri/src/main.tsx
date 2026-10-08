@@ -13,6 +13,15 @@ import { ttiMark } from "./app-shell/tti";
 // bundle-eval cost before this line is not captured — acceptable; the
 // webview navigation start remains the frontend clock's zero.
 ttiMark("js_entry");
+// Show the main window once the dark inline splash has painted. The window is
+// created `visible: false`, so the native/CEF white first frame never reaches
+// the screen (Electron's `show:false` → `ready-to-show` pattern; CEF#3841
+// confirmed background_color cannot be trusted for this on CEF 152).
+import { getCurrentWindow } from "@tauri-apps/api/window";
+requestAnimationFrame(() => {
+  void getCurrentWindow().show();
+});
+
 // The visible "Loading Basalt…" splash covers everything before the first
 // React paint — including bundle fetch+eval, which this log quantifies
 // (window.__basaltStart is stamped by an inline script in index.html, before

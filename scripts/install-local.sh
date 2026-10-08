@@ -2,6 +2,12 @@
 # Local install for Arch/Freedesktop systems (replaces the old install:local
 # one-liner). Builds the release binary and installs it plus a proper XDG
 # icon theme and desktop entry.
+#
+# The app is Chromium(CEF)-based: the binary links libcef.so through RUNPATH
+# $ORIGIN and tauri-runtime-cef resolves the rest of the runtime (paks,
+# icudtl.dat, locales/) via LibraryLoader against current_exe(). Everything
+# must therefore sit beside the executable, so the install puts the app in
+# ~/.local/lib/basalt and leaves a one-line wrapper on PATH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,14 +15,39 @@ APP_NAME=basalt
 MARK=assets/branding/basalt-mark.svg
 MARK_SMALL=assets/branding/basalt-mark-small.svg
 BIN_SRC=target/release/tauri
+BIN_DIR=$(dirname "$BIN_SRC")
+APP_DIR="$HOME/.local/lib/$APP_NAME"
 ICONS="$HOME/.local/share/icons/hicolor"
 APPS="$HOME/.local/share/applications"
 
 echo "==> Building release binary"
 bun run --cwd apps/tauri tauri build --no-bundle
 
-echo "==> Installing binary"
-install -m 755 "$BIN_SRC" "$HOME/.local/bin/$APP_NAME"
+echo "==> Installing app to $APP_DIR"
+# Runtime files cef-dll-sys stages next to the profile binary; the dynamic
+# loader ($ORIGIN RUNPATH) and CEF's own resource lookup both read them from
+# the executable's directory, so they must ship with the app.
+CEF_FILES=(
+  libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so
+  libvulkan.so.1 chrome-sandbox vk_swiftshader_icd.json
+  chrome_100_percent.pak chrome_200_percent.pak icudtl.dat
+  resources.pak v8_context_snapshot.bin
+)
+mkdir -p "$APP_DIR/locales"
+for f in "${CEF_FILES[@]}"; do
+  [[ -e "$BIN_DIR/$f" ]] || { echo "missing CEF runtime file: $BIN_DIR/$f" >&2; exit 1; }
+  install -m 755 "$BIN_DIR/$f" "$APP_DIR/$f"
+done
+install -m 644 "$BIN_DIR"/locales/*.pak "$APP_DIR/locales/"
+install -m 755 "$BIN_SRC" "$APP_DIR/$APP_NAME"
+
+# PATH wrapper: previous installs dropped a real binary here, so rewrite the
+# file (a symlink would send glibc $ORIGIN lookup to the wrong directory).
+cat > "$HOME/.local/bin/$APP_NAME" <<EOF
+#!/bin/sh
+exec "$APP_DIR/$APP_NAME" "\$@"
+EOF
+chmod 755 "$HOME/.local/bin/$APP_NAME"
 
 echo "==> Installing icons (flat variant <= 48px, full mark above)"
 SMALL=(16 22 24 32 48)
@@ -38,7 +69,7 @@ cat > "$APPS/$APP_NAME.desktop" <<EOF
 [Desktop Entry]
 Name=Basalt
 Comment=Markdown Workspace & Knowledge Graph
-Exec=$HOME/.local/bin/basalt
+Exec=$APP_DIR/$APP_NAME
 Icon=$APP_NAME
 Terminal=false
 Type=Application
