@@ -64,6 +64,14 @@ barrels.
 
 The bar is Obsidian, and then beat it: sub-16ms input latency, <800ms TTI, <150ms search on 5k notes. Every change is measured against that feel. When in doubt, prefer the approach that keeps the app fast.
 
+Guiding principles (expanded in `CONVENTIONS.md` §0):
+
+- **Truly cross-platform** — Linux, macOS, Windows. Platform seams isolated
+  (e.g. `platform.rs`), never scattered.
+- **Single-person project** — boring over clever; obvious over novel.
+- **Clean, maintainable, modular** — one job per module, no dead code,
+  no duplicate implementations.
+
 ## Current State
 
 The feature-status table lives in

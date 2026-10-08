@@ -6,6 +6,21 @@
 
 ---
 
+## 0. Guiding Principles
+
+- **Truly cross-platform.** Basalt ships on Linux, macOS, and Windows. No
+  platform-specific shortcuts in shared code: paths, shelling out, windowing,
+  and IPC must behave on all three. Platform differences are isolated in one
+  obvious seam (e.g. `platform.rs`), never scattered through features.
+- **Single-person project.** Optimize for one maintainer reading the code
+  six months later: obvious over clever, boring over novel, no indirection
+  without a payoff.
+- **Clean, maintainable, modular.** Small cohesive modules with one job,
+  explicit imports, no dead code, no parallel implementations of the same
+  idea. If a change needs three files to explain itself, the design is wrong.
+
+---
+
 ## 1. File & Folder Naming
 
 ### 1.1 React components → PascalCase
@@ -552,6 +567,20 @@ in the comment itself; cite the ADR afterwards as provenance:
 
 A comment must stand alone after the ADR it cites is renamed, superseded,
 or forgotten.
+
+---
+
+### 8.4 Comment tone — written for a serious reader
+
+Comments read as if a careful senior engineer wrote them, because that's the
+bar. In committed code:
+
+- 🚫 No agent-mode markers (`ponytail:`, `TEMP diagnosis`, chat-log phrasing).
+  A known ceiling is noted plainly: `NOTE: FIFO eviction caps memory; switch
+  to LRU if hit rate matters.` No prefix theater.
+- 🚫 No narration of the agent's process ("as discussed", "per request",
+  "fixing T5"). Comments explain the code, never the conversation.
+- ✅ Short, declarative, why-first. See §8.2.
 
 ---
 
