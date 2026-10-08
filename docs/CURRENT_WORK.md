@@ -96,6 +96,18 @@ Optimize TTI on the CEF branch:
    800 ms target. Backend is no longer the gate: the webview frontend
    pipeline (bundle eval ~290 ms + React mount/paint tail ~250 ms) now
    is. `/tmp/basalt-reports/new/tti-run*.md` holds the 5-run sample.
+1b. ❌ V8 boot flags — tested, rejected. Interleaved A/B/B ×5 on the
+   same machine (TTI webview median / mean): control 728/706,
+   `--always-sparkplug` 751/735, `--lazy-compile-dispatcher` 714/686.
+   All sets overlap the control's own 637–751 ms spread — no
+   distinguishable win. Two of the plan's proposed flags
+   (`--concurrent-sparkplug`, `--concurrent-recompilation`) are already
+   default-on in V8 15.2 (Chromium 152.0.7977.83, verified against
+   flag-definitions.h), and `--parallel-compile-tasks` does not exist
+   (real names: `--parallel-compile-tasks-for-lazy` /
+   `-for-eager-toplevel`, both experimental-off). To re-test: add
+   `.command_line_arg("js-flags", Some(flags))` on the Cef builder,
+   passing `BASALT_JS_FLAGS` through.
 2. Shell-committed → first painted frame on the 25k restore (121–147 ms
    now) and `get_vault_tree` hydrate — still to mirror the 2026-10-06
    slim-boot/lazy-hydrate approach.
