@@ -24,6 +24,15 @@ pub fn write_dev_report(file_name: String, contents: String) -> Result<String, A
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// CEF frame-event marks (spawn-relative µs) for the TTI report: the earliest
+/// app-navigation signals, which `PAGE_LOAD_STARTED` (OnLoadStart) lags.
+/// Kept out of boot.rs's `collect_ui_marks` because the frame-event handler is
+/// registered in lib.rs alongside the marks.
+#[tauri::command]
+pub fn get_nav_marks() -> std::collections::HashMap<String, u64> {
+    crate::collect_nav_marks().into_iter().collect()
+}
+
 /// Print a webview console message to Rust stdout so agents/logs can read it
 /// without opening devtools (WebKitGTK has no CDP so we can't attach from the
 /// shell otherwise). Debug-build-only; no stdout spam in release.

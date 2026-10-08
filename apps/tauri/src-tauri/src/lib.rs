@@ -32,8 +32,16 @@ pub static SETUP_ENTER: std::sync::OnceLock<std::time::Instant> = std::sync::Onc
 pub static SETUP_EXIT: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// Main webview window handle available inside setup().
 pub static WINDOW_READY: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-/// First webview navigation started (WebKit beginning to load the document).
+/// First webview navigation started (OnLoadStart — fires AFTER the renderer
+/// has begun the document fetch, so it lags the real navigation start).
 pub static PAGE_LOAD_STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// Earliest app-document navigation signal: CEF admitted the real URL in
+/// `on_before_browse` (FrameEventKind::NavigationStarted). The runtime loads an
+/// internal `data:` placeholder page first — those events are skipped here.
+pub static NAV_STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// First LoadingStateChanged{true} after NAV_STARTED — Chromium actually
+/// began loading the app document (NAV_STARTED is admission only).
+pub static PAGE_NAV_BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// First webview navigation finished (document loaded).
 pub static PAGE_LOAD_FINISHED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// First Resized/Moved — compositor mapped the window (often before focus).
@@ -47,6 +55,24 @@ pub fn since_spawn(at: &std::time::Instant) -> Option<u64> {
     Some(at.duration_since(*start).as_micros() as u64)
 }
 
+/// Spawn-relative CEF frame-event marks (µs since PROCESS_START) for the TTI
+/// report. Separate from boot.rs's `collect_ui_marks` because the frame-event
+/// handler is registered here (see `run`).
+pub fn collect_nav_marks() -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    if let Some(t) = NAV_STARTED.get() {
+        if let Some(us) = since_spawn(t) {
+            out.push(("rust:nav_started".to_string(), us));
+        }
+    }
+    if let Some(t) = PAGE_NAV_BEGAN.get() {
+        if let Some(us) = since_spawn(t) {
+            out.push(("rust:page_nav_began".to_string(), us));
+        }
+    }
+    out
+}
+
 /// Milliseconds since the process started, or `None` if the anchor was not
 /// initialized (should never happen — `run()` sets it first).
 pub fn process_uptime_ms() -> Option<u64> {
@@ -58,7 +84,7 @@ use commands::{
     create_new_vault, create_note, create_untitled_calendar, create_untitled_canvas,
     create_untitled_drawing, create_untitled_kanban, create_untitled_note, delete_file,
     delete_paths, dispatch_plugin_event, get_asset_audit, get_assets, get_backlinks,
-    get_default_vault_parent, get_graph, get_tag_counts, get_task_line,
+    get_default_vault_parent, get_graph, get_nav_marks, get_tag_counts, get_task_line,
     get_tasks, get_tti_marks, get_vault_tree, get_workspace, list_plugins, list_templates,
     load_bookmarks, media_server_url, move_paths, open_canvas, open_daily_note, open_note, open_vault_dialog,
     parse_drawing, plugin_ui_prompt_result, read_calendar, read_drawing, read_kanban,
@@ -70,6 +96,7 @@ use commands::{
 };
 
 use commands::copy_attachment_from_path;
+use tauri_runtime_cef::WebviewWindowBuilderCefExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -77,6 +104,14 @@ pub fn run() {
     // is measured from true process start — `platform::init()` does hybrid
     // graphics sysfs detection that otherwise lands outside the clock.
     let _ = PROCESS_START.set(std::time::Instant::now());
+
+    // Start the flat-tree walk before platform init and CEF construction: it
+    // overlaps the entire browser spin-up and preboot only consumes the
+    // result. No-op (and cost-free) when no vault is configured — preboot
+    // then walks inline as before.
+    if let Some(vault) = crate::config::last_vault_path_from_disk() {
+        commands::boot::start_tree_walk(vault);
+    }
 
     platform::init();
 
@@ -164,6 +199,33 @@ pub fn run() {
                 if let Some(config) = config {
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
                         .background_color(tauri::utils::config::Color(0x0d, 0x0e, 0x12, 0xff))
+                        // TTI instrumentation (ADR-017): the earliest real
+                        // app-navigation signal. `PAGE_LOAD_STARTED` is CEF's
+                        // OnLoadStart, which lands after the renderer already
+                        // began the document fetch — `NavigationStarted`
+                        // (on_before_browse) and LoadingStateChanged{true} pin
+                        // the actual navigation start. The runtime loads an
+                        // internal `data:` placeholder first, so those events
+                        // are skipped to keep the marks on the app document.
+                        .on_frame_event(|event| {
+                            if !event.is_main {
+                                return;
+                            }
+                            let now = std::time::Instant::now();
+                            match event.kind {
+                                tauri_runtime_cef::FrameEventKind::NavigationStarted { url }
+                                    if url.scheme() != "data" =>
+                                {
+                                    let _ = NAV_STARTED.set(now);
+                                }
+                                tauri_runtime_cef::FrameEventKind::LoadingStateChanged {
+                                    is_loading: true,
+                                } if NAV_STARTED.get().is_some() => {
+                                    let _ = PAGE_NAV_BEGAN.set(now);
+                                }
+                                _ => {}
+                            }
+                        })
                         .build()?;
                 }
             }
@@ -200,7 +262,7 @@ pub fn run() {
             get_asset_audit,
             cleanup_assets,
             reorganize_assets,
-            get_graph,
+            get_graph, get_nav_marks,
             autocomplete_links,
             autocomplete_tags,
             get_tag_counts,

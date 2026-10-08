@@ -150,15 +150,22 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       "window: Shell committed → first painted frame",
       m("workspace_painted") - m("shell_committed"),
     );
-  // Split that window into scheduling, style+layout, and paint+composite
-  // (marks produced by Boot.tsx's rAF chain + forceLayoutFlush).
-  if (
-    has("shell_committed", "frame1_start", "frame1_layout", "workspace_painted")
-  ) {
+  // Split that window into vsync vs occupancy, then style+layout, then
+  // paint+composite (marks produced by Boot.tsx's rAF chain + forceLayoutFlush
+  // + the setTimeout(0) occupancy probe).
+  if (has("shell_committed", "frame1_task0")) {
     push(
-      "ws: Shell committed → frame1 start (sched+effects)",
+      "ws: Shell committed → next task (main-thread busy?)",
+      m("frame1_task0") - m("shell_committed"),
+    );
+  }
+  if (has("shell_committed", "frame1_start")) {
+    push(
+      "ws: Shell committed → frame1 start (vsync wait + sched)",
       m("frame1_start") - m("shell_committed"),
     );
+  }
+  if (has("frame1_start", "frame1_layout", "workspace_painted")) {
     push(
       "ws: frame1 style+layout (forced flush)",
       m("frame1_layout") - m("frame1_start"),
@@ -167,6 +174,13 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
       "ws: frame1 layout → painted (paint+composite)",
       m("workspace_painted") - m("frame1_layout"),
     );
+  }
+  // rAF cadence right after boot — a gap > ~17 ms is a dropped-vsync frame.
+  for (let i = 2; i <= 5; i++) {
+    const from = m(`raf_frame${i - 1}`);
+    const to = m(`raf_frame${i}`);
+    if (from !== undefined && to !== undefined && to > from)
+      push(`ws: rAF frame${i - 1}→${i} inter-arrival`, to - from);
   }
   if (has("show_resolved", "workspace_painted"))
     push(
@@ -209,6 +223,13 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   } catch {
     // older backend without the command — keep boot-time stamps
   }
+  // CEF frame-event marks (real navigation start — earlier than OnLoadStart).
+  try {
+    const nav = await invoke<Record<string, number>>("get_nav_marks");
+    if (meta.timings) Object.assign(meta.timings, nav);
+  } catch {
+    // older backend without the command — keep boot-time stamps
+  }
 
   const rust = (name: string): number | undefined => {
     const us = meta.timings?.[`rust:${name}`];
@@ -217,6 +238,8 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   const setupEnter = rust("setup_enter");
   const setupExit = rust("setup_exit");
   const windowReady = rust("window_ready");
+  const navStarted = rust("nav_started");
+  const pageNavBegan = rust("page_nav_began");
   const pageLoadStarted = rust("page_load_started");
   const pageLoadFinished = rust("page_load_finished");
   const windowMapped = rust("window_mapped");
@@ -235,10 +258,23 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   gap("rust: spawn → setup_enter (plugins+builder+window ctor)", 0, setupEnter);
   gap("rust: setup_enter → setup_exit (setup body)", setupEnter, setupExit);
   gap("rust: setup_exit → window_ready", setupExit, windowReady);
+  // CEF frame-event marks: the app navigation is admitted (on_before_browse)
+  // before any load begins; OnLoadStart (page_load_started) follows once the
+  // renderer has begun the document fetch.
   gap(
-    "rust: window_ready → page_load_started (WebKit nav start)",
+    "rust: window_ready → nav_started (CEF app navigation admitted)",
     windowReady,
+    navStarted,
+  );
+  gap(
+    "rust: nav_started → page_load_started (admission → OnLoadStart)",
+    navStarted,
     pageLoadStarted,
+  );
+  gap(
+    "rust: page_load_started → page_nav_began (OnLoadStart vs loading state)",
+    pageLoadStarted,
+    pageNavBegan,
   );
   gap(
     "rust: page_load_started → page_load_finished (document load)",

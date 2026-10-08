@@ -57,15 +57,30 @@ export function Boot({ boot }: BootProps) {
     // Keep the existing report schema meaningful: visible=true means the
     // reveal milestone is reached when the React workspace mounts.
     ttiMark("show_resolved");
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      // rAF fires pre-layout, so frame1_start here marks the render-frame
-      // begin; forceLayoutFlush moves first-frame style+layout onto the
-      // measured path, splitting the commit→paint window (tti.ts rows).
-      ttiMark("frame1_start");
-      forceLayoutFlush();
-      ttiMark("frame1_layout");
-      inner = requestAnimationFrame(() => {
+    // Occupancy probe: a setTimeout(0) chain queued alongside the rAF below.
+    // Both leave the same commit — a fast timeout stamp means the main thread
+    // was idle and the commit→frame1 window was spent waiting for vsync; a
+    // slow one means it was blocked on render/effects.
+    let probe1 = 0;
+    let probe2 = 0;
+    probe1 = window.setTimeout(() => {
+      ttiMark("frame1_task0");
+      probe2 = window.setTimeout(() => ttiMark("frame1_task1"), 0);
+    }, 0);
+
+    // First 5 frames' timestamps — inter-arrival exposes scheduling stalls
+    // past frame1 (long task pushes a frame over a vsync).
+    const rafIds: number[] = [];
+    let frame = 0;
+    const step = () => {
+      ttiMark(`raf_frame${frame + 1}`);
+      if (frame === 0) {
+        // rAF fires pre-layout, so frame1_start here marks the render-frame
+        // begin; forceLayoutFlush moves first-frame style+layout onto the
+        // measured path, splitting the commit→paint window (tti.ts rows).
+        ttiMark("frame1_start");
+        forceLayoutFlush();
+        ttiMark("frame1_layout");
         ttiMark("workspace_painted");
         void writeTtiReport({
           status: boot.status,
@@ -84,11 +99,16 @@ export function Boot({ boot }: BootProps) {
           void import("../features/search/components/SearchModal");
           void import("../features/settings/lib/registrations");
         });
-      });
-    });
+      }
+      frame += 1;
+      if (frame < 5) rafIds.push(requestAnimationFrame(step));
+    };
+    rafIds.push(requestAnimationFrame(step));
+
     return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
+      window.clearTimeout(probe1);
+      window.clearTimeout(probe2);
+      for (const id of rafIds) cancelAnimationFrame(id);
     };
   }, [boot]);
 
