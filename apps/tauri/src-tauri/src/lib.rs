@@ -78,11 +78,20 @@ pub fn run() {
     let _ = PROCESS_START.set(std::time::Instant::now());
     // T3 α does not propagate compositor fractional scale into CEF, so pass it
     // through ourselves (hyprctl/wlr-randr/kscreen-doctor/GDK_SCALE…).
+    // ponytail: temporary manual scaling — T3 α CEF on Wayland does not
+    // propagate the compositor's fractional scale (hyprctl reports 1.25,
+    // devicePixelRatio read 1), and Chromium ignores
+    // --force-device-scale-factor on Ozone/Wayland
+    // (issues.chromium.org/40604649). We forward the detected scale ourselves
+    // until the upstream issue lands, then remove this.
     let scale_arg = platform::scale_factor().map(|f| f.to_string());
     let mut runtime = tauri_runtime_cef::Cef::default()
+        // ponytail: temp — see the sandbox-disable note below.
         .command_line_arg("disable-gpu-sandbox", None::<&str>)
-        // ponytail: TEMP diagnosis — drop whole CEF sandbox to isolate EACCES
-        // on Mesa dlopen; revert after identifying cause.
+        // ponytail: TEMP diagnosis — whole CEF sandbox disabled because Mesa's
+        // driver dlopen fails with EACCES inside the GPU-process sandbox
+        // ("dri_gbm.so: Permission denied" → SwiftShader fallback). Remove
+        // once the sandbox/driver interaction is resolved upstream.
         .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled);
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
