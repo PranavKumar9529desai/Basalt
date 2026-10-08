@@ -5,15 +5,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs};
-use basalt_vault::{
-    prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultCache, VaultDb,
-};
+use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
 use ignore::WalkBuilder;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::app_state::AppState;
-use crate::cache::{cache_path, db_path};
+use crate::cache::db_path;
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -210,19 +208,12 @@ pub fn start_fused_indexing(
                 };
 
                 if let Some(vault) = vault_clone {
-                    // 1. Persist to ACID VaultDb
+                    // Persist to ACID VaultDb (ADR-060)
                     let redb_file = db_path(&app_handle, &vault_path);
                     if let Ok(db) = VaultDb::open_or_create(&redb_file) {
                         if let Err(e) = db.persist_vault(&vault) {
                             eprintln!("[vault-db] fused-index persist failed: {e}");
                         }
-                    }
-
-                    // 2. Persist to binary cache for backwards compatibility
-                    let cache = VaultCache::build(&vault_path, vault);
-                    let cache_file = cache_path(&app_handle, &vault_path);
-                    if let Err(e) = cache.save(&cache_file) {
-                        eprintln!("[cache] fused-index save failed: {e}");
                     }
                 }
             }
@@ -403,24 +394,14 @@ pub fn start_background_mtime_sync(
                 }
             }
 
-            // Sync updates to VaultDb and legacy binary cache
+            // Sync updates to VaultDb (ADR-060)
             if (!stale_paths.is_empty() || has_deletions)
                 && generation_arc.load(Ordering::Relaxed) == generation
             {
-                // 1. Incremental sync to VaultDb
                 let redb_file = db_path(&app_handle, &vault_path);
                 if let Ok(db) = VaultDb::open_or_create(&redb_file) {
                     if let Err(e) = sync_incremental_updates_to_db(&db, &prepared_for_sync, &disk_mtimes, &cached_mtimes) {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
-                    }
-                }
-
-                // 2. Fallback update to legacy cache
-                if let Ok(vault_guard) = vault_arc.read() {
-                    let cache = VaultCache::build(&vault_path, vault_guard.clone());
-                    let cache_file = cache_path(&app_handle, &vault_path);
-                    if let Err(e) = cache.save(&cache_file) {
-                        eprintln!("[cache] mtime-sync save failed: {e}");
                     }
                 }
             }

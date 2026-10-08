@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use basalt_vault::{fast_scan_flat_tree, indexer::index_directory, VaultCache, VaultDb};
+use basalt_vault::{fast_scan_flat_tree, indexer::index_directory, VaultDb};
 use serde::Serialize;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::cache::{cache_path, db_path};
+use crate::cache::db_path;
 use crate::error::{AppError, AppResult};
 
 #[derive(Serialize)]
@@ -33,13 +33,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
         }
     }
 
-    // 2. Persist legacy cache for fallback
-    let cache = VaultCache::build(&vault_path, vault);
-    let cache_file = cache_path(&app, &vault_path);
-    if let Err(e) = cache.save(&cache_file) {
-        eprintln!("[cache] reindex save failed: {e}");
-    }
-    let paths: Vec<String> = cache.vault.note_paths();
+    let paths: Vec<String> = vault.note_paths();
 
     let index_dir = crate::cache::search_index_dir(&app, &vault_path);
     if let Ok(mut search_guard) = state.search.write() {
@@ -55,7 +49,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
     *state
         .vault
         .write()
-        .map_err(|_| AppError::LockPoisoned("vault"))? = cache.vault;
+        .map_err(|_| AppError::LockPoisoned("vault"))? = vault;
 
     Ok(VaultSummary { note_count })
 }

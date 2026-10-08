@@ -14,7 +14,7 @@ use std::time::Instant;
 use basalt_search::SearchState;
 use basalt_vault::fast_scan_flat_tree;
 use basalt_vault::indexer::index_directory;
-use basalt_vault::VaultCache;
+use basalt_vault::VaultDb;
 
 fn main() {
     let vault_path = std::env::args()
@@ -74,18 +74,23 @@ fn main() {
     );
 
     // ── TIER 1: WARM BOOT (CACHE HIT) ──
-    println!("\n[Tier 1: Warm Boot - Cache Hit]");
-    let cache_file = std::env::temp_dir().join("basalt-measure-vault.bincode");
-    let cache = VaultCache::build(&vault_path, vault);
-    cache.save(&cache_file).expect("save binary cache");
+    println!("\n[Tier 1: Warm Boot - redb Cache Hit]");
+    let db_file = std::env::temp_dir().join("basalt-measure-vault.redb");
+    let _ = std::fs::remove_file(&db_file);
+    {
+        let db = VaultDb::open_or_create(&db_file).expect("open redb");
+        db.persist_vault(&vault).expect("persist vault");
+    }
 
     let t = Instant::now();
-    let loaded_cache = VaultCache::load(&cache_file).expect("load binary cache");
+    let db = VaultDb::open_or_create(&db_file).expect("open redb");
+    let mut loaded_vault = basalt_vault::Vault::new();
+    db.populate_vault(&mut loaded_vault).expect("populate vault");
+    let loaded_count = loaded_vault.note_count();
     let cache_load_time = t.elapsed();
     println!(
-        "  1. VaultCache::load:      {:>6.2} ms  ({} notes in cache)",
+        "  1. VaultDb populate_vault: {:>6.2} ms  ({loaded_count} notes in cache)",
         cache_load_time.as_secs_f64() * 1000.0,
-        loaded_cache.vault.note_count()
     );
 
     let t = Instant::now();
@@ -110,6 +115,6 @@ fn main() {
         warm_tier1_total.as_secs_f64() * 1000.0
     );
 
-    let _ = std::fs::remove_file(cache_file);
+    let _ = std::fs::remove_file(&db_file);
     let _ = std::fs::remove_dir_all(&index_dir);
 }

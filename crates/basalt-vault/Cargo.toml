@@ -33,6 +33,3 @@ tempfile = "3"
 name = "index_walk"
 harness = false
 
-[[bench]]
-name = "cache_roundtrip"
-harness = false
