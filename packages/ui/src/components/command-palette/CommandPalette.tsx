@@ -52,7 +52,6 @@ export function CommandPalette({
     <PaletteShell
       open={open}
       onOpenChange={onOpenChange}
-      maxWidth="sm:max-w-[650px]"
     >
       <Command
         className="w-full flex flex-col h-fit bg-transparent border-none p-0"
@@ -71,7 +70,7 @@ export function CommandPalette({
 
         <div className="h-px bg-border/20 mx-4" />
 
-        <CommandList className="max-h-[450px] overflow-y-auto px-2 py-2 w-full no-scrollbar">
+        <CommandList className="max-h-[450px] overflow-y-auto px-2 py-2 w-full basalt-slim-scroll">
           <CommandEmpty className="py-12 text-muted-foreground text-center text-sm">
             No commands found.
           </CommandEmpty>

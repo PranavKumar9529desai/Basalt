@@ -94,7 +94,7 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 outline-hidden overflow-x-hidden overflow-y-auto",
+        "basalt-slim-scroll max-h-72 scroll-py-1 outline-hidden overflow-x-hidden overflow-y-auto",
         className,
       )}
       {...props}
