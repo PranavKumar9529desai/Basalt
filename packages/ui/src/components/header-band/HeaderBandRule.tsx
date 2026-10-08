@@ -13,6 +13,10 @@ export interface HeaderBandRuleProps {
  *   band — can paint over it, producing the "cut-through" look.
  * - Spans every header column EXCEPT the ribbon (`col-start-2`), whose
  *   vertical border runs through the band unbroken.
+ * - The shell also mounts one per pane, absolutely pinned to the tab bar's
+ *   bottom edge: the grid row only covers the top pane, so panes in rows
+ *   below a split own their line. Top-row panes overlap both instances on
+ *   the same pixel.
  *
  * Z-order contract:
  * - z-10: paints above section backgrounds (which stay z-auto)...

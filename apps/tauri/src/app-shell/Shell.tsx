@@ -154,45 +154,56 @@ function Workspace() {
 
       return (
         <div className="flex h-full min-h-0 flex-col">
-          <TabsBar
-            paneId={ctx.paneId}
-            onSelectTab={handleTabSelect}
-            onCloseTab={handleTabClose}
-            onPinToggle={handleTabPinToggle}
-            rightSlot={
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="sat-ghost"
-                      size="icon"
-                      onClick={() => dockSetCollapsed("right", !rightCollapsed)}
-                      aria-label="Toggle right dock"
-                      aria-pressed={!rightCollapsed}
-                      className="h-8 w-8 self-center"
-                    >
-                      {rightCollapsed ? (
-                        <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
-                      ) : (
-                        <IconLayoutSidebarRightCollapse
-                          size={16}
-                          stroke={1.5}
-                        />
-                      )}
-                    </Button>
-                  }
-                />
-                <TooltipContent side="bottom">
-                  <span>
-                    {rightCollapsed
-                      ? "Expand right dock"
-                      : "Collapse right dock"}
-                  </span>
-                </TooltipContent>
-              </Tooltip>
-            }
-          />
+          {/* Per-pane hairline: the shell's HeaderBandRule only covers grid
+              row 1, so panes in rows below the split need their own line.
+              Top-row panes overlap it exactly (same pixel, same color). */}
+          <div className="relative min-w-0 shrink-0">
+            <TabsBar
+              paneId={ctx.paneId}
+              onSelectTab={handleTabSelect}
+              onCloseTab={handleTabClose}
+              onPinToggle={handleTabPinToggle}
+              rightSlot={
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="sat-ghost"
+                        size="icon"
+                        onClick={() =>
+                          dockSetCollapsed("right", !rightCollapsed)
+                        }
+                        aria-label="Toggle right dock"
+                        aria-pressed={!rightCollapsed}
+                        className="h-8 w-8 self-center"
+                      >
+                        {rightCollapsed ? (
+                          <IconLayoutSidebarRightExpand
+                            size={16}
+                            stroke={1.5}
+                          />
+                        ) : (
+                          <IconLayoutSidebarRightCollapse
+                            size={16}
+                            stroke={1.5}
+                          />
+                        )}
+                      </Button>
+                    }
+                  />
+                  <TooltipContent side="bottom">
+                    <span>
+                      {rightCollapsed
+                        ? "Expand right dock"
+                        : "Collapse right dock"}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              }
+            />
+            <HeaderBandRule className="absolute inset-x-0 bottom-0" />
+          </div>
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
