@@ -166,7 +166,15 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
     // come from the watcher. Skip when seed already had rows (set_vault path).
     if (!didHydrateRef.current && initialTree.length === 0) {
       didHydrateRef.current = true;
-      void refreshTree();
+      // Defer the ~550 KB decode + setTreeNodes re-render past the first
+      // painted frame: on the measured path it lands inside the
+      // Shell-committed → frame1 window and delays the splash→workspace
+      // handoff. The sidebar shows its empty seed for one frame (the slim
+      // boot contract); the tree fills during idle.
+      const idle =
+        window.requestIdleCallback ??
+        ((cb: () => void) => setTimeout(cb, 200));
+      idle(() => void refreshTree());
     }
   }, [initialTree, refreshTree]);
 

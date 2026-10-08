@@ -108,9 +108,27 @@ Optimize TTI on the CEF branch:
    `-for-eager-toplevel`, both experimental-off). To re-test: add
    `.command_line_arg("js-flags", Some(flags))` on the Cef builder,
    passing `BASALT_JS_FLAGS` through.
-2. Shell-committed → first painted frame on the 25k restore (121–147 ms
-   now) and `get_vault_tree` hydrate — still to mirror the 2026-10-06
-   slim-boot/lazy-hydrate approach.
+1c. ✅ `get_vault_tree` hydrate deferred to idle — `useVaultTree` fired
+   the ~550 KB decode + `setTreeNodes` re-render inside the
+   Shell-committed → frame1 window. Now scheduled via
+   `requestIdleCallback` (setTimeout(200) fallback), same idiom as
+   Boot.tsx's chunk prefetch. Interleaved 5-run A/B against the
+   committed binary: TTI median 669 / mean 675 ms (control 728/706 ms
+   from the §1b session), final smoke run 664 ms.
+   `/tmp/basalt-reports/tti2/{hydrate,banner}/tti-run*.md`.
+1d. ❌ `//# allFunctionsCalledOnLoad` banner on the entry chunk — plugin
+   built and measured WORSE: interleaved 5-run A/B TTI median 744 /
+   mean 801 ms vs 669/675 without; bundle-eval slice +48 ms, one
+   1111 ms outlier. V8's "use sparingly" caveat is real — most
+   entry-chunk functions don't run during boot, so eager compile pays
+   for dead work. Plugin removed. Future-build gotcha: env vars do NOT
+   survive `scripts/with-limits.sh` → systemd-run (BASALT_COMPILE_HINTS
+   silently no-op'd through `bun run build:debug:quick`); gate builds via
+   `bunx tauri build --debug --no-bundle` directly.
+2. Shell-committed → first painted frame on the 25k restore (~130 ms
+   now) — the hydrate half is done (1c); what remains is React render
+   cost on the 25k restore, not yet mirrored from the 2026-10-06
+   slim-boot approach.
 3. Investigate graph open-cold 1619 ms (sim worker boot + first paint).
 4. File/track upstream: T3 browser_info_manager timeout, fractional
    scale propagation.
