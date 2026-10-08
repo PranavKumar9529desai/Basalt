@@ -45,11 +45,6 @@ export function initLoader(ctx: EngineContext): Loader {
     ctx.frameRef.current = data;
     emitGraphFrame(data);
     ctx.dirtyRef.current = true;
-    if (!prev) {
-      console.log(
-        `[graph:frame] first sim frame: nodes=${data.nodeCount} alpha=${typeof data.alpha === "number" ? data.alpha.toFixed(3) : "?"} pos0=${data.positions.length > 1 ? `${data.positions[0].toFixed(2)},${data.positions[1].toFixed(2)}` : "empty"}`,
-      );
-    }
   };
 
   const loadSnapshot = async () => {
@@ -76,9 +71,6 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.adjRef.current = d.adj;
       ctx.scaleInputsRef.current = d.scaleInputs;
       ctx.syntheticRef.current = false;
-      console.log(
-        `[graph] real vault graph: ${g.node_count} nodes, ${g.edges.length / 2} edges`,
-      );
       ctx.setError(null);
     } catch (err) {
       console.error("[graph] get_graph failed:", err);

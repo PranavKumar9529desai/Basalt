@@ -30,20 +30,6 @@ export class ContextTracker {
     this.gl = gl;
     this.canvas = canvas;
 
-    // Diagnostic probe: a "webgl2" context can be returned even when the
-    // underlying driver only accepts GLSL ES 1.00 — which makes #version 300 es
-    // fail to compile with a null info log. Surface the truth before linking.
-    const isWebGL2 =
-      typeof WebGL2RenderingContext !== "undefined" &&
-      gl instanceof WebGL2RenderingContext;
-    console.debug("[graph] WebGL2 context probe", {
-      isWebGL2,
-      version: String(gl.getParameter(gl.VERSION)),
-      shadingLanguage: String(gl.getParameter(gl.SHADING_LANGUAGE_VERSION)),
-      renderer: String(gl.getParameter(gl.RENDERER)),
-      vendor: String(gl.getParameter(gl.VENDOR)),
-      contextLost: gl.isContextLost(),
-    });
     // Context-loss tracking so the hot path can bail without per-frame GL queries.
     this.lost = gl.isContextLost();
     canvas.addEventListener("webglcontextlost", this.onContextLost, false);

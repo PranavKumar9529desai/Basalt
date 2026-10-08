@@ -19,6 +19,7 @@ export function createRenderer(
   const tc = ctx.themeColorsRef.current;
   renderer.setEdgeColor(tc.edge);
   renderer.setHoverColors(tc.hoverFill, tc.hoverRing);
+  if (ctx.simRef.current) renderer.setSimSource(ctx.simRef.current);
   return renderer;
 }
 
@@ -46,12 +47,9 @@ export function initScene(ctx: EngineContext): Scene | null {
 
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);
-  ctx.simRef.current = renderer.createSim();
-  if (ctx.simRef.current) {
-    console.log("[graph] GPU sim active");
-  } else {
-    console.log("[graph] GPU sim unavailable — WASM worker fallback");
-  }
+  const sim = renderer.createSim();
+  ctx.simRef.current = sim;
+  if (sim) renderer.setSimSource(sim);
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;

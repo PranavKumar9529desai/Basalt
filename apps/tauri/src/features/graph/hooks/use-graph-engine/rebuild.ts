@@ -66,10 +66,6 @@ export function initRebuild(ctx: EngineContext): void {
     // still auto-fits because `fitted` starts false; users can explicitly
     // reframe any subset with the Fit graph action.
     ctx.viewRef.current.fitted = ctx.viewRef.current.fitted && map.length > 0;
-    const fr = ctx.frameRef.current;
-    console.log(
-      `[graph:rebuild] ${map.length} nodes, ${subset.edges.length / 2} edges, sizes[0..3]=${subset.sizes.slice(0, 4).join(",")}, firstNodePos=${fr && fr.positions.length > 1 ? `${fr.positions[0]},${fr.positions[1]}` : "n/a"}, fitted=${ctx.viewRef.current.fitted}`,
-    );
 
     // Rebuild renderer color + reset hover flags for the new subset.
     const renderer = ctx.rendererRef.current;
@@ -105,6 +101,7 @@ export function initRebuild(ctx: EngineContext): void {
     if (!ctx.syntheticRef.current) {
       if (ctx.simRef.current) {
         ctx.simRef.current.build(map.length, Uint32Array.from(subset.edges));
+        ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
       } else {
         ctx.workerRef.current?.postMessage({
           action: "build",

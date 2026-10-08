@@ -12,8 +12,6 @@
 
 import { link } from "../programs";
 import {
-  VERT_SIM_SPRING,
-  FRAG_SIM_SPRING,
   VERT_SIM_FIELD,
   FRAG_SIM_FIELD,
   FRAG_SIM_INTEGRATE,
@@ -68,13 +66,10 @@ export class GraphSim {
   private fboStateB: WebGLFramebuffer | null = null;
   private fboForce: WebGLFramebuffer | null = null;
   private fboField: WebGLFramebuffer | null = null;
-  private springVao: WebGLVertexArrayObject | null = null;
   private fieldVao: WebGLVertexArrayObject | null = null;
   private quadVao: WebGLVertexArrayObject | null = null;
-  private springProg!: WebGLProgram;
   private fieldProg!: WebGLProgram;
   private integrateProg!: WebGLProgram;
-  private springBuf: WebGLBuffer | null = null;
   private massBuf: WebGLBuffer | null = null;
   private quadBuf: WebGLBuffer | null = null;
   private positionBuffers = [new Float32Array(0), new Float32Array(0)];
@@ -157,18 +152,36 @@ export class GraphSim {
     gl.bindTexture(gl.TEXTURE_2D, this.metaTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, meta);
 
-    // Directed edge endpoints: one point per (src, dst) pair.
-    const directed = new Float32Array(edges.length * 2);
+    // CSR neighbor list (replaces the blend-accumulated spring buffers —
+    // additive float blending over 2E points was the entire step cost).
+    // Build offsets from per-node directed out-degree (each undirected edge
+    // contributes one directed slot to both endpoints, same parity as before).
+    const offsets = new Int32Array(nodeCount + 1);
     for (let e = 0; e < edges.length; e += 2) {
-      directed[2 * e] = edges[e];
-      directed[2 * e + 1] = edges[e + 1];
-      directed[2 * e + 2] = edges[e + 1];
-      directed[2 * e + 3] = edges[e];
+      offsets[edges[e] + 1]++;
+      offsets[edges[e + 1] + 1]++;
     }
-    this.directedCount = edges.length;
-    this.springBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.springBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, directed, gl.STATIC_DRAW);
+    for (let i = 1; i <= nodeCount; i++) offsets[i] += offsets[i - 1];
+    const nbr = new Float32Array(edges.length * 2);
+    const cursor = offsets.slice(0, nodeCount);
+    for (let e = 0; e < edges.length; e += 2) {
+      nbr[cursor[edges[e]]++] = edges[e + 1];
+      nbr[cursor[edges[e + 1]]++] = edges[e];
+    }
+    this.nbrW = Math.ceil(Math.sqrt(Math.max(edges.length * 2, 1)));
+    this.nbrH = Math.ceil((edges.length * 2) / this.nbrW);
+    const nbrTex = new Float32Array(this.nbrW * this.nbrH * 4);
+    for (let i = 0; i < edges.length * 2; i++) nbrTex[i * 4] = nbr[i];
+    this.nbrTex = this.makeTex(this.nbrW, this.nbrH);
+    gl.bindTexture(gl.TEXTURE_2D, this.nbrTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.nbrW, this.nbrH, 0, gl.RGBA, gl.FLOAT, nbrTex);
+    this.offW = Math.ceil(Math.sqrt(nodeCount + 1));
+    this.offH = Math.ceil((nodeCount + 1) / this.offW);
+    const offTex = new Float32Array(this.offW * this.offH * 4);
+    for (let i = 0; i <= nodeCount; i++) offTex[i * 4] = offsets[i];
+    this.offTex = this.makeTex(this.offW, this.offH);
+    gl.bindTexture(gl.TEXTURE_2D, this.offTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.offW, this.offH, 0, gl.RGBA, gl.FLOAT, offTex);
     this.massBuf = gl.createBuffer();
 
     const masses = new Float32Array(nodeCount);
@@ -180,17 +193,8 @@ export class GraphSim {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-    this.springProg = this.springProg ?? link(gl, VERT_SIM_SPRING, FRAG_SIM_SPRING);
     this.fieldProg = this.fieldProg ?? link(gl, VERT_SIM_FIELD, FRAG_SIM_FIELD);
     this.integrateProg = this.integrateProg ?? link(gl, VERT_SIM_QUAD, FRAG_SIM_INTEGRATE);
-
-    this.springVao = gl.createVertexArray();
-    gl.bindVertexArray(this.springVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.springBuf);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 8, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 8, 4);
 
     this.fieldVao = gl.createVertexArray();
     gl.bindVertexArray(this.fieldVao);
@@ -219,29 +223,12 @@ export class GraphSim {
     const srcTex = this.front === 0 ? this.stateA : this.stateB;
     const dstFbo = this.front === 0 ? this.fboStateB : this.fboA;
 
-    // Spring force accumulation (node-indexed).
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboForce);
-    gl.viewport(0, 0, this.tw, this.th);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(this.springProg);
-    gl.uniform1f(this.uloc(this.springProg, "uTW"), this.tw);
-    gl.uniform1f(this.uloc(this.springProg, "uTH"), this.th);
-    gl.uniform1f(this.uloc(this.springProg, "uSpringLength"), p.springLength);
-    gl.uniform1f(this.uloc(this.springProg, "uSpringStrength"), p.springStrength);
-    gl.uniform1i(this.uloc(this.springProg, "uState"), 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, srcTex);
-    gl.bindVertexArray(this.springVao);
-    gl.drawArrays(gl.POINTS, 0, this.directedCount);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     // Repulsion field accumulation (world-space, additive splat per node).
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboField);
     gl.viewport(0, 0, FIELD_SIZE, FIELD_SIZE);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.BLEND);
     gl.useProgram(this.fieldProg);
     gl.uniform1f(this.uloc(this.fieldProg, "uTW"), this.tw);
     gl.uniform1f(this.uloc(this.fieldProg, "uTH"), this.th);
@@ -262,8 +249,13 @@ export class GraphSim {
     gl.useProgram(this.integrateProg);
     gl.uniform1i(this.uloc(this.integrateProg, "uState"), 0);
     gl.uniform1i(this.uloc(this.integrateProg, "uMeta"), 1);
-    gl.uniform1i(this.uloc(this.integrateProg, "uForce"), 2);
-    gl.uniform1i(this.uloc(this.integrateProg, "uField"), 3);
+    gl.uniform1i(this.uloc(this.integrateProg, "uNbr"), 2);
+    gl.uniform1i(this.uloc(this.integrateProg, "uOff"), 3);
+    gl.uniform1i(this.uloc(this.integrateProg, "uField"), 4);
+    gl.uniform1f(this.uloc(this.integrateProg, "uSpringLength"), p.springLength);
+    gl.uniform1f(this.uloc(this.integrateProg, "uSpringStrength"), p.springStrength);
+    gl.uniform1f(this.uloc(this.integrateProg, "uNbrTW"), this.nbrW);
+    gl.uniform1f(this.uloc(this.integrateProg, "uOffTW"), this.offW);
     gl.uniform1f(this.uloc(this.integrateProg, "uTW"), this.tw);
     gl.uniform1f(this.uloc(this.integrateProg, "uTH"), this.th);
     gl.uniform2f(this.uloc(this.integrateProg, "uBBoxMin"), this.bboxMin[0], this.bboxMin[1]);
@@ -279,8 +271,10 @@ export class GraphSim {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.metaTex);
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.forceTex);
+    gl.bindTexture(gl.TEXTURE_2D, this.nbrTex);
     gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.offTex);
+    gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -288,6 +282,10 @@ export class GraphSim {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.BLEND);
+
+    // restore blending for scene renders
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     this.front = 1 - this.front;
 
@@ -302,6 +300,17 @@ export class GraphSim {
     this.gl.framebufferTexture2D(this.gl.FRAMEBUFFER, this.gl.COLOR_ATTACHMENT0, this.gl.TEXTURE_2D, tex, 0);
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
     return fbo;
+  }
+
+  /** Current (front) state texture — sampling it tracks sim steps without
+   *  a CPU readback. Positions at .xy, node i at texel (i % tw, i / tw). */
+  get frontStateTexture(): WebGLTexture | null {
+    return this.front === 0 ? this.stateA : this.stateB;
+  }
+
+  /** Width of the state texture's padded 2D layout (ceil(sqrt(n))). */
+  get textureWidth(): number {
+    return this.tw;
   }
 
   /** CPU mirror of the state texture: deinterleaved [x0,y0,x1,y1,...]. */
@@ -388,7 +397,9 @@ export class GraphSim {
     return this.gl.getUniformLocation(prog, name);
   }
 
-  private directedCount = 0;
+  private nbrTex: WebGLTexture | null = null;
+  private offTex: WebGLTexture | null = null;
+  private nbrW = 0; private nbrH = 0; private offW = 0; private offH = 0;
 
   // node state textures: stateA (front) and stateB (back), RGBA32F.
   private makeTex(w: number, h: number): WebGLTexture {
@@ -409,28 +420,27 @@ export class GraphSim {
 
   private disposeResources(): void {
     const gl = this.gl;
-    for (const t of [this.stateA, this.stateB, this.metaTex, this.forceTex, this.fieldTex]) {
+    for (const t of [this.stateA, this.stateB, this.metaTex, this.forceTex, this.fieldTex, this.nbrTex, this.offTex]) {
       if (t) gl.deleteTexture(t);
     }
     for (const f of [this.fboStateB, this.fboForce, this.fboField, this.fboA]) {
       if (f) gl.deleteFramebuffer(f);
     }
-    for (const v of [this.springVao, this.fieldVao, this.quadVao]) {
+    for (const v of [this.fieldVao, this.quadVao]) {
       if (v) gl.deleteVertexArray(v);
     }
-    for (const b of [this.springBuf, this.massBuf, this.quadBuf]) {
+    for (const b of [this.massBuf, this.quadBuf]) {
       if (b) gl.deleteBuffer(b);
     }
-    this.stateA = this.stateB = this.metaTex = this.forceTex = this.fieldTex = null;
+    this.stateA = this.stateB = this.metaTex = this.forceTex = this.fieldTex = this.nbrTex = this.offTex = null;
     this.fboStateB = this.fboForce = this.fboField = this.fboA = null;
-    this.springVao = this.fieldVao = this.quadVao = null;
-    this.springBuf = this.massBuf = this.quadBuf = null;
+    this.fieldVao = this.quadVao = null;
+    this.massBuf = this.quadBuf = null;
   }
 
   dispose(): void {
     this.disposeResources();
     const gl = this.gl;
-    if (this.springProg) gl.deleteProgram(this.springProg);
     if (this.fieldProg) gl.deleteProgram(this.fieldProg);
     if (this.integrateProg) gl.deleteProgram(this.integrateProg);
   }

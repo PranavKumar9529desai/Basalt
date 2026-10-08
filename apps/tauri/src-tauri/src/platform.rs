@@ -32,6 +32,7 @@ mod linux {
         // Honor explicit user/environment overrides unconditionally
         if std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
             || std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()
+            || std::env::var_os("__NV_PRIME_RENDER_OFFLOAD").is_some()
         {
             return;
         }

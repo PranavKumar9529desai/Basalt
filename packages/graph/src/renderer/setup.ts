@@ -9,6 +9,7 @@
 
 import {
   VERT_SCENE,
+  VERT_SCENE_TEX,
   FRAG_POINTS,
   VERT_EDGE,
   VERT_EDGE_TEX,
@@ -16,6 +17,7 @@ import {
   VERT_ARROW,
   FRAG_ARROW,
   VERT_PICK,
+  VERT_PICK_TEX,
   FRAG_PICK,
 } from "../shaders";
 import { link } from "../programs";
@@ -30,6 +32,8 @@ export class ProgramSet {
   // fallback to the CPU-gather program. The flag is read by BufferSet (VAO
   // attribute width + upload path) and FrameRenderer (texture binding).
   readonly edgeTexelFetch: boolean;
+  readonly sceneTexelFetch: boolean;
+  readonly pickTexelFetch: boolean;
 
   // Uniform locations (locations are per-program, so each program has its own set).
   readonly uSceneRes: WebGLUniformLocation | null;
@@ -54,13 +58,30 @@ export class ProgramSet {
   readonly uPickOffset: WebGLUniformLocation | null;
   readonly uPickDpr: WebGLUniformLocation | null;
   readonly uPickSprite: WebGLUniformLocation | null;
+  readonly uScenePositions: WebGLUniformLocation | null;
+  readonly uScenePositionsW: WebGLUniformLocation | null;
+  readonly uPickPositions: WebGLUniformLocation | null;
+  readonly uPickPositionsW: WebGLUniformLocation | null;
   readonly uArrowRes: WebGLUniformLocation | null;
   readonly uArrowScale: WebGLUniformLocation | null;
   readonly uArrowOffset: WebGLUniformLocation | null;
   readonly uArrowColor: WebGLUniformLocation | null;
 
   constructor(gl: WebGL2RenderingContext) {
-    this.progScene = link(gl, VERT_SCENE, FRAG_POINTS);
+    let progScene: WebGLProgram;
+    let sceneTexelFetch = true;
+    try {
+      progScene = link(gl, VERT_SCENE_TEX, FRAG_POINTS);
+    } catch (err) {
+      console.warn(
+        "GraphRenderer: texelFetch scene shader rejected — falling back to CPU positions.",
+        err,
+      );
+      progScene = link(gl, VERT_SCENE, FRAG_POINTS);
+      sceneTexelFetch = false;
+    }
+    this.progScene = progScene;
+    this.sceneTexelFetch = sceneTexelFetch;
 
     // Probe texelFetch first; the existing link() diagnostics print the full
     // shader source on failure. Fallback is the previous CPU-gather program.
@@ -80,7 +101,20 @@ export class ProgramSet {
     this.edgeTexelFetch = edgeTexelFetch;
 
     this.progArrows = link(gl, VERT_ARROW, FRAG_ARROW);
-    this.progPick = link(gl, VERT_PICK, FRAG_PICK);
+    let progPick: WebGLProgram;
+    let pickTexelFetch = true;
+    try {
+      progPick = link(gl, VERT_PICK_TEX, FRAG_PICK);
+    } catch (err) {
+      console.warn(
+        "GraphRenderer: texelFetch pick shader rejected — falling back to CPU positions.",
+        err,
+      );
+      progPick = link(gl, VERT_PICK, FRAG_PICK);
+      pickTexelFetch = false;
+    }
+    this.progPick = progPick;
+    this.pickTexelFetch = pickTexelFetch;
 
     this.uSceneRes = gl.getUniformLocation(this.progScene, "uResolution");
     this.uSceneScale = gl.getUniformLocation(this.progScene, "uScale");
@@ -90,6 +124,8 @@ export class ProgramSet {
     this.uSceneAccent = gl.getUniformLocation(this.progScene, "uAccent");
     this.uSceneRing = gl.getUniformLocation(this.progScene, "uRing");
     this.uSceneSprite = gl.getUniformLocation(this.progScene, "uSprite");
+    this.uScenePositions = gl.getUniformLocation(this.progScene, "uPositions");
+    this.uScenePositionsW = gl.getUniformLocation(this.progScene, "uPositionsW");
     this.uEdgeRes = gl.getUniformLocation(this.progEdge, "uResolution");
     this.uEdgeScale = gl.getUniformLocation(this.progEdge, "uScale");
     this.uEdgeOffset = gl.getUniformLocation(this.progEdge, "uOffset");
@@ -105,10 +141,13 @@ export class ProgramSet {
     this.uPickOffset = gl.getUniformLocation(this.progPick, "uOffset");
     this.uPickDpr = gl.getUniformLocation(this.progPick, "uDpr");
     this.uPickSprite = gl.getUniformLocation(this.progPick, "uSprite");
+    this.uPickPositions = gl.getUniformLocation(this.progPick, "uPositions");
+    this.uPickPositionsW = gl.getUniformLocation(this.progPick, "uPositionsW");
     this.uArrowRes = gl.getUniformLocation(this.progArrows, "uResolution");
     this.uArrowScale = gl.getUniformLocation(this.progArrows, "uScale");
     this.uArrowOffset = gl.getUniformLocation(this.progArrows, "uOffset");
     this.uArrowColor = gl.getUniformLocation(this.progArrows, "uArrowColor");
+
   }
 
   dispose(gl: WebGL2RenderingContext): void {
