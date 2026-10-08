@@ -125,6 +125,25 @@ Optimize TTI on the CEF branch:
    survive `scripts/with-limits.sh` → systemd-run (BASALT_COMPILE_HINTS
    silently no-op'd through `bun run build:debug:quick`); gate builds via
    `bunx tauri build --debug --no-bundle` directly.
+1e. ✅ Tree walk moved to process start — the 25k `fast_scan_flat_tree`
+   (340–450 ms) ran inside `perform_boot`, serialized against the `boot`
+   invoke. It now starts in `run()` before platform init and CEF
+   construction, overlapping the entire browser spin-up; preboot consumes
+   the result (`rust:tree_walk_prestarted` marks the handoff, inline walk
+   remains the race fallback). `config::last_vault_path_from_disk()`
+   re-derives the data dir because no `AppHandle` exists yet at process
+   start. Also: skip the hyprctl/wlr-randr/kscreen-doctor probe under
+   Wayland — `--force-device-scale-factor` is a documented no-op on
+   Ozone/Wayland (issues.chromium.org/40604649), so the ~26 ms probe
+   bought nothing. Measured 5 runs: `rust:boot_total` 350–460 → 65–101 ms,
+   walk served from the early thread every run.
+1f. ⚠️ Shared-machine measurement protocol (learned the hard way): two
+   agents + one `target/debug/tauri` + one laptop. Concurrent builds
+   overwrite the binary mid-run and produce empty logs; 5-run loops must
+   validate each log is non-empty before counting it; CEF needs ~4 s
+   between launches or it panics with `WebviewRuntimeNotInstalled`.
+   `GPU process launch failed` ×6 appears in HEALTHY runs too (software
+   fallback) — it is not a regression signal.
 2. Shell-committed → first painted frame on the 25k restore (~130 ms
    now) — the hydrate half is done (1c); what remains is React render
    cost on the 25k restore, not yet mirrored from the 2026-10-06
