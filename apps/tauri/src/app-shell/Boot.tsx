@@ -71,11 +71,6 @@ export function Boot({ boot }: BootProps) {
         forceLayoutFlush();
         ttiMark("frame1_layout");
         ttiMark("workspace_painted");
-        void writeTtiReport({
-          status: boot.status,
-          note_count: boot.note_count,
-          timings: boot.timings,
-        });
         // Overlay chunks (search/quick-switcher/settings) are lazy — pull
         // them from disk during idle so first open is instant. Import the
         // leaf modules directly: the feature barrels are entry-resident, and
@@ -91,6 +86,15 @@ export function Boot({ boot }: BootProps) {
       }
       frame += 1;
       if (frame < 5) rafIds.push(requestAnimationFrame(step));
+      else if (frame === 5) {
+        // Report from the last frame of the chain, so the occupancy probes
+        // (setTimeout, rAF inter-arrival) have all landed by snapshot time.
+        void writeTtiReport({
+          status: boot.status,
+          note_count: boot.note_count,
+          timings: boot.timings,
+        });
+      }
     };
     rafIds.push(requestAnimationFrame(step));
 
