@@ -19,14 +19,14 @@ export interface PaletteShellProps {
 export function PaletteShell({
   open,
   onOpenChange,
-  maxWidth = "sm:max-w-[600px]",
+  maxWidth = "sm:max-w-[700px]",
   children,
 }: PaletteShellProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "p-0 overflow-hidden border-none shadow-none bg-popover top-[15vh] translate-y-0 ring-1 ring-border",
+          "p-0 overflow-hidden border-none shadow-none bg-popover top-[80px] translate-y-0 ring-1 ring-border max-w-[80vw] max-h-[70vh]",
           maxWidth,
         )}
         showCloseButton={false}

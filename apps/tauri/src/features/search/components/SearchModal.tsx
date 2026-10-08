@@ -254,7 +254,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="listbox"
             aria-label="Search results"
-            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)]"
+            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll"
           >
             {searchError ? (
               <EmptyPane
@@ -310,7 +310,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             )}
           </div>
 
-          <div className="overflow-y-auto min-h-0 relative" aria-live="polite">
+          <div className="overflow-y-auto min-h-0 relative basalt-slim-scroll" aria-live="polite">
             {previewError ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}

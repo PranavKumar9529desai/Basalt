@@ -330,7 +330,7 @@ export function DockSearch({
       </div>
 
       {/* Results Tree List */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1">
+      <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1 basalt-slim-scroll">
         {sortedResults.map((file) => {
           const collapsed = isFileCollapsed(file.path);
           return (
