@@ -13,6 +13,20 @@
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 
+const NODE_TO_CLIP = `
+  int w = int(uPositionsW);
+  vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
+  vec2 screen = aPos * uScale + uOffset;
+  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
+  clip.y = -clip.y;
+  vec2 hull = 1.0 + 30.0 / uResolution;
+  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
+    gl_Position = ${CULL_POS};
+  } else {
+    gl_Position = vec4(clip, 0.0, 1.0);
+  }
+`;
+
 export const VERT_SCENE = `#version 300 es
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec3 aColor;
@@ -484,17 +498,7 @@ out float vFlag;
 out float vFolder;
 out float vSize;
 void main() {
-  int w = int(uPositionsW);
-  vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
-  vec2 screen = aPos * uScale + uOffset;
-  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
-  clip.y = -clip.y;
-  vec2 hull = 1.0 + 30.0 / uResolution;
-  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
-    gl_Position = ${CULL_POS};
-  } else {
-    gl_Position = vec4(clip, 0.0, 1.0);
-  }
+  ${NODE_TO_CLIP}
   float psize = clamp(aSize * uScale, 4.0, 30.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
@@ -513,17 +517,7 @@ uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vId;
 void main() {
-  int w = int(uPositionsW);
-  vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
-  vec2 screen = aPos * uScale + uOffset;
-  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
-  clip.y = -clip.y;
-  vec2 hull = 1.0 + 30.0 / uResolution;
-  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
-    gl_Position = ${CULL_POS};
-  } else {
-    gl_Position = vec4(clip, 0.0, 1.0);
-  }
+  ${NODE_TO_CLIP}
   gl_PointSize = (clamp(aSize * uScale, 4.0, 30.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
