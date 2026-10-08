@@ -140,9 +140,21 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uPickScale, v.scale);
     gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uPickDpr, this.dpr);
-    gl.uniform1i(this.progs.uPickSprite, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+    this.buffers.refreshSimTexture();
+    if (this.progs.pickTexelFetch && this.buffers.simTexture) {
+      gl.uniform1i(this.progs.uPickSprite, 1);
+      gl.uniform1i(this.progs.uPickPositions, 0);
+      gl.uniform1f(this.progs.uPickPositionsW, this.buffers.simTextureW);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.simTexture);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+      gl.activeTexture(gl.TEXTURE0);
+    } else {
+      gl.uniform1i(this.progs.uPickSprite, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+    }
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
 
@@ -202,6 +214,7 @@ export class FrameRenderer {
     const gl = this.gl;
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.buffers.nodeCount === 0) return;
+    this.buffers.refreshSimTexture();
 
     const t0 = performance.now();
     const v = this.view;
@@ -218,11 +231,15 @@ export class FrameRenderer {
       gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
       gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
-      if (this.progs.edgeTexelFetch && this.buffers.positionsTex) {
+      const edgePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
+      const edgePosTexW = this.buffers.simSource
+        ? this.buffers.simTextureW
+        : this.buffers.positionsTexW;
+      if (this.progs.edgeTexelFetch && edgePosTex) {
         gl.uniform1i(this.progs.uEdgePositions, 0);
-        gl.uniform1f(this.progs.uEdgePositionsW, this.buffers.positionsTexW);
+        gl.uniform1f(this.progs.uEdgePositionsW, edgePosTexW);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.buffers.positionsTex);
+        gl.bindTexture(gl.TEXTURE_2D, edgePosTex);
       }
       gl.bindVertexArray(this.buffers.vaoEdges);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.buffers.edgeCount);
@@ -240,9 +257,20 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uSceneHasHover, this.hasHover ? 1 : 0);
     gl.uniform3fv(this.progs.uSceneAccent, this.hoverAccent);
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
-    gl.uniform1i(this.progs.uSceneSprite, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+    if (this.progs.sceneTexelFetch && this.buffers.simTexture) {
+      gl.uniform1i(this.progs.uSceneSprite, 1);
+      gl.uniform1i(this.progs.uScenePositions, 0);
+      gl.uniform1f(this.progs.uScenePositionsW, this.buffers.simTextureW);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.simTexture);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+      gl.activeTexture(gl.TEXTURE0);
+    } else {
+      gl.uniform1i(this.progs.uSceneSprite, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
+    }
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
     const t2 = performance.now();

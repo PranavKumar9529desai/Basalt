@@ -110,6 +110,29 @@ export class GraphRenderer {
     this.frame.setHoverColors(accent, ring);
   }
 
+  /** GPU-sim texture path live: vertex shaders sample sim state directly. */
+  get usesSimTexture(): boolean {
+    return (
+      this.progs.sceneTexelFetch &&
+      this.progs.edgeTexelFetch &&
+      this.progs.pickTexelFetch &&
+      this.buffers.simSource !== null
+    );
+  }
+
+  /** Hand the renderer the GPU sim so shaders can sample its state texture.
+   *  Sim source is only accepted when every texelFetch probe passed; any
+   *  fallback keeps the CPU mirror path fully intact. */
+  setSimSource(sim: GraphSim | null): void {
+    this.buffers.simSource =
+      sim &&
+      this.progs.sceneTexelFetch &&
+      this.progs.edgeTexelFetch &&
+      this.progs.pickTexelFetch
+        ? sim
+        : null;
+  }
+
   /** GPU pick: node index under (cssX, cssY) in CSS pixels, or -1. */
   pickNode(cssX: number, cssY: number): number {
     return this.frame.pickNode(cssX, cssY);

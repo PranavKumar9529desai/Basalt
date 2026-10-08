@@ -413,8 +413,13 @@ export const FRAG_SIM_INTEGRATE = `#version 300 es
 precision highp float;
 uniform sampler2D uState;
 uniform sampler2D uMeta;   // r = mass
-uniform sampler2D uForce;  // spring accumulation
 uniform sampler2D uField;  // repulsion field
+uniform sampler2D uNbr;    // CSR neighbor indices (packed in .x)
+uniform sampler2D uOff;    // CSR row offsets (packed in .x)
+uniform float uNbrTW;
+uniform float uOffTW;
+uniform float uSpringLength;
+uniform float uSpringStrength;
 uniform float uTW;
 uniform float uTH;
 uniform vec2 uBBoxMin;
@@ -428,9 +433,22 @@ uniform vec2 uCenter;
 out vec4 frag;
 void main() {
   ivec2 st = ivec2(gl_FragCoord.xy);
+  int i = st.y * int(uTW) + st.x;
   vec4 s = texelFetch(uState, st, 0);
   float mass = max(texelFetch(uMeta, st, 0).r, 1e-3);
-  vec2 force = texelFetch(uForce, st, 0).xy;
+  // Spring force: sum over this node's directed slots (CSR), no blending.
+  vec2 force = vec2(0.0);
+  int offA = int(texelFetch(uOff, ivec2(i % int(uOffTW), i / int(uOffTW)), 0).x);
+  int offB = int(texelFetch(uOff, ivec2((i + 1) % int(uOffTW), (i + 1) / int(uOffTW)), 0).x);
+  for (int k = offA; k < offB; k++) {
+    int d = int(texelFetch(uNbr, ivec2(k % int(uNbrTW), k / int(uNbrTW)), 0).x);
+    ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
+    vec2 pv = texelFetch(uState, dt2, 0).xy;
+    vec2 delta = s.xy - pv;
+    float dist = max(length(delta), 1e-4);
+    float f = -uSpringStrength * (dist - uSpringLength) / dist;
+    force += f * delta;
+  }
   vec2 fUv = (s.xy - uBBoxMin) / max(uBBoxSize, vec2(1.0));
   vec2 rep = texture(uField, fUv).xy;
   vec2 toC = uCenter - s.xy;
@@ -448,4 +466,64 @@ export const VERT_SIM_QUAD = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 void main() {
   gl_Position = vec4(aCorner, 0.0, 1.0);
+}`;
+
+export const VERT_SCENE_TEX = `#version 300 es
+layout(location = 1) in vec3 aColor;
+layout(location = 2) in float aFlag;
+uniform vec2 uResolution;
+uniform float uScale;
+uniform vec2 uOffset;
+uniform float uDpr;
+layout(location = 3) in float aSize;
+layout(location = 4) in float aFolder;
+uniform sampler2D uPositions;
+uniform float uPositionsW;
+out vec3 vColor;
+out float vFlag;
+out float vFolder;
+out float vSize;
+void main() {
+  int w = int(uPositionsW);
+  vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
+  vec2 screen = aPos * uScale + uOffset;
+  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
+  clip.y = -clip.y;
+  vec2 hull = 1.0 + 30.0 / uResolution;
+  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
+    gl_Position = ${CULL_POS};
+  } else {
+    gl_Position = vec4(clip, 0.0, 1.0);
+  }
+  float psize = clamp(aSize * uScale, 4.0, 30.0);
+  gl_PointSize = psize * uDpr;
+  vColor = aColor;
+  vFlag = aFlag;
+  vFolder = aFolder;
+  vSize = psize;
+}`;
+
+export const VERT_PICK_TEX = `#version 300 es
+uniform vec2 uResolution;
+uniform float uScale;
+uniform vec2 uOffset;
+uniform float uDpr;
+layout(location = 3) in float aSize;
+uniform sampler2D uPositions;
+uniform float uPositionsW;
+out float vId;
+void main() {
+  int w = int(uPositionsW);
+  vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
+  vec2 screen = aPos * uScale + uOffset;
+  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
+  clip.y = -clip.y;
+  vec2 hull = 1.0 + 30.0 / uResolution;
+  if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
+    gl_Position = ${CULL_POS};
+  } else {
+    gl_Position = vec4(clip, 0.0, 1.0);
+  }
+  gl_PointSize = (clamp(aSize * uScale, 4.0, 30.0) + 4.0) * uDpr;
+  vId = float(gl_VertexID);
 }`;

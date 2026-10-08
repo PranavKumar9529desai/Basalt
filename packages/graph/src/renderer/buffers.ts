@@ -20,6 +20,8 @@
 // point-quad corners — every node read as a blurry star with lit diagonal
 // corners. A solid core + ~0.2-radius smoothstep rim reads as a crisp
 // circle that stays round at 2px minimum sizes.
+import type { GraphSim } from "./sim";
+
 const SPRITE_SIZE = 64;
 
 function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
@@ -98,6 +100,21 @@ export class BufferSet {
   positionsTexH = 0;
   private positionsScratch: Float32Array = new Float32Array(0);
   private positionsTexNodes = 0;
+  // When the GPU sim feeds the vertex shaders directly, its front state
+  // texture is sampled every frame — no CPU mirror, no per-frame upload.
+  simSource: GraphSim | null = null;
+  simTexture: WebGLTexture | null = null;
+  simTextureW = 0;
+  // Invariant: when simSource is set, `positionsTex`/`positionsTexW` are NOT
+  // refreshed on setPositions — every render path samples `simTexture` instead.
+
+  /** Refresh the sampled texture; the sim's front alternates A/B each step. */
+  refreshSimTexture(): void {
+    if (this.simSource) {
+      this.simTexture = this.simSource.frontStateTexture;
+      this.simTextureW = this.simSource.textureWidth;
+    }
+  }
 
   // GPU buffer byte capacities (grow-only) backing the bufferSubData calls.
   private posCap = 0;
@@ -246,6 +263,9 @@ export class BufferSet {
     );
     gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, positions);
+    // Sim-texture path: vertex shaders sample sim state directly — the
+    // per-frame positions texture / edge endpoint upload is obsolete.
+    if (this.simSource && this.edgeTexelFetch) return;
     if (this.edgeTexelFetch) {
       this.updatePositionsTex(positions);
     } else if (this.edgeCount > 0) {
@@ -435,6 +455,9 @@ export class BufferSet {
   }
 
   dispose(): void {
+    this.simSource = null;
+    this.simTexture = null;
+    this.simTextureW = 0;
     const gl = this.gl;
     gl.deleteBuffer(this.posBuf);
     gl.deleteBuffer(this.colorBuf);
