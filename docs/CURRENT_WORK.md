@@ -83,11 +83,22 @@ Still open (engine diff, not app logic):
 ### 6. Next step (this workstream)
 
 Optimize TTI on the CEF branch:
-1. Investigate preboot mutex delay on invoke(boot) (426 ms now; WebKit
-   baseline was 61 ms).
-2. Shell-committed → first painted frame on the 25k restore is the biggest
-   React cost (1015 ms here); mirror the 2026-10-06 slim-boot/lazy-hydrate
-   approach.
+1. ✅ Preboot mutex delay — root cause: `start_watcher` (notify's
+   recursive inotify registration walks the whole vault tree, 557 ms
+   serial on 25k notes) ran *inside* `perform_boot`, so `invoke(boot)`
+   blocked on the preboot mutex for 304 ms. Moved `start_watcher` +
+   `start_search_flusher` onto a background thread in `boot.rs`
+   (`rust:watcher_setup` 557 → 0.1 ms; mutex wait 304 → 0.02 ms;
+   `boot_total` 853 → 331–436 ms). Also moved `PROCESS_START.set()` to
+   the top of `run()` so spawn-relative marks include `platform::init()`.
+   Measured TTI (webview, 25k debug bin): median 681 ms over 5 runs
+   (baseline runs the same day: 837.8 / 1006.5 ms) — first run under the
+   800 ms target. Backend is no longer the gate: the webview frontend
+   pipeline (bundle eval ~290 ms + React mount/paint tail ~250 ms) now
+   is. `/tmp/basalt-reports/new/tti-run*.md` holds the 5-run sample.
+2. Shell-committed → first painted frame on the 25k restore (121–147 ms
+   now) and `get_vault_tree` hydrate — still to mirror the 2026-10-06
+   slim-boot/lazy-hydrate approach.
 3. Investigate graph open-cold 1619 ms (sim worker boot + first paint).
 4. File/track upstream: T3 browser_info_manager timeout, fractional
    scale propagation.

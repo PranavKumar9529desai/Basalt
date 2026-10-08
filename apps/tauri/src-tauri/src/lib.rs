@@ -73,9 +73,13 @@ use commands::copy_attachment_from_path;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Anchor the spawn clock before any platform init so every `rust:*` mark
+    // is measured from true process start — `platform::init()` does hybrid
+    // graphics sysfs detection that otherwise lands outside the clock.
+    let _ = PROCESS_START.set(std::time::Instant::now());
+
     platform::init();
 
-    let _ = PROCESS_START.set(std::time::Instant::now());
     // T3 α does not propagate compositor fractional scale into CEF, so pass it
     // through ourselves (hyprctl/wlr-randr/kscreen-doctor/GDK_SCALE…).
     // TEMP: manual scaling — T3 α CEF on Wayland does not

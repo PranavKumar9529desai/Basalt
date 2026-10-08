@@ -314,13 +314,28 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // running when first invoked.
     crate::core::plugins::dispatch_boot(state, &vault_path);
 
-    // ADR-046: Two-tier boot — branch on cache state.
-    // Mode 1 (warm): valid bincode cache → sync incremental reindex, vault fully populated.
-    // Mode 2 (cold): no/corrupt cache → fast scan only, background indexing, vault empty.
+    // Watcher bring-up is a full recursive inotify registration over the
+    // vault tree — `notify`'s Linux backend walks every directory itself
+    // (measured 557 ms serial on a 25k-note vault) and nothing consumes
+    // watcher events until a file actually changes. Run it on its own
+    // thread so the walk overlaps the flat tree scan instead of
+    // serializing ahead of it. Edits landing inside the boot window are
+    // recovered by the background mtime sync started with the cache load.
     let t = Instant::now();
-    start_watcher(state, &vault_path, app)?;
-    start_search_flusher(state);
-    phase(&mut timings, "rust:watcher_setup", t);
+    {
+        let app = app.clone();
+        let vault_path = vault_path.clone();
+        std::thread::Builder::new()
+            .name("watcher".into())
+            .spawn(move || {
+                let state = app.state::<AppState>();
+                if let Err(e) = start_watcher(&state, &vault_path, &app) {
+                    eprintln!("[watcher] deferred start failed: {e}");
+                }
+                start_search_flusher(&state);
+            })?;
+    }
+    phase_duration(&mut timings, "rust:watcher_setup", t.elapsed());
 
     // Drop the old IndexWriter up front so its tantivy lockfile is released
     // before building the new SearchState.
@@ -347,6 +362,9 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         valid
     };
 
+    // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): valid
+    // binary cache → background deserialization, instant boot. Mode 2 (cold):
+    // no/corrupt cache → fast scan + background fused indexing.
     if has_cache {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         spawn_background_cache_load(app.clone(), vault_path.clone());
