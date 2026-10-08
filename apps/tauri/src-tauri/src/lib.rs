@@ -76,7 +76,19 @@ pub fn run() {
     platform::init();
 
     let _ = PROCESS_START.set(std::time::Instant::now());
+    // T3 α does not propagate compositor fractional scale into CEF, so pass it
+    // through ourselves (hyprctl/wlr-randr/kscreen-doctor/GDK_SCALE…).
+    let scale_arg = platform::scale_factor().map(|f| f.to_string());
+    let mut runtime = tauri_runtime_cef::Cef::default()
+        .command_line_arg("disable-gpu-sandbox", None::<&str>)
+        // ponytail: TEMP diagnosis — drop whole CEF sandbox to isolate EACCES
+        // on Mesa dlopen; revert after identifying cause.
+        .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled);
+    if let Some(scale) = scale_arg {
+        runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
+    }
     tauri::Builder::default()
+        .runtime(runtime)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())

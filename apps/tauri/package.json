@@ -30,15 +30,16 @@
     "@fullcalendar/timegrid": "6.1.18",
     "@tanstack/react-router": "^1.161.4",
     "@tanstack/react-virtual": "^3.13.18",
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-clipboard-manager": "^2.3.3",
-    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/api": "3.0.0-alpha.2",
+    "@tauri-apps/plugin-clipboard-manager": "3.0.0-alpha.0",
+    "@tauri-apps/plugin-opener": "3.0.0-alpha.0",
     "@workspace/editor": "workspace:*",
     "@xyflow/react": "^12.11.6",
     "react": "catalog:default",
     "react-dom": "catalog:default",
     "turndown": "^7.2.4",
-    "zustand": "^5.0.11"
+    "zustand": "^5.0.11",
+    "@tauri-apps/plugin-dialog": "3.0.0-alpha.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:default",

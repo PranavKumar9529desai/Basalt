@@ -2,7 +2,7 @@
 //!
 //! Provides an isolated, deep module seam for OS-level pre-boot setup:
 //! - On Linux: Kernel DRM active display detection, hybrid GPU Mesa routing,
-//!   Wayland explicit-sync crash mitigation, and hardware compositing flags.
+//!   Wayland explicit-sync crash mitigation.
 //! - On macOS / Windows: Standard platform defaults.
 
 /// Run OS-specific pre-initialization before creating the Tauri application or webview.
@@ -15,6 +15,21 @@ pub fn init() {
 #[cfg(not(target_os = "linux"))]
 pub fn init() {}
 
+/// Returns the compositor-configured scale factor (e.g. 1.25) that T3's CEF
+/// runtime fails to propagate from the window server. Detection is best-effort
+/// across Hyprland/wlroots/KDE and env fallbacks; `None` means leave CEF at its
+/// default behaviour.
+#[cfg(target_os = "linux")]
+pub fn scale_factor() -> Option<f32> {
+    linux::detect_scale_factor()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn scale_factor() -> Option<f32> {
+    None
+}
+
+
 #[cfg(target_os = "linux")]
 mod linux {
     use std::fs;
@@ -22,7 +37,6 @@ mod linux {
 
     pub fn configure_graphics() {
         configure_hybrid_graphics();
-        configure_compositing();
         configure_display_backend();
     }
 
@@ -31,7 +45,6 @@ mod linux {
     fn configure_hybrid_graphics() {
         // Honor explicit user/environment overrides unconditionally
         if std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
-            || std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some()
             || std::env::var_os("__NV_PRIME_RENDER_OFFLOAD").is_some()
         {
             return;
@@ -53,9 +66,9 @@ mod linux {
                 Some("i915") | Some("xe") | Some("amdgpu") | Some("radeon") => {
                     // Hybrid laptop: active monitor is connected to Intel or AMD iGPU.
                     // In GLVND, 10_nvidia.json precedes 50_mesa.json alphabetically, which
-                    // causes WebKitGTK to hang for ~23s trying to allocate NVIDIA buffers
+                    // causes the GL stack to hang for ~23s trying to allocate NVIDIA buffers
                     // for an Intel/AMD Wayland display.
-                    // Routing EGL to Mesa allows WebKitGTK to use native hardware DMA-BUF
+                    // Routing EGL to Mesa allows Chromium to use native hardware DMA-BUF
                     // without stalling or falling back to CPU software rendering.
                     if is_wayland {
                         if let Some(mesa_path) = find_mesa_egl_config() {
@@ -65,7 +78,7 @@ mod linux {
                 }
                 Some("nvidia") => {
                     // Pure NVIDIA desktop or dedicated dGPU MUX: monitor is on the NVIDIA card.
-                    // Do NOT force Mesa. Let WebKitGTK use the NVIDIA driver with explicit sync disabled.
+                    // Do NOT force Mesa. Let Chromium use the NVIDIA driver with explicit sync disabled.
                 }
                 _ => {
                     // Headless, VM (virtio-gpu), or unreadable DRM: leave system defaults intact.
@@ -115,12 +128,44 @@ mod linux {
             .find(|&path| Path::new(path).exists())
     }
 
-    /// Ensures WebKitGTK hardware compositing is active from frame 0
-    /// avoiding dynamic CPU->GPU switching jank.
-    fn configure_compositing() {
-        if std::env::var_os("WEBKIT_FORCE_COMPOSITING_MODE").is_none() {
-            std::env::set_var("WEBKIT_FORCE_COMPOSITING_MODE", "1");
+    /// Compositor-reported fractional scale (e.g. Hyprland `scale:`, wlroots,
+    /// KDE), falling back to the usual env overrides. Returns `None` when the
+    /// compositor can't be queried.
+    pub fn detect_scale_factor() -> Option<f32> {
+        for (cmd, args) in [
+            ("hyprctl", &[][..]),
+            ("wlr-randr", &[]),
+            ("kscreen-doctor", &["-o"][..]),
+        ] {
+            if let Ok(out) = std::process::Command::new(cmd).args(args).output() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for line in text.lines() {
+                    let t = line.trim();
+                    if let Some(v) = t.strip_prefix("scale:").map(str::trim) {
+                        if let Ok(f) = v.parse::<f32>() {
+                            if f > 0.0 {
+                                return Some(f);
+                            }
+                        }
+                    }
+                }
+            }
         }
+        if let Ok(v) = std::env::var("GDK_SCALE") {
+            if let Ok(f) = v.parse::<f32>() {
+                if f > 0.0 {
+                    return Some(f);
+                }
+            }
+        }
+        if let Ok(v) = std::env::var("QT_SCALE_FACTOR") {
+            if let Ok(f) = v.parse::<f32>() {
+                if f > 0.0 {
+                    return Some(f);
+                }
+            }
+        }
+        None
     }
 
     /// Prioritizes native Wayland over XWayland when running under Wayland.
