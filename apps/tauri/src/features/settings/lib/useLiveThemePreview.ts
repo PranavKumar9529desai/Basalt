@@ -64,10 +64,6 @@ function isValidThemeId(id: string): id is ThemeId {
 export const THEME_TRANSITION_DURATION_MS = 500;
 export const THEME_TRANSITION_EASING = "ease-in-out";
 
-// Backwards-compatible aliases
-export const RIPPLE_DURATION_MS = THEME_TRANSITION_DURATION_MS;
-export const RIPPLE_EASING = THEME_TRANSITION_EASING;
-
 function polygonCollapsed(point: string, vertexCount: number): string {
   const pairs = Array.from({ length: vertexCount }, () => point).join(", ");
   return `polygon(${pairs})`;
@@ -196,8 +192,8 @@ export function triggerCrestRing(
   x: number,
   y: number,
   endRadius: number,
-  duration = RIPPLE_DURATION_MS,
-  easing = RIPPLE_EASING,
+  duration = THEME_TRANSITION_DURATION_MS,
+  easing = THEME_TRANSITION_EASING,
 ): void {
   if (typeof document === "undefined" || !document.body) return;
 
@@ -369,7 +365,7 @@ export function triggerCircularThemeReveal(
   const y = origin?.y ?? Math.round(vh / 2);
   const endRadius =
     Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y))) + 30;
-  triggerCrestRing(themeId, x, y, endRadius, RIPPLE_DURATION_MS, RIPPLE_EASING);
+  triggerCrestRing(themeId, x, y, endRadius, THEME_TRANSITION_DURATION_MS, THEME_TRANSITION_EASING);
 }
 
 /**
