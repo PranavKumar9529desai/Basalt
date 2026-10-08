@@ -2,9 +2,11 @@
  * Boot — Workspace initialization boundary.
  *
  * Architecture: This component owns the ONE-TIME initialization of all features.
- * It receives the raw BootResult from the Rust backend and orchestrates:
- *   1. Settings hydration (initSettings)
- *   2. Tab persistence restore (useTabPersistence)
+ * It receives the raw BootResult from the Rust backend and hands it to Shell.
+ * Settings hydration (`initSettings`) and tab-layout restore
+ * (`restoreTabWorkspace`) run in the route loader — BEFORE the first render —
+ * so the first React commit is already the final state; hydrating in effects
+ * here forced a second full render inside the first-paint window.
  *
  * After initialization, all components read from Zustand stores directly.
  * BootResult is a SEED, not a runtime dependency — it flows through here
@@ -20,10 +22,9 @@
  * stays in Shell because those commands depend on `controller` from
  * useWorkspace, which is a runtime hook result — not boot data.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import type { BootResult } from "../features/vault";
-import { initSettings } from "../features/settings";
 import { useTabPersistence } from "../features/tabs";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { Shell } from "./Shell";
@@ -33,21 +34,9 @@ interface BootProps {
 }
 
 export function Boot({ boot }: BootProps) {
-  const initializedRef = useRef(false);
-
-  // Hydrate before the first browser paint, but after Boot has committed. A
-  // render must stay pure: initSettings notifies AppearanceEffects through
-  // Zustand and would otherwise update a sibling while Boot is rendering.
-  useLayoutEffect(() => {
-    if (initializedRef.current) return;
-    initializedRef.current = true;
-    initSettings(boot.settings);
-  }, [boot.settings]);
-
-  // Restores the previous session's tab layout from boot.workspace on mount,
-  // then debounces saves back to Rust on structural mutations.
-  // Needs boot.workspace to seed the hydration — cannot be moved to stores.
-  useTabPersistence({ workspace: boot.workspace });
+  // Debounced save-back of the tabs workspace; restore already ran in the
+  // loader before the first render.
+  useTabPersistence();
 
   // TTI instrumentation. The native window is visible immediately and the
   // inline HTML splash covers the gap before React mounts, so there is no

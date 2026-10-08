@@ -4,6 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl } from "../shared";
 import { ttiMark } from "../app-shell/tti";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
+import { initSettings } from "../features/settings";
+import { restoreTabWorkspace } from "../features/tabs";
 import type { BootResult } from "../features/vault";
 
 interface LoaderData {
@@ -19,6 +21,12 @@ export const Route = createFileRoute("/")({
     void ensureMediaServerUrl();
     const boot = await bootPromise;
     ttiMark("boot_resolved");
+    // Seed stores BEFORE the first render: both hydrations ran in post-commit
+    // effects (Boot's useLayoutEffect / useTabPersistence's useEffect), which
+    // forced a second full render inside the Shell-committed → first-paint
+    // window of the TTI tail. Hydrating here makes the first commit final.
+    initSettings(boot.settings);
+    restoreTabWorkspace({ workspace: boot.workspace });
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();
     }

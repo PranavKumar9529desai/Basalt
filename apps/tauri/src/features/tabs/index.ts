@@ -3,6 +3,7 @@ export { PaneRenderer } from "./components/PaneRenderer";
 export type { LeafRenderContext } from "./components/PaneRenderer";
 export { TabDragGhost } from "./components/TabDragGhost";
 export { useTabPersistence } from "./hooks/useTabPersistence";
+export { restoreTabWorkspace } from "./lib/restoreWorkspace";
 export {
   DockTabContextProvider,
   useDockTabContext,
