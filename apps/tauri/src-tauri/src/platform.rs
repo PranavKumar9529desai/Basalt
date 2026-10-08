@@ -21,6 +21,14 @@ pub fn init() {}
 /// default behaviour.
 #[cfg(target_os = "linux")]
 pub fn scale_factor() -> Option<f32> {
+    // TEMP bridge — see the `--force-device-scale-factor` note in lib.rs: the
+    // flag is a documented no-op on Ozone/Wayland (issues.chromium.org/40604649),
+    // and the `hyprctl` probe costs ~26 ms of the pre-CEF boot window. Skip the
+    // probe under Wayland; the switch is still passed on X11 and other backends
+    // where it takes effect. Remove when upstream propagates fractional scale.
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return None;
+    }
     linux::detect_scale_factor()
 }
 

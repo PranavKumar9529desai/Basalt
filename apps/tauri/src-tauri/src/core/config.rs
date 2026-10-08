@@ -24,7 +24,36 @@ fn config_path(app: &tauri::AppHandle) -> PathBuf {
 
 pub fn load_config(app: &tauri::AppHandle) -> AppConfig {
     let path = config_path(app);
-    std::fs::read_to_string(&path)
+    read_config_at(&path)
+}
+
+/// Must stay in sync with the `identifier` in tauri.conf.json.
+const APP_IDENTIFIER: &str = "com.basalt.desktop";
+
+/// Pre-handle config read for boot-path decisions: the flat-tree walk starts
+/// before the Tauri builder exists (no `AppHandle` to resolve `app_data_dir`
+/// yet), so it re-derives the same directory `config_path()` uses.
+/// Cross-platform per repo policy; an unreadable or absent config returns
+/// `None`, which only costs the early walk — callers fall back to the
+/// in-preboot path, i.e. today's behaviour.
+pub fn last_vault_path_from_disk() -> Option<String> {
+    let base = if cfg!(target_os = "macos") {
+        std::env::var_os("HOME")
+            .map(|h| std::path::Path::new(&h).join("Library/Application Support"))
+    } else if cfg!(target_os = "windows") {
+        std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+    } else {
+        match std::env::var_os("XDG_DATA_HOME") {
+            Some(xdg) if !xdg.is_empty() => Some(std::path::PathBuf::from(xdg)),
+            _ => std::env::var_os("HOME")
+                .map(|h| std::path::Path::new(&h).join(".local/share")),
+        }
+    }?;
+    read_config_at(&base.join(APP_IDENTIFIER).join("config.json")).last_vault
+}
+
+fn read_config_at(path: &std::path::Path) -> AppConfig {
+    std::fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()

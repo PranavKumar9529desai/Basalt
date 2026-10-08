@@ -24,6 +24,79 @@ fn preboot_mutex() -> &'static Mutex<Option<BootResult>> {
     PREBOOT.get_or_init(|| Mutex::new(None))
 }
 
+/// Flat-tree walk started at `setup()` entry — before the expensive webview
+/// window build — so `perform_boot` never serializes the walk (340–450 ms at
+/// 25k notes) against the `boot` invoke. Holds (tree, file count, walk
+/// duration) once finished; `take_prewalked_tree` consumes it.
+static TREE_WALK: OnceLock<Mutex<Option<(Vec<basalt_vault::FlatTreeNode>, usize, Duration)>>> =
+    OnceLock::new();
+
+/// Kicks the flat-tree walk off as soon as the vault path is known.
+/// Idempotent; a second call while the first is running is a no-op.
+pub fn start_tree_walk(vault_path: String) {
+    let slot = TREE_WALK.get_or_init(|| Mutex::new(None));
+    {
+        let guard = match slot.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if guard.is_some() {
+            return;
+        }
+    }
+    let _ = std::thread::Builder::new()
+        .name("tree-walk".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let tree = fast_scan_flat_tree(Path::new(&vault_path));
+            let elapsed = started.elapsed();
+            let file_count = tree
+                .iter()
+                .filter(|n| n.kind == basalt_vault::NodeKind::File)
+                .count();
+            let mut guard = match slot.lock() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            *guard = Some((tree, file_count, elapsed));
+        });
+}
+
+/// Consumes the pre-started walk result, recording its duration as
+/// `rust:build_flat_tree` and marking `rust:tree_walk_prestarted`. `None` when
+/// the walk is still running (or never started) — callers fall back to walking
+/// inline.
+fn take_prewalked_tree(
+    timings: &mut HashMap<String, u64>,
+) -> Option<(Vec<basalt_vault::FlatTreeNode>, usize)> {
+    let slot = TREE_WALK.get_or_init(|| Mutex::new(None));
+    let mut guard = match slot.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.take().map(|(tree, file_count, elapsed)| {
+        phase_duration(timings, "rust:build_flat_tree", elapsed);
+        timings.insert("rust:tree_walk_prestarted".into(), 1);
+        (tree, file_count)
+    })
+}
+
+/// Walks the vault tree synchronously, recording `rust:build_flat_tree`.
+fn walk_tree_now(
+    vault_path: &str,
+    timings: &mut HashMap<String, u64>,
+) -> (Vec<basalt_vault::FlatTreeNode>, usize) {
+    let started = Instant::now();
+    let tree = fast_scan_flat_tree(Path::new(vault_path));
+    let elapsed = started.elapsed();
+    let file_count = tree
+        .iter()
+        .filter(|n| n.kind == basalt_vault::NodeKind::File)
+        .count();
+    phase_duration(timings, "rust:build_flat_tree", elapsed);
+    (tree, file_count)
+}
+
 /// Runs the boot pipeline off the command path; called from `setup()`.
 /// Locks `PREBOOT` for the duration — see above.
 pub fn run_preboot(app: AppHandle) {
@@ -343,18 +416,17 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         *search_guard = None;
     }
 
-    // Cache restore and the flat tree walk are independent filesystem work.
-    // Run them concurrently so warm boot does not pay both costs serially.
-    let tree_path = vault_path.clone();
-    let tree_handle = std::thread::spawn(move || {
-        let started = Instant::now();
-        let tree = fast_scan_flat_tree(Path::new(&tree_path));
-        (tree, started.elapsed())
-    });
+    // The flat tree walk was started in setup() (before the webview window
+    // build) — see start_tree_walk. Consume it here; if it is still running,
+    // walk inline rather than gating boot on the remaining walk time.
+    let (tree, note_count) = match take_prewalked_tree(&mut timings) {
+        Some(v) => v,
+        None => walk_tree_now(&vault_path, &mut timings),
+    };
 
-    // Fast header check (<0.05ms): check if binary cache exists and is valid.
-    // The 29MB bincode payload is deserialized on a background thread so warm boot
-    // TTI stays under 100ms.
+    // Fast header check: does a valid redb cache exist? The full vault
+    // deserialization happens on a background thread so warm boot TTI stays
+    // under 100ms.
     let has_cache = {
         let t = Instant::now();
         let valid = crate::cache::has_valid_cache(app, &vault_path);
@@ -369,20 +441,10 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         spawn_background_cache_load(app.clone(), vault_path.clone());
 
-        let (tree, tree_duration) = tree_handle
-            .join()
-            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
-        phase_duration(&mut timings, "rust:build_flat_tree", tree_duration);
-
         let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
         if let Ok(mut guard) = state.cached_tree.lock() {
             *guard = Some((vault_path.clone(), tree_bytes));
         }
-
-        let note_count = tree
-            .iter()
-            .filter(|n| n.kind == basalt_vault::NodeKind::File)
-            .count();
 
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
@@ -403,18 +465,12 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     } else {
         // ── Mode 2: cold boot (no cache) → fast scan + background indexing ──
         // Tier 1: fast scan only (<30ms, no vault population, no file content reads)
-        let (tree, tree_duration) = tree_handle
-            .join()
-            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
-        phase_duration(&mut timings, "rust:fast_scan_flat_tree", tree_duration);
-
         let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
         if let Ok(mut guard) = state.cached_tree.lock() {
             *guard = Some((vault_path.clone(), tree_bytes));
         }
 
-
-        // Collect all note paths from the fast scan for the search indexer.
+        // Collect all note paths from the walk for the search indexer.
         let paths: Vec<String> = tree
             .iter()
             .filter(|n| n.kind == basalt_vault::NodeKind::File)
