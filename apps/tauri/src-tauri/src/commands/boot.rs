@@ -206,7 +206,7 @@ fn publish_cached_tree(
 }
 
 /// Spawns a background thread to hydrate the vault from the persisted ACID
-/// cache (`VaultDb` / redb, ADR-060) and initialize search + mtime sync off
+/// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
 ///
 /// Also publishes the sidebar tree: warm derives it from the populated vault
