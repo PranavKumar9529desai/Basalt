@@ -19,7 +19,7 @@ pub use core::workspace;
 
 pub use app_state::AppState;
 
-/// Wall-clock anchor for TTI measurement (ADR-010): set before any Tauri
+/// Wall-clock anchor for TTI measurement (ADR-017): set before any Tauri
 /// setup so `boot` can report how long after process spawn the webview's
 /// first invoke arrives. Read via [`process_uptime_ms`].
 pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -199,7 +199,7 @@ pub fn run() {
                 if let Some(config) = config {
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
                         .background_color(tauri::utils::config::Color(0x0d, 0x0e, 0x12, 0xff))
-                        // TTI instrumentation (ADR-010): the earliest real
+                        // TTI instrumentation (ADR-017): the earliest real
                         // app-navigation signal. `PAGE_LOAD_STARTED` is CEF's
                         // OnLoadStart, which lands after the renderer already
                         // began the document fetch — `NavigationStarted`
@@ -232,7 +232,7 @@ pub fn run() {
             if app.get_webview_window("main").is_some() {
                 let _ = WINDOW_READY.set(std::time::Instant::now());
             }
-            // Speculative parallel boot (ADR-013 move 1): run the full boot
+            // Speculative parallel boot (ADR-020 move 1): run the full boot
             // pipeline while the webview loads. The `boot` invoke serves the
             // cached result — see commands::boot::run_preboot.
             {

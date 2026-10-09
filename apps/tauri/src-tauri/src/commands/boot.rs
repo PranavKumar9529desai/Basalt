@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
 use crate::workspace::load_workspace;
 
-/// Speculative parallel-boot cache (ADR-013 move 1): the setup thread runs
+/// Speculative parallel-boot cache (ADR-020 move 1): the setup thread runs
 /// the full boot pipeline while the webview loads; the `boot` invoke serves
 /// the cached result. The mutex guard is HELD during computation so a boot
 /// invoke arriving mid-compute blocks here instead of duplicating the work.
@@ -89,10 +89,10 @@ pub struct BootResult {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
     /// Per-vault workspace state from .basalt/workspace.json (Tier 3: vault-local)
     pub workspace: std::collections::HashMap<String, serde_json::Value>,
-    /// Boot phase durations in µs (TTI instrumentation, ADR-010). Frontend
+    /// Boot phase durations in µs (TTI instrumentation, ADR-017). Frontend
     /// merges these with its own performance marks into the TTI report.
     pub timings: HashMap<String, u64>,
-    /// ADR-038: `true` when Tier 2 background indexing is in progress.
+    /// ADR-046: `true` when Tier 2 background indexing is in progress.
     /// The frontend uses this to show the search banner and graph progress
     /// indicator. `false` when the vault was fully loaded from cache (Mode 1).
     pub indexing: bool,
@@ -206,7 +206,7 @@ fn publish_cached_tree(
 }
 
 /// Spawns a background thread to hydrate the vault from the persisted ACID
-/// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
+/// cache (`VaultDb` / redb, ADR-060) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
 ///
 /// Also publishes the sidebar tree: warm derives it from the populated vault
@@ -274,7 +274,7 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
 }
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
-/// preboot thread (ADR-013).
+/// preboot thread (ADR-020).
 fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     let boot_start = Instant::now();
     let mut timings = HashMap::new();
@@ -385,7 +385,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         count
     };
 
-    // ADR-038: Two-tier boot — branch on cache state. Mode 1 (warm): cached
+    // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): cached
     // count + background populate, instant boot. Mode 2 (cold): return
     // immediately; the background loader walks and indexes.
     if let Some(note_count) = cached_count {
@@ -434,7 +434,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 }
 
 /// Set a vault by path (e.g. after the user picks one via the folder dialog).
-/// Two-tier (ADR-038): warm cache → sync full index (Mode 1); no cache → fast
+/// Two-tier (ADR-046): warm cache → sync full index (Mode 1); no cache → fast
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
 /// watcher in both modes.
 #[tauri::command]
@@ -476,7 +476,7 @@ pub fn set_vault(
     let tree_path = vault_path.clone();
     let tree_handle = std::thread::spawn(move || fast_scan_flat_tree(Path::new(&tree_path)));
 
-    // ADR-038: Two-tier set_vault — branch on cache state. The probe returns
+    // ADR-046: Two-tier set_vault — branch on cache state. The probe returns
     // the cached count (unused here — the switch reports the walked count), so
     // only presence/validity matters.
     let has_cache = crate::cache::cached_note_count(&app, &vault_path).is_some();

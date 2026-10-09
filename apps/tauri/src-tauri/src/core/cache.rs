@@ -53,7 +53,7 @@ pub fn load_cached_vault(
 
 /// Timed variant of [`load_cached_vault`] — records the redb deserialize
 /// and state-populate phase durations (µs) into `timings` when provided (boot
-/// TTI instrumentation, ADR-010).
+/// TTI instrumentation, ADR-017).
 pub(crate) fn load_cached_vault_timed(
     vault_path: &str,
     state: &AppState,
