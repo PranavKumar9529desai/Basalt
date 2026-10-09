@@ -4,7 +4,7 @@
 //! Discovery is **per-plugin fallible**: one bad manifest, unknown capability,
 //! missing component, broken dependency or dependency cycle never fails the
 //! whole boot — the offending plugin lands in `Discover::failed` so `boot` can
-//! log it, mark it `Failed { reason }`, and carry on (ADR-046 §5 error
+//! log it, mark it `Failed { reason }`, and carry on (ADR-046 §The module interface error
 //! isolation). The only hard error is an unreadable plugins directory.
 
 use std::collections::{HashMap, HashSet};

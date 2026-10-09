@@ -14,7 +14,7 @@ export interface SettingSliderProps {
 }
 
 /**
- * SettingSlider — range slider with numeric readout (ADR-030 §3.3 /
+ * SettingSlider — range slider with numeric readout (ADR-030 §3 (Visual Primitives & Obsidian Layout Parity) /
  * spec §4.5). Value updates live; commit (persist) fires on release.
  */
 export function SettingSlider({

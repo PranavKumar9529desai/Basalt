@@ -4,7 +4,7 @@
 
 use crate::types::{CapabilitySet, PluginError, PluginId, Result};
 
-/// Required capability per WIT interface, from ADR-046 §7 table:
+/// Required capability per WIT interface, from ADR-046 §Manifest & capabilities table:
 ///
 /// | interface | functions | gated by |
 /// |---|---|---|
@@ -23,7 +23,7 @@ pub const CAP_NET_HTTP: &str = "net:http";
 pub const CAP_STORAGE_KV: &str = "storage:kv";
 pub const CAP_SEARCH_QUERY: &str = "search:query";
 
-/// Every capability a manifest may declare (ADR-046 §7). Single source of
+/// Every capability a manifest may declare (ADR-046 §Manifest & capabilities). Single source of
 /// truth for discovery-time validation and the `CAP_*` enforcement constants.
 pub const KNOWN_CAPABILITIES: &[&str] = &[
     CAP_VAULT_READ,

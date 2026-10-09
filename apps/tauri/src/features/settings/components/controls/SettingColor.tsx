@@ -15,7 +15,7 @@ export interface SettingColorProps {
 }
 
 /**
- * SettingColor — accent swatch picker (ADR-030 §3.3). Renders preset
+ * SettingColor — accent swatch picker (ADR-030 §3 (Visual Primitives & Obsidian Layout Parity)). Renders preset
  * color dots; the active swatch gets an accent ring + checkmark.
  */
 export function SettingColor({

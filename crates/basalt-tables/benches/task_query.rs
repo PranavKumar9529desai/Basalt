@@ -1,8 +1,8 @@
-//! Task query performance benchmarks (ADR-040 §14.2 targets).
+//! Task query performance benchmarks (ADR-040 targets).
 //!
 //! Gates (at 25k note vaults, release profile):
-//!   - full task query < 50 ms   (ADR-040 §14.2)
-//!   - urgency sort < 10 ms      (ADR-040 §14.2)
+//!   - full task query < 50 ms   (ADR-040)
+//!   - urgency sort < 10 ms      (ADR-040)
 //!
 //! Run with: `cargo bench -p basalt-tables`.
 

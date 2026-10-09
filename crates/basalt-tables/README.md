@@ -22,7 +22,7 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
    determines which frontmatter keys, tags, and links the query touches;
    `build_page_rows_projected` materializes `PageRow`s only for notes matching
    the `FROM` source, cloning frontmatter/tags/links only when requested
-   (ADR-037 §2.1).
+   (ADR-037 §1 (Predicate & Source Push-Down)).
 3. **Data commands execute in written order** (Dataview semantics — `LIMIT 5
    SORT ...` limits before sorting, mid-chain `GROUP BY` is legal):
    - `WHERE expr` — retain rows where the expression is truthy
@@ -88,7 +88,7 @@ that reads the vault for task data (ADR-040 §4). Key behaviors:
   `collect_matching_tasks` are the only vault-touching phases; the IPC layer
   drops the lock before running `execute_collected_tasks` off-thread
   (ADR-038).
-- **Fused collect + filter** (`collect_matching_tasks`, ADR-037 §2.1):
+- **Fused collect + filter** (`collect_matching_tasks`, ADR-037 §1 (Predicate & Source Push-Down)):
   filters evaluate against *borrowed* tasks during iteration; `TaskData`
   clones are created only for survivors. Degenerates to `collect_tasks` with
   no filters.
@@ -98,7 +98,7 @@ that reads the vault for task data (ADR-040 §4). Key behaviors:
   `not done` excludes cancelled tasks.
 - **`sort by happens` keeps undated tasks last** in both directions.
 - **Urgency sorting** uses `basalt_task::calculate_urgency`; sort fields are
-  precomputed once per task (Schwartzian transform, ADR-037 §2.2) and a
+  precomputed once per task (Schwartzian transform, ADR-037 §2 (Schwartzian Transform & Top-K Heap)) and a
   `limit` of `k < n` applies top-K selection (`select_nth_unstable_by`,
   O(N + k log k)).
 - **Column layout is a wire contract** — result columns append (never
@@ -124,7 +124,7 @@ that reads the vault for task data (ADR-040 §4). Key behaviors:
 
 ```sh
 cargo bench --bench query_execution -p basalt-tables   # DQL pipeline (1k/5k/25k vaults)
-cargo bench --bench task_query -p basalt-tables        # task queries (ADR-040 §14.2 gates)
+cargo bench --bench task_query -p basalt-tables        # task queries (ADR-040 gates)
 ```
 
 - `benches/query_execution.rs` — `query_execution` group (`table_from_tag`,
@@ -132,7 +132,7 @@ cargo bench --bench task_query -p basalt-tables        # task queries (ADR-040 �
   `aggregation` group.
 - `benches/task_query.rs` — `task_query` group (`collect_all`,
   `status_filter`, `panel_query`) and `urgency_sort_dump` group. Per
-  ADR-040 §14.2, at 25k-note vaults: full task query < 50 ms, urgency sort
+  ADR-040, at 25k-note vaults: full task query < 50 ms, urgency sort
   < 10 ms.
 
 An interactive runner is available as `cargo run --example dql_runner -p

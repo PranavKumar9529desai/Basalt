@@ -20,7 +20,7 @@ use crate::engine::PluginData;
 pub type WitResult<T> = std::result::Result<T, String>;
 
 /// Resolve a plugin-supplied path against the vault root, confining it to the
-/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-046 §7).
+/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-046 §Manifest & capabilities).
 /// Absolute paths, `..` escapes, and symlink escapes are rejected — including
 /// a symlinked directory whose target file does not yet exist (writes through
 /// the parent) and a dangling leaf symlink. Fails closed when no vault root is
@@ -140,7 +140,7 @@ impl PluginData {
 
 // Vault ----------------------------------------------------------------
 // Read ops enforce `vault:read`, writes `vault:write`; every path argument is
-// confined to the vault root (ADR-046 §7, T18).
+// confined to the vault root (ADR-046 §Manifest & capabilities, T18).
 
 impl crate::engine::basalt::plugin::vault::Host for PluginData {
     fn read_note(&mut self, path: String) -> WitResult<String> {

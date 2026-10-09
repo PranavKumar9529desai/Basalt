@@ -1,10 +1,10 @@
-//! `PluginHost` — the deep public interface (ADR-046 §5).
+//! `PluginHost` — the deep public interface (ADR-046 §The module interface).
 //!
 //! Discovers every plugin under `ctx.plugins_dir`, compiles each wasm
 //! component once (reused across enable/disable cycles), and drives the
 //! lifecycle: instantiate → `init`, `deinit` on disable/shutdown. A failing
 //! plugin is logged and marked `Failed { reason }`; boot continues with the
-//! rest (ADR-046 §8: graceful degradation).
+//! rest (ADR-046: graceful degradation).
 //!
 //! Discovery, the wasmtime engine, the linker and the per-plugin state are
 //! all hidden behind `boot`/`shutdown`/`enable`/`disable`/`plugins`
@@ -204,7 +204,7 @@ impl GuestCall {
 }
 
 /// The plugin host: discovery + lifecycle + wasmtime for every installed
-/// plugin, behind a five-method interface (ADR-046 §5).
+/// plugin, behind a five-method interface (ADR-046 §The module interface).
 pub struct PluginHost {
     ctx: Arc<PluginContext>,
     engine_host: EngineHost,
@@ -225,7 +225,7 @@ impl PluginHost {
     /// Only a broken plugins directory fails boot. Every per-plugin problem
     /// (bad manifest, unknown capability, missing component, broken
     /// dependency, cycle, compile, instantiate, init) is logged through the
-    /// ctx log port, marked `Failed { reason }`, and skipped (ADR-046 §5).
+    /// ctx log port, marked `Failed { reason }`, and skipped (ADR-046 §The module interface).
     pub fn boot(ctx: Arc<PluginContext>, config: &PluginConfig) -> Result<Self> {
         let discovery::Discover { ready, failed } = discovery::discover(&ctx.plugins_dir, config)?;
 
@@ -411,7 +411,7 @@ impl PluginHost {
     }
 
     /// Shut down all plugins in reverse dependency order, calling `deinit()`
-    /// on each live instance (dependents unload before their deps, ADR-046 §8).
+    /// on each live instance (dependents unload before their deps, ADR-046).
     pub fn shutdown(&mut self) {
         for idx in (0..self.runtimes.len()).rev() {
             self.teardown(idx);

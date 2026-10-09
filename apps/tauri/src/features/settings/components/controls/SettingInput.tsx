@@ -18,7 +18,7 @@ export interface SettingInputProps {
 const DEBOUNCE_MS = 300;
 
 /**
- * SettingInput — text/number input (ADR-030 §3.3 / spec §4.4).
+ * SettingInput — text/number input (ADR-030 §3 (Visual Primitives & Obsidian Layout Parity) / spec §4.4).
  * Local state while typing; persists after 300ms idle or on blur so the
  * store isn't churned per keystroke.
  */

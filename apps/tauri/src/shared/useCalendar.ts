@@ -9,7 +9,7 @@ import type { DayActivity } from "../features/calendar";
 /**
  * Open (or create) the daily note for an arbitrary date — reads the dailies
  * settings (folder/format/template) at call time, expands the template in
- * TS (ADR-029 §3), and reuses the idempotent `open_daily_note` Rust command.
+ * TS (ADR-029 §Conventions), and reuses the idempotent `open_daily_note` Rust command.
  * Standalone so both the calendar dock and `calendar:open-today` share it.
  */
 export async function openDailyNoteAt(

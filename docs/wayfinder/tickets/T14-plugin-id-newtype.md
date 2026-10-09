@@ -10,7 +10,7 @@ map: ../plugin-system-map.md
 
 ## Question
 
-Replace `PluginId = String` with a proper newtype (`PluginId(String)` or similar) per ADR-023 §12.3 standards debt. Currently `PluginId` is a type alias in `types.rs`, not a newtype.
+Replace `PluginId = String` with a proper newtype (`PluginId(String)` or similar) per ADR-023 §2.3 (Newtypes and the type system) standards debt. Currently `PluginId` is a type alias in `types.rs`, not a newtype.
 
 **Scope:**
 

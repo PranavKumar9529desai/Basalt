@@ -1,7 +1,7 @@
 import type { SettingItemSpec } from "../../types";
 
 /**
- * Tasks core-plugin specs (ADR-040 §6 / ADR-030 §7).
+ * Tasks core-plugin specs (ADR-040 / ADR-030 §1 (Settings Tab Registry)).
  */
 export const TASKS_SPECS: SettingItemSpec[] = [
   {

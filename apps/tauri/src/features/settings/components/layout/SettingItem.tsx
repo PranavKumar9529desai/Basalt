@@ -13,7 +13,7 @@ export interface SettingItemProps {
 
 /**
  * SettingItem — the structural building block of every settings page
- * (ADR-030 §3.1). Obsidian two-column rhythm: name + description
+ * (ADR-030 §3 (Visual Primitives & Obsidian Layout Parity)). Obsidian two-column rhythm: name + description
  * on the left, control widget right-aligned. Top-aligned (`items-start`)
  * rows inside a card; the owning SettingGroup draws the hairline
  * dividers between rows.

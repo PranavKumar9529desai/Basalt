@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn excalidraw_md_without_markers_is_markdown() {
-        // The FE data-loss divergence (ADR-044 §1.1): a plain note named
+        // The FE data-loss divergence (ADR-044 §2.1 (One classifier, one ordering rule, one place)): a plain note named
         // `foo.excalidraw.md` must classify as markdown by content.
         assert_eq!(
             classify_leaf(Path::new("foo.excalidraw.md"), Some(PLAIN_MD)),

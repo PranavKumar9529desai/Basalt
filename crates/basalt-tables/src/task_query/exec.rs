@@ -108,7 +108,7 @@ pub(crate) fn execute_collected_tasks_inner(
 }
 
 /// Fused collect + filter in a single pass over vault metadata
-/// (ADR-037 §2.1 predicate push-down).
+/// (ADR-037 §1 (Predicate & Source Push-Down) predicate push-down).
 ///
 /// The **only** vault-touching phase — the IPC layer scopes the vault lock
 /// to exactly this call. Filters are evaluated against **borrowed** tasks

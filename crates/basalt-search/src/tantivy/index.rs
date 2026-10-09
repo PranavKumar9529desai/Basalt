@@ -133,7 +133,7 @@ impl TantivyIndex {
     /// `classify_leaf` in `basalt-vault`. It is a required argument rather
     /// than a default because `body` is the *extracted* text: re-deriving the
     /// kind from it at query time cannot see the frontmatter that decides it
-    /// (ADR-044 §1.1 — content wins over filename).
+    /// (ADR-044 §2.1 (One classifier, one ordering rule, one place) — content wins over filename).
     pub fn update_document(
         &mut self,
         path: &str,

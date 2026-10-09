@@ -1,7 +1,7 @@
 import type { SettingItemSpec } from "../../types";
 
 /**
- * Editor options specs (ADR-030 §7.C / spec §5.3).
+ * Editor options specs (ADR-030 §1 (Settings Tab Registry).C / spec §5.3).
  */
 export const EDITOR_SPECS: SettingItemSpec[] = [
   {

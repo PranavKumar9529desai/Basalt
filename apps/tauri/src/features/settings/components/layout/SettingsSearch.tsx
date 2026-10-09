@@ -10,7 +10,7 @@ export interface SettingsSearchProps {
 }
 
 /**
- * SettingsSearch — the sidebar's header search input (ADR-030 §4.1 / spec §2.1).
+ * SettingsSearch — the sidebar's header search input (ADR-030 §4 (Navigation & Sidebar Architecture) / spec §2.1).
  * Leading magnifying-glass icon, one-keystroke clearance via the X
  * button (which refocuses the input), Escape in the parent clears too.
  */

@@ -3,7 +3,7 @@ import { useSetting } from "./settings-data";
 
 /**
  * AppearanceEffects — applies Appearance settings to the live UI
- * (ADR-030 §7.B / spec §5.2): accent color, font family, base font
+ * (ADR-030 §1 (Settings Tab Registry).B / spec §5.2): accent color, font family, base font
  * size, and interface zoom.
  *
  * Mounted once in `main.tsx`. All writes target CSS custom properties

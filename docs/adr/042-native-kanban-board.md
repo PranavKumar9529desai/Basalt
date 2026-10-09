@@ -5,7 +5,7 @@
 **Status:** Accepted (2026-09-12)
 **Date:** 2026-09-12
 **Extends:** ADR-011 (Registry-Driven Workbench — leaf registry), ADR-039 (Native Drawing — marker-authoritative leaf routing), ADR-005 (TypeScript vs Rust Responsibility Split), ADR-040 (Native Task Management — task model, `tasks:board-view` deferred)
-**Clarifies:** ADR-040 §8 — the task board is implemented as a _format-compatible board note leaf_ first; the cross-vault task dock remains deferred (§2.8 here).
+**Clarifies:** ADR-040 — the task board is implemented as a _format-compatible board note leaf_ first; the cross-vault task dock remains deferred (§2.8 here).
 
 ---
 
@@ -150,7 +150,7 @@ New Tauri commands in `src-tauri/src/commands/kanban.rs` (registered in
 
 A **new feature directory** (not the shared `tasks` feature — the board-note
 leaf is a distinct document surface; the cross-vault dock, when built, will
-live under `features/tasks` per ADR-040 §8):
+live under `features/tasks` per ADR-040):
 
 - `KanbanLeaf.tsx` (`LeafProps`), `components/{Board,Lane,Card,ColumnHeader,
   AddCardInput,CardMenu,ArchivePanel}`.
@@ -229,7 +229,7 @@ section (append/prepend, lane width, hide dates/tags), WIP counter display,
 archive panel, round-trip fixture suite.
 
 **Deferred (explicitly)** —
-- The **cross-vault task dock** (ADR-040 §8, "columns = statuses over the whole
+- The **cross-vault task dock** (ADR-040, "columns = statuses over the whole
   workspace") and its `board_snapshot` batched IPC. This is the true
   "Rust acceleration (batched IPC)" vehicle; the leaf delivers *per-file*
   batched IPC (`read_kanban`) but does **not** subsume the vault-level
@@ -274,7 +274,7 @@ and every board edit rewrites its whole note).
 
 ## 4. Alternatives Considered
 
-- **Query-only dock (ADR-040 §8 as originally scoped).** No format
+- **Query-only dock (ADR-040 as originally scoped).** No format
   compatibility → `kanban-plugin` notes render as raw markdown, sustaining the
   very Obsidian-shuffling friction this ADR exists to remove. Rejected as the
   primary deliverable; retained as the deferred §2.8 follow-on.
@@ -324,7 +324,7 @@ and every board edit rewrites its whole note).
 
 - ADR-011 — Registry-Driven Workbench (`leafRegistry`, `viewRegistry`)
 - ADR-039 — Native Drawing (marker-authoritative routing precedent, `.excalidraw.md`)
-- ADR-040 §8 — Task Board dock (deferred cross-vault surface + `tasks:board-view`)
+- ADR-040 — Task Board dock (deferred cross-vault surface + `tasks:board-view`)
 - ADR-005 — TypeScript vs Rust responsibility split
 - ADR-028 — Infinite Canvas (`useCanvasPersistence` autosave pattern)
 - ADR-034/042 — fused scanner / parallel indexing + binary cache (`task_scan`)

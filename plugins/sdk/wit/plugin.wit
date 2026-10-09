@@ -1,7 +1,7 @@
 // plugin.wit — Basalt Plugin API v0.2.0 (CANONICAL)
 //
 // Source of truth for the plugin contract. Phase 0 WIT, derived from:
-//   - ADR-046 §7 (docs/adr/046-wasm-plugin-host.md) — accepted world
+//   - ADR-046 §The WIT world (docs/adr/046-wasm-plugin-host.md) — accepted world
 //   - T6 prototype corrections (docs/research/plugin-systems/wit/plugin.wit):
 //     reserved-keyword fix (`from-path`/`to-path`), cross-interface `use`
 //     declarations, `types` before consumers, `handle-command` export
@@ -36,7 +36,7 @@ interface plugin {
 }
 
 /// Host-provided vault access. Capability-gated: `vault:read`, `vault:write`.
-/// String paths, not resource handles — host resolves on each call (ADR-046 §7).
+/// String paths, not resource handles — host resolves on each call (ADR-046 §The WIT world).
 interface vault {
     /// Read a note's raw markdown. Errors: missing file, not a note.
     read-note: func(path: string) -> result<string, string>;
@@ -60,7 +60,7 @@ interface metadata {
 
 /// Shared records. Declared before consumers (T6 finding).
 interface types {
-    /// Declarative CM6 extension spec (ADR-046 §9). The host reconstructs
+    /// Declarative CM6 extension spec (ADR-046 §CM6 extension bridge). The host reconstructs
     /// real CodeMirror 6 Extension objects; plugins never ship editor code.
     record extension-spec {
         kind: string,

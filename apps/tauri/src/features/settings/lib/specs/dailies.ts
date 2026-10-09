@@ -1,7 +1,7 @@
 import type { SettingItemSpec } from "../../types";
 
 /**
- * Daily notes core-plugin specs (ADR-030 §7 / spec §5).
+ * Daily notes core-plugin specs (ADR-030 §1 (Settings Tab Registry) / spec §5).
  */
 export const DAILIES_SPECS: SettingItemSpec[] = [
   {

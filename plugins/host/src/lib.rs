@@ -6,7 +6,7 @@
 //! management is `enable`/`disable`; `plugins()` snapshots status.
 //!
 //! Structure:
-//! - `capabilities` — capability grants + enforcement (ADR-046 §7)
+//! - `capabilities` — capability grants + enforcement (ADR-046 §Manifest & capabilities)
 //! - `discovery` — scan plugin dirs, validate manifests, topo-sort deps
 //! - `engine` — wasmtime engine + bindgen'd world (`basalt-plugin`)
 //! - `host_functions` — WIT Host impls routing to app ports
