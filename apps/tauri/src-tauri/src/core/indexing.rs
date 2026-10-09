@@ -421,7 +421,7 @@ pub fn start_background_mtime_sync(
             // Install now; the decision below then sees the real doc count.
             let index_dir = search_index_dir(&app_handle, &vault_path);
             let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
-            ensure_search_installed(&search_arc, &index_dir, &all_paths);
+            let search_installed = ensure_search_installed(&search_arc, &index_dir, &all_paths);
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {
@@ -491,7 +491,11 @@ pub fn start_background_mtime_sync(
                 stale_paths.clone()
             };
 
-            if !tantivy_paths.is_empty() {
+            // Only feed when the install succeeded: every feed site is
+            // None-guarded, so feeding a missing slot is a silent no-op —
+            // the vault/mtime reconciliation above and the redb sync below
+            // stay independent of the search slot.
+            if !tantivy_paths.is_empty() && search_installed {
                 feed_tantivy(
                     &tantivy_paths,
                     &search_arc,

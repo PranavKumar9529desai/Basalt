@@ -262,9 +262,12 @@ fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) ->
     ports.plugins = plugins.clone();
     // Held across the whole boot so a concurrent boot for the same vault waits
     // here and then takes the idempotency path below instead of compiling.
+    // Poison recovery, same as run_preboot: the lock is held across the whole
+    // compile span, so a panic in one boot must not kill the plugin host for
+    // the rest of the process lifetime.
     let _boot_guard = BOOT_LOCK
         .lock()
-        .map_err(|_| AppError::LockPoisoned("plugin boot"))?;
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     // Idempotent: an existing boot for this vault is reused, so late
     // dispatches (or a raced ensure_booted) don't rebuild the host. Re-checked
     // under the boot lock — the check and the store are one critical section

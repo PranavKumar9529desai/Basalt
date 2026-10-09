@@ -63,6 +63,25 @@ pub fn run_preboot(app: AppHandle) {
     }
 }
 
+/// BootResult for a pipeline superseded by a vault switch or reindex: it
+/// wrote no state, and `run_preboot` discards it instead of caching it over
+/// the newer lane's result. The webview sees `status: "boot_superseded"` only
+/// if it invoked `boot` during the race — the switch's own result is what
+/// renders.
+fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
+    BootResult {
+        vault_path: None,
+        note_count: 0,
+        status: "boot_superseded".into(),
+        tree: Vec::new(),
+        settings: Default::default(),
+        workspace: Default::default(),
+        timings,
+        indexing: false,
+        tree_published: false,
+    }
+}
+
 /// Record a phase duration (µs) into the boot timings map.
 fn phase(timings: &mut HashMap<String, u64>, name: &str, start: Instant) {
     timings.insert(name.to_string(), start.elapsed().as_micros() as u64);
@@ -335,17 +354,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 
     if state.indexing_generation.load(Ordering::SeqCst) != generation {
         phase(&mut timings, "rust:boot_total", boot_start);
-        return Ok(BootResult {
-            vault_path: None,
-            note_count: 0,
-            status: "boot_superseded".into(),
-            tree: Vec::new(),
-            settings: config.settings,
-            workspace: Default::default(),
-            timings,
-            indexing: false,
-            tree_published: false,
-        });
+        return Ok(superseded_boot(timings));
     }
 
     let vault_path = match config.last_vault {
@@ -373,6 +382,14 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             });
         }
     };
+
+    // Re-check after path resolution: a set_vault / reindex that bumped the
+    // generation between the first check and the first state write must not be
+    // clobbered by the writes below.
+    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+        phase(&mut timings, "rust:boot_total", boot_start);
+        return Ok(superseded_boot(timings));
+    }
 
     *state
         .vault_path
@@ -445,6 +462,15 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         phase(&mut timings, "rust:cache_header_check", t);
         count
     };
+
+    // Last check before the destructive part (search drop + lane spawns
+    // already ran above): a generation change during the probe window must
+    // stop this pipeline before it spawns its loader next to the newer
+    // vault's.
+    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+        phase(&mut timings, "rust:boot_total", boot_start);
+        return Ok(superseded_boot(timings));
+    }
 
     // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): cached
     // count + background populate, instant boot. Mode 2 (cold): return

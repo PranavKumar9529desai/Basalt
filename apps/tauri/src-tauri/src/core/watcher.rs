@@ -49,6 +49,9 @@ pub fn start_watcher(
     let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
 
+    // One folder-walk at a time: a bulk change flushes a batch every 100 ms,
+    // and a walk per batch would accumulate unbounded (the P2 shape again).
+    let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let vault_path_owned = vault_path.to_string();
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
@@ -128,15 +131,19 @@ pub fn start_watcher(
             // Folder suggestions are a projection of the vault's folder set:
             // refresh them off this thread (a 25k walk must never sit between
             // the event above and the next batch).
-            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) {
+            if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
+                && !folder_refresh_active.swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
                 let app_for_refresh = app_handle.clone();
                 let vault_path_for_refresh = vault_path_owned.clone();
+                let done = Arc::clone(&folder_refresh_active);
                 std::thread::spawn(move || {
                     let state = app_for_refresh.state::<AppState>();
                     crate::app_state::refresh_folder_suggestions(
                         &state,
                         &vault_path_for_refresh,
                     );
+                    done.store(false, std::sync::atomic::Ordering::SeqCst);
                 });
             }
         },

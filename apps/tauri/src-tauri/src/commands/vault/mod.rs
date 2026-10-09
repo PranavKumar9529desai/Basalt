@@ -44,6 +44,22 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             if paths.is_empty() {
                 return;
             }
+            // A rebuild must also SHRINK: start_fused_indexing only adds, and
+            // its tail persists whatever is in memory. Drop the notes that are
+            // no longer on disk (renamed/deleted while the app was closed)
+            // before feeding the walk, or the reindex re-persists them.
+            if let Ok(mut vault_guard) = state.vault.write() {
+                let on_disk: std::collections::HashSet<String> =
+                    paths.iter().cloned().collect();
+                let stale: Vec<String> = vault_guard
+                    .note_paths()
+                    .into_iter()
+                    .filter(|path| !on_disk.contains(path))
+                    .collect();
+                for path in stale {
+                    vault_guard.remove_note(&path);
+                }
+            }
             crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
         })
         .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
