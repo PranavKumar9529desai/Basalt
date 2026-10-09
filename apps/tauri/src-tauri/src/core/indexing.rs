@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::app_state::AppState;
-use crate::cache::db_path;
+use crate::cache::{db_path, search_index_dir};
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -27,6 +27,34 @@ pub(crate) fn index_batch_size() -> usize {
         .unwrap_or(4)
         .saturating_mul(32)
         .clamp(64, 1024)
+}
+
+/// Install the vault's `SearchState` into `slot` when it is missing — the
+/// single owner of search installation for every indexing entry point (cold
+/// boot loader, cold `set_vault`, `reindex_vault`, mtime-sync recovery).
+/// `open_fast` is a cheap open + nucleo seed (<10 ms at 25k), so installing
+/// here instead of at each caller keeps the failure path in one place.
+///
+/// Returns false when the open failed. Callers that feed tantivy must stop in
+/// that case: every feed site is `if let Some(..)` guarded, so feeding a
+/// missing slot is a silent no-op and search stays dead for the session.
+pub(crate) fn ensure_search_installed(
+    slot: &std::sync::RwLock<Option<basalt_search::SearchState>>,
+    index_dir: &Path,
+    paths: &[String],
+) -> bool {
+    if let Ok(mut guard) = slot.write() {
+        if guard.is_none() {
+            match basalt_search::SearchState::open_fast(index_dir, paths.to_vec()) {
+                Ok(state) => *guard = Some(state),
+                Err(e) => {
+                    eprintln!("[search] install failed ({}): {e}", index_dir.display());
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -101,13 +129,22 @@ pub fn start_fused_indexing(
             let total = paths.len();
             let start_time = Instant::now();
 
+            // Single install point for every indexing entry point. A failed
+            // open (e.g. a tantivy lockfile still held by the previous
+            // vault's writer) used to leave the slot None with no recovery
+            // path — search dead for the whole session — so stop loudly.
+            let index_dir = search_index_dir(&app_handle, &vault_path);
+            if !ensure_search_installed(&search_arc, &index_dir, &paths) {
+                return;
+            }
+
             let _ = app_handle.emit(
                 "vault://indexing-progress",
                 IndexingProgressPayload {
                     total,
                     indexed: 0,
                     percentage: 0.0,
-                    phase: "indexing".to_string(),
+                    phase: "indexing".into(),
                 },
             );
 
@@ -280,6 +317,15 @@ pub fn start_background_mtime_sync(
             }
 
             let has_deletions = cached_mtimes.keys().any(|k| !disk_mtimes.contains_key(k));
+
+            // Recovery install: the warm boot path's open_fast is a best-effort
+            // fast path and the cold loader path has none, so a None slot here
+            // used to read as "nothing to reconcile"
+            // (needs_tantivy_reindex=false) for the rest of the session.
+            // Install now; the decision below then sees the real doc count.
+            let index_dir = search_index_dir(&app_handle, &vault_path);
+            let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
+            ensure_search_installed(&search_arc, &index_dir, &all_paths);
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {

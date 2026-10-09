@@ -1,10 +1,9 @@
 //! Plugin host lifecycle for the app (ADR-046).
 //!
 //! Boots the WASM plugin host against the current vault's `<vault>/.basalt/
-//! plugins` directory and mediates access to it from commands. The vault,
-//! storage, net, and prompt seams are real adapters in [`ports`];
-//! registry/editor/search/events/metadata remain no-op until their follow-up
-//! port pass.
+//! plugins` directory and mediates access to it from commands. All ten seams
+//! (vault, storage, net, prompt, registry, editor, search, events, metadata,
+//! log) are real adapters wired in [`build_context`].
 //!
 //! Threading: the host holds wasmtime state and is `Send` (asserted in the
 //! crate), so `AppState.plugins` keeps it behind a plain mutex. Plugin boots
@@ -238,13 +237,30 @@ fn current_vault(state: &AppState) -> AppResult<String> {
         .ok_or(AppError::NoVault)
 }
 
+/// Serializes host boot end-to-end: idempotency check → `PluginHost::boot` →
+/// store. `dispatch_boot` (thread) and `ensure_booted` (spawn_blocking) are
+/// both live on the warm path; without this, both pass the check-then-act
+/// window before either stores — two full wasm compiles, one host discarded.
+/// The host slot itself cannot be the lock: ports (events/registry) re-enter it
+/// from inside guest calls, and `boot_blocking`'s own final store re-locks it
+/// on the same thread, so holding it across `PluginHost::boot` self-deadlocks.
+static BOOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Blocking host boot: create the plugins dir, compile + `init` every plugin,
-/// store the result under its vault key. Runs on a blocking thread — the
-/// mutex guard is taken here, after the expensive work.
+/// store the result under its vault key. Runs on a blocking thread; the host
+/// slot's guard stays short (ports re-enter it from guest calls) — the long
+/// critical section is `BOOT_LOCK` above.
 fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) -> AppResult<()> {
     ports.plugins = plugins.clone();
+    // Held across the whole boot so a concurrent boot for the same vault waits
+    // here and then takes the idempotency path below instead of compiling.
+    let _boot_guard = BOOT_LOCK
+        .lock()
+        .map_err(|_| AppError::LockPoisoned("plugin boot"))?;
     // Idempotent: an existing boot for this vault is reused, so late
-    // dispatches (or a raced ensure_booted) don't rebuild the host.
+    // dispatches (or a raced ensure_booted) don't rebuild the host. Re-checked
+    // under the boot lock — the check and the store are one critical section
+    // now, not a window.
     {
         let guard = plugins
             .lock()
@@ -304,8 +320,8 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
 /// touching the host; the vault is read from app state, never passed in.
 pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
     let vault_path = current_vault(state)?;
-    // Fast path — may race dispatch_boot; a double boot is transient and the
-    // store is keyed by vault, so the last store wins harmlessly.
+    // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking and
+    // then reuses the stored host, so this cannot double-compile.
     let slots = {
         let guard = state
             .plugins

@@ -268,6 +268,11 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                         if let Ok(mut search_guard) = state.search.write() {
                             *search_guard = Some(search_state);
                         }
+                    } else {
+                        // Not fatal: the mtime sync started right below installs
+                        // (and reconciles) on its next pass. Silence here used to
+                        // mean search was dead for the session with no log line.
+                        eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
                     }
                     crate::core::indexing::start_background_mtime_sync(
                         &state,
@@ -599,28 +604,13 @@ pub fn set_vault(
 
         let note_count = paths.len();
 
-        // Initialise the search index.
-        {
-            use crate::cache::search_index_dir;
-            use basalt_search::SearchState;
-
-            let index_dir = search_index_dir(&app, &vault_path);
-
-            if let Ok(mut search_guard) = state.search.write() {
-                *search_guard = None;
-            }
-
-            let search_state = match SearchState::open_fast(&index_dir, paths.clone()) {
-                Ok(s) => Some(s),
-                Err(e) => {
-                    eprintln!("[set_vault] search index fast open failed: {e}");
-                    None
-                }
-            };
-
-            if let Ok(mut search_guard) = state.search.write() {
-                *search_guard = search_state;
-            }
+        // Release the previous vault's tantivy writer lockfile before the new
+        // indexer opens the new vault's index. The install itself belongs to
+        // start_fused_indexing (single owner) — opening here as well raced it
+        // for the lockfile and, on failure, left the slot None with the fused
+        // feed silently no-op'ing into it.
+        if let Ok(mut search_guard) = state.search.write() {
+            *search_guard = None;
         }
 
         if !paths.is_empty() {
