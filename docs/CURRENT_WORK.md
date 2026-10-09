@@ -163,6 +163,42 @@ Optimize TTI on the CEF branch:
    for trustworthy numbers before comparing against
    `docs/performance-baseline.md`.
 
+### 6. Landed 2026-10-09 (TTI-plan commits, `exp/tauri3-cef`)
+
+Advisor-reviewed batch (audited against HEAD, three read-only advisors:
+CEF-architecture claims, per-item correctness audit, docs ownership).
+`d8c0e814` dead code (B2/B3) + one process-wide search flusher (G4) +
+window-branch diagnostics (N1) · `d9ac9328` explicit `"label": "main"`
+(N2), styles via `@workspace/ui/styles/*` export map (W3), dropped
+`setTreeNodes` (W2) · `6822b55b` ADR-038 §2 diagram + stale-doc sweep ·
+`506a169f` generation discipline: `set_vault` bumps
+`indexing_generation`, `perform_boot` bails when superseded (N4),
+`reindex_vault` rerouted off the command thread through
+`start_fused_indexing` (G5 — a sync 25k walk froze the CEF message
+pump), `core/search_indexer.rs` deleted (dead by the reroute) ·
+`ff60b2fc` one search-install owner `ensure_search_installed` (B1 plus
+the cold-boot gap the fix exposed), `BOOT_LOCK` for the plugin host
+(P1), P3 doc fix · `9e7841d2` one tag authority — five divergent
+tokenizers collapsed to `extract_metadata`, fixing frontmatter tags
+being dropped from search on every save (G2) · `732ffa5f` watcher
+callback batched (P2), mtime walk parallelized (G6a), folder-suggestion
+cache off the keystroke path (G6b) · `d223303c` one `feed_tantivy` for
+the two remaining batch loops (G3) · `4db14a8f` CEF sandbox disable
+gated behind `BASALT_DISABLE_GPU_SANDBOX` (N6; root `dev` exports it —
+the recorded baselines were measured with the sandbox off).
+
+Boot-smoke verified at 25,024 notes (debug bin): warm `loaded_cache`
+`boot_total` 56–63 ms; cold `cold_boot` 2.8 ms with search installed
+and indexed (43 MB of tantivy segments); opt-in GPU run has no
+`MESA-LOADER` failure (sandboxed default falls to SwiftShader —
+`setup_enter` 645 vs 309 ms); no panics. The pre-existing
+`browser_info_manager` timeout warnings remain (ADR-053 regression 3).
+
+Still open from the plan: the BootStage readiness state machine
+(replaces the five readiness devices — proposed as ADR-054, pending
+approval) and the lazy per-folder tree IPC (`list_dir`; kills the
+per-refresh 25k-row re-encode).
+
 ---
 
 ## Historical note
