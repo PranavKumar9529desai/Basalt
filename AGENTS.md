@@ -140,7 +140,8 @@ Four layers. Dependencies flow downward only. No cycles.
 ```
 apps/tauri/src/
 ├── app-shell/              ← Layout composition (thin glue)
-│   ├── Boot.tsx            ← One-time boot + two-tier cache load
+│   ├── Boot.tsx            ← One-time boot; settings + tab restore run in the
+│   │                          route loader, before the first render (ADR-046)
 │   ├── Ribbon.tsx            (far-left quick-access bar; Obsidian lexicon)
 │   ├── SideDock.tsx          (generic registry-driven side dock)
 │   ├── ThemeProvider.tsx
@@ -252,10 +253,12 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
   marketing, not evidence. Criterion tiers: include a 25k fixture wherever
   a 5k one exists.
 - **Bottleneck hunting:** if the editor feels slow (typing lag, freezes,
-  stray rebuilds), use the editor debug flow — `dev:watchdog`,
-  `dev:editor-benchmark`, `dev:editor-benchmark-isolation`, and the
-  `editorBenchmarkState.debug` phase timings. The full recipe (and how it
-  caught the task-management regressions) is in
+  stray rebuilds), use the editor debug flow — the command-palette entries
+  `dev:watchdog` / `dev:watchdog-report`, `dev:editor-benchmark`, and
+  `dev:editor-benchmark-isolation` (registered in
+  `shared/commands/devBenchmarks.ts`; palette commands, not npm scripts),
+  plus the `editorBenchmarkState.debug` phase timings. The full recipe (and
+  how it caught the task-management regressions) is in
   [`docs/performance-baseline.md`](docs/performance-baseline.md#debug-flow--finding-a-bottleneck-save-this-recipe).
 
 ---
@@ -265,6 +268,8 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
 ```bash
 bun run dev          # Start Tauri dev server (repo root)
 bun run lint         # Oxlint (repo root)
+bun run test         # Vitest, all projects (repo root)
+bun run lint:rust    # cargo clippy -D warnings && cargo test --workspace
 cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
 bun run build:app    # Production build (release Rust, no bundle)
 bun run build:bench  # Bench-enabled production build (VITE_BENCH=1)
@@ -324,7 +329,7 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [039-mermaid-math-rendering](docs/adr/039-mermaid-math-rendering.md)                                             | ADR-039: Mermaid Diagrams + KaTeX Math Rendering                                                           |
 | [040-editor-typing-latency-optimization](docs/adr/040-editor-typing-latency-optimization.md)                     | ADR-040: Editor Typing Latency & Live-Preview Pipeline Optimization                                        |
 | [041-zero-ast-parser-simd-optimization](docs/adr/041-zero-ast-parser-simd-optimization.md)                       | ADR-041: Markdown & Frontmatter Zero-AST Scanner + SIMD Optimization                                       |
-| [042-vault-parallel-indexing-and-binary-cache](docs/adr/042-vault-parallel-indexing-and-binary-cache.md)         | ADR-042: Vault Parallel Indexing & Binary Cache Architecture                                               |
+| [042-vault-parallel-indexing](docs/adr/042-vault-parallel-indexing.md)                                         | ADR-042: Vault Parallel Indexing — cache half superseded by ADR-060                                            |
 | [043-full-text-and-fuzzy-search-architecture](docs/adr/043-full-text-and-fuzzy-search-architecture.md)           | ADR-043: Full-Text & Fuzzy Search Engine Architecture                                                      |
 | [044-graph-view-layout-and-wasm-simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md)               | ADR-044: Graph View Layout & WASM Force Simulation                                                         |
 | [045-dql-query-engine-execution-and-optimization](docs/adr/045-dql-query-engine-execution-and-optimization.md)   | ADR-045: DQL Query Engine Execution & Optimization                                                         |

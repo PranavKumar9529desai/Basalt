@@ -1,6 +1,6 @@
 # ADR-022: Frontmatter Engine — Structured, Typed, First-Class Properties
 
-**Decision (TL;DR):** Frontmatter: structured, typed, first-class properties (`FrontmatterValue`)
+**Decision (TL;DR):** Frontmatter: structured, typed, first-class properties (`TypedValue` in `basalt-types/src/value`; `FrontmatterValue` is an alias)
 
 ## Status
 
@@ -290,8 +290,9 @@ safe, and extensible to future property types:
 ```
 Rust (single source of truth)
   basalt-parser::parse_frontmatter  ──►  FrontmatterModel {typed values, UTF-16 spans, diags}
-  basalt-parser::extract_metadata    (fixed: FM links/tags/aliases)  ──► vault index
-  basalt-types::{FrontmatterValue (alias of TypedValue), PropertyType}
+  basalt-parser::extract_metadata    (fixed: FM links/tags/aliases)  ──►  vault index
+  basalt-types::frontmatter::PropertyType
+  basalt-types::value::{TypedValue, compare_typed, type_tier, yaml_to_typed}   (`FrontmatterValue` = alias, ADR-030 phase 2)
   crates/basalt-wasm/frontmatter-wasm            (C-ABI fm_alloc/fm_parse/fm_ptr/fm_len; WASM `?init`)
 
 Webview (per keystroke, synchronous via frontmatter-wasm)

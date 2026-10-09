@@ -19,7 +19,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [019](019-editor-decoration-pipeline.md)                   | Editor decorations via single-pass pipeline (collector → deco)                                                        |
 | [020](020-desktop-tier-performance.md)                     | Desktop-tier performance architecture: <16 ms input, <800 ms TTI                                                      |
 | [021](021-graph-view-architecture.md)                      | Graph view: Rust compute + WebGL2 renderer, WASM force sim                                                            |
-| [022](022-frontmatter-engine.md)                           | Frontmatter: structured, typed, first-class properties (`FrontmatterValue`)                                           |
+| [022](022-frontmatter-engine.md)                                    | Frontmatter: structured, typed, first-class properties (`TypedValue`; `FrontmatterValue` is an alias)
 | [023](023-inline-title-rename.md)                          | Inline note title rendered from first H1; scroller-injected, rename surface                                           |
 | [024](024-editor-surface-typography.md)                    | Editor surface typography and spatial rhythm standards                                                                |
 | [025](025-tab-lifecycle-and-persistence.md)                | Tab lifecycle + workspace persistence (session restore)                                                               |
@@ -39,17 +39,17 @@ the full ADR only for rationale, alternatives, and consequences.
 | [039](039-mermaid-math-rendering.md)                       | Mermaid diagrams + KaTeX math via widget registry, content-keyed caches                                               |
 | [040](040-editor-typing-latency-optimization.md)           | Typing-latency pipeline optimization: p95 ≤ 2 ms @ 100 KB target                                                      |
 | [041](041-zero-ast-parser-simd-optimization.md)            | Zero-AST scanner + SIMD: memchr3, ASCII fast path, in-place dedup                                                     |
-| [042](042-vault-parallel-indexing-and-binary-cache.md)     | Parallel indexing (Rayon) + `BSLT` bincode binary cache                                                               |
+| [042](042-vault-parallel-indexing.md)     | Parallel indexing: Rayon `prepare_note_batch` + deferred asset hashing + SmallVec edges (cache half superseded by ADR-060)                                                               |
 | [043](043-full-text-and-fuzzy-search-architecture.md)      | Full-text + fuzzy search: MmapDirectory BM25, nucleo scoring, SIMD snippets                                           |
 | [044](044-graph-view-layout-and-wasm-simulation.md)        | Graph WASM force sim: Barnes-Hut quadtree, C-ABI, WebGL2 double-buffering                                             |
 | [045](045-dql-query-engine-execution-and-optimization.md)  | DQL execution: Schwartzian sort, streaming top-K, predicate push-down, 3VL                                            |
-| [046](046-instant-two-tier-boot-and-decoupled-indexing.md) | Instant two-tier boot: O(1) warm load + fused progressive indexing worker                                             |
+| [046](046-instant-two-tier-boot-and-decoupled-indexing.md)         | Instant two-tier boot: cheap header check + background hydration (redb) or fused background index
 | [047](047-native-drawing-infinite-canvas.md)               | Native drawing: Excalidraw format (`*.excalidraw.md`), marker-routed leaf                                             |
 | [048](048-native-task-management-system.md)                | Native tasks: Rust scanner + signifiers + `tasks` queries (Obsidian Tasks-parity)                                     |
 | [049](049-clipboard-service-architecture.md)               | Clipboard service: VS Code model, typed session clipboard, rich paste                                                 |
 | [050](050-native-kanban-board.md)                          | Native kanban: obsidian-kanban format compat with a Rust core (`basalt-kanban`)                                       |
 | [051](051-obsidian-style-side-dock.md)                     | Obsidian-style side docks: dock groups, icon strips, view affordances                                                 |
-| [052](052-leaf-kind-resolution.md)                         | Leaf-kind resolution: single Rust authority materialized at index time (markdown/drawing/canvas/kanban)               |
+| [052](052-leaf-kind-resolution.md)                                  | Leaf-kind resolution: single Rust authority materialized at index time; calendar + plugin `Custom` arms
 | [053](053-benchmark-framework.md)                          | Unified benchmark framework: declarative surface specs (tiers/phases/reps) on a restoration kernel, paint-gated stats |
 | [054](054-wasm-plugin-host.md)                             | WASM plugin host: Wasmtime component model, versioned WIT contract, capability sandbox                                |
 | [055](055-paste-cleaning-format-paste.md)                  | Paste cleaning & format paste: terminal-to-markdown reconstruction on insert                                          |

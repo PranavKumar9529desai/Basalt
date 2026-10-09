@@ -224,8 +224,8 @@ that the type's consumers would then have to depend on.
 // Any crate wanting TypedValue comparison must depend on the full tables chain
 
 // ✅ CORRECT — compare_typed in basalt-types (right next to TypedValue)
-// basalt-types/src/value.rs
-pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering { ... }
+// basalt-types/src/value/mod.rs
+pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering { }
 ```
 
 If an operation on a type needs a new dependency (e.g. `chrono` for date
@@ -259,10 +259,16 @@ basalt-types (leaf — no internal deps)
   ↑
 basalt-parser
   ↑
-basalt-vault, basalt-search, basalt-tables, basalt-graph, basalt-calendar
+basalt-drawing, basalt-canvas, basalt-kanban, basalt-calendar, basalt-graph
+  ↑
+basalt-vault, basalt-search, basalt-tables
   ↑
 basalt-wasm (C-ABI wrappers)
 ```
+
+`basalt-vault` sits above the format crates because `classify_leaf` composes
+their markers (`is_drawing_content`, `is_kanban_content`, `is_calendar_content`);
+each marker stays in its owning crate (§12.9), and the arrow never points back up.
 
 **Rule:** shared utilities always flow with the dependency arrow. A utility
 in `basalt-tables` cannot be used by `basalt-parser` (that would be a cycle).

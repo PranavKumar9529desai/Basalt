@@ -1,14 +1,14 @@
 # ADR-060: Incremental ACID Vault Cache (`VaultDb` with `redb`)
 
 - **Status:** Accepted & Implemented (2026-10-06)
-- **Extends / Replaces:** [ADR-042](042-vault-parallel-indexing-and-binary-cache.md) (monolithic bincode dump), [ADR-046](046-instant-two-tier-boot-and-decoupled-indexing.md) (two-tier boot)
+- **Extends / Replaces:** [ADR-042](042-vault-parallel-indexing.md) §Superseded (monolithic bincode dump), [ADR-046](046-instant-two-tier-boot-and-decoupled-indexing.md) (two-tier boot)
 - **Layer:** `crates/basalt-vault` (`db.rs`) & `apps/tauri/src-tauri` (`core/cache.rs`, `core/indexing.rs`, `commands/files.rs`)
 
 ---
 
 ## Context
 
-In [ADR-042](042-vault-parallel-indexing-and-binary-cache.md), Basalt serialized the entire in-memory `Vault` into a monolithic `.bincode` binary file.
+In [ADR-042](042-vault-parallel-indexing.md) (2026-09-09 revision, superseded 2026-10-06), Basalt serialized the entire in-memory `Vault` into a monolithic `.bincode` binary file.
 
 At super-large vault scale (≥25,000 notes):
 
@@ -57,7 +57,7 @@ The database uses six typed tables:
 
 - **Local Graph**: 1-hop and 2-hop neighborhood queries (`get_local_graph`) run via B-tree range scans in `<0.05ms` without scanning 25,000 unrelated notes.
 - **Global Edges**: Streamed directly via `get_all_edges` without allocating intermediate graph structs.
-- **Boot Hydration**: Fast O(1) boot hydration from `VaultDb` with backward-compatible fallback to legacy `.bincode` caches.
+- **Boot Hydration**: `VaultDb::populate_vault` from the `cache-loader` background thread (ADR-046 Mode 1) — the command path only runs a cheap header check (`has_valid_cache`), so warm boot TTI stays under 100 ms.
 
 ---
 

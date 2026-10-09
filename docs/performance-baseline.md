@@ -115,6 +115,11 @@ user experience:
 Reproduce: `cargo bench --workspace`. Full run ≈ **24 min** (fat-LTO build is the
 long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
 
+> `cache_roundtrip` (`VaultCache::save`/`load`) was measured here until
+> 2026-10-09: the `BSLT` bincode cache it exercised was deleted and superseded by
+> `redb` (ADR-060), taking its bench with it. The rows are removed rather than
+> kept as a stale target.
+
 | Bench              | Tier                      | Time      |
 | ------------------ | ------------------------- | --------- |
 | parse_metadata     | seq 1k                    | 21.83 ms  |
@@ -125,8 +130,6 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
 |                    | synthetic 500             | 15.46 ms  |
 |                    | synthetic 5000            | 392.15 ms |
 |                    | real_vault 774            | 19.73 ms  |
-| cache_roundtrip    | save 5k                   | 9.28 ms   |
-|                    | load 5k                   | 27.10 ms  |
 | index_docs         | index 5k                  | 55.38 ms  |
 | search_query       | search 5k                 | 0.94 ms   |
 |                    | search 25k                | 2.82 ms   |

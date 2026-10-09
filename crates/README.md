@@ -50,7 +50,7 @@ The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 | `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-047) |
 | `basalt-calendar` | Marker-note calendar: `calendar-plugin: calendar` frontmatter + one fenced ```ics block, parse/serialize to `CalendarModel`, untitled-note creation, `.ics` import wrapper (ADR-059) |
 | `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-050) |
-| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing, incremental reindex, versioned binary cache (`"BSLT"` magic, `CACHE_VERSION = 7`), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052) |
+| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing (`prepare_note_batch`), incremental reindex, persistent ACID `VaultDb` cache (`redb` — per-note rows, not a whole-vault dump; ADR-060), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052, 060) |
 | `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-027, 028, 045, 048) |
 | `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-008) |
 | `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-009, 020, 021, 022, 044) |
@@ -115,7 +115,7 @@ Live in `benches/` at the crate root. Named after what they measure
 |---|---|
 | `basalt-graph` | `graph_step`, `arena_growth`, `graph_query`, `graph_insert` (4) |
 | `basalt-search` | `search_query`, `search_reindex`, `index_docs` (3) |
-| `basalt-vault` | `index_walk`, `cache_roundtrip` (2) |
+| `basalt-vault` | `index_walk` (1) |
 | `basalt-tables` | `query_execution`, `task_query` (2) |
 | `basalt-parser` | `parse_metadata` (1) |
 | `basalt-task` | — (grammar only; no hot paths, no `[[bench]]`) |

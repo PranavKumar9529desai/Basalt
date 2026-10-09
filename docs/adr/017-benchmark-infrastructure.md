@@ -35,7 +35,7 @@ No separate bench crate. Each existing workspace member gets a `[[bench]]` entry
 
 ```
 crates/basalt-parser/Cargo.toml    → benches/parse_metadata.rs
-crates/basalt-vault/Cargo.toml     → benches/index_walk.rs, benches/cache_roundtrip.rs
+crates/basalt-vault/Cargo.toml     → benches/index_walk.rs
 crates/basalt-search/Cargo.toml    → benches/index_docs.rs, benches/search_query.rs, benches/search_reindex.rs
 crates/basalt-graph/Cargo.toml     → benches/graph_insert.rs, benches/graph_query.rs, benches/arena_growth.rs, benches/graph_step.rs
 crates/basalt-tables/Cargo.toml    → benches/query_execution.rs
@@ -74,7 +74,6 @@ Output: color-coded terminal table showing each benchmark's change with ± confi
 | ----------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
 | `parse_metadata`  | `basalt-parser` | Zero-AST scanner throughput — groups `seq_1k`/`parse_frontmatter_1k`/`seq_25k`/`parse_frontmatter_25k` |
 | `index_walk`      | `basalt-vault`  | `index_directory` full sweep + reindex — wall-clock time and allocations                               |
-| `cache_roundtrip` | `basalt-vault`  | `VaultCache::save()` + `load()` on 1k / 5k entries                                                     |
 | `index_docs`      | `basalt-search` | Tantivy `IndexWriter::add_document` throughput                                                         |
 | `search_query`    | `basalt-search` | `index.search(q, 10)` on a fixed query set (no percentile breakdown)                                   |
 | `search_reindex`  | `basalt-search` | Full delete-all + rebuild index cycle                                                                  |

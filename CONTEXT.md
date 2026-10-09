@@ -142,8 +142,8 @@ canvas drag — a card snaps to the grid or a guideline (`applySnapChanges`/
 
 **index**: The tantivy full-text + nucleo fuzzy search index (ADR-043).
 
-**warm boot**: The two-tier cache load path (`BSLT` bincode, ADR-042/046);
-cold boot scans, warm boot loads the cache.
+**warm boot**: The two-tier cache load path (`VaultDb` / redb, ADR-046/060);
+cold boot scans, warm boot hydrates from the cache.
 
 ## Benchmark model (ADR-053)
 

@@ -125,18 +125,21 @@ Optimize TTI on the CEF branch:
    survive `scripts/with-limits.sh` → systemd-run (BASALT_COMPILE_HINTS
    silently no-op'd through `bun run build:debug:quick`); gate builds via
    `bunx tauri build --debug --no-bundle` directly.
-1e. ✅ Tree walk moved to process start — the 25k `fast_scan_flat_tree`
+1e. ✅ Tree walk off the invoke path — the 25k `fast_scan_flat_tree`
    (340–450 ms) ran inside `perform_boot`, serialized against the `boot`
-   invoke. It now starts in `run()` before platform init and CEF
-   construction, overlapping the entire browser spin-up; preboot consumes
-   the result (`rust:tree_walk_prestarted` marks the handoff, inline walk
-   remains the race fallback). `config::last_vault_path_from_disk()`
-   re-derives the data dir because no `AppHandle` exists yet at process
-   start. Also: skip the hyprctl/wlr-randr/kscreen-doctor probe under
-   Wayland — `--force-device-scale-factor` is a documented no-op on
-   Ozone/Wayland (issues.chromium.org/40604649), so the ~26 ms probe
-   bought nothing. Measured 5 runs: `rust:boot_total` 350–460 → 65–101 ms,
-   walk served from the early thread every run.
+   invoke. It now runs on its own `tree-walk` thread and `perform_boot`
+   consumes the result (`rust:tree_walk_prestarted` marks the handoff,
+   inline walk remains the race fallback). Placement was corrected once:
+   it starts at `setup()` entry — **after** CEF init, not at process start —
+   because a pre-`CefInitialize` thread kills the CEF zygote; the walk
+   still overlaps window construction + GPU spin-up + page load.
+   `config::last_vault_path_from_disk()` re-derives the data dir because no
+   `AppHandle` exists at that point. Also: skip the
+   hyprctl/wlr-randr/kscreen-doctor probe under Wayland —
+   `--force-device-scale-factor` is a documented no-op on Ozone/Wayland
+   (issues.chromium.org/40604649), so the ~26 ms probe bought nothing.
+   Measured 5 runs: `rust:boot_total` 350–460 → 65–101 ms, walk served from
+   the early thread every run.
 1f. ⚠️ Shared-machine measurement protocol (learned the hard way): two
    agents + one `target/debug/tauri` + one laptop. Concurrent builds
    overwrite the binary mid-run and produce empty logs; 5-run loops must

@@ -265,8 +265,9 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
     collect_ui_marks().into_iter().collect()
 }
 
-/// Spawns a background thread to deserialize the binary cache (29MB bincode)
-/// and initialize search + mtime sync off the TTI critical path.
+/// Spawns a background thread to hydrate the vault from the persisted ACID
+/// cache (`VaultDb` / redb, ADR-060) and initialize search + mtime sync off
+/// the TTI critical path. Only a cheap header check ran on the boot path.
 fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
     let _ = std::thread::Builder::new()
         .name("cache-loader".into())
