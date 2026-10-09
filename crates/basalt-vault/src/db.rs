@@ -87,6 +87,21 @@ impl VaultDb {
         Self::open_existing(path).is_ok()
     }
 
+    /// Boot-path cache probe: the cached note count, or `None` when the cache is
+    /// missing, corrupt, or unreadable (→ cold boot). Costs one open (the same
+    /// one `is_valid_database` does) plus a table `len()`, which reads the
+    /// B+tree's page structure without deserializing any note — cheap enough
+    /// to sit on the boot path, unlike `populate_vault`.
+    pub fn cached_note_count(path: &Path) -> Option<u64> {
+        if !path.exists() {
+            return None;
+        }
+        let db = Self::open_existing(path).ok()?;
+        let read_txn = db.db.begin_read().ok()?;
+        let table = read_txn.open_table(NOTES_METADATA_TABLE).ok()?;
+        table.len().ok()
+    }
+
     /// Open or create a `VaultDb` at the specified file path.
     /// If the database version is incompatible or corrupted, it cleanly recreates the file.
     pub fn open_or_create(path: &Path) -> Result<Self, VaultDbError> {

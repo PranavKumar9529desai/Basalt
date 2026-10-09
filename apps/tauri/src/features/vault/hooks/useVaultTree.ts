@@ -61,6 +61,9 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
+  /** `vault://cache-ready` landed — the backend has published the tree bytes. */
+  const cacheReadyRef = useRef(false);
+  const fallbackTimerRef = useRef<number | null>(null);
   // Slim boot: `boot` omits the tree (~5 MB JSON) so first paint is not blocked.
   // Hydrate once post-mount when the seed is empty (vault is already set —
   // Shell only mounts AppProvider when vault_path exists).
@@ -161,22 +164,42 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   // created, modified, or deleted.  We re-fetch the full tree so the sidebar
   // always reflects the real file system without any manual "re-index".
   useEffect(() => {
-    // Slim-boot hydrate: `boot` returns an empty tree so the ~5 MB IPC stays
-    // off the first-paint path. Fetch once after mount; subsequent refreshes
-    // come from the watcher. Skip when seed already had rows (set_vault path).
+    // Slim-boot hydrate: `boot` returns an empty tree so the IPC stays off the
+    // first-paint path, and the backend builds the tree off it too (warm: from
+    // redb; cold: from its background walk). `vault://cache-ready` fires when
+    // the bytes are published — refresh then, not from idle: an earlier
+    // get_vault_tree would miss the bytes and force a filesystem walk. Skip
+    // when the seed already had rows (set_vault path).
     if (!didHydrateRef.current && initialTree.length === 0) {
       didHydrateRef.current = true;
-      // Defer the ~550 KB decode + setTreeNodes re-render past the first
-      // painted frame: on the measured path it lands inside the
-      // Shell-committed → frame1 window and delays the splash→workspace
-      // handoff. The sidebar shows its empty seed for one frame (the slim
-      // boot contract); the tree fills during idle.
-      const idle =
-        window.requestIdleCallback ??
-        ((cb: () => void) => setTimeout(cb, 200));
-      idle(() => void refreshTree());
+      // Safety net only: if `vault://cache-ready` never arrives (loader
+      // failed), fall back to a direct fetch once the workspace has settled.
+      // A refresh after the event would re-walk, since get_vault_tree consumes
+      // its cached bytes, so this is guarded and one-shot.
+      fallbackTimerRef.current = window.setTimeout(() => {
+        fallbackTimerRef.current = null;
+        if (!cacheReadyRef.current) void refreshTree();
+      }, 2000);
     }
+    return () => {
+      if (fallbackTimerRef.current !== null) {
+        clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
+    };
   }, [initialTree, refreshTree]);
+
+  // Backend finished the background cache load and published the tree bytes.
+  useEffect(() => {
+    const unlistenPromise = listen("vault://cache-ready", () => {
+      cacheReadyRef.current = true;
+      void refreshTree();
+    });
+
+    return () => {
+      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, [refreshTree]);
 
   useEffect(() => {
     const unlistenPromise = listen<FileChangeEvent>(

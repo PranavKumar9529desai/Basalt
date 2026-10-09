@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use basalt_vault::fast_scan_flat_tree;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app_state::AppState;
 use crate::cache::update_last_vault;
@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
 use crate::workspace::load_workspace;
 
-/// Speculative parallel-boot cache (ADR-020 move 1): the setup thread runs
+/// Speculative parallel-boot cache (ADR-013 move 1): the setup thread runs
 /// the full boot pipeline while the webview loads; the `boot` invoke serves
 /// the cached result. The mutex guard is HELD during computation so a boot
 /// invoke arriving mid-compute blocks here instead of duplicating the work.
@@ -22,79 +22,6 @@ static PREBOOT: OnceLock<Mutex<Option<BootResult>>> = OnceLock::new();
 
 fn preboot_mutex() -> &'static Mutex<Option<BootResult>> {
     PREBOOT.get_or_init(|| Mutex::new(None))
-}
-
-/// Flat-tree walk started at `setup()` entry — before the expensive webview
-/// window build — so `perform_boot` never serializes the walk (340–450 ms at
-/// 25k notes) against the `boot` invoke. Holds (tree, file count, walk
-/// duration) once finished; `take_prewalked_tree` consumes it.
-static TREE_WALK: OnceLock<Mutex<Option<(Vec<basalt_vault::FlatTreeNode>, usize, Duration)>>> =
-    OnceLock::new();
-
-/// Kicks the flat-tree walk off as soon as the vault path is known.
-/// Idempotent; a second call while the first is running is a no-op.
-pub fn start_tree_walk(vault_path: String) {
-    let slot = TREE_WALK.get_or_init(|| Mutex::new(None));
-    {
-        let guard = match slot.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if guard.is_some() {
-            return;
-        }
-    }
-    let _ = std::thread::Builder::new()
-        .name("tree-walk".into())
-        .spawn(move || {
-            let started = Instant::now();
-            let tree = fast_scan_flat_tree(Path::new(&vault_path));
-            let elapsed = started.elapsed();
-            let file_count = tree
-                .iter()
-                .filter(|n| n.kind == basalt_vault::NodeKind::File)
-                .count();
-            let mut guard = match slot.lock() {
-                Ok(g) => g,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            *guard = Some((tree, file_count, elapsed));
-        });
-}
-
-/// Consumes the pre-started walk result, recording its duration as
-/// `rust:build_flat_tree` and marking `rust:tree_walk_prestarted`. `None` when
-/// the walk is still running (or never started) — callers fall back to walking
-/// inline.
-fn take_prewalked_tree(
-    timings: &mut HashMap<String, u64>,
-) -> Option<(Vec<basalt_vault::FlatTreeNode>, usize)> {
-    let slot = TREE_WALK.get_or_init(|| Mutex::new(None));
-    let mut guard = match slot.lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    guard.take().map(|(tree, file_count, elapsed)| {
-        phase_duration(timings, "rust:build_flat_tree", elapsed);
-        timings.insert("rust:tree_walk_prestarted".into(), 1);
-        (tree, file_count)
-    })
-}
-
-/// Walks the vault tree synchronously, recording `rust:build_flat_tree`.
-fn walk_tree_now(
-    vault_path: &str,
-    timings: &mut HashMap<String, u64>,
-) -> (Vec<basalt_vault::FlatTreeNode>, usize) {
-    let started = Instant::now();
-    let tree = fast_scan_flat_tree(Path::new(vault_path));
-    let elapsed = started.elapsed();
-    let file_count = tree
-        .iter()
-        .filter(|n| n.kind == basalt_vault::NodeKind::File)
-        .count();
-    phase_duration(timings, "rust:build_flat_tree", elapsed);
-    (tree, file_count)
 }
 
 /// Runs the boot pipeline off the command path; called from `setup()`.
@@ -162,10 +89,10 @@ pub struct BootResult {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
     /// Per-vault workspace state from .basalt/workspace.json (Tier 3: vault-local)
     pub workspace: std::collections::HashMap<String, serde_json::Value>,
-    /// Boot phase durations in µs (TTI instrumentation, ADR-017). Frontend
+    /// Boot phase durations in µs (TTI instrumentation, ADR-010). Frontend
     /// merges these with its own performance marks into the TTI report.
     pub timings: HashMap<String, u64>,
-    /// ADR-046: `true` when Tier 2 background indexing is in progress.
+    /// ADR-038: `true` when Tier 2 background indexing is in progress.
     /// The frontend uses this to show the search banner and graph progress
     /// indicator. `false` when the vault was fully loaded from cache (Mode 1).
     pub indexing: bool,
@@ -265,9 +192,27 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
     collect_ui_marks().into_iter().collect()
 }
 
+/// Encodes `tree` into `state.cached_tree`, where `get_vault_tree` serves it
+/// (and consumes it) for the sidebar hydrate.
+fn publish_cached_tree(
+    state: &AppState,
+    vault_path: &str,
+    tree: &[basalt_vault::FlatTreeNode],
+) {
+    let tree_bytes = basalt_vault::encode_flat_tree_binary(vault_path, tree);
+    if let Ok(mut guard) = state.cached_tree.lock() {
+        *guard = Some((vault_path.to_string(), tree_bytes));
+    }
+}
+
 /// Spawns a background thread to hydrate the vault from the persisted ACID
-/// cache (`VaultDb` / redb, ADR-060) and initialize search + mtime sync off
+/// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
+///
+/// Also publishes the sidebar tree: warm derives it from the populated vault
+/// (`build_flat_tree`, no filesystem walk), cold derives it from its fallback
+/// walk. Either way `cached_tree` is filled and `vault://cache-ready` /
+/// `vault://indexing-complete` tells the frontend to hydrate.
 fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
     let _ = std::thread::Builder::new()
         .name("cache-loader".into())
@@ -297,18 +242,29 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                     crate::core::indexing::start_background_mtime_sync(
                         &state,
                         &app,
-                        vault_path,
+                        vault_path.clone(),
                         known_mtimes,
                     );
+                    // Sidebar from redb — stale-while-revalidate: the mtime sync
+                    // above keeps redb honest, and file-change events refresh it.
+                    let tree = match state.vault.read() {
+                        Ok(vault) => basalt_vault::build_flat_tree(&vault, Path::new(&vault_path)),
+                        Err(_) => Vec::new(),
+                    };
+                    publish_cached_tree(&state, &vault_path, &tree);
+                    let _ = app.emit("vault://cache-ready", ());
                 }
                 Err(e) => {
                     eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
                     let tree = fast_scan_flat_tree(Path::new(&vault_path));
                     let paths: Vec<String> = tree
-                        .into_iter()
+                        .iter()
                         .filter(|n| n.kind == basalt_vault::NodeKind::File)
-                        .map(|n| n.path)
+                        .map(|n| n.path.clone())
                         .collect();
+                    // Publish the walked tree first so the `indexing-complete`
+                    // refresh serves bytes instead of walking again.
+                    publish_cached_tree(&state, &vault_path, &tree);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
                     }
@@ -318,7 +274,7 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
 }
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
-/// preboot thread (ADR-020).
+/// preboot thread (ADR-013).
 fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     let boot_start = Instant::now();
     let mut timings = HashMap::new();
@@ -417,35 +373,24 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         *search_guard = None;
     }
 
-    // The flat tree walk was started in setup() (before the webview window
-    // build) — see start_tree_walk. Consume it here; if it is still running,
-    // walk inline rather than gating boot on the remaining walk time.
-    let (tree, note_count) = match take_prewalked_tree(&mut timings) {
-        Some(v) => v,
-        None => walk_tree_now(&vault_path, &mut timings),
-    };
-
-    // Fast header check: does a valid redb cache exist? The full vault
-    // deserialization happens on a background thread so warm boot TTI stays
-    // under 100ms.
-    let has_cache = {
+    // Cache probe: one redb open returning the cached note count, or `None`
+    // (cold boot). No filesystem walk on the boot path — the walk that used to
+    // produce the tree + count lives on the background lane now (warm: the
+    // tree is derived from redb by `build_flat_tree`; cold: the loader walks),
+    // and the frontend hydrates the sidebar from a `vault://cache-ready` event.
+    let cached_count = {
         let t = Instant::now();
-        let valid = crate::cache::has_valid_cache(app, &vault_path);
+        let count = crate::cache::cached_note_count(app, &vault_path);
         phase(&mut timings, "rust:cache_header_check", t);
-        valid
+        count
     };
 
-    // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): valid
-    // binary cache → background deserialization, instant boot. Mode 2 (cold):
-    // no/corrupt cache → fast scan + background fused indexing.
-    if has_cache {
+    // ADR-038: Two-tier boot — branch on cache state. Mode 1 (warm): cached
+    // count + background populate, instant boot. Mode 2 (cold): return
+    // immediately; the background loader walks and indexes.
+    if let Some(note_count) = cached_count {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         spawn_background_cache_load(app.clone(), vault_path.clone());
-
-        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
-        if let Ok(mut guard) = state.cached_tree.lock() {
-            *guard = Some((vault_path.clone(), tree_bytes));
-        }
 
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
@@ -455,61 +400,31 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 
         Ok(BootResult {
             vault_path: Some(vault_path),
-            note_count,
+            note_count: note_count as usize,
             status: "loaded_cache".into(),
-            tree,
+            tree: Vec::new(),
             settings: config.settings,
             workspace,
             timings,
             indexing: false,
         })
     } else {
-        // ── Mode 2: cold boot (no cache) → fast scan + background indexing ──
-        // Tier 1: fast scan only (<30ms, no vault population, no file content reads)
-        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
-        if let Ok(mut guard) = state.cached_tree.lock() {
-            *guard = Some((vault_path.clone(), tree_bytes));
-        }
-
-        // Collect all note paths from the walk for the search indexer.
-        let paths: Vec<String> = tree
-            .iter()
-            .filter(|n| n.kind == basalt_vault::NodeKind::File)
-            .map(|n| n.path.clone())
-            .collect();
-        let note_count = paths.len();
-
-        let t = Instant::now();
-        let index_dir = crate::cache::search_index_dir(app, &vault_path);
-        let search_state = match basalt_search::SearchState::open_fast(&index_dir, paths.clone()) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                eprintln!("[boot] fast search init failed: {e}");
-                None
-            }
-        };
-
-        if let Ok(mut search_guard) = state.search.write() {
-            *search_guard = search_state;
-        }
-        phase(&mut timings, "rust:search_init_fast", t);
-
+        // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
 
-        // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy)
-        if !paths.is_empty() {
-            crate::core::indexing::start_fused_indexing(state, app, vault_path.clone(), paths);
-        }
+        // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy).
+        // It walks the vault itself, so nothing here touches the filesystem.
+        spawn_background_cache_load(app.clone(), vault_path.clone());
 
         Ok(BootResult {
             vault_path: Some(vault_path),
-            note_count,
+            note_count: 0,
             status: "cold_boot".into(),
-            tree,
+            tree: Vec::new(),
             settings: config.settings,
             workspace,
             timings,
@@ -519,7 +434,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 }
 
 /// Set a vault by path (e.g. after the user picks one via the folder dialog).
-/// Two-tier (ADR-046): warm cache → sync full index (Mode 1); no cache → fast
+/// Two-tier (ADR-038): warm cache → sync full index (Mode 1); no cache → fast
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
 /// watcher in both modes.
 #[tauri::command]
@@ -561,9 +476,10 @@ pub fn set_vault(
     let tree_path = vault_path.clone();
     let tree_handle = std::thread::spawn(move || fast_scan_flat_tree(Path::new(&tree_path)));
 
-    // ADR-046: Two-tier set_vault — branch on cache state.
-    // The load itself validates the cache; avoid a second full bincode decode.
-    let has_cache = crate::cache::has_valid_cache(&app, &vault_path);
+    // ADR-038: Two-tier set_vault — branch on cache state. The probe returns
+    // the cached count (unused here — the switch reports the walked count), so
+    // only presence/validity matters.
+    let has_cache = crate::cache::cached_note_count(&app, &vault_path).is_some();
 
     if has_cache {
         // ── Mode 1: warm cache → background deserialization, instant switch (<100ms) ──

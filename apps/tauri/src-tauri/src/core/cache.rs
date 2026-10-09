@@ -33,8 +33,11 @@ pub(crate) fn db_path(app: &tauri::AppHandle, vault_path: &str) -> PathBuf {
 }
 
 /// Fast (<0.05ms) check that the vault's redb cache exists and is valid.
-pub fn has_valid_cache(app: &tauri::AppHandle, vault_path: &str) -> bool {
-    VaultDb::is_valid_database(&db_path(app, vault_path))
+/// Boot-path cache probe: the cached note count when the redb cache is
+/// readable, `None` otherwise (missing/corrupt → cold boot). One open; the
+/// full populate stays on the background lane.
+pub fn cached_note_count(app: &tauri::AppHandle, vault_path: &str) -> Option<u64> {
+    VaultDb::cached_note_count(&db_path(app, vault_path))
 }
 
 /// Fast cache load (redb). Populates `state.vault` directly from the redb
@@ -50,7 +53,7 @@ pub fn load_cached_vault(
 
 /// Timed variant of [`load_cached_vault`] — records the redb deserialize
 /// and state-populate phase durations (µs) into `timings` when provided (boot
-/// TTI instrumentation, ADR-017).
+/// TTI instrumentation, ADR-010).
 pub(crate) fn load_cached_vault_timed(
     vault_path: &str,
     state: &AppState,
