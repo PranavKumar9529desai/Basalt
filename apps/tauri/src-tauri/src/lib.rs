@@ -246,6 +246,15 @@ pub fn run() {
                         })
                         .build()?;
                 }
+            } else {
+                // setup() never gets another chance to create the window: a
+                // missing "main" entry (or an already-taken label) means the
+                // app runs with no window, WINDOW_READY is never set, and the
+                // reveal/navigate failsafes below silently skip. Say so.
+                eprintln!(
+                    "[boot] no webview window created: config has no \"main\" window \
+                     or one already exists"
+                );
             }
             // TEMP EXPERIMENT: tauri-runtime-cef defers the real initial
             // navigation until CEF acknowledges the CDP document-start message

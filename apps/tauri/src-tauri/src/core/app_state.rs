@@ -32,6 +32,11 @@ impl FolderSuggestionCache {
     }
 }
 
+/// Pre-encoded binary flat tree published by the preboot/cache-loader for
+/// instant post-mount hydration (ADR-038 Tier 1): `(vault_path, bytes)`.
+/// One-shot: the first `get_vault_tree` for this vault consumes the bytes.
+pub type CachedTree = (String, Vec<u8>);
+
 /// Global application state shared across Tauri COMMANDS.
 pub struct AppState {
     pub vault: Arc<RwLock<Vault>>,
@@ -61,7 +66,7 @@ pub struct AppState {
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
     /// Pre-encoded binary flat tree from preboot/boot for instant post-mount hydration without redundant disk walks.
-    pub cached_tree: Arc<Mutex<Option<(String, Vec<u8>)>>>,
+    pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
 }
 
 impl Default for AppState {

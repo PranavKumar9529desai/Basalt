@@ -48,45 +48,19 @@ pub fn load_cached_vault(
     state: &AppState,
     app: &tauri::AppHandle,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
-    load_cached_vault_timed(vault_path, state, app, None)
-}
-
-/// Timed variant of [`load_cached_vault`] — records the redb deserialize
-/// and state-populate phase durations (µs) into `timings` when provided (boot
-/// TTI instrumentation, ADR-017).
-pub(crate) fn load_cached_vault_timed(
-    vault_path: &str,
-    state: &AppState,
-    app: &tauri::AppHandle,
-    mut timings: Option<&mut std::collections::HashMap<String, u64>>,
-) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
     let redb_file = db_path(app, vault_path);
     if !VaultDb::is_valid_database(&redb_file) {
         return Err("cache missing or invalid".to_string());
     }
-    let t = std::time::Instant::now();
     if let Ok(db) = VaultDb::open_or_create(&redb_file) {
         let mut vault = basalt_vault::Vault::new();
         if db.populate_vault(&mut vault).is_ok() {
-            if let Some(timings) = timings.as_mut() {
-                timings.insert(
-                    "rust:cache_deserialize".into(),
-                    t.elapsed().as_micros() as u64,
-                );
-            }
-            let t_pop = std::time::Instant::now();
             let note_count = vault.note_count();
             let mtimes = db.get_all_mtimes().unwrap_or_default();
             *state
                 .vault
                 .write()
                 .map_err(|_| "vault lock poisoned".to_string())? = vault;
-            if let Some(timings) = timings.as_mut() {
-                timings.insert(
-                    "rust:cache_populate_state".into(),
-                    t_pop.elapsed().as_micros() as u64,
-                );
-            }
             return Ok((note_count, mtimes));
         }
     }

@@ -19,15 +19,22 @@ pub struct FileChangeEvent {
 /// pending index updates are committed once they have been idle for
 /// `IDLE_COMMIT_DELAY`. Runs for the lifetime of the app; each tick is
 /// a cheap no-op while nothing is pending.
+///
+/// One process-wide loop: every tick re-reads the shared `state.search`
+/// slot, so a single flusher covers every vault install and switch.
+/// (Spawning per caller leaked an unjoinable thread per boot/set_vault.)
 pub fn start_search_flusher(state: &AppState) {
-    let search_arc = Arc::clone(&state.search);
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        if let Ok(mut guard) = search_arc.write() {
-            if let Some(ref mut search) = *guard {
-                let _ = search.flush_if_due();
+    static FLUSHER: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    FLUSHER.get_or_init(|| {
+        let search_arc = Arc::clone(&state.search);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            if let Ok(mut guard) = search_arc.write() {
+                if let Some(ref mut search) = *guard {
+                    let _ = search.flush_if_due();
+                }
             }
-        }
+        });
     });
 }
 
