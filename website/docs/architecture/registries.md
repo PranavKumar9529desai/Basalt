@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # Registries
 
-Basalt is architected as a **registry-driven workbench** (ADR-018). Instead of hardcoding UI panels, tab renderers, or commands into layout components, the application shell renders declaratively from central registries.
+Basalt is architected as a **registry-driven workbench** (ADR-011). Instead of hardcoding UI panels, tab renderers, or commands into layout components, the application shell renders declaratively from central registries.
 
 This enables clean modularity across core features and allows runtime extensions (including WASM plugins) to contribute views, commands, and custom tab types seamlessly.
 
@@ -35,11 +35,11 @@ Controls the content rendered inside split-pane tabs:
 
 - **Core Leaf Types**:
   - `markdown` — CodeMirror 6 live-preview and source editor
-  - `canvas` — Infinite spatial layout canvas (ADR-035)
+  - `canvas` — Infinite spatial layout canvas (ADR-028)
   - `drawing` — Vector sketchpad / Excalidraw integration
   - `kanban` — Dedicated board view for tasks and cards
   - `graph` — 2D/3D force-directed link graph
-  - `plugin-iframe` — Sandboxed iframe host for third-party guest plugins (ADR-058)
+  - `plugin-iframe` — Sandboxed iframe host for third-party guest plugins (ADR-050)
 
 When a tab is opened, its `tab.leafType` is matched against the registry to resolve the appropriate view component and state controller.
 
@@ -62,7 +62,7 @@ Declaratively describes all configurable preferences across the workspace:
 
 ### 5. Benchmark Registry (`registerBenchmark`)
 
-Registers performance benchmark entries with the bench kernel (ADR-053):
+Registers performance benchmark entries with the bench kernel (ADR-045):
 
 - Enables automated micro-benchmarks and latency tests for any surface across 1k, 5k, and 25k note tiers.
 
@@ -70,7 +70,7 @@ Registers performance benchmark entries with the bench kernel (ADR-053):
 
 ## Runtime Extensibility (Plugins)
 
-With ADR-057 and ADR-058, WASM plugins can register dynamic leaf kinds at runtime:
+With ADR-049 and ADR-050, WASM plugins can register dynamic leaf kinds at runtime:
 
 ```
 ┌────────────────────────────────────────────────────────┐

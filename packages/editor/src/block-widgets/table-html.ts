@@ -19,7 +19,7 @@ function htmlDecode(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
-/** Real media element for a resolvable `![[target]]` embed (ADR-034 part B). */
+/** Real media element for a resolvable `![[target]]` embed (ADR-027 part B). */
 function embedMediaHtml(
   kind: "image" | "video" | "audio",
   url: string,

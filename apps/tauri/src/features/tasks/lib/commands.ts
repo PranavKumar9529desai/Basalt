@@ -1,5 +1,5 @@
 /**
- * Task command callbacks (ADR-048 §10.3).
+ * Task command callbacks (ADR-040 §10.3).
  *
  * Toggling/cycling edit the CM6 document directly (the tab save flow
  * persists); no IPC needed for these — the source document is the

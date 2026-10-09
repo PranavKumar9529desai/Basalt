@@ -11,11 +11,11 @@ map: ../plugin-system-map.md
 
 ## Question
 
-How do plugins contribute settings tabs? ADR-037 defines Tier 3 plugin storage (`<vault>/.basalt/plugins/<id>/data.json`), but the WIT world has no settings interface. §12 Phase 0 listed "commands + settings" as part of the registry adapter scope.
+How do plugins contribute settings tabs? ADR-030 defines Tier 3 plugin storage (`<vault>/.basalt/plugins/<id>/data.json`), but the WIT world has no settings interface. §12 Phase 0 listed "commands + settings" as part of the registry adapter scope.
 
 **Options:**
 
-- (a) **Manifest-declared settings** — plugins declare setting specs in `manifest.json` (key, label, type, default). The host reads these at discovery and registers `SettingSectionDef` entries in the ADR-037 settings registry. No WIT surface needed — settings are static, declared at install time. Plugin reads its own settings via `storage::get`.
+- (a) **Manifest-declared settings** — plugins declare setting specs in `manifest.json` (key, label, type, default). The host reads these at discovery and registers `SettingSectionDef` entries in the ADR-030 settings registry. No WIT surface needed — settings are static, declared at install time. Plugin reads its own settings via `storage::get`.
 - (b) **WIT settings interface** — add `settings` to the WIT world with `register_tab`, `register_field`, `get_setting`, `set_setting`. Dynamic, but adds world complexity and a new interface to implement.
 - (c) **No settings in v0.1.0** — plugins use `storage::kv` for their own config. Settings UI deferred. Simplest.
 

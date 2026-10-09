@@ -5,7 +5,7 @@
  * Lezer tree.
  *
  * This mirrors the `base` extension group from edit/reading surfaces via the
- * syntax registry (ADR-033) without pulling in the full extension stack
+ * syntax registry (ADR-026) without pulling in the full extension stack
  * (suggestions, WASM block-widget parsers, themes) that isn't needed for
  * grammar/handler unit tests.
  */
@@ -65,7 +65,7 @@ export interface CreateEditorStateOptions {
 /**
  * Create an EditorState configured with Basalt's markdown grammar — the single
  * state constructor for every grammar/handler test. Layers on top of
- * `basaltMarkdownExtensions` (the syntax registry, §ADR-033) and any extra
+ * `basaltMarkdownExtensions` (the syntax registry, §ADR-026) and any extra
  * extensions.
  */
 export function createEditorState(

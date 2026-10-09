@@ -31,7 +31,7 @@ pub enum AppError {
     /// A search operation failed.
     #[error("{0}")]
     Search(String),
-    /// A plugin host operation failed (ADR-054).
+    /// A plugin host operation failed (ADR-046).
     #[error("{0}")]
     Plugins(String),
     /// A filesystem operation failed.

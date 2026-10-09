@@ -1,7 +1,7 @@
 import type { SettingItemSpec } from "../../types";
 
 /**
- * Templates core-plugin specs (ADR-037 §7 / spec §5). Declarative — the
+ * Templates core-plugin specs (ADR-030 §7 / spec §5). Declarative — the
  * plugin gets a fully-styled settings tab with zero React UI code.
  */
 export const TEMPLATES_SPECS: SettingItemSpec[] = [

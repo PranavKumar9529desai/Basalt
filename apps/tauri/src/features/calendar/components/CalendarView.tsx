@@ -106,7 +106,7 @@ export interface CalendarViewProps {
  * a day opens/creates its daily note.
  *
  * Presentational: all data + actions arrive as props from the shared
- * useCalendar orchestration hook (ADR-018 wiring).
+ * useCalendar orchestration hook (ADR-011 wiring).
  */
 export function CalendarView({
   year,

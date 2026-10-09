@@ -1,5 +1,5 @@
 //! Loopback HTTP media server: bind/listen lifecycle, connection routing, and
-//! byte-range streaming (ADR-034 part A). Request parsing and response
+//! byte-range streaming (ADR-027 part A). Request parsing and response
 //! planning live in `super::http`.
 
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -61,7 +61,7 @@ fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
     Ok(url)
 }
 
-/// Return the base URL of the loopback media server (ADR-034 part A).
+/// Return the base URL of the loopback media server (ADR-027 part A).
 #[tauri::command]
 pub fn media_server_url(app: tauri::AppHandle, _state: State<AppState>) -> AppResult<String> {
     ensure_server(app)
@@ -243,7 +243,7 @@ mod tests {
         let _ = std::fs::remove_file(&outside);
     }
 
-    /// Wire-level proof for the ADR-034 media server. The regression this
+    /// Wire-level proof for the ADR-027 media server. The regression this
     /// guards is a *protocol* bug, which unit tests on `plan_response` cannot
     /// see: the response once advertised `Connection: keep-alive` while the
     /// handler dropped the socket after one response, so the webview pooled a

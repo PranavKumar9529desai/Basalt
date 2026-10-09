@@ -1,10 +1,10 @@
 /**
- * Live Preview — tag decoration marks (ADR-038 split of live-preview.ts).
+ * Live Preview — tag decoration marks (ADR-031 split of live-preview.ts).
  *
  * The one viewport-scoped pass — a text regex over visible lines, not a tree
  * walk. Tags don't have their own tree nodes, so scanning the visible region
  * is cheaper than a full-document pass. See live-preview.ts for the pipeline
- * invariants (ADR-019).
+ * invariants (ADR-012).
  */
 
 import type { StateField } from "@codemirror/state";

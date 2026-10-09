@@ -1,4 +1,4 @@
-// Plain-text excerpt for hover preview (ADR-038 §3 graph split): drop
+// Plain-text excerpt for hover preview (ADR-031 §3 graph split): drop
 // frontmatter, strip common markdown markers, collapse whitespace, cap length.
 // Keeps the preview cheap (no CM6).
 const EXCERPT_MAX = 600;

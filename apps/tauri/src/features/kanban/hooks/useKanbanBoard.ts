@@ -1,6 +1,6 @@
 /**
  * Kanban board load + autosave — the `useCanvasPersistence` pattern
- * (ADR-035, reused by ADR-050 §2.4): load via `read_kanban` on mount,
+ * (ADR-028, reused by ADR-042 §2.4): load via `read_kanban` on mount,
  * 450 ms debounced `save_kanban` on mutation, flush on unmount ONLY when
  * loaded AND dirty. The load/dirty/debounce/flush policy lives in
  * `useDebouncedDocument`; this hook supplies the board-shaped callbacks.

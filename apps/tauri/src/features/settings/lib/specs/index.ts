@@ -9,7 +9,7 @@ import { TEMPLATES_SPECS } from "./templates";
 
 /**
  * Aggregated declarative specs map — section id → item specs
- * (ADR-037 §2 / spec §8). Custom-component sections (hotkeys, plugin
+ * (ADR-030 §2 / spec §8). Custom-component sections (hotkeys, plugin
  * managers) are not present here; they render via their component.
  */
 export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
@@ -42,7 +42,7 @@ export function specMatches(spec: SettingItemSpec, q: string): boolean {
 }
 
 /**
- * Build the deep-search index (ADR-037 §5): every section label plus
+ * Build the deep-search index (ADR-030 §5): every section label plus
  * every declarative item becomes a searchable entry.
  */
 export function buildSearchIndex(): SettingSearchEntry[] {

@@ -1,5 +1,5 @@
 /**
- * Task feature domain types (ADR-048). Wire shapes of the task IPC surface
+ * Task feature domain types (ADR-040). Wire shapes of the task IPC surface
  * and the in-place edit target. Marker grammar classes live in lib/ with
  * their parser; store state lives in store.ts.
  */

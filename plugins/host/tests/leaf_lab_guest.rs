@@ -1,4 +1,4 @@
-//! End-to-end leaf-lab showcase test (Track 2 / ADR-057): boot the REAL
+//! End-to-end leaf-lab showcase test (Track 2 / ADR-049): boot the REAL
 //! `basalt-plugin-leaf-lab` guest and assert the custom-leaf contract —
 //! `ui::register-leaf` lands in `PluginInfo.leaves` and the live event channel
 //! (`<plugin-id>:leaf:<leaf-type>`) carries JSON snapshots to the host
@@ -211,7 +211,7 @@ fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
     assert_eq!(info.status, PluginStatus::Loaded);
     assert!(info.capabilities.contains("ui:register"));
 
-    // ADR-057: `ui::register-leaf` surfaced through the registry adapter AND
+    // ADR-049: `ui::register-leaf` surfaced through the registry adapter AND
     // the host snapshot so the frontend can `leafRegistry.register` it.
     assert_eq!(
         rec.leaves.lock().as_slice(),
@@ -289,7 +289,7 @@ fn leaf_lab_registers_custom_leaf_and_streams_live_snapshots() {
         "open-dashboard now opens the leaf via open_leaf"
     );
 
-    // Disable detaches the leaf and subscriptions (ADR-057 lifecycle).
+    // Disable detaches the leaf and subscriptions (ADR-049 lifecycle).
     let leaf_lab = PluginId::from("basalt.leaflab");
     host.disable(&leaf_lab).expect("disable");
     assert_eq!(host.plugins()[0].status, PluginStatus::Disabled);

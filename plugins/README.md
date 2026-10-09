@@ -1,12 +1,12 @@
 # Basalt Plugins — WASM Plugin Ecosystem
 
-The WASM component-model plugin system (ADR-054/056/057). Plugins are compiled
+The WASM component-model plugin system (ADR-046/056/057). Plugins are compiled
 to `wasm32-wasip2` components, gated by a capability manifest, and run sandboxed
 in a wasmtime host (epoch interruption, per-store memory limits, fault
 isolation). Architecture + wayfinder map:
-[ADR-054](../docs/adr/054-wasm-plugin-host.md),
-[ADR-056](../docs/adr/056-plugin-workbench-integration-and-runtime.md),
-[ADR-057](../docs/adr/057-dynamic-plugin-leaf-types.md),
+[ADR-046](../docs/adr/046-wasm-plugin-host.md),
+[ADR-048](../docs/adr/048-plugin-workbench-integration-and-runtime.md),
+[ADR-049](../docs/adr/049-dynamic-plugin-leaf-types.md),
 [`docs/wayfinder/plugin-system-map.md`](../docs/wayfinder/plugin-system-map.md).
 
 ## Layout
@@ -23,7 +23,7 @@ plugins/
 │   ├── views/          ←   side dock view + storage:kv tracker
 │   ├── metrics/        ←   read-only events::on observer, capability-boundary proof
 │   ├── pomodoro/       ←   commands + status bar + notifications
-│   └── leaf-lab/       ←   custom main-pane leaf (ADR-057, live host updates)
+│   └── leaf-lab/       ←   custom main-pane leaf (ADR-049, live host updates)
 └── harness/
     └── rogue/          ← T18 security-harness attack guests (3 builds by cargo feature)
 ```

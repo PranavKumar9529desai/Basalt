@@ -7,7 +7,7 @@ import { sanitizeHtml } from "../preview/html-sanitize";
 import { renderModeFacet } from "../preview/render-mode";
 
 /**
- * Plugin-contributed fenced-block widget (ADR-056 §5).
+ * Plugin-contributed fenced-block widget (ADR-048 §5).
  *
  * A WASM plugin claims a free fence info token (e.g. ` ```x-name ````) via a
  * `block-widget` editor-extension spec. The widget matches plain `FencedCode`
@@ -17,7 +17,7 @@ import { renderModeFacet } from "../preview/render-mode";
  * supplies at most a sanitized HTML `template` (with a `{{body}}` placeholder)
  * and a scoping `className`; the block's raw body is returned text-escaped, so
  * note content can never inject markup. Malformed/missing payload or mismatched
- * tag falls through to the plain code block (ADR-056: fail harmlessly).
+ * tag falls through to the plain code block (ADR-048: fail harmlessly).
  *
  * The caret contract mirrors the HTML/mermaid widgets: in live mode the block
  * renders as a rich widget only when the caret is NOT inside it; editing the

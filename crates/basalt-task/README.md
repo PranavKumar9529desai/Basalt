@@ -1,6 +1,6 @@
 # basalt-task — Task Line Grammar
 
-The task *grammar* layer (ADR-048, roadmap §3): checkbox-char ↔ status,
+The task *grammar* layer (ADR-040, roadmap §3): checkbox-char ↔ status,
 priority emoji ↔ level, the status cycle, signifier parsing, lossless line
 serialization, and urgency scoring. Pure compute — depends only on
 `basalt-types` and never touches the vault.
@@ -46,12 +46,12 @@ Dependencies: `basalt-types`, `chrono`, `serde`, `thiserror`.
 
 `collect_tasks`, `execute_task_query`, `TaskQuery` / `TaskFilter` / `TaskSort`
 (and `TaskQueryError`) live in `crates/basalt-tables/src/task_query`
-(ADR-045), with entry points re-exported from `basalt-tables`. Its benches
+(ADR-037), with entry points re-exported from `basalt-tables`. Its benches
 (`collect_all` / `status_filter` / `panel_query`) are in
 `crates/basalt-tables/benches/task_query.rs` — there are no benches in this
 crate.
 
 ## Documentation
 
-- ADR-048: [Native Task Management System](../../docs/adr/048-native-task-management-system.md)
-- ADR-041: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/041-zero-ast-parser-simd-optimization.md)
+- ADR-040: [Native Task Management System](../../docs/adr/040-native-task-management-system.md)
+- ADR-034: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/034-zero-ast-parser-simd-optimization.md)

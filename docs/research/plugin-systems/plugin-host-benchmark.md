@@ -37,10 +37,10 @@
 
 ### 1. Does Phase 0 meet the boot budget? — YES
 
-ADR-046 budgets: warm TTI **< 20 ms**, cold TTI **< 60 ms**.
+ADR-038 budgets: warm TTI **< 20 ms**, cold TTI **< 60 ms**.
 
 - **Warm load of 10 plugins = 14 ms** (1.4 ms/plugin). Within the 20 ms warm
-  budget at the 10-plugin scale — but it is 70% of it, so the ADR-054 standing
+  budget at the 10-plugin scale — but it is 70% of it, so the ADR-046 standing
   decision holds hard: **plugin load must stay off the interactive hot path**
   (tokio blocking task, background, contribution registration after shell is
   interactive). Synchronous on-path loading at >14 plugins would breach warm TTI.
@@ -75,7 +75,7 @@ keeps cold first-install acceptable since that compile already happens off-path.
 ## Secondary findings
 
 - **Epoch interruption is free in practice.** 100 ms ticking showed no
-  measurable overhead (1.32 vs 1.39 ms, within noise). The ADR-054 epoch-timer
+  measurable overhead (1.32 vs 1.39 ms, within noise). The ADR-046 epoch-timer
   plan (background `increment_epoch`, per-store deadlines) adds no hot-path cost.
 - **Pooling allocator** buys ~15% on instantiate (23.5 vs 27.5 µs). Meaningful at
   10+ plugins but not a design hinge; keep it (free with the pooling limits

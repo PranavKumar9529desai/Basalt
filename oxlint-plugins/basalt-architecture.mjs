@@ -229,7 +229,7 @@ const packagesNoTauri = {
  *
  * apps/tauri/src must never import @base-ui/react/* directly — all
  * headless primitives must flow through @workspace/ui/components/ui/*.
- * This prevents styling drift (CONVENTIONS §5.3 / ADR-003).
+ * This prevents styling drift (CONVENTIONS §5.3 / ADR-002).
  */
 const SRC_APPS = "/apps/tauri/src/";
 const BASE_UI_IMPORT = /^@base-ui\/react/;
@@ -261,7 +261,7 @@ const noBaseUiImportsInApps = {
  * Rule: no-raw-button-in-apps
  *
  * Raw <button> elements in apps/tauri/src/ must use the shadcn Button
- * primitive instead (CONVENTIONS §5.3 / ADR-003).
+ * primitive instead (CONVENTIONS §5.3 / ADR-002).
  *
  * Exempt (add inline eslint-disable-next-line for these):
  *  - Modal backdrop buttons (aria-hidden="true", tabIndex={-1})
@@ -298,7 +298,7 @@ const noRawButtonInApps = {
  *    (CONVENTIONS §1.6 one-concept-one-word). "sidebar" and noun-"Strip"
  *    are banned synonyms for dock/view primitives. Written to catch NEW
  *    violations; existing identifiers were renamed during the v0.1.1
- *    refactor. ADR-051's canonical `DockGroupStrip` is exempt.
+ *    refactor. ADR-043's canonical `DockGroupStrip` is exempt.
  */
 function reportBannedIdentifiers(context, patterns, exempt) {
   const file = toPosix(context.filename);
@@ -351,7 +351,7 @@ function reportBannedIdentifiers(context, patterns, exempt) {
 
 // Data-compat exemption: `leftSidebarOpen`/`rightSidebarOpen` are LEGACY
 // persisted Tier-3 workspace keys that useTabPersistence still migrates
-// (ADR-051). They must keep their historical spellings to read old state;
+// (ADR-043). They must keep their historical spellings to read old state;
 // new code must not introduce any other Sidebar identifier.
 const LEGACY_PERSISTED_SIDEBAR_KEYS = /^(left|right)SidebarOpen$/;
 

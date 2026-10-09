@@ -5,7 +5,7 @@ import { cn } from "@workspace/ui/lib/utils";
 /**
  * Popover — shadcn-style wrapper over @base-ui/react/popover. Theme colors
  * resolve via the shadcn bridge vars (--popover/--foreground/… map to
- * --sat-* tokens in globals.css, ADR-002).
+ * --sat-* tokens in globals.css, ADR-001).
  */
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {

@@ -8,7 +8,7 @@
  * briefly shows synthetic results during a run, same as the editor benchmark
  * briefly swaps in a synthetic document.
  *
- * Declarative SurfaceSpec (ADR-053): the kernel owns warmup/reps, the
+ * Declarative SurfaceSpec (ADR-045): the kernel owns warmup/reps, the
  * commit+paint timing physics, and the completion restore. Safety: bypasses
  * `runSearch` entirely (no invoke, no Rust side effects).
  */

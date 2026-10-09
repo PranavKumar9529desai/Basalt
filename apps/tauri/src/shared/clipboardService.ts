@@ -71,7 +71,7 @@ async function osWriteHtml(html: string, fallback: string): Promise<void> {
 
 /** Clipboard image contents. The web path yields real encoded bytes (PNG/
  *  JPEG/… + their MIME); the Tauri plugin path yields raw RGBA pixels plus
- *  dimensions, which must be re-encoded to PNG before saving (ADR-049). */
+ *  dimensions, which must be re-encoded to PNG before saving (ADR-041). */
 export type ReadImageResult =
   | { kind: "encoded"; mime: string; data: Uint8Array }
   | { kind: "rgba"; data: Uint8Array; width: number; height: number };

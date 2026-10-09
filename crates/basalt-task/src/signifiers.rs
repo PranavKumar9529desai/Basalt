@@ -1,6 +1,6 @@
 //! Task signifier grammar — the single source of truth for
 //! checkbox-char ↔ status, priority emoji ↔ level, and the status cycle
-//! (ADR-048 §2).
+//! (ADR-040 §2).
 //!
 //! This is the typed home for logic that previously lived (in divergent,
 //! string-based copies) in `src-tauri/commands/tasks/signifiers.rs` and
@@ -27,7 +27,7 @@ use basalt_types::task::{
 // Checkbox character ↔ status
 // ---------------------------------------------------------------------------
 
-/// Checkbox character → `TaskStatus` (ADR-048 §2.2). Unknown symbols map to
+/// Checkbox character → `TaskStatus` (ADR-040 §2.2). Unknown symbols map to
 /// `Todo`, matching the scanner's treatment of `[z]`.
 #[must_use]
 pub fn status_from_symbol(c: char) -> TaskStatus {
@@ -97,7 +97,7 @@ pub fn next_in_cycle(status: TaskStatus, cycle: &[TaskStatus]) -> TaskStatus {
 // Priority emoji ↔ level
 // ---------------------------------------------------------------------------
 
-/// Priority emoji → level. Canonical set only (ADR-048 §2.3). Delegates to
+/// Priority emoji → level. Canonical set only (ADR-040 §2.3). Delegates to
 /// the enum's own mapping (`basalt-types`) so one lookup serves both crates.
 #[must_use]
 pub fn priority_from_emoji(emoji: &str) -> Option<TaskPriority> {

@@ -13,7 +13,7 @@ use crate::page_row::PageRow;
 /// per-row linear scan of existing groups (O(N·G)). Grouping uses strict
 /// type-and-value equality, so `Number(3)` and `Text("3")` are *not* the same
 /// group — matching Dataview semantics (the old `compare_typed == Equal` test
-/// conflated unrelated cross-type values, per ADR-030 §3).
+/// conflated unrelated cross-type values, per ADR-023 §3).
 pub(crate) fn group_rows(rows: Vec<WorkRow>, expr: &Expr) -> Vec<WorkRow> {
     // A simple-field GROUP BY lets that field resolve to the group key in the
     // output (Dataview swizzling); computed GROUP BY exposes only `key`.

@@ -1,5 +1,5 @@
 /**
- * Tier 2/3 — block-widget frontmatter `parse` region-slicing (ADR-019 hot path).
+ * Tier 2/3 — block-widget frontmatter `parse` region-slicing (ADR-012 hot path).
  *
  * The frontmatter widget must hand the injected WASM parser ONLY the frontmatter
  * block (`0..node.to`), never the whole document — serializing an entire note

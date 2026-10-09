@@ -6,7 +6,7 @@ sidebar_position: 4
 
 Heavy computational tasks in Basalt are never executed in the JavaScript webview thread. Instead, parsing, indexing, search, physics simulation, query planning, and plugin sandboxing are partitioned into dedicated Rust crates under `crates/` and `plugins/`.
 
-Each crate follows single-responsibility architecture (ADR-009, ADR-030) with explicit dependency boundaries.
+Each crate follows single-responsibility architecture (ADR-007, ADR-023) with explicit dependency boundaries.
 
 ---
 
@@ -58,7 +58,7 @@ High-throughput scanner using SIMD vector instructions (`memchr3`):
 The file management and indexing coordinator:
 
 - Multi-threaded parallel file crawling powered by **Rayon**.
-- Instant two-tier boot (ADR-046): loads pre-compiled bincode caches from disk in &lt;100ms before triggering background mtime diff checks.
+- Instant two-tier boot (ADR-038): loads pre-compiled bincode caches from disk in &lt;100ms before triggering background mtime diff checks.
 - Debounced file watcher event stream synchronization.
 
 ### 4. `basalt-tables`
@@ -93,7 +93,7 @@ Vault relational graph:
 
 ### 8. `plugins/host` & `plugins/sdk`
 
-WASM component model plugin engine (ADR-054):
+WASM component model plugin engine (ADR-046):
 
 - Sandboxed execution via `wasmtime` with memory caps and CPU preemption.
 - Strict capability enforcement (`vault:read`, `editor:cm6`, `net:http`).

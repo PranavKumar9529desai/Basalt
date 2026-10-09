@@ -1,6 +1,6 @@
 # Basalt Plugin Views
 
-Showcase plugin proving plugins can register **Side Dock Views** (ADR-018 view
+Showcase plugin proving plugins can register **Side Dock Views** (ADR-011 view
 registry) combined with persistent `storage:kv` state.
 
 - Registers the `basalt.views.dock` side dock view ("Plugin Dock View").
@@ -9,7 +9,7 @@ registry) combined with persistent `storage:kv` state.
 - Exercises `storage::keys()` iteration and `storage::delete()` eviction.
 
 > Note: `ui::register-view` covers **dock** views; main-pane leaves arrive via
-> `ui::register-leaf` (ADR-057).
+> `ui::register-leaf` (ADR-049).
 
 ## Build & install
 

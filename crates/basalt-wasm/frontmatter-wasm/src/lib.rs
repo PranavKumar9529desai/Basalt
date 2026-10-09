@@ -11,7 +11,7 @@
 //! `fm_parse` synchronously inside the decoration state field, so the per-view
 //! model is always fresh on the very same transaction that changed the
 //! frontmatter. The async IPC parser (`parse_frontmatter` Tauri command) is
-//! reserved for the indexer / cold paths (ADR-022 rule 2).
+//! reserved for the indexer / cold paths (ADR-015 rule 2).
 
 use std::cell::RefCell;
 

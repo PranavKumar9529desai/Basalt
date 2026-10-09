@@ -7,7 +7,7 @@ use crate::{Span, TypedValue};
 /// Mirrors Obsidian's six property types (text, list, number, checkbox,
 /// date, date & time) plus a link-aware text type so `[[Note]]` values are
 /// first-class graph/backlink edges. Backs the typed property registry
-/// (ADR-022 rule 5).
+/// (ADR-015 rule 5).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum PropertyType {
@@ -21,7 +21,7 @@ pub enum PropertyType {
 }
 
 /// A frontmatter property value — the same unified `TypedValue` used by the
-/// DQL engine (ADR-030 Phase 2). `TypedValue::Null` represents an explicit
+/// DQL engine (ADR-023 Phase 2). `TypedValue::Null` represents an explicit
 /// null / empty value.
 pub type FrontmatterValue = TypedValue;
 
@@ -63,7 +63,7 @@ pub enum FrontmatterDiagnosticKind {
 }
 
 /// A non-fatal issue found while parsing. The model is still returned so the
-/// UI can show the value and offer a fix (ADR-022 rule 3: never block editing).
+/// UI can show the value and offer a fix (ADR-015 rule 3: never block editing).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FrontmatterDiagnostic {
@@ -80,6 +80,6 @@ pub struct FrontmatterModel {
     pub diagnostics: Vec<FrontmatterDiagnostic>,
     /// UTF-16 span of the whole frontmatter block (incl. opening/closing
     /// fences). `null` when there is no frontmatter. Lets the editor gate
-    /// reparses to the frontmatter region (ADR-022 rule 3).
+    /// reparses to the frontmatter region (ADR-015 rule 3).
     pub block_span: Option<Span>,
 }

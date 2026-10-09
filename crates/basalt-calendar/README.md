@@ -1,7 +1,7 @@
 # basalt-calendar — Core Calendar Note Format (Marker Markdown Notes)
 
 The calendar's "StateManager": parse a calendar note's markdown into a typed
-model and serialize it back (ADR-059). A dedicated crate mirroring the house
+model and serialize it back (ADR-051). A dedicated crate mirroring the house
 layout (`basalt-kanban`, `basalt-task`, `basalt-drawing`) — self-contained
 Rust core, no Tauri, no business state, no vault access. The
 `features/calendar/` leaf owns the UI and drives this crate.
@@ -9,7 +9,7 @@ Rust core, no Tauri, no business state, no vault access. The
 Storage is an `.md` file: `calendar-plugin: calendar` frontmatter plus one
 fenced ` ```ics ` block holding the `VCALENDAR` text. The `VEVENT` engine is
 the former calendar plugin's ICS subset moved verbatim — the storage decision
-is what changed (ADR-059 §1).
+is what changed (ADR-051 §1).
 
 Depends on `serde` (derive) + `serde_json` only.
 
@@ -17,7 +17,7 @@ Depends on `serde` (derive) + `serde_json` only.
 
 - `parse_calendar(content: &str) -> CalendarResult<CalendarModel>` — markdown → model. Fails on structure only (see `CalendarError`); a note that fails is handed back to the router as plain markdown
 - `serialize_calendar(model: &CalendarModel) -> String` — model → markdown, round-trip fidelity for frontmatter, shell lines, prefix/suffix
-- `is_calendar_content(content: &str) -> bool` — marker-authoritative classification: true when frontmatter carries `calendar-plugin: calendar` **and** the note parses structurally; anything else soft-fails to markdown (ADR-050 §2.7 precedent)
+- `is_calendar_content(content: &str) -> bool` — marker-authoritative classification: true when frontmatter carries `calendar-plugin: calendar` **and** the note parses structurally; anything else soft-fails to markdown (ADR-042 §2.7 precedent)
 - `frontmatter_has_calendar_marker(frontmatter: &str) -> bool` — the marker check on its own
 - `parse_vevents(raw: &str) -> Vec<CalendarEvent>` — bare `VCALENDAR` text → events, no frontmatter contract
 - `create_untitled_calendar() -> String` — new-note shell (marker frontmatter + empty `VCALENDAR`)
@@ -50,8 +50,8 @@ Depends on `serde` (derive) + `serde_json` only.
   event chip; other ICS readers ignore it, we keep it.
 
 ## Documentation
-- ADR-059: [Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin](../../docs/adr/059-core-calendar-markdown-notes.md)
-- ADR-050 (marker-route precedent): [Native Kanban Board](../../docs/adr/050-native-kanban-board.md)
+- ADR-051: [Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin](../../docs/adr/051-core-calendar-markdown-notes.md)
+- ADR-042 (marker-route precedent): [Native Kanban Board](../../docs/adr/042-native-kanban-board.md)
 
 ## Tests
 

@@ -1,5 +1,5 @@
 /**
- * Theme-carousel benchmark (ADR-053) — the real browsing path: open the picker
+ * Theme-carousel benchmark (ADR-045) — the real browsing path: open the picker
  * through `useLiveThemePreviewStore`, then drive capture-phase `keydown`
  * events through `useThemePickerNavigation`.
  *

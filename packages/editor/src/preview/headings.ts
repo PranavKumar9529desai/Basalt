@@ -37,7 +37,7 @@ export function handleHeadingNode(
 /**
  * Scans visible lines for 7-hash headings (not supported by Lezer grammar).
  * Must be called AFTER the shared tree walk so codeBlockRanges are populated.
- * When candidateLines is provided (ADR-040), only those candidate line numbers
+ * When candidateLines is provided (ADR-033), only those candidate line numbers
  * are checked, bypassing the full-document scan.
  */
 export function handleHeading7Lines(

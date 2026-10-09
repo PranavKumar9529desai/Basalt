@@ -91,7 +91,7 @@ Obsidian uses CodeMirror 6 (CM6) for its editor under the selector `.markdown-so
 
 ## 4. Translating Obsidian Variables to Basalt `--sat-*` Tokens
 
-Obsidian defines CSS custom properties like `--text-normal`, `--background-primary`, and `--interactive-accent`. In Basalt, **all colors MUST use `--sat-*` tokens** per [ADR-002](adr/002-sat-css-theme-tokens.md). Never copy raw hex colors or Obsidian variable names into Basalt.
+Obsidian defines CSS custom properties like `--text-normal`, `--background-primary`, and `--interactive-accent`. In Basalt, **all colors MUST use `--sat-*` tokens** per [ADR-001](adr/001-sat-css-theme-tokens.md). Never copy raw hex colors or Obsidian variable names into Basalt.
 
 ### Translation Matrix
 
@@ -131,7 +131,7 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
 1. **Theme Precedence**:
    CodeMirror 6 injects its own `<style>` tag dynamically into the `<head>` with auto-generated class names (e.g. `.ͼ1`, `.ͼ2`). Default rules like `&light .cm-gutters { background-color: #f5f5f5 }` have higher specificity than basic global classes. When overriding CM6 defaults from outside `EditorView.theme()`, you must either use `!important` or place the rule inside `packages/editor/src/styling/base.ts`.
 
-2. **Inline Title Flex Column (`ADR-023`)**:
+2. **Inline Title Flex Column (`ADR-016`)**:
    Basalt attaches the inline title (`.cm-scroller-title`) as the first child of `.cm-scroller` and sets:
 
    ```css

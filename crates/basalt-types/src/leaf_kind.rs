@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The document surface a file opens as — the single wire type for leaf-kind
-/// classification (ADR-052, ADR-057).
+/// classification (ADR-044, ADR-049).
 ///
 /// Classification is owned by `basalt-vault::classify_leaf`: extension order
 /// for non-markdown files, frontmatter/content markers for `.md` files, or plugin-registered

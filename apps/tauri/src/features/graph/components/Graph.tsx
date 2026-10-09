@@ -6,9 +6,9 @@
 // tag, then folder), local-graph mode from the active note (or a chosen root)
 // with a depth control, directional arrows, and display toggles (orphans /
 // attachments / text-fade). Text labels use a transparent 2D overlay so the
-// GL canvas stays pure geometry (ADR-021: WebGL2, never Canvas2D).
+// GL canvas stays pure geometry (ADR-014: WebGL2, never Canvas2D).
 //
-// Since ADR-038 §3 the logic lives in features/graph/lib/: this component is
+// Since ADR-031 §3 the logic lives in features/graph/lib/: this component is
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // (camera/zoom/controls snapshots) is usePersistedGraphState.

@@ -10,7 +10,7 @@ interface PluginViewHostProps {
 }
 
 /**
- * PluginViewHost — dynamic, reactive host container for plugin-contributed dock views (ADR-056).
+ * PluginViewHost — dynamic, reactive host container for plugin-contributed dock views (ADR-048).
  *
  * Subscribes to events from the WASM guest on `plugin://event` for channel `${pluginId}:view:${viewId}`
  * or `${pluginId}:state` to display live guest-driven UI state.

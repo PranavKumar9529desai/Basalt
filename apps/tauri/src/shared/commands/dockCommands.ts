@@ -1,5 +1,5 @@
 /**
- * dockCommands — app-level registrations for side-dock commands (ADR-051).
+ * dockCommands — app-level registrations for side-dock commands (ADR-043).
  *
  * Registered at runtime (not module scope) because the `dock:open-*` command
  * names and icons are derived from the view registry, which is populated

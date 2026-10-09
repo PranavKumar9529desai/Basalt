@@ -27,7 +27,7 @@ fn plain_todo() {
 
 #[test]
 fn every_signifier_from_the_adr_line() {
-    // The full ADR-048 §2.1 example.
+    // The full ADR-040 §2.1 example.
     let input = "- [x] Buy groceries 🔺 🔁 every week on Monday 🛫 2024-01-01 📅 2024-01-07 ⏳ 2024-01-05 ➕ 2024-01-01";
     let t = task(input, 0);
     assert_eq!(t.status, TaskStatus::Done);
@@ -50,7 +50,7 @@ fn every_status_symbol() {
     assert_eq!(task("- [x] a", 0).status, TaskStatus::Done);
     assert_eq!(task("- [X] a", 0).status, TaskStatus::Done);
     assert_eq!(task("- [-] a", 0).status, TaskStatus::Cancelled);
-    // Unknown symbol → Todo (ADR-048 §2.2).
+    // Unknown symbol → Todo (ADR-040 §2.2).
     assert_eq!(task("- [z] a", 0).status, TaskStatus::Todo);
 }
 

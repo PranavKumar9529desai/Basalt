@@ -40,7 +40,7 @@ export const EMPTY_FORM: EventFormState = {
   color: undefined,
 };
 
-/** Event chips paint `--sat-*` tokens, never raw hex (ADR-002). */
+/** Event chips paint `--sat-*` tokens, never raw hex (ADR-001). */
 export const EVENT_COLORS: { id: string; label: string; token: string }[] = [
   { id: "accent", label: "Accent", token: "var(--sat-accent-primary)" },
   { id: "teal", label: "Teal", token: "var(--sat-state-success, #3ba55c)" },

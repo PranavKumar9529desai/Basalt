@@ -1,6 +1,6 @@
 # Basalt Plugin Leaf Lab
 
-Showcase WASM component proving **ADR-057 custom main-pane leaves** end-to-end
+Showcase WASM component proving **ADR-049 custom main-pane leaves** end-to-end
 (`plugins/host/tests/leaf_lab_guest.rs` is the boot harness).
 
 ## What it does

@@ -1,6 +1,6 @@
 /// Errors from the search/codex index layer.
 ///
-/// Library-internal typed error (per ADR-030 §2.2): callers can match variants
+/// Library-internal typed error (per ADR-023 §2.2): callers can match variants
 /// instead of string-matching. The Tauri app boundary wraps this in `AppError`.
 #[derive(Debug, thiserror::Error)]
 pub enum SearchError {

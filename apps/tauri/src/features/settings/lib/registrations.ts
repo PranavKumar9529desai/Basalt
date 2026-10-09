@@ -26,7 +26,7 @@ import {
 } from "../lib/specs";
 
 /**
- * Boot-time settings section registrations (ADR-037 §1 / spec §7.2).
+ * Boot-time settings section registrations (ADR-030 §1 / spec §7.2).
  *
  * Imported once by `index.ts` for its side effects — the same
  * `settingsRegistry.register(...)` path third-party plugins use.
@@ -112,7 +112,7 @@ settingsRegistry.register({
 });
 
 // ─── Core plugins — settings tabs for plugins with configurable options ──
-// (ADR-036: core plugins are self-contained first parties; only plugins
+// (ADR-029: core plugins are self-contained first parties; only plugins
 // that declare specs get a tab here, matching Obsidian's "Core plugins"
 // sidebar group that lists enabled plugins with settings pages.)
 for (const plugin of CORE_PLUGINS) {

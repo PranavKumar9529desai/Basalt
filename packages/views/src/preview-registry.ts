@@ -14,7 +14,7 @@ export interface PreviewDescriptor {
 }
 
 /**
- * Registry for type-aware search preview renderers (ADR-018 registry pattern).
+ * Registry for type-aware search preview renderers (ADR-011 registry pattern).
  * Leaf types (canvas, drawing, kanban, future plugins) register rich preview components
  * that are displayed in the search modal preview pane instead of raw code/JSON.
  */

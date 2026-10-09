@@ -13,7 +13,7 @@ import { resolveAssetFacet } from "../facets";
 
 /**
  * Live-preview embed handling — `![[target]]` renders as real
- * `<img>/<video>/<audio>` media in every caret state (ADR-034 part C; Obsidian
+ * `<img>/<video>/<audio>` media in every caret state (ADR-027 part C; Obsidian
  * parity — live preview is read-mostly for embeds, raw syntax is edited in
  * source mode). Unresolvable targets keep a compact fallback chip — never a
  * broken media element. Reading mode is left untouched: the reading-mode media
@@ -101,7 +101,7 @@ class EmbedChipWidget extends WidgetType {
 
 /**
  * Handles a `WikiLink` node that is an embed (`![[target]]`): replaces the
- * whole span with real media in every caret state (ADR-034 part C — live
+ * whole span with real media in every caret state (ADR-027 part C — live
  * preview is read-mostly for embeds; the raw syntax is edited in source mode,
  * so unlike bullets/HR there is no WYSIWYM reveal for valid media). Unresolved
  * targets keep the chip fallback, and — because a broken embed still needs

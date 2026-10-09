@@ -1,4 +1,4 @@
-//! Task line scanning for the ADR-041 metadata pass (ADR-048 Phase 1).
+//! Task line scanning for the ADR-034 metadata pass (ADR-040 Phase 1).
 //!
 //! Recognizes markdown checkbox list items (`- [ ]`, `* [ ]`, `1. [ ]`,
 //! indented or behind `>` prefixes), then hands the line content to
@@ -108,7 +108,7 @@ pub(crate) fn scan_task_line_unicode(
 /// Byte bounds of the line containing byte `i`. The line NUMBER comes from
 /// the caller's monotonic counter — recomputing it here meant a full
 /// `memchr_iter` rescan of everything before the line for every task line
-/// (O(T × L) file cost for T task lines; see ADR-041 hot path).
+/// (O(T × L) file cost for T task lines; see ADR-034 hot path).
 fn line_bounds(bytes: &[u8], i: usize) -> (usize, usize) {
     let line_start = bytes[..i]
         .iter()
@@ -168,7 +168,7 @@ fn push_task(meta: &mut FileMetadata, task: TaskData) {
     meta.tasks.push(task);
 }
 
-/// Checkbox status character → `TaskStatus` (ADR-048 §2.2). Unknown symbols
+/// Checkbox status character → `TaskStatus` (ADR-040 §2.2). Unknown symbols
 /// are treated as `Todo`; their "Unknown" status name is a Phase 2 concern.
 fn status_from_char(c: u8) -> TaskStatus {
     match c {

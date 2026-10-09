@@ -1,4 +1,4 @@
-//! basalt-kanban — the Obsidian Kanban plugin board format engine (ADR-050).
+//! basalt-kanban — the Obsidian Kanban plugin board format engine (ADR-042).
 //!
 //! A dedicated crate mirroring the house layout (`basalt-task`,
 //! `basalt-graph`, `basalt-drawing`). It is the board's "StateManager":
@@ -21,7 +21,7 @@ pub use types::{Archive, Card, CardMetadata, KanbanBoard, Lane, LaneEntry};
 /// Marker-authoritative classification: true when the content is a
 /// `kanban-plugin: board|list|table` note that parses structurally with
 /// confidence. Anything else (plain note, malformed frontmatter, lanes after
-/// the archive) fails soft → the router opens it as markdown (ADR-050 §2.7).
+/// the archive) fails soft → the router opens it as markdown (ADR-042 §2.7).
 pub fn is_kanban_content(content: &str) -> bool {
     match parse_kanban(content) {
         Ok(board) => board.has_kanban_marker(),

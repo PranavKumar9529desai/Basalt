@@ -17,7 +17,7 @@ export function splitInstructions(body: string): string[] {
 /**
  * Split a raw line into instruction chunks; `null` when the line cannot be
  * tokenized at all (→ unsupported as a whole). This is the one-line extension
- * over ADR-048 §4.2/`splitInstructions`: "not done limit 20" tokenizes to
+ * over ADR-040 §4.2/`splitInstructions`: "not done limit 20" tokenizes to
  * ["not done", "limit 20"]. Value-consuming filters stay greedy — "tags
  * include #work #urgent" is ONE chunk, while "tags include #work limit 10"
  * splits because its remainder tokenizes as further instructions.

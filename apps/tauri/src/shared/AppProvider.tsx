@@ -153,7 +153,7 @@ interface WorkspaceActions {
 const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 
 /**
- * App context for workbench views (ADR-018): owns the single instance of the
+ * App context for workbench views (ADR-011): owns the single instance of the
  * cross-feature composition (vault tree + useWorkspace) and exposes
  * it via context instead of prop drills — the role Obsidian's `app` object
  * plays for its views, and the surface future plugins will receive. Mount

@@ -1,7 +1,7 @@
 /**
  * Paste cleaning — strip terminal/UI artifacts from pasted text so notes
  * don't fill with ANSI codes, trailing padding, chrome glyphs, or markdown a
- * terminal renderer flattened (ADR-055).
+ * terminal renderer flattened (ADR-047).
  *
  * Pure + zero-dependency. Two levels (CONTEXT.md "Paste & clipboard model"):
  * - safe (default, Ctrl/Cmd+V): mechanical artifact stripping only — never

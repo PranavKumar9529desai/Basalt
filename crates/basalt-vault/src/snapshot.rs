@@ -1,4 +1,4 @@
-//! Graph snapshot construction for the force simulation (ADR-044/ADR-021).
+//! Graph snapshot construction for the force simulation (ADR-036/ADR-014).
 //!
 //! Lives in `basalt-vault` (not `basalt-graph`) because it is a pure
 //! projection of `Vault` state — arena strings, metadata cache, forward links,
@@ -42,7 +42,7 @@ pub struct GraphNodeMeta {
     /// Connected-component id (union-find over the snapshot graph); lets the
     /// frontend auto-color clusters without re-deriving topology on the client.
     pub cluster: u32,
-    /// Indexed leaf kind (ADR-052): `"markdown" | "drawing" | "canvas" |
+    /// Indexed leaf kind (ADR-044): `"markdown" | "drawing" | "canvas" |
     /// "kanban"`. Absent for tag nodes and unclassified paths — the frontend
     /// resolves those through the backend instead of guessing. Skipped when
     /// `None` so the 25k-node JSON stays compact.
@@ -301,7 +301,7 @@ pub fn build_graph_snapshot(
     })
 }
 
-/// Serialize a `GraphSnapshot` to compact binary IPC bytes (ADR-044).
+/// Serialize a `GraphSnapshot` to compact binary IPC bytes (ADR-036).
 ///
 /// Layout:
 /// - `0..4`: `b"BGRP"` magic

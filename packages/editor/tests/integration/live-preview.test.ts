@@ -11,7 +11,7 @@
  * behaves like an unfocused editor for block widgets. The WYSIWYG reveal remains:
  * a block widget/header is only rendered when the caret is OUTSIDE the block.
  * Reading mode forces full render regardless of caret — the never-raw invariant
- * under ADR-029.
+ * under ADR-022.
  */
 import { describe, expect, it } from "vitest";
 import { testMarkdownFixture } from "../_helpers";

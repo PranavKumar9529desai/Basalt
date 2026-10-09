@@ -1,6 +1,6 @@
 /**
  * Live-preview orchestration — the incremental/lazy machinery around the
- * single decoration field (ADR-019, ADR-029), exercised through a real
+ * single decoration field (ADR-012, ADR-022), exercised through a real
  * EditorView (the fixture builders don't drive update paths):
  *
  * 1. Docs under the 48KB lazy threshold always full-rebuild synchronously —

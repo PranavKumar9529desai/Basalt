@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-// The C-ABI WebAssembly force-graph worker (ADR-038 §3 graph split, moved
+// The C-ABI WebAssembly force-graph worker (ADR-031 §3 graph split, moved
 // from components/GraphWorker.ts). Loads the Rust->wasm force graph in a web
 // worker, ticks it off the main thread, and posts position buffers back for
 // the canvas to draw.

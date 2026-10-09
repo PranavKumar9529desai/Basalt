@@ -1,7 +1,7 @@
 # basalt-canvas — JSON Canvas Format (`.canvas` files)
 
 Parses, serializes, and validates [JSON Canvas v1.0](https://jsoncanvas.org/spec/1.0)
-`.canvas` files — the open infinite-canvas format used by Obsidian (ADR-035).
+`.canvas` files — the open infinite-canvas format used by Obsidian (ADR-028).
 Nodes render in array order by z-index (first = bottom, last = top); groups are
 nodes whose content renders behind other nodes.
 
@@ -61,7 +61,7 @@ not currently enforced.
 
 ## Documentation
 
-- ADR-035: [Infinite Canvas — Spatial Note Layout](../../docs/adr/035-infinite-canvas.md)
+- ADR-028: [Infinite Canvas — Spatial Note Layout](../../docs/adr/028-infinite-canvas.md)
 
 ## Tests
 

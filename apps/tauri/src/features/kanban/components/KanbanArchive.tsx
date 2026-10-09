@@ -1,5 +1,5 @@
 /**
- * Collapsible archive section (ADR-050 §2.8) (ADR-050 §2.8): renders the board's `Archive`
+ * Collapsible archive section (ADR-042 §2.8) (ADR-042 §2.8): renders the board's `Archive`
  * section entries with Restore (back to the first lane) and Delete
  * (permanent). Raw lines inside the archive render as separators.
  */

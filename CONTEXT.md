@@ -8,7 +8,7 @@ glossary (glossary only — no implementation detail).
 
 ## Workspace model
 
-**view**: A side-dock panel (ADR-018 / VS Code sense). Registered in
+**view**: A side-dock panel (ADR-011 / VS Code sense). Registered in
 `viewRegistry` (`app-shell/registrations.ts`).
 _Avoid_: panel, sidebar tab
 
@@ -28,7 +28,7 @@ reading-mode dependencies for the search preview only.
 
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
 
-**pane**: A tab container in the split-layout tree (ADR-032).
+**pane**: A tab container in the split-layout tree (ADR-025).
 _Avoid_: group, panel
 
 **bench pane**: The dedicated split pane benchmark runs mount their fixture
@@ -42,7 +42,7 @@ leaves in — created on first use, torn down + focus restored at run end
 allowed `-Panel` spelling; all other Panel/Sidebar/Strip nouns are banned
 (machine-checked by `oxlint-plugins/basalt-architecture.mjs`).
 
-**dock group**: ADR-051's named cluster of views hosted by a dock
+**dock group**: ADR-043's named cluster of views hosted by a dock
 ("dock group" is the canonical compound — the only allowed `-Group` noun, an
 exception to the one-concept rule; `DockGroupStrip` is its tab strip).
 
@@ -70,12 +70,12 @@ basalt-graph). The tanity index keeps its own `add_document/remove_document`
 
 **vault**: The root folder of notes; indexed by `basalt-vault`.
 
-**frontmatter**: The YAML block at the top of a note; typed per ADR-022
+**frontmatter**: The YAML block at the top of a note; typed per ADR-015
 (`FrontmatterValue`).
 
 **wikilink**: A `[[note]]` link; the source of graph edges and backlinks.
 
-**embed**: `![[...]]` live rendering of media or another note (ADR-034).
+**embed**: `![[...]]` live rendering of media or another note (ADR-027).
 _Avoid_: attachment (that's a raw binary asset).
 
 **backlink**: An inbound wikilink to a note.
@@ -83,26 +83,26 @@ _Avoid_: attachment (that's a raw binary asset).
 **tag**: A `#tag`; indexed with the `tag:` search operator.
 
 **inline title**: The note title rendered from the first H1; the rename
-surface (ADR-023).
+surface (ADR-016).
 
 ## Task model
 
 **task**: A checkbox line with signifiers; parsed into `TaskData` by
-`basalt-task` (ADR-048).
+`basalt-task` (ADR-040).
 
 **signifier**: An emoji marker on a task line (priority, date, recurrence,
 ID, dependency). Emoji is the data format; UI uses SVG glyphs.
 
 **kanban board**: A note with `kanban-plugin: board` frontmatter; parsed and
-serialized by `basalt-kanban` (ADR-050).
+serialized by `basalt-kanban` (ADR-042).
 
 **daily note**: A dated note opened from the calendar or `daily` command
-(ADR-036).
+(ADR-029).
 
 ## Query model
 
 **DQL query**: A fenced `dataview` block executed by `basalt-tables`
-(ADR-027/028/045). _Avoid_: SQL (it is not SQL).
+(ADR-020/028/045). _Avoid_: SQL (it is not SQL).
 
 **query value**: A typed column value (`TypedValue`, including `List` and
 three-valued logic).
@@ -110,9 +110,9 @@ three-valued logic).
 ## Knowledge model
 
 **graph**: The note-link network; `basalt-graph` compute + WebGL2 renderer
-(ADR-021/044).
+(ADR-014/044).
 
-**canvas**: A JSON-Canvas-1.0 spatial note (ADR-035); `basalt-canvas`.
+**canvas**: A JSON-Canvas-1.0 spatial note (ADR-028); `basalt-canvas`.
 _Avoid_: viewport (retired primitive).
 
 **node**: A canvas note — the persisted JSON Canvas entity (text, file,
@@ -138,14 +138,14 @@ guideline primitive.
 canvas drag — a card snaps to the grid or a guideline (`applySnapChanges`/
 `useCanvasScene`).
 
-**drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-047).
+**drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-039).
 
-**index**: The tantivy full-text + nucleo fuzzy search index (ADR-043).
+**index**: The tantivy full-text + nucleo fuzzy search index (ADR-035).
 
-**warm boot**: The two-tier cache load path (`VaultDb` / redb, ADR-046/060);
+**warm boot**: The two-tier cache load path (`VaultDb` / redb, ADR-038/060);
 cold boot scans, warm boot hydrates from the cache.
 
-## Benchmark model (ADR-053)
+## Benchmark model (ADR-045)
 
 **benchmark entry**: A measurable leaf surface registered for the bench
 kernel (`registerBenchmark` in `shared/benchmarks/registrations.ts`); one
@@ -185,7 +185,7 @@ the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 **benchServices**: The only Tauri-touching seam in the framework
 (`shared/benchmarks/services.ts`); kernel + specs stay pure.
 
-## Plugin model (ADR-054)
+## Plugin model (ADR-046)
 
 **plugin**: A WASM component compiled against the versioned WIT world
 (`basalt:plugin@0.2.0`); discovered from `.basalt/plugins/<id>/` directories.
@@ -241,18 +241,18 @@ first-party stopgap, not the contract. Avoid: plugin frontend, leaf app.
 the existing event bus + `dispatch_plugin_event`). No `ui/` dir = generic
 JSON host fallback (`PluginLeafHost`). Avoid: webview container, plugin frame.
 
-## Paste model (ADR-049, ADR-055)
+## Paste model (ADR-041, ADR-047)
 
-**paste mode**: Rich-paste flavor (ADR-049) — `smart`, `keep-formatting`, or
+**paste mode**: Rich-paste flavor (ADR-041) — `smart`, `keep-formatting`, or
 `plain-text`; evaluated per paste by `buildRichPasteChoices` (chooser when
 flavors genuinely differ). Orthogonal to cleaning.
 
-**paste cleaning** (ADR-055): Always-on stripping of terminal artifacts inside
+**paste cleaning** (ADR-047): Always-on stripping of terminal artifacts inside
 the CM6 `pasteExtension` — ANSI/CR/chrome glyphs, unicode whitespace, trailing
 padding, dedent. Never rewrites content. `cleanPaste(text)` in
 `packages/editor`, zero IPC.
 
-**format paste** (ADR-055): The `Cmd/Ctrl+Shift+V` command that rebuilds
+**format paste** (ADR-047): The `Cmd/Ctrl+Shift+V` command that rebuilds
 terminal-flattened markdown on top of safe cleaning — quote bars → `> `,
 line-numbered runs → fenced code, cycled list markers → numbered, prose
 reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
@@ -261,7 +261,7 @@ reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring
   lives in shared/ (types-only exception via `types.ts`).
-- packages/ NEVER touch Tauri, IPC, or Zustand (ADR-003/007).
+- packages/ NEVER touch Tauri, IPC, or Zustand (ADR-002/007).
 - crates/ are pure compute — the Tauri command layer
   (`apps/tauri/src-tauri/src/commands/`) is the only place that binds them to
   the app.

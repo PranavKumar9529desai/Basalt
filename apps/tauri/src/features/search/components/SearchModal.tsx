@@ -26,7 +26,7 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
 interface SearchModalProps {
   /** Called with the matched file path and 1-based line when a result is opened. */
   onOpen: (path: string, line?: number) => void;
-  /** Reading-mode deps for the preview pane (ADR-029 full parity). */
+  /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
 }
 

@@ -1,8 +1,8 @@
 /**
- * THE single renderer for ```tasks query results (ADR-029 principle: live,
+ * THE single renderer for ```tasks query results (ADR-022 principle: live,
  * reading, search preview and PDF export show the same widget bytes).
  *
- * Emits plain DOM markup (no React — packages/editor purity, ADR-007/019):
+ * Emits plain DOM markup (no React — packages/editor purity, ADR-005/019):
  * - `interactive: false` (reading / search preview / PDF): static rows,
  *   `span` checkboxes, no chrome.
  * - `interactive: true` (live preview): the SAME structure plus the native
@@ -12,7 +12,7 @@
  *   widget swaps content in.
  *
  * All styling comes from the shared `TASK_WIDGET_THEME` in
- * `task-query-theme.ts` — one stylesheet for every surface (ADR-002 tokens).
+ * `task-query-theme.ts` — one stylesheet for every surface (ADR-001 tokens).
  */
 import { escapeHtml } from "./utils";
 import type { QueryResult } from "./query-types";

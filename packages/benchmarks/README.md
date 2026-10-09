@@ -83,7 +83,7 @@ one summary: `formatBenchmarkReport(name, rows, notes?)` (one driver's
 a worst-p95 verdict per surface, flagging `⚠ over budget` past 16.67 ms);
 type `BenchmarkSection`.
 
-**registry** — lazy **benchmark entry** registration (ADR-018 pattern):
+**registry** — lazy **benchmark entry** registration (ADR-011 pattern):
 `registerBenchmark(entry)` (throws on duplicate ids), `getBenchmarks()`.
 
 **spec types** — `SurfaceSpec`, `SurfaceKind`, `TierDef`, `PhaseDef`,
@@ -169,10 +169,10 @@ effect — covered by the package's unit tests against pure fakes.
     (`flushSync` for commit timing).
 
 [^2]:
-    ADR-053 — Unified Frontend Benchmark Architecture
-    (`../../docs/adr/053-benchmark-framework.md`), extends ADR-017
-    (`../../docs/adr/017-benchmark-infrastructure.md`).
+    ADR-045 — Unified Frontend Benchmark Architecture
+    (`../../docs/adr/045-benchmark-framework.md`), extends ADR-010
+    (`../../docs/adr/010-benchmark-infrastructure.md`).
 
 [^3]:
-    ADR-020 — Desktop-Tier Performance Architecture
-    (`../../docs/adr/020-desktop-tier-performance.md`).
+    ADR-013 — Desktop-Tier Performance Architecture
+    (`../../docs/adr/013-desktop-tier-performance.md`).

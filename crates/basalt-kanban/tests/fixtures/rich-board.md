@@ -9,7 +9,7 @@ kanban-plugin: board
 ## Backlog (10)
 
 - [ ] Design DnD drop indicator ^dn001
-- [ ] Settings panel per ADR-050 §2.8
+- [ ] Settings panel per ADR-042 §2.8
       acceptance criteria:
       - pointer DnD on WebKitGTK
 - [ ] Archive restore/delete @2026-09-30 #phase5
@@ -24,7 +24,7 @@ kanban-plugin: board
 ## Done
 
 - [x] Grammar research (obsidian-kanban source)
-- [X] ADR-050 accepted
+- [X] ADR-042 accepted
 
 ***
 

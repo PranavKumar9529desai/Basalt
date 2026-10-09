@@ -2,9 +2,9 @@ import { create } from "zustand";
 import type { SettingSectionDef, SettingsGroup } from "../types";
 
 /**
- * SettingsRegistry — dynamic settings-tab registry (ADR-037 §1).
+ * SettingsRegistry — dynamic settings-tab registry (ADR-030 §1).
  *
- * Same pattern as ViewRegistry (ADR-018): sections register by string
+ * Same pattern as ViewRegistry (ADR-011): sections register by string
  * id; the sidebar and panel render whatever is registered. Unlike
  * ViewRegistry this is backed by a Zustand store so the nav re-renders
  * the moment a plugin registers/unregisters its tab (enabling the

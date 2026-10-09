@@ -13,7 +13,7 @@ import { frontmatterValuesEqual, isNullValue } from "./utils";
 /**
  * Inline live frontmatter editor. Replaces the YAML frontmatter block in the
  * editor canvas (a CodeMirror replacement decoration) without altering the
- * document — surgical span edits stay valid (ADR-022 rule 4). Edits dispatch
+ * document — surgical span edits stay valid (ADR-015 rule 4). Edits dispatch
  * through the injected `edit` callback; the model re-parses and the widget
  * re-renders.
  */
@@ -68,7 +68,7 @@ export class FrontmatterWidget extends WidgetType {
 
   toDOM(_view: EditorView): HTMLElement {
     // The edit callback is view-bound here — never a module-global "active
-    // editor" (ADR-022 rule 10): widget DOM events happen outside CM's update
+    // editor" (ADR-015 rule 10): widget DOM events happen outside CM's update
     // cycle, so dispatching through the owning view is safe and per-pane.
     this.view = _view;
     const root = document.createElement("div");

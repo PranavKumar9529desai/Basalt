@@ -19,7 +19,7 @@ import { testMarkdownFixture } from "../_helpers";
  * returns null. This matters because the editor slices the input to the
  * frontmatter block — if that slice omits the trailing newline after the
  * closing fence, `fm_bounds` returns None and the widget never renders
- * (the ADR-034 regression fixed by `state.doc.lineAt(node.to).to`).
+ * (the ADR-027 regression fixed by `state.doc.lineAt(node.to).to`).
  */
 const stubParser: ParseFrontmatterFn = (
   text: string,

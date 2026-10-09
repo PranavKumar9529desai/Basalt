@@ -1,7 +1,7 @@
 # Basalt Canvas Feature (`features/canvas`)
 
 > **Architectural Reference & Contributor Guide**  
-> Adheres to [ADR-018 (Registry-Driven Workbench)](../../../../../docs/adr/018-registry-driven-workbench.md) and [ADR-035 (Infinite Canvas)](../../../../../docs/adr/035-infinite-canvas.md).
+> Adheres to [ADR-011 (Registry-Driven Workbench)](../../../../../docs/adr/011-registry-driven-workbench.md) and [ADR-028 (Infinite Canvas)](../../../../../docs/adr/028-infinite-canvas.md).
 
 ---
 
@@ -161,7 +161,7 @@ Per repo-wide `AGENTS.md`:
 
 ### 3. Theming & Token Rule
 
-Per [ADR-002](../../../../../docs/adr/002-sat-css-theme-tokens.md):
+Per [ADR-001](../../../../../docs/adr/001-sat-css-theme-tokens.md):
 
 - **NEVER** hardcode hex colors or raw Tailwind colors (e.g. `bg-blue-600`, `border-gray-700`).
 - **ALWAYS** use `--sat-*` theme variables (e.g. `var(--sat-surface-1)`, `var(--sat-layout-border)`, `var(--sat-accent-primary)`).

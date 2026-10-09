@@ -41,7 +41,7 @@ export function createEditorExtensions(config: EditorConfig): Extension[] {
 }
 
 /**
- * Full extension stack for reading mode (ADR-029). Uses the same grammar and
+ * Full extension stack for reading mode (ADR-022). Uses the same grammar and
  * live-preview decoration engine as edit mode, but configured read-only:
  *
  * - All block widgets render rich content (no cursor to reveal raw source).
@@ -76,7 +76,7 @@ export function readingExtensions(config: {
     ...LIVE_PREVIEW_THEME,
     ...livePreviewPlugin,
     // Task widgets render in reading mode + PDF export snapshots too
-    // (ADR-048 §17.1: the edit-mode-only gap). Checkbox clicks dispatch a
+    // (ADR-040 §17.1: the edit-mode-only gap). Checkbox clicks dispatch a
     // doc change; in a print snapshot there are no clicks, so export is
     // unaffected.
     TASK_CHECKBOX_THEME,
@@ -120,7 +120,7 @@ export function readingModeExtras(config: {
 }): Extension[] {
   return [
     // Task chrome (checkbox widgets, priority badges, date/tag chips) must be
-    // present in reading mode too — ADR-048 §17.1 flagged it as edit-only.
+    // present in reading mode too — ADR-040 §17.1 flagged it as edit-only.
     // Checkbox clicks dispatch a doc change, which works on readOnly states
     // (Obsidian parity: toggling in reading mode edits the note).
     TASK_CHECKBOX_THEME,

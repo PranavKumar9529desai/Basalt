@@ -7,7 +7,7 @@ import { useSetting } from "../../features/settings";
 
 /**
  * Calendar view — the right dock's registered view.
- * Shell glue only (ADR-018 view registry pattern): pulls the workspace
+ * Shell glue only (ADR-011 view registry pattern): pulls the workspace
  * `openNote` seam + the shared useCalendar orchestration hook, then hands
  * a fully presentational CalendarView.
  */

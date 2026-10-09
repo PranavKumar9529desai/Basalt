@@ -8,7 +8,7 @@ import {
 import type { LeafServices, LeafTabInfo } from "@workspace/views";
 
 /**
- * Inline note title rendered inside the scroller slot (ADR-023): the note's
+ * Inline note title rendered inside the scroller slot (ADR-016): the note's
  * live title in display mode; clicking it swaps to an edit input with the
  * whole name selected. Enter commits the rename (backend rewrites wikilinks,
  * the shared orchestrator repoints the tab), Esc cancels, and blur commits

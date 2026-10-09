@@ -26,7 +26,7 @@ import { PluginLeafHost } from "./PluginLeafHost";
 import { pluginEventBus } from "./pluginEventBus";
 
 /**
- * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-056, ADR-057).
+ * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-048, ADR-049).
  *
  * Placed in `shared/` per CONVENTIONS §2.3 to mediate between `features/plugins`, `features/tabs`,
  * `commandService`, `viewRegistry`, and `leafRegistry` without violating feature boundaries.
@@ -176,7 +176,7 @@ export function usePluginBridge(): void {
         registerViewOnce(reg);
       }
 
-      // Register custom workspace leaves from the boot snapshot (ADR-057)
+      // Register custom workspace leaves from the boot snapshot (ADR-049)
       for (const leaf of plugin.leaves ?? []) {
         let map = leavesByPlugin.current.get(plugin.id);
         if (!map) {
@@ -220,7 +220,7 @@ export function usePluginBridge(): void {
       }
     }
 
-    // Sync custom leaves on enable / disable (ADR-057)
+    // Sync custom leaves on enable / disable (ADR-049)
     for (const [pluginId, leavesMap] of leavesByPlugin.current) {
       if (activePluginIds.has(pluginId)) {
         for (const reg of leavesMap.values()) {
@@ -403,7 +403,7 @@ export function usePluginBridge(): void {
     runCommand,
   ]);
 
-  // 3. Heartbeat ticker (ADR-056)
+  // 3. Heartbeat ticker (ADR-048)
   // Emits `tick:second` every 1000ms to drive active timers and guest instruments (e.g. Pomodoro)
   // whenever at least one plugin is loaded.
   const hasLoadedPlugins = plugins.some((p) => p.status.kind === "loaded");

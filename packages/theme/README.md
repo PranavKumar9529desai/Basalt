@@ -4,7 +4,7 @@ Design token pipeline for Basalt. JSON token definitions in `tokens/` are
 compiled by `build.ts` into `--sat-*` CSS custom properties
 (`packages/ui/src/styles/globals.css`) and a generated theme registry
 (`themes/manifest.ts`). Every color in the app must come from a `--sat-*`
-variable — no raw hex or Tailwind color classes ([ADR-002](../../docs/adr/002-sat-css-theme-tokens.md)).
+variable — no raw hex or Tailwind color classes ([ADR-001](../../docs/adr/001-sat-css-theme-tokens.md)).
 Exported surface: the `./manifest` subpath (`themes/manifest.ts`) — `themes`
 (`ThemeMeta[]`), `ThemeMeta`, `defaultThemeId`. That is the package's only
 export.
@@ -51,7 +51,7 @@ cd packages/theme && bun run build:tokens
 `apps/tauri/src/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
 `apps/tauri/src/app-shell/ThemeProvider.tsx` and the settings Appearance
-section ([ADR-037](../../docs/adr/037-settings-system-architecture.md)).
+section ([ADR-030](../../docs/adr/030-settings-system-architecture.md)).
 
 ## Token families
 
@@ -135,12 +135,12 @@ Exports:
 
 Consumers import it as `@workspace/theme/manifest`: `ThemeProvider` (theme
 state + `data-theme` application) and the settings Appearance "Base color
-scheme" dropdown ([ADR-037](../../docs/adr/037-settings-system-architecture.md)).
+scheme" dropdown ([ADR-030](../../docs/adr/030-settings-system-architecture.md)).
 
 ## shadcn bridge
 
 `globals.css`'s `:root` block aliases the shadcn/ui CSS variables to SAT
-tokens, so shadcn components resolve through the token system ([ADR-003](../../docs/adr/003-shadcn-radix-over-raw-html.md)):
+tokens, so shadcn components resolve through the token system ([ADR-002](../../docs/adr/002-shadcn-radix-over-raw-html.md)):
 
 ```css
 --background: var(--sat-surface-1);
@@ -166,6 +166,6 @@ The package is `private` / `workspace:*`-consumed; the token/theme sources are
 not runtime exports.
 
 [^palette]:
-    Known limitation (ADR-002): `--sat-palette-*` exists as scaffolding
+    Known limitation (ADR-001): `--sat-palette-*` exists as scaffolding
     for themes sharing one palette entry across roles; components consume the
     semantic/component layers.

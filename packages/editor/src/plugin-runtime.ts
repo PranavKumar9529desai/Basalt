@@ -1,5 +1,5 @@
 /**
- * Declarative CM6 Extension Runtime (ADR-056 / Gap E1).
+ * Declarative CM6 Extension Runtime (ADR-048 / Gap E1).
  *
  * Reconstructs real CM6 Extensions from JSON specs emitted by WASM plugins
  * via `editor::register-extension`.

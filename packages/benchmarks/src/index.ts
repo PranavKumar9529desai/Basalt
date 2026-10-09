@@ -9,7 +9,7 @@
  *                 restoration staircase (unit-tested, headless)
  *    harness.ts — frame/settle/step/collectStats primitives
  *    format.ts  — uniform markdown reports for dev:bench:<id>/dev:bench:all
- *    registry.ts — lazy BenchmarkEntry registration (ADR-018 pattern)
+ *    registry.ts — lazy BenchmarkEntry registration (ADR-011 pattern)
  *    renderMeasure.ts — pure per-region render-cost window recorder, the kth
  *                       consumer-safe bracket any bench can reuse
  */

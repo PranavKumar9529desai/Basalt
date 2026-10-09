@@ -1,4 +1,4 @@
-// GPU force simulation (ADR-044-superseding experiment). Replaces the
+// GPU force simulation (ADR-036-superseding experiment). Replaces the
 // WASM/CPU worker when the GPU supports float color buffers + float blending;
 // the engine falls back to the worker otherwise (see `createSim`).
 //

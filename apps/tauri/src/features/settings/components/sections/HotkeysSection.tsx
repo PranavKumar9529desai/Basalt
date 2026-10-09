@@ -20,7 +20,7 @@ interface HotkeyRow {
 }
 
 /**
- * HotkeysSection — per-command shortcut table (ADR-037 §7.E / spec §5.5).
+ * HotkeysSection — per-command shortcut table (ADR-030 §7.E / spec §5.5).
  *
  * Virtualized list of every registered command with its effective
  * keybinding. Clicking Customize arms a short one-shot recorder: the

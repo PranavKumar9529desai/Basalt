@@ -67,7 +67,7 @@ pub struct PluginModalPayload {
 }
 
 /// Payload for `plugin://ui/open-leaf`: the frontend resolves the leaf type
-/// against `leafRegistry` and opens a main-pane tab (ADR-057).
+/// against `leafRegistry` and opens a main-pane tab (ADR-049).
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginOpenLeafPayload {
@@ -104,7 +104,7 @@ impl RegistryAdapter for AppRegistryAdapter {
         let plugins = self.ports.plugins.clone();
         let cmd = command_id.to_string();
         // Loan the target store so a blocking guest call (e.g. `ui::prompt`)
-        // inside it cannot stall the rest of the host (ADR-054 liveness).
+        // inside it cannot stall the rest of the host (ADR-046 liveness).
         tauri::async_runtime::spawn_blocking(move || {
             if let Err(e) = crate::core::plugins::execute_command_unlocked(&plugins, &cmd) {
                 eprintln!("[plugin] execute_command `{cmd}` failed: {e}");

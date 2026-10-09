@@ -3,7 +3,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 /**
  * Switch — shadcn-style wrapper over @base-ui/react/switch with the
- * --sat theme tokens baked in (ADR-002/003). Accent track when checked,
+ * --sat theme tokens baked in (ADR-001/003). Accent track when checked,
  * sliding white thumb. Visuals adopted from SettingToggle so settings,
  * graph controls, and any future toggle share one look.
  */

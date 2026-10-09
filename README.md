@@ -9,14 +9,14 @@ Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md) and
 
 ```
 packages/              ← Primitives (no Tauri, no business state, no IPC)
-├── ui/                 ← Visual component primitives + shadcn components (ADR-003)
+├── ui/                 ← Visual component primitives + shadcn components (ADR-002)
 ├── editor/            ← CodeMirror 6 markdown editor extensions & theme
-├── views/             ← View & leaf registries + leaf services (ADR-018)
+├── views/             ← View & leaf registries + leaf services (ADR-011)
 ├── commands/          ← CommandService — global command registry
 ├── keybindings/       ← KeybindingService — hotkey resolution + when clauses
 ├── theme/             ← --sat-* CSS token system & themes
-├── graph/             ← WebGL2 graph renderer (ADR-021)
-└── benchmarks/        ← Unified benchmark kernel + declarative specs (ADR-053)
+├── graph/             ← WebGL2 graph renderer (ADR-014)
+└── benchmarks/        ← Unified benchmark kernel + declarative specs (ADR-045)
 
 apps/tauri/src/
 ├── features/          ← Business logic (vault, tabs, editor, search, settings, graph,
@@ -28,21 +28,21 @@ apps/tauri/src/
 crates/                ← Rust compute — 11 domain crates (see crates/README.md)
 ├── basalt-types/      ← Shared domain types (metadata, frontmatter, tasks, value, paths)
 ├── basalt-parser/     ← Zero-AST metadata scanning, frontmatter, link rewrite, DQL grammar
-├── basalt-graph/      ← Wiki-link/tag note graph + force layout (ADR-021)
+├── basalt-graph/      ← Wiki-link/tag note graph + force layout (ADR-014)
 ├── basalt-task/       ← Task line grammar (checkbox ⇄ status, priority, DQL signifiers)
 ├── basalt-vault/      ← In-memory vault, parallel indexing, binary cache, watcher, snapshots
-├── basalt-tables/     ← DQL query execution + task queries (ADR-027/028)
-├── basalt-search/     ← Tantivy full-text + Nucleo fuzzy search (ADR-008)
-├── basalt-canvas/     ← JSON Canvas 1.0 format (standalone, ADR-035)
-├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-047)
-├── basalt-kanban/     ← Obsidian kanban-plugin format (standalone, ADR-050)
-├── basalt-calendar/   ← Calendar note format: marker frontmatter + fenced `ics` (ADR-059)
+├── basalt-tables/     ← DQL query execution + task queries (ADR-020/028)
+├── basalt-search/     ← Tantivy full-text + Nucleo fuzzy search (ADR-006)
+├── basalt-canvas/     ← JSON Canvas 1.0 format (standalone, ADR-028)
+├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-039)
+├── basalt-kanban/     ← Obsidian kanban-plugin format (standalone, ADR-042)
+├── basalt-calendar/   ← Calendar note format: marker frontmatter + fenced `ics` (ADR-051)
 └── basalt-wasm/       ← Standalone WASM bridges (own workspaces)
-    ├── frontmatter-wasm/  ← C-ABI keystroke-path frontmatter parser (ADR-022)
-    └── graph-wasm/        ← C-ABI graph force-layout sim for GraphWorker (ADR-021)
+    ├── frontmatter-wasm/  ← C-ABI keystroke-path frontmatter parser (ADR-015)
+    └── graph-wasm/        ← C-ABI graph force-layout sim for GraphWorker (ADR-014)
 
 plugins/              ← WASM plugin ecosystem (see plugins/README.md)
-├── sdk/              ← Guest SDK — canonical WIT + generate_plugin! macro (ADR-054)
+├── sdk/              ← Guest SDK — canonical WIT + generate_plugin! macro (ADR-046)
 ├── host/             ← wasmtime host — capability-gated runtime, discovery (root workspace member)
 ├── template/         ← Copy-me starter for new plugins
 ├── examples/         ← First-party showcase guests (clipper, views, metrics, pomodoro, leaf-lab)
@@ -86,7 +86,7 @@ bun run verify:wasm       # Verify the graph-wasm C-ABI surface
 `build:debug:quick` is for feature checks on the local machine. It uses
 Tauri/Cargo's debug profile, skips bundling, and therefore avoids the release
 profile's fat LTO, single-codegen-unit build. Append `:bench` to also bake in
-the benchmark commands (`dev:watchdog`, `dev:editor-benchmark`, the ADR-053
+the benchmark commands (`dev:watchdog`, `dev:editor-benchmark`, the ADR-045
 surface suite) on a quick build. Debug Rust timings are not representative —
 use `build:bench` for release-like performance numbers, and a bundled Linux
 target only when packaging is needed.

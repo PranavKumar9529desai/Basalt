@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 
 /**
- * Theme for Mermaid diagram block widgets (ADR-039).
+ * Theme for Mermaid diagram block widgets (ADR-032).
  *
  * Key decisions:
  * - Container uses --sat-surface-2 / --sat-layout-border for consistency with

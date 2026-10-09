@@ -5,7 +5,7 @@ import { useTabsStore } from "../../features/tabs";
 import { useAppContext } from "../../shared";
 
 /**
- * Left-dock Bookmarks section (ADR-018 view registry).
+ * Left-dock Bookmarks section (ADR-011 view registry).
  */
 export function BookmarksView() {
   const { openNote, revealFolder } = useAppContext();

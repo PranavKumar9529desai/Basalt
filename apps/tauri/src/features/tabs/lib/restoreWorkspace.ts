@@ -14,7 +14,7 @@ interface UseTabPersistenceOptions {
 function isTabSnapshot(value: unknown): value is TabsWorkspaceSnapshot {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<TabsWorkspaceSnapshot>;
-  // v2 = split-pane layout root (ADR-032); v1 = legacy flat `panes` format.
+  // v2 = split-pane layout root (ADR-025); v1 = legacy flat `panes` format.
   if (candidate.version === 2) return candidate.root !== undefined;
   if (candidate.version !== 1) return false;
   return (
@@ -42,7 +42,7 @@ export function restoreTabWorkspace({
   const maybeSnapshot = workspace?.[workspaceKey];
   if (!isTabSnapshot(maybeSnapshot)) return;
   useTabsStore.getState().hydrateFromWorkspaceSnapshot(maybeSnapshot);
-  // ADR-051 migration: legacy rightSidebarOpen=true (Tier 3 workspace key)
+  // ADR-043 migration: legacy rightSidebarOpen=true (Tier 3 workspace key)
   // → open the right dock, then zero the key so it can't re-apply on later
   // boots. Only when the snapshot carries no dock layout yet (upgrade path) —
   // a persisted dock state wins over the legacy key.

@@ -1,4 +1,4 @@
-//! Plugin manager IPC (ADR-054). The frontend's plugin-manager settings
+//! Plugin manager IPC (ADR-046). The frontend's plugin-manager settings
 //! section lists plugins, toggles them, and routes palette commands back.
 
 use basalt_plugin_host::PluginId;
@@ -52,7 +52,7 @@ pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) 
         .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
-/// Dispatch an event from the webview into the booted plugin host (ADR-056).
+/// Dispatch an event from the webview into the booted plugin host (ADR-048).
 #[tauri::command]
 pub async fn dispatch_plugin_event(
     event: String,

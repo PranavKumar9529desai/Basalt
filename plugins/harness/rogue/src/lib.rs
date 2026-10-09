@@ -2,7 +2,7 @@
 //! (plugins/host/tests/security_harness.rs).
 //!
 //! A deliberately hostile WASM component that probes every security boundary
-//! the host must enforce (ADR-054 §7 + T18). Every fallible call is logged via
+//! the host must enforce (ADR-046 §7 + T18). Every fallible call is logged via
 //! `logging::log-*` so the harness (and a live observer) can read what the
 //! guest actually saw through its `LogPort`.
 //!

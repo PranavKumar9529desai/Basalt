@@ -7,7 +7,7 @@
 //! The per-token scanners live in sibling modules ([`links`], [`block_ids`],
 //! [`headings_tags`]) as ASCII/Unicode pairs. The duplication is deliberate —
 //! the ASCII fast path must stay a zero-allocation, SIMD-driven hot loop
-//! (ADR-041); collapsing the tiers would push cursor bookkeeping into every
+//! (ADR-034); collapsing the tiers would push cursor bookkeeping into every
 //! token on the hot path.
 
 use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
@@ -60,7 +60,7 @@ fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> usize {
 /// ASCII-tier dispatch: scan the body for every token kind, writing byte
 /// spans directly (byte offset = UTF-16 code unit on pure-ASCII input).
 ///
-/// Also threads a monotonic 1-based `line_no` counter (ADR-041 hot loop):
+/// Also threads a monotonic 1-based `line_no` counter (ADR-034 hot loop):
 /// every `\n` that `i` advances past is counted exactly once, so task span
 /// line numbers cost O(1) amortized instead of the previous per-task prefix
 /// rescan (O(T × L) per file for T task lines).

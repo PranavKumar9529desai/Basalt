@@ -10,7 +10,7 @@ export interface SettingGroupProps {
 
 /**
  * SettingGroup — one tinted settings card (Obsidian `setting-group` /
- * `setting-items`, ADR-037 §2). Renders rows as a single rounded card
+ * `setting-items`, ADR-030 §2). Renders rows as a single rounded card
  * with internal hairlines; the owning list spaces cards (`space-y-6`).
  */
 export function SettingGroup({

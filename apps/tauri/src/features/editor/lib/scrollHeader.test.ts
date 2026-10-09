@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { attachScrollHeader } from "@workspace/editor";
 
 /**
- * Smoke test for the scroller-title insertion (ADR-023). Uses a lightweight
+ * Smoke test for the scroller-title insertion (ADR-016). Uses a lightweight
  * fake view (dom + scrollDOM) so no real CodeMirror instance or layout pass
  * is needed in jsdom.
  */

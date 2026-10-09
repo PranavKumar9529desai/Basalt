@@ -1,5 +1,5 @@
 //! End-to-end host test: boot against a REAL WASM component (the pomodoro
-//! guest from plugins/examples/pomodoro) and assert the ADR-054 loop —
+//! guest from plugins/examples/pomodoro) and assert the ADR-046 loop —
 //! discover, instantiate, init, register contributions, route handle-command,
 //! disable/enable, shutdown.
 

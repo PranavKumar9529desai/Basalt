@@ -1,5 +1,5 @@
 /**
- * DockGroup — one group of dock tabs inside a side dock (ADR-051 "dock
+ * DockGroup — one group of dock tabs inside a side dock (ADR-043 "dock
  * group"). Renders the group strip (tabs + actions + context menu) and the
  * active/keep-alive tab bodies.
  *

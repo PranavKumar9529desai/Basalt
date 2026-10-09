@@ -5,7 +5,7 @@ import { useSettingsModalStore } from "../store";
 import { SettingsFields } from "./layout/SettingsFields";
 
 /**
- * SettingsContent — right content column (ADR-037 §3 / spec §3).
+ * SettingsContent — right content column (ADR-030 §3 / spec §3).
  *
  * Owns the section header (title + description); the body comes from
  * either a custom `component` (Hotkeys, plugin managers) or the

@@ -1,5 +1,5 @@
 /**
- * Board-local UI preferences (ADR-050 §2.8) — display-only, session-scoped,
+ * Board-local UI preferences (ADR-042 §2.8) — display-only, session-scoped,
  * plain zustand like the templates picker store. Explicitly NOT the
  * `%% kanban:settings` codeblock, which v1 treats as read-only verbatim.
  */

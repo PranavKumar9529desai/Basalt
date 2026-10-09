@@ -12,7 +12,7 @@ map: ../plugin-system-map.md
 
 ## Question
 
-Validate the declarative CM6 bridge (ADR-054): can the fixed spec kinds (`decoration`, `keymap`, `state-field`, `view-plugin`) express what real plugins need, and does spec→Extension reconstruction stay cheap (<16ms)?
+Validate the declarative CM6 bridge (ADR-046): can the fixed spec kinds (`decoration`, `keymap`, `state-field`, `view-plugin`) express what real plugins need, and does spec→Extension reconstruction stay cheap (<16ms)?
 
 Build a throwaway prototype:
 
@@ -22,7 +22,7 @@ Build a throwaway prototype:
 
 Measure construction against the 16ms frame budget.
 
-**Resolve:** which kinds survive, what the schema looks like, how the bridge threads through the editor Compartments (ADR-029).
+**Resolve:** which kinds survive, what the schema looks like, how the bridge threads through the editor Compartments (ADR-022).
 
 ## Resolution
 
@@ -34,7 +34,7 @@ with a 6-test suite in `tests/api/plugin-bridge.test.ts`.
 **Schema** (`ExtensionSpec` discriminated union on `kind`):
 
 - `decoration` — CSS class on ranges, or a widget at a point range. Read via
-  `pluginDecorationSpecsFacet` (facet-fed compute, same pattern as ADR-022's
+  `pluginDecorationSpecsFacet` (facet-fed compute, same pattern as ADR-015's
   block-widget kernel — single-pass decoration).
 - `keymap` — key→command bindings, returns true (host calls `commandService.execute`).
 - `state-field` — optional line-decorations via regex; the host scans doc lines
@@ -43,7 +43,7 @@ with a 6-test suite in `tests/api/plugin-bridge.test.ts`.
 - `view-plugin` — event hooks (`create`/`update`/`destroy`), dispatched to the
   plugin's WASM via tokio message-passing.
 
-**Compartment integration (ADR-029):** decoration specs provide their own
+**Compartment integration (ADR-022):** decoration specs provide their own
 `EditorView.decorations.compute` extensions — they slot into the mode
 compartment naturally. The host calls `view.dispatch({ effects: compartment.reconfigure([...existing, ...pluginExts]) })`
 to hot-load/unload plugins without remounting the editor.

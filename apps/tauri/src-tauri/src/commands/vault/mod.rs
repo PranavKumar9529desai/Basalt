@@ -54,7 +54,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
     Ok(VaultSummary { note_count })
 }
 
-/// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-046 Tier 1).
+/// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-038 Tier 1).
 /// Reuses the cached tree from preboot/boot/set_vault if fresh, or walks disk directly.
 #[tauri::command]
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {

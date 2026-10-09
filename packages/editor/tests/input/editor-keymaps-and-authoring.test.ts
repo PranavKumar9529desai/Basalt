@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("Editor keymaps & authoring extensions (Consolidated)", () => {
-  it("prevents default on Backspace and deletes synchronously in-memory (ADR-040 §5)", () => {
+  it("prevents default on Backspace and deletes synchronously in-memory (ADR-033 §5)", () => {
     const { view } = buildEditor("Hello world", 11);
     const prevented = dispatchKey(view, "Backspace");
     expect(prevented).toBe(true);

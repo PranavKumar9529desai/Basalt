@@ -13,7 +13,7 @@ serde_json = "1"
 
 # Standalone workspace so `cargo build --target wasm32-unknown-unknown` here
 # does not pull the whole repo workspace (which cannot build for wasm).
-# Mirrors crates/basalt-wasm/graph-wasm (ADR-009 hyphenated single-responsibility
+# Mirrors crates/basalt-wasm/graph-wasm (ADR-007 hyphenated single-responsibility
 # crates).
 [profile.release]
 opt-level = "z"

@@ -3,7 +3,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 /**
  * Select — shadcn-style wrapper over @base-ui/react/select with the
- * --sat theme tokens baked in (ADR-002/003). Compound API mirrors the
+ * --sat theme tokens baked in (ADR-001/003). Compound API mirrors the
  * base-ui parts (`<Select.Root>`, `<Select.Trigger>`, …) so callers no
  * longer hand-roll the trigger/popup/item markup (previously duplicated
  * in settings, graph controls, and the task modal).

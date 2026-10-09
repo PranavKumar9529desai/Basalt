@@ -5,7 +5,7 @@ import * as React from "react";
 
 /**
  * DropdownMenu — shadcn-style wrapper over @base-ui/react/menu with the
- * --sat theme tokens baked in (ADR-002/003). Replaces hand-rolled
+ * --sat theme tokens baked in (ADR-001/003). Replaces hand-rolled
  * expand panels and any direct @base-ui/react/menu usage in apps/.
  */
 

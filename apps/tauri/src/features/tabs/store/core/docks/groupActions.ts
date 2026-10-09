@@ -5,7 +5,7 @@ import { baseDockState } from "./baseState";
 import { bump } from "./sanitize";
 
 /** Dock group lifecycle: build registry defaults, open/close views, and
- * split/merge groups (ADR-051). */
+ * split/merge groups (ADR-043). */
 export function createGroupActions(
   set: SetState,
 ): Pick<

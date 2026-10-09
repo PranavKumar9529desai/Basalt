@@ -1,5 +1,5 @@
 /**
- * Graph view benchmark spec (ADR-053) — the live vault note-link graph on
+ * Graph view benchmark spec (ADR-045) — the live vault note-link graph on
  * the real 25k vault. Measures the surfaces that were flagged "almost
  * non-usable at 25k":
  *   - open-cold: worker boot (wasm lazy init) + binary snapshot reload +

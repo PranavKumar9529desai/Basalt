@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /**
- * TTI instrumentation (ADR-017 counterpart on the boot path).
+ * TTI instrumentation (ADR-010 counterpart on the boot path).
  *
  * Marks are collected at key startup points (module eval, router loader,
  * first workspace paint) and merged with the Rust-side phase timings that

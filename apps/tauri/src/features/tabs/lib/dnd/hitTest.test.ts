@@ -26,7 +26,7 @@ describe("hitTest", () => {
     resetHitTesting();
   });
 
-  describe("pointer-event drag (WebKitGTK path, ADR-032)", () => {
+  describe("pointer-event drag (WebKitGTK path, ADR-025)", () => {
     it("dragging past the threshold starts the drag and exposes hoverTarget", () => {
       const { result } = renderHook(() => useTabDnD());
       const { paneId } = seedPane(["a", "b", "c"]);

@@ -1,7 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 
 /**
- * Scroller-injected title slot (ADR-023): inserts a full-width block as the
+ * Scroller-injected title slot (ADR-016): inserts a full-width block as the
  * FIRST child of `.cm-scroller` (before `.cm-content`), so it scrolls with
  * the document while CodeMirror stays the sole scroll owner — 5k-line
  * virtualization and the controller's scroll-top logic are untouched.

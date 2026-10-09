@@ -1,4 +1,4 @@
-//! ADR-021 Phase 1 acceptance gate: a single `ForceGraph::step()` must stay within
+//! ADR-014 Phase 1 acceptance gate: a single `ForceGraph::step()` must stay within
 //! the 60fps budget (≤16.6ms) at 5k and 25k nodes. Barnes-Hut repulsion is
 //! O(n log n), so 25k is the binding constraint (AGENTS.md ≥25k fixture rule).
 //! Uses the default `GraphParams` (theta = 2.0), which clears the gate with
@@ -35,7 +35,7 @@ fn synthetic_graph(n: usize, links_per_node: usize) -> NoteGraph {
 
 /// Like `synthetic_graph`, but also assigns each note `tags_per_node` tags drawn
 /// from a bounded nested-tag namespace, so the graph contains the tag tree
-/// (parent->child edges + note->leaf edges). Exercises the ADR-021 tag path at
+/// (parent->child edges + note->leaf edges). Exercises the ADR-014 tag path at
 /// scale; the node count then exceeds `n` by the number of distinct tag nodes.
 fn synthetic_graph_tagged(n: usize, links_per_node: usize, tags_per_node: usize) -> NoteGraph {
     let mut arena = StringArena::new();

@@ -1,4 +1,4 @@
-//! Integration tests for the task query engine (ADR-048).
+//! Integration tests for the task query engine (ADR-040).
 
 use basalt_tables::execute_query;
 use basalt_tables::QueryResult;

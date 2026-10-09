@@ -6,7 +6,7 @@ import { usePluginsStore } from "../store";
 /**
  * PluginModalDialog — surfaces modal dialogs triggered by WASM plugins calling `ui::show_modal(title, body)`.
  *
- * Adheres strictly to ADR-003 (Radix/shadcn primitives) and ADR-002 (--sat-* theme variables).
+ * Adheres strictly to ADR-002 (Radix/shadcn primitives) and ADR-001 (--sat-* theme variables).
  */
 export function PluginModalDialog() {
   const activeModal = usePluginsStore((s) => s.activeModal);

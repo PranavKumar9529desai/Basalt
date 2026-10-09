@@ -25,7 +25,7 @@ class ExtendedTaskLeafParser implements LeafBlockParser {
 }
 
 /**
- * ADR-033 grammar manifest: task-list statuses.
+ * ADR-026 grammar manifest: task-list statuses.
  *
  * The base @lezer/markdown GFM `TaskList` block parser only emits a
  * `TaskMarker` node when the checkbox reads `[ ]`, `[x]`, or `[X]`

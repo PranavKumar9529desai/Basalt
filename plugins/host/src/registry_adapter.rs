@@ -1,5 +1,5 @@
 //! Registry adapter: bookkeeping for plugin contributions routed from WIT
-//! `ui.*` / `editor.*` calls into the ADR-018 registries via ports.
+//! `ui.*` / `editor.*` calls into the ADR-011 registries via ports.
 
 use crate::types::{PluginId, PluginLeafInfo};
 use std::collections::HashMap;
@@ -93,7 +93,7 @@ impl ContributionRegistry {
     ) {
         let mut leaves = self.leaves.lock().expect("registry mutex poisoned");
         if let Some(existing) = leaves.get(leaf_type) {
-            // A leaf type is owned by its first registrant (ADR-057, mirrors
+            // A leaf type is owned by its first registrant (ADR-049, mirrors
             // the global-unique viewType convention): a second plugin must
             // not hitchhike on or hijack it. Same-owner re-registration
             // (re-init after enable) still refreshes the metadata.
@@ -148,7 +148,7 @@ impl ContributionRegistry {
             .map(|(view, (_, title, icon))| (view.clone(), title.clone(), icon.clone()))
             .collect()
     }
-    /// Custom leaves a plugin registered via `ui::register-leaf` (ADR-057).
+    /// Custom leaves a plugin registered via `ui::register-leaf` (ADR-049).
     /// `ui_dir` resolves when `<plugin_dir>/ui/index.html` exists — the
     /// bundled self-contained renderer the frontend mounts in an iframe.
     pub fn leaves_of(&self, plugin: &PluginId) -> Vec<PluginLeafInfo> {
@@ -171,7 +171,7 @@ impl ContributionRegistry {
     }
 
     /// Which plugin owns this leaf type, if any — `ui::open-leaf` may only
-    /// open a leaf the CALLING plugin registered (ADR-057).
+    /// open a leaf the CALLING plugin registered (ADR-049).
     pub fn owner_of_leaf(&self, leaf_type: &str) -> Option<PluginId> {
         self.leaves
             .lock()

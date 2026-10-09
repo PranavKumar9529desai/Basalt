@@ -1,4 +1,4 @@
-//! Create/edit task modal (ADR-048). Tasks ARE text: submit composes the
+//! Create/edit task modal (ADR-040). Tasks ARE text: submit composes the
 //! canonical checkbox line (`buildTaskLine`) and dispatches it into the
 //! active editor at the caret (create) or in place of the target line
 //! (edit). The editor doc — not an IPC write — is the single file writer,

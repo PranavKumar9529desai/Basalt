@@ -36,7 +36,7 @@ pub struct FileMetadata {
     pub tasks: Vec<TaskData>,
 
     /// Leaf kind (markdown/drawing/canvas/kanban) — materialized at index
-    /// time by `basalt-vault::classify_leaf` (ADR-052). `None` for notes
+    /// time by `basalt-vault::classify_leaf` (ADR-044). `None` for notes
     /// whose classification has not been computed yet (old caches, or a file
     /// created after indexing) — consumers fall back to backend resolution.
     #[serde(default)]

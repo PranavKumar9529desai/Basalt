@@ -1,4 +1,4 @@
-//! Spatial quadtree for O(n log n) Barnes-Hut repulsion (ADR-038 §3 split of
+//! Spatial quadtree for O(n log n) Barnes-Hut repulsion (ADR-031 §3 split of
 //! force_graph.rs).
 //!
 //! Arena-based (`Vec<Quad>`) and rebuilt every step from current positions,

@@ -49,7 +49,7 @@ Customize the physical layout simulation:
 
 ---
 
-## WASM Simulation Engine (ADR-044)
+## WASM Simulation Engine (ADR-036)
 
 In JavaScript-based tools, calculating n-body forces for thousands of nodes results in stuttering animations and high CPU temperature.
 

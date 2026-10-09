@@ -12,8 +12,8 @@ import { createNavigationSlice, type NavigationSlice } from "./core/navigation";
 
 /**
  * Core slice — all tab state mutations across one store, composed from the
- * per-concern slices (ADR-038): open/close tabs, pane splits/moves, pin
- * logic, and persistence snapshot sync. The layout tree (ADR-032) is the
+ * per-concern slices (ADR-031): open/close tabs, pane splits/moves, pin
+ * logic, and persistence snapshot sync. The layout tree (ADR-025) is the
  * single source of truth: every mutation targets the active leaf's
  * `tabGroup` (resolved via `activePaneId`) or the leaf containing the
  * affected tab. There is no derived flat pane anymore.

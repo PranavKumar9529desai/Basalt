@@ -9,7 +9,7 @@ use super::types::TaskFilter;
 // ---------------------------------------------------------------------------
 
 /// ASCII fast-path, case-insensitive `contains`. Zero allocation for the
-/// common ASCII case (byte-window scan + `eq_ignore_ascii_case`, ADR-030);
+/// common ASCII case (byte-window scan + `eq_ignore_ascii_case`, ADR-023);
 /// falls back to Unicode-aware (allocating) matching if either side has
 /// non-ASCII text, preserving the old `to_lowercase().contains()` semantics.
 pub(crate) fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
@@ -35,7 +35,7 @@ pub(crate) fn equals_ignore_case(a: &str, b: &str) -> bool {
 }
 
 /// A filter with its per-task work hoisted OUT of the retain loop
-/// (ADR-030): `value_lower` and the normalized status target are computed
+/// (ADR-023): `value_lower` and the normalized status target are computed
 /// once per query, not once per task — the old `matches_filter` rebuilt
 /// `filter.value.to_lowercase()` for every task, one heap allocation per
 /// task per filter.

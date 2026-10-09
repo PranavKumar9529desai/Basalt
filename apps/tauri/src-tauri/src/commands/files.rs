@@ -30,7 +30,7 @@ pub fn open_note(path: String) -> AppResult<String> {
 
 /// Write content to a markdown file and re-index it in the vault.
 /// Save a markdown file — the WRITE CHOKE POINT for editor autosaves
-/// (ADR-018 follow-up: single source of truth for file changes).
+/// (ADR-011 follow-up: single source of truth for file changes).
 ///
 /// Contract:
 ///   - Registers the path as a SELF-WRITE before touching disk, so the OS

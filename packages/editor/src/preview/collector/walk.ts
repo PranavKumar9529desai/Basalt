@@ -1,5 +1,5 @@
 /**
- * Live Preview — the fused pre-order tree walk (ADR-038 split of
+ * Live Preview — the fused pre-order tree walk (ADR-031 split of
  * live-preview.ts).
  *
  * `buildPreviewState` runs the single decoration walk over the syntax tree
@@ -7,7 +7,7 @@
  * skeleton: fast-skips, heading-7 candidate tracking, code-block handling,
  * the monotonic containment check, the ensureSyntaxTree budget, and the
  * pipeline tail (frontmatter fallback, heading-7 line classes, range sort).
- * Node-type category dispatch lives in `./dispatch`; pipeline invariants (ADR-019) in live-preview.ts.
+ * Node-type category dispatch lives in `./dispatch`; pipeline invariants (ADR-012) in live-preview.ts.
  */
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
@@ -84,7 +84,7 @@ export function buildPreviewState(
     };
   }
 
-  // Block-widget specs are read once per rebuild (ADR-019 rule 2 — dispatch
+  // Block-widget specs are read once per rebuild (ADR-012 rule 2 — dispatch
   // happens inside this single walk). New widget types contribute here; they
   // never add another tree pass.
   const specs = blockWidgetsFor(state);
@@ -111,7 +111,7 @@ export function buildPreviewState(
         return;
       }
 
-      // Track potential heading-7 lines when encountering Paragraph nodes (ADR-040)
+      // Track potential heading-7 lines when encountering Paragraph nodes (ADR-033)
       if (name === "Paragraph") {
         if (node.from < node.to) {
           const sample = doc.sliceString(
@@ -171,7 +171,7 @@ export function buildPreviewState(
         return false;
       }
 
-      // 3. Monotonic code block containment check (O(log N) -> amortized O(1), ADR-040)
+      // 3. Monotonic code block containment check (O(log N) -> amortized O(1), ADR-033)
       if (
         ctx.codeBlockRanges.length > 0 &&
         isInCodeBlockMonotonic(node.from, ctx.codeBlockRanges, codeBlockCursor)
@@ -179,7 +179,7 @@ export function buildPreviewState(
         return false;
       }
 
-      // 4. Fast category dispatch (ADR-040) — node-type handlers in ./dispatch (true = don't descend)
+      // 4. Fast category dispatch (ADR-033) — node-type handlers in ./dispatch (true = don't descend)
       if (
         dispatchNodeCategory(
           name,

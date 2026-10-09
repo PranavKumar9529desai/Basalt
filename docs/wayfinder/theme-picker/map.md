@@ -14,7 +14,7 @@ Reaching the end of this map:
 2. Each carousel card shows a crisp, token-accurate miniature Basalt window (file tree, tab bar, editor with syntax highlighting, ribbon, status bar).
 3. Stepping through themes dynamically morphs the background vault in real time.
 4. Pressing `Enter` commits the theme to settings and storage; pressing `Escape` cleanly restores the previous theme.
-5. All overlay code is lazy-loaded (zero impact on boot time per ADR-020).
+5. All overlay code is lazy-loaded (zero impact on boot time per ADR-013).
 
 ## Notes
 

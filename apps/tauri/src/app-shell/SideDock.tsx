@@ -1,5 +1,5 @@
 /**
- * SideDock — registry-driven side dock (ADR-018 + ADR-051). Hosts dock
+ * SideDock — registry-driven side dock (ADR-011 + ADR-043). Hosts dock
  * groups (DockGroup) that render registered dock views; group/tab chrome
  * lives in ./DockGroup and ./DockTab so each concern stays small.
  *
@@ -44,7 +44,7 @@ export function SideDock({ side, className }: SideDockProps) {
     if (!dock) dockBuildDefaults(side);
   }, [dock, dockBuildDefaults, side]);
 
-  // Collapsed stays mounted (ADR-051 parity): DockPanel animates width → 0
+  // Collapsed stays mounted (ADR-043 parity): DockPanel animates width → 0
   // so the grid column slides shut; the header-band toggle and ribbon
   // commands (dock:open.*) expand + activate.
   if (!dock) return null;

@@ -1,4 +1,4 @@
-//! Leaf Lab — custom main-pane leaf showcase (Track 2 / ADR-057).
+//! Leaf Lab — custom main-pane leaf showcase (Track 2 / ADR-049).
 //!
 //! Proves `ui::register-leaf` end-to-end from the guest side and exercises the
 //! live-update contract of `shared/PluginLeafHost`: the host container listens
@@ -78,7 +78,7 @@ impl Guest for LeafLab {
         // The core of the showcase: register the custom main-pane leaf. The
         // host records it into `PluginInfo.leaves` and emits
         // `plugin://registry/leaf` to the webview so the frontend can
-        // `leafRegistry.register` it (ADR-057).
+        // `leafRegistry.register` it (ADR-049).
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[], LEAF_ICON);
 
         ui::register_command("basalt.leaflab:open-dashboard", "Open Leaf Lab Dashboard");

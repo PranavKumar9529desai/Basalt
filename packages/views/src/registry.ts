@@ -1,7 +1,7 @@
 import type { ViewDescriptor, ViewSide } from "./types";
 
 /**
- * ViewRegistry — central registry of workbench views (ADR-018).
+ * ViewRegistry — central registry of workbench views (ADR-011).
  *
  * Same pattern as CommandService: providers register by string key,
  * consumers (side docks) look up by string key. The registry never

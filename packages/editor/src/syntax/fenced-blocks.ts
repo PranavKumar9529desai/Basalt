@@ -19,7 +19,7 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * `registerFencedBlockTag(tag, nodeName)` — the merged map builds the ONE
  * tagged-fence parser via `createFencedBlocksExtension(allFencedBlockTags())`
  * inside `createBasaltGrammar()`, so a new block language needs no new regex
- * anywhere (```` ```kanban ````, ADR-050, is one register call + a widget
+ * anywhere (```` ```kanban ````, ADR-042, is one register call + a widget
  * manifest that matches its typed node).
  *
  * Any tag outside the mapping falls through to the base `FencedCode` parser
@@ -28,7 +28,7 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * never mapped to a Basalt widget even before this change, and keeping that
  * behavior means zero surprises for documents using `~~~`.
  */
-/** Built-in fence info tags → typed node names (source rows, ADR-033). */
+/** Built-in fence info tags → typed node names (source rows, ADR-026). */
 export const basaltFencedBlockTags: Readonly<Record<string, string>> = {
   tasks: "TasksQuery",
   task: "TasksQuery",

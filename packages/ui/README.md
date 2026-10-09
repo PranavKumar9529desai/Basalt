@@ -52,7 +52,7 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ### `components/ui/` — primitives (20 files)
 
-Atomic shadcn/Base UI wrappers generated per [ADR-003](#footnotes). Do not
+Atomic shadcn/Base UI wrappers generated per [ADR-002](#footnotes). Do not
 hand-edit; regenerate from shadcn when a primitive needs updating.
 
 | File                | Exports                                                                                                                                                                                      |
@@ -82,7 +82,7 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 
 | Folder             | Public API                                                                                                                                                                                                                                                                                                                                            |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dock/`            | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockHeader` (+ `DockAction`, `DockHeaderActions`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-051. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
+| `dock/`            | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockHeader` (+ `DockAction`, `DockHeaderActions`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-043. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
 | `file-tree/`       | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes**                                                                                                                                        |
 | `ribbon/`          | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`)                                                                                                                                                                                           |
 | `tabs/`            | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabChrome`, `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support                                                                                                                                  |
@@ -158,7 +158,7 @@ the folder barrels).
 - ❌ Never use `@apply` directives
 - ✅ Prefer shadcn/Radix primitives over raw Tailwind markup for anything
   interactive — keyboard nav, ARIA, focus trapping come for free
-  ([ADR-003](#footnotes)); raw Tailwind only where no primitive covers the
+  ([ADR-002](#footnotes)); raw Tailwind only where no primitive covers the
   need (graph canvas, virtualized lists, layout wrappers)
 
 ## Vocabulary
@@ -179,5 +179,5 @@ This package ships the _chrome_ for these concepts; the registries and state
 
 ## Footnotes
 
-[ADR-003](docs/adr/003-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
-[ADR-051](docs/adr/051-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock
+[ADR-002](docs/adr/002-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
+[ADR-043](docs/adr/043-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock

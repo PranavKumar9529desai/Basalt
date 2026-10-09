@@ -8,7 +8,7 @@ Basalt includes built-in document export capabilities to generate publication-re
 
 ---
 
-## Single Renderer Snapshot (ADR-031)
+## Single Renderer Snapshot (ADR-024)
 
 In traditional editors, PDF export often uses a separate rendering pipeline from the live editor, resulting in broken margins, missing diagram fonts, or misaligned math equations.
 

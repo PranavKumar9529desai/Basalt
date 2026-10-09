@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 
 /**
  * Find & Replace panel styling — CM6's default `.cm-search` is light-gray
- * chrome that clashes with the dark shell. Tokens-only (ADR-002), no raw
+ * chrome that clashes with the dark shell. Tokens-only (ADR-001), no raw
  * color literals.
  */
 export const SEARCH_PANEL_THEME = EditorView.baseTheme({

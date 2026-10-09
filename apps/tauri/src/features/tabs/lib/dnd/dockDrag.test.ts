@@ -1,5 +1,5 @@
 /**
- * Dock drag target resolution tests (ADR-051 §3) — pure geometry.
+ * Dock drag target resolution tests (ADR-043 §3) — pure geometry.
  */
 import { describe, expect, it } from "vitest";
 import {

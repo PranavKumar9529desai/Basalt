@@ -1,5 +1,5 @@
 /**
- * Syntax Registry coverage (ADR-033).
+ * Syntax Registry coverage (ADR-026).
  *
  * The registry is the single source of truth for the editor's Lezer grammar.
  * This test enforces its two contracts:

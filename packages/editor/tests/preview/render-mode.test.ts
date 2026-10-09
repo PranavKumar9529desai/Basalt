@@ -1,6 +1,6 @@
 /**
  * Reading mode (renderMode === "reading") must fully render — never reveal raw
- * markdown syntax on the caret line. This guards the ADR-029 single-renderer
+ * markdown syntax on the caret line. This guards the ADR-022 single-renderer
  * regression where the shared live-preview engine kept revealing `# Heading`
  * (and kept tables/DQL raw) because the caret still exists in reading mode.
  *

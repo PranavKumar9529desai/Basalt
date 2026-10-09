@@ -1,7 +1,7 @@
 import type React from "react";
 
 /**
- * Settings domain types (ADR-037).
+ * Settings domain types (ADR-030).
  *
  * The declarative schema (`SettingItemSpec`) + section registry
  * (`SettingSectionDef`) power every settings tab: plugins describe
@@ -86,7 +86,7 @@ export interface SettingSectionDef {
   specs?: SettingItemSpec[];
 }
 
-/** One searchable record in the settings deep-search index (ADR-037 §5). */
+/** One searchable record in the settings deep-search index (ADR-030 §5). */
 export interface SettingSearchEntry {
   sectionId: string;
   sectionLabel: string;

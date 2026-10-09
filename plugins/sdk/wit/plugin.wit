@@ -1,7 +1,7 @@
 // plugin.wit — Basalt Plugin API v0.2.0 (CANONICAL)
 //
 // Source of truth for the plugin contract. Phase 0 WIT, derived from:
-//   - ADR-054 §7 (docs/adr/054-wasm-plugin-host.md) — accepted world
+//   - ADR-046 §7 (docs/adr/046-wasm-plugin-host.md) — accepted world
 //   - T6 prototype corrections (docs/research/plugin-systems/wit/plugin.wit):
 //     reserved-keyword fix (`from-path`/`to-path`), cross-interface `use`
 //     declarations, `types` before consumers, `handle-command` export
@@ -36,7 +36,7 @@ interface plugin {
 }
 
 /// Host-provided vault access. Capability-gated: `vault:read`, `vault:write`.
-/// String paths, not resource handles — host resolves on each call (ADR-054 §7).
+/// String paths, not resource handles — host resolves on each call (ADR-046 §7).
 interface vault {
     /// Read a note's raw markdown. Errors: missing file, not a note.
     read-note: func(path: string) -> result<string, string>;
@@ -60,7 +60,7 @@ interface metadata {
 
 /// Shared records. Declared before consumers (T6 finding).
 interface types {
-    /// Declarative CM6 extension spec (ADR-054 §9). The host reconstructs
+    /// Declarative CM6 extension spec (ADR-046 §9). The host reconstructs
     /// real CodeMirror 6 Extension objects; plugins never ship editor code.
     record extension-spec {
         kind: string,
@@ -86,17 +86,17 @@ interface editor {
 }
 
 interface ui {
-    /// Register a dock view (ADR-018 registry). Capability: `ui:register`.
+    /// Register a dock view (ADR-011 registry). Capability: `ui:register`.
     register-view: func(view-id: string, title: string, icon: string);
-    /// Register a custom main-workspace leaf (ADR-057 registry). Capability: `ui:register`.
+    /// Register a custom main-workspace leaf (ADR-049 registry). Capability: `ui:register`.
     register-leaf: func(leaf-type: string, name: string, extensions: list<string>, icon: string);
-    /// Register a command (ADR-018 command registry).
+    /// Register a command (ADR-011 command registry).
     register-command: func(command-id: string, title: string);
     /// Register a command with a palette icon (Tabler name, same vocabulary
     /// as views/leaves; unknown names fall back to text-only).
     register-command-with-icon: func(command-id: string, title: string, icon: string);
     execute-command: func(command-id: string);
-    /// Open a main-workspace leaf by type (ADR-057). Only leaves registered by
+    /// Open a main-workspace leaf by type (ADR-049). Only leaves registered by
     /// THIS plugin (via `register-leaf`) may be opened. Errors: unknown /
     /// unregistered leaf type, leaf cannot be opened. Capability: `ui:register`.
     open-leaf: func(leaf-type: string) -> result<_, string>;

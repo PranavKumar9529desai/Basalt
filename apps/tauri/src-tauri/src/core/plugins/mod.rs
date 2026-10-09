@@ -1,4 +1,4 @@
-//! Plugin host lifecycle for the app (ADR-054).
+//! Plugin host lifecycle for the app (ADR-046).
 //!
 //! Boots the WASM plugin host against the current vault's `<vault>/.basalt/
 //! plugins` directory and mediates access to it from commands. The vault,

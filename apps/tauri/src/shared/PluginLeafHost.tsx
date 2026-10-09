@@ -10,7 +10,7 @@ export interface PluginLeafHostProps extends LeafProps {
 }
 
 /**
- * PluginLeafHost — dynamic container rendering main-workspace custom leaves (ADR-057).
+ * PluginLeafHost — dynamic container rendering main-workspace custom leaves (ADR-049).
  *
  * Backed by WASM or frontend plugins, listening for updates on `${pluginId}:leaf:${leafType}`
  * and `${pluginId}:leaf:${tab.id}`.

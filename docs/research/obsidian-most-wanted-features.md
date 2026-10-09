@@ -134,8 +134,8 @@ The top-requested features cluster around **six pillars**:
 
 ### What Works (per changelog)
 
-- Parallel indexing + binary cache (ADR-042)
-- Tantivy + Nucleo native search (ADR-043)
+- Parallel indexing + binary cache (ADR-052)
+- Tantivy + Nucleo native search (ADR-035)
 - 25k-note benchmark target
 
 ---
@@ -159,9 +159,9 @@ The top-requested features cluster around **six pillars**:
 | Request                          | Engagement                                          |
 | -------------------------------- | --------------------------------------------------- |
 | **Intelligent Pasting of Lists** | `valuable`, 10 replies, 1,528 views                 |
-| **Inline title rename**          | ADR-023 implemented (scroller-injected React title) |
+| **Inline title rename**          | ADR-016 implemented (scroller-injected React title) |
 | **Mermaid dark/light theme CSS** | Themes category                                     |
-| **HTML rendering in markdown**   | ADR-026 (sanitization pipeline)                     |
+| **HTML rendering in markdown**   | ADR-019 (sanitization pipeline)                     |
 
 ### Plugin Standards (Most Downloaded 2025)
 
@@ -188,7 +188,7 @@ The top-requested features cluster around **six pillars**:
 
 - **Theme builder / generator** — Obsidian lacks this
 - **Per-vault theme** — Not just global
-- **CSS variable inspection** --sat-* tokens (ADR-002)
+- **CSS variable inspection** --sat-* tokens (ADR-001)
 - **Auto dark/light by system** — Partial support
 
 ---
@@ -197,7 +197,7 @@ The top-requested features cluster around **six pillars**:
 
 | Request                              | Context                                      |
 | ------------------------------------ | -------------------------------------------- |
-| **WASM plugins**                     | ADR-054/056/057 in progress (wasmtime + WIT) |
+| **WASM plugins**                     | ADR-046/056/057 in progress (wasmtime + WIT) |
 | **Plugin API stability**             | Breaking changes each major version          |
 | **Core adoption of popular plugins** | Dataview, Tasks, Kanban, Excalidraw          |
 | **Plugin sandbox/permissions**       | Security model                               |
@@ -284,7 +284,7 @@ Recurring top-level comments (aggregated):
 
 - [ ] **Real-time collaboration** (CRDT/Yjs) — Obsidian has none
 - [ ] **Web-accessible vault** (read + write) — "Obsidian for Web" 255k views
-- [ ] **Plugin WASM sandbox** — ADR-054 in progress
+- [ ] **Plugin WASM sandbox** — ADR-046 in progress
 - [ ] **Theme generator** — No-code theme builder
 - [ ] **Block/outline editor** — Logseq/RemNote parity
 - [ ] **Spaced repetition** — RemNote killer feature

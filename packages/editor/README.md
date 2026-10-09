@@ -3,13 +3,13 @@
 CodeMirror 6 markdown editing surface for Basalt: live preview, reading
 mode, read-only preview panes, and block widgets, all driven by **one
 registry-assembled Lezer grammar**. The package is pure CM6 primitives —
-**no React, no Tauri IPC, no business state** (ADR-007 layer rule; no source
+**no React, no Tauri IPC, no business state** (ADR-005 layer rule; no source
 file imports React). Two deliberate guarantees shape everything below:
 
 1. **Block widgets render DOM-only** — one HTML emitter per widget, no React
    host, no portal anchors (see [Block widgets](#block-widgets--dom-only-renderer)).
 2. **Syntax is registry-driven** — every Basalt syntax is one manifest folded
-   into a single parser; there is no second grammar list (ADR-033).
+   into a single parser; there is no second grammar list (ADR-026).
 
 ~130 TS modules across `syntax/`, `preview/`, `input/`, `block-widgets/`,
 `frontmatter/`, `styling/`, `perf/`, `lib/` (see [Architecture](#architecture)).
@@ -26,7 +26,7 @@ Exported surface: a barrel (`src/index.ts`, pinned exactly by
 
 ````ts
 import {
-  attachScrollHeader, // ADR-023 title slot into .cm-scroller
+  attachScrollHeader, // ADR-016 title slot into .cm-scroller
   activeNoteTitle, // title of the focused (else first) markdown editor
   buildTaskLine, // canonical "- [x] …" line (Rust serializer mirror)
   clearEditorCaches, // drop all editor-rendered content caches
@@ -37,7 +37,7 @@ import {
   createEditorExtensions, // the full production stack
   findActiveMarkdownEditor, // focused (else first visible) EditorView
   handleTagsInLine, // #tag marks for one line, skips code blocks
-  readingExtensions, // full reading-mode stack (ADR-029)
+  readingExtensions, // full reading-mode stack (ADR-022)
   readingModeExtras, // reading-only pieces for the mode compartment
   refreshBlockWidgets, // refresh live tasks + DQL widgets in place
   refreshTaskQueryWidgets, // refresh live ```tasks widgets in place
@@ -66,9 +66,9 @@ contract — new external imports must update both `src/index.ts` and the test.
 - `createEditorExtensionGroups(config): EditorExtensionGroups` — the same
   stack partitioned into seven named groups (`base`, `syntax`, `input`,
   `livePreview`, `suggestions`, `links`, `blockWidgets`) so the typing
-  benchmark can attribute per-keystroke cost (ADR-019/040). The union of all
+  benchmark can attribute per-keystroke cost (ADR-012/040). The union of all
   groups equals the full stack.
-- **Markdown authoring keymaps (ADR-040 §5):** The `input` group registers custom keymaps
+- **Markdown authoring keymaps (ADR-033 §5):** The `input` group registers custom keymaps
   (`fencesKeymap`, `tableNavigationKeymap`, `foldKeymap`, `historyKeymap`)
   followed by `markdownKeymap` (Obsidian-parity list continuation on Enter, double-Enter
   list exit, Backspace list unindent via `deleteMarkupBackward`), `closeBracketsKeymap`
@@ -99,11 +99,11 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
   table source so the table submenu appears. Pure state capture.
 - `attachScrollHeader(view, slot): () => void` — slots a full-width header
   block as the first child of `.cm-scroller` and sets the `data-basalt-title`
-  layout flag; returns a cleanup. The caller owns the React root (ADR-023).
+  layout flag; returns a cleanup. The caller owns the React root (ADR-016).
 - `buildTaskLine(parts: TaskLineParts): string` — TS mirror of the canonical
   serializer in `crates/basalt-task/src/serializer.rs` (signifier layout
   `- [x] desc 🔺 ➕… 📅… 🆔… #tags`). Tasks are text; the editor is the only
-  file writer (ADR-048).
+  file writer (ADR-040).
 - `handleTagsInLine(lineFrom, lineText, codeBlockRanges, collector)` — scans
   one line for `#tags`, adds `cm-live-tag` marks, skipping code-block ranges.
 - `sanitizeHtml(raw): string` — the one XSS boundary: DOMPurify under the
@@ -144,7 +144,7 @@ not subpaths; the public surface is the barrel only.
 
 ---
 
-## Markdown Syntax Registry (ADR-033)
+## Markdown Syntax Registry (ADR-026)
 
 All Basalt markdown syntax is **one Lezer grammar**, assembled from
 registered `SyntaxManifest`s (`src/syntax/registry.ts`) — never hand-listed
@@ -196,7 +196,7 @@ barrel only:
 | ------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `src/block-widgets/registry.ts` | `registerBlockWidget(spec)`                                  | render any node as an interactive/`dim` widget via the single live-preview walk               |
 | `src/syntax/registry.ts`        | `registerSyntaxManifest(manifest)`                           | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
-| `src/syntax/registry.ts`        | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-050)                    |
+| `src/syntax/registry.ts`        | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-042)                    |
 | `src/facets.ts`                 | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour                                                   |
 
 The live-preview walk routes plugin contributions on every surface: unknown
@@ -233,7 +233,7 @@ preview/input features rely on.
 
 ---
 
-## Single renderer (ADR-029)
+## Single renderer (ADR-022)
 
 The editor uses **one CodeMirror 6 view** for live preview and reading mode:
 same grammar, same `livePreviewField` StateField, same view — only the
@@ -264,9 +264,9 @@ The package itself owns no controller: the app's
 `EditorController.setMode("edit" | "reading")` swaps the compartment without
 recreating the view. In reading mode `handleEmbedNode`
 (`preview/embeds.ts:124`) returns early — the caret-reveal never applies and
-media rendering is deferred to `embedMediaPlugin` (ADR-034). Task checkboxes
+media rendering is deferred to `embedMediaPlugin` (ADR-027). Task checkboxes
 stay clickable on readOnly states (they dispatch a doc change; Obsidian
-parity, ADR-048 §17.1).
+parity, ADR-040 §17.1).
 
 Read-only preview panes (search results) use `previewExtensions()`
 (`editor.ts:57`): grammar + highlighting + live preview + **dim-mode
@@ -281,7 +281,7 @@ interaction.
 Historical note: the widget layer used to mount React islands
 (`TaskQueryBlock.tsx` + a `taskQueryRendererFacet`); that host is gone.
 Block widgets are **DOM-only** end to end — the package kept its purity rule
-(ADR-007) and shaved a React reconciler off every keystroke (ADR-019).
+(ADR-005) and shaved a React reconciler off every keystroke (ADR-012).
 
 For ```tasks, one emitter serves every surface
 (`block-widgets/task-query-html.ts`):
@@ -313,7 +313,7 @@ const isLive = state.facet(renderModeFacet) === "live";
 (`parse` at `task-query-widget.ts:334`); `ignoreEvent` returns `true` so a
 click inside the block never moves the caret into it (only the code-toggle
 reveals raw text). Content stays cached per query text; the refresh functions
-re-render mounted, viewport-visible widgets in place (ADR-040
+re-render mounted, viewport-visible widgets in place (ADR-033
 widget-detachment rule: `toDOM` verifies attachment before painting).
 
 Widget roster (registered via `blockWidgetSpecsFacet` /
@@ -340,7 +340,7 @@ for read-only panes.
 
 ---
 
-## Embeds (ADR-034)
+## Embeds (ADR-027)
 
 `![[…]]` media embeds render through three cooperating pieces:
 
@@ -362,7 +362,7 @@ for read-only panes.
 
 ---
 
-## Live-preview engine (ADR-019 / ADR-040)
+## Live-preview engine (ADR-012 / ADR-033)
 
 `preview/live-preview.ts` owns one `livePreviewField` StateField fed by a
 **single fused pre-order walk** (`preview/collector/`) — every decoration
@@ -381,8 +381,8 @@ The live-preview and input engine incorporates four key performance pillars:
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
 
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
-(`perf/benchmark.ts`): the ADR-019 gate is p95 ≤ 4 ms @ 100 KB full stack;
-ADR-040 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
+(`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
+ADR-033 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
 `perf/watchdog.ts` is the dev main-thread watchdog.
 
 ---
@@ -393,7 +393,7 @@ Organized by conceptual function, not file type:
 
 ```
 src/
-├── syntax/         # Lezer MarkdownConfigs + the SyntaxManifest registry (ADR-033)
+├── syntax/         # Lezer MarkdownConfigs + the SyntaxManifest registry (ADR-026)
 ├── preview/        # Single-pass live-preview engine: live-preview.ts, collector/, scheduler/
 ├── input/          # Interaction: fences.ts (Enter fence seal), table-*, suggestions,
 │                   #   task-list, task-signifiers, context-menu, paste-extension,
@@ -437,13 +437,13 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
 ## ADRs
 
-- ADR-033 Syntax Registry — one grammar, manifest-driven (`docs/adr/033-syntax-registry.md`)
-- ADR-029 Single Renderer — one CM6 view for live + reading (`docs/adr/029-single-renderer-architecture.md`)
-- ADR-034 Embed Rendering (`docs/adr/034-embed-rendering.md`)
-- ADR-019 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/019-editor-decoration-pipeline.md`)
-- ADR-040 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/040-editor-typing-latency-optimization.md`)
-- ADR-022 Frontmatter Engine — widget + facet purity rules (`docs/adr/022-frontmatter-engine.md`)
-- ADR-023 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/023-inline-title-rename.md`)
-- ADR-048 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/048-native-task-management-system.md`)
-- ADR-031 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/031-pdf-export-snapshot-reading-mode.md`)
-- ADR-007 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/007-typescript-rust-responsibilities.md`)
+- ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/026-syntax-registry.md`)
+- ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/022-single-renderer-architecture.md`)
+- ADR-027 Embed Rendering (`docs/adr/027-embed-rendering.md`)
+- ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/012-editor-decoration-pipeline.md`)
+- ADR-033 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/033-editor-typing-latency-optimization.md`)
+- ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/015-frontmatter-engine.md`)
+- ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/016-inline-title-rename.md`)
+- ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/040-native-task-management-system.md`)
+- ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/024-pdf-export-snapshot-reading-mode.md`)
+- ADR-005 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/005-typescript-rust-responsibilities.md`)

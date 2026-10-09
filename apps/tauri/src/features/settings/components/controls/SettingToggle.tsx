@@ -9,7 +9,7 @@ export interface SettingToggleProps {
 }
 
 /**
- * SettingToggle — accessible boolean switch (ADR-037 §3.3 / spec §4.1).
+ * SettingToggle — accessible boolean switch (ADR-030 §3.3 / spec §4.1).
  * Accent track when checked, sliding white thumb. Sized to Obsidian's
  * in-modal toggle (40px); the shared Switch default (36px) stays for
  * compact contexts like graph controls.

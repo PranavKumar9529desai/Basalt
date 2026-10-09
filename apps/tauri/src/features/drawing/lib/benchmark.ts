@@ -1,5 +1,5 @@
 /**
- * Drawing benchmark spec (ADR-053) — drives the live Excalidraw canvas via
+ * Drawing benchmark spec (ADR-045) — drives the live Excalidraw canvas via
  * its imperative API on a tier-scaled `.excalidraw` scene fixture (the
  * exact load path a user opening a drawing feels: read_drawing IPC →
  * JSON.parse → Excalidraw bootstrap):

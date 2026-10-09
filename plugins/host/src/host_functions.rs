@@ -20,7 +20,7 @@ use crate::engine::PluginData;
 pub type WitResult<T> = std::result::Result<T, String>;
 
 /// Resolve a plugin-supplied path against the vault root, confining it to the
-/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-054 §7).
+/// vault (T18 vector 2). Paths are vault-relative by contract (ADR-046 §7).
 /// Absolute paths, `..` escapes, and symlink escapes are rejected — including
 /// a symlinked directory whose target file does not yet exist (writes through
 /// the parent) and a dangling leaf symlink. Fails closed when no vault root is
@@ -140,7 +140,7 @@ impl PluginData {
 
 // Vault ----------------------------------------------------------------
 // Read ops enforce `vault:read`, writes `vault:write`; every path argument is
-// confined to the vault root (ADR-054 §7, T18).
+// confined to the vault root (ADR-046 §7, T18).
 
 impl crate::engine::basalt::plugin::vault::Host for PluginData {
     fn read_note(&mut self, path: String) -> WitResult<String> {
@@ -279,7 +279,7 @@ impl crate::engine::basalt::plugin::metadata::Host for PluginData {
 }
 
 // Storage --------------------------------------------------------------
-// Namespaced by plugin id inside the port (ADR-054 Tier 3); capability
+// Namespaced by plugin id inside the port (ADR-046 Tier 3); capability
 // `storage:kv` gates every read/write.
 
 impl crate::engine::basalt::plugin::storage::Host for PluginData {
@@ -362,7 +362,7 @@ impl crate::engine::basalt::plugin::ui::Host for PluginData {
     fn open_leaf(&mut self, leaf_type: String) -> WitResult<()> {
         self.require_cap(CAP_UI_REGISTER)?;
         // Ownership check: a plugin may only open a leaf IT registered
-        // (ADR-057), so a rogue guest cannot yank another plugin's leaf.
+        // (ADR-049), so a rogue guest cannot yank another plugin's leaf.
         if self.contributions.owner_of_leaf(&leaf_type) != Some(self.id.clone()) {
             return Err(format!(
                 "ui::open_leaf: leaf `{leaf_type}` is not registered by this plugin"

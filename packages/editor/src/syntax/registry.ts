@@ -10,7 +10,7 @@ import {
 } from "./fenced-blocks";
 
 /**
- * Basalt Markdown Syntax Registry (ADR-033) — the single source of truth for
+ * Basalt Markdown Syntax Registry (ADR-026) — the single source of truth for
  * the editor's Lezer grammar.
  *
  * Every Basalt Markdown syntax declares one manifest: the nodes it addresses

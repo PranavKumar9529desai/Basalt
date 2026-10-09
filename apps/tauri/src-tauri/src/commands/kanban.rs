@@ -1,4 +1,4 @@
-//! Kanban board commands (ADR-050 Phase 2): marker-authoritative read/write
+//! Kanban board commands (ADR-042 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
 use std::path::{Path, PathBuf};
@@ -42,7 +42,7 @@ pub struct CreateKanbanResult {
     pub name: String,
 }
 
-/// Leaf-kind resolution for the leaf router (ADR-052). The indexed
+/// Leaf-kind resolution for the leaf router (ADR-044). The indexed
 /// materialization in `FileMetadata::leaf_kind` is the primary source of
 /// truth; only a file created after the last index pass falls back to a live
 /// content read via `basalt_vault::classify_leaf`. Any error (unreadable,

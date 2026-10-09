@@ -1,4 +1,4 @@
-//! Urgency scoring for task management (ADR-048 §4.4).
+//! Urgency scoring for task management (ADR-040 §4.4).
 //!
 //! Composite score combining priority, due-date proximity, scheduled-date
 //! proximity, and recurrence. Higher score = more urgent. Moved from

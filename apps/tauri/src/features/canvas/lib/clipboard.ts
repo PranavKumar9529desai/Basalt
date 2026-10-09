@@ -1,4 +1,4 @@
-// Canvas clipboard — feature-local copy/paste (ADR-049 §Decision 2/3). Two channels:
+// Canvas clipboard — feature-local copy/paste (ADR-041 §Decision 2/3). Two channels:
 // 1. Internal typed store (session-only, module-scope map — the feature owns
 //    its clipboard, no shared-layer imports) carrying node JSON snapshots so
 //    a copy pastes into any canvas and repeats cascade with an offset.

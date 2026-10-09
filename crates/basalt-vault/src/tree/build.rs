@@ -14,7 +14,7 @@ use super::types::{FlatTreeNode, NodeKind};
 struct DirEntry {
     name: String,
     is_file: bool,
-    /// Leaf kind for file nodes (ADR-052); `None` for folders.
+    /// Leaf kind for file nodes (ADR-044); `None` for folders.
     leaf_kind: Option<LeafKind>,
     children: BTreeMap<String, DirEntry>,
 }
@@ -92,14 +92,14 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
 const MAX_SCAN_DEPTH: usize = 64;
 
 /// Walk the vault on disk and emit the flat tree directly — no `Vault` and no
-/// graph state required (ADR-046 Tier 1 / `get_vault_tree`).
+/// graph state required (ADR-038 Tier 1 / `get_vault_tree`).
 /// Semantics mirror `build_flat_tree` so the tree is identical whether it is
 /// sourced from the index or from the filesystem:
 ///   - `.md`/`.markdown`, `.canvas`, and `.excalidraw*` files become file
 ///     nodes (the same set `index_directory` ingests);
 ///   - every on-disk directory (including empty ones) becomes a folder node;
 ///   - symlinks are not followed (`follow_links: false`) and depth is capped
-///     at `MAX_SCAN_DEPTH` (ADR-046 edge-case table);
+///     at `MAX_SCAN_DEPTH` (ADR-038 edge-case table);
 ///   - folders before files, alphabetical within each group.
 ///
 /// Cost is a single `getdents64`-backed walk; no file contents are read.
@@ -161,7 +161,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     out
 }
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
-/// `leaf_kind` lands on the file node this path terminates at (ADR-052);
+/// `leaf_kind` lands on the file node this path terminates at (ADR-044);
 /// intermediate folders always stay `None`.
 fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>) {
     if parts.is_empty() {

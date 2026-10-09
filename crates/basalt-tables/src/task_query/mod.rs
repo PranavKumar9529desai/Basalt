@@ -1,4 +1,4 @@
-//! Task query execution over vault metadata (ADR-048 §4, roadmap §3).
+//! Task query execution over vault metadata (ADR-040 §4, roadmap §3).
 //!
 //! Home of the task query engine — moved here from `basalt-task` (which keeps
 //! the pure task *grammar*: checkbox/status parsing, signifier

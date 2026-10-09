@@ -1,5 +1,5 @@
 /**
- * DockPanel collapse contract (ADR-051) — collapsing animates (stays
+ * DockPanel collapse contract (ADR-043) — collapsing animates (stays
  * mounted, width → 0, hidden, non-interactive) instead of unmounting, so
  * the grid column can slide shut and re-expand without remount cost.
  * This package has no RTL setup file, so cleanup is explicit.

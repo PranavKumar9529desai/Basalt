@@ -27,7 +27,7 @@ export type { TypedValue, QueryResult };
 
 /**
  * Dependency facet — injected by the feature layer so this package stays pure
- * (no Tauri/IPC inside packages/, ADR-007). Calls the `get_tasks` command.
+ * (no Tauri/IPC inside packages/, ADR-005). Calls the `get_tasks` command.
  */
 export const getTasksQueryFacet = Facet.define<
   RunTasksQueryFn | undefined,

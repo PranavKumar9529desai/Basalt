@@ -4,7 +4,7 @@ use basalt_types::LeafKind;
 
 use super::types::{FlatTreeNode, NodeKind};
 
-/// Compact binary serialization for the flat vault tree (ADR-046 Tier 1).
+/// Compact binary serialization for the flat vault tree (ADR-038 Tier 1).
 ///
 /// Encodes 25k nodes in ~550 KB instead of 8 MB JSON, bypassing JSON parsing
 /// and IPC string overhead on the webview thread.

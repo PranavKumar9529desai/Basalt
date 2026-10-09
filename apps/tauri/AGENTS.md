@@ -57,7 +57,7 @@ Two rules that trip up most contributors:
   `app-shell/`. The one exception is type-only imports via a feature's
   `types.ts`.
 - **The shell renders from registries, not hardcoded imports** — new panels and
-  leaves register in `app-shell/registrations.ts` (ADR-018). Never edit
+  leaves register in `app-shell/registrations.ts` (ADR-011). Never edit
   `SideDock.tsx` or the tab renderers to add a view.
 
 Each feature has an `index.ts` barrel — the only legal import surface for other

@@ -1,13 +1,13 @@
 # basalt-tables — DQL Query Execution & Task Queries
 
 Executes Dataview-style **DQL queries** against the vault's indexed metadata
-(ADR-027, ADR-028, ADR-045): parses the query in `basalt-parser`, reads note
+(ADR-020, ADR-021, ADR-037): parses the query in `basalt-parser`, reads note
 metadata from `basalt-vault`, and produces wire-result rows for the frontend.
 This crate is also the **home of task query execution** — the engine moved
 here from `basalt-task`, which keeps only the pure task *grammar*
 (checkbox/status parsing, signifier serialization, urgency scoring) while
 `basalt-tables` runs filters/sorts/limits against the vault and builds
-`QueryResult` rows (ADR-048 §4).
+`QueryResult` rows (ADR-040 §4).
 
 Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 `basalt-task`, `chrono`, `thiserror`, `serde`, `serde_yaml_ng`. Benchmarks use
@@ -22,7 +22,7 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
    determines which frontmatter keys, tags, and links the query touches;
    `build_page_rows_projected` materializes `PageRow`s only for notes matching
    the `FROM` source, cloning frontmatter/tags/links only when requested
-   (ADR-045 §2.1).
+   (ADR-037 §2.1).
 3. **Data commands execute in written order** (Dataview semantics — `LIMIT 5
    SORT ...` limits before sorting, mid-chain `GROUP BY` is legal):
    - `WHERE expr` — retain rows where the expression is truthy
@@ -44,8 +44,8 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 - `execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError>` —
   parse + execute a DQL query. `DqlError` is a thiserror enum with
   `Parse` (from `basalt_parser::ParseError`), `EvaluationLimitExceeded`,
-  `Runtime`, and `Task` (from `TaskQueryError`) variants (ADR-030).
-- Wire-result types (`query` module, serde `snake_case`, ADR-030 §2.3):
+  `Runtime`, and `Task` (from `TaskQueryError`) variants (ADR-023).
+- Wire-result types (`query` module, serde `snake_case`, ADR-023 §2.3):
   - `QueryResult { columns, rows, total }` — `total` is the pre-`LIMIT` row
     count; rows are `Vec<TypedValue>`
   - `QueryColumn { name, type_ }`, `QueryColumnType::{Text, Number, Date,
@@ -82,13 +82,13 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 ## Task Queries
 
 The `task_query` module (src/task_query/) is the only crate in the workspace
-that reads the vault for task data (ADR-048 §4). Key behaviors:
+that reads the vault for task data (ADR-040 §4). Key behaviors:
 
 - **Vault lock is scoped to collection only** — `collect_tasks` /
   `collect_matching_tasks` are the only vault-touching phases; the IPC layer
   drops the lock before running `execute_collected_tasks` off-thread
-  (ADR-046).
-- **Fused collect + filter** (`collect_matching_tasks`, ADR-045 §2.1):
+  (ADR-038).
+- **Fused collect + filter** (`collect_matching_tasks`, ADR-037 §2.1):
   filters evaluate against *borrowed* tasks during iteration; `TaskData`
   clones are created only for survivors. Degenerates to `collect_tasks` with
   no filters.
@@ -98,7 +98,7 @@ that reads the vault for task data (ADR-048 §4). Key behaviors:
   `not done` excludes cancelled tasks.
 - **`sort by happens` keeps undated tasks last** in both directions.
 - **Urgency sorting** uses `basalt_task::calculate_urgency`; sort fields are
-  precomputed once per task (Schwartzian transform, ADR-045 §2.2) and a
+  precomputed once per task (Schwartzian transform, ADR-037 §2.2) and a
   `limit` of `k < n` applies top-K selection (`select_nth_unstable_by`,
   O(N + k log k)).
 - **Column layout is a wire contract** — result columns append (never
@@ -124,15 +124,15 @@ that reads the vault for task data (ADR-048 §4). Key behaviors:
 
 ```sh
 cargo bench --bench query_execution -p basalt-tables   # DQL pipeline (1k/5k/25k vaults)
-cargo bench --bench task_query -p basalt-tables        # task queries (ADR-048 §14.2 gates)
+cargo bench --bench task_query -p basalt-tables        # task queries (ADR-040 §14.2 gates)
 ```
 
 - `benches/query_execution.rs` — `query_execution` group (`table_from_tag`,
-  `list_sort_limit`, ADR-045 `scan_and_filter`, `sort_limit`) and
+  `list_sort_limit`, ADR-037 `scan_and_filter`, `sort_limit`) and
   `aggregation` group.
 - `benches/task_query.rs` — `task_query` group (`collect_all`,
   `status_filter`, `panel_query`) and `urgency_sort_dump` group. Per
-  ADR-048 §14.2, at 25k-note vaults: full task query < 50 ms, urgency sort
+  ADR-040 §14.2, at 25k-note vaults: full task query < 50 ms, urgency sort
   < 10 ms.
 
 An interactive runner is available as `cargo run --example dql_runner -p
@@ -140,9 +140,9 @@ basalt-tables` (populates a demo vault, runs a set of DQL statements).
 
 ## Documentation
 
-- ADR-027: [DQL Query Engine — basalt-tables Crate](../../docs/adr/027-dql-query-engine.md)
-- ADR-028: [DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions](../../docs/adr/028-dql-aggregation.md)
-- ADR-045: [DQL Query Engine Execution & Optimization](../../docs/adr/045-dql-query-engine-execution-and-optimization.md)
-- ADR-048: [Native Task Management System](../../docs/adr/048-native-task-management-system.md) — task query execution (§4)
-- ADR-046: [Instant Two-Tier Boot & Decoupled Indexing Architecture](../../docs/adr/046-instant-two-tier-boot-and-decoupled-indexing.md) — no locks in queries
-- ADR-030: [Rust Crates Quality Refactor](../../docs/adr/030-rust-crates-quality-refactor.md)
+- ADR-020: [DQL Query Engine — basalt-tables Crate](../../docs/adr/020-dql-query-engine.md)
+- ADR-021: [DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions](../../docs/adr/021-dql-aggregation.md)
+- ADR-037: [DQL Query Engine Execution & Optimization](../../docs/adr/037-dql-query-engine-execution-and-optimization.md)
+- ADR-040: [Native Task Management System](../../docs/adr/040-native-task-management-system.md) — task query execution (§4)
+- ADR-038: [Instant Two-Tier Boot & Decoupled Indexing Architecture](../../docs/adr/038-instant-two-tier-boot-and-decoupled-indexing.md) — no locks in queries
+- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/023-rust-crates-quality-refactor.md)

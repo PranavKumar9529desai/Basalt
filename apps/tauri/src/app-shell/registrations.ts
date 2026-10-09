@@ -91,7 +91,7 @@ function MarkdownLeaf(props: LeafProps) {
 }
 
 // Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
-// it out of the startup bundle (ADR-007: lazy-load non-critical panels).
+// it out of the startup bundle (ADR-005: lazy-load non-critical panels).
 const Graph = lazy(() =>
   import("../features/graph").then((m) => ({ default: m.Graph })),
 );

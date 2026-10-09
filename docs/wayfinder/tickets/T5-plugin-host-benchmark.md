@@ -21,7 +21,7 @@ Research + build a standalone throwaway bench crate against wasmtime directly (n
 - Host-call round-trip (WIT call → host function → registry adapter path)
 - Cumulative boot for 10 plugins, 5k vs 25k vault scale
 
-Compare against the app's boot budget (ADR-046 two-tier boot: warm boot targets — the plugin load must not blow it).
+Compare against the app's boot budget (ADR-038 two-tier boot: warm boot targets — the plugin load must not blow it).
 
 **Resolve:** whether Phase 0 numbers meet the boot budget, and whether AOT precompilation (`wasmtime compile` at build time) is required before shipping.
 
@@ -29,9 +29,9 @@ Compare against the app's boot budget (ADR-046 two-tier boot: warm boot targets 
 
 **Verdict: Phase 0 meets the boot budget; AOT recommended, not required.**
 
-- Warm load of 10 plugins = 13.97 ms (1.4 ms/plugin) vs ADR-046 warm TTI < 20 ms —
+- Warm load of 10 plugins = 13.97 ms (1.4 ms/plugin) vs ADR-038 warm TTI < 20 ms —
   fits, but is 70% of the budget, so plugin load stays off the interactive hot
-  path (ADR-054 tokio-blocking-task rule confirmed as a hard requirement).
+  path (ADR-046 tokio-blocking-task rule confirmed as a hard requirement).
 - Cold load = 470 ms (one-time per install/version; disk cache absorbs from 2nd launch).
 - Host-call round trip = 1.38 µs — negligible vs invoke()/editor latency.
 - Epoch interruption at 100 ms ticker: no measurable overhead (1.32 vs 1.39 ms).

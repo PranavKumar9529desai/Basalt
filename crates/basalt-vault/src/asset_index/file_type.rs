@@ -43,7 +43,7 @@ pub fn infer_file_type(filename: &str) -> FileType {
 }
 
 /// Infer MIME type from a filename's extension. Returns a static string so the
-/// hot path performs no allocation (ADR-030 §2.5).
+/// hot path performs no allocation (ADR-023 §2.5).
 pub fn infer_mime_type(filename: &str) -> &'static str {
     let ext = Path::new(filename)
         .extension()

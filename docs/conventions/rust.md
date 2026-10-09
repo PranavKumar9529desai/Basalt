@@ -1,6 +1,6 @@
 # Rust Conventions
 
-> Extracted from CONVENTIONS.md §11–§12 (2026-09-14). §11: Tauri backend boundary (apps/tauri/src-tauri/); §12: domain crates (crates/). Full rationale: ADR-030.
+> Extracted from CONVENTIONS.md §11–§12 (2026-09-14). §11: Tauri backend boundary (apps/tauri/src-tauri/); §12: domain crates (crates/). Full rationale: ADR-023.
 
 The Tauri backend lives in `apps/tauri/src-tauri/` (`src/lib.rs`, `src/commands/`
 for IPC handlers, `src/core/` for shared infrastructure, `src/error.rs` for the
@@ -83,7 +83,7 @@ Rules that follow from this:
 
 These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
-[ADR-030](docs/adr/030-rust-crates-quality-refactor.md).
+[ADR-023](docs/adr/023-rust-crates-quality-refactor.md).
 
 ### 12.1 File & function budgets
 

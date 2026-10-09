@@ -1,5 +1,5 @@
 /**
- * Plugin-extension runtime hand-off (ADR-056).
+ * Plugin-extension runtime hand-off (ADR-048).
  *
  * The CodeMirror-facing builders (`parsePluginExtension` /
  * `buildPluginExtensions`) live in @workspace/editor, whose static graph

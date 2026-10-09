@@ -32,7 +32,7 @@ interface DrawingSavePayload {
 }
 
 /**
- * Drawing load + autosave — the `useCanvasPersistence` policy (ADR-035) in
+ * Drawing load + autosave — the `useCanvasPersistence` policy (ADR-028) in
  * `useDebouncedDocument`; this hook supplies the drawing-shaped callbacks:
  * the viewMode-conditional payload and the scene-aware load with fallback.
  */

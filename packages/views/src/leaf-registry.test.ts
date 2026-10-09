@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LeafRegistry } from "./leaf-registry";
 
-describe("LeafRegistry (ADR-018, ADR-057)", () => {
+describe("LeafRegistry (ADR-011, ADR-049)", () => {
   it("registers and retrieves custom leaves", () => {
     const registry = new LeafRegistry();
     registry.register({

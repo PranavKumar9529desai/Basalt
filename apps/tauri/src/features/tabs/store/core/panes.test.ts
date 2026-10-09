@@ -158,7 +158,7 @@ describe("panes slice", () => {
     }
   });
 
-  it("moveTabToPane moves a tab into another pane and pins it (ADR-032)", () => {
+  it("moveTabToPane moves a tab into another pane and pins it (ADR-025)", () => {
     store.getState().openPinned({ path: "a.md" });
     store.getState().openPinned({ path: "b.md" });
     store.getState().splitActivePane("horizontal"); // clones b into new pane
@@ -211,7 +211,7 @@ describe("panes slice", () => {
     });
   });
 
-  describe("resize sashes (ADR-032 Phase 6)", () => {
+  describe("resize sashes (ADR-025 Phase 6)", () => {
     it("split children start with equal 0.5 sizes", () => {
       store.getState().openPinned({ path: "a.md" });
       store.getState().splitActivePane("vertical");

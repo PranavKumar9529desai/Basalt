@@ -79,10 +79,10 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 
 | Term                     | Means                                                                     | Canonical examples                                  |
 | ------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------- |
-| **view**                 | A side-dock panel (ADR-018 / VS Code sense)                               | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
+| **view**                 | A side-dock panel (ADR-011 / VS Code sense)                               | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
 | **leaf**                 | The content type a tab renders                                            | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
 | **tab**                  | An open item in the tab strip                                             | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
-| **pane**                 | A tab container in the split-layout tree (ADR-032)                        | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
+| **pane**                 | A tab container in the split-layout tree (ADR-025)                        | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
 | **ribbon**               | Far-left quick-access bar                                                 | `Ribbon`, `RibbonItem`                              |
 | **dock**                 | Collapsible side panel host                                               | `SideDock`                                          |
 | **header band**          | The 40px top row of the workspace grid                                    | `HeaderBandRule`                                    |
@@ -99,7 +99,7 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **rep**                  | One measured iteration of a phase (warmup + reps per phase)               | `reps?: number`, `ctx.i` parity                     |
 | **step**                 | One kernel-measured commit/paint (sync or async)                          | `step(fn)`, `stepAsync(fn)`                         |
 | **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                      | `StatRow`, `formatBenchmarkReport`                  |
-| **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-054)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
+| **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-046)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
 | **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle               | `PluginHost::boot()`, `PluginHost`                  |
 | **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin@0.2.0`, `plugin.wit`                 |
 | **capability**           | Manifest-declared permission token enforced at the host seam              | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
@@ -107,8 +107,8 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |
 | **plugin adapter**       | App-side concrete implementation of a plugin port                         | `AppVaultPort`, `AppStoragePort`                    |
 | **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment              |
-| **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-060)      | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
-| **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-046)   | `encode_flat_tree_binary`, `decodeBinaryTree`       |
+| **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-052)      | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
+| **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-038)   | `encode_flat_tree_binary`, `decodeBinaryTree`       |
 
 Rules for every new component, hook, store, and file:
 
@@ -417,7 +417,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 ```
 
 **Migration mandate:** the shadcn migration of hand-rolled UI in `apps/tauri/`
-onto `packages/ui/src/components/ui/` primitives is **complete** (ADR-003).
+onto `packages/ui/src/components/ui/` primitives is **complete** (ADR-002).
 The mandate below is permanent and machine-checked (oxlint plugin
 `oxlint-plugins/basalt-architecture.mjs`, wired as errors in `.oxlintrc.json` —
 a violation fails `bun run lint` and CI):
@@ -519,7 +519,7 @@ skipped by every reader:
 ```
 // ❌ WRONG
 // ---------------------------------------------------------------------------
-// MarkdownLeaf — the registered "markdown" leaf type (ADR-018 Phase 2).
+// MarkdownLeaf — the registered "markdown" leaf type (ADR-011 Phase 2).
 //
 // Performance model:
 //   - ONE EditorView for the whole session; documents are swapped via
@@ -552,17 +552,17 @@ restates the code, delete it.
 
 ### 8.3 ADR references are footnotes, not explanations
 
-`// Per ADR-018 Phase 2, we do X` explains nothing — it outsources the
+`// Per ADR-011 Phase 2, we do X` explains nothing — it outsources the
 explanation to another document the reader must go find. State the reasoning
 in the comment itself; cite the ADR afterwards as provenance:
 
 ```tsx
 // ✅ CORRECT — reasoning inline, ADR as a pointer
 // One view + setState doc-swap keeps undo/cursor alive across tab switches
-// (rationale: ADR-018).
+// (rationale: ADR-011).
 
 // ❌ WRONG — name-drop instead of explanation
-// As decided in ADR-018 Phase 2, this is the registered markdown leaf.
+// As decided in ADR-011 Phase 2, this is the registered markdown leaf.
 ```
 
 A comment must stand alone after the ADR it cites is renamed, superseded,

@@ -1,5 +1,5 @@
 /**
- * docks slice tests (ADR-051) — dock group open/close/activate/reorder,
+ * docks slice tests (ADR-043) — dock group open/close/activate/reorder,
  * split/merge, pin/collapse/width, registry defaults, and persistence
  * round-trip + sanitization. Uses a composed test store and a mocked
  * viewRegistry so defaults and descriptors are deterministic.

@@ -3,7 +3,7 @@ use aho_corasick::AhoCorasick;
 use basalt_types::{ContextLine, Highlight, LineMatch};
 
 /// A case-insensitive multi-term matcher, built once per query and reused
-/// across every document so the automaton isn't rebuilt per doc (ADR-030 §2.5).
+/// across every document so the automaton isn't rebuilt per doc (ADR-023 §2.5).
 #[derive(Clone)]
 pub struct TermMatcher {
     ac: AhoCorasick,

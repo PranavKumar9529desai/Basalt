@@ -11,10 +11,10 @@ import { parseFrontmatterSync } from "./frontmatter-wasm";
 export { initFrontmatterWasm } from "./frontmatter-wasm";
 
 /**
- * Injected synchronous parser for `packages/editor` (ADR-022 rule 2): the
+ * Injected synchronous parser for `packages/editor` (ADR-015 rule 2): the
  * Rust/WASM engine, called inside the decoration state field — never a JS
- * YAML re-implementation (ADR-007). All editor state now flows through the
- * per-view model (ADR-022 rule 10); there is no module-global cache or
+ * YAML re-implementation (ADR-005). All editor state now flows through the
+ * per-view model (ADR-015 rule 10); there is no module-global cache or
  * mirror store on the feature side anymore.
  */
 export const parseFrontmatter: ParseFrontmatterFn = (text) =>
@@ -42,7 +42,7 @@ function serializeFrontmatterValue(value: FrontmatterValue): string {
 }
 
 /**
- * Surgically edit a frontmatter property in place (ADR-022 rule 4): replace
+ * Surgically edit a frontmatter property in place (ADR-015 rule 4): replace
  * only the value span, or insert a new line before the closing fence. Never
  * re-serializes the whole block, so formatting/CRLF elsewhere are preserved.
  * The model comes from the (per-view) model the editor keeps fresh on the
@@ -127,7 +127,7 @@ function surgicalEditWithModel(
  * as `EditorConfig.editFrontmatter`). `value` undefined removes the property;
  * `newKey` renames an existing key. The editor model re-parses synchronously
  * in the same transaction, so the panel/inline widget re-render with the new
- * value — no raw-YAML flash (ADR-022 rule 2). */
+ * value — no raw-YAML flash (ADR-015 rule 2). */
 export function editFrontmatter(
   view: EditorView,
   key: string,

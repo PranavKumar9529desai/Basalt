@@ -7,7 +7,7 @@ export interface EdgeSplit {
   placement: "before" | "after";
 }
 
-/** Map an edge-drop zone to the split it creates (ADR-032 Phase 7):
+/** Map an edge-drop zone to the split it creates (ADR-025 Phase 7):
  * left/right split the pane into columns, top/bottom into rows; "before"
  * lands the fresh pane left/above, "after" right/below. */
 export function edgeToSplit(edge: EdgeZone): EdgeSplit {
@@ -28,7 +28,7 @@ export interface DraggedTabState {
   sourcePaneId: string;
 }
 
-/** The pointer-drag hover target (ADR-032 Phase 6/7). Replaces the HTML5
+/** The pointer-drag hover target (ADR-025 Phase 6/7). Replaces the HTML5
  * `dataTransfer` payload entirely — WebKitGTK (Tauri on Linux) never fires
  * HTML5 dragstart, so tab drags run on pointer events (<-> #6695/#12052). */
 export type DropTarget =

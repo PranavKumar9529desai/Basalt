@@ -7,7 +7,7 @@ import { useAppContext } from "../../shared";
 /**
  * Backlinks view — the right dock's registered view.
  *
- * Honors the dock pin (ADR-051): while its dock tab is pinned, the panel
+ * Honors the dock pin (ADR-043): while its dock tab is pinned, the panel
  * freezes on the note that was active when the pin was set (or when a
  * restored pinned session mounts) and stops following the active note.
  * Unpinning resumes live tracking.

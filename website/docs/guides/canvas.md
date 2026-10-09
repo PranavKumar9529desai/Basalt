@@ -52,7 +52,7 @@ Surround related cards with a labeled boundary box. Groups can have custom color
 
 ---
 
-## Freehand Drawing & Ink (ADR-047)
+## Freehand Drawing & Ink (ADR-039)
 
 Basalt integrates vector drawing capabilities directly onto the infinite canvas:
 

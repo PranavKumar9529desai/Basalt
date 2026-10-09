@@ -6,7 +6,7 @@
  * (`packages/editor/src/syntax/frontmatter.ts` requires `lineStart === 0`),
  * so template insertion must hoist a template's `---` block to the top of the
  * note rather than dropping it at the cursor where it would render as literal
- * text (ADR-022 research point 3: "the `---` must be byte-0").
+ * text (ADR-015 research point 3: "the `---` must be byte-0").
  */
 import type { SplitTemplate } from "../types";
 

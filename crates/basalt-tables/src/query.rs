@@ -13,7 +13,7 @@ pub struct QueryColumn {
 /// The closed set of DQL column types a query result can carry.
 ///
 /// A `String` here would let a typo produce invalid output; an enum makes the
-/// set exhaustive (ADR-030 §2.3). Serializes to lowercase snake_case, matching
+/// set exhaustive (ADR-023 §2.3). Serializes to lowercase snake_case, matching
 /// the frontend `query.ts` / `dql-widget.ts` mirrors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

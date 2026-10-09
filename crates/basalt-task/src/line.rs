@@ -1,4 +1,4 @@
-//! Strict task checkbox-line parsing (ADR-048 §2.1).
+//! Strict task checkbox-line parsing (ADR-040 §2.1).
 //!
 //! One parser, shared by every authoring path (toggle, create, edit,
 //! read-back). Unifies the old loose `parse_checkbox_line` (which matched

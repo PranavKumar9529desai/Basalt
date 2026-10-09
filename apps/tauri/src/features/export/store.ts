@@ -48,7 +48,7 @@ export const useExportStore = create<ExportStore>()((set) => ({
 function detectFeatures(content: string): ContentFeatures {
   return {
     hasFrontmatter: /^---\n[\s\S]*?\n---/.test(content),
-    // Markdown image syntax + Obsidian ![[embed]] (ADR-034 real media).
+    // Markdown image syntax + Obsidian ![[embed]] (ADR-027 real media).
     hasImages: /!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\]\]/.test(content),
     hasTables: /^\s*\|.+\|\s*$/m.test(content),
     hasCodeBlocks: /^(```|~~~)/m.test(content),

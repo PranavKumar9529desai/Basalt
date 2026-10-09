@@ -14,7 +14,7 @@ let ready: Promise<void> | null = null;
 let failed = false;
 
 /**
- * Load the frontmatter engine WASM (ADR-022 rule 2). Idempotent; safe to call
+ * Load the frontmatter engine WASM (ADR-015 rule 2). Idempotent; safe to call
  * from many tabs. The boot race is handled by awaiting this BEFORE creating an
  * EditorState that could contain frontmatter (see EditorView.showTab).
  */
@@ -35,7 +35,7 @@ export async function initFrontmatterWasm(): Promise<void> {
 }
 
 /**
- * Synchronous YAML-frontmatter parse (ADR-022 rule 2/4): the keystroke-path
+ * Synchronous YAML-frontmatter parse (ADR-015 rule 2/4): the keystroke-path
  * parser. Runs inside the decoration state field on the same transaction that
  * changed the frontmatter, so the per-view model is always fresh and surgical
  * span edits re-render without a round trip. Returns null when WASM isn't

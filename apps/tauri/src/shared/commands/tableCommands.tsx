@@ -1,7 +1,7 @@
 /**
  * tableCommands — app-level registrations for rich-table (native markdown
  * table) row/column operations. Registered separately with a table-specific
- * checkCallback (ADR-038 §3: split out of shared/editorCommands).
+ * checkCallback (ADR-031 §3: split out of shared/editorCommands).
  */
 import { tablePositionAtCursor } from "@workspace/editor/table-navigation";
 import {

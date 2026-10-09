@@ -1,5 +1,5 @@
 // Mirrors crates/basalt-tables/src/output.rs task query structs exactly —
-// this is the wire contract for the `get_tasks` Tauri command (ADR-048).
+// this is the wire contract for the `get_tasks` Tauri command (ADR-040).
 
 import type { QueryResult } from "./query-types";
 

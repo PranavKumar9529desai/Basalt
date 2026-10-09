@@ -32,7 +32,7 @@ The two rules that trip up most newcomers:
   the wiring lives in `shared/` or `app-shell/`. The one exception is
   type-only imports via a feature's `types.ts`.
 - **The shell renders from registries, not hardcoded imports** — new panels and
-  leaves register in `app-shell/registrations.ts` (ADR-018). You almost
+  leaves register in `app-shell/registrations.ts` (ADR-011). You almost
   never edit `app-shell/SideDock.tsx` or the tab rendering to add a view.
 - **Heavy leaf runtimes stay lazy** — packages like `@excalidraw/excalidraw`,
   `@codemirror/*`, `mermaid`, and `@xyflow/*` must never be statically imported
@@ -59,13 +59,13 @@ src/
 │   ├── AppProvider.tsx       # Workspace provider; exports useAppContext()
 │   ├── useLeafServices.ts    # LeafProps services bag → feature hooks
 │   ├── activeEditor.ts       # Active editor controller state tracking
-│   ├── mediaServer.ts        # ADR-034 loopback HTTP server for embed media on Linux
+│   ├── mediaServer.ts        # ADR-027 loopback HTTP server for embed media on Linux
 │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
-│   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-049)
-│   ├── resolveLeafType.ts    # Path/frontmatter → leaf type (ADR-052/057)
-│   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-056)
+│   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-041)
+│   ├── resolveLeafType.ts    # Path/frontmatter → leaf type (ADR-044/057)
+│   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-048)
 │   ├── usePluginBridge.tsx   # Plugin host ↔ feature seams
-│   ├── PluginLeafHost.tsx    # Dynamic plugin-leaf container (ADR-057)
+│   ├── PluginLeafHost.tsx    # Dynamic plugin-leaf container (ADR-049)
 │   ├── CommunityPluginProvider.tsx
 │   ├── useCalendar.ts        # Calendar view state seam
 │   ├── gestures/             # Global pointer/keyboard gesture handling
@@ -86,27 +86,27 @@ src/
 │   ├── Ribbon.tsx            # Far-left quick-access bar
 │   ├── StatusBar.tsx         # Note name + word/char counts
 │   ├── SideDock.tsx          # GENERIC registry-driven dock — knows no views
-│   ├── DockGroup.tsx + DockTab.tsx  # Dock tab chrome (ADR-051)
+│   ├── DockGroup.tsx + DockTab.tsx  # Dock tab chrome (ADR-043)
 │   ├── registrations.ts      # ★ viewRegistry + leafRegistry registration entry point
 │   ├── tti.ts                # ttiMark() marks; writeTtiReport() → Rust timings
 │   └── views/                # Registered dock views (FileExplorer, Search, Bookmarks,
 │                              Backlinks, Tags, Calendar, Assets — 7 total)
 └── features/                 # 15 domains, one directory each
     ├── vault/                # File tree, CRUD, vault picker, IPC via hooks
-    ├── tabs/                 # Tab state, split panes, persistence (ADR-032/025)
-    ├── editor/               # CodeMirror 6, single renderer (ADR-029), autosave, inline title
+    ├── tabs/                 # Tab state, split panes, persistence (ADR-025/025)
+    ├── editor/               # CodeMirror 6, single renderer (ADR-022), autosave, inline title
     ├── search/               # Tantivy + Nucleo search modal + quick switcher
-    ├── settings/             # Preferences + theme + settings-section registry (ADR-037)
+    ├── settings/             # Preferences + theme + settings-section registry (ADR-030)
     ├── graph/                # Graph leaf: WASM force sim + WebGL2 renderer
-    ├── canvas/               # Infinite canvas leaf (ADR-035)
+    ├── canvas/               # Infinite canvas leaf (ADR-028)
     ├── drawing/              # Excalidraw-per-file drawing leaf
-    ├── kanban/               # Kanban leaf (ADR-050)
-    ├── tasks/                # Task management feature (ADR-048)
+    ├── kanban/               # Kanban leaf (ADR-042)
+    ├── tasks/                # Task management feature (ADR-040)
     ├── templates/            # Note templates
     ├── calendar/             # Daily notes + calendar view
     ├── assets/               # Asset management (media, images, attachments)
-    ├── export/               # PDF export (ADR-031)
-    └── plugins/              # WASM plugin UI, settings, state (ADR-054/056)
+    ├── export/               # PDF export (ADR-024)
+    └── plugins/              # WASM plugin UI, settings, state (ADR-046/056)
 ```
 
 ---
@@ -117,7 +117,7 @@ src/
 process spawn
   src-tauri/src/lib.rs::run()
     PROCESS_START anchor
-    setup(): spawns "preboot" thread (full boot pipeline NOW, ADR-020)
+    setup(): spawns "preboot" thread (full boot pipeline NOW, ADR-013)
 
 webview start
   main.tsx              ttiMark("js_entry")
@@ -131,7 +131,7 @@ webview start
                         gates on vault present; else VaultSplash (pickAndSetVault)
 ```
 
-TTI instrumentation (ADR-017) is spread across two sides:
+TTI instrumentation (ADR-010) is spread across two sides:
 
 - **Rust:** `BootResult.timings` (µs map) — `process_to_invoke`,
   `rust:vault_load_or_index`, `rust:search_init`, `rust:build_flat_tree`, …
@@ -146,7 +146,7 @@ TTI instrumentation (ADR-017) is spread across two sides:
 | ----------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                         |
 | Vault tree / CRUD / selection | `features/vault/`                                   | `useVaultTree`, `useVaultController`, `useVaultMutations`                              |
-| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-032) + `persistence.ts` (debounced save)     |
+| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-025) + `persistence.ts` (debounced save)     |
 | Active note + stats           | `features/editor/store/activeNote.ts`               | `useActiveNoteStore` — **stats only, never content**                                   |
 | Search + switcher             | `features/search/store.ts`                          | Seq guards against out-of-order IPC                                                    |
 | Settings                      | `features/settings/`                                | `useSetting(key)` selector + settings-section registry                                 |
@@ -166,7 +166,7 @@ All IPC goes through `invoke(...)` (Tauri) against `src-tauri/src/lib.rs`
   reload; dirty → conflict banner).
 - **`open_note` / `save_note`** → autosave path: per-tab `saveManager` 2s
   debounce, flush on tab-switch/blur/unmount. Batched `open_files`/`save_files`
-  variants exist for future Rust acceleration (ADR-007).
+  variants exist for future Rust acceleration (ADR-005).
 - **`get_workspace` / `set_workspace_key`** → tab persistence (400ms debounce
   on `persistVersion`), hydrated once at boot.
 - **`rename_note` / `rename_path`** → `updateTabPaths` keeps stable tab ids so
@@ -184,7 +184,7 @@ core/
   config.rs     Three-tier storage: config.json (global) / app_cache_dir()/<vault-hash>.json
                 (index cache) / vault/.basalt/workspace.json (portable workspace)
   watcher.rs    vault://file-changed emitter + search flusher
-  indexing.rs   fused boot indexing + background mtime sync (ADR-046)
+  indexing.rs   fused boot indexing + background mtime sync (ADR-038)
   search_indexer.rs  Tantivy commit/flush ownership
   plugins/      App*Port adapters (vault, storage, net, metadata, search, prompt, registry)
   workspace.rs  workspace.json read/write
@@ -201,21 +201,21 @@ commands/
   canvas.rs       open/save/parse canvas; drawing.rs read/save/parse/serialize drawing;
                   kanban.rs read/save/create-untitled kanban;
   event_calendar.rs  read_calendar, save_calendar, create_untitled_calendar,
-                  import_calendar (ADR-059 — marker `.md` notes, not `.ics`)
+                  import_calendar (ADR-051 — marker `.md` notes, not `.ics`)
   tasks/          get_tasks, toggle_task, create_task, update_task, get_task_line
   templates/      list_templates, read_template
   dailies/ + calendar/  open_daily_note, calendar_activity
   assets/         get_assets, asset audit + cleanup, reorganize, save/copy attachment
-  media/          media_server_url (ADR-034 loopback server)
+  media/          media_server_url (ADR-027 loopback server)
   plugins.rs      list_plugins, set_plugin_enabled, run_plugin_command, dispatch_plugin_event
-  query.rs        run_query (DQL — basalt-tables, ADR-027/045)
+  query.rs        run_query (DQL — basalt-tables, ADR-020/045)
   frontmatter.rs  parse_frontmatter (backend twin of the in-editor WASM parser)
   dev.rs          write_dev_report → <tempdir>/basalt-reports/
 ```
 
 ---
 
-## 6. Registries — the ADR-018 spine
+## 6. Registries — the ADR-011 spine
 
 | Registry            | Package file                          | Entries                                                                                                   | Rendered by                                        |
 | ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -223,7 +223,7 @@ commands/
 | `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 6 leaves: `markdown`, `graph`, `canvas`, `drawing`, `kanban`, `calendar` (lazy-loaded except markdown)    | tab content resolution in `Shell`                  |
 | `commandService`    | `packages/commands`                   | editor/search/settings/tab commands                                                                       | `CommandPalette` (reads `commandService` directly) |
 | `keybindingService` | `packages/keybindings`                | `keybindings.json` rules + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
-| Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-037)                                                                | `SettingsModal`                                    |
+| Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-030)                                                                | `SettingsModal`                                    |
 
 **If you're adding a view or leaf:** register it in
 `app-shell/registrations.ts`. That is the entire wiring step — the shell

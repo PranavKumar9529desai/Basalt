@@ -1,5 +1,5 @@
 /**
- * Live Preview — deferred convergence / rebuild scheduling (ADR-038 split of
+ * Live Preview — deferred convergence / rebuild scheduling (ADR-031 split of
  * live-preview.ts).
  *
  * The idle `PreviewScheduler` defers full structure rebuilds on large
@@ -7,7 +7,7 @@
  * `livePreviewField`), and this plugin dispatches `rebuildPreview` when the
  * main thread goes idle so the structure catches up between keystrokes. Also
  * covers mount-time parse growth on huge files. See live-preview.ts for the
- * pipeline invariants (ADR-019).
+ * pipeline invariants (ADR-012).
  */
 
 import { StateEffect, type StateField } from "@codemirror/state";

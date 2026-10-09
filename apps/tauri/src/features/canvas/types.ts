@@ -1,4 +1,4 @@
-// Canvas document model (JSON Canvas v1.0 subset — ADR-035). The node union
+// Canvas document model (JSON Canvas v1.0 subset — ADR-028). The node union
 // is discriminated on `type`; rendering/copy surfaces consume it via mapper.
 interface BaseNode {
   id: string;

@@ -1,7 +1,7 @@
 //! Pomodoro Clock — first-party showcase leaf & ambient time instrument.
 //!
 //! Features:
-//!   - Dynamic custom leaf registration (`ui::register_leaf`) with bundled `ui/` (ADR-057/058)
+//!   - Dynamic custom leaf registration (`ui::register_leaf`) with bundled `ui/` (ADR-049/058)
 //!   - Commands (`ui::register_command` & `ui::open_leaf`)
 //!   - Status bar indication (`ui::add_status_bar`)
 //!   - Persistent state (`storage::kv`)
@@ -227,7 +227,7 @@ impl Guest for PomodoroPlugin {
     fn init() {
         logging::log_info("Pomodoro Clock initializing");
 
-        // 1. Register dynamic main-pane leaf (ADR-057/ADR-058)
+        // 1. Register dynamic main-pane leaf (ADR-049/ADR-050)
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[], LEAF_ICON);
 
         // 2. Register palette commands with icons

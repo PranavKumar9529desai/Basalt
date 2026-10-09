@@ -7,7 +7,7 @@
  *    [ 🔁<rule>] [ 🆔<id>] [ ⛔<dep>]* [ 🏁<on-completion>] [ #tag]*`
  *
  * Used by the task create/edit modal so mutations become plain text
- * dispatches into the editor doc (ADR-048 — tasks are text; the editor is
+ * dispatches into the editor doc (ADR-040 — tasks are text; the editor is
  * the only file writer). Kept in sync with the Rust tests in serializer.rs.
  */
 

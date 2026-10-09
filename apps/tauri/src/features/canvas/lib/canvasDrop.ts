@@ -1,7 +1,7 @@
 /**
  * canvasDrop — registry of live canvas drop targets.
  *
- * The infinite canvas (ADR-035) is a ReactFlow pane per leaf. File-tree drags
+ * The infinite canvas (ADR-028) is a ReactFlow pane per leaf. File-tree drags
  * run on pointer events (WebKitGTK never fires HTML5 dragstart), so the
  * canvas's native `onDrop` never sees them. Instead each mounted CanvasFlow
  * registers a handler here against its DOM element; the shared fileDnd layer

@@ -1,4 +1,4 @@
-// Centralized node-sizing policy for the graph (ADR-021, degree-based sizing).
+// Centralized node-sizing policy for the graph (ADR-014, degree-based sizing).
 //
 // One pure source of truth mapping a node's "importance" to a drawn diameter in
 // CSS px. Keeping it out of Graph/renderer means the scaling law and its

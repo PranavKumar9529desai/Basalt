@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-/// Canonical task-signifier emoji (ADR-048 §2.1) — the single Rust source
+/// Canonical task-signifier emoji (ADR-040 §2.1) — the single Rust source
 /// of truth. The fused scanner (`basalt-parser::task_scan`) and the
 /// line-level grammar (`basalt-task`) both import these instead of
 /// re-declaring them; the (unshareable) TS mirror lives in
@@ -41,7 +41,7 @@ pub const SIGNIFIER_EMOJIS: &[&str] = &[
     ON_COMPLETION,
 ];
 
-/// Checkbox status type of a task line (ADR-048 §2.2), derived from the
+/// Checkbox status type of a task line (ADR-040 §2.2), derived from the
 /// character between `[` and `]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,7 +56,7 @@ pub enum TaskStatus {
     NonTask,
 }
 
-/// Priority level of a task, from an inline emoji signifier (ADR-048 §2.3).
+/// Priority level of a task, from an inline emoji signifier (ADR-040 §2.3).
 /// Defaults to `None` when no priority emoji is present.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -130,7 +130,7 @@ impl TaskPriority {
 
 /// A single task extracted from a markdown checkbox line.
 ///
-/// Parsed by `basalt-parser::task_scan` during the ADR-041 metadata scan;
+/// Parsed by `basalt-parser::task_scan` during the ADR-034 metadata scan;
 /// stored in `FileMetadata.tasks` alongside tags, links, and headings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TaskData {

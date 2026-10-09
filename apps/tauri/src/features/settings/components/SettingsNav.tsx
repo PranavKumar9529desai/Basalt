@@ -25,7 +25,7 @@ const GROUPS: SettingsGroup[] = [
 ];
 
 /**
- * SettingsNav — left navigation sidebar (ADR-037 §4 / spec §2).
+ * SettingsNav — left navigation sidebar (ADR-030 §4 / spec §2).
  *
  * Renders whatever the registry currently has, grouped into OPTIONS,
  * CORE PLUGINS, and COMMUNITY PLUGINS. Each row is icon + label with an

@@ -43,7 +43,7 @@ export type RenameResult =
  *  paste event's dataTransfer frequently reports no image). `encoded` carries
  *  real compressed bytes (PNG/JPEG/…) with their MIME; `rgba` carries planar
  *  RGBA pixels plus dimensions and must be re-encoded (e.g. to PNG) by the
- *  caller (ADR-049 keeps dimensions with the pixel data). */
+ *  caller (ADR-041 keeps dimensions with the pixel data). */
 export type PastedImageData =
   | { kind: "encoded"; mime: string; data: Uint8Array }
   | {
@@ -63,9 +63,9 @@ export interface LeafDescriptor {
   icon?: ViewIconType;
   /** File extensions this leaf type handles, e.g. [".md", ".markdown", ".gltf"]. */
   extensions: string[];
-  /** Data model handling mode for dynamic/custom leaves (ADR-057). */
+  /** Data model handling mode for dynamic/custom leaves (ADR-049). */
   dataMode?: "text" | "binary" | "none";
-  /** Owning plugin ID if registered dynamically by a plugin (ADR-057). */
+  /** Owning plugin ID if registered dynamically by a plugin (ADR-049). */
   pluginId?: string;
   component: ComponentType<LeafProps>;
 }

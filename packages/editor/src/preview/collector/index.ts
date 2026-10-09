@@ -1,5 +1,5 @@
 /**
- * Live Preview — DOM walk / widget collection (ADR-038 split of
+ * Live Preview — DOM walk / widget collection (ADR-031 split of
  * live-preview.ts).
  *
  * Public API of the collector module: the single fused pre-order tree walk
@@ -7,7 +7,7 @@
  * `DecorationCollector` factory it writes into (`makeCollector`), the
  * `PreviewState` shape it produces, the shared lazy-mode thresholds, and the
  * horizontal-rule theme. Runs inside StateField create/update — no view
- * access. See live-preview.ts for the pipeline invariants (ADR-019).
+ * access. See live-preview.ts for the pipeline invariants (ADR-012).
  * Internal structure: `./walk` (walk skeleton), `./dispatch` (node-type
  * category dispatch), `./context` (context construction), `./collector`
  * (range-collector factory + decoration caches), `./constants` (thresholds /

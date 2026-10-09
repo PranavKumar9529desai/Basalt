@@ -9,7 +9,7 @@ import type { DayActivity } from "../features/calendar";
 /**
  * Open (or create) the daily note for an arbitrary date — reads the dailies
  * settings (folder/format/template) at call time, expands the template in
- * TS (ADR-036 §3), and reuses the idempotent `open_daily_note` Rust command.
+ * TS (ADR-029 §3), and reuses the idempotent `open_daily_note` Rust command.
  * Standalone so both the calendar dock and `calendar:open-today` share it.
  */
 export async function openDailyNoteAt(
@@ -44,7 +44,7 @@ export async function openDailyNoteAt(
 }
 
 /**
- * Calendar orchestration (cross-feature seam — lives in shared/, ADR-018):
+ * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):
  * merges settings (dailies folder/format/template), the template engine,
  * and the workspace `openNote` jump so the presentational CalendarView stays
  * feature-pure.

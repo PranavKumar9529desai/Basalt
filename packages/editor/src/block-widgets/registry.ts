@@ -4,13 +4,13 @@ import type { WidgetType } from "@codemirror/view";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 
 /**
- * Generic block-widget kernel (ADR-022 rule 14).
+ * Generic block-widget kernel (ADR-015 rule 14).
  *
  * A block widget is a syntax-node-matchable block that gets replaced on screen
  * by an interactive widget while the document text stays untouched. Any
  * feature can contribute one via `registerBlockWidget` — the kernel builds all
- * of them inside live-preview's single tree walk (ADR-019 rule 2), so N widget
- * types still cost one pass, and every widget's state stays per-view (ADR-022
+ * of them inside live-preview's single tree walk (ADR-012 rule 2), so N widget
+ * types still cost one pass, and every widget's state stays per-view (ADR-015
  * rule 10: no editor-state in module globals).
  */
 
@@ -44,7 +44,7 @@ export interface BlockWidgetSpec<Model = unknown> {
   theme?: Extension;
 }
 
-/** Registered specs, combined in registration order (deterministic, ADR-018). */
+/** Registered specs, combined in registration order (deterministic, ADR-011). */
 export const blockWidgetSpecsFacet = Facet.define<
   BlockWidgetSpec,
   readonly BlockWidgetSpec<unknown>[]
@@ -94,7 +94,7 @@ export interface BlockWidgetWalkResult {
 }
 
 /**
- * Fused into live-preview's single tree walk (ADR-019 rule 2): dispatch a node
+ * Fused into live-preview's single tree walk (ADR-012 rule 2): dispatch a node
  * to every registered block widget per its display mode. "widget" replaces the
  * block span and stashes the parsed model for external reads (properties
  * panel); "dim" runs the read-only presentation; "none" skips. Widgets'

@@ -69,7 +69,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
     };
   }, [isResizing, minWidth, maxWidth, onWidthChange, side]);
 
-  // Collapse slides width → 0 and fades instead of unmounting (ADR-051
+  // Collapse slides width → 0 and fades instead of unmounting (ADR-043
   // parity: Obsidian keeps the sidebar mounted, so re-expand is instant).
   // The grid's auto column follows the animating width, so the pane grows
   // and shrinks with it. visibility flips hidden only after the slide

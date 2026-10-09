@@ -35,7 +35,7 @@ export interface FlatTreeNode {
 
   /**
    * Indexed leaf kind (`"markdown" | "drawing" | "canvas" | "kanban"`,
-   * ADR-052). `null`/undefined on folders and on `.md` files from a fast
+   * ADR-044). `null`/undefined on folders and on `.md` files from a fast
    * scan — those resolve through the backend, never through the extension.
    */
   leafKind?: string | null;
@@ -120,9 +120,9 @@ export interface BootResult {
   settings: Record<string, unknown>;
   /** Per-vault workspace state from .basalt/workspace.json (Tier 3: vault-local) */
   workspace: Record<string, unknown>;
-  /** Rust boot phase durations in µs (TTI instrumentation, ADR-017). */
+  /** Rust boot phase durations in µs (TTI instrumentation, ADR-010). */
   timings: Record<string, number>;
-  /** ADR-046: true when Tier 2 background indexing is in progress. */
+  /** ADR-038: true when Tier 2 background indexing is in progress. */
   indexing: boolean;
 }
 

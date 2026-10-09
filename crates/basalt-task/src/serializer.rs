@@ -1,4 +1,4 @@
-//! Lossless task line serialization (ADR-048 §2.1).
+//! Lossless task line serialization (ADR-040 §2.1).
 //!
 //! One builder. Unifies the old `build_task_line` / `build_task_line_from_parts`
 //! into a single canonical layout: `marker, description, priority, created,

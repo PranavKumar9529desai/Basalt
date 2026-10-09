@@ -16,7 +16,7 @@ export const EMBED_MARK = "EmbedMark";
  * 3. `EmbedMark`: The `!` prefix on `![[embed]]`, emitted as the sibling
  *    immediately before the `WikiLink` node.
  *
- * Why an explicit `![[` parser (ADR-033): the built-in `Image` parser swallows
+ * Why an explicit `![[` parser (ADR-026): the built-in `Image` parser swallows
  * `![` before the `WikiLink` (before: "Link") parser ever runs, so embeds never
  * produced a `WikiLink` node and `scanEmbedWikiLinks` found nothing. Matching
  * `![[` in a parser registered `before: "Image"` keeps `![alt](url)` images on
@@ -57,7 +57,7 @@ export const wikiLinkExtension: MarkdownConfig = {
     },
     {
       // `![[embed]]` — registered before `Image` so the built-in image parser
-      // can't swallow the `!` and hide the wiki link (ADR-033).
+      // can't swallow the `!` and hide the wiki link (ADR-026).
       name: "WikilinkEmbed",
       before: "Image",
       parse(cx: InlineContext, next: number, pos: number): number {

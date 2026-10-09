@@ -3,7 +3,7 @@ import { TagsView as TagsList } from "../../features/vault";
 import { NoteProperties } from "./NoteProperties";
 
 /**
- * Right-dock Tags section (ADR-018 view registry). Shell glue only: the
+ * Right-dock Tags section (ADR-011 view registry). Shell glue only: the
  * view owns its own data (vault IPC); this view supplies the
  * cross-feature "open search with `tag:<tag>`" action.
  */

@@ -27,14 +27,14 @@ import { buildInteractiveChrome } from "./table-chrome";
 // - In-cell direct editing with Tab / Shift-Tab / Enter navigation
 // - In Reading mode: clean, read-only rendered table
 //
-// Split layout (ADR-038 §3): parsing → table-parse.ts, HTML → table-html.ts,
+// Split layout (ADR-031 §3): parsing → table-parse.ts, HTML → table-html.ts,
 // theme → table-theme.ts, table DOM → table-render.ts, interactive chrome
 // (code toggle, ghost col/row, zone tracking) → table-chrome.ts. This module
 // owns the widget lifecycle: editing commits, pending-focus restore, and the
 // BlockWidgetSpec.
 // ---------------------------------------------------------------------------
 
-// Re-exports from split modules (ADR-038 §3): the public surface of this module
+// Re-exports from split modules (ADR-031 §3): the public surface of this module
 // is unchanged — parsing lives in table-parse.ts, HTML building in table-html.ts,
 // and the theme in table-theme.ts.
 export type { TableBlockModel } from "./table-parse";

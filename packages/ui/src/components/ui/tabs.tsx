@@ -5,7 +5,7 @@ import { cn } from "@workspace/ui/lib/utils";
 /**
  * Tabs — shadcn-style wrapper over @base-ui/react/tabs. Theme colors resolve
  * via the shadcn bridge vars (--muted/--foreground/… map to --sat-* tokens
- * in globals.css, ADR-002).
+ * in globals.css, ADR-001).
  */
 
 function Tabs({

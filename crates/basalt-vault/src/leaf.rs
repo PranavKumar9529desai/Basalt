@@ -1,4 +1,4 @@
-//! Single leaf-kind classification authority (ADR-052).
+//! Single leaf-kind classification authority (ADR-044).
 //!
 //! The extension is a fast path; for `.md`-suffixed files the content marker
 //! is the judge — a renamed drawing/board still classifies correctly, and a
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn excalidraw_md_without_markers_is_markdown() {
-        // The FE data-loss divergence (ADR-052 §1.1): a plain note named
+        // The FE data-loss divergence (ADR-044 §1.1): a plain note named
         // `foo.excalidraw.md` must classify as markdown by content.
         assert_eq!(
             classify_leaf(Path::new("foo.excalidraw.md"), Some(PLAIN_MD)),

@@ -4,7 +4,7 @@ Owns the vault/filesystem half of Basalt's backend: the in-memory `Vault`
 (string arena + note graph + asset index), fused parallel disk indexing
 (`prepare_note_batch` is the shared kernel for full index, incremental
 re-index, and boot sync), incremental mtime-based re-indexing, a persisted
-incremental ACID cache (`VaultDb` over `redb`, ADR-060), a recursive debounced
+incremental ACID cache (`VaultDb` over `redb`, ADR-052), a recursive debounced
 file watcher, vault-tree flattening, graph-snapshot construction for the force
 simulation, and wiki-link backlink contexts.
 
@@ -15,7 +15,7 @@ nodes), and `basalt-graph` cannot depend on this crate.
 Depends on `basalt-types`, `basalt-parser`, `basalt-graph`, `basalt-drawing`,
 `basalt-canvas`, `basalt-kanban`, and `basalt-calendar`, plus `bincode`/`serde`
 (per-note `redb` row encoding), `serde_json`, `thiserror`, `notify` (watcher),
-`rayon` (parallel indexing), `redb` (cache engine, ADR-060), and `md5` (asset
+`rayon` (parallel indexing), `redb` (cache engine, ADR-052), and `md5` (asset
 hashing). The native filesystem dependency (`ignore`, via `WalkBuilder`) is
 gated with `cfg(not(target_arch = "wasm32"))` — this is primarily a native
 crate.
@@ -26,12 +26,12 @@ crate.
 | -------------- | -------------------------------------------------------------------------- |
 | `vault`        | `Vault { arena: StringArena, graph: NoteGraph, asset_index: AssetIndex }` — note repository |
 | `indexer`      | `prepare_note_batch` (fused parallel read+extract kernel), `index_directory`, `incremental_reindex`, `PreparedNote` |
-| `db`           | `VaultDb` (redb: note metadata, mtimes, forward/back edges, tag docs) — `open_or_create`, `upsert_note`, `batch_upsert_notes`, `get_local_graph` (ADR-060) |
+| `db`           | `VaultDb` (redb: note metadata, mtimes, forward/back edges, tag docs) — `open_or_create`, `upsert_note`, `batch_upsert_notes`, `get_local_graph` (ADR-052) |
 | `watcher`      | `VaultWatcher::watch(...)` — notify-based, debounced on 100ms of silence   |
 | `tree`         | `build_flat_tree`, `fast_scan_flat_tree`, `FlatTreeNode`, `NodeKind`       |
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
 | `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries              |
-| `leaf`         | `classify_leaf` — single leaf-kind classification authority (ADR-052)      |
+| `leaf`         | `classify_leaf` — single leaf-kind classification authority (ADR-044)      |
 | `asset_index`  | `AssetIndex`, `AssetInfo`, `AssetAuditReport`, `FileType` — asset tracking |
 
 ## Public API
@@ -53,7 +53,7 @@ crate.
   `populate_vault` (boot hydration), `persist_vault`, `upsert_note`,
   `batch_upsert_notes`, `delete_notes`, `get_forward_links` / `get_backlinks` /
   `get_notes_with_tag` / `get_all_edges`, `get_mtime` / `get_all_mtimes`, and
-  `get_local_graph` (1-hop / 2-hop neighborhood in <0.05 ms) (ADR-060).
+  `get_local_graph` (1-hop / 2-hop neighborhood in <0.05 ms) (ADR-052).
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after
   100ms of silence, then `on_change` fires with the changed path.
@@ -64,11 +64,11 @@ crate.
 - **`build_graph_snapshot(vault, vault_path)`** — nodes + dense edge pairs +
   per-node `cluster` id (union-find over the snapshot), tags and attachments
   flagged; **`encode_graph_snapshot_binary(snap)`** — compact `"BGRP"`
-  binary IPC envelope (ADR-044). Lives here because the snapshot is a
+  binary IPC envelope (ADR-036). Lives here because the snapshot is a
   projection of `Vault` state.
 - **`classify_leaf(path: &Path, content: Option<&str>) -> LeafKind`** — content markers decide for
   `.md` (drawing → kanban → markdown), extension decides for `.canvas` /
-  `.excalidraw` (ADR-052).
+  `.excalidraw` (ADR-044).
 - **`Vault::backlink_sources(path)` / `backlink_contexts(path)`** — raw
   `[[target]]` spellings resolved name/path/alias-side against the graph's
   interned absolute paths.
@@ -88,8 +88,8 @@ cargo bench --bench index_walk -p basalt-vault
 
 ## Documentation
 
-- ADR-009: [Rust Crate Restructure](../../docs/adr/009-rust-crate-restructure.md)
-- ADR-042: [Vault Parallel Indexing](../../docs/adr/042-vault-parallel-indexing.md)
-- ADR-060: [Incremental ACID Vault Cache](../../docs/adr/060-incremental-acid-vault-cache-redb.md)
-- ADR-044: [Graph View Layout and Wasm Simulation](../../docs/adr/044-graph-view-layout-and-wasm-simulation.md)
-- ADR-052: [Leaf Kind Resolution](../../docs/adr/052-leaf-kind-resolution.md)
+- ADR-007: [Rust Crate Restructure](../../docs/adr/007-rust-crate-restructure.md)
+- ADR-052: [Vault Parallel Indexing](../../docs/adr/052-vault-indexing-and-acid-cache.md)
+- ADR-052: [Incremental ACID Vault Cache](../../docs/adr/052-vault-indexing-and-acid-cache.md)
+- ADR-036: [Graph View Layout and Wasm Simulation](../../docs/adr/036-graph-view-layout-and-wasm-simulation.md)
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/044-leaf-kind-resolution.md)

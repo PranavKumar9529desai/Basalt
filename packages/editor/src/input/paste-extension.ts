@@ -26,7 +26,7 @@ export const RGBA_PASTE_DIMS_TYPE = "application/x-basalt-rgba-dims";
 /// Custom DataTransfer type set by the `editor:paste-formatted` command
 /// (Cmd/Ctrl+Shift+V). When present, the paste pipeline runs the format-paste
 /// reconstruction pass in addition to the always-on artifact stripping
-/// (`cleanPaste(..., { format: true })`, ADR-055).
+/// (`cleanPaste(..., { format: true })`, ADR-047).
 export const FORMAT_PASTE_MARKER = "application/x-basalt-format-paste";
 
 export type { AmbiguousPasteRequest, AmbiguousPasteResolver, PasteRichChoice };
@@ -40,7 +40,7 @@ export { cleanPaste, type CleanPasteOptions } from "./paste-cleaner";
 
 /**
  * Callbacks for the rich-paste pipeline. All stays in `packages/editor`
- * as pure injections — the feature layer owns IPC (ADR-022 rule 2).
+ * as pure injections — the feature layer owns IPC (ADR-015 rule 2).
  */
 export interface PasteCallbacks {
   /** Save pasted image bytes into the vault; returns `![[rel]]` target. */
@@ -104,7 +104,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       // A new paste supersedes any outstanding Paste-As offer.
       pendingPasteAs = null;
       // Format paste (Cmd/Ctrl+Shift+V) reconstructs terminal-flattened
-      // markdown; normal paste only strips terminal artifacts (ADR-055).
+      // markdown; normal paste only strips terminal artifacts (ADR-047).
       const isFormatted = data.getData(FORMAT_PASTE_MARKER) === "1";
       // Cleaned once; every downstream insert path (HTML, URL wrap, plain,
       // Paste-As flavors) shares it so flavors never disagree.
@@ -225,7 +225,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       }
 
       // 5. Plain text — the common path. Insert the cleaned text (always-on
-      //    artifact stripping, ADR-055) instead of returning false to let the
+      //    artifact stripping, ADR-047) instead of returning false to let the
       //    browser do it raw.
       if (plain) {
         event.preventDefault();

@@ -1,7 +1,7 @@
 /**
  * The benchmark kernel — one implementation behind every surface.
  *
- * (ADR-053) The deep module: tier×phase iteration, warmup/reps, timing
+ * (ADR-045) The deep module: tier×phase iteration, warmup/reps, timing
  * physics (sync step / async stepAsync), per-phase error containment, and
  * the restoration staircase — all guaranteed, none of it visible to the
  * surface author, all of it unit-tested against fake specs and services.

@@ -1,4 +1,4 @@
-//! Real WASM-plugin port adapters (ADR-054) — one file per port seam.
+//! Real WASM-plugin port adapters (ADR-046) — one file per port seam.
 //!
 //! Each submodule adapts one WIT-facing trait (`VaultPort`, `StoragePort`,
 //! [`RegistryAdapter`], …) to the real app. [`PluginPorts`] is the shared

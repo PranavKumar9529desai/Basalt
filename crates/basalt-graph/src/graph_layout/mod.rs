@@ -13,7 +13,7 @@
 //! then *reordered into BFS layout* so that a node's four children occupy
 //! contiguous slots. Barnes-Hut traversal is otherwise random-access and
 //! cache-thrash bound at 25k nodes. The `theta` opening criterion is the main
-//! speed/accuracy lever: `2.0` clears the ADR-021 60fps gate (≤16.6ms) at 25k
+//! speed/accuracy lever: `2.0` clears the ADR-014 60fps gate (≤16.6ms) at 25k
 //! with ~2x headroom, leaving room in the same frame budget for WebGL rendering.
 //! Lower it (≈1.0–1.2) for higher-quality local clusters on smaller graphs.
 

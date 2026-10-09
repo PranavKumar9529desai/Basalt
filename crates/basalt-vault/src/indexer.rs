@@ -46,7 +46,7 @@ fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
 /// metadata extraction, ready for vault/search ingestion. Canvas and drawing
 /// files carry `meta: None` (no markdown parsing; empty content/tags) and a
 /// deterministic leaf kind; markdown files carry their content-classified
-/// kind (ADR-052).
+/// kind (ADR-044).
 pub struct PreparedNote {
     pub path: String,
     pub meta: Option<FileMetadata>,
@@ -178,7 +178,7 @@ pub fn index_directory(path: &Path) -> Vault {
     let prepared = prepare_note_batch(&note_files);
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
-    // the leaf kind rides the metadata (ADR-052).
+    // the leaf kind rides the metadata (ADR-044).
     for note in prepared {
         vault.add_note_metadata(&note.path, note.resolved_metadata());
     }
@@ -243,7 +243,7 @@ pub fn apply_incremental_updates(
     cached_mtimes: &HashMap<String, u64>,
 ) {
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
-    // metadata (ADR-052).
+    // metadata (ADR-044).
     for note in prepared {
         vault.add_note_metadata(&note.path, note.resolved_metadata());
     }

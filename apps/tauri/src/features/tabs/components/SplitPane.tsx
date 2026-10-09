@@ -12,7 +12,7 @@ const SASH_SIZE = 4; // px
 const MIN_SIZE_PERCENT = 0.15; // 15% — never let a pane collapse to nothing
 
 /**
- * Controlled split pane (ADR-032 Phase 6). Sizes live in the layout tree and
+ * Controlled split pane (ADR-025 Phase 6). Sizes live in the layout tree and
  * are persisted with the workspace snapshot; dragging a sash normalizes to
  * fractions that sum to 1 and writes them back via `onResize`.
  */

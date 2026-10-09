@@ -1,5 +1,5 @@
 /**
- * DockGroupStrip renderer tests (ADR-051) — tab rendering, context menu
+ * DockGroupStrip renderer tests (ADR-043) — tab rendering, context menu
  * enabled/disabled per descriptor, and overflow folding past maxVisible.
  * This package has no RTL setup file, so cleanup is explicit.
  */

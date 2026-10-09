@@ -67,7 +67,7 @@ describe("embed chip — reading mode (never raw, no chip)", () => {
   });
 });
 
-describe("live-preview real media (ADR-034 part C)", () => {
+describe("live-preview real media (ADR-027 part C)", () => {
   const resolvable = resolveAssetFacet.of((target: string) =>
     target.endsWith(".png") ||
     target.endsWith(".mp4") ||
@@ -105,7 +105,7 @@ describe("live-preview real media (ADR-034 part C)", () => {
     expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
   });
 
-  it("renders media even with the caret on the embed's active line (ADR-034)", () => {
+  it("renders media even with the caret on the embed's active line (ADR-027)", () => {
     const doc = "![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 20, // inside the embed span

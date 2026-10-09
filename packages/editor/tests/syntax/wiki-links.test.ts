@@ -7,7 +7,7 @@
  *    (the opening `[[` and closing `]]`).
  *  - `![[...]]` parses to an `EmbedMark` (the `!`) as the sibling immediately
  *    before a `WikiLink` node — the built-in Image parser never swallows it
- *    (ADR-033).
+ *    (ADR-026).
  *  - The content between the marks is the link target (parsed as inline text).
  *  - WikiLinks and embeds are single-line: a newline before `]]` aborts the match.
  *  - The WikiLink parser runs BEFORE the standard Link parser (so `[[x]]` is a
@@ -99,7 +99,7 @@ describe("wikiLinkExtension", () => {
     expect(marks).toEqual(["[[", "]]"]);
   });
 
-  describe("![[embeds]] (ADR-033 — Image collision)", () => {
+  describe("![[embeds]] (ADR-026 — Image collision)", () => {
     it("parses ![[img.png]] into an EmbedMark sibling before a WikiLink", () => {
       const { tree, state } = parseMarkdown("before ![[img.png]] after");
       const embeds = nodesOfType(tree, "EmbedMark");

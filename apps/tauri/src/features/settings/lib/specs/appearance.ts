@@ -2,7 +2,7 @@ import { themes } from "@workspace/theme/manifest";
 import type { SettingItemSpec, SettingOption } from "../../types";
 
 /**
- * Appearance options specs (ADR-037 §7.B / spec §5.2).
+ * Appearance options specs (ADR-030 §7.B / spec §5.2).
  *
  * Live application of accent/font/size/zoom happens in
  * `settings/appearance-effects.ts` (mounted in the shell) — these specs

@@ -12,7 +12,7 @@ export interface SettingDropdownProps {
 }
 
 /**
- * SettingDropdown — enumerated-choice select (ADR-037 §3.3 / spec §4.2).
+ * SettingDropdown — enumerated-choice select (ADR-030 §3.3 / spec §4.2).
  * Styled with --sat tokens; right chevron; checkmark on the selected item.
  */
 export function SettingDropdown({

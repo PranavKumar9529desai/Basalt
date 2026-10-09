@@ -15,11 +15,11 @@ Rust only — uses the filesystem, no wasm.
 | `search_state`   | `SearchState` — the app-facing search controller                     |
 | `nucleo_scorer`  | `NucleoScorer` — fuzzy file-name matching                            |
 | `tantivy`        | `index`, `schema`, `snippets` — the persistent full-text index        |
-| `error`          | `SearchError` — Io / Tantivy wrapper (ADR-030)                       |
+| `error`          | `SearchError` — Io / Tantivy wrapper (ADR-023)                       |
 
 ## Public API
 
-- `SearchError` — thiserror enum (Io/Tantivy variants) wrapping index errors (ADR-030)
+- `SearchError` — thiserror enum (Io/Tantivy variants) wrapping index errors (ADR-023)
 
 ### `SearchState`
 
@@ -50,5 +50,5 @@ typing.
 
 ## Documentation
 
-- ADR-008: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/008-native-search-architecture.md)
-- ADR-017: [Benchmark Infrastructure](../../docs/adr/017-benchmark-infrastructure.md)
+- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/006-native-search-architecture.md)
+- ADR-010: [Benchmark Infrastructure](../../docs/adr/010-benchmark-infrastructure.md)

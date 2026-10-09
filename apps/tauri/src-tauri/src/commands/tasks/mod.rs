@@ -1,4 +1,4 @@
-//! Task management Tauri commands (ADR-048).
+//! Task management Tauri commands (ADR-040).
 //!
 //! Thin IPC wrappers over the task domain. Read-modify-write (file I/O,
 //! vault cache, reindex) stays here — it is `AppState`/`index_upsert`
@@ -85,7 +85,7 @@ pub struct UpdateTaskInput {
 /// Query tasks across the vault. When `query` is None, returns all tasks
 /// sorted by urgency descending.
 ///
-/// Runs off the main thread (ADR-046: sync `#[tauri::command]` fns block the
+/// Runs off the main thread (ADR-038: sync `#[tauri::command]` fns block the
 /// WebView renderer). The vault read lock is scoped to [`collect_tasks`] —
 /// the clone is dropped before filtering/sorting, so background indexing
 /// (which needs the write lock) is never stalled for the query duration.
@@ -97,7 +97,7 @@ pub async fn get_tasks(
     let vault = state.vault.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let guard = vault.read().map_err(|_| AppError::LockPoisoned("vault"))?;
-        // Fused collect+filter (ADR-045 push-down): filters are evaluated
+        // Fused collect+filter (ADR-037 push-down): filters are evaluated
         // against borrowed tasks under the lock; only matching tasks are
         // cloned. The clone is dropped before sorting, so background
         // indexing never stalls for the query duration.
@@ -123,7 +123,7 @@ pub async fn get_tasks(
 /// setting ("in_progress,done" → `[ ] → [/] → [x] → [ ]`); when absent the
 /// default cycle is used. Returns the new status name.
 ///
-/// Runs off the main thread (ADR-046) — the read-modify-write + reindex
+/// Runs off the main thread (ADR-038) — the read-modify-write + reindex
 /// never blocks the WebView renderer, matching `get_tasks`.
 #[tauri::command]
 pub async fn toggle_task(
@@ -317,7 +317,7 @@ fn get_task_line_blocking(path: String, line_number: usize) -> AppResult<TaskLin
 /// Owned, `Send` handle to the `AppState` pieces the task write path touches —
 /// captured once on the main thread and moved into `spawn_blocking`, so the
 /// read-modify-write + reindex of `toggle_task`/`create_task`/`update_task`
-/// never blocks the WebView renderer (ADR-046).
+/// never blocks the WebView renderer (ADR-038).
 #[derive(Clone)]
 struct TaskWriteState {
     vault: Arc<RwLock<Vault>>,

@@ -26,7 +26,7 @@ const baseTheme = EditorView.theme({
     scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-sans)",
   },
-  // Scroller-injected inline title (ADR-023): the scroller is a flex row by
+  // Scroller-injected inline title (ADR-016): the scroller is a flex row by
   // default; column direction stacks the title slot above the content so it
   // scrolls with the document.
   "&[data-basalt-title] .cm-scroller": {

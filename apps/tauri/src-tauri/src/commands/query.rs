@@ -6,7 +6,7 @@ use crate::error::AppError;
 
 /// Execute a DQL query against the vault's indexed metadata.
 ///
-/// Runs off the main thread (ADR-046): a synchronous `#[tauri::command]`
+/// Runs off the main thread (ADR-038): a synchronous `#[tauri::command]`
 /// blocks the WebView renderer on Linux WebKitGTK for the duration of the
 /// query — the same freeze mode DQL blocks shared with task blocks before
 /// the async migration.

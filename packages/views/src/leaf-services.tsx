@@ -61,7 +61,7 @@ export interface LeafServices {
   /** Open search with a pre-filled query (tag pills, future operators).
    * Optional — leaves must tolerate absent search. */
   openSearch?: (query: string) => void;
-  /** Leaf type for a path (ADR-052): consumes the indexed `leafKind` payload
+  /** Leaf type for a path (ADR-044): consumes the indexed `leafKind` payload
    * when provided (zero IO), otherwise the extension fast path for
    * non-`.md` files, with backend resolution as the judge for `.md` paths
    * (a drawing renamed to `carfleet.md` routes to the drawing leaf).
@@ -84,7 +84,7 @@ export interface LeafServices {
    *  holds nothing image-like. Read at call time so the freshest clipboard
    *  content is returned. */
   readPasteImage?: () => Promise<PastedImageData | null>;
-  /** Reconstruct current active plugin CM6 extensions (ADR-056). */
+  /** Reconstruct current active plugin CM6 extensions (ADR-048). */
   getPluginExtensions?: () => unknown[];
   /** Subscribe to changes in active plugin CM6 extensions. */
   subscribePluginExtensions?: (callback: () => void) => () => void;

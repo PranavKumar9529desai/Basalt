@@ -12,8 +12,8 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 
 - Domain: plugin architecture for a Tauri (Rust) + React desktop Markdown workspace. Solo effort — no shared tracker needed.
 - Skills to consult: grilling, domain-modeling, codebase-design (deep modules; interface = everything a caller must know; seam/adapter/leverage vocabulary).
-- **Standing decisions — do NOT re-open** (ADR-054 + previous map):
-  - `docs/adr/054-wasm-plugin-host.md` — accepted baseline.
+- **Standing decisions — do NOT re-open** (ADR-046 + previous map):
+  - `docs/adr/046-wasm-plugin-host.md` — accepted baseline.
   - `docs/research/plugin-systems/plugin-host-architecture.md` — full design.
   - Threading: plugin WASM on tokio blocking tasks, message-passing to Rust main + webview; never on hot paths.
   - Security: capability manifest + WASM mechanical sandbox; no process isolation.
@@ -31,11 +31,11 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
   - No app-side event bus exists; Tauri `app_handle.emit()` is the model.
   - No HTTP client exists in the Tauri app (needs new dep).
   - `EditorController.modeCompartment` is the CM6 reconfigure seam for plugin extensions.
-  - `.basalt/plugins/<id>/data.json` is the storage path (ADR-037 Tier 3).
+  - `.basalt/plugins/<id>/data.json` is the storage path (ADR-030 Tier 3).
 
 ## Decisions so far
 
-- (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-054.
+- (2026-09-16, in-session) Destination + architecture designed and resolved through grilling; captured as ADR-046.
 - (2026-09-16, T4 resolved) CM6 bridge validated: four declarative spec kinds, sub-ms construction, compartment-compatible.
 - (2026-09-16, T6 resolved) Guest SDK proven end-to-end: wit-bindgen + wasm32-wasip2 → real component.
 - (2026-09-16, T5 resolved) wasmtime 48 microbenchmarks: warm 10-plugin load 14 ms, cold 470 ms, host-call 1.38 µs.
@@ -47,9 +47,9 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - (2026-09-18, T16 resolved) Workspace Views showcase landed: dock view + commands + storage:kv tracker. WIT 0.1.0 register-view is side-dock-only; Main Pane leaves need a future WIT revision.
 - (2026-09-18, T17 resolved) Event observer clause of the showcase landed: `plugins/examples/metrics` proves read-only `events::on` reactivity (`vault:modify` + `tick:second`), `events::emit` under the own-id prefix, and the capability boundary (no `vault:write`; host rejects the probe write).
 - (2026-09-18, T18 resolved) Security sandbox harness landed: rogue guest (`plugins/harness/rogue`, full + minimal + write builds) + 6 integration tests (`security_harness.rs`). Host hardened: vault/metadata read capability gates, `resolve_vault_path` (absolute/`..`/symlink/dangling-leaf escapes, fails closed without a vault root), per-store `StoreLimits` memory ceiling, trap → `mark_failed` (poisoned instance never reused, contributions detached), `wasm_component_model_map` enabled.
-- (2026-09-18, ADR-056 resolved) App-side integration landed in 4 stages (`6d62ae20`…`8a97e9a6`): reactive workbench UI surfaces, shared orchestrator (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/`AppSearchPort`, declarative CM6 extension runtime (`packages/editor/src/plugin-runtime.ts`) in a dedicated compartment, editor lifecycle events. The editor port is **no longer deferred**.
-- (2026-09-18, ADR-057 resolved) Extensible `LeafKind` + `register-leaf` WIT host support + dynamic custom leaf registry + `PluginLeafHost` bridge landed on `main` (track 2 of the three-track plan: surfaces/leaves are registrable, content stays on the single renderer).
-- (2026-09-18, Track 1 resolved) Plugin in-note **block widgets**: new `block-widget` extension kind — a plugin claims a free fence info token and the host renders the escaped body in a sanitized template. No WIT/grammar change; built-in tags reserved; ADR-056 §5 amended. Phase 2 (host renderer-by-id, live updates, iframe embeds) parked until a real plugin needs it.
+- (2026-09-18, ADR-048 resolved) App-side integration landed in 4 stages (`6d62ae20`…`8a97e9a6`): reactive workbench UI surfaces, shared orchestrator (`shared/usePluginBridge`), 2-way event bus + real `AppMetadataPort`/`AppSearchPort`, declarative CM6 extension runtime (`packages/editor/src/plugin-runtime.ts`) in a dedicated compartment, editor lifecycle events. The editor port is **no longer deferred**.
+- (2026-09-18, ADR-049 resolved) Extensible `LeafKind` + `register-leaf` WIT host support + dynamic custom leaf registry + `PluginLeafHost` bridge landed on `main` (track 2 of the three-track plan: surfaces/leaves are registrable, content stays on the single renderer).
+- (2026-09-18, Track 1 resolved) Plugin in-note **block widgets**: new `block-widget` extension kind — a plugin claims a free fence info token and the host renders the escaped body in a sanitized template. No WIT/grammar change; built-in tags reserved; ADR-048 §5 amended. Phase 2 (host renderer-by-id, live updates, iframe embeds) parked until a real plugin needs it.
 - (2026-09-18, Track 2 resolved) Custom leaf showcase landed: `plugins/examples/leaf-lab` proves `ui::register-leaf` + the `<id>:leaf:<leaf-type>` live-update channel end-to-end (`plugins/host/tests/leaf_lab_guest.rs`, boot snapshot + tick-driven updates + disable detach). Surfaces the exact 0.2.0 gaps, now concrete: (a) **no `ui::open-leaf`** — a plugin cannot open its own main-pane leaf and no core command lists custom leaves; (c) no prompt. A wall-clock import was considered and rejected — guests self-time via WASI clocks, so the snapshot carries no timestamp.
 - (2026-09-18, WIT 0.2.0 resolved) World bump landed as a **clean cut**, no dual-version host: `package basalt:plugin@0.2.0` adds `ui::prompt` (120s oneshot, `plugin_ui_prompt_result` frontend command, cancel → `Err`) and ownership-gated `ui::open-leaf` (a plugin opens only its own registered leaf); a prototype `clock` import was dropped before merge (niche, no depth — WASI clocks cover guests). All 8 guest manifests + leaf-lab guest rebuilt at 0.2.0; unversioned manifests now default to 0.1.0 and are rejected with a migration hint. Fixed on the way: `bindgen!`/`generate_plugin!` silently cached the old WIT (cargo never tracked the file) — added `rerun-if-changed` build scripts in the host + SDK and the WIT to the harness stamp hash, bumped the hardcoded `PLUGIN_IFACE`. Full gates green.
 
@@ -79,18 +79,18 @@ Wire the WASM plugin host into the Tauri app: real port implementations (vault, 
 - WASM compilation cache — resolved: `wasmtime::Cache::from_file(None)` enabled by default in `PluginConfig::cache_enabled`.
 - Manifest/world-version validation (`apiVersion` / `minBasaltVersion`) — resolved: `validate_versions` during discovery checks `minBasaltVersion <= app_version` and `apiVersion == host_api_version` (`0.2.0`), isolating incompatible plugins into `failed`.
 - Plugin settings contribution path — resolved by T13: Option (c) for Phase 0 (`storage::kv` Tier-3 persistence directly); Phase 2 adopts Option (a) manifest-declared settings tabs.
-- Editor port (CM6 extension bridge) — **landed** (2026-09-18, ADR-056): declarative reconstructor `packages/editor/src/plugin-runtime.ts` + compartment; block-widget kind shipped as Track 1. No longer deferred.
-- MetadataPort — **landed** with ADR-056 Stage 3: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links). No longer deferred.
-- SearchPort — **landed** with ADR-056 Stage 3: `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 + ranked snippets). No longer deferred.
-- Editor lifecycle events (active note, cursor move, save) — **landed** with ADR-056 Stage 4.
+- Editor port (CM6 extension bridge) — **landed** (2026-09-18, ADR-048): declarative reconstructor `packages/editor/src/plugin-runtime.ts` + compartment; block-widget kind shipped as Track 1. No longer deferred.
+- MetadataPort — **landed** with ADR-048 Stage 3: `AppMetadataPort` backed by `basalt_vault::Vault` (frontmatter, tags, backlinks, outgoing links). No longer deferred.
+- SearchPort — **landed** with ADR-048 Stage 3: `AppSearchPort` backed by `basalt_search::SearchState` (Tantivy BM25 + ranked snippets). No longer deferred.
+- Editor lifecycle events (active note, cursor move, save) — **landed** with ADR-048 Stage 4.
 - Track 2 showcase — **landed** (2026-09-18): `basalt-plugin-leaf-lab` proves `ui::register-leaf` + live updates end-to-end. No longer deferred.
-- WIT world bump → 0.2.0 — **landed** (2026-09-18): `ui::prompt` (T15 gap) + ownership-gated main-pane `ui::open-leaf` (T16/ADR-057 gap), clean-cut version bump. A `clock` import was prototyped then dropped before merge (niche, no depth). No longer deferred.
+- WIT world bump → 0.2.0 — **landed** (2026-09-18): `ui::prompt` (T15 gap) + ownership-gated main-pane `ui::open-leaf` (T16/ADR-049 gap), clean-cut version bump. A `clock` import was prototyped then dropped before merge (niche, no depth). No longer deferred.
 - Track 1 Phase 2 — plugin in-note widget host renderer-by-id, live event-driven widget updates, iframe embeds. **Parked** until a real plugin needs it.
 
 ## Out of scope
 
-- Obsidian plugin compatibility layer (ADR-054 non-goal).
-- Process-isolated extension host, VS Code model (ADR-054 non-goal).
-- Mobile plugin support (ADR-054 non-goal).
-- Auto-updates (ADR-054 non-goal; user-initiated by design).
+- Obsidian plugin compatibility layer (ADR-046 non-goal).
+- Process-isolated extension host, VS Code model (ADR-046 non-goal).
+- Mobile plugin support (ADR-046 non-goal).
+- Auto-updates (ADR-046 non-goal; user-initiated by design).
 - Plugin-to-plugin direct calls (interop via vault/storage/events only).

@@ -1,5 +1,5 @@
 /**
- * Dock drag target resolution (ADR-051 §3) — pure geometry over measured
+ * Dock drag target resolution (ADR-043 §3) — pure geometry over measured
  * rects so the pointer-delegated drag hook stays thin and unit-testable.
  * A strip hit resolves to a gap index (reorder inside the origin group,
  * merge into another group); pointer in the dock's top/bottom edge band

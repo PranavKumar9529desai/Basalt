@@ -3,7 +3,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 /**
  * Slider — shadcn-style wrapper over @base-ui/react/slider with the
- * --sat theme tokens baked in (ADR-002/003). Track + accent fill +
+ * --sat theme tokens baked in (ADR-001/003). Track + accent fill +
  * white thumb, visuals adopted from SettingSlider. Fill width is driven
  * by the `Indicator` part — no manual percentage div at call sites.
  */

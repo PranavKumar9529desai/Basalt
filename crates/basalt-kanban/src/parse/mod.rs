@@ -1,4 +1,4 @@
-//! Line-walker parser for the Obsidian Kanban plugin board grammar (ADR-050
+//! Line-walker parser for the Obsidian Kanban plugin board grammar (ADR-042
 //! §2.1). A dedicated parser owns board structure: the fused `task_scan`
 //! extracts checkbox lines only and has no heading/lane concept.
 //!

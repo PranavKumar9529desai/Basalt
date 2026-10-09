@@ -1,5 +1,5 @@
 /**
- * @workspace/views — public API barrel (ADR-018). External consumers should
+ * @workspace/views — public API barrel (ADR-011). External consumers should
  * only import from here:
  *   import { viewRegistry } from "@workspace/views"
  */

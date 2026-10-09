@@ -185,7 +185,7 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
             );
             if (!absPath) return null; // no broken <img> for unresolvable targets
             if (classifyMediaExtension(extensionOf(absPath)) === "other") {
-              return null; // .txt etc → fallback chip (ADR-034), never a broken <img>
+              return null; // .txt etc → fallback chip (ADR-027), never a broken <img>
             }
             if (isLinux()) return mediaUrlForMemo(absPath); // http://127.0.0.1:PORT/media?path=…
             return convertFileSrc(absPath); // asset:// works on macOS/Windows

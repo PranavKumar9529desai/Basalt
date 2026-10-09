@@ -31,7 +31,7 @@ pub struct DayActivity {
 // Date-format matching
 // ---------------------------------------------------------------------------
 //
-// The frontend owns date formatting (ADR-036 §Conventions 3); this command
+// The frontend owns date formatting (ADR-029 §Conventions 3); this command
 // needs only the *inverse*: identify which existing files are daily notes and
 // which date each one represents. We translate the Moment-style format string
 // into a list of deterministic match parts and greedily consume a filename.
@@ -74,7 +74,7 @@ enum Part {
 }
 
 /// Compile a Moment-style format string into deterministic match parts.
-/// Tokens follow the frontend's `date-format.ts` (ADR-036): longest-first
+/// Tokens follow the frontend's `date-format.ts` (ADR-029): longest-first
 /// `YYYY/YY/MMMM/MMM/MM/M/DD/D/dddd/ddd/dd/d/HH/H/hh/h/mm/m/ss/s/A/a`;
 /// `[Q]`-style escapes and all other chars are literal text.
 fn compile_format(format: &str) -> Vec<Part> {

@@ -236,8 +236,8 @@ Ship the CPU/WASM path first. Add an explicit experimental GPU setting, adapter 
 
 ### Repository evidence
 
-- [ADR-021: Graph View Architecture](../../adr/021-graph-view-architecture.md)
-- [ADR-044: Graph View Layout & WASM Simulation](../../adr/044-graph-view-layout-and-wasm-simulation.md)
+- [ADR-014: Graph View Architecture](../../adr/014-graph-view-architecture.md)
+- [ADR-036: Graph View Layout & WASM Simulation](../../adr/036-graph-view-layout-and-wasm-simulation.md)
 - [Performance baseline](../../performance-baseline.md)
 - [`ForceGraph` and `GraphParams`](../../crates/basalt-graph/src/graph_layout/force_graph.rs), [`QuadTree`](../../crates/basalt-graph/src/graph_layout/quadtree.rs)
 - [`graph-wasm` bridge](../../crates/basalt-wasm/graph-wasm/src/lib.rs)

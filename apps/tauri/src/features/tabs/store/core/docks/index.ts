@@ -1,5 +1,5 @@
 /**
- * docks — DocksSlice (ADR-051). Obsidian-style side docks: a vertical stack
+ * docks — DocksSlice (ADR-043). Obsidian-style side docks: a vertical stack
  * of dock groups, each with its own icon-only tab strip and one active view,
  * plus close/reorder/pin, collapse-to-rail, and boot defaults.
  *

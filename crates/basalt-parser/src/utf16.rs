@@ -1,6 +1,6 @@
 use ropey::Rope;
 
-/// A streaming dual-cursor for translating monotonic byte offsets to CodeMirror UTF-16 code units (ADR-041).
+/// A streaming dual-cursor for translating monotonic byte offsets to CodeMirror UTF-16 code units (ADR-034).
 ///
 /// Pure ASCII spans advance 1:1 using SIMD `is_ascii()`. Non-ASCII spans advance using `char.len_utf16()`.
 /// Stack-allocated, requiring zero heap allocations and having zero drift across astral codepoints,

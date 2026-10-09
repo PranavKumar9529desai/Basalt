@@ -86,7 +86,7 @@ export function useCanvasScene({
   const loadedRef = useRef(false);
   const sceneRef = useRef<CanvasScene | null>(null);
 
-  // persistence kernel (ADR-046: load gate + debounced saves)
+  // persistence kernel (ADR-038: load gate + debounced saves)
   const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
     tab,
     debounceMs,

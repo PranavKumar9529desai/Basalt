@@ -1,5 +1,5 @@
 /**
- * Pure board mutations (ADR-050 §2.3) — the DnD-agnostic layer committed
+ * Pure board mutations (ADR-042 §2.3) — the DnD-agnostic layer committed
  * through `save_kanban`. Every mutation must return a NEW board (immutably)
  * and address cards by ENTRY index so raw separator lines keep position.
  */

@@ -34,7 +34,7 @@ basalt-types ─────────────────── leaf: sha
 `crates/basalt-wasm/` is a **standalone directory** containing two bridge
 crates, each with its own `[workspace]` — `cargo build
 --target wasm32-unknown-unknown` inside a bridge does not pull the host
-workspace (ADR-009).
+workspace (ADR-007).
 
 The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 (sdk, host, template, examples, harness) and is documented in the
@@ -42,18 +42,18 @@ The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 
 | Crate | Purpose |
 |---|---|
-| `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `LeafKind`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-022, 030, 041, 048, 052) |
-| `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-041, 022, 023, 027, 028) |
-| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-021) |
-| `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-048 Phase 1) |
-| `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-035) |
-| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-047) |
-| `basalt-calendar` | Marker-note calendar: `calendar-plugin: calendar` frontmatter + one fenced ```ics block, parse/serialize to `CalendarModel`, untitled-note creation, `.ics` import wrapper (ADR-059) |
-| `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-050) |
-| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing (`prepare_note_batch`), incremental reindex, persistent ACID `VaultDb` cache (`redb` — per-note rows, not a whole-vault dump; ADR-060), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-042, 044, 052, 060) |
-| `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-027, 028, 045, 048) |
-| `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-008) |
-| `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-009, 020, 021, 022, 044) |
+| `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `LeafKind`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-015, 030, 041, 048, 052) |
+| `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-034, 022, 023, 027, 028) |
+| `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-014) |
+| `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-040 Phase 1) |
+| `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-028) |
+| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-039) |
+| `basalt-calendar` | Marker-note calendar: `calendar-plugin: calendar` frontmatter + one fenced ```ics block, parse/serialize to `CalendarModel`, untitled-note creation, `.ics` import wrapper (ADR-051) |
+| `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-042) |
+| `basalt-vault` | In-memory `Vault`, fused parallel disk indexing (`prepare_note_batch`), incremental reindex, persistent ACID `VaultDb` cache (`redb` — per-note rows, not a whole-vault dump; ADR-052), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-052, 044, 052, 060) |
+| `basalt-tables` | DQL query execution (FROM / WHERE / SORT / GROUP BY / FLATTEN / aggregates) + task query execution (collect, filter, sort, panel). `QueryResult` wire types for the frontend (ADR-020, 028, 045, 048) |
+| `basalt-search` | Tantivy BM25 full-text + Nucleo fuzzy filename search, lazy/batched commit policy (ADR-006) |
+| `basalt-wasm/` | Standalone directory: `frontmatter-wasm` (sync frontmatter parse C-ABI bridge) and `graph-wasm` (Barnes-Hut force layout C-ABI bridge). Each is its own workspace (ADR-007, 020, 021, 022, 044) |
 
 ## File Structure
 
@@ -132,7 +132,7 @@ Run with: `cargo bench --bench <name> -p basalt-<crate>`
 Mandatory conventions for all `crates/` code live in
 [`docs/conventions/rust.md`](../docs/conventions/rust.md) (extracted from
 CONVENTIONS §11–§12) · full rationale:
-[ADR-030](../docs/adr/030-rust-crates-quality-refactor.md).
+[ADR-023](../docs/adr/023-rust-crates-quality-refactor.md).
 
 ## Verification (every change)
 

@@ -1,5 +1,5 @@
 /**
- * Frontend benchmark registry (ADR-018-style): each measurable leaf surface
+ * Frontend benchmark registry (ADR-011-style): each measurable leaf surface
  * (search modal, graph, canvas, drawing) registers a lazy entry here; the
  * app layer turns them into `dev:bench:<id>` palette commands + `dev:bench:all`.
  *

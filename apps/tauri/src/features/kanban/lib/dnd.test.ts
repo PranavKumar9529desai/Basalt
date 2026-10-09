@@ -1,5 +1,5 @@
 /**
- * DnD layout + drop-commit helpers (ADR-050 §2.5 rework). These are the
+ * DnD layout + drop-commit helpers (ADR-042 §2.5 rework). These are the
  * pure functions `useKanbanDnd` drives: id building, snapshot capture,
  * live container math, and the single-mutation drop commit. dnd-kit itself
  * is trusted engine behavior — what must be pinned here is the mapping from

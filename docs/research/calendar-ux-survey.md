@@ -1,6 +1,6 @@
 # Calendar feature survey — what users actually expect
 
-> Research note for the core calendar (ADR-059). Scope: the **UX surface of a
+> Research note for the core calendar (ADR-051). Scope: the **UX surface of a
 > calendar** as offered by mainstream apps, mapped onto Basalt's markdown-native
 > core calendar. Sources fetched 2026-09-26: Google Calendar Help, Apple
 > Calendar User Guide, Motion feature list, Calendly, Cal.com, Fantastical help
@@ -33,7 +33,7 @@
 
 ## Status in Basalt's core calendar
 
-**Shipped** (ADR-059 core plus the UX batch recorded here): create by day
+**Shipped** (ADR-051 core plus the UX batch recorded here): create by day
 click; create by **drag range**; edit modal (title, start, **end**, all-day,
 description); drag to reschedule; resize; delete; **mark done / undo**
 (`STATUS:COMPLETED`); **hide completed**; **per-event color**

@@ -1,5 +1,5 @@
 /**
- * Backlinks dock view — pin selection-freeze tests (ADR-051 §3).
+ * Backlinks dock view — pin selection-freeze tests (ADR-043 §3).
  * Verifies the panel stops following the active note while pinned and
  * resumes live tracking after unpinning.
  */

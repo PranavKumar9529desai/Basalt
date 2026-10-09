@@ -71,7 +71,7 @@ pub(crate) fn emit_indexing_progress_throttled(
 
 /// Start fused single-pass indexing (Mode 2: Cold boot or full reindex).
 ///
-/// Properties (ADR-046 Tier 2):
+/// Properties (ADR-038 Tier 2):
 /// 1. Runs completely on a detached thread; boot returns in <50ms.
 /// 2. Parse once, feed both: reads file content and parses metadata once with Rayon,
 ///    feeding both `state.vault` (NoteGraph) and Tantivy.
@@ -208,7 +208,7 @@ pub fn start_fused_indexing(
                 };
 
                 if let Some(vault) = vault_clone {
-                    // Persist to ACID VaultDb (ADR-060)
+                    // Persist to ACID VaultDb (ADR-052)
                     let redb_file = db_path(&app_handle, &vault_path);
                     if let Ok(db) = VaultDb::open_or_create(&redb_file) {
                         if let Err(e) = db.persist_vault(&vault) {
@@ -394,7 +394,7 @@ pub fn start_background_mtime_sync(
                 }
             }
 
-            // Sync updates to VaultDb (ADR-060)
+            // Sync updates to VaultDb (ADR-052)
             if (!stale_paths.is_empty() || has_deletions)
                 && generation_arc.load(Ordering::Relaxed) == generation
             {

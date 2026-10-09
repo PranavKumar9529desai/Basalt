@@ -12,7 +12,7 @@ use super::types::{TaskFilter, TaskQuery, TaskQueryError};
 ///
 /// The **only** phase of query execution that reads the vault — callers in
 /// the IPC layer scope the vault lock to exactly this call, then drop the
-/// lock before running [`execute_collected_tasks`] (ADR-046: queries must
+/// lock before running [`execute_collected_tasks`] (ADR-038: queries must
 /// not hold `AppState` locks or block the WebView main thread).
 pub fn collect_tasks(vault: &Vault) -> Vec<(String, TaskData)> {
     let mut tasks = Vec::new();
@@ -28,7 +28,7 @@ pub fn collect_tasks(vault: &Vault) -> Vec<(String, TaskData)> {
 // Entry point
 // ---------------------------------------------------------------------------
 
-/// Task query: real task data from vault metadata (ADR-048).
+/// Task query: real task data from vault metadata (ADR-040).
 ///
 /// Iterates all documents in the vault, collects tasks, applies
 /// filters/sorts/limits, and returns rich task query results.
@@ -72,7 +72,7 @@ pub(crate) fn execute_collected_tasks_inner(
     let mut tasks = tasks;
     let today = chrono::Local::now().date_naive();
 
-    // Apply filters. Values are pre-lowered once per query (ADR-030) — the
+    // Apply filters. Values are pre-lowered once per query (ADR-023) — the
     // per-task retain loop only touches `matches_prepared` (allocation-free
     // for ASCII text; no per-task `.to_lowercase()`).
     if apply_filters {
@@ -108,7 +108,7 @@ pub(crate) fn execute_collected_tasks_inner(
 }
 
 /// Fused collect + filter in a single pass over vault metadata
-/// (ADR-045 §2.1 predicate push-down).
+/// (ADR-037 §2.1 predicate push-down).
 ///
 /// The **only** vault-touching phase — the IPC layer scopes the vault lock
 /// to exactly this call. Filters are evaluated against **borrowed** tasks

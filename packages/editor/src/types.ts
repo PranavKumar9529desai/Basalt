@@ -25,7 +25,7 @@ export type FetchTagsFn = (query: string) => Promise<string[]>;
 
 /**
  * Internally-tagged serde value enum, unified with the DQL cell type
- * (ADR-030 Phase 2): `{ type: "text", value }`, `{ type: "list", items }`,
+ * (ADR-023 Phase 2): `{ type: "text", value }`, `{ type: "list", items }`,
  * `{ type: "null" }`, …
  */
 export type FrontmatterValue =
@@ -64,9 +64,9 @@ export interface FrontmatterModel {
 
 export type ParseFrontmatterFn = (text: string) => FrontmatterModel | null;
 /** Callback the inline frontmatter widget uses to mutate a property. Supplied by
- * the feature layer (which owns the surgical span edits — ADR-022 rule 4);
- * the editor package stays pure (ADR-022 rule 2). The widget binds the view
- * itself at toDOM (no module-global "active editor", ADR-022 rule 10). `newKey`
+ * the feature layer (which owns the surgical span edits — ADR-015 rule 4);
+ * the editor package stays pure (ADR-015 rule 2). The widget binds the view
+ * itself at toDOM (no module-global "active editor", ADR-015 rule 10). `newKey`
  * renames an existing key. */
 export type FrontmatterEditFn = (
   view: EditorView,
@@ -188,14 +188,14 @@ export interface EditorConfig {
   /**
    * Parse a document's YAML frontmatter into a typed, span-annotated model.
    * Injected (not imported) so `packages/editor` stays pure. The feature
-   * layer supplies a Rust/WASM-backed implementation (ADR-022 rule 2).
+   * layer supplies a Rust/WASM-backed implementation (ADR-015 rule 2).
    */
   parseFrontmatter?: ParseFrontmatterFn;
   /**
    * Edit a frontmatter property (value set/insert, key rename, or removal when
    * `value` is undefined) on the given editor view. Injected so
    * `packages/editor` stays pure; the feature layer routes it to a surgical
-   * span edit (ADR-022 rule 4).
+   * span edit (ADR-015 rule 4).
    */
   editFrontmatter?: FrontmatterEditFn;
   /**

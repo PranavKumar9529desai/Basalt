@@ -2,7 +2,7 @@
 
 First-party showcase plugin. Proves the full authoring surface end-to-end: a
 WASM guest that owns logic, a bundled `ui/` leaf that owns pixels, and the
-`postMessage` bridge between them (ADR-057 + ADR-058).
+`postMessage` bridge between them (ADR-049 + ADR-050).
 
 - **commands** — `pomodoro:open` (opens the leaf via `ui::open-leaf`),
   `pomodoro:start` / `stop` / `reset` via `ui::register-command`

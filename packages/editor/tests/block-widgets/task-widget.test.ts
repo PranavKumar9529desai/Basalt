@@ -29,7 +29,7 @@ const TASK_RESULT: QueryResult = {
   rows: [
     [
       { type: "link", name: "Plan", path: "docs/plan.md" },
-      { type: "text", value: "Ship ADR-048" },
+      { type: "text", value: "Ship ADR-040" },
       { type: "text", value: "in_progress" },
       { type: "text", value: "high" },
       { type: "date", value: "2026-09-15" },
@@ -68,7 +68,7 @@ describe("renderTaskQueryResult", () => {
     const html = renderTaskQueryResult(TASK_RESULT, parsed);
     expect(html).toContain('data-status="in_progress"');
     expect(html).toContain('data-status="todo"');
-    expect(html).toContain("Ship ADR-048");
+    expect(html).toContain("Ship ADR-040");
     expect(html).toContain("cm-task-priority--high");
     expect(html).toContain("#work");
     expect(html).toContain("urgency 8");
@@ -358,7 +358,7 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
     await Promise.resolve();
 
     expect(parent.innerHTML).toContain("cm-task-table-row");
-    expect(parent.innerHTML).toContain("Ship ADR-048");
+    expect(parent.innerHTML).toContain("Ship ADR-040");
     // The query sent to the engine is the parsed TaskQuery.
     expect(runTasks).toHaveBeenCalledWith(
       expect.objectContaining({

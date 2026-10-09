@@ -2,7 +2,7 @@
  * Locate the active markdown EditorView from the DOM — the cross-feature
  * seam for "insert text at the caret" (templates, tasks, DnD). Uses CM6's
  * own DOM registry so any feature can dispatch into the editor without
- * importing app code (ADR-018 shell/feature decoupling).
+ * importing app code (ADR-011 shell/feature decoupling).
  */
 import { EditorView } from "@codemirror/view";
 

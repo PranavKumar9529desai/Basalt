@@ -1,7 +1,7 @@
 # basalt-kanban — Native Kanban Board (obsidian-kanban Format)
 
 Lossless round-trip engine for the Obsidian kanban-plugin board format
-(ADR-050): parse a board note's markdown into a typed model and serialize it
+(ADR-042): parse a board note's markdown into a typed model and serialize it
 back byte-identical. Self-contained Rust core — no Tauri, no business state,
 no vault access; the `features/kanban/` leaf owns the UI and drives this crate
 as the board's "StateManager".
@@ -13,7 +13,7 @@ Depends on `serde` (derive) only.
 - `parse_kanban(content: &str) -> KanbanResult<KanbanBoard>` — markdown → board model. Never fails on weird *content* (unmatched lines become verbatim raw entries); only on structure that would make a byte-exact rewrite impossible
 - `serialize_kanban(board: &KanbanBoard) -> String` — board model → markdown; `serialize_kanban(parse_kanban(x)) == x` byte-for-byte
 - `create_untitled_board() -> String` — Obsidian-default new-board shell: `To Do (0)` / `In Progress (0)` / `Done (0)` lanes + `kanban-plugin: board` frontmatter
-- `is_kanban_content(content: &str) -> bool` — marker-authoritative classification: true when frontmatter carries `kanban-plugin: board|list|table` and the note parses structurally; anything else soft-fails to markdown (ADR-050 §2.7)
+- `is_kanban_content(content: &str) -> bool` — marker-authoritative classification: true when frontmatter carries `kanban-plugin: board|list|table` and the note parses structurally; anything else soft-fails to markdown (ADR-042 §2.7)
 - `KanbanError` / `KanbanResult` — `UnterminatedFrontmatter`, `ContentAfterArchive`
 - `KanbanBoard`, `Lane`, `LaneEntry`, `Card`, `CardMetadata`, `Archive` — typed model
 
@@ -41,7 +41,7 @@ Depends on `serde` (derive) only.
   rather than guessing.
 
 ## Documentation
-- ADR-050: [Native Kanban Board — Obsidian kanban-plugin Format Compatibility](../../docs/adr/050-native-kanban-board.md)
+- ADR-042: [Native Kanban Board — Obsidian kanban-plugin Format Compatibility](../../docs/adr/042-native-kanban-board.md)
 
 ## Tests
 

@@ -1,5 +1,5 @@
 /**
- * Live Preview — walk context construction (ADR-019).
+ * Live Preview — walk context construction (ADR-012).
  */
 import type { EditorState } from "@codemirror/state";
 import type { DecorationContext } from "../types";

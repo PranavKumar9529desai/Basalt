@@ -70,7 +70,7 @@ export const frontmatterBlockWidget: BlockWidgetSpec<FrontmatterModel> = {
     // Frontmatter is always top-of-file (`YAMLFrontMatter` starts at offset 0),
     // so slicing 0..n passes the parser the exact same relative text the
     // full document would — the returned spans are already absolute — but
-    // avoids serializing a huge note body on the keystroke path (ADR-019).
+    // avoids serializing a huge note body on the keystroke path (ADR-012).
     //
     // `node.to` is Lezer's `cx.prevLineEnd()` — the position OF the `\n`
     // after the closing `---` (exclusive). CM6's `line.to` equals `node.to`
@@ -90,7 +90,7 @@ export const frontmatterBlockWidget: BlockWidgetSpec<FrontmatterModel> = {
 };
 
 /**
- * The `blockWidgets` editor group (ADR-022 rule 14): registers the frontmatter
+ * The `blockWidgets` editor group (ADR-015 rule 14): registers the frontmatter
  * widget + its injected deps. Only present when a parser is configured, so a
  * read-only surface (no parseFrontmatter) can opt into dim mode separately.
  */

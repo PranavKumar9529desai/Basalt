@@ -1,5 +1,5 @@
 /**
- * Calendar load + autosave — the `useKanbanBoard` pattern (ADR-050 §2.4):
+ * Calendar load + autosave — the `useKanbanBoard` pattern (ADR-042 §2.4):
  * load via `read_calendar` on mount, 450 ms debounced `save_calendar` on
  * mutation, flush on unmount ONLY when loaded AND dirty. The
  * load/dirty/debounce/flush policy lives in `useDebouncedDocument`; this

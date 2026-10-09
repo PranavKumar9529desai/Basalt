@@ -17,7 +17,7 @@ pub(crate) use walk::collect_frontmatter_refs;
 ///
 /// Returns an empty model when there is no frontmatter. Spans are UTF-16
 /// code-unit offsets (CodeMirror coordinates) so the editor can map them
-/// directly to document positions for surgical edits (ADR-022 rule 4).
+/// directly to document positions for surgical edits (ADR-015 rule 4).
 pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
     let mut model = FrontmatterModel::default();
 

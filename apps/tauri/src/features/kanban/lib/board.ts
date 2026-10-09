@@ -1,5 +1,5 @@
 /**
- * Pure board mutations (ADR-050 §2.3: DnD-agnostic mutation layer).
+ * Pure board mutations (ADR-042 §2.3: DnD-agnostic mutation layer).
  *
  * Every function returns a NEW board — components commit through the
  * autosave hook, which serializes via `save_kanban`; nothing here touches
@@ -327,7 +327,7 @@ export function removeLane(board: KanbanBoard, laneIndex: number): KanbanBoard {
   };
 }
 
-// --- Archive (ADR-050 §2.8: restore/delete in the archive panel) ---
+// --- Archive (ADR-042 §2.8: restore/delete in the archive panel) ---
 
 /** Move a card from its lane to the archive (keeps the archive heading). */
 export function archiveCard(

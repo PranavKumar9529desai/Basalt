@@ -358,7 +358,7 @@ export default defineConfig(async () => ({
             )
           )
             return "excalidraw-vendor";
-          // UI component primitives. dompurify (ADR-026 HTML sanitizer via
+          // UI component primitives. dompurify (ADR-019 HTML sanitizer via
           // preview/html-sanitize.ts) is statically imported by the entry
           // graph — it must never co-host in a feature vendor chunk for the
           // same reason as vite-preload-helper above.

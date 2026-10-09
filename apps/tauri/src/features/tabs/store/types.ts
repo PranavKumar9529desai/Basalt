@@ -33,7 +33,7 @@ export interface TabsState {
    */
   persistVersion: number;
 
-  // Split Pane Layout Tree (ADR-032) — the single source of truth. There is
+  // Split Pane Layout Tree (ADR-025) — the single source of truth. There is
   // no derived flat pane; consumers resolve a leaf's tab group via
   // `findLeaf(root, paneId)`.
   root: LayoutNode;
@@ -94,21 +94,21 @@ export interface TabsState {
     entry: Omit<import("../types").NavigationHistoryEntry, "timestamp">,
   ) => void;
 
-  // Split Pane Layout Tree actions (ADR-032 Phase 3)
+  // Split Pane Layout Tree actions (ADR-025 Phase 3)
   splitActivePane: (direction: "horizontal" | "vertical") => void;
   closePane: (paneId: PaneId) => void;
   activatePane: (paneId: PaneId) => void;
-  /** Resize a split's children (0–1 fractions) — ADR-032 Phase 6 sashes.
+  /** Resize a split's children (0–1 fractions) — ADR-025 Phase 6 sashes.
    * Sizes are normalized to sum to 1 and persisted with the layout tree. */
   resizeSplit: (splitPaneId: PaneId, sizes: number[]) => void;
 
-  // Side Docks (ADR-051) — keyed by "left" | "right". A side is absent
+  // Side Docks (ADR-043) — keyed by "left" | "right". A side is absent
   // only before its registry defaults have been materialized (see
   // `dockBuildDefaults`); consumers treat absence as "not built yet" and
   // call `dockBuildDefaults` (SideDock mounts do this on first render).
   docks: Partial<Record<ViewSide, DockState>>;
 
-  /** Materialize a side's dock from view registry defaults (ADR-051):
+  /** Materialize a side's dock from view registry defaults (ADR-043):
    * one group holding every `defaultOpen !== false` view in registration
    * order, first view active. No-op if the side already has state. */
   dockBuildDefaults: (side: ViewSide) => void;

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /**
- * SettingsModalStore — the modal shell's UI state (ADR-037).
+ * SettingsModalStore — the modal shell's UI state (ADR-030).
  *
  * Section definitions live in the settings registry (`registry.ts`),
  * not here — this store tracks only transient modal state: open/closed,

@@ -1,7 +1,7 @@
 # graph-wasm — Graph Force-Layout WASM Bridge
 
 A minimal **standalone** WASM bridge for the graph force-layout simulation
-(ADR-021 Phase 2). Roots a `ForceGraph` (from `basalt-graph`), feeds it flat
+(ADR-014 Phase 2). Roots a `ForceGraph` (from `basalt-graph`), feeds it flat
 edge arrays written into wasm linear memory, and steps the Barnes-Hut layout
 one fixed timestep at a time. Exposes a C-ABI surface consumed by
 `graph/lib/graphWorker.ts` on the frontend.
@@ -45,4 +45,4 @@ bun run verify:wasm   # drive the C-ABI surface via crates/basalt-wasm/graph-was
 
 ## Documentation
 
-- ADR-021: [Graph View Architecture](../../../docs/adr/021-graph-view-architecture.md)
+- ADR-014: [Graph View Architecture](../../../docs/adr/014-graph-view-architecture.md)

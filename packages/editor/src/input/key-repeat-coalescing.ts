@@ -1,5 +1,5 @@
 /**
- * Frame-gated key repeat coalescing extension (ADR-040).
+ * Frame-gated key repeat coalescing extension (ADR-033).
  *
  * WebKitGTK on Linux Wayland does not automatically coalesce or discard
  * auto-repeat keydown events when the repeat rate (e.g. 40 Hz / 25ms)

@@ -13,7 +13,7 @@ import { EditorView } from "@codemirror/view";
  *
  * Statuses painted: todo (empty box), in_progress (half-filled),
  * on_hold ("?" glyph), done (success fill + checkmark), cancelled (muted
- * dash). Colors are `--sat-*` tokens only (ADR-002).
+ * dash). Colors are `--sat-*` tokens only (ADR-001).
  */
 export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
   // --- Box ---------------------------------------------------------------

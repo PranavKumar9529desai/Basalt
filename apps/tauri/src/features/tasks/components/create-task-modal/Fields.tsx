@@ -1,5 +1,5 @@
 //! Presentational form fields for the task modal. Built entirely on shadcn
-//! primitives (ui/select, ui/input, ui/label, ui/badge — ADR-003): values/
+//! primitives (ui/select, ui/input, ui/label, ui/badge — ADR-002): values/
 //! options in via props, changes out via callbacks — the modal keeps all
 //! state and submit logic in the index.
 

@@ -21,7 +21,7 @@ export type ViewIconType = ComponentType<{
 export type ViewHeaderActionsType = ComponentType<Record<string, never>>;
 
 /**
- * A registrable workbench view (ADR-018).
+ * A registrable workbench view (ADR-011).
  *
  * Views are the unit of UI contribution: side docks render whatever is
  * registered for their side; nothing imports a view directly. First-party
@@ -39,13 +39,13 @@ export interface ViewDescriptor {
   /** Optional actions rendered in the dock header while active. */
   headerActions?: ViewHeaderActionsType;
   /**
-   * Whether the view can be closed from the dock (ADR-051). Defaults to
+   * Whether the view can be closed from the dock (ADR-043). Defaults to
    * true. Non-closable views (e.g. the file explorer) render no close
    * affordance and `dockCloseTab` is a no-op for them.
    */
   closable?: boolean;
   /**
-   * Whether the view participates in boot-time dock defaults (ADR-051).
+   * Whether the view participates in boot-time dock defaults (ADR-043).
    * Defaults to true; views that should only appear when explicitly
    * activated set false. Only consulted when no persisted dock layout
    * exists for the side.
@@ -59,12 +59,12 @@ export interface ViewDescriptor {
   dockable?: ViewSide[];
   /**
    * Whether the view supports the pin affordance in its tab strip
-   * (ADR-051). Defaults to true.
+   * (ADR-043). Defaults to true.
    */
   canPin?: boolean;
   /**
    * Whether the view's component stays mounted while hidden behind another
-   * tab in the same dock group (ADR-051 keep-alive). Defaults to true —
+   * tab in the same dock group (ADR-043 keep-alive). Defaults to true —
    * scroll/state survives tab switches. Set false for views that are cheap
    * to remount and must not hold stale state.
    */

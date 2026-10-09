@@ -125,7 +125,7 @@ If GitHub Actions compute credits are limited or you only need to refresh Linux 
 URL(...))` or wasm import path must resolve from the file that contains it
   (relative to `import.meta.url`), not from where the file "should" be. Example:
   `features/graph/hooks/use-graph-engine/hook.ts` must reference
-  `../lib/graphWorker.ts` (file lives in `lib/`, moved there by ADR-038).
+  `../lib/graphWorker.ts` (file lives in `lib/`, moved there by ADR-031).
   The `ci.yml` frontend build catches these on free Linux runners BEFORE the
   paid-OS matrix runs — don't delete that step.
 - **Stale checked-in release assets (WASM / icon trap).** The GitHub Actions

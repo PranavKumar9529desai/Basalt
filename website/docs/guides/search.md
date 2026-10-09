@@ -57,7 +57,7 @@ The Search View supports flexible search operators:
 
 In many Electron-based apps, full-text search indexing consumes heavy CPU during startup or file editing.
 
-In Basalt (ADR-043):
+In Basalt (ADR-035):
 
 - **Decoupled Thread Pool**: Tantivy index commits run in low-priority background OS threads.
 - **Incremental Indexing**: When you edit or save a note, only that document's index postings are updated.

@@ -1,6 +1,6 @@
 /**
  * Editor extension GROUPS — the benchmark-facing decomposition of the full
- * production stack (ADR-020 / editorBenchmarkState debug flow). Each group
+ * production stack (ADR-013 / editorBenchmarkState debug flow). Each group
  * is one concern so the harness can run subsets (isolation mode) and
  * attribute per-keystroke cost precisely.
  */
@@ -99,7 +99,7 @@ import {
 import type { EditorConfig } from "./types";
 import { resolveAssetFacet, drawingSvgFacet } from "./facets";
 
-/** The ONE grammar list for the editor (ADR-033) — base snapshot, folded from
+/** The ONE grammar list for the editor (ADR-026) — base snapshot, folded from
  * the syntax registry's manifests at module load. Editor builders call
  * `createBasaltGrammar()` afresh per creation instead, so plugin manifests and
  * fence tags registered at runtime are included. This snapshot is kept for
@@ -124,7 +124,7 @@ export interface EditorExtensionGroups {
   suggestions: Extension[];
   /** Clickable link hover/click handling. */
   links: Extension[];
-  /** Block widgets (ADR-022 rule 14): the inline Properties panel et al. Rendered
+  /** Block widgets (ADR-015 rule 14): the inline Properties panel et al. Rendered
    * from live-preview's single walk; this group supplies specs + injected deps. */
   blockWidgets: Extension[];
 }
@@ -256,7 +256,7 @@ export function createEditorExtensionGroups(
       // 4. Undo/redo history (historyKeymap)
       // 5. Markdown list continuation and deletion (markdownKeymap)
       // 6. Paired bracket deletion (closeBracketsKeymap)
-      // 7. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-040 §5)
+      // 7. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
       // 8. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
@@ -285,7 +285,7 @@ export function createEditorExtensionGroups(
       EMBED_MEDIA_THEME,
       livePreviewPlugin,
       // Live-preview embeds resolve to real media off the caret's line
-      // (ADR-034 part C); the reading-mode path re-feeds this inside
+      // (ADR-027 part C); the reading-mode path re-feeds this inside
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
       drawingSvgFacet.of(config.getDrawingSvg),

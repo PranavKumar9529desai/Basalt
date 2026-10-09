@@ -4,7 +4,7 @@ import type { LeafTabInfo } from "./leaf-types";
 
 /**
  * Debounced leaf-document persistence policy (the `useCanvasPersistence`
- * pattern, ADR-035, reused by ADR-050 §2.4 and the drawing leaf).
+ * pattern, ADR-028, reused by ADR-042 §2.4 and the drawing leaf).
  *
  * One deep module owning the load/dirty/debounce/flush invariants that every
  * document leaf (canvas, kanban, drawing) used to hand-copy:

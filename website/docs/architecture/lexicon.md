@@ -23,7 +23,7 @@ Basalt enforces a strict **one concept, one word** vocabulary rule (CONVENTIONS 
 
 ---
 
-## Plugin Architecture Terms (ADR-054 – ADR-058)
+## Plugin Architecture Terms (ADR-046 – ADR-050)
 
 | Term               | Meaning                                                                               | Canonical Code Examples                      |
 | :----------------- | :------------------------------------------------------------------------------------ | :------------------------------------------- |

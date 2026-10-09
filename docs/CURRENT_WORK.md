@@ -162,7 +162,7 @@ Optimize TTI on the CEF branch:
 
 ## Historical note
 
-> The prior workstream (25k vault warm-boot ANR resolution, ADR-052
+> The prior workstream (25k vault warm-boot ANR resolution, ADR-044
 > leaf classification, slim boot, `VaultDb` redb incremental cache) is
 > merged and recorded in git history; see commit log on `main` for
 > the full record. This file now tracks the CEF migration workstream.

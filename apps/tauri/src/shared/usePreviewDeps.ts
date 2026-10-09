@@ -1,6 +1,6 @@
 /**
  * usePreviewDeps — the reading-mode dependency bag for the search preview
- * (features/search PreviewDeps, ADR-029 full reading-mode parity).
+ * (features/search PreviewDeps, ADR-022 full reading-mode parity).
  *
  * Composed in shared/ because it wires four owners no single feature may
  * import: editor (parseFrontmatter), search (run_query / get_tasks IPC),

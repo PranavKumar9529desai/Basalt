@@ -4,7 +4,7 @@ use crate::scan_wikilinks;
 
 /// Collect wikilinks, `tags:`, and `aliases:` from a parsed frontmatter
 /// value into the given vectors. Makes frontmatter properties first-class
-/// for graph/backlinks/search (ADR-022 rule 1).
+/// for graph/backlinks/search (ADR-015 rule 1).
 pub(crate) fn collect_frontmatter_refs(
     v: &Value,
     links: &mut Vec<String>,

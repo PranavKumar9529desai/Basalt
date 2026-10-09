@@ -2,7 +2,7 @@
 
 > **Status**: Design proposal (Wayfinder map pending)
 > **Date**: 2026-09-16
-> **Context**: ADR-018 Phase 5 (Plugin host), ADR-036 (Core plugins), ADR-037 (Settings)
+> **Context**: ADR-011 Phase 5 (Plugin host), ADR-029 (Core plugins), ADR-030 (Settings)
 > **Research**: `docs/research/plugin-systems/` (5 reports: Obsidian, VS Code, WASM runtimes, competitors, Tauri)
 
 ---
@@ -27,11 +27,11 @@ Basalt should adopt the **Zed model** because:
 
 | Infrastructure                     | Location                                                                       | Relevance                                                                                 |
 | ---------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Registry-driven shell (ADR-018)    | `app-shell/registrations.ts`, `viewRegistry`, `leafRegistry`, `commandService` | Plugins register through identical path as first-party features                           |
-| Core plugin architecture (ADR-036) | `features/*/`, `commands/*/`                                                   | The `registerView`, `addCommand`, `addRibbonIcon`, `addSettingTab` surfaces already exist |
-| Three-tier settings (ADR-037)      | Tier 3: `.basalt/plugins/<id>/data.json`                                       | Plugin private storage already designed                                                   |
+| Registry-driven shell (ADR-011)    | `app-shell/registrations.ts`, `viewRegistry`, `leafRegistry`, `commandService` | Plugins register through identical path as first-party features                           |
+| Core plugin architecture (ADR-029) | `features/*/`, `commands/*/`                                                   | The `registerView`, `addCommand`, `addRibbonIcon`, `addSettingTab` surfaces already exist |
+| Three-tier settings (ADR-030)      | Tier 3: `.basalt/plugins/<id>/data.json`                                       | Plugin private storage already designed                                                   |
 | WASM bridges                       | `crates/basalt-wasm/` (graph-wasm, frontmatter-wasm)                           | C-ABI WASM bridge pattern proven; wasmtime already a dependency                           |
-| CM6 editor                         | `packages/editor/` with block-widget kernel (ADR-019/022/029)                  | Extension points: CM6 `Extension` objects, `Compartment` for mode switching               |
+| CM6 editor                         | `packages/editor/` with block-widget kernel (ADR-012/022/029)                  | Extension points: CM6 `Extension` objects, `Compartment` for mode switching               |
 | Vault API                          | `crates/basalt-vault/`                                                         | Structured read/write through `Vault` type                                                |
 | Search index                       | `crates/basalt-search/` (Tantivy + Nucleo)                                     | Query API for plugins                                                                     |
 
@@ -519,7 +519,7 @@ For the 5% of cases that need richer CM6 integration (custom ViewPlugins with DO
 
 ## 10. Integration with Existing Architecture
 
-### How `PluginHost::boot()` composes with ADR-018 registries
+### How `PluginHost::boot()` composes with ADR-011 registries
 
 ```rust
 // In apps/tauri/src-tauri/src/lib.rs or shared/Boot.tsx equivalent
@@ -550,11 +550,11 @@ let plugin_host = PluginHost::boot(PluginContext {
 // 8. The shell renders everything from registries — unchanged
 ```
 
-The key insight from ADR-018 holds: **the shell renders from registries; plugins contribute to registries. The shell imports no plugin code.** The plugin host is just another registry contributor — identical path as first-party features.
+The key insight from ADR-011 holds: **the shell renders from registries; plugins contribute to registries. The shell imports no plugin code.** The plugin host is just another registry contributor — identical path as first-party features.
 
-### How plugin settings work (ADR-037 Tier 3)
+### How plugin settings work (ADR-030 Tier 3)
 
-Plugin settings use the declarative `SettingItemSpec[]` pattern from ADR-036/037. When a plugin calls `host.ui.add_setting_tab(specs)`, the `RegistryAdapter` routes it to the settings registry. The settings modal renders the plugin's section under "Community plugins" — identical to how core plugin settings appear under "Core plugins".
+Plugin settings use the declarative `SettingItemSpec[]` pattern from ADR-029/037. When a plugin calls `host.ui.add_setting_tab(specs)`, the `RegistryAdapter` routes it to the settings registry. The settings modal renders the plugin's section under "Community plugins" — identical to how core plugin settings appear under "Core plugins".
 
 Plugin private data (not settings) uses `host.storage.get/set` → `.basalt/plugins/<id>/data.json`.
 

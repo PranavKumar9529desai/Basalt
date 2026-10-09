@@ -1,5 +1,5 @@
 /**
- * useDockDnd — pointer-based dock tab drag (ADR-051 §3).
+ * useDockDnd — pointer-based dock tab drag (ADR-043 §3).
  *
  * WebKitGTK kills HTML5 drag events, so this is a hand-rolled pointer
  * state machine on the dock container (same approach as useTabDnD):

@@ -1,5 +1,5 @@
 /**
- * Moment.js-compatible subset formatter (ADR-036, §Conventions 2 & 3).
+ * Moment.js-compatible subset formatter (ADR-029, §Conventions 2 & 3).
  *
  * Handles the tokens Basalt templates support, in the local timezone:
  * `YYYY YY MMMM MMM MM M DD D dddd ddd dd d HH H hh h mm m ss s A a`.

@@ -32,7 +32,7 @@ pub struct TantivyIndex {
 impl TantivyIndex {
     /// Open existing index at `dir` or create a fresh one.
     ///
-    /// Implements ADR-043 self-healing segment file corruption handling:
+    /// Implements ADR-035 self-healing segment file corruption handling:
     /// If an index directory is corrupted (e.g. from a power loss or torn write),
     /// the error is caught, the corrupt directory is wiped and cleanly rebuilt.
     pub fn open_or_create(dir: &Path) -> Result<Self> {
@@ -133,7 +133,7 @@ impl TantivyIndex {
     /// `classify_leaf` in `basalt-vault`. It is a required argument rather
     /// than a default because `body` is the *extracted* text: re-deriving the
     /// kind from it at query time cannot see the frontmatter that decides it
-    /// (ADR-052 §1.1 — content wins over filename).
+    /// (ADR-044 §1.1 — content wins over filename).
     pub fn update_document(
         &mut self,
         path: &str,
@@ -231,7 +231,7 @@ impl TantivyIndex {
                 continue;
             }
             let tags_term = Term::from_field_text(self.tags_field, tag);
-            // 1-letter prefix explosion prevention (ADR-043):
+            // 1-letter prefix explosion prevention (ADR-035):
             let tag_q: Box<dyn Query> = if tag.chars().count() < 2 {
                 Box::new(TermQuery::new(
                     tags_term,
@@ -250,7 +250,7 @@ impl TantivyIndex {
             let body_term = Term::from_field_text(self.body_field, word);
             let tags_term = Term::from_field_text(self.tags_field, word);
 
-            // 1-letter prefix explosion prevention (ADR-043):
+            // 1-letter prefix explosion prevention (ADR-035):
             let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
 
             if word.chars().count() < 2 {
@@ -342,7 +342,7 @@ impl TantivyIndex {
         }
         // Build the case-insensitive matcher once for the whole query, then reuse
         // it across every result doc (avoids rebuilding the AhoCorasick automaton
-        // per document — ADR-030 §2.5).
+        // per document — ADR-023 §2.5).
         let matcher = TermMatcher::new(&terms);
         const MAX_MATCHES_PER_FILE: usize = 30;
         const CONTEXT_LINES: usize = 4;

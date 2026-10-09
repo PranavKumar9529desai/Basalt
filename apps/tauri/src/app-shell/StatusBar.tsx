@@ -4,7 +4,7 @@ import { usePluginsStore } from "../features/plugins";
 import { useActiveNoteStore } from "../features/editor";
 
 /**
- * StatusBar — The 24px bottom bar of the workspace (ADR-056).
+ * StatusBar — The 24px bottom bar of the workspace (ADR-048).
  *
  * Provides a clean status surface with `--sat-*` theme tokens:
  * - Left slot: Workspace and editor status indicators (e.g. Ready, word count, char count).

@@ -8,7 +8,7 @@ Basalt follows strict styling rules to ensure theme flexibility, visual consiste
 
 ---
 
-## 1. The `--sat-*` Token System (ADR-002)
+## 1. The `--sat-*` Token System (ADR-001)
 
 All colors across the application flow through CSS custom properties prefixed with `--sat-*`.
 
@@ -43,7 +43,7 @@ Using hardcoded hex colors, RGB literals, or arbitrary Tailwind color classes (s
 
 ---
 
-## 2. Component Policy: shadcn & Radix (ADR-003)
+## 2. Component Policy: shadcn & Radix (ADR-002)
 
 Basalt relies on headless **Radix UI** primitives styled with Tailwind and exported via `packages/ui/`:
 

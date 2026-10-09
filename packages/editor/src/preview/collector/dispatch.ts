@@ -1,11 +1,11 @@
 /**
  * Live Preview — node-type category dispatch for the fused tree walk.
  *
- * Maps syntax node names to their decoration handlers (ADR-040 "fast category
+ * Maps syntax node names to their decoration handlers (ADR-033 "fast category
  * dispatch"), extracted from `buildPreviewState` so node-type handling lives
  * beside the handler modules it calls (headings.ts, lists.ts, tables.ts,
  * embeds.ts, blockquotes.ts, callouts.ts, inline-marks.ts, mark-hiding.ts,
- * block-widgets). Single-pass invariant (ADR-019): called once per node
+ * block-widgets). Single-pass invariant (ADR-012): called once per node
  * inside the walk's `enter` — no handler adds another tree pass.
  */
 import type { EditorState } from "@codemirror/state";

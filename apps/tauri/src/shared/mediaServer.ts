@@ -1,5 +1,5 @@
 /**
- * Media server URL helper (ADR-034 part A).
+ * Media server URL helper (ADR-027 part A).
  *
  * On Linux, WebKitGTK's media pipeline (GStreamer) has no handler for Tauri's
  * `asset://` scheme, so `<video>`/`<audio>` never play there. The Rust backend

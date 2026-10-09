@@ -1,5 +1,5 @@
 /**
- * Frontend mirror of the `basalt-kanban` serde model (ADR-050 §2.1).
+ * Frontend mirror of the `basalt-kanban` serde model (ADR-042 §2.1).
  *
  * Field names match the Rust structs byte-for-byte (snake_case) because this
  * model crosses IPC verbatim via `invoke("save_kanban", { board })`. The

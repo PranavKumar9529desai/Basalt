@@ -55,7 +55,7 @@ export interface FileResult {
 
 /**
  * Dependencies the read-only search preview needs to render with full
- * reading-mode parity (ADR-029). Same dependency set the editor's reading mode
+ * reading-mode parity (ADR-022). Same dependency set the editor's reading mode
  * injects into `readingExtensions()` — frontmatter Properties panel, DQL block
  * execution, embed media resolution, and clickable links.
  *

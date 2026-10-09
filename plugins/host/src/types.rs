@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 /// Unique plugin identifier (e.g. `com.example.zotero`). Must match the
-/// plugin directory name and the `id` in manifest.json. Newtype (ADR-030
+/// plugin directory name and the `id` in manifest.json. Newtype (ADR-023
 /// §12.3) so ids are never mixed up with free strings; serializes as its
 /// inner string, keeping the IPC wire shape a plain JSON string.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -83,7 +83,7 @@ pub struct PluginManifest {
     #[serde(default)]
     pub homepage: String,
     /// Declared capability grants, validated at discovery against the known
-    /// set. A WIT call whose capability is not granted is rejected (ADR-054).
+    /// set. A WIT call whose capability is not granted is rejected (ADR-046).
     #[serde(default)]
     pub capabilities: Vec<String>,
     /// Plugin ids this plugin depends on; longer-lived deps are unloaded
@@ -101,7 +101,7 @@ pub const COMPONENT_FILE: &str = "plugin.wasm";
 /// Manifest file name inside a plugin directory.
 pub const MANIFEST_FILE: &str = "manifest.json";
 
-/// Per-plugin runtime status (ADR-054: a failing plugin is logged and
+/// Per-plugin runtime status (ADR-046: a failing plugin is logged and
 /// skipped; boot continues with the rest). Tagged serde shape serializes as
 /// `{kind}`/`{kind,reason}` on the IPC wire so the frontend gets a clean union.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,7 +138,7 @@ pub struct PluginCommandInfo {
     pub icon: String,
 }
 
-/// A custom main-workspace leaf a plugin registered via `ui::register-leaf` (ADR-057).
+/// A custom main-workspace leaf a plugin registered via `ui::register-leaf` (ADR-049).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginLeafInfo {
@@ -171,7 +171,7 @@ pub struct PluginInfo {
     /// these into `viewRegistry` from the snapshot (T16 fix).
     pub views: Vec<PluginViewInfo>,
     /// Custom leaves this plugin registered at `init` — the frontend registers
-    /// these into `leafRegistry` from the snapshot (ADR-057).
+    /// these into `leafRegistry` from the snapshot (ADR-049).
     pub leaves: Vec<PluginLeafInfo>,
 }
 
@@ -198,10 +198,10 @@ pub enum PluginError {
 
 pub type Result<T, E = PluginError> = std::result::Result<T, E>;
 
-// Port traits — seams for the app layer (ADR-054 port-based dependency
+// Port traits — seams for the app layer (ADR-046 port-based dependency
 // inversion). All are `Send + Sync` for the tokio blocking task model.
 
-/// Registry adapter: routes WIT calls to the ADR-018 command / UI registries.
+/// Registry adapter: routes WIT calls to the ADR-011 command / UI registries.
 pub trait RegistryAdapter: Send + Sync {
     fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str, icon: &str);
     fn execute_command(&self, command_id: &str);
@@ -215,7 +215,7 @@ pub trait RegistryAdapter: Send + Sync {
         icon: &str,
     );
     /// Open a main-pane leaf by type. Only a leaf THIS plugin registered via
-    /// `register_leaf` may be opened (ADR-057). Errors: unknown leaf type.
+    /// `register_leaf` may be opened (ADR-049). Errors: unknown leaf type.
     fn open_leaf(&self, plugin_id: &PluginId, leaf_type: &str) -> std::result::Result<(), String>;
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str);
     fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str);
@@ -299,7 +299,7 @@ pub trait PromptPort: Send + Sync {
 
 /// Ports the host calls into — implemented by the app against the real vault,
 /// registries, storage. All are `Send + Sync` so plugin calls can live on
-/// tokio blocking tasks (ADR-054 threading model).
+/// tokio blocking tasks (ADR-046 threading model).
 #[derive(Clone)]
 pub struct PluginContext {
     /// Root directory scanned for plugin dirs (each `<id>/` with

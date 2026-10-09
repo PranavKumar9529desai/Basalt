@@ -1,7 +1,7 @@
 # frontmatter-wasm — Keystroke-Path Frontmatter WASM Bridge
 
 A minimal **standalone** WASM bridge for the synchronous YAML frontmatter
-parser (ADR-022). It exposes a raw **C-ABI** surface (`alloc`/`parse`/`ptr`/`len`)
+parser (ADR-015). It exposes a raw **C-ABI** surface (`alloc`/`parse`/`ptr`/`len`)
 consumed from the editor's decoration state field so per-keystroke parsing
 never blocks the UI thread.
 
@@ -34,5 +34,5 @@ widget without a round-trip to the main process. See
 
 ## Documentation
 
-- ADR-022: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../../docs/adr/022-frontmatter-engine.md)
-- ADR-019: [Editor Decoration Pipeline — Single-Pass Architecture](../../../docs/adr/019-editor-decoration-pipeline.md)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../../docs/adr/015-frontmatter-engine.md)
+- ADR-012: [Editor Decoration Pipeline — Single-Pass Architecture](../../../docs/adr/012-editor-decoration-pipeline.md)

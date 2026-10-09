@@ -1,10 +1,10 @@
 # basalt-drawing — Native Drawing File Format (Excalidraw)
 
 Parses and serializes `.excalidraw.md` shell files (Obsidian Excalidraw
-plugin format) and raw `.excalidraw` JSON scene files (ADR-047). Basalt
+plugin format) and raw `.excalidraw` JSON scene files (ADR-039). Basalt
 always writes plain `json` scene blocks; the LZString
 `compressed-json` variant is supported for reading only. Drawings render as
-embeds in every surface per ADR-034.
+embeds in every surface per ADR-027.
 
 The crate is self-contained: no Tauri, no business state.
 
@@ -59,5 +59,5 @@ and none is required for CI. (Atomic writes are the app layer's concern —
 `commands/kanban.rs::atomic_write_file` is the canonical one.)
 
 ## Documentation
-- ADR-047: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/047-native-drawing-infinite-canvas.md)
-- ADR-034: [Embed Rendering — Real Media in Every Surface](../../docs/adr/034-embed-rendering.md)
+- ADR-039: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/039-native-drawing-infinite-canvas.md)
+- ADR-027: [Embed Rendering — Real Media in Every Surface](../../docs/adr/027-embed-rendering.md)

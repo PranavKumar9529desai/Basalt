@@ -65,7 +65,7 @@ export interface LegacyFlatPane {
   previewTabId: TabId | null;
 }
 
-// Split-pane layout tree (ADR-032).
+// Split-pane layout tree (ADR-025).
 export interface TabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -116,7 +116,7 @@ export interface SerializedLegacyFlatPane {
   previewTabId: TabId | null;
 }
 
-// Serialized layout tree (ADR-032).
+// Serialized layout tree (ADR-025).
 export interface SerializedTabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -143,7 +143,7 @@ export interface SerializedLeafNode {
 
 export type SerializedLayoutNode = SerializedSplitNode | SerializedLeafNode;
 
-// Side docks (ADR-051).
+// Side docks (ADR-043).
 export type DockGroupId = string;
 export type DockTabId = string;
 
@@ -169,7 +169,7 @@ export interface DockState {
   tabs: Record<DockTabId, DockTabState>;
 }
 
-// Serialized side docks (ADR-051).
+// Serialized side docks (ADR-043).
 export interface SerializedDockTabState {
   id: DockTabId;
   viewType: string;
@@ -203,13 +203,13 @@ export interface TabsWorkspaceSnapshotV1 {
   groupOrder?: string[];
 }
 
-/** Version 2: split pane layout tree (ADR-032). */
+/** Version 2: split pane layout tree (ADR-025). */
 export interface TabsWorkspaceSnapshotV2 {
   version: 2;
   root: SerializedLayoutNode;
   activePaneId: PaneId;
   tabs: SerializedTab[];
-  /** Dock layout per side (ADR-051). Absent sides are rebuilt from the
+  /** Dock layout per side (ADR-043). Absent sides are rebuilt from the
    * view registry defaults on hydrate. */
   docks?: Partial<Record<"left" | "right", SerializedDockState>>;
 }

@@ -13,7 +13,7 @@
 export const LAZY_DOC_THRESHOLD = 4 * 1024;
 
 /**
- * Hysteresis window (ADR-040) preventing keystroke jitter near the 4KB threshold.
+ * Hysteresis window (ADR-033) preventing keystroke jitter near the 4KB threshold.
  * A document above LAZY_DOC_THRESHOLD remains in lazy mode until it drops below
  * (LAZY_DOC_THRESHOLD - LAZY_DOC_HYSTERESIS).
  */

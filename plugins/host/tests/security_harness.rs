@@ -1,7 +1,7 @@
 //! T18 — security sandbox verification harness.
 //!
 //! Drives the rogue guest (`plugins/harness/rogue`) against the REAL
-//! `PluginHost` and asserts every boundary holds (ADR-054 §7):
+//! `PluginHost` and asserts every boundary holds (ADR-046 §7):
 //!
 //!   1. capability boundary — calls the manifest did not grant are denied;
 //!   2. directory traversal / vault escape — `..`, absolute system paths,

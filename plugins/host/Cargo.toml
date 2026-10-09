@@ -3,7 +3,7 @@ name = "basalt-plugin-host"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "WASM plugin host — wasmtime Component Model, discovery, lifecycle (ADR-054)"
+description = "WASM plugin host — wasmtime Component Model, discovery, lifecycle (ADR-046)"
 
 [dependencies]
 semver = "1"

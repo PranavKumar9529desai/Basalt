@@ -1,5 +1,5 @@
 /**
- * Canvas benchmark spec (ADR-053) — drives the live scene through its real
+ * Canvas benchmark spec (ADR-045) — drives the live scene through its real
  * verbs on a tier-scaled JSON Canvas fixture (the load path is
  * `open_canvas` IPC → mapToXYFlow → loaded gate → fitView, exactly what a
  * user opening a `.canvas` file feels):

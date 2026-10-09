@@ -25,7 +25,7 @@ In Basalt:
 
 ## Standing Performance Systems
 
-### 1. Instant Two-Tier Boot (ADR-046)
+### 1. Instant Two-Tier Boot (ADR-038)
 
 Traditional PKM apps re-scan the vault directory on startup, blocking the user while spinning through tens of thousands of files. Basalt uses a decoupled two-tier boot strategy:
 
@@ -40,7 +40,7 @@ App Launch
   └── Tier 2 (Background) ────► Rayon mtime scan & incremental diff reindex
 ```
 
-### 2. Zero-AST Scanner with SIMD (ADR-041)
+### 2. Zero-AST Scanner with SIMD (ADR-034)
 
 Constructing full Abstract Syntax Trees (ASTs) for thousands of markdown files consumes hundreds of megabytes of RAM and triggers heavy garbage collection.
 
@@ -49,7 +49,7 @@ Basalt uses a custom zero-AST byte scanner:
 - Utilizes SIMD instructions (`memchr3`) to find structural tokens (`#`, `[[`, `- [`, `---`) directly in raw UTF-8 byte buffers.
 - Extracts tags, links, headings, and task signifiers in a single linear pass without allocating intermediate syntax node objects.
 
-### 3. Single-Pass Editor Decoration Pipeline (ADR-019, ADR-040)
+### 3. Single-Pass Editor Decoration Pipeline (ADR-012, ADR-033)
 
 CodeMirror 6 live-preview widgets (math, tags, checklists, callouts, embeds) are rendered in a **single unified decoration pass** with tight performance tunings:
 
@@ -112,7 +112,7 @@ Rather than indiscriminately pre-fetching heavy leaf dependencies (which would p
 - **Cold Boot (Vault Selection)**: The user has not selected a vault yet or opened an empty workspace. Zero editor/visualization chunks are prefetched. TTI to the vault picker remains minimal.
 - **Warm Boot (Saved Markdown Tab)**: When `shouldPrefetchEditor(boot)` detects an active markdown document in the restored tab tree, the CodeMirror chunk is triggered concurrently during `invoke("boot")` resolution. This overlaps chunk parsing with React shell mounting, cutting frame 1 commit time from 285ms to 169ms without skeletons or layout shifts.
 
-### 8. Document Open & First Paint Pipeline (ADR-040, ADR-060)
+### 8. Document Open & First Paint Pipeline (ADR-033, ADR-052)
 
 Opening a note cold involves disk I/O, frontmatter WASM initialization, CodeMirror `EditorState` creation, DOM line insertion, font shaping, and GPU rasterization.
 

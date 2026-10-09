@@ -38,7 +38,7 @@ export interface CanvasNodeKind<
   DNode extends CanvasNode = CanvasNode,
   XNode extends CanvasXYNode = CanvasXYNode,
 > {
-  /** JSON Canvas identity (ADR-035) — what the persisted document stores. */
+  /** JSON Canvas identity (ADR-028) — what the persisted document stores. */
   readonly documentType: DNode["type"];
   /** ReactFlow `<nodeTypes>` key this kind renders under. */
   readonly nodeType: string;

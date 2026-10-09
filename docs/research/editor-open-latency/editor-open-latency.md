@@ -179,7 +179,7 @@ Basalt is a Tauri v2 + React + CodeMirror 6 app; 100KB cold open p95 ≈ 180ms w
    Recommended: skip.
 4. **Paint first, decorate after.** Zed paints within a 1ms budget then
    backgrounds the tree; ST highlights lazily; VS Code streams chunks. Basalt
-   currently gates the first frame on the full ADR-019 decoration walk for the
+   currently gates the first frame on the full ADR-012 decoration walk for the
    doc. Rendering raw text on frame one and deferring decoration is the pattern
    that attacks the 90ms directly, with no memory/boot tradeoff.
 5. **Don't route the payload through React.** VS Code's own bug report is that

@@ -7,7 +7,7 @@ flat `f32` position arrays for zero-copy rendering.
 
 Depends on `basalt-types`, `serde`, and `smallvec`. Pure native logic (no wasm on its own) — it is
 compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
-≥25k-node perf gate (ADR-021).
+≥25k-node perf gate (ADR-014).
 
 ## Modules
 
@@ -32,4 +32,4 @@ compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
 
 ## Documentation
 
-- ADR-021: [Graph View Architecture](../../docs/adr/021-graph-view-architecture.md)
+- ADR-014: [Graph View Architecture](../../docs/adr/014-graph-view-architecture.md)

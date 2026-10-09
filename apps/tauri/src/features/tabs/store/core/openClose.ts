@@ -8,7 +8,7 @@ export type { ActivateSlice } from "./activate";
 export type { CloseSlice } from "./close";
 export type { OpenSlice } from "./open";
 
-/** Open/close/activate tab mutations, split by concern (ADR-038): the open
+/** Open/close/activate tab mutations, split by concern (ADR-031): the open
  * path (preview/pinned/view), activation + tab metadata, and closing. */
 export interface OpenCloseSlice extends OpenSlice, ActivateSlice, CloseSlice {}
 

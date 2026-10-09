@@ -1,4 +1,4 @@
-// Store/snapshot persistence for the graph leaf (ADR-038 §3 graph split):
+// Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split):
 // read + debounced write of the filter/local/display controls and the camera
 // (zoom + offset) under `graphState:<tab path>` in the workspace store.
 import { useEffect, useRef, useState } from "react";

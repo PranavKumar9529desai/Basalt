@@ -1,5 +1,5 @@
 /**
- * Graph feature domain types (ADR-021 / ADR-044). Shared vocabulary for the
+ * Graph feature domain types (ADR-014 / ADR-036). Shared vocabulary for the
  * full-graph data model, the wasm force-sim frames, and the persisted view
  * state. Module-local helper types stay in their modules; the public leaf
  * component `Graph` remains in the feature barrel.
@@ -23,7 +23,7 @@ export interface GraphNodeMeta {
   is_tag: boolean;
   is_folder: boolean;
   cluster: number;
-  /** Indexed leaf kind, snake_case from Rust (ADR-052). */
+  /** Indexed leaf kind, snake_case from Rust (ADR-044). */
   leaf_kind?: string | null;
 }
 

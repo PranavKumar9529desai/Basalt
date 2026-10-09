@@ -1,5 +1,5 @@
 /**
- * Live Preview — single-pass decoration engine (ADR-019).
+ * Live Preview — single-pass decoration engine (ADR-012).
  *
  * ## Pipeline invariants (binding, see docs/adr/019)
  *
@@ -34,7 +34,7 @@
  * tracked by `hasFocusField` via focus/blur DOM events; when unfocused, the
  * active-line reveal/hide logic keeps the document fully rendered.
  *
- * ## Module layout (ADR-038)
+ * ## Module layout (ADR-031)
  *
  * This file is the engine core: field/extension composition, effects, and
  * the exported entry points (`livePreviewPlugin`, `getBlockWidgetModel`,

@@ -1,4 +1,4 @@
-//! `PluginHost` — instantiate + run ADR-054 WASM plugins.
+//! `PluginHost` — instantiate + run ADR-046 WASM plugins.
 //!
 //! The one-call entry point is [`PluginHost::boot`], which discovers every
 //! plugin under `ctx.plugins_dir`, compiles it, runs `init`, and records its
@@ -6,7 +6,7 @@
 //! management is `enable`/`disable`; `plugins()` snapshots status.
 //!
 //! Structure:
-//! - `capabilities` — capability grants + enforcement (ADR-054 §7)
+//! - `capabilities` — capability grants + enforcement (ADR-046 §7)
 //! - `discovery` — scan plugin dirs, validate manifests, topo-sort deps
 //! - `engine` — wasmtime engine + bindgen'd world (`basalt-plugin`)
 //! - `host_functions` — WIT Host impls routing to app ports

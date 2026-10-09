@@ -2,7 +2,7 @@
  * Scanner test for `scanEmbedWikiLinks` (src/input/embed-utils.ts) — the single
  * scan behind edit-mode embed chips and reading-mode embed media.
  *
- * Regression (ADR-033): the Lezer grammar previously never produced a
+ * Regression (ADR-026): the Lezer grammar previously never produced a
  * `WikiLink` node for `![[...]]` (the built-in Image parser swallowed `![`),
  * so this scanner returned nothing and embeds silently stopped rendering.
  * These tests pin the fixed grammar + scanner contract.

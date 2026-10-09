@@ -7,7 +7,7 @@ layout) never round-trip through Tauri IPC. Each member is a raw
 `#[no_mangle] extern "C"` surface loaded via `vite-plugin-wasm` `?init`; each is
 its own **standalone workspace** so `cargo build --target wasm32-unknown-unknown`
 does not pull the host workspace (which cannot build for wasm) — see
-[ADR-009](../../docs/adr/009-rust-crate-restructure.md) footnote.
+[ADR-007](../../docs/adr/007-rust-crate-restructure.md) footnote.
 
 ## Members
 
@@ -43,7 +43,7 @@ raw pointer is ever dereferenced. The JSON is a serialized
 then `graph_build(node_count, edges_offset, edge_count)` reads them — deriving
 its slice from the owned `EDGE_BUF` with an `assert_eq!` on the offset
 (UB-class removed,
-[ADR-030](../../docs/adr/030-rust-crates-quality-refactor.md) footnote). `graph_seed(n, degree, seed)`
+[ADR-023](../../docs/adr/023-rust-crates-quality-refactor.md) footnote). `graph_seed(n, degree, seed)`
 is the alternative *synthetic* path (proof fallback). After building, output is
 zero-copy: `graph_positions_ptr()` → flat `f32` `[x0, y0, x1, y1, …]`
 (length `graph_node_count() * 2`), `graph_edges_ptr()` → flat `u32`
@@ -66,14 +66,14 @@ two builds; the graph artifact is copied to
 
 ## Member READMEs
 
-- [`frontmatter-wasm/README.md`](frontmatter-wasm/README.md) — API table, frontend usage (`frontmatter-wasm.ts`), ADR-022/019
-- [`graph-wasm/README.md`](graph-wasm/README.md) — API table, build & verify (`bun run build:wasm` / `verify:wasm`, `verify.mjs`), ADR-021
+- [`frontmatter-wasm/README.md`](frontmatter-wasm/README.md) — API table, frontend usage (`frontmatter-wasm.ts`), ADR-015/019
+- [`graph-wasm/README.md`](graph-wasm/README.md) — API table, build & verify (`bun run build:wasm` / `verify:wasm`, `verify.mjs`), ADR-014
 
 ## Documentation
 
-- [ADR-009 — Rust crate restructure](../../docs/adr/009-rust-crate-restructure.md): the container + standalone-workspace rationale
-- [ADR-020 — Desktop-tier performance](../../docs/adr/020-desktop-tier-performance.md): WASM compute + worker rendering
-- [ADR-021 — Graph view architecture](../../docs/adr/021-graph-view-architecture.md): the graph bridge tier
-- [ADR-022 — Frontmatter engine](../../docs/adr/022-frontmatter-engine.md): synchronous WASM keystroke parse
-- [ADR-030 — Rust crates quality refactor](../../docs/adr/030-rust-crates-quality-refactor.md): C-ABI pointer-safety fixes
-- [ADR-044 — Graph view layout & WASM simulation](../../docs/adr/044-graph-view-layout-and-wasm-simulation.md): Barnes-Hut, C-ABI, double-buffering
+- [ADR-007 — Rust crate restructure](../../docs/adr/007-rust-crate-restructure.md): the container + standalone-workspace rationale
+- [ADR-013 — Desktop-tier performance](../../docs/adr/013-desktop-tier-performance.md): WASM compute + worker rendering
+- [ADR-014 — Graph view architecture](../../docs/adr/014-graph-view-architecture.md): the graph bridge tier
+- [ADR-015 — Frontmatter engine](../../docs/adr/015-frontmatter-engine.md): synchronous WASM keystroke parse
+- [ADR-023 — Rust crates quality refactor](../../docs/adr/023-rust-crates-quality-refactor.md): C-ABI pointer-safety fixes
+- [ADR-036 — Graph view layout & WASM simulation](../../docs/adr/036-graph-view-layout-and-wasm-simulation.md): Barnes-Hut, C-ABI, double-buffering

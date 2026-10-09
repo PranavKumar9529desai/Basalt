@@ -15,7 +15,7 @@ function skipTrailingSpaces(pos: number, state: EditorState): number {
 /** Base-package mark names whose syntax markers should be hidden on
  * non-active lines (from the CommonMark grammar and its standard Markdown
  * configs). Basalt syntaxes contribute their delimiters via the syntax
- * registry (ADR-033) — e.g. "WikiLinkMark", "EmbedMark". */
+ * registry (ADR-026) — e.g. "WikiLinkMark", "EmbedMark". */
 const BUILTIN_HIDE_MARKS = new Set([
   "HeaderMark",
   "QuoteMark",

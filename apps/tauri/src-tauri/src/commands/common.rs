@@ -25,7 +25,7 @@ pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
 
 /// Same marker registration on an owned `self_writes` handle — lets write
 /// commands run off the WebView's main thread inside `spawn_blocking`
-/// (ADR-046), with the canonical contract unchanged for main-thread callers.
+/// (ADR-038), with the canonical contract unchanged for main-thread callers.
 pub(super) fn register_self_writes_on(
     self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
     paths: &[PathBuf],

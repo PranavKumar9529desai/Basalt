@@ -90,7 +90,7 @@ export const CORE_PLUGINS: CorePluginMeta[] = [
 ];
 
 /**
- * CorePluginsSection — the plugin manager tab (ADR-037 §7.F / spec §5.6).
+ * CorePluginsSection — the plugin manager tab (ADR-030 §7.F / spec §5.6).
  *
  * One row per core plugin: icon + name + description on the left; a
  * gear button (when the plugin has a registered settings tab, jumps

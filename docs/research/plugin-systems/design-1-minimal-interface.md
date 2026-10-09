@@ -3,7 +3,7 @@
 **Date:** 2026-09-16
 **Design thread:** `basalt-plugin-host` module interface — "minimize the interface"
 **Constraint honored:** 1–3 entry points. **Result: 3** (`boot`, `invoke`, `Drop`).
-**Companion research:** `wasm-plugin-runtime.md` (wasmtime/WIT/Component Model), `obsidian-plugin-architecture.md` (registry lifecycle), ADR-018 / ADR-036 / ADR-037.
+**Companion research:** `wasm-plugin-runtime.md` (wasmtime/WIT/Component Model), `obsidian-plugin-architecture.md` (registry lifecycle), ADR-011 / ADR-029 / ADR-030.
 
 ---
 
@@ -212,7 +212,7 @@ Invariants on the batch, by construction:
    push to the sink. The sink may buffer until the frontend's boot handshake
    completes — delivery timing is the sink's concern, ordering is the
    Module's guarantee.
-7. Return `Ok(host)`. First paint is not gated (ADR-020/046): contributions
+7. Return `Ok(host)`. First paint is not gated (ADR-013/046): contributions
    commit whenever the batch arrives; docks/palette gain entries live.
 
 **Runtime (`invoke`)**: per-plugin serialization on the Module's plugin
@@ -309,7 +309,7 @@ runPluginCommand(plugin, command, args); // -> invoke('plugin_invoke', RunComman
   `Extension` objects using existing `packages/editor` primitives (§3.8).
 - Command entries in `commandService` carry the `{plugin, id}` token; the
   callback is `runPluginCommand` → `plugin_invoke`. The palette works
-  exactly as it does for first-party commands (ADR-036 naming
+  exactly as it does for first-party commands (ADR-029 naming
   `plugin:command-id` is preserved and enforced by the Module).
 
 ---
@@ -348,9 +348,9 @@ type appears in the shell's vocabulary.
 7. **Registry contribution routing** — manifest `contributes` + init-time
    registrations → one typed `ContributionBatch`; id namespacing enforced;
    first-party collision → skipped-with-report. The Module owns the
-   translation from plugin API vocabulary (ADR-036's `addCommand`,
+   translation from plugin API vocabulary (ADR-029's `addCommand`,
    `addRibbonIcon`, `addSettingTab`, `registerView`) to registry descriptors
-   — honor the exact ADR-036 surface inside the WIT `ui` interface.
+   — honor the exact ADR-029 surface inside the WIT `ui` interface.
 8. **CM6 extension bridging** — plugins export **declarative extension
    specs** (view extensions, decorations, keymaps as versioned data), the
    Module forwards them in the batch, and `editorBridge` compiles them into
@@ -361,7 +361,7 @@ type appears in the shell's vocabulary.
    constraints — see §5.
 9. **Tier-3 persistence** — `.basalt/plugins/<id>/data.json` behind the
    `storage` import: atomic temp+rename writes, serialized per plugin,
-   `on-external-change` notification to the guest. (ADR-037 Tier 3.)
+   `on-external-change` notification to the guest. (ADR-030 Tier 3.)
 10. **Concurrency** — one plugin thread (stores are single-threaded), an
     inbound channel that `invoke` posts to, and a `Send + Sync` facade so
     the shell can hold the host in `AppState` without a runtime.
@@ -424,7 +424,7 @@ type appears in the shell's vocabulary.
 | Per-plugin failure isolation                                                                                  | A broken third-party plugin becomes a `PluginReport`, not a bricked app — the opposite of Obsidian's gate-the-app startup and untrusted-JS-in-the-DOM model (research §3, §7).                      |
 | Capability enforcement centralized behind the seam                                                            | The one place that must be audited is one place. Vault-or-nothing in v1 keeps the granter minimal; path scoping later is internal.                                                                  |
 | Engine/cache/epoch tuned once                                                                                 | Every plugin gets incremental-compile restarts, pooling allocator, and infinite-loop protection for free.                                                                                           |
-| Contributions ride existing registries                                                                        | Zero new UI surface at the shell; ADR-018/036/037 vocabulary and behavior are reused as-is — the plugin story is the architecture, not a bolt-on.                                                   |
+| Contributions ride existing registries                                                                        | Zero new UI surface at the shell; ADR-011/036/037 vocabulary and behavior are reused as-is — the plugin story is the architecture, not a bolt-on.                                                   |
 | `boot`/`invoke`/`Drop` only                                                                                   | The seam is documentable in one page; a new engineer's correct first move is the same as the veteran's.                                                                                             |
 
 ### Where leverage is thin (honest costs)
@@ -454,7 +454,7 @@ type appears in the shell's vocabulary.
   sink interface is one method, but its implementation may use priority
   lanes internally; no seam change required.
 - **`ListPlugins`/`SetEnabled` are admin surface the frontend must know.**
-  They are the price of the Community-plugins pane (ADR-037) — minimal, and
+  They are the price of the Community-plugins pane (ADR-030) — minimal, and
   folded into the single `invoke` rather than grown as commands.
 
 **Net:** maximum depth per unit of interface. The seam privileges the
@@ -466,7 +466,7 @@ of which grow the three entry points.
 ## 6. The guest contract (WIT world, sketch)
 
 Part of the Interface: plugin authors are callers of the Module too. The
-world is deliberately small and registration-shaped, mirroring ADR-036:
+world is deliberately small and registration-shaped, mirroring ADR-029:
 
 ```wit
 package basalt:plugin@0.1.0;

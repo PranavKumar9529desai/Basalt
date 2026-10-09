@@ -1,7 +1,7 @@
 import type { SettingItemSpec } from "../../types";
 
 /**
- * Files & links options specs (ADR-037 §7.D / spec §5.4).
+ * Files & links options specs (ADR-030 §7.D / spec §5.4).
  */
 export const FILES_LINKS_SPECS: SettingItemSpec[] = [
   {

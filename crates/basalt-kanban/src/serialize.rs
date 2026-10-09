@@ -1,4 +1,4 @@
-//! Board → markdown serialization (ADR-050 §2.1).
+//! Board → markdown serialization (ADR-042 §2.1).
 //!
 //! Serialization is a pure verbatim concatenation of the pieces the parser
 //! captured (frontmatter block, lane headings, raw lines, settings block)
@@ -76,7 +76,7 @@ fn write_card(out: &mut String, card: &Card) {
     }
 }
 
-/// The Obsidian-default new-board shell (ADR-050 §2.3): three empty lanes
+/// The Obsidian-default new-board shell (ADR-042 §2.3): three empty lanes
 /// with `(0)` WIP limits, `kanban-plugin: board` frontmatter.
 pub fn create_untitled_board() -> String {
     "\

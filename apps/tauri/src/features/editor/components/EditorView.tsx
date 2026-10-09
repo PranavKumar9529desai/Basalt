@@ -13,7 +13,7 @@ import { useEditor } from "../hooks/useEditor";
 import { useRenameSignalStore } from "../store/renameSignal";
 
 /**
- * Registered "markdown" view (ADR-018 Phase 2). One EditorView per session;
+ * Registered "markdown" view (ADR-011 Phase 2). One EditorView per session;
  * documents are swapped via setState() with a per-tab EditorState cache, so
  * undo history, cursor, and scroll survive tab switches. Typing never
  * re-renders React — the doc lives in CM6. Saves capture the doc from CM

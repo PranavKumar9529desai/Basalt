@@ -187,7 +187,7 @@ export!(MyPlugin);
 
 - `ui::register_command(command_id: &str, title: &str)`: Registers a command in the Basalt Command Palette.
 - `ui::register_command_with_icon(command_id: &str, title: &str, icon: &str)`: Same, with a palette icon (Tabler name, e.g. `IconCalendarMonth`; unknown names fall back to text-only). Prefer this.
-- `ui::register_leaf(leaf_type: &str, name: &str, extensions: &[String], icon: &str)`: Registers a custom main-pane leaf (ADR-057). Without a bundled `ui/` dir the leaf renders guest JSON in the generic host — real UI needs §4.1 below.
+- `ui::register_leaf(leaf_type: &str, name: &str, extensions: &[String], icon: &str)`: Registers a custom main-pane leaf (ADR-049). Without a bundled `ui/` dir the leaf renders guest JSON in the generic host — real UI needs §4.1 below.
 - `ui::open_leaf(leaf_type: &str)`: Opens a leaf this plugin registered. Errors on unknown/unowned types.
 - `ui::show_notice(message: &str, timeout_ms: Option<u32>)`: Displays a temporary toast notification in the UI.
 - `ui::add_status_bar(text: &str, tooltip: &str)`: Adds/updates a status bar item at the bottom of the workspace.
@@ -204,7 +204,7 @@ my-plugin/
     └── src/{main.tsx, App.tsx, bridge.ts, index.css}
 ```
 
-- **Build**: `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets; `vite-plugin-singlefile`) under your plugin's `ui/` dir (calendar migrated to core, ADR-059).
+- **Build**: `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets; `vite-plugin-singlefile`) under your plugin's `ui/` dir (calendar migrated to core, ADR-051).
 - **Install**: `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`. The host mounts `<plugin_dir>/ui/index.html` in a `sandbox="allow-scripts"` iframe over `asset://` when it exists; absent = generic JSON host.
 - **Bridge** (`postMessage`, see `ui/src/bridge.ts`): host→iframe `{ kind: "basalt:event", name, payload }` per snapshot on the leaf channels + `{ kind: "basalt:theme", theme }`; iframe→host `{ kind: "basalt:ready" }` on boot (triggers the snapshot request) and `{ kind: "basalt:emit", name, payload }` for guest-bound ops (forwarded via `dispatch_plugin_event`).
 - **Theme**: the host pushes live `--sat-*` values over `basalt:theme` on iframe ready + every `data-theme` flip (CSS variables can't cross the sandbox boundary, so values are pushed, not shared). Style everything off `var(--sat-*)`; keep a `:root` fallback palette for first paint + set `color-scheme` so native controls (date pickers, scrollbars) match until the first theme lands. `bridge.ts:applyTheme` already applies it — no guest/WIT change.

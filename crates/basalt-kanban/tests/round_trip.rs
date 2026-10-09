@@ -1,4 +1,4 @@
-//! Round-trip harness (ADR-050 §2 verification): every fixture board must
+//! Round-trip harness (ADR-042 §2 verification): every fixture board must
 //! parse → serialize to a byte-identical file and re-parse to an identical
 //! model. Fixtures live in `tests/fixtures/` (checked in, crafted by hand to
 //! cover the grammar matrix). Losing a fixture is a test failure — these are

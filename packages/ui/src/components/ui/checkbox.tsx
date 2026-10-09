@@ -4,7 +4,7 @@ import { cn } from "@workspace/ui/lib/utils";
 
 /**
  * Checkbox — shadcn-style wrapper over @base-ui/react/checkbox with the
- * --sat theme tokens baked in (ADR-002/003). Accent fill + white check
+ * --sat theme tokens baked in (ADR-001/003). Accent fill + white check
  * when checked.
  */
 

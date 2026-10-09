@@ -1,7 +1,7 @@
 /**
  * Benchmark surface spec — the ONE thing a surface contributor writes.
  *
- * (ADR-053) Declarative: `mount`/`unmount` are the only imperative residue
+ * (ADR-045) Declarative: `mount`/`unmount` are the only imperative residue
  * (the two leaf-specific actions that cannot be declared); the kernel owns
  * tier/phase iteration, warmup/reps, timing physics, restoration, and
  * report conformance. A driver author cannot forget restoration, cannot

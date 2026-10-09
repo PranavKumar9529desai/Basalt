@@ -151,7 +151,7 @@ export class EmbedMediaWidget extends WidgetType {
 /**
  * Build the real-media widget for a resolved embed. Shared by the reading-mode
  * plugin (below) and the live-preview walk (`preview/embeds.ts`) so both
- * surfaces render the same media element for the same `![[target]]` (ADR-034).
+ * surfaces render the same media element for the same `![[target]]` (ADR-027).
  */
 export function buildEmbedWidget(
   url: string,

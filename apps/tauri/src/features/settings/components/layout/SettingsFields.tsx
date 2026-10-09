@@ -14,12 +14,12 @@ import { SettingItem } from "./SettingItem";
 export interface SettingsFieldsProps {
   /** Declarative item specs for the active section. */
   specs: SettingItemSpec[];
-  /** Deep-search query — non-matching items are filtered out (ADR-037 §5). */
+  /** Deep-search query — non-matching items are filtered out (ADR-030 §5). */
   query?: string;
 }
 
 /**
- * SettingsFields — automatic spec form renderer (ADR-037 §2). Renders
+ * SettingsFields — automatic spec form renderer (ADR-030 §2). Renders
  * `SettingItemSpec[]` as Obsidian-style cards: consecutive rows under
  * one heading form a single SettingGroup; unheaded leading rows form
  * one card. Plugins describe their fields as data and get
@@ -195,7 +195,7 @@ function itemMatches(spec: SettingItemSpec, q: string): boolean {
   return (spec.keywords ?? []).some((k) => k.toLowerCase().includes(q));
 }
 
-/** Wrap matched substrings in a mark for the deep-search response (ADR-037 §5). */
+/** Wrap matched substrings in a mark for the deep-search response (ADR-030 §5). */
 function highlight(text: string, q: string): React.ReactNode {
   if (!q) return text;
   const idx = text.toLowerCase().indexOf(q);

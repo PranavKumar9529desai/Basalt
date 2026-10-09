@@ -104,7 +104,7 @@ plain call, not a returned disposer.
 ## Command IDs
 
 `feature:action-name` — e.g. `app:new-file`, `search:open`,
-`tabs:close-active`, `export:note`, `canvas:group-selection` (ADR-036).
+`tabs:close-active`, `export:note`, `canvas:group-selection` (ADR-029).
 
 ## Adding a New Command
 
@@ -120,11 +120,11 @@ plain call, not a returned disposer.
 - `Command` — metadata plus resolved `icon?: React.ReactNode`, `callback:
 () => void | Promise<void>`, `checkCallback?: () => boolean`
 
-See [ADR-018](../../docs/adr/018-registry-driven-workbench.md) — registry-driven
+See [ADR-011](../../docs/adr/011-registry-driven-workbench.md) — registry-driven
 workbench: `commandService` is part of the architectural spine
 (`viewRegistry`/`leafRegistry`/`commandService`); features meet the shell only
 through string keys.
 
-See [ADR-036](../../docs/adr/036-core-plugin-architecture.md) — core plugin
+See [ADR-029](../../docs/adr/029-core-plugin-architecture.md) — core plugin
 architecture: command ids namespaced `x:action`; metadata in `commands.json`,
 callbacks via `commandService.registerCommand`.

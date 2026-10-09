@@ -5,7 +5,7 @@
  * visual layout of the workspace. Cross-feature state lives in
  * AppProvider (the "app context" views consume); views are
  * registered in registrations.ts and rendered by generic SideDocks
- * (ADR-018) — this file imports no feature panel directly.
+ * (ADR-011) — this file imports no feature panel directly.
  *
  * All initialization is owned by Boot (parent). This component
  * receives boot as a prop solely to seed the provider and to gate the
@@ -252,7 +252,7 @@ function Workspace() {
   return (
     <div className="flex flex-1 min-h-0 flex-col">
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
-        {/* Disjoint render probes (ADR-053 attribution): sibling wrappers,
+        {/* Disjoint render probes (ADR-045 attribution): sibling wrappers,
             never nested, so per-region commit sums compose. Transparent to
             layout — <Profiler> adds no DOM node. */}
         <RenderProbe id="chrome">

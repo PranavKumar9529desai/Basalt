@@ -1,5 +1,5 @@
 //! HTTP/1.1 request parsing and response planning for the loopback media
-//! server (ADR-034 part A). Pure protocol logic — no sockets or Tauri state.
+//! server (ADR-027 part A). Pure protocol logic — no sockets or Tauri state.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -86,7 +86,7 @@ pub(crate) fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
-/// MIME table mirroring the editor's `classifyMediaExtension` (ADR-034). Only
+/// MIME table mirroring the editor's `classifyMediaExtension` (ADR-027). Only
 /// known media is served — anything else resolves to octet-stream and is
 /// refused, so the server can never be used to read arbitrary vault files.
 pub(crate) fn mime_for(path: &Path) -> &'static str {
@@ -116,7 +116,7 @@ pub(crate) fn mime_for(path: &Path) -> &'static str {
         "m4a" => "audio/mp4",
         "opus" => "audio/opus",
         "pdf" => "application/pdf",
-        // Plugin leaf UI (ADR-058): single-file `ui/index.html` bundles served
+        // Plugin leaf UI (ADR-050): single-file `ui/index.html` bundles served
         // to the sandboxed iframe. HTML only — no sibling assets exist.
         "html" => "text/html",
         _ => "application/octet-stream",

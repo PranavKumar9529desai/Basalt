@@ -12,7 +12,7 @@ export interface LeafIconProps {
 
 /**
  * Generic leading icon for note and document surfaces in search/switcher.
- * Resolves icon from leafRegistry (ADR-018), honoring both indexed leafKind
+ * Resolves icon from leafRegistry (ADR-011), honoring both indexed leafKind
  * and file extension mappings.
  */
 export const LeafIcon = memo(function LeafIcon({

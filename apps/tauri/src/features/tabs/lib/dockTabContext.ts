@@ -1,5 +1,5 @@
 /**
- * DockTabContext — per-tab context for dock views (ADR-051 §3).
+ * DockTabContext — per-tab context for dock views (ADR-043 §3).
  *
  * Views rendered inside a dock group need to know their own dock tab
  * (pinned state, id) to honor behaviors like selection freeze. The

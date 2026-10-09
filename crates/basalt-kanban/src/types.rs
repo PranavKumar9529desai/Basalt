@@ -1,4 +1,4 @@
-//! Typed model for an Obsidian Kanban plugin board (ADR-050).
+//! Typed model for an Obsidian Kanban plugin board (ADR-042).
 //!
 //! The model mirrors the plugin's `Board`/`Lane`/`ItemData` (see
 //! `src/parsers/formats/list.ts` + `src/parsers/helpers/parser.ts`):
@@ -132,7 +132,7 @@ pub struct Card {
     /// Block id parsed from a trailing ` ^id` (`"abc123"`), when present.
     /// New cards get a generated id appended here and to `title_raw`.
     pub block_id: Option<String>,
-    /// Display-only metadata parsed from `title_raw` (ADR-050 §2.6: dates
+    /// Display-only metadata parsed from `title_raw` (ADR-042 §2.6: dates
     /// render in the board leaf; serialization writes `title_raw` unchanged).
     pub metadata: CardMetadata,
     /// Verbatim indented continuation lines (multiline cards). The plugin's

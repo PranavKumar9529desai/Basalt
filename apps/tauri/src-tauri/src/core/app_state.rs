@@ -49,7 +49,7 @@ pub struct AppState {
     /// Generation counter for background search indexing tasks.
     /// Used to cancel obsolete indexing loops when switching vaults.
     pub indexing_generation: Arc<AtomicU64>,
-    /// Booted plugin host + the vault path it was booted for (ADR-054). `None`
+    /// Booted plugin host + the vault path it was booted for (ADR-046). `None`
     /// until the first `ensure_booted` for the current vault completes. The
     /// host is `Send` (asserted in the crate) so it can sit behind this mutex
     /// across the Tauri command threads.

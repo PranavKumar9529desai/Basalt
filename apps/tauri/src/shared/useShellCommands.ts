@@ -14,13 +14,13 @@ export function useShellCommands(ws: AppContextValue) {
   usePluginBridge();
   const { openNote } = ws;
   useEffect(() => {
-    // Side-dock commands (ADR-051): toggles + per-view open. Registered
+    // Side-dock commands (ADR-043): toggles + per-view open. Registered
     // first so palette/keybinding lookups see them even before the
     // vault-level commands below.
     registerDockCommands();
 
     /**
-     * Daily notes (ADR-036): open today's note, creating it on first use.
+     * Daily notes (ADR-029): open today's note, creating it on first use.
      * Shared with the calendar dock — the date filename and template
      * expansion run entirely in TS; Rust only resolves + creates-if-missing.
      */

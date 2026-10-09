@@ -13,7 +13,7 @@ export interface PreviewState {
   /** Code-block ranges discovered during the walk; shared with the viewport-
    * scoped tags plugin so it can skip code blocks without its own scan. */
   codeBlockRanges: { from: number; to: number }[];
-  /** Per-widget parsed models collected during the walk (ADR-022 rule 14).
+  /** Per-widget parsed models collected during the walk (ADR-015 rule 14).
    * The single per-view source of truth for block widgets; read externally via
    * getBlockWidgetModel. */
   widgetModels: Record<string, unknown[]>;

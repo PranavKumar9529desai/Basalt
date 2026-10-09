@@ -2,7 +2,7 @@
 // the whole canvas. The scene owns every behavior behind narrow verbs;
 // CanvasView binds ReactFlow to it and renders.
 //
-// The design (ADR-035 canvas): one mutation funnel (`SceneCore`) internalizes
+// The design (ADR-028 canvas): one mutation funnel (`SceneCore`) internalizes
 // the refs-mirror-state invariant and the save policy; the ReactFlow delta
 // pipeline (snap → apply → dims → save mode) is part of the scene; node-kind
 // construction delegates to the kind registry (lib/nodeKinds.ts).

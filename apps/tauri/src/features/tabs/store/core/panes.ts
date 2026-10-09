@@ -158,7 +158,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       }));
 
       // Split the source pane and drop the tab into the fresh pane. Focus
-      // follows the tab (ADR-032: drag out of a pane to create a new one).
+      // follows the tab (ADR-025: drag out of a pane to create a new one).
       const split = splitLeaf(root, paneId, direction, [tabId], placement);
       return {
         root: split.root,
@@ -194,7 +194,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       if (sourceTab) {
         // Duplicate the active tab into the new pane (Obsidian behavior,
-        // ADR-032 validation): same note, fresh id, clean state.
+        // ADR-025 validation): same note, fresh id, clean state.
         const cloneId = makeCloneTabId(sourceTab);
         tabs = {
           ...state.tabs,

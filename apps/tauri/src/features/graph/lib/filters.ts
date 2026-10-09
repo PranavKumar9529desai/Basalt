@@ -1,4 +1,4 @@
-// Query parsing + per-node visibility filtering for the graph leaf (ADR-038
+// Query parsing + per-node visibility filtering for the graph leaf (ADR-031
 // §3 graph split). Pure: given the full-graph arrays and the query, returns
 // the subset of full indices passing the tag:/path:/text filter and the
 // orphan/attachment display toggles.

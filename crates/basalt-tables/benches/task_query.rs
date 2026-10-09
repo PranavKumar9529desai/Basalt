@@ -1,8 +1,8 @@
-//! Task query performance benchmarks (ADR-048 §14.2 targets).
+//! Task query performance benchmarks (ADR-040 §14.2 targets).
 //!
 //! Gates (at 25k note vaults, release profile):
-//!   - full task query < 50 ms   (ADR-048 §14.2)
-//!   - urgency sort < 10 ms      (ADR-048 §14.2)
+//!   - full task query < 50 ms   (ADR-040 §14.2)
+//!   - urgency sort < 10 ms      (ADR-040 §14.2)
 //!
 //! Run with: `cargo bench -p basalt-tables`.
 
@@ -19,7 +19,7 @@ fn populate_vault(notes: usize) -> Vault {
     let mut vault = Vault::new();
     for i in 0..notes {
         let path = format!("notes/note-{:04}.md", i);
-        // Rotate status across the six Basalt states (ADR-048 signifiers).
+        // Rotate status across the six Basalt states (ADR-040 signifiers).
         let status = match i % 6 {
             0 => "[ ]",
             1 => "[x]",
@@ -91,7 +91,7 @@ fn panel_query() -> TaskQuery {
 /// Urgency-only sort of the FULL result set (no filters, no limit) — the
 /// worst-case envelope: collects all tasks and O(N log N) sorts them.
 /// The panel shape (filtered + top-K) is `panel_query` above.
-/// NOTE: this does NOT isolate the per-task urgency math (ADR-048's
+/// NOTE: this does NOT isolate the per-task urgency math (ADR-040's
 /// "urgency calc 25k < 10 ms" refers to that math alone, which is a small
 /// fraction of collect+sort); it bounds the whole unsorted-dump path.
 fn urgency_query() -> TaskQuery {

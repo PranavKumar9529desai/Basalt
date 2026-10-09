@@ -12,7 +12,7 @@ import { useTemplatePickerStore } from "../store";
  *
  * A template's leading frontmatter block is hoisted to the very top of the
  * note so it always renders as the Properties widget — YAML frontmatter is
- * only recognized at byte-0 (ADR-022). If the note already has frontmatter,
+ * only recognized at byte-0 (ADR-015). If the note already has frontmatter,
  * the template's block is skipped (the note's own properties win) and only
  * the body is inserted at the cursor.
  */

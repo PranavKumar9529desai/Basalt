@@ -113,11 +113,11 @@ user experience:
 ## Current Criterion baseline (release, 2026-09-08)
 
 Reproduce: `cargo bench --workspace`. Full run ≈ **24 min** (fat-LTO build is the
-long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
+long pole; ADR-010's "2–3 min" is stale). Mean ± ~CI, lower is better.
 
 > `cache_roundtrip` (`VaultCache::save`/`load`) was measured here until
 > 2026-10-09: the `BSLT` bincode cache it exercised was deleted and superseded by
-> `redb` (ADR-060), taking its bench with it. The rows are removed rather than
+> `redb` (ADR-052), taking its bench with it. The rows are removed rather than
 > kept as a stale target.
 
 | Bench              | Tier                      | Time      |
@@ -159,8 +159,8 @@ long pole; ADR-017's "2–3 min" is stale). Mean ± ~CI, lower is better.
 - **Typing latency, full stack, 100 KB:** ⚠️ **VOID as of 2026-09-30.** Every
   per-keystroke figure recorded before that date is void, not merely stale —
   see "Typing benchmark correction" below. The old gate (`p95 ≤ 2 ms @ 100 KB`,
-  ADR-040) was passed by a measurement that never touched rendered text.
-- **TTI target** (ADR-020): < 800 ms; webview spawn ~570 ms, boot ~170 ms; speculative
+  ADR-033) was passed by a measurement that never touched rendered text.
+- **TTI target** (ADR-013): < 800 ms; webview spawn ~570 ms, boot ~170 ms; speculative
   preboot expected −150 ms+ off launch.
 - **Search target** (AGENTS.md): < 150 ms on 5k notes.
 
@@ -216,7 +216,7 @@ fixed across four targeted phases:
 
 Release `bun run build:app` binary (`target/release/tauri`). Spawn-relative
 Rust marks + gap rows in `tti-report.md`. **Dev numbers are inflated — measure
-prod only.** Target: **<800 ms** TTI (ADR-020).
+prod only.** Target: **<800 ms** TTI (ADR-013).
 
 ### Without vault (`no_vault`, 2 warm runs)
 
@@ -311,7 +311,7 @@ prefer `window_mapped` over focus for TTI math.
   - **Rust preboot (`boot_total`)**: **82.0 ms** (mutex wait on invoke: 0.02 ms)
   - **Plugin init**: 7 plugins booted in **216.8 ms** (background thread pool, non-blocking)
 
-## Frontend surface baselines — `dev:bench` suite (ADR-053), prod bin, 2026-09-19
+## Frontend surface baselines — `dev:bench` suite (ADR-045), prod bin, 2026-09-19
 
 First complete `dev:bench:all` — every surface ran, including drawing, and the
 combined `benchmarks-summary.md` wrote. Ran on the **release bench bin**

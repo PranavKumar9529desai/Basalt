@@ -39,7 +39,7 @@ impl NucleoScorer {
     /// If `query` is empty, returns the first `limit` items with score 0.
     /// Score all items against `query` and return top `limit` results.
     ///
-    /// Implements ADR-043 Two-Stage Scoring:
+    /// Implements ADR-035 Two-Stage Scoring:
     /// - Stage 1 (Score Only): Evaluates candidates with `pattern.score`,
     ///   requiring zero heap allocations.
     /// - Bounded Top-K: Selects top `limit` elements in O(N) using

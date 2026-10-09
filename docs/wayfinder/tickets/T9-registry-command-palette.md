@@ -15,7 +15,7 @@ Wire the `RegistryAdapter` port so plugin-registered commands appear in the comm
 
 **The seam:**
 
-The host crate's `host_functions.rs` already calls the port for `ui::register-command`, `ui::register-view`, `ui::add-ribbon-icon`, `ui::add-status-bar`. The port trait is `RegistryAdapter` in `types.rs`. Today it's `NoopRegistry`. The real adapter must route into ADR-018 registries on the TypeScript side.
+The host crate's `host_functions.rs` already calls the port for `ui::register-command`, `ui::register-view`, `ui::add-ribbon-icon`, `ui::add-status-bar`. The port trait is `RegistryAdapter` in `types.rs`. Today it's `NoopRegistry`. The real adapter must route into ADR-011 registries on the TypeScript side.
 
 **Command registration path:**
 

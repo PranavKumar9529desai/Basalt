@@ -1,6 +1,6 @@
 //! Workspace Views showcase plugin — side dock view + persistent tracker (T16).
 //!
-//! Proves plugins can register **Side Dock Views** (ADR-018 view registry,
+//! Proves plugins can register **Side Dock Views** (ADR-011 view registry,
 //! WIT `ui::register-view`) with per-plugin persistent state (`storage:kv`,
 //! `.basalt/plugins/<id>/data.json`).
 //!

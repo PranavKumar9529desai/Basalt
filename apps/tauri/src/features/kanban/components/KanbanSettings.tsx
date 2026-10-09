@@ -1,5 +1,5 @@
 /**
- * Board settings popover (ADR-050 §2.8): local display prefs only — new-card
+ * Board settings popover (ADR-042 §2.8): local display prefs only — new-card
  * position, lane width, hide dates/tags. The `%% kanban:settings` codeblock
  * is read-only verbatim in v1 and never touched here.
  */

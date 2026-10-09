@@ -4,7 +4,7 @@
 //! per-plugin `Store` with WASI p2 context + table. Epoch interruption is on
 //! by default via `PluginConfig`; the host drives `increment_epoch` on a
 //! background timer and arms a fresh deadline before every guest call
-//! (runaway plugin → trap, contained to its task — ADR-054 threading).
+//! (runaway plugin → trap, contained to its task — ADR-046 threading).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -164,7 +164,7 @@ impl EngineHost {
             subscriptions: subscriptions.clone(),
             wasi: WasiCtxBuilder::new()
                 // Sandbox: no preopened dirs, no env, no args — the vault is
-                // the only filesystem surface, via WIT calls (ADR-054).
+                // the only filesystem surface, via WIT calls (ADR-046).
                 .inherit_stdout()
                 .build(),
             table: ResourceTable::default(),

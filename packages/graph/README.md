@@ -1,4 +1,4 @@
-# @workspace/graph — WebGL2 graph renderer (ADR-021, ADR-044)
+# @workspace/graph — WebGL2 graph renderer (ADR-014, ADR-036)
 
 Framework-agnostic **WebGL2** renderer for the Basalt note-link graph. It is
 the lowest layer of the graph stack: given a canvas and flat typed-array scene
@@ -9,7 +9,7 @@ hover state, and dirty-gating that feed it live one layer up, in
 `apps/tauri/src/features/graph/`.
 
 Exported surface: `GraphRenderer` and the `GraphTransform` type
-(`src/index.ts`). Source is split into small modules per ADR-038 (`context.ts`,
+(`src/index.ts`). Source is split into small modules per ADR-031 (`context.ts`,
 `setup.ts`, `buffers.ts`, `render.ts`, `shaders.ts`, `programs.ts`).
 
 ## Architecture & input contract
@@ -242,7 +242,7 @@ surfaces the truth.
 
 ## Performance target
 
-Designed for **≥60fps at ≥25k nodes** (ADR-021 acceptance bar; ADR-044
+Designed for **≥60fps at ≥25k nodes** (ADR-014 acceptance bar; ADR-036
 verifies `graph_step` at 13.70ms per tick @25k, within the 16.6ms frame
 budget). Geometry cost is three draw calls regardless of node count, and
 clip-space culling stops fragment work off-screen (the zoomed-in 25k case
@@ -255,7 +255,7 @@ zero GPU/CPU work.
 
 ## Footnotes
 
-- ADR-021 — [graph view architecture](docs/adr/021-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
-- ADR-044 — [graph layout & wasm simulation](docs/adr/044-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
-- ADR-038 — [file decomposition](docs/adr/038-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
-- ADR-020 — [desktop-tier performance](docs/adr/020-desktop-tier-performance.md): the 25k-node power-user scale.
+- ADR-014 — [graph view architecture](docs/adr/014-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
+- ADR-036 — [graph layout & wasm simulation](docs/adr/036-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
+- ADR-031 — [file decomposition](docs/adr/031-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
+- ADR-013 — [desktop-tier performance](docs/adr/013-desktop-tier-performance.md): the 25k-node power-user scale.

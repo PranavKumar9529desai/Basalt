@@ -40,7 +40,7 @@ export interface ThemePreviewCardProps {
 }
 
 /**
- * ThemePreviewCard — Scoped miniature Basalt workspace window (ADR-002 / T1).
+ * ThemePreviewCard — Scoped miniature Basalt workspace window (ADR-001 / T1).
  *
  * Faithfully mirrors Basalt's real shell layout and exact CSS classes:
  * - Far left: Full-height Ribbon bar (`Ribbon.tsx`) with active accent indicator and BasaltMark
@@ -316,7 +316,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
 
             {/* Main Editor Surface (showcases authentic Basalt features without frontmatter) */}
             <div className="flex-1 bg-[var(--sat-editor-background,var(--sat-surface-1))] p-4 sm:p-5 flex flex-col gap-3 overflow-hidden text-xs text-[var(--sat-text-primary)]">
-              {/* Note Title (InlineTitle, ADR-023) */}
+              {/* Note Title (InlineTitle, ADR-016) */}
               <div className="border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]/40 pb-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--sat-text-primary)]">
                   Basalt Workspace
@@ -335,7 +335,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 </h2>
               </div>
 
-              {/* Task Checklists (ADR-048) */}
+              {/* Task Checklists (ADR-040) */}
               <div className="flex flex-col gap-1.5 text-[11px] pl-0.5">
                 <div className="flex items-center gap-2 text-[var(--sat-text-primary)]">
                   <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[9px] shrink-0 font-bold">
@@ -433,7 +433,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 />
                 <span>
                   Zero-AST SIMD scanner & decoupled background indexing
-                  (ADR-041/046).
+                  (ADR-034/046).
                 </span>
               </div>
             </div>

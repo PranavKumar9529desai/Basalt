@@ -1,5 +1,5 @@
 /**
- * DockGroupStrip — icon-only tab strip for a side-dock group (ADR-051).
+ * DockGroupStrip — icon-only tab strip for a side-dock group (ADR-043).
  *
  * Presentational primitive: renders one icon button per dock tab, activates
  * on click, shows a pin indicator, and overflows surplus tabs into a "more"

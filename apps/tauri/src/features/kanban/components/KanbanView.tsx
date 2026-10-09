@@ -1,5 +1,5 @@
 /**
- * Kanban leaf — registered entry point for `leafType: "kanban"` (ADR-050
+ * Kanban leaf — registered entry point for `leafType: "kanban"` (ADR-042
  * §2.2). Loads the board through `useKanbanBoard` and commits every
  * mutation through the same autosave pipeline; DnD resolves targets at
  * pointermove and commits through the identical `applyMutation` seam.
