@@ -1,20 +1,27 @@
 use std::path::Path;
+use std::sync::atomic::Ordering;
 
-use basalt_vault::{fast_scan_flat_tree, indexer::index_directory, VaultDb};
-use serde::Serialize;
-use tauri::State;
+use basalt_vault::fast_scan_flat_tree;
+use tauri::{Manager, State};
 
 use crate::app_state::AppState;
-use crate::cache::db_path;
 use crate::error::{AppError, AppResult};
 
-#[derive(Serialize)]
-pub struct VaultSummary {
-    pub note_count: usize,
-}
-
+/// Full rebuild: walk the vault, then hand the paths to the fused indexer
+/// (parse once → NoteGraph + Tantivy), which owns the generation, the redb
+/// persist and the progress events.
+///
+/// The generation is bumped HERE, first: any in-flight fused indexer or mtime
+/// sync for this vault stops before the walk starts, so its completion tail
+/// can no longer persist over this run (and this run's tail cannot overwrite
+/// it either).
+///
+/// The walk runs on its own thread, never the command thread: on the CEF
+/// runtime the IPC handler runs inline on the main thread, so a synchronous
+/// 25k walk here would freeze the webview. Progress arrives through the
+/// existing `vault://indexing-progress` / `vault://indexing-complete` events.
 #[tauri::command]
-pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<VaultSummary> {
+pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<()> {
     let vault_path = state
         .vault_path
         .read()
@@ -22,36 +29,26 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault = index_directory(Path::new(&vault_path));
-    let note_count = vault.note_count();
+    state.indexing_generation.fetch_add(1, Ordering::SeqCst);
 
-    // 1. Persist to VaultDb
-    let redb_file = db_path(&app, &vault_path);
-    if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-        if let Err(e) = db.persist_vault(&vault) {
-            eprintln!("[vault-db] reindex persist failed: {e}");
-        }
-    }
-
-    let paths: Vec<String> = vault.note_paths();
-
-    let index_dir = crate::cache::search_index_dir(&app, &vault_path);
-    if let Ok(mut search_guard) = state.search.write() {
-        if let Ok(s) = basalt_search::SearchState::open_fast(&index_dir, paths.clone()) {
-            let stale_paths = s.filter_stale_paths(&paths, &std::collections::HashMap::new());
-            if !stale_paths.is_empty() {
-                crate::core::search_indexer::start_background_indexing(&state, &app, stale_paths);
+    std::thread::Builder::new()
+        .name("reindex".into())
+        .spawn(move || {
+            let state = app.state::<AppState>();
+            let tree = fast_scan_flat_tree(Path::new(&vault_path));
+            let paths: Vec<String> = tree
+                .iter()
+                .filter(|n| n.kind == basalt_vault::NodeKind::File)
+                .map(|n| n.path.clone())
+                .collect();
+            if paths.is_empty() {
+                return;
             }
-            *search_guard = Some(s);
-        }
-    }
+            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+        })
+        .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
 
-    *state
-        .vault
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault"))? = vault;
-
-    Ok(VaultSummary { note_count })
+    Ok(())
 }
 
 /// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-038 Tier 1).

@@ -112,7 +112,7 @@ export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 export interface BootResult {
   vault_path: string | null;
   note_count: number;
-  /** One of: "no_vault" | "loaded_cache" | "incremental" | "full_index" */
+  /** One of: "no_vault" | "loaded_cache" | "cold_boot" | "boot_superseded" */
   status: string;
   /** Pre-sorted flat tree; empty on the `boot` response (hydrate via get_vault_tree). */
   tree: FlatTreeNode[];

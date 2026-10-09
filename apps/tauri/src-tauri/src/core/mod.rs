@@ -15,7 +15,6 @@ pub mod cache;
 pub mod config;
 pub mod indexing;
 pub mod plugins;
-pub mod search_indexer;
 pub mod theme_surface;
 pub mod watcher;
 pub mod workspace;

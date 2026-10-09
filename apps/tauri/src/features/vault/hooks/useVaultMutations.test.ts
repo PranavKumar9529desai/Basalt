@@ -289,13 +289,13 @@ describe("useVaultMutations", () => {
   });
 
   describe("reindexVault", () => {
-    it("re-indexes and invalidates the router with a note count", async () => {
+    it("re-indexes and invalidates the router", async () => {
       const { result, invalidate } = setup();
-      vi.mocked(invoke).mockResolvedValue({ note_count: 42 });
+      vi.mocked(invoke).mockResolvedValue(undefined);
       await act(async () => result.current.reindexVault());
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("reindex_vault");
       expect(invalidate).toHaveBeenCalledTimes(1);
-      expect(result.current.status).toBe("Re-indexed — 42 notes.");
+      expect(result.current.status).toBeNull();
     });
 
     it("records an error status when reindex fails", async () => {

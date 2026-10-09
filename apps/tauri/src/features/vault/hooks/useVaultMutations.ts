@@ -119,10 +119,13 @@ export function useVaultMutations(): UseVaultMutationsReturn {
       setIsIndexing(true);
       setStatus("Re-indexing…");
 
-      const result = await invoke<{ note_count: number }>("reindex_vault");
+      // Fire-and-forget on the Rust side: the rebuild runs on the indexer
+      // lane (a sync walk here would freeze the CEF message pump) and reports
+      // through the vault://indexing-progress / -complete events.
+      await invoke("reindex_vault");
 
       await router.invalidate();
-      setStatus(`Re-indexed — ${result.note_count} notes.`);
+      setStatus(null);
     } catch (err) {
       console.error("[useVaultMutations] reindex_vault failed:", err);
       setStatus(`Re-index error: ${String(err)}`);

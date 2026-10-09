@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -52,7 +53,14 @@ pub fn run_preboot(app: AppHandle) {
             }
         }
     };
-    *guard = Some(result);
+    if result.status == "boot_superseded" {
+        // A vault switch or reindex superseded this run mid-flight: the newer
+        // lane owns the slot and its cached result — caching this would clobber
+        // it with a result that wrote no state.
+        eprintln!("[boot] preboot superseded by a vault switch; result discarded");
+    } else {
+        *guard = Some(result);
+    }
 }
 
 /// Record a phase duration (µs) into the boot timings map.
@@ -307,9 +315,31 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
         crate::process_uptime_ms().unwrap_or(0) * 1000,
     );
 
+    // Staleness guard: a vault switch or reindex that bumps the generation
+    // after this pipeline started makes every state write below stale — it
+    // would clobber the newer lane's `vault_path` / search install and spawn a
+    // second loader for the old vault. Bail before touching any slot.
+    // `run_preboot` discards a superseded result instead of caching it.
+    let generation = state.indexing_generation.load(Ordering::SeqCst);
+
     let t = Instant::now();
     let config = load_config(app);
     phase(&mut timings, "rust:load_config", t);
+
+    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+        phase(&mut timings, "rust:boot_total", boot_start);
+        return Ok(BootResult {
+            vault_path: None,
+            note_count: 0,
+            status: "boot_superseded".into(),
+            tree: Vec::new(),
+            settings: config.settings,
+            workspace: Default::default(),
+            timings,
+            indexing: false,
+            tree_published: false,
+        });
+    }
 
     let vault_path = match config.last_vault {
         Some(p) => {
@@ -476,6 +506,11 @@ pub fn set_vault(
     if !root.is_dir() {
         return Err(AppError::Validation("path is not a directory".to_string()));
     }
+
+    // Own the generation from here on: cancels any in-flight fused indexer /
+    // mtime sync for the previous vault, and arms perform_boot's staleness
+    // guard against a preboot thread still running for the old vault.
+    state.indexing_generation.fetch_add(1, Ordering::SeqCst);
 
     // Any speculative preboot result is now stale — the user switched vaults.
     if let Ok(mut guard) = preboot_mutex().lock() {
