@@ -74,10 +74,13 @@ Still open (engine diff, not app logic):
 
 ### 5. Active workarounds (marked in code with `// TEMP:`)
 
-- `--disable-gpu-sandbox` + `SandboxPolicy::Disabled` in `lib.rs`:
-  Mesa dlopen of `dri_gbm.so` fails EACCES inside the GPU-process
-  sandbox → forces SwiftShader. Must be reverted/root-caused before any
-  real release.
+- `BASALT_DISABLE_GPU_SANDBOX` gate in `lib.rs` (opt-in, was
+  unconditional): Mesa dlopen of `dri_gbm.so` fails EACCES inside the
+  GPU-process sandbox → forces SwiftShader. Default (unset) = sandboxed
+  GPU process; the root `dev` script exports the variable so dev and
+  bench runs match the recorded baselines (graph pan/zoom numbers were
+  measured with the sandbox off). Revert/root-cause before any real
+  release; the upstream issue is still to be filed.
 - `platform::scale_factor()` + `--force-device-scale-factor` bridge.
 
 ### 6. Next step (this workstream)

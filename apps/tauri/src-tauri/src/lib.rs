@@ -133,27 +133,33 @@ pub fn run() {
     // (issues.chromium.org/40604649). We forward the detected scale ourselves
     // until the upstream issue lands, then remove this.
     let scale_arg = platform::scale_factor().map(|f| f.to_string());
-    let mut runtime = tauri_runtime_cef::Cef::default()
-        // TEMP — see the sandbox-disable note below.
-        .command_line_arg("disable-gpu-sandbox", None::<&str>)
-        // TEMP diagnosis — whole CEF sandbox disabled because Mesa's
-        // driver dlopen fails with EACCES inside the GPU-process sandbox
-        // ("dri_gbm.so: Permission denied" → SwiftShader fallback). Remove
-        // once the sandbox/driver interaction is resolved upstream.
-        .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled)
-        // Pre-document Chromium clear colour: the active theme's
-        // `--sat-surface-1`. `CefSettings.background_color` is the process-wide
-        // value CEF clears to "before a document is loaded";
-        // `BrowserSettings.background_color` (set on the webview builder in
-        // setup below) is the per-browser half. Tauri maps
-        // `WindowConfig.background_color` onto the window only, never into CEF,
-        // so both halves have to be set by hand.
-        .with_settings(move |s| {
-            s.background_color = 0xFF00_0000
-                | (u32::from(splash_r) << 16)
-                | (u32::from(splash_g) << 8)
-                | u32::from(splash_b);
-        });
+    let mut runtime = tauri_runtime_cef::Cef::default();
+    // TEMP — whole CEF sandbox disabled because Mesa's driver dlopen fails
+    // with EACCES inside the GPU-process sandbox ("dri_gbm.so: Permission
+    // denied" → SwiftShader fallback, and SwiftShader costs ~5x on the graph
+    // benches). Off by default so no build silently runs the GPU process
+    // unsandboxed; opt in per-run with BASALT_DISABLE_GPU_SANDBOX=1 (the
+    // root `dev` script sets it, and bench runs must too — baselines were
+    // measured with the sandbox off). Remove the gate entirely once the
+    // sandbox/driver interaction is root-caused upstream.
+    if std::env::var_os("BASALT_DISABLE_GPU_SANDBOX").is_some() {
+        runtime = runtime
+            .command_line_arg("disable-gpu-sandbox", None::<&str>)
+            .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled);
+    }
+    // Pre-document Chromium clear colour: the active theme's
+    // `--sat-surface-1`. `CefSettings.background_color` is the process-wide
+    // value CEF clears to "before a document is loaded";
+    // `BrowserSettings.background_color` (set on the webview builder in
+    // setup below) is the per-browser half. Tauri maps
+    // `WindowConfig.background_color` onto the window only, never into CEF,
+    // so both halves have to be set by hand.
+    runtime = runtime.with_settings(move |s| {
+        s.background_color = 0xFF00_0000
+            | (u32::from(splash_r) << 16)
+            | (u32::from(splash_g) << 8)
+            | u32::from(splash_b);
+    });
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
     }
