@@ -115,6 +115,15 @@ pub fn run() {
 
     platform::init();
 
+    // Pre-paint window colour, resolved before the runtime, CefSettings and the
+    // window all exist: there is no `AppHandle` this early, so the theme id is
+    // read straight off config.json (see `config::theme_from_disk`). Missing or
+    // unknown ids fall back to the dark baseline, matching the frontend's
+    // `DEFAULTS.theme`. Both consumers below take the same resolved value, so
+    // the native window and Chromium's pre-document clear can never disagree.
+    let theme_id = config::theme_from_disk();
+    let (splash_r, splash_g, splash_b) = core::theme_surface::surface_rgb(&theme_id);
+
     // T3 α does not propagate compositor fractional scale into CEF, so pass it
     // through ourselves (hyprctl/wlr-randr/kscreen-doctor/GDK_SCALE…).
     // TEMP: manual scaling — T3 α CEF on Wayland does not
@@ -132,13 +141,18 @@ pub fn run() {
         // ("dri_gbm.so: Permission denied" → SwiftShader fallback). Remove
         // once the sandbox/driver interaction is resolved upstream.
         .sandbox(tauri_runtime_cef::SandboxPolicy::Disabled)
-        // Pre-document Chromium clear color. `BrowserSettings.background_color`
-        // (set on the webview builder in setup below) covers the first paint
-        // per CEF docs, but `CefSettings.background_color` is the documented
-        // "before a document is loaded" fallback — setting both kills the
-        // ~1 s white flash on window show.
-        .with_settings(|s| {
-            s.background_color = 0xFF0D_0E12;
+        // Pre-document Chromium clear colour: the active theme's
+        // `--sat-surface-1`. `CefSettings.background_color` is the process-wide
+        // value CEF clears to "before a document is loaded";
+        // `BrowserSettings.background_color` (set on the webview builder in
+        // setup below) is the per-browser half. Tauri maps
+        // `WindowConfig.background_color` onto the window only, never into CEF,
+        // so both halves have to be set by hand.
+        .with_settings(move |s| {
+            s.background_color = 0xFF00_0000
+                | (u32::from(splash_r) << 16)
+                | (u32::from(splash_g) << 8)
+                | u32::from(splash_b);
         });
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
@@ -182,10 +196,12 @@ pub fn run() {
             // The config window has `create: false` so we can build it ourselves:
             // tauri maps `WindowConfig.background_color` onto the *window* but
             // never into the CEF `WebviewAttributes`, so Chromium's first paint
-            // would clear to white (~1 s white flash on boot). Setting it on the
-            // WebviewWindowBuilder reaches `BrowserSettings.background_color`
-            // at browser creation — the only place it takes effect on Linux
-            // (tauri-runtime-cef's SetBackgroundColor is a documented no-op there).
+            // Setting it on the WebviewWindowBuilder reaches
+            // `BrowserSettings.background_color` at browser creation — the only
+            // place it takes effect on Linux (tauri-runtime-cef's
+            // SetBackgroundColor is a documented no-op there). The value is the
+            // active theme's surface, resolved in `run()` before any window
+            // existed, so creation and first paint agree.
             if app.config().app.windows.iter().any(|w| w.label == "main")
                 && app.get_webview_window("main").is_none()
             {
@@ -198,7 +214,9 @@ pub fn run() {
                     .cloned();
                 if let Some(config) = config {
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                        .background_color(tauri::utils::config::Color(0x0d, 0x0e, 0x12, 0xff))
+                        .background_color(tauri::utils::config::Color(
+                            splash_r, splash_g, splash_b, 0xff,
+                        ))
                         // TTI instrumentation (ADR-017): the earliest real
                         // app-navigation signal. `PAGE_LOAD_STARTED` is CEF's
                         // OnLoadStart, which lands after the renderer already
@@ -228,6 +246,37 @@ pub fn run() {
                         })
                         .build()?;
                 }
+            }
+            // TEMP EXPERIMENT: tauri-runtime-cef defers the real initial
+            // navigation until CEF acknowledges the CDP document-start message
+            // it sends for the IPC initialization script. That acknowledgment
+            // never arrives for custom-protocol documents, so the browser sits
+            // on its inert placeholder forever (blank window, no page_load or
+            // nav marks). Kick the load ourselves on standalone builds; dev
+            // (devUrl present) loads fine and is left alone.
+            if app.config().build.dev_url.is_none() {
+                if let Some(webview) = app.get_webview_window("main") {
+                    match "http://tauri.localhost/index.html".parse::<tauri::Url>() {
+                        Ok(url) => match webview.navigate(url) {
+                            Ok(()) => eprintln!("[temp] manual navigate issued"),
+                            Err(error) => eprintln!("[temp] navigate failed: {error}"),
+                        },
+                        Err(error) => eprintln!("[temp] url parse failed: {error}"),
+                    }
+                }
+            }
+            // The window starts hidden (`visible: false` in tauri.conf.json)
+            // and the frontend reveals it once the themed splash has painted
+            // (main.tsx: first rAF → `getCurrentWindow().show()`).
+            // Failsafe: if the document never loads (CEF's deferred
+            // custom-protocol navigation, a module-eval crash), that show()
+            // never runs and the app would be invisible — strictly worse than
+            // a white frame. Reveal on a timer regardless.
+            if let Some(window) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    let _ = window.show();
+                });
             }
             if app.get_webview_window("main").is_some() {
                 let _ = WINDOW_READY.set(std::time::Instant::now());

@@ -43,8 +43,12 @@
         background: var(--sat-surface-1);
       }
 
+      /* No `--sat-surface-1` here on purpose: until the generated stylesheet
+         loads, an undefined var leaves the page transparent so the native
+         window shows through, and that is already cleared to the active
+         theme's surface (see src-tauri/src/core/theme_surface.rs). Hardcoding
+         a colour here would flash it for every non-dark theme. */
       :root {
-        --sat-surface-1: #0d0e12;
         --sat-text-muted: #8f93a3;
       }
 

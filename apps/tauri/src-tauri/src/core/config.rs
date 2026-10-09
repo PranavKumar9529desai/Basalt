@@ -32,11 +32,12 @@ const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
 /// Pre-handle config read for boot-path decisions: the flat-tree walk starts
 /// before the Tauri builder exists (no `AppHandle` to resolve `app_data_dir`
-/// yet), so it re-derives the same directory `config_path()` uses.
+/// yet), so it re-derives the same directory `config_path()` uses. The splash
+/// colour read (`theme_from_disk`) runs under the same constraint.
 /// Cross-platform per repo policy; an unreadable or absent config returns
 /// `None`, which only costs the early walk — callers fall back to the
 /// in-preboot path, i.e. today's behaviour.
-pub fn last_vault_path_from_disk() -> Option<String> {
+fn app_data_dir_from_disk() -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
         std::env::var_os("HOME")
             .map(|h| std::path::Path::new(&h).join("Library/Application Support"))
@@ -49,7 +50,28 @@ pub fn last_vault_path_from_disk() -> Option<String> {
                 .map(|h| std::path::Path::new(&h).join(".local/share")),
         }
     }?;
-    read_config_at(&base.join(APP_IDENTIFIER).join("config.json")).last_vault
+    Some(base.join(APP_IDENTIFIER))
+}
+
+/// Theme id for the pre-paint window colour, read before the Tauri builder
+/// exists so the main window can be created already carrying the right clear
+/// colour. `config.json` is written by `set_setting`, so the key is the
+/// frontend's `DEFAULTS.theme` name; anything absent, unreadable or not a
+/// string yields `"dark"` - the Basalt baseline, matching that default.
+pub fn theme_from_disk() -> String {
+    let Some(data_dir) = app_data_dir_from_disk() else {
+        return "dark".to_owned();
+    };
+    read_config_at(&data_dir.join("config.json"))
+        .settings
+        .get("theme")
+        .and_then(|value| value.as_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| "dark".to_owned())
+}
+
+pub fn last_vault_path_from_disk() -> Option<String> {
+    read_config_at(&app_data_dir_from_disk()?.join("config.json")).last_vault
 }
 
 fn read_config_at(path: &std::path::Path) -> AppConfig {

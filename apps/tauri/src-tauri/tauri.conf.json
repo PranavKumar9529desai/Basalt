@@ -16,7 +16,7 @@
         "width": 800,
         "height": 600,
         "backgroundColor": "#0d0e12",
-        "visible": true,
+        "visible": false,
         "decorations": false,
         "dragDropEnabled": false,
         "devtools": true,
