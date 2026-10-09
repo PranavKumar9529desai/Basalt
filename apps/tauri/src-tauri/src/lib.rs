@@ -105,13 +105,13 @@ pub fn run() {
     // graphics sysfs detection that otherwise lands outside the clock.
     let _ = PROCESS_START.set(std::time::Instant::now());
 
-    // Start the flat-tree walk before platform init and CEF construction: it
-    // overlaps the entire browser spin-up and preboot only consumes the
-    // result. No-op (and cost-free) when no vault is configured — preboot
-    // then walks inline as before.
-    if let Some(vault) = crate::config::last_vault_path_from_disk() {
-        commands::boot::start_tree_walk(vault);
-    }
+    // NOTE: do NOT start the flat-tree walk here (before the runtime/CEF
+    // construction). Spawning a thread before `CefInitialize` makes the
+    // Chromium zygote fork from a multithreaded parent; the zygote child then
+    // never answers its ping, every GPU-process launch fails with error 1002,
+    // and the process dies with "GPU process isn't usable. Goodbye." — the
+    // webview never loads. The walk starts in `setup()` instead, which runs
+    // after CEF is initialized.
 
     platform::init();
 
@@ -174,6 +174,15 @@ pub fn run() {
         })
         .setup(move |app| {
             let _ = SETUP_ENTER.set(std::time::Instant::now());
+            // Start the 25k flat-tree walk here — after CefInitialize (the
+            // zygote has forked; a pre-CEF thread kills it, see the note in
+            // run()) but before the webview window is built below, so the walk
+            // still overlaps browser construction + GPU spin-up + page load
+            // while preboot consumes the result. No-op when no vault is
+            // configured — preboot then walks inline.
+            if let Some(vault) = crate::config::last_vault_path_from_disk() {
+                commands::boot::start_tree_walk(vault);
+            }
             let handle = app.handle().clone();
             use tauri::Manager;
             if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
