@@ -51,10 +51,10 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind
     (body, kind)
 }
 
-/// Frontmatter tags, falling back to inline `#hashtag` tokens when the
-/// frontmatter declares none. Drawings get the same fallback as every other
-/// kind — their body is stripped to text elements before indexing, so
-/// skipping the scan made them permanently untaggable.
+/// Frontmatter tags when the vault's metadata declares them, otherwise the
+/// authoritative extract (frontmatter + inline #hashtag scan). Drawings get the
+/// same path as every other kind — their body is stripped to text elements
+/// before indexing, so skipping the scan made them permanently untaggable.
 fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
     let declared = vault
         .metadata(path)
@@ -63,12 +63,10 @@ fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
     if !declared.is_empty() {
         return declared;
     }
-    content
-        .split_whitespace()
-        .filter(|w| w.starts_with('#') && w.len() > 1)
-        .map(|w| w.trim_start_matches('#'))
-        .collect::<Vec<_>>()
-        .join(" ")
+    // Same authority as indexing. This used to be a naive split_whitespace
+    // tokenizer that disagreed with the parser on boundaries (`#tag.`,
+    // `##foo`, `#!/bin/sh` shapes) and on the hex/numeric exclusions.
+    basalt_parser::extract_metadata(content).tags.join(" ")
 }
 
 impl SearchState {

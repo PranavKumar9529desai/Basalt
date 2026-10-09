@@ -30,20 +30,13 @@ fn rollback_self_write(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) 
     }
 }
 
-/// Inline `#tags` for the search index tag field (mirrors `commands/common.rs`).
-fn extract_inline_tags(content: &str) -> String {
-    content
-        .split_whitespace()
-        .filter(|w| w.starts_with('#') && w.len() > 1)
-        .map(|w| w.trim_start_matches('#'))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn index_upsert(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
     if let Ok(mut guard) = search.write() {
         if let Some(ref mut s) = *guard {
-            let tags = extract_inline_tags(content);
+            // Same authority as indexing (see commands/common.rs): frontmatter
+            // + inline scan from one extractor, so a plugin-triggered save
+            // keeps the note's declared tags.
+            let tags = basalt_parser::extract_metadata(content).tags.join(" ");
             let _ = s.update_document(path, content, &tags);
             let _ = s.flush_if_due();
         }

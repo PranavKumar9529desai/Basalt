@@ -131,16 +131,11 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                 } else {
                     content.clone()
                 };
-                let tags = if !meta.tags.is_empty() {
-                    meta.tags.join(" ")
-                } else {
-                    content
-                        .split_whitespace()
-                        .filter(|w| w.starts_with('#') && w.len() > 1)
-                        .map(|w| w.trim_start_matches('#'))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                };
+                // meta.tags is already the authoritative set: extract_metadata
+                // merges declared frontmatter tags with the inline #hashtag scan
+                // (boundary + charset + hex/numeric exclusions), so there is no
+                // separate inline fallback to write here.
+                let tags = meta.tags.join(" ");
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: Some(meta),

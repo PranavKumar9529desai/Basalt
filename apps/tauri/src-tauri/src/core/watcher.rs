@@ -70,11 +70,10 @@ pub fn start_watcher(
                         let path_str = changed_path.to_string_lossy().to_string();
                         if changed_path.exists() {
                             if let Ok(content) = std::fs::read_to_string(&changed_path) {
-                                let tags = content
-                                    .split_whitespace()
-                                    .filter(|w| w.starts_with('#') && w.len() > 1)
-                                    .map(|w| w.trim_start_matches('#'))
-                                    .collect::<Vec<_>>()
+                                // Same authority as the initial index — this used to be
+                                // a third copy of the naive tokenizer.
+                                let tags = basalt_parser::extract_metadata(&content)
+                                    .tags
                                     .join(" ");
                                 let _ = search.update_document(&path_str, &content, &tags);
                                 let _ = search.flush_if_due();

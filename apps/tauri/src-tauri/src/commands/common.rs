@@ -50,7 +50,13 @@ pub(super) fn index_upsert_on(
 ) {
     if let Ok(mut guard) = search.write() {
         if let Some(ref mut search) = *guard {
-            let tags = extract_inline_tags(content);
+            // Same authority as indexing: extract_metadata merges declared
+            // frontmatter tags with the inline #hashtag scan, so a note's
+            // frontmatter tags survive a save. This used to be a naive
+            // split_whitespace tokenizer, which both disagreed with the
+            // parser on boundaries/charset and dropped frontmatter tags
+            // entirely (update_document replaces the whole doc).
+            let tags = basalt_parser::extract_metadata(content).tags.join(" ");
             let _ = search.update_document(path_str, content, &tags);
             let _ = search.flush_if_due();
         }
@@ -79,16 +85,6 @@ pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBu
         ));
     }
     basalt_types::path_utils::canonicalize(&p)
-}
-
-/// Extract inline tags (#tag) from content for the search index tags field.
-fn extract_inline_tags(content: &str) -> String {
-    content
-        .split_whitespace()
-        .filter(|w| w.starts_with('#') && w.len() > 1)
-        .map(|w| w.trim_start_matches('#'))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {

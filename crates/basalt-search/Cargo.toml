@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 basalt-types = { path = "../basalt-types" }
+basalt-parser = { path = "../basalt-parser" }
 basalt-vault = { path = "../basalt-vault" }
 basalt-canvas = { path = "../basalt-canvas" }
 basalt-drawing = { path = "../basalt-drawing" }
