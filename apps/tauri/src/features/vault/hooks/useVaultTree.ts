@@ -64,10 +64,6 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   /** `vault://cache-ready` landed — the backend has published the tree bytes. */
   const cacheReadyRef = useRef(false);
   const fallbackTimerRef = useRef<number | null>(null);
-  // Slim boot: `boot` omits the tree (~5 MB JSON) so first paint is not blocked.
-  // Hydrate once post-mount when the seed is empty (vault is already set —
-  // Shell only mounts AppProvider when vault_path exists).
-  const didHydrateRef = useRef(false);
 
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
@@ -170,12 +166,16 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
     // the bytes are published — refresh then, not from idle: an earlier
     // get_vault_tree would miss the bytes and force a filesystem walk. Skip
     // when the seed already had rows (set_vault path).
-    if (!didHydrateRef.current && initialTree.length === 0) {
-      didHydrateRef.current = true;
-      // Safety net only: if `vault://cache-ready` never arrives (loader
-      // failed), fall back to a direct fetch once the workspace has settled.
-      // A refresh after the event would re-walk, since get_vault_tree consumes
-      // its cached bytes, so this is guarded and one-shot.
+    // Re-arm per mount, not behind a one-shot ref: StrictMode double-invokes
+    // effects in dev (setup → cleanup → setup), so a ref set on the first
+    // setup would skip re-arming on the second while the cleanup had already
+    // cleared the timer — leaving `cache-ready` as the only trigger, and on a
+    // warm vault it fires ~100 ms in, before this listener even exists.
+    // `cacheReadyRef` still blocks a redundant refresh, which would re-walk
+    // since get_vault_tree consumes its cached bytes.
+    // Safety net only: if `vault://cache-ready` never arrives (loader
+    // failed), fall back to a direct fetch once the workspace has settled.
+    if (initialTree.length === 0) {
       fallbackTimerRef.current = window.setTimeout(() => {
         fallbackTimerRef.current = null;
         if (!cacheReadyRef.current) void refreshTree();
