@@ -347,7 +347,8 @@ When we finalize an architectural decision, document it in `docs/adr/NNN-name.md
 | [050-sandboxed-iframe-leaf-ui](docs/adr/050-sandboxed-iframe-leaf-ui.md)                                         | ADR-050: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves                                |
 | [051-core-calendar-markdown-notes](docs/adr/051-core-calendar-markdown-notes.md)                                 | ADR-051: Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin                                      |
 | [052-vault-indexing-and-acid-cache](docs/adr/052-vault-indexing-and-acid-cache.md)                       | ADR-052: Vault Indexing & ACID Cache — `VaultDb` with `redb`, Atomic Single-Row Saves, Sub-0.05ms Queries |
-| [053-tauri3-alpha-cef-migration](docs/adr/053-tauri3-alpha-cef-migration.md)                     | ADR-053: WebKitGTK to Tauri 3-alpha + CEF Migration - why CEF, why not Electron/WebKitGTK |
+|[053-tauri3-alpha-cef-migration](docs/adr/053-tauri3-alpha-cef-migration.md)                     | ADR-053: WebKitGTK to Tauri 3-alpha + CEF Migration - why CEF, why not Electron/WebKitGTK |
+|[054-boot-stage-readiness](docs/adr/054-boot-stage-readiness.md) | ADR-054: Boot-Stage Readiness — one generation-stamped state replaces the five boot readiness devices (implementation pending) |
 
 <!-- ADR_INDEX_END -->
 

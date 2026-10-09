@@ -194,10 +194,12 @@ and indexed (43 MB of tantivy segments); opt-in GPU run has no
 `setup_enter` 645 vs 309 ms); no panics. The pre-existing
 `browser_info_manager` timeout warnings remain (ADR-053 regression 3).
 
-Still open from the plan: the BootStage readiness state machine
-(replaces the five readiness devices — proposed as ADR-054, pending
-approval) and the lazy per-folder tree IPC (`list_dir`; kills the
-per-refresh 25k-row re-encode).
+Still open from the plan: the BootStage readiness state machine —
+**ADR-054 accepted 2026-10-09** (one generation-stamped state replaces the
+five readiness devices: PREBOOT slot, one-shot `cached_tree`, `cache-ready`
+event, `tree_published` flag, 2 s timer); implementation steps 1–5 are listed
+in the ADR's landing plan — and the lazy per-folder tree IPC (`list_dir`;
+kills the per-refresh 25k-row re-encode), which wants its own ADR.
 
 ---
 

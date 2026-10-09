@@ -57,8 +57,10 @@ the full ADR only for rationale, alternatives, and consequences.
 | [050](050-sandboxed-iframe-leaf-ui.md)                     | Sandboxed iframe leaf UI: plugins ship a self-contained `ui/` bundle, bridged over `postMessage`                      |
 | [051](051-core-calendar-markdown-notes.md)                 | Core calendar: marker Markdown notes (`.md` + fenced `ics`), Rust core `basalt-calendar` — not the `.ics` plugin      |
 | [052](052-vault-indexing-and-acid-cache.md)            | Vault indexing + ACID cache: `prepare_note_batch` Rayon kernel, deferred asset hashing, `SmallVec` edges, and `redb` single-row saves |
+| [053](053-tauri3-alpha-cef-migration.md)                | WebKitGTK → Tauri 3-alpha + CEF: one engine/version/GPU path; why not Electron/WebKitGTK |
+| [054](054-boot-stage-readiness.md)                       | Boot-stage readiness: one generation-stamped state replaces the five boot readiness devices (implementation pending) |
 
-**Note:** the sequence is contiguous `001`–`052`. It was renumbered on
+**Note:** the sequence is contiguous `001`–`054`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were
 closed, and ADR-042 (Vault Parallel Indexing) was folded into ADR-052 (Vault
 Indexing & ACID Cache) when its persistence half was replaced by redb — so any

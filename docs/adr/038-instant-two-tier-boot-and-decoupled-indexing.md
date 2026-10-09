@@ -2,7 +2,7 @@
 
 **Decision (TL;DR):** Boot branches on cache state once, cheaply. Warm (redb present): a header probe that also returns the note count, everything else on a background thread. Cold: the probe misses, and the background loader owns the walk + fused indexing. Nothing heavy is serialized against the `boot` invoke — and since 359a3429 nothing on it even touches the filesystem: the sidebar is served from redb, not walked.
 
-**Status:** Accepted (2026-09-09), revised 2026-10-09 (boot-stage reordering; ADR-052 background hydration; sidebar served from redb — 359a3429)
+**Status:** Accepted (2026-09-09), revised 2026-10-09 (boot-stage reordering; ADR-052 background hydration; sidebar served from redb — 359a3429). The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event, `tree_published` flag, 2 s timer) is superseded by ADR-054 once its refactor lands — §2 stays the as-built record until then.
 **Date:** 2026-09-09
 **Extends:** ADR-013 (Desktop-Tier Performance), ADR-044 (Leaf-Kind Resolution), ADR-052 (Incremental ACID Vault Cache)
 **Layer:** `apps/tauri/src-tauri/src/commands/boot.rs`, `core/cache.rs`, `core/indexing.rs`, `lib.rs`
@@ -25,7 +25,7 @@ What changed since 2026-09-09 is *where each stage runs*: the cache became redb 
 
 ## 2. The pipeline as it stands
 
-The handshake, as it actually runs. Native lands first, the webview lane is the long pole, and the boot lane's only synchronous work is one redb probe: everything that can move off the invoke has moved, and the sidebar is served from the cache rather than walked.
+The handshake, as it actually runs. Native lands first, the webview lane is the long pole, and the boot lane's only synchronous work is one redb probe: everything that can move off the invoke has moved, and the sidebar is served from the cache rather than walked. (The five readiness devices this pipeline uses are being replaced by one generation-stamped state — ADR-054; this section remains the as-built record until that lands.)
 
 ```mermaid
 sequenceDiagram
