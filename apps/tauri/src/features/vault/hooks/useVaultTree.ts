@@ -55,7 +55,10 @@ export interface UseVaultTreeReturn {
  * entirely Rust's responsibility.  This hook only answers: "given the tree
  * Rust built, which rows should be visible right now?"
  */
-export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
+export function useVaultTree(
+  initialTree: FlatTreeNode[],
+  treePublished: boolean,
+): UseVaultTreeReturn {
   const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -162,24 +165,23 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   useEffect(() => {
     // Slim-boot hydrate: `boot` returns an empty tree so the IPC stays off the
     // first-paint path, and the backend builds the tree off it too (warm: from
-    // redb; cold: from its background walk). `vault://cache-ready` fires when
-    // the bytes are published — refresh then, not from idle: an earlier
-    // get_vault_tree would miss the bytes and force a filesystem walk. Skip
-    // when the seed already had rows (set_vault path).
-    // Re-arm per mount, not behind a one-shot ref: StrictMode double-invokes
-    // effects in dev (setup → cleanup → setup), so a ref set on the first
-    // setup would skip re-arming on the second while the cleanup had already
-    // cleared the timer — leaving `cache-ready` as the only trigger, and on a
-    // warm vault it fires ~100 ms in, before this listener even exists.
-    // `cacheReadyRef` still blocks a redundant refresh, which would re-walk
-    // since get_vault_tree consumes its cached bytes.
-    // Safety net only: if `vault://cache-ready` never arrives (loader
-    // failed), fall back to a direct fetch once the workspace has settled.
+    // redb; cold: from its background walk). Two triggers, because the event
+    // one is racy: `vault://cache-ready` fires when the bytes are published,
+    // but on a warm vault that is ~100 ms in — before this listener exists
+    // (React mounts much later), and Tauri does not replay missed events. So
+    // when the bytes were already published at serve time (`treePublished`),
+    // refresh now; only otherwise arm the fallback timer.
+    // Skip when the seed already had rows (set_vault path).
     if (initialTree.length === 0) {
-      fallbackTimerRef.current = window.setTimeout(() => {
-        fallbackTimerRef.current = null;
-        if (!cacheReadyRef.current) void refreshTree();
-      }, 2000);
+      if (treePublished && !cacheReadyRef.current) {
+        cacheReadyRef.current = true;
+        void refreshTree();
+      } else if (!treePublished && fallbackTimerRef.current === null) {
+        fallbackTimerRef.current = window.setTimeout(() => {
+          fallbackTimerRef.current = null;
+          if (!cacheReadyRef.current) void refreshTree();
+        }, 2000);
+      }
     }
     return () => {
       if (fallbackTimerRef.current !== null) {
@@ -187,7 +189,7 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
         fallbackTimerRef.current = null;
       }
     };
-  }, [initialTree, refreshTree]);
+  }, [initialTree, refreshTree, treePublished]);
 
   // Backend finished the background cache load and published the tree bytes.
   useEffect(() => {

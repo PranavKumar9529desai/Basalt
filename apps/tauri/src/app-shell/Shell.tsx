@@ -84,7 +84,11 @@ export function Shell({ boot }: ShellProps) {
   }
 
   return (
-    <AppProvider vaultPath={boot.vault_path} initialTree={boot.tree}>
+    <AppProvider
+      vaultPath={boot.vault_path}
+      initialTree={boot.tree}
+      treePublished={boot.tree_published}
+    >
       <Workspace />
     </AppProvider>
   );

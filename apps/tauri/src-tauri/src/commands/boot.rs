@@ -48,6 +48,7 @@ pub fn run_preboot(app: AppHandle) {
                 workspace: Default::default(),
                 timings: Default::default(),
                 indexing: false,
+                tree_published: false,
             }
         }
     };
@@ -96,6 +97,9 @@ pub struct BootResult {
     /// The frontend uses this to show the search banner and graph progress
     /// indicator. `false` when the vault was fully loaded from cache (Mode 1).
     pub indexing: bool,
+    /// True when the sidebar tree bytes were already published into
+    /// `state.cached_tree` when this result was served.
+    pub tree_published: bool,
 }
 
 #[tauri::command]
@@ -124,12 +128,14 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
                 lock_start.elapsed().as_micros() as u64,
             );
             stamp_ui_marks(&mut pre.timings);
+            stamp_tree_published(state.inner(), &mut pre);
             log_boot_timeline(&pre.status, &pre.timings);
             return Ok(slim(pre));
         }
         // None: preboot never ran (e.g. thread spawn failed) — fall through.
     }
     let mut result = perform_boot(state.inner(), &app)?;
+    stamp_tree_published(state.inner(), &mut result);
     result
         .timings
         .insert("process_to_invoke".into(), arrival_ms * 1000);
@@ -145,13 +151,29 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
 /// Strip the flat tree from the `boot` IPC response. A 25k-row tree is ~5 MB
 /// of JSON — serialize + WebKit IPC + JS parse alone measured ~198 ms on the
 /// invoke critical path (no-vault control: 19 ms). The sidebar hydrates via
-/// `get_vault_tree` after first paint (`useVaultTree` refresh on empty seed).
-/// `set_vault` still returns the full tree — vault-switch is not on the TTI path.
+/// `get_vault_tree` after first paint (`useVaultTree` refresh on empty seed,
+/// or immediately when `tree_published` says the bytes are ready). Only
+/// `boot` slims: a vault switch is off the TTI path and pays for its full
+/// tree so the sidebar paints the moment the switch resolves.
 fn slim(mut r: BootResult) -> BootResult {
     r.timings
         .insert("tree_rows_omitted".into(), r.tree.len() as u64);
     r.tree = Vec::new();
     r
+}
+
+/// Records whether the sidebar bytes for this result's vault are already
+/// published in `state.cached_tree`. `vault://cache-ready` fires when the
+/// loader publishes them, but on a warm vault that is ~130 ms into boot —
+/// before React exists to hear it, and Tauri does not replay missed events.
+/// The flag lets the mount effect hydrate at once instead of waiting out a
+/// 2 s fallback timer; it also tells it nothing when the bytes are genuinely
+/// not there yet (cold vault still walking).
+fn stamp_tree_published(state: &AppState, r: &mut BootResult) {
+    r.tree_published = match (&r.vault_path, state.cached_tree.lock()) {
+        (Some(path), Ok(guard)) => matches!(&*guard, Some((cached, _)) if cached == path),
+        _ => false,
+    };
 }
 
 /// Spawn-relative UI bring-up marks for the TTI report (see lib.rs).
@@ -310,6 +332,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
                 workspace: Default::default(),
                 timings,
                 indexing: false,
+                tree_published: false,
             });
         }
     };
@@ -330,6 +353,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace: Default::default(),
             timings,
             indexing: false,
+            tree_published: false,
         });
     }
 
@@ -407,6 +431,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace,
             timings,
             indexing: false,
+            tree_published: false,
         })
     } else {
         // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
@@ -429,6 +454,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace,
             timings,
             indexing: true,
+            tree_published: false,
         })
     }
 }
@@ -500,7 +526,7 @@ pub fn set_vault(
             *guard = Some((vault_path.clone(), tree_bytes));
         }
 
-        let boot_result = BootResult {
+        let mut boot_result = BootResult {
             vault_path: Some(vault_path),
             note_count,
             status: "loaded_cache".into(),
@@ -509,6 +535,7 @@ pub fn set_vault(
             workspace,
             timings: HashMap::new(),
             indexing: false,
+            tree_published: false,
         };
 
         // Cache the result in PREBOOT so immediate router.invalidate() resolves in 0ms
@@ -516,7 +543,8 @@ pub fn set_vault(
             *guard = Some(boot_result.clone());
         }
 
-        Ok(slim(boot_result))
+        stamp_tree_published(state.inner(), &mut boot_result);
+        Ok(boot_result)
     } else {
         // ── Mode 2: cold boot → fast scan + fused background indexing ──
         let tree = tree_handle
@@ -567,7 +595,7 @@ pub fn set_vault(
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
-        let boot_result = BootResult {
+        let mut boot_result = BootResult {
             vault_path: Some(vault_path),
             note_count,
             status: "cold_boot".into(),
@@ -576,13 +604,15 @@ pub fn set_vault(
             workspace,
             timings: HashMap::new(),
             indexing: true,
+            tree_published: false,
         };
 
         if let Ok(mut guard) = preboot_mutex().lock() {
             *guard = Some(boot_result.clone());
         }
 
-        Ok(slim(boot_result))
+        stamp_tree_published(state.inner(), &mut boot_result);
+        Ok(boot_result)
     }
 }
 

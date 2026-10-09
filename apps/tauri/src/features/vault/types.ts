@@ -124,6 +124,14 @@ export interface BootResult {
   timings: Record<string, number>;
   /** ADR-038: true when Tier 2 background indexing is in progress. */
   indexing: boolean;
+  /**
+   * True when the sidebar tree bytes were already published to Rust state
+   * when this result was served. `vault://cache-ready` fires at ~130 ms on a
+   * warm vault — before React mounts its listener — and Tauri does not replay
+   * missed events, so this flag is what lets the mount effect hydrate at once
+   * instead of waiting out the 2 s fallback.
+   */
+  tree_published: boolean;
 }
 
 /**

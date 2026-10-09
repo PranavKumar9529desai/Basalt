@@ -55,7 +55,9 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 }
 
 /// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-038 Tier 1).
-/// Reuses the cached tree from preboot/boot/set_vault if fresh, or walks disk directly.
+/// Serves the bytes the loader published for this vault, rebuilds from the
+/// in-memory vault index on repeat calls, and walks disk only while the index
+/// is still empty (cold vault indexing in flight).
 #[tauri::command]
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
     let vault_path = state
@@ -85,15 +87,28 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
         return Ok(tauri::ipc::Response::new(bytes));
     }
 
-    let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
-
-    if let Ok(vault) = state.vault.read() {
-        for node in &mut tree {
-            if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
-            }
+    let tree = match state.vault.read() {
+        // Populated index: rebuild in memory — the same tree the boot loader
+        // serves. The walk below measured 340-450ms on 25k once the published
+        // bytes were consumed, and every note create/rename/move/delete
+        // refreshes the sidebar through here.
+        Ok(vault) if vault.note_count() > 0 => {
+            basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
         }
-    }
+        // Cold vault: the index is empty, the filesystem is the only source.
+        _ => {
+            let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
+            if let Ok(vault) = state.vault.read() {
+                for node in &mut tree {
+                    if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
+                        node.leaf_kind =
+                            vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
+                    }
+                }
+            }
+            tree
+        }
+    };
 
     let bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
     Ok(tauri::ipc::Response::new(bytes))
