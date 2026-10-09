@@ -139,8 +139,9 @@ forward edges, and its tags in one ACID transaction — `<0.2 ms` and `<1 KB`
   `<0.05 ms`, no 25k-note scan.
 - `get_all_edges` — streamed, no intermediate graph structs.
 - `populate_vault` — boot hydration, run on the `cache-loader` background thread
-  (ADR-038 Mode 1); the command path only runs the cheap `has_valid_cache`
-  header check, so warm-boot TTI stays under 100 ms.
+  (ADR-038 Mode 1); the command path only runs the cheap `cached_note_count`
+  probe (one open plus a table `len()`, which returns the note count as a
+  by-product), so warm-boot TTI stays under 100 ms.
 
 ---
 

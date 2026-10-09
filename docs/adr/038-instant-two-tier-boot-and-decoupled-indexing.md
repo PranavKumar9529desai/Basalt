@@ -1,8 +1,8 @@
 # ADR-038: Instant Two-Tier Boot & Decoupled Indexing
 
-**Decision (TL;DR):** Boot branches on cache state once, cheaply. Warm (redb present): a header check on the command path, everything else on a background thread. Cold: filesystem scan + `SearchState::open_fast` on the command path, fused indexing on a background thread. Nothing heavy is serialized against the `boot` invoke — the flat-tree walk starts before the webview window is even built.
+**Decision (TL;DR):** Boot branches on cache state once, cheaply. Warm (redb present): a header probe that also returns the note count, everything else on a background thread. Cold: the probe misses, and the background loader owns the walk + fused indexing. Nothing heavy is serialized against the `boot` invoke — and since 359a3429 nothing on it even touches the filesystem: the sidebar is served from redb, not walked.
 
-**Status:** Accepted (2026-09-09), revised 2026-10-09 (boot-stage reordering; ADR-052 background hydration)
+**Status:** Accepted (2026-09-09), revised 2026-10-09 (boot-stage reordering; ADR-052 background hydration; sidebar served from redb — 359a3429)
 **Date:** 2026-09-09
 **Extends:** ADR-013 (Desktop-Tier Performance), ADR-044 (Leaf-Kind Resolution), ADR-052 (Incremental ACID Vault Cache)
 **Layer:** `apps/tauri/src-tauri/src/commands/boot.rs`, `core/cache.rs`, `core/indexing.rs`, `lib.rs`
@@ -19,69 +19,75 @@ The split that fixed it is unchanged and still the whole decision:
 - the **editor** needs only the active note's bytes, read directly from disk;
 - everything heavy (frontmatter, wikilink edges, Tantivy inverted index) is consumed by graph / backlinks / search, none of which block typing.
 
-What changed since 2026-09-09 is *where each stage runs*: the cache became redb (ADR-052), hydration moved off the command path, and three more stages were pulled out of the invoke's critical section. §2 is the current pipeline; §3 explains each placement.
+What changed since 2026-09-09 is *where each stage runs*: the cache became redb (ADR-052), hydration moved off the command path, and since 359a3429 the flat-tree walk left the boot lane entirely — it is derived from redb when warm and walked on the background lane when cold, so the invoke touches no filesystem entry at all. §2 is the current pipeline; §3 explains each placement.
 
 ---
 
 ## 2. The pipeline as it stands
 
+The handshake, as it actually runs. Native lands first, the webview lane is the long pole, and the boot lane's only synchronous work is one redb probe: everything that can move off the invoke has moved, and the sidebar is served from the cache rather than walked.
+
 ```mermaid
-flowchart TB
-    subgraph proc["process start — run()"]
-        P1["platform::init()<br/>+ CEF construction"]
-        P2["setup(): start_tree_walk()<br/>→ 'tree-walk' thread<br/>fast_scan_flat_tree (25k: 340–450 ms)"]
-        P1 --> P2
-    end
+sequenceDiagram
+    participant N as Native (lib.rs)
+    participant P as preboot thread
+    participant CL as cache-loader
+    participant W as Webview (React)
+    participant BG as Background
 
-    subgraph setup["setup() — after the walk is launched"]
-        S1["build main WebviewWindow<br/>background_color + nav instrumentation"]
-        S2["spawn 'preboot' thread<br/>→ run_preboot (holds PREBOOT mutex)"]
-        P2 --> S1 --> S2
-    end
+    N->>N: platform::init() + Cef builder (TEMP: sandbox off)
+    N->>N: setup() — build main window (visible) + spawn preboot
+    N->>W: page load → bundle eval → React mount (~1.5 s)
+    N->>P: run_preboot — holds PREBOOT mutex, not cancellable
 
-    subgraph boot["perform_boot — preboot thread, or the boot invoke"]
-        B1["load_config → rust:load_config"]
-        B2["dispatch_boot (plugin host, own thread)"]
-        B3["spawn 'watcher' thread<br/>start_watcher + start_search_flusher"]
-        B4["take_prewalked_tree<br/>rust:build_flat_tree + rust:tree_walk_prestarted"]
-        B5["has_valid_cache → rust:cache_header_check"]
-        B1 --> B2 --> B3 --> B4 --> B5
-    end
+    P->>BG: dispatch_boot(plugins) + 'watcher' thread + redb probe
+    P->>P: cached_note_count → rust:cache_header_check
+    P->>CL: spawn_background_cache_load (both modes)
+    W->>P: invoke(boot) — blocks on the PREBOOT mutex
+    P-->>W: BootResult — tree stripped by slim()
 
-    B5 -- "hit" --> M1["Mode 1 — warm<br/>encode BTRE → cached_tree<br/>spawn 'cache-loader' thread<br/>load_workspace → rust:load_workspace<br/>rust:boot_total → return 'loaded_cache'"]
-    B5 -- "miss" --> M2["Mode 2 — cold<br/>encode BTRE → cached_tree<br/>SearchState::open_fast → rust:search_init_fast<br/>load_workspace<br/>rust:boot_total<br/>start_fused_indexing (background)<br/>return 'cold_boot', indexing: true"]
-
-    M1 --> L1["'cache-loader' thread<br/>load_cached_vault (redb populate_vault)<br/>SearchState::open_fast<br/>start_background_mtime_sync"]
-    M2 --> L2["'indexing' thread<br/>parse once → NoteGraph + Tantivy<br/>vault://indexing-progress events"]
-
-    S2 -. "serve cached result" .-> M1
+    CL->>CL: redb populate_vault → SearchState::open_fast
+    CL->>BG: start_background_mtime_sync (warm only)
+    CL->>CL: build_flat_tree (warm) / fast_scan_flat_tree (cold)
+    CL-->>W: emit vault://cache-ready ⚠ listener may not exist yet
+    W->>W: 2 s fallback timer → get_vault_tree → hydrate
 ```
 
-The `boot` command itself does almost nothing when preboot won the race: it waits on the mutex (`invoke_wait_on_preboot_us`), takes the `BootResult`, stamps UI marks, and calls `slim()` — which strips the flat tree out of the IPC payload (a 25k-row tree is ~5 MB of JSON; serialise + IPC + JS parse measured ~198 ms). The sidebar then hydrates through `get_vault_tree`, which serves the pre-encoded BTRE blob from `state.cached_tree` when it is fresh, so no second disk walk happens.
+Three properties of that ordering are load-bearing, and one is not:
+
+- **The preboot thread holds the `PREBOOT` mutex for the whole computation** — a `boot` arriving mid-compute waits on the mutex instead of duplicating the work (the alternative, computing twice, is strictly worse, and the invoke can only arrive after the page loads). What the mutex does *not* do is bail: a preboot that lands after a vault switch re-runs its `state.search` / `state.vault_path` writes. Cancelling it on `indexing_generation` is the open gap.
+- **Warm derives the tree, cold walks it** — both on the `cache-loader` thread, both ending in `state.cached_tree` (`publish_cached_tree`). The boot path never touches the filesystem: its only probe is `cached_note_count`, one `redb` open plus a table `len()`.
+- **The sidebar's arrival is a handshake the app does not complete** — `vault://cache-ready` is emitted from the loader, Tauri does not replay events, and the listener lives in a mount effect, so the 2 s fallback timer (`useVaultTree.ts`) is what actually hydrates the tree on a warm vault or a vault switch. Correct, but it costs a visible ~2 s of empty sidebar; closing it means the `boot` response stating whether the bytes are already published (see §5).
+
+The `boot` command itself does almost nothing when preboot won the race: it waits on the mutex (`invoke_wait_on_preboot_us`), takes the `BootResult`, stamps UI marks, and calls `slim()` — which strips the flat tree out of the IPC payload (a 25k-row tree is ~5 MB of JSON; serialise + IPC + JS parse measured ~198 ms). The sidebar then hydrates through `get_vault_tree`, which serves the pre-encoded BTRE blob from `state.cached_tree` — for its first caller only. That cache is consumed destructively and never republished, so the blob is a one-shot handoff rather than a warm cache (§6).
 
 ### Timing marks emitted
+
+`perform_boot`'s own phases, plus the UI marks `collect_ui_marks` re-reads from `lib.rs` when the `boot` invoke returns:
 
 | Mark | Meaning |
 | --- | --- |
 | `process_to_invoke` | spawn → `boot` invoke arrival (webview startup + React mount + loader dispatch) |
+| `invoke_wait_on_preboot_us` | time the invoke spent blocked on the `PREBOOT` mutex |
 | `rust:load_config` | config read |
 | `rust:watcher_setup` | **spawn cost only** — the inotify registration happens on its own thread |
-| `rust:build_flat_tree` | the walk, whether pre-started or inline |
-| `rust:tree_walk_prestarted` | `1` when the setup()-launched walk was used |
-| `rust:cache_header_check` | redb header validity probe |
-| `rust:search_init_fast` | cold-path `SearchState::open_fast` |
+| `rust:cache_header_check` | the sole filesystem-touching probe: `cached_note_count`, one `redb` open + table `len()` |
 | `rust:load_workspace` | `.basalt/workspace.json` (tabs, panes, active leaf) |
 | `rust:boot_total` | whole `perform_boot` |
+| `tree_rows_omitted` | rows stripped by `slim()` |
+| `rust:setup_enter` … `rust:window_shown` | spawn-relative CEF/window marks (see `lib.rs`), including `page_load_started` / `page_load_finished` |
 
 ### Measured (25k notes, debug binary, 2026-10-08)
 
-`rust:boot_total` 350–460 ms → **65–101 ms**; `rust:watcher_setup` 557 ms → **0.1 ms**; the pre-started walk served every run. TTI (webview, median of interleaved 5-run A/B) 728 → **669 ms**; the remaining tail is bundle eval (~290 ms) + React mount/paint (~250 ms), i.e. frontend, not backend. Full sample in `docs/CURRENT_WORK.md` §6.1.
+`rust:boot_total` 350–460 ms → **65–101 ms**; `rust:watcher_setup` 557 ms → **0.1 ms**. TTI (webview, median of interleaved 5-run A/B) 728 → **669 ms**; the remaining tail is bundle eval (~290 ms) + React mount/paint (~250 ms), i.e. frontend, not backend. Full sample in `docs/CURRENT_WORK.md` §6.1.
+
+Those numbers predate the walk leaving the boot lane entirely (359a3429): the walk is now off the command path by construction rather than by overlap, so `rust:boot_total` should land at the bottom of that band with no tree-walk term in it at all. Re-measuring on the release bench binary is still an open item in `docs/CURRENT_WORK.md`.
 
 ---
 
 ## 3. Why each stage sits where it does
 
-**Tree walk at `setup()` entry, before the window build.** The walk is 340–450 ms at 25k and independent of everything else in boot. Starting it inside `setup()` — after CEF has initialized (a pre-CEF thread kills the CEF zygote) but before the expensive window construction — overlaps it with browser spin-up, GPU init, and page load. `take_prewalked_tree` consumes the result; if the walk is still running, `walk_tree_now` walks inline rather than gating boot on the remainder.
+**The walk no longer starts at `setup()` entry.** The walk is 340–450 ms at 25k and independent of everything else in boot, but it produced two things on the command path — a tree `Vec` that `slim()` stripped before IPC, and a note count redb already knew. So it left that lane entirely (359a3429): the `cache-loader` thread derives the tree from the populated vault when warm (`build_flat_tree`, no filesystem access) and walks only when cold. A pre-`CefInitialize` thread still kills the CEF zygote, so nothing may start before the builder runs — the constraint survives the move.
 
 **Preboot thread holds the mutex for the whole computation.** The setup thread runs the complete `perform_boot` pipeline while the webview loads, so the `boot` invoke usually finds a finished `BootResult`. A `boot` arriving mid-compute blocks on the mutex instead of duplicating the work — the alternative (compute twice) is strictly worse, and the invoke can only arrive *after* the page loads, by which time preboot has long finished.
 
@@ -89,9 +95,9 @@ The `boot` command itself does almost nothing when preboot won the race: it wait
 
 **Plugin host dispatched, not awaited.** `core::plugins::dispatch_boot` puts WASM compile on its own thread; commands lazy-boot it if they are invoked while it is still running.
 
-**Only the header check is synchronous in Mode 1.** `has_valid_cache` is a cheap `redb` header probe. `VaultDb::populate_vault` + `SearchState::open_fast` are hundreds of milliseconds on 25k notes, so they run on the `cache-loader` thread and boot returns immediately with `indexing: false`. This is the one place ADR-052 changed this ADR: with the old bincode dump the whole vault was either loaded synchronously or not at all, so a warm boot paid ~258 ms inline. The status string stays `loaded_cache` because the *cache* is present; the hydration is simply no longer on the critical path.
+**Only the header probe is synchronous in Mode 1 — and it returns the count.** `cached_note_count` is a single `redb` open plus a table `len()` on the B+tree page structure (no per-note deserialization, <0.05 ms). `VaultDb::populate_vault` + `SearchState::open_fast` are hundreds of milliseconds on 25k notes, so they run on the `cache-loader` thread and boot returns immediately with `indexing: false`. This is the one place ADR-052 changed this ADR: with the old bincode dump the whole vault was either loaded synchronously or not at all, so a warm boot paid ~258 ms inline. The status string stays `loaded_cache` because the *cache* is present; the hydration is simply no longer on the critical path.
 
-**Mode 2 stays Tier-1-synchronous + Tier-2-background.** Cold boot still needs `SearchState::open_fast` (12–15 ms) before returning so the quick switcher works on a fresh vault, and `start_fused_indexing` still owns parse-once-feed-both behind progress events.
+**Mode 2 is Tier-2-only now.** Cold boot returns `cold_boot, indexing: true` after the probe misses; it no longer opens search synchronously, so the quick switcher is empty until the loader's fused indexing finishes and `state.search` is installed. That is the same trade as the sidebar's async arrival (§5), and it is why the loader's `SearchState::open_fast` failure is loud in `set_vault` — it must not be silent on the boot path either.
 
 ---
 
@@ -105,14 +111,18 @@ The `boot` command itself does almost nothing when preboot won the race: it wait
 
 ## 5. Consequences
 
-- **Positive:** the command path is O(config + walk-consume + header check + workspace load). Everything expensive overlaps browser startup, another thread, or first paint.
+- **Positive:** the command path is O(config + watcher spawn + header probe + workspace load). Everything expensive overlaps browser startup, another thread, or first paint.
 - **Positive:** warm and cold boots return the same `BootResult` shape, so the frontend has one path to render.
 - **Negative:** the tree arrives at the frontend *after* first paint, so the sidebar hydrates asynchronously (`useVaultTree` refresh on empty seed). Correct, but it is a second render pass by design.
+- **Negative:** that hydration is a handshake, not a delivery. `vault://cache-ready` can fire before the mount effect registers its listener (warm boot, or a vault switch), Tauri does not replay events, and the `cache-ready` path is the *only* trigger after 359a3429 — the 2 s fallback timer is what actually fills the sidebar. Closing it needs the `boot` response to say whether the bytes are already published, so the frontend refreshes immediately instead of arming a timer. Not done yet.
 - **Negative:** `rust:watcher_setup` no longer measures the watcher; a regression there is invisible in the boot timeline. Accepted because the work is off the critical path by construction.
+- **Negative:** the preboot thread is the one worker with no cancellation. Everything else is generation-counted; `run_preboot` holds its mutex, so a vault switch that races it re-writes `state.search` / `state.vault_path`. Open, and cheap to close (snapshot the generation at preboot entry).
 
 ## 6. What this ADR used to claim (now false)
 
 - Mode 1 "keeps the synchronous incremental path (~258 ms)": superseded by ADR-052's background hydration.
 - Mode 1 loaded `cache.bincode` via `VaultCache::load`: that module was deleted (ADR-052 §Superseded).
 - The tree was part of the `boot` IPC payload: `slim()` now strips it and `get_vault_tree` re-serves the cached BTRE blob.
-- The walk ran inside `perform_boot`, serialized against the invoke: it now starts in `setup()`.
+- The walk ran inside `perform_boot`, serialized against the invoke: replaced by a setup()-launched pre-started walk (2026-10-08), which 359a3429 then removed outright in favour of serving the tree from redb. There is no pre-started walk, no `take_prewalked_tree`, and no `rust:tree_walk_prestarted` mark any more.
+- Mode 2 ran `SearchState::open_fast` synchronously so the quick switcher worked on a fresh vault: the cold path now defers all search work to the loader.
+- "the sidebar hydrates because `get_vault_tree` serves the cached blob when fresh": only for the *first* call. `get_vault_tree` consumes those bytes and never republishes, so every later refresh — including the one after creating a note — walks the vault again. The cache is one-shot; repairing that (or serving from the in-memory `Vault`) is tracked alongside §5.

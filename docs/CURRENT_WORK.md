@@ -125,21 +125,22 @@ Optimize TTI on the CEF branch:
    survive `scripts/with-limits.sh` → systemd-run (BASALT_COMPILE_HINTS
    silently no-op'd through `bun run build:debug:quick`); gate builds via
    `bunx tauri build --debug --no-bundle` directly.
-1e. ✅ Tree walk off the invoke path — the 25k `fast_scan_flat_tree`
-   (340–450 ms) ran inside `perform_boot`, serialized against the `boot`
-   invoke. It now runs on its own `tree-walk` thread and `perform_boot`
-   consumes the result (`rust:tree_walk_prestarted` marks the handoff,
-   inline walk remains the race fallback). Placement was corrected once:
-   it starts at `setup()` entry — **after** CEF init, not at process start —
-   because a pre-`CefInitialize` thread kills the CEF zygote; the walk
-   still overlaps window construction + GPU spin-up + page load.
-   `config::last_vault_path_from_disk()` re-derives the data dir because no
-   `AppHandle` exists at that point. Also: skip the
-   hyprctl/wlr-randr/kscreen-doctor probe under Wayland —
-   `--force-device-scale-factor` is a documented no-op on Ozone/Wayland
-   (issues.chromium.org/40604649), so the ~26 ms probe bought nothing.
-   Measured 5 runs: `rust:boot_total` 350–460 → 65–101 ms, walk served from
-   the early thread every run.
+1e. ⚠️ SUPERSEDED 2026-10-09 by `359a3429` — the setup()-entry walk thread described
+   below no longer exists. That commit dropped the walk from the boot lane entirely:
+   the warm path serves the sidebar from redb (`build_flat_tree` over the populated
+   vault, no filesystem access), the cold path walks on the background
+   `cache-loader`, and the boot path's only filesystem probe is
+   `cached_note_count`. Kept for the record: the CEF-zygote placement constraint
+   below is still true, and `config::last_vault_path_from_disk()` is now dead code.
+   The 25k `fast_scan_flat_tree` (340–450 ms) used to run inside `perform_boot`,
+   serialized against the `boot` invoke, then moved to its own `tree-walk` thread
+   consumed via `rust:tree_walk_prestarted`. Placement was corrected once: it
+   started at `setup()` entry — **after** CEF init, not at process start — because
+   a pre-`CefInitialize` thread kills the CEF zygote.
+   Measured 5 runs (then): `rust:boot_total` 350–460 → 65–101 ms.
+   Open now: the sidebar hydrates only via the 2 s `useVaultTree` fallback, and
+   `get_vault_tree` re-walks the vault on every refresh after its one-shot
+   `cached_tree` bytes are consumed — see ADR-038 §5/§6.
 1f. ⚠️ Shared-machine measurement protocol (learned the hard way): two
    agents + one `target/debug/tauri` + one laptop. Concurrent builds
    overwrite the binary mid-run and produce empty logs; 5-run loops must
