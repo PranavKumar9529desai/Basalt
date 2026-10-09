@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -55,6 +55,101 @@ pub(crate) fn ensure_search_installed(
         }
     }
     true
+}
+
+/// Feed `paths` into the installed tantivy index — THE batch loop. The fused
+/// indexer and the mtime-sync tail used to each carry a near-identical copy
+/// (parse batch → tantivy upsert → commit every COMMIT_INTERVAL_DOCS → 5 ms
+/// adaptive yield → final commit), so a commit-policy change had to land in
+/// two places. Now it lands here.
+///
+/// Shape preserved from the fused loop: double-buffered (batch N+1 parses on
+/// the pool while batch N feeds), generation-checked per batch, progress
+/// throttled. `on_batch` runs per batch with the search guard NOT held — the
+/// fused indexer uses it for the vault writes that must overlap the next
+/// batch's parse; the mtime-sync tail passes a no-op.
+pub(crate) fn feed_tantivy<F>(
+    paths: &[String],
+    search_slot: &std::sync::Arc<
+        std::sync::RwLock<Option<basalt_search::SearchState>>,
+    >,
+    generation: u64,
+    generation_arc: &std::sync::Arc<AtomicU64>,
+    app_handle: &AppHandle,
+    mut on_batch: F,
+) where
+    F: FnMut(&[PreparedNote]) + Send,
+{
+    let total = paths.len();
+    let mut indexed = 0usize;
+    let mut docs_since_commit = 0usize;
+    let mut last_emit = Instant::now();
+
+    let mut chunks = paths.chunks(index_batch_size());
+    let mut pending: Option<Vec<PreparedNote>> = chunks.next().map(prepare_note_batch);
+
+    while let Some(prepared_batch) = pending.take() {
+        // Checked before the batch's work (not before its parse — a cancelled
+        // run may parse one extra batch; harmless).
+        if generation_arc.load(Ordering::Relaxed) != generation {
+            return;
+        }
+
+        let batch_start = Instant::now();
+        let next_chunk = chunks.next();
+
+        let next_parsed = rayon::join(
+            // Phase 1 (next batch): parallel disk read + zero-AST metadata
+            // extraction, no locks held.
+            || next_chunk.map(prepare_note_batch),
+            // Phases 2+3 (current batch): side work (no locks held), then the
+            // serial tantivy upserts under a short write lock, overlapping the
+            // next batch's parse on the pool.
+            || {
+                on_batch(&prepared_batch);
+
+                if let Ok(mut search_guard) = search_slot.write() {
+                    if let Some(search) = &mut *search_guard {
+                        for note in &prepared_batch {
+                            let _ = search.update_document_tantivy_only(
+                                &note.path,
+                                &note.title,
+                                &note.content,
+                                &note.tags,
+                                &note.leaf_kind,
+                            );
+                        }
+                        docs_since_commit += prepared_batch.len();
+                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                            let _ = search.commit();
+                            docs_since_commit = 0;
+                        }
+                    }
+                }
+            },
+        )
+        .0;
+        pending = next_parsed;
+
+        indexed += prepared_batch.len();
+        emit_indexing_progress_throttled(app_handle, &mut last_emit, total, indexed, "indexing");
+
+        // Adaptive yield: keep batch iterations bounded at ~1 per 5ms so
+        // concurrent IPC/UI reads always get a slot, but never sleep longer
+        // than the work already took.
+        let elapsed = batch_start.elapsed();
+        let floor = Duration::from_millis(YIELD_SLEEP_MS);
+        if elapsed < floor {
+            std::thread::sleep(floor - elapsed);
+        }
+    }
+
+    // Final search commit
+    if let Ok(mut search_guard) = search_slot.write() {
+        if let Some(search) = &mut *search_guard {
+            let _ = search.commit();
+        }
+    }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -148,89 +243,30 @@ pub fn start_fused_indexing(
                 },
             );
 
-            let mut indexed = 0;
-            let mut docs_since_commit = 0;
-            let mut last_emit = Instant::now();
-
-            // Double-buffer: parse batch N+1 on the pool while batch N is
-            // inserted; depth 2 preserves the bounded pipeline.
-            let mut chunks = paths.chunks(index_batch_size());
-            let mut pending: Option<Vec<PreparedNote>> = chunks.next().map(prepare_note_batch);
-
-            while let Some(prepared_batch) = pending.take() {
-                if generation_arc.load(Ordering::Relaxed) != generation {
-                    return;
-                }
-
-                let batch_start = Instant::now();
-                let next_chunk = chunks.next();
-
-                let next_parsed = rayon::join(
-                    // Phase 1 (next batch): parallel disk read + zero-AST
-                    // metadata extraction, no locks held — shared kernel from
-                    // basalt-vault.
-                    || next_chunk.map(prepare_note_batch),
-                    // Phases 2+3 (current batch): serial writes under short
-                    // locks, overlapping the next batch's parse on the pool.
-                    || {
-                        if let Ok(mut vault_guard) = vault_arc.write() {
-                            for note in &prepared_batch {
-                                if let Some(m) = &note.meta {
-                                    vault_guard.add_note_metadata(&note.path, m.clone());
-                                } else {
-                                    vault_guard.add_note(&note.path, "");
-                                }
+            feed_tantivy(
+                &paths,
+                &search_arc,
+                generation,
+                &generation_arc,
+                &app_handle,
+                |batch| {
+                    if let Ok(mut vault_guard) = vault_arc.write() {
+                        for note in batch {
+                            if let Some(m) = &note.meta {
+                                vault_guard.add_note_metadata(&note.path, m.clone());
+                            } else {
+                                vault_guard.add_note(&note.path, "");
                             }
                         }
+                    }
+                },
+            );
 
-                        if let Ok(mut search_guard) = search_arc.write() {
-                            if let Some(search) = &mut *search_guard {
-                                for note in &prepared_batch {
-                                    let _ = search.update_document_tantivy_only(
-                                        &note.path,
-                                        &note.title,
-                                        &note.content,
-                                        &note.tags,
-                                        &note.leaf_kind,
-                                    );
-                                }
-                                docs_since_commit += prepared_batch.len();
-                                if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                                    let _ = search.commit();
-                                    docs_since_commit = 0;
-                                }
-                            }
-                        }
-                    },
-                )
-                .0;
-                pending = next_parsed;
-
-                indexed += prepared_batch.len();
-                emit_indexing_progress_throttled(
-                    &app_handle,
-                    &mut last_emit,
-                    total,
-                    indexed,
-                    "indexing",
-                );
-
-                // Adaptive yield: keep batch iterations bounded at ~1 per 5ms
-                // so concurrent IPC/UI reads always get a slot, but never sleep
-                // longer than the work already took — slow machines waste
-                // nothing on top of real work.
-                let elapsed = batch_start.elapsed();
-                let floor = Duration::from_millis(YIELD_SLEEP_MS);
-                if elapsed < floor {
-                    std::thread::sleep(floor - elapsed);
-                }
-            }
-
-            // Final search commit
-            if let Ok(mut search_guard) = search_arc.write() {
-                if let Some(search) = &mut *search_guard {
-                    let _ = search.commit();
-                }
+            // feed_tantivy returns early when the generation changed mid-run;
+            // the tail below must not run for a cancelled run (matches the old
+            // in-loop `return`).
+            if generation_arc.load(Ordering::Relaxed) != generation {
+                return;
             }
 
             // Prune orphan tags and persist both VaultDb and legacy cache
@@ -456,48 +492,14 @@ pub fn start_background_mtime_sync(
             };
 
             if !tantivy_paths.is_empty() {
-                let batch_sz = index_batch_size();
-                let chunks = tantivy_paths.chunks(batch_sz);
-                let mut docs_since_commit = 0;
-
-                for chunk in chunks {
-                    if generation_arc.load(Ordering::Relaxed) != generation {
-                        return;
-                    }
-                    let batch_start = Instant::now();
-                    let prepared_batch = basalt_vault::prepare_note_batch(chunk);
-
-                    if let Ok(mut search_guard) = search_arc.write() {
-                        if let Some(ref mut search) = *search_guard {
-                            for note in &prepared_batch {
-                                let _ = search.update_document_tantivy_only(
-                                    &note.path,
-                                    &note.title,
-                                    &note.content,
-                                    &note.tags,
-                                    &note.leaf_kind,
-                                );
-                            }
-                            docs_since_commit += prepared_batch.len();
-                            if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                                let _ = search.commit();
-                                docs_since_commit = 0;
-                            }
-                        }
-                    }
-
-                    let elapsed = batch_start.elapsed();
-                    let floor = Duration::from_millis(YIELD_SLEEP_MS);
-                    if elapsed < floor {
-                        std::thread::sleep(floor - elapsed);
-                    }
-                }
-
-                if let Ok(mut search_guard) = search_arc.write() {
-                    if let Some(ref mut search) = *search_guard {
-                        let _ = search.commit();
-                    }
-                }
+                feed_tantivy(
+                    &tantivy_paths,
+                    &search_arc,
+                    generation,
+                    &generation_arc,
+                    &app_handle,
+                    |_batch| {},
+                );
             }
 
             // Sync updates to VaultDb (ADR-052)
