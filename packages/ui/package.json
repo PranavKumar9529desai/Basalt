@@ -17,7 +17,9 @@
     "./components/brand": "./src/components/brand/index.ts",
     "./components/theme-preview": "./src/components/theme-preview/index.ts",
     "./components/*": "./src/components/*.tsx",
-    "./lib/*": "./src/lib/*.ts"
+    "./lib/*": "./src/lib/*.ts",
+    "./styles/globals.css": "./src/styles/globals.css",
+    "./styles/editor.css": "./src/styles/editor.css"
   },
   "scripts": {
     "test": "vitest run",

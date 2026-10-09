@@ -19,9 +19,6 @@ export interface UseVaultTreeReturn {
    */
   visibleNodes: FlatTreeNode[];
 
-  /** Replace the tree (e.g. after the loader re-runs). */
-  setTreeNodes: (nodes: FlatTreeNode[]) => void;
-
   /**
    * Toggle a folder open/closed.
    * Closing a folder also recursively removes all of its descendant
@@ -246,7 +243,6 @@ export function useVaultTree(
     treeNodes,
     openFolders,
     visibleNodes,
-    setTreeNodes,
     toggleFolder,
     openFolder,
     refreshTree,
