@@ -451,6 +451,7 @@ dependencies = [
  "aho-corasick",
  "basalt-canvas",
  "basalt-drawing",
+ "basalt-parser",
  "basalt-types",
  "basalt-vault",
  "criterion",

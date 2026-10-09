@@ -17,13 +17,15 @@ pub struct VaultWatcher {
 
 impl VaultWatcher {
     /// Starts watching a directory recursively.
-    /// When a markdown file changes, it will be read and parsed, updating the Vault.
-    /// `on_change` is called with the absolute path of every file that was added,
-    /// modified, or removed — after the vault has already been updated.
+    /// When a markdown file changes, it is read and parsed, updating the Vault.
+    /// `on_change` is called ONCE PER BATCH with `(path, needs_tree_refresh)`
+    /// pairs — the 100 ms debounce window already coalesces bursts, and the app
+    /// side used to fire per-file search updates + IPC emits + plugin dispatch
+    /// tasks out of this callback (and under the vault write lock).
     pub fn watch<P, F>(path: P, vault_arc: Arc<RwLock<Vault>>, on_change: F) -> notify::Result<Self>
     where
         P: AsRef<Path>,
-        F: Fn(PathBuf, bool) + Send + 'static,
+        F: Fn(&[(PathBuf, bool)]) + Send + 'static,
     {
         let (tx, rx) = std::sync::mpsc::channel();
 
@@ -94,31 +96,39 @@ impl VaultWatcher {
         vault_arc: &Arc<RwLock<Vault>>,
         on_change: &F,
     ) where
-        F: Fn(PathBuf, bool) + Send + 'static,
+        F: Fn(&[(PathBuf, bool)]) + Send + 'static,
     {
-        let mut vault = match vault_arc.write() {
-            Ok(v) => v,
-            Err(_) => return, // lock poisoned — bail out
-        };
+        let mut changed: Vec<(PathBuf, bool)> = Vec::with_capacity(files.len());
+        {
+            let mut vault = match vault_arc.write() {
+                Ok(v) => v,
+                Err(_) => return, // lock poisoned — bail out
+            };
 
-        for path in files {
-            let path_str = path.to_string_lossy().to_string();
-            let was_indexed = vault.arena.get_id(&path_str).is_some();
+            for path in files {
+                let path_str = path.to_string_lossy().to_string();
+                let was_indexed = vault.arena.get_id(&path_str).is_some();
 
-            if path.exists() {
-                // Modified or created
-                if let Ok(content) = std::fs::read_to_string(&path) {
-                    vault.add_note(&path_str, &content);
+                if path.exists() {
+                    // Modified or created
+                    if let Ok(content) = std::fs::read_to_string(&path) {
+                        vault.add_note(&path_str, &content);
+                    }
+                } else {
+                    // Removed
+                    vault.remove_note(&path_str);
                 }
-            } else {
-                // Removed
-                vault.remove_note(&path_str);
-            }
 
-            // Content-only modification of an existing file doesn't change tree structure.
-            // New files (not previously indexed) and deletions always need a tree refresh.
-            let needs_refresh = !was_indexed || !path.exists();
-            on_change(path, needs_refresh);
+                // Content-only modification of an existing file doesn't change tree structure.
+                // New files (not previously indexed) and deletions always need a tree refresh.
+                let needs_refresh = !was_indexed || !path.exists();
+                changed.push((path, needs_refresh));
+            }
+        } // vault write guard dropped before the callback: per-file emits and
+          // plugin dispatches used to run while holding it.
+
+        if !changed.is_empty() {
+            on_change(&changed);
         }
     }
 }

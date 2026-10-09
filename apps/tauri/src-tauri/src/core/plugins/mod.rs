@@ -156,10 +156,18 @@ pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
     }
 }
 
-/// Dispatch an event to the booted plugin host asynchronously on a blocking task.
-pub fn dispatch_event_async(plugins: HostSlot, event: String, payload: String) {
+/// Dispatch a batch of (event, payload) pairs to the booted plugin host on ONE
+/// blocking task. The watcher delivers batches (its 100 ms debounce window):
+/// one task per file queued a task per changed file on a bulk external change,
+/// each locking the host slot in turn.
+pub fn dispatch_events_async(plugins: HostSlot, events: Vec<(String, String)>) {
+    if events.is_empty() {
+        return;
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        dispatch_event_unlocked(&plugins, &event, &payload);
+        for (event, payload) in events {
+            dispatch_event_unlocked(&plugins, &event, &payload);
+        }
     });
 }
 

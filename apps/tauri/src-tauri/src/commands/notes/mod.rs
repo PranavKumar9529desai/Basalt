@@ -68,7 +68,7 @@ fn folder_suggestions(
 ) -> Vec<(String, String)> {
     let prefix = prefix.to_lowercase();
     cache
-        .get_or_scan(root)
+        .get_or_fill(root)
         .iter()
         .filter(|(folder, _)| {
             let name = folder.rsplit('/').next().unwrap_or(folder);
@@ -91,20 +91,24 @@ pub fn autocomplete_links(
     } else {
         None
     };
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
-
-    let mut suggestions: Vec<LinkSuggestion> = vault
-        .link_suggestions(&prefix)
-        .into_iter()
-        .map(|(name, path)| LinkSuggestion {
-            name,
-            path,
-            target_type: LinkSuggestionType::Note,
-        })
-        .collect();
+    // Note suggestions first, under the vault read guard — then drop it. The
+    // folder branch used to scan the vault (a 340–450 ms 25k walk) while
+    // holding this guard, blocking every vault writer for the scan's duration.
+    let mut suggestions: Vec<LinkSuggestion> = {
+        let vault = state
+            .vault
+            .read()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault
+            .link_suggestions(&prefix)
+            .into_iter()
+            .map(|(name, path)| LinkSuggestion {
+                name,
+                path,
+                target_type: LinkSuggestionType::Note,
+            })
+            .collect()
+    };
     if let Some(root) = vault_root {
         let mut cache = state
             .folder_suggestions

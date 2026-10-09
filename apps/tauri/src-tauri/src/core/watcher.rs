@@ -4,7 +4,7 @@ use std::sync::Arc;
 use basalt_types::is_searchable_path;
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use crate::app_state::AppState;
 
@@ -49,72 +49,96 @@ pub fn start_watcher(
     let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
 
+    let vault_path_owned = vault_path.to_string();
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
         vault_arc,
-        move |changed_path: PathBuf, needs_refresh: bool| {
-            // App-initiated writes (save_note) register themselves here
-            // BEFORE writing. Consume the marker and skip: the save path
-            // already updated the cache and the search index, and the
-            // frontend knows about its own writes. vault://file-changed
-            // means "changed by something OTHER than this app session".
-            if let Ok(mut set) = self_writes.lock() {
-                if set.remove(&changed_path) {
-                    return;
+        move |batch: &[(PathBuf, bool)]| {
+            // One pass over the batch: contents are read without the search
+            // lock, then applied under a single write guard. Per-file, this
+            // used to mean N spawn_blocking tasks (each locking the plugin
+            // host in turn) plus N events emitted under the vault write lock.
+            let mut upserts: Vec<(String, String, String)> = Vec::new();
+            let mut removals: Vec<String> = Vec::new();
+            let mut plugin_events: Vec<(String, String)> = Vec::new();
+
+            for (changed_path, needs_tree_refresh) in batch {
+                // App-initiated writes (save_note) register themselves BEFORE
+                // writing. Consume the marker and skip: the save path already
+                // updated the cache and the search index, and the frontend
+                // knows about its own writes. vault://file-changed means
+                // "changed by something OTHER than this app session".
+                if let Ok(mut set) = self_writes.lock() {
+                    if set.remove(changed_path) {
+                        continue;
+                    }
                 }
+
+                let path_str = changed_path.to_string_lossy().to_string();
+                let exists = changed_path.exists();
+
+                if is_searchable_path(changed_path) {
+                    if exists {
+                        if let Ok(content) = std::fs::read_to_string(changed_path) {
+                            let tags = basalt_parser::extract_metadata(&content)
+                                .tags
+                                .join(" ");
+                            upserts.push((path_str.clone(), content, tags));
+                        }
+                    } else {
+                        removals.push(path_str.clone());
+                    }
+                }
+
+                let kind = if exists { "modified" } else { "deleted" };
+                let _ = app_handle.emit(
+                    "vault://file-changed",
+                    FileChangeEvent {
+                        path: path_str.clone(),
+                        kind: kind.to_string(),
+                        needs_tree_refresh: *needs_tree_refresh,
+                    },
+                );
+
+                let event_name = if exists { "vault:modify" } else { "vault:delete" };
+                plugin_events.push((
+                    event_name.to_string(),
+                    serde_json::json!({ "path": path_str }).to_string(),
+                ));
             }
 
-            if is_searchable_path(&changed_path) {
+            if !upserts.is_empty() || !removals.is_empty() {
                 if let Ok(mut guard) = search_arc.write() {
                     if let Some(ref mut search) = *guard {
-                        let path_str = changed_path.to_string_lossy().to_string();
-                        if changed_path.exists() {
-                            if let Ok(content) = std::fs::read_to_string(&changed_path) {
-                                // Same authority as the initial index — this used to be
-                                // a third copy of the naive tokenizer.
-                                let tags = basalt_parser::extract_metadata(&content)
-                                    .tags
-                                    .join(" ");
-                                let _ = search.update_document(&path_str, &content, &tags);
-                                let _ = search.flush_if_due();
-                            }
-                        } else {
-                            let _ = search.remove_document(&path_str);
-                            let _ = search.flush_if_due();
+                        for (path, content, tags) in &upserts {
+                            let _ = search.update_document(path, content, tags);
                         }
+                        for path in &removals {
+                            let _ = search.remove_document(path);
+                        }
+                        let _ = search.flush_if_due();
                     }
                 }
             }
 
-            let kind = if changed_path.exists() {
-                "modified"
-            } else {
-                "deleted"
-            };
-            let _ = app_handle.emit(
-                "vault://file-changed",
-                FileChangeEvent {
-                    path: changed_path.to_string_lossy().to_string(),
-                    kind: kind.to_string(),
-                    needs_tree_refresh: needs_refresh,
-                },
-            );
+            // T1 / T10: dispatch core events to the plugin bus — one task per
+            // batch, not per file.
+            crate::core::plugins::dispatch_events_async(plugins_slot.clone(), plugin_events);
 
-            // T1 / T10: dispatch core event to plugin bus
-            let event_name = if changed_path.exists() {
-                "vault:modify"
-            } else {
-                "vault:delete"
-            };
-            let payload = serde_json::json!({
-                "path": changed_path.to_string_lossy()
-            })
-            .to_string();
-            crate::core::plugins::dispatch_event_async(
-                plugins_slot.clone(),
-                event_name.to_string(),
-                payload,
-            );
+            // Folder suggestions are a projection of the vault's folder set:
+            // refresh them off this thread (a 25k walk must never sit between
+            // the event above and the next batch).
+            if batch.iter().any(|(_, needs_refresh)| *needs_refresh) {
+                let app_for_refresh = app_handle.clone();
+                let vault_path_for_refresh = vault_path_owned.clone();
+                std::thread::spawn(move || {
+                    let state = app_for_refresh.state::<AppState>();
+                    crate::app_state::refresh_folder_suggestions(
+                        &state,
+                        &vault_path_for_refresh,
+                    );
+                });
+            }
         },
     )
     .map_err(|e| format!("failed to start watcher: {e}"))?;

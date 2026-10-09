@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs};
 use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
-use ignore::WalkBuilder;
+use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -291,28 +291,88 @@ pub fn start_background_mtime_sync(
                 return;
             }
 
-            // Fast parallel mtime check using WalkBuilder
-            let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
-            let mut stale_paths: Vec<String> = Vec::new();
-            let walker = WalkBuilder::new(vault_root).build();
-
-            for entry in walker.flatten() {
-                if generation_arc.load(Ordering::Relaxed) != generation {
-                    return;
+            // Parallel mtime check (build_parallel): this walk is the dominant
+            // cost of the warm background lane and used to be serial.
+            struct MtimeCollector {
+                local: Vec<(String, u64)>,
+                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                cancelled: Arc<std::sync::atomic::AtomicBool>,
+                generation: u64,
+                generation_arc: Arc<std::sync::atomic::AtomicU64>,
+            }
+            impl Drop for MtimeCollector {
+                fn drop(&mut self) {
+                    if !self.local.is_empty() {
+                        if let Ok(mut shared) = self.shared.lock() {
+                            shared.append(&mut self.local);
+                        }
+                    }
                 }
-                if entry.file_type().is_some_and(|ft| ft.is_file()) {
-                    let path = entry.path();
-                    if let Some(path_str) = path.to_str() {
-                        if is_note_path(path) {
-                            let current_mtime = mtime_secs(path).unwrap_or(0);
-                            let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
-                            disk_mtimes.insert(path_str.to_string(), current_mtime);
-
-                            if current_mtime > cached_mtime {
-                                stale_paths.push(path_str.to_string());
+            }
+            impl ParallelVisitor for MtimeCollector {
+                fn visit(&mut self, entry: Result<ignore::DirEntry, ignore::Error>) -> WalkState {
+                    if self.cancelled.load(Ordering::Relaxed) {
+                        return WalkState::Quit;
+                    }
+                    if self.generation_arc.load(Ordering::Relaxed) != self.generation {
+                        self.cancelled.store(true, Ordering::Relaxed);
+                        return WalkState::Quit;
+                    }
+                    if let Ok(entry) = entry {
+                        if entry.file_type().is_some_and(|ft| ft.is_file()) {
+                            let path = entry.path();
+                            if let Some(path_str) = path.to_str() {
+                                if is_note_path(path) {
+                                    let current_mtime = mtime_secs(path).unwrap_or(0);
+                                    self.local.push((path_str.to_string(), current_mtime));
+                                }
                             }
                         }
                     }
+                    WalkState::Continue
+                }
+            }
+            struct MtimeBuilder {
+                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                cancelled: Arc<std::sync::atomic::AtomicBool>,
+                generation: u64,
+                generation_arc: Arc<std::sync::atomic::AtomicU64>,
+            }
+            impl<'s> ParallelVisitorBuilder<'s> for MtimeBuilder {
+                fn build(&mut self) -> Box<dyn ParallelVisitor + 's> {
+                    Box::new(MtimeCollector {
+                        local: Vec::new(),
+                        shared: Arc::clone(&self.shared),
+                        cancelled: Arc::clone(&self.cancelled),
+                        generation: self.generation,
+                        generation_arc: Arc::clone(&self.generation_arc),
+                    })
+                }
+            }
+
+            let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            WalkBuilder::new(vault_root).build_parallel().visit(&mut MtimeBuilder {
+                shared: Arc::clone(&shared),
+                cancelled: Arc::clone(&cancelled),
+                generation,
+                generation_arc: Arc::clone(&generation_arc),
+            });
+
+            if cancelled.load(Ordering::Relaxed) {
+                return;
+            }
+
+            let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
+            let mut stale_paths: Vec<String> = Vec::new();
+            {
+                let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
+                for (path_str, current_mtime) in collected.iter() {
+                    let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
+                    if *current_mtime > cached_mtime {
+                        stale_paths.push(path_str.clone());
+                    }
+                    disk_mtimes.insert(path_str.clone(), *current_mtime);
                 }
             }
 

@@ -287,6 +287,7 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                         Err(_) => Vec::new(),
                     };
                     publish_cached_tree(&state, &vault_path, &tree);
+                    crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     let _ = app.emit("vault://cache-ready", ());
                 }
                 Err(e) => {
@@ -300,6 +301,7 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                     // Publish the walked tree first so the `indexing-complete`
                     // refresh serves bytes instead of walking again.
                     publish_cached_tree(&state, &vault_path, &tree);
+                    crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
                     }
@@ -565,6 +567,7 @@ pub fn set_vault(
         if let Ok(mut guard) = state.cached_tree.lock() {
             *guard = Some((vault_path.clone(), tree_bytes));
         }
+        crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 
         let mut boot_result = BootResult {
             vault_path: Some(vault_path),
@@ -595,6 +598,7 @@ pub fn set_vault(
         if let Ok(mut guard) = state.cached_tree.lock() {
             *guard = Some((vault_path.clone(), tree_bytes));
         }
+        crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 
         let paths: Vec<String> = tree
             .iter()
