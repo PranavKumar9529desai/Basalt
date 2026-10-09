@@ -194,8 +194,14 @@ Or merge forward when the branch's release bench suite matches
 - Rust `boot_total` 386 ms (warm cache), dominated by
   `build_flat_tree` 305 ms — a full filesystem walk that runs on every warm
   boot even though redb already holds note metadata.
+  **Superseded (2026-10-09, 359a3429 + ADR-038 revision):** the walk left the
+  boot lane entirely — the warm tree is derived from redb by the cache-loader
+  and the boot path's only probe is `cached_note_count`. Measured since:
+  `boot_total` 16.9 ms.
 - Frontend `Shell committed → first painted frame` 131 ms with no restored
   tabs, ~1.5 s with restored leaves (deferred hydration is the lever).
 - Open design item (tracked in `docs/CURRENT_WORK.md`): hydrate the tree from
   redb in ms and reconcile in the background (mtime table) instead of a
   synchronous 25k walk.
+  **Done (2026-10-09, 359a3429):** warm boot serves the tree from redb; the
+  remaining hydrate gap is the event/timer handshake (ADR-038 §5), not the walk.

@@ -138,9 +138,10 @@ Optimize TTI on the CEF branch:
    started at `setup()` entry — **after** CEF init, not at process start — because
    a pre-`CefInitialize` thread kills the CEF zygote.
    Measured 5 runs (then): `rust:boot_total` 350–460 → 65–101 ms.
-   Open now: the sidebar hydrates only via the 2 s `useVaultTree` fallback, and
-   `get_vault_tree` re-walks the vault on every refresh after its one-shot
-   `cached_tree` bytes are consumed — see ADR-038 §5/§6.
+   Open now: cold-vault and post-consume refresh still ride `vault://cache-ready`
+   + the 2 s `useVaultTree` timer (missed-event hazard; `cd70f26f` added the
+   `tree_published` fast path so warm/vault-switch hydrate at mount), and every
+   refresh re-encodes ~25k rows in memory (the walk is gone) — see ADR-038 §5/§6.
 1f. ⚠️ Shared-machine measurement protocol (learned the hard way): two
    agents + one `target/debug/tauri` + one laptop. Concurrent builds
    overwrite the binary mid-run and produce empty logs; 5-run loops must

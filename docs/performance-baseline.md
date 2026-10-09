@@ -120,6 +120,12 @@ long pole; ADR-010's "2–3 min" is stale). Mean ± ~CI, lower is better.
 > `redb` (ADR-052), taking its bench with it. The rows are removed rather than
 > kept as a stale target.
 
+> The "Two-tier boot" gate numbers below (2026-09-09) predate both ADR-052's
+> background hydration and 359a3429 removing the walk from the boot lane:
+> `VaultCache::load` and the synchronous `fast_scan_flat_tree` terms no longer
+> exist on any boot path. Kept as a historical record; current numbers live in
+> ADR-038 §2 (2026-10-09 CEF run: `boot_total` 16.9 ms).
+
 | Bench              | Tier                      | Time      |
 | ------------------ | ------------------------- | --------- |
 | parse_metadata     | seq 1k                    | 21.83 ms  |
