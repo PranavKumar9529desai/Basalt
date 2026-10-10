@@ -174,9 +174,20 @@ plus the classic switch set from §3.2 and the backgrounding flags from §3.3.
 
 **Making it safe, in order:**
 
-1. **Snapshot first.** RSS of the whole process tree (`ps -o rss= -p <pids>`),
-   process count, install size, and the existing TTI marks (`get_tti_marks` →
-   `rust:*` rows) — the instrumentation already exists.
+1. **Snapshot first** — and the app-level half already exists.
+   [`performance-baseline.md`](performance-baseline.md) is the A/B harness:
+   `tti-report.md` (spawn→painted), `editor-benchmark.md`,
+   `bench-graph.md` at 25k, `bench-note-open.md`, `bench-search.md`,
+   `bench-canvas.md` / `bench-drawing.md`, `cargo bench --workspace`.
+   Run those before and after; they cover every surface a flag could visibly
+   affect. The three metrics that file does **not** carry are Chromium-level and
+   cost one line each — capture them in the same run:
+   - process-tree RSS: `ps -o rss=,comm= -p $(pgrep -f basalt | tr '\n' ',')`, summed
+   - process count: `pgrep -f basalt | wc -l` (one window ≈ 5)
+   - install size: `du -sh ~/.local/lib/basalt`
+
+   (`performance-baseline.md` records readings only, so those rows belong there
+   once a reading exists; this list is the capture recipe until then.)
 2. **One commit, one env kill-switch** (`BASALT_CHROMIUM_FLAGS_DEFAULT=0` restores
    upstream defaults) so a user report can be answered by flipping a variable
    rather than shipping a revert.
@@ -184,11 +195,13 @@ plus the classic switch set from §3.2 and the backgrounding flags from §3.3.
    `--log-severity=info` (or read `chrome_debug.log`) and confirm no
    "unrecognized feature" line for the names we rely on; re-check against the
    Chromium 152 sources at every CEF bump.
-4. **A/B the visible surfaces**: `dev:editor-benchmark`, the graph bench at 25k
-   notes, one video note, one Excalidraw leaf, one plugin iframe leaf. If a
-   surface gets slower or blank, bisect the batch — never ship it "mostly works".
-5. **Measure memory at 25k notes with a plugin leaf open**, not on an empty
-   vault. The plugin-leaf case is where process count changes.
+4. **A/B the visible surfaces** — `performance-baseline.md` already defines the
+   set and its frame budgets: `dev:editor-benchmark`, `bench-graph` at 25k,
+   `bench-note-open`, `bench-search`, one Excalidraw leaf, one plugin iframe
+   leaf. If a surface gets slower or blank, bisect the batch — never ship it
+   "mostly works".
+5. **Measure with a plugin leaf open and a 25k vault**, not on an empty vault.
+   The plugin-leaf case is where process count changes.
 
 **Honest expected outcome.** Such a batch typically removes a few tens of MB and
 some idle CPU wakeups, and shortens time-to-first-paint the way `--no-first-run`
@@ -205,8 +218,8 @@ app-level work — virtualised lists, lazy leaves — which Basalt already does.
 | Install size | strip shipped CEF binaries + ship `en-US` only | **landed** (1.5 G → ~344 M) |
 | Boot | preboot lane, stage state, off-invoke tree bytes, pre-paint window colour | **landed** (ADR-038/053/054) |
 | Crash on relaunch | pre-builder single-instance relay | **landed** (ADR-055) |
-| Memory ceiling | V8 heap cap + feature-flag batch + backgrounding policy | next, needs a measured baseline |
-| Media / GPU | VA-API behind an env switch | next, needs a measured baseline |
+| Memory ceiling | V8 heap cap + feature-flag batch + backgrounding policy | app-level baseline exists (`performance-baseline.md`); needs the 3 Chromium rows from §4 |
+| Media / GPU | VA-API behind an env switch | same: measure against the existing surfaces, `BASALT_ENABLE_VAAPI=1` |
 | Wayland-native | runtime forces `--ozone-platform=x11`; an upstream fractional-scale problem, not a flag problem | later, tracked separately |
 
 Nothing in §3 is free: the flags that give the biggest memory numbers are
