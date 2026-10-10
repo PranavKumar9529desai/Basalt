@@ -52,6 +52,18 @@ export function stemOf(path: string): string {
 }
 
 /**
+ * Human label for a note path: basename minus a known extension.
+ * Single authority for tab titles, graph labels, and switcher results.
+ *
+ * @example
+ * label("docs/notes/meeting.md") // "meeting"
+ * label("ideas.canvas")          // "ideas"
+ */
+export function label(path: string): string {
+  return stemOf(path) || path;
+}
+
+/**
  * Returns the file extension without the dot, lowercased (`""` when none).
  *
  * @example

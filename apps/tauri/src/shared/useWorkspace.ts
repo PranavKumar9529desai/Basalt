@@ -25,7 +25,7 @@ import { useTabsStore } from "../features/tabs";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import { useVaultMutations } from "../features/vault";
-import { getVaultRelativePath, isMarkdownPath, stemOf } from "@workspace/ui";
+import { getVaultRelativePath, isMarkdownPath, label } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
 interface NoteSelection {
@@ -136,7 +136,7 @@ export function useWorkspace({
       return resolveLeafType(node.path, node.leafKind).then((leafType) => {
         // Tab label = base name without the storage extension
         // (`.md` / `.excalidraw.md` / `.excalidraw` / `.canvas`).
-        const displayName = stemOf(node.name) || node.name;
+        const displayName = label(node.path);
         const input = { path: node.path, title: displayName, leafType };
         const tabId =
           effectiveMode === "pinned" ? openPinned(input) : openInPreview(input);

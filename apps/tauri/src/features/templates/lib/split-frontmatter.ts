@@ -9,12 +9,11 @@
  * text (ADR-015 research point 3: "the `---` must be byte-0").
  */
 import type { SplitTemplate } from "../types";
-
-const LEADING_FRONTMATTER_RE = /^---\n[\s\S]*?\n---[ \t]*\n?/;
+import { splitLeadingFrontmatter } from "@workspace/editor";
 
 export function splitTemplateFrontmatter(template: string): SplitTemplate {
-  const m = LEADING_FRONTMATTER_RE.exec(template);
-  if (!m) return { frontmatter: null, body: template };
-  const block = m[0].trimEnd(); // drop the trailing newline; keep the closing ---
-  return { frontmatter: block, body: template.slice(m[0].length) };
+  const { frontmatter, body } = splitLeadingFrontmatter(template);
+  if (!frontmatter) return { frontmatter: null, body };
+  // Drop the trailing newline; keep the closing ---
+  return { frontmatter: frontmatter.replace(/\r?\n$/, ""), body };
 }

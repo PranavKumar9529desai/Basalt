@@ -4,7 +4,7 @@ import { findLinkTarget, useVaultTree } from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
 import { resolveLeafType } from "./resolveLeafType";
-import { basename, isMarkdownPath } from "@workspace/ui";
+import { isMarkdownPath, label } from "@workspace/ui";
 import {
   type ReactNode,
   createContext,
@@ -90,11 +90,11 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
         splitActivePane("vertical");
       }
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-      const name = node?.name ?? basename(path);
+      const name = node?.name ?? label(path);
       resolveLeafType(path, node?.leafKind).then((leafType) => {
         const tabId = openInPreview({
           path,
-          title: name,
+          title: label(path),
           line,
           focusOnOpen: true,
           leafType,

@@ -23,7 +23,7 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { usePersistedGraphState } from "../lib/persistedState";
-import { basename } from "@workspace/ui";
+import { label } from "@workspace/ui";
 
 export function Graph({ tab }: LeafProps) {
   const services = useLeafServices();
@@ -163,7 +163,7 @@ export function Graph({ tab }: LeafProps) {
     services
       .resolveLeafType(path, leafKindsRef.current[full])
       .then((leafType) =>
-        services.openPinned({ path, title: basename(path), leafType }),
+        services.openPinned({ path, title: label(path), leafType }),
       );
   };
   const handleMenuOpen = (full: number) => {

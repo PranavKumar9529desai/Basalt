@@ -15,7 +15,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { segmentsOf, stemOf } from "@workspace/ui";
+import { label, segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
 import { LeafIcon } from "./LeafIcon";
@@ -245,7 +245,7 @@ export function QuickSwitcher({
       } else {
         recentItems.push({
           path: p,
-          title: stemOf(p) || p,
+          title: label(p),
           score: 0,
           indices: [],
         });

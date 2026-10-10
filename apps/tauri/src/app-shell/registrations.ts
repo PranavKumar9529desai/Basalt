@@ -226,21 +226,21 @@ leafRegistry.register({
   type: "drawing",
   name: "Drawing",
   icon: IconPencil,
-  extensions: [".excalidraw.md", ".excalidraw"],
+  extensions: [".excalidraw.md", ".drawing.md", ".excalidraw"],
   component: Drawing,
 });
 leafRegistry.register({
   type: "kanban",
   name: "Kanban",
   icon: IconLayoutKanban,
-  extensions: [],
+  extensions: [".kanban.md", ".kanban"],
   component: Kanban,
 });
 leafRegistry.register({
   type: "calendar",
   name: "Calendar",
   icon: IconCalendar,
-  extensions: [],
+  extensions: [".calendar.md"],
   component: EventCalendar,
 });
 

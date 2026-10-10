@@ -14,6 +14,7 @@ export {
   isDrawingPath,
   isKanbanPath,
   isMarkdownPath,
+  label,
   normalizePath,
   pathWithoutExt,
   segmentsOf,

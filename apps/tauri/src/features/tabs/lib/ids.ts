@@ -1,5 +1,7 @@
-import { stemOf } from "@workspace/ui";
+import { label } from "@workspace/ui";
 import type { TabId } from "../types";
+
+export { label };
 
 let uniqueId = 0;
 
@@ -14,7 +16,4 @@ export function newTabId(path: string): TabId {
   return `tab:${path}` as TabId;
 }
 
-/** Human label for a note path: basename minus a known extension. */
-export function label(path: string): string {
-  return stemOf(path) || path;
-}
+
