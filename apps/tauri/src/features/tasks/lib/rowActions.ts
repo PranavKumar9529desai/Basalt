@@ -19,8 +19,13 @@ export async function getTaskLine(
 }
 
 /** Toggle a task's checkbox at (path, line) — 1-indexed line number.
- *  Returns the new status name (the editor clears its widget cache on the
- *  vault-change event the Rust write triggers). */
+ *  Cross-note query rows can live in a DIFFERENT note than the one being
+ *  edited, so the mutation goes through Rust (toggle_task read-modify-write
+ *  + reindex) instead of a CM6 transaction; this function's thin IPC
+ *  round-trip returns the new status to the caller. The editor clears its
+ *  widget cache as a *consequence* of the vault-change event the Rust write
+ *  emits — that event is the notification that keeps live-preview state
+ *  consistent, not the reason this call exists. */
 export async function toggleTaskRow(
   path: string,
   line: number,

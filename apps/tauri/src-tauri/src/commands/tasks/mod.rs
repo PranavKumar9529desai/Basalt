@@ -351,7 +351,7 @@ fn replace_line(content: &str, line_number: usize, new_line: &str) -> String {
 
 /// Strip leading `#` from tags (the serializer re-adds it). `None` when the
 /// modal supplied none — the caller then preserves the parsed tags.
-fn stripped_tags<'a>(tags: Option<&'a [String]>) -> Option<Vec<&'a str>> {
+fn stripped_tags(tags: Option<&[String]>) -> Option<Vec<&str>> {
     tags.map(|t| {
         t.iter()
             .map(|s| s.trim_start_matches('#'))

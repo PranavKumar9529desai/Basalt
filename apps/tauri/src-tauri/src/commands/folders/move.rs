@@ -81,9 +81,12 @@ pub fn move_paths(
         source_pairs.push((source, destination_item));
     }
 
-    // Choke point: register BOTH sides of every move (plus cached dir
-    // descendants) BEFORE renaming so the watcher's create/remove events are
-    // all suppressed. The vault cache still holds pre-move paths here.
+    // Choke point: a move is a batch of rename syscalls, and without markers
+    // the watcher would emit a create/remove pair (plus descendant pairs) for
+    // every file in the move — the frontend would reconcile each, producing
+    // O(n) UI refreshes from one user action. Markers suppress those events;
+    // the vault cache above still holds the pre-move paths while we re-index
+    // under the write lock, and the tree is re-derived once afterward.
     let mut self_write_paths: Vec<PathBuf> = Vec::new();
     for (source, destination_item) in &source_pairs {
         self_write_paths.push(source.clone());

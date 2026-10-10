@@ -176,10 +176,11 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 }
 
 /**
- * Write a setting value. Updates the Zustand store immediately and
- * persists to the Rust backend (`config.json`) asynchronously.
- *
- * Safe to call from event handlers — fire-and-forget, no await needed.
+ * Write a setting value. The Zustand store updates synchronously (immediate,
+ * no await), then the persist to Rust (`config.json`) is a fire-and-forget
+ * invoke — a rejected persist is swallowed because the UI always reads the
+ * synchronous store, so no listener or render path depends on the async
+ * write completing.
  *
  * @example
  * setSetting("theme", "light");

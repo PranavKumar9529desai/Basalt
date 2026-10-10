@@ -7,13 +7,16 @@ export function CommandPalette() {
   const keybindingService = useKeybindingService();
   const [open, setOpen] = useState(false);
 
-  // Register Ctrl+P action
+  // Register Ctrl+P: opens the palette (the cleanup closure unregisters so
+  // the binding cannot outlive the component).
   useEffect(() => {
     keybindingService.registerAction("openCommandPalette", () => setOpen(true));
     return () => keybindingService.unregisterAction("openCommandPalette");
   }, [keybindingService]);
 
-  // Read commands fresh each time palette opens (commands are registered at import time)
+  // Re-read the command registry on each open, so the palette shows the
+  // registry's current contents (the registry is populated at import time,
+  // so a cached array would go stale if a module reloaded).
   const commands = open ? commandService.getCommands() : [];
 
   return (

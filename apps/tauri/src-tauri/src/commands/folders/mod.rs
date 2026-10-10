@@ -65,8 +65,12 @@ pub fn create_folder(
         return Err(AppError::Validation(format!("'{last}' already exists")));
     }
 
-    // Choke point: suppress the watcher's mkdir event; the frontend refreshes
-    // its own tree after this call returns.
+    // Choke point: without a self-write marker the inotify watcher would emit
+    // a mkdir event the frontend would have to reconcile on its next tree
+    // refresh, duplicating the refresh the getter already performs. The marker
+    // keeps the watcher silent, and the frontend re-derives the tree from the
+    // generation-keyed redb bytes (ADR-054), so this call emits nothing and
+    // the tree update is one cache-consistent read.
     register_self_writes(&state, std::slice::from_ref(&folder_path));
     std::fs::create_dir_all(&folder_path)
         .map_err(|e| AppError::Io(format!("failed to create folder: {e}")))?;
@@ -103,9 +107,11 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
     let targets = prune_nested_paths(canonical);
 
-    // Choke point: enumerate every affected path (files + cached dir
-    // descendants) and register markers BEFORE deleting, so the watcher's
-    // per-file delete events are all suppressed.
+    // Choke point: without markers the watcher would emit one delete event per
+    // path, and the frontend would reconcile each against its generation-keyed
+    // tree cache — N reconciliations for an N-item delete. Markers keep the
+    // watcher silent and the tree is re-derived once via get_vault_tree
+    // (ADR-054), so this call emits nothing.
     let mut self_write_paths: Vec<PathBuf> = Vec::new();
     let mut deleted_md_paths: Vec<String> = Vec::new();
     {

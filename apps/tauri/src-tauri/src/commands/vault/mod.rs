@@ -18,8 +18,12 @@ use crate::error::{AppError, AppResult};
 ///
 /// The walk runs on its own thread, never the command thread: on the CEF
 /// runtime the IPC handler runs inline on the main thread, so a synchronous
-/// 25k walk here would freeze the webview. Progress arrives through the
-/// existing `vault://indexing-progress` / `vault://indexing-complete` events.
+/// 25k walk here would freeze the webview. Progress is emitted as events
+/// (`vault://indexing-progress` / `vault://indexing-complete`) so the frontend
+/// can drive its progress banner on a separate channel — the command layer
+/// must never block the main thread to push UI progress, and the frontend
+/// reads the same generation counter to know which run's progress it is
+/// looking at. This is what makes a mid-reindex vault switch safe.
 #[tauri::command]
 pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<()> {
     let vault_path = state
