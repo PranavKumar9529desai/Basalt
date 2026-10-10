@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -17,9 +19,16 @@ ttiMark("js_entry");
 // created `visible: false`, so the native/CEF white first frame never reaches
 // the screen (Electron's `show:false` → `ready-to-show` pattern; CEF#3841
 // confirmed background_color cannot be trusted for this on CEF 152).
-import { getCurrentWindow } from "@tauri-apps/api/window";
+// A second launch of the app focuses this window instead of dying in CEF's
+// process singleton (Rust: core/single_instance.rs). A compositor that refuses
+// an activate request still gets the window back on screen.
+const currentWindow = getCurrentWindow();
 requestAnimationFrame(() => {
-  void getCurrentWindow().show();
+  void currentWindow.show();
+});
+void listen<void>("app://instance-focus", () => {
+  void currentWindow.show();
+  void currentWindow.setFocus();
 });
 
 // The visible "Loading Basalt…" splash covers everything before the first

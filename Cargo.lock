@@ -5919,6 +5919,7 @@ dependencies = [
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tauri-runtime",
  "tauri-runtime-cef",
  "tempfile",
  "thiserror 2.0.20",

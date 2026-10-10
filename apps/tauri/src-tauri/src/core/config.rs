@@ -30,12 +30,11 @@ pub fn load_config(app: &tauri::AppHandle) -> AppConfig {
 /// Must stay in sync with the `identifier` in tauri.conf.json.
 const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
-/// Pre-handle config read for boot-path decisions: the pre-paint splash
-/// colour (`theme_from_disk`) runs before the Tauri builder exists (no
-/// `AppHandle` to resolve `app_data_dir` yet), so it re-derives the same
-/// directory `config_path()` uses. An unreadable or absent config falls back
-/// to the `"dark"` default.
-fn app_data_dir_from_disk() -> Option<PathBuf> {
+/// Pre-handle app data directory, resolved exactly as `config_path()` resolves
+/// it: the pre-paint splash colour (`theme_from_disk`) and the single-instance
+/// slot (`single_instance`) both run before the Tauri builder exists, so neither
+/// has an `AppHandle` to ask.
+pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
         std::env::var_os("HOME")
             .map(|h| std::path::Path::new(&h).join("Library/Application Support"))

@@ -105,6 +105,17 @@ pub fn run() {
     // graphics sysfs detection that otherwise lands outside the clock.
     let _ = PROCESS_START.set(std::time::Instant::now());
 
+    // Claim the single-instance slot before anything else starts a thread or
+    // touches a global allocator: Tauri constructs the CEF runtime (and its
+    // process singleton) inside `Builder::build`, so a relaunch recognised later
+    // arrives as a dead CEF init rather than a window. Exits this process on a
+    // relaunch after asking the running one to focus.
+    let instance_relay = match core::single_instance::acquire() {
+        core::single_instance::Acquired::Owned(primary) => Some(primary),
+        core::single_instance::Acquired::Unclaimed => None,
+        core::single_instance::Acquired::FocusedRunning => std::process::exit(0),
+    };
+
     // NOTE: do NOT start the flat-tree walk here (before the runtime/CEF
     // construction). Spawning a thread before `CefInitialize` makes the
     // Chromium zygote fork from a multithreaded parent; the zygote child then
@@ -196,6 +207,13 @@ pub fn run() {
             let _ = SETUP_ENTER.set(std::time::Instant::now());
             let handle = app.handle().clone();
             use tauri::Manager;
+            // A relaunch that found us first is relayed here as a focus request;
+            // the thread turns it into an event the frontend answers by raising
+            // the window. Spawned before the webview paints so the second
+            // launch cannot outrun it.
+            if let Some(primary) = instance_relay {
+                primary.forward_focus(app.handle().clone());
+            }
             if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
                 *g = Some(handle.clone());
             }
@@ -385,6 +403,21 @@ pub fn run() {
             get_task_line,
             media_server_url,
         ])
+        // A failed runtime init is a reportable failure, never an abort: with
+        // `panic = "abort"` an `.expect()` here turns it into SIGABRT with a
+        // coredump and, launched from a desktop entry, no message at all. CEF
+        // reports a lost process-singleton race this way too, and its own
+        // contract says that process should exit — not die.
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .unwrap_or_else(|error| {
+            let reason = match &error {
+                tauri::Error::Runtime(tauri_runtime::Error::WebviewRuntimeNotInstalled) =>
+                    "the CEF runtime could not start (another Basalt instance is running, \
+                     or the Chromium profile is stale)"
+                        .to_owned(),
+                _ => error.to_string(),
+            };
+            eprintln!("Basalt failed to start: {reason}");
+            std::process::exit(1);
+        });
 }
