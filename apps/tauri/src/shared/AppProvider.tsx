@@ -74,8 +74,8 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
   );
 
   // Open a note by path — the single entry point for wikilinks, backlinks,
-  // search, and any view that needs "open this note". Title resolves from
-  // the tree, falling back to the path's basename. Leaf type is
+  // search, and any view that needs "open this note". Title derives from
+  // label(path) to stay in sync with all other openers. Leaf type is
   // marker-authoritative: a renamed drawing must open as a drawing.
   const openNote = useCallback(
     (
@@ -90,7 +90,6 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
         splitActivePane("vertical");
       }
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-      const name = node?.name ?? label(path);
       resolveLeafType(path, node?.leafKind).then((leafType) => {
         const tabId = openInPreview({
           path,
@@ -99,7 +98,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
           focusOnOpen: true,
           leafType,
         });
-        setTabTitle(tabId, name);
+        setTabTitle(tabId, label(path));
       });
     },
     [splitActivePane, treeNodes, openInPreview, setTabTitle],

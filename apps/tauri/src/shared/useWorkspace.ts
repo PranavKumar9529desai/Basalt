@@ -110,13 +110,14 @@ export function useWorkspace({
       renameOnOpen?: boolean;
       leafType?: string;
     }) => {
+      const title = label(note.path);
       const tabId = openInPreview({
         path: note.path,
-        title: note.name,
+        title,
         renameOnOpen: note.renameOnOpen,
         leafType: note.leafType,
       });
-      setTabTitle(tabId, note.name);
+      setTabTitle(tabId, title);
     },
     [openInPreview, setTabTitle],
   );
