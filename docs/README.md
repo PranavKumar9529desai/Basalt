@@ -9,7 +9,8 @@ Quick index over `docs/`. For the domain vocabulary, read [`CONTEXT.md`](../CONT
 | Why was decision X made?                   | `adr/README.md` (one-line index) → full `adr/NNN-*.md`               |
 | What are the coding rules?                 | `../CONVENTIONS.md` (hard rules) → `conventions/*.md` (detail, lazy) |
 | How do I run a release / CI?               | `RELEASE.md`                                                         |
-| How do I measure performance?              | `performance-baseline.md`                                            |
+| How do I measure performance?          | `performance-baseline.md`                                                |
+| CEF install size / memory / speed: what's tunable? | `cef-optimization.md`                                      |
 | Benchmark vault fixtures                   | `vault-fixtures/README.md`                                           |
 | Planning map — WASM plugin system          | `wayfinder/plugin-system-map.md` (tickets in `wayfinder/tickets/`)   |
 | Plugin-system research                     | `research/plugin-systems/`                                           |
