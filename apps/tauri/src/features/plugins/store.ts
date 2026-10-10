@@ -33,7 +33,6 @@ interface PluginsStore {
 
   loadPlugins: () => Promise<void>;
   togglePlugin: (id: string, enabled: boolean) => Promise<void>;
-  runCommand: (commandId: string) => Promise<void>;
   addNotice: (message: string, timeoutMs?: number | null) => void;
   removeNotice: (id: string) => void;
   setStatusBarItem: (item: PluginStatusBarRegistration) => void;
@@ -83,7 +82,7 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
     }
   },
 
-  runCommand: async (commandId) => {
+  runCommand: async (commandId: string) => {
     try {
       await runPluginCommand(commandId);
     } catch (err) {

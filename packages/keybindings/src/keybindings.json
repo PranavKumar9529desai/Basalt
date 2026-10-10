@@ -37,21 +37,6 @@
   { "key": "CmdOrCtrl+\\", "command": "pane:split-right" },
   { "key": "CmdOrCtrl+Shift+\\", "command": "pane:split-down" },
   { "key": "CmdOrCtrl+Alt+W", "command": "pane:close" },
-  {
-    "key": "Delete",
-    "command": "canvas:delete-selection",
-    "when": "canvasFocused"
-  },
-  {
-    "key": "Backspace",
-    "command": "canvas:delete-selection",
-    "when": "canvasFocused"
-  },
-  {
-    "key": "CmdOrCtrl+Shift+G",
-    "command": "canvas:group-selection",
-    "when": "canvasFocused"
-  },
   { "key": "Alt+ArrowLeft", "command": "tabs:navigate-back" },
   { "key": "Alt+ArrowRight", "command": "tabs:navigate-forward" },
   { "key": "CmdOrCtrl+[", "command": "tabs:navigate-back" },

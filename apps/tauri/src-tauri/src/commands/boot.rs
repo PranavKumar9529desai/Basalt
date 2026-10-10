@@ -326,7 +326,7 @@ fn spawn_background_cache_load(
                     // start_fused_indexing would never land.
                     state.publish_ready(generation, boot);
                     if !paths.is_empty() {
-                        crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+                        crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths, Vec::new());
                     }
                 }
             }
@@ -688,7 +688,7 @@ pub fn set_vault(
         let boot_result = slim(boot_result);
 
         if !paths.is_empty() {
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path.clone(), paths);
+            crate::core::indexing::start_fused_indexing(&state, &app, vault_path.clone(), paths, Vec::new());
         }
 
         state.publish_ready(generation, Arc::new(boot_result.clone()));

@@ -172,8 +172,9 @@ impl SearchState {
         Ok(state)
     }
 
-    /// Index or re-index a document into tantivy without re-adding it to nucleo.
-    /// Used during background bulk indexing where nucleo already holds all paths.
+    /// Index or re-index a document into tantivy and register the path with
+    /// nucleo. Used during background bulk indexing. `NucleoScorer::add_item`
+    /// deduplicates, so this is a no-op for paths already present.
     /// `body` is the already-prepared indexed text and `leaf_kind` is the
     /// classification from `prepare_note_batch`.
     pub fn update_document_tantivy_only(
@@ -186,6 +187,7 @@ impl SearchState {
     ) -> Result<()> {
         self.tantivy
             .update_document(path, title, body, tags, leaf_kind)?;
+        self.nucleo.add_item(path.to_string(), title.to_string());
         self.mark_pending();
         Ok(())
     }

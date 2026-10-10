@@ -1,4 +1,4 @@
-import type { SettingItemSpec, SettingSearchEntry } from "../../types";
+import type { SettingItemSpec } from "../../types";
 import { APPEARANCE_SPECS } from "./appearance";
 import { DAILIES_SPECS } from "./dailies";
 import { EDITOR_SPECS } from "./editor";
@@ -41,19 +41,4 @@ export function specMatches(spec: SettingItemSpec, q: string): boolean {
   return (spec.keywords ?? []).some((k) => k.toLowerCase().includes(q));
 }
 
-/**
- * Build the deep-search index (ADR-030 §5): every section label plus
- * every declarative item becomes a searchable entry.
- */
-export function buildSearchIndex(): SettingSearchEntry[] {
-  return Object.entries(CORE_SPECS).flatMap(([sectionId, specs]) =>
-    specs.map((spec) => ({
-      sectionId,
-      sectionLabel: sectionId,
-      itemName: spec.name,
-      itemDescription:
-        typeof spec.description === "string" ? spec.description : undefined,
-      keywords: spec.keywords ?? [],
-    })),
-  );
-}
+

@@ -6,7 +6,6 @@ export const usePlugins = () => {
   const error = usePluginsStore((s) => s.error);
   const loadPlugins = usePluginsStore((s) => s.loadPlugins);
   const togglePlugin = usePluginsStore((s) => s.togglePlugin);
-  const runCommand = usePluginsStore((s) => s.runCommand);
 
-  return { plugins, isLoading, error, loadPlugins, togglePlugin, runCommand };
+  return { plugins, isLoading, error, loadPlugins, togglePlugin };
 };

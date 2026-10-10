@@ -16,6 +16,7 @@ import { commandService } from "@workspace/commands";
 import {
   parseTaskSignifiers,
   cycleStatus,
+  statusFromCheckboxChar,
   statusToCheckboxChar,
 } from "@workspace/editor/task-signifiers";
 
@@ -62,23 +63,7 @@ function taskMarkerAtCursor(view: EditorView): TaskMarkerShape | null {
   return target;
 }
 
-/** Status name from a checkbox marker text like "[x]" or "[ ]". */
-function statusFromMarker(marker: string): string {
-  const c = marker[1] ?? " ";
-  switch (c) {
-    case "/":
-      return "in_progress";
-    case "?":
-      return "on_hold";
-    case "x":
-    case "X":
-      return "done";
-    case "-":
-      return "cancelled";
-    default:
-      return "todo";
-  }
-}
+
 
 /** Dispatch a checkbox character replacement on the cursor's task line. */
 function replaceMarkerAtCursor(
@@ -99,7 +84,7 @@ export function registerTaskCommands() {
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
-    const status = statusFromMarker(marker.text);
+    const status = statusFromCheckboxChar(marker.text[1] ?? " ");
     const next = status === "done" || status === "cancelled" ? "todo" : "done";
     replaceMarkerAtCursor(view, marker, next);
   });
@@ -109,7 +94,7 @@ export function registerTaskCommands() {
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
     if (!marker) return;
-    const status = statusFromMarker(marker.text);
+    const status = statusFromCheckboxChar(marker.text[1] ?? " ");
     replaceMarkerAtCursor(view, marker, cycleStatus(status));
   });
 

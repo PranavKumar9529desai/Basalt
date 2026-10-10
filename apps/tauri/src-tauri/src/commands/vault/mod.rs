@@ -48,7 +48,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             // its tail persists whatever is in memory. Drop the notes that are
             // no longer on disk (renamed/deleted while the app was closed)
             // before feeding the walk, or the reindex re-persists them.
-            if let Ok(mut vault_guard) = state.vault.write() {
+            let stale = if let Ok(mut vault_guard) = state.vault.write() {
                 let on_disk: std::collections::HashSet<String> =
                     paths.iter().cloned().collect();
                 let stale: Vec<String> = vault_guard
@@ -56,11 +56,14 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
                     .into_iter()
                     .filter(|path| !on_disk.contains(path))
                     .collect();
-                for path in stale {
-                    vault_guard.remove_note(&path);
+                for path in &stale {
+                    vault_guard.remove_note(path);
                 }
-            }
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+                stale
+            } else {
+                Vec::new()
+            };
+            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths, stale);
         })
         .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
 

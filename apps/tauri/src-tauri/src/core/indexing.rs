@@ -201,12 +201,12 @@ pub(crate) fn emit_indexing_progress_throttled(
 /// 3. Progressive mutation: updates `state.vault` batch-by-batch under short write locks.
 /// 4. Cooperative yielding: sleeps 5ms between batches so UI/IPC event loops maintain 60 FPS.
 /// 5. Generation-counted: cancels cleanly if user switches vaults.
-/// 6. Saves `.bincode` cache atomically upon completion.
 pub fn start_fused_indexing(
     state: &AppState,
     app: &AppHandle,
     vault_path: String,
     paths: Vec<String>,
+    stale_paths: Vec<String>,
 ) {
     if paths.is_empty() {
         return;
@@ -231,6 +231,18 @@ pub fn start_fused_indexing(
             let index_dir = search_index_dir(&app_handle, &vault_path);
             if !ensure_search_installed(&search_arc, &index_dir, &paths) {
                 return;
+            }
+
+            // Purge stale docs from search (files deleted while app was closed).
+            // Must run AFTER ensure_search_installed rebuilds the SearchState.
+            if !stale_paths.is_empty() {
+                if let Ok(mut search_guard) = search_arc.write() {
+                    if let Some(ref mut search) = *search_guard {
+                        for path in &stale_paths {
+                            let _ = search.remove_document(path);
+                        }
+                    }
+                }
             }
 
             let _ = app_handle.emit(
@@ -269,7 +281,7 @@ pub fn start_fused_indexing(
                 return;
             }
 
-            // Prune orphan tags and persist both VaultDb and legacy cache
+            // Prune orphan tags and persist VaultDb
             if generation_arc.load(Ordering::Relaxed) == generation {
                 let vault_clone = {
                     if let Ok(mut vault_guard) = vault_arc.write() {

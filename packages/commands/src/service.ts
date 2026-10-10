@@ -68,9 +68,7 @@ export class CommandService {
     );
   }
 
-  getMetadata(): CommandMetadata[] {
-    return COMMANDS;
-  }
+
 }
 
 export const commandService = new CommandService();
