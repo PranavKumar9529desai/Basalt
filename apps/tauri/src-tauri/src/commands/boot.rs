@@ -548,6 +548,64 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     }
 }
 
+/// Warm vault switch: rebuild the tree from the redb cache and settle the
+/// stage, with no disk walk.
+///
+/// The warm branch of `set_vault` used to spawn and join a full
+/// `fast_scan_flat_tree` (340-450 ms at 25k notes, on the command thread)
+/// while the cache loader rebuilt the identical tree from redb — one tree,
+/// two constructions, every vault switch. redb is the authority for a warm
+/// vault, so this builds the tree once and the walk never starts.
+fn warm_switch_from_cache(
+    state: &AppState,
+    app: &tauri::AppHandle,
+    generation: u64,
+    vault_path: &str,
+) -> AppResult<(
+    usize,
+    std::collections::HashMap<String, u64>,
+    Vec<basalt_vault::FlatTreeNode>,
+)> {
+    let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app)
+        .map_err(|e| AppError::Other(format!("cache load failed: {e}")))?;
+    let tree = {
+        let vault = state
+            .vault
+            .read()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        basalt_vault::build_flat_tree(&vault, Path::new(vault_path))
+    };
+    // Publish BEFORE `Ready`: `get_vault_tree` serves these bytes, so the
+    // stage is truthful the moment it lands.
+    state.publish_tree_bytes(
+        generation,
+        vault_path,
+        basalt_vault::encode_flat_tree_binary(vault_path, &tree),
+    );
+    crate::app_state::prewarm_folder_suggestions(state, vault_path, &tree);
+
+    // Search install: nucleo seeds from the vault just loaded; the mtime sync
+    // (started by the caller) reconciles tantivy for files changed while away.
+    let index_dir = crate::cache::search_index_dir(app, vault_path);
+    let paths = {
+        let vault = state
+            .vault
+            .read()
+            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        vault.note_paths()
+    };
+    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, paths) {
+        if let Ok(mut guard) = state.search.write() {
+            *guard = Some(search_state);
+        }
+    } else {
+        // Not fatal: the mtime sync installs (and reconciles) on its next pass.
+        eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
+    }
+
+    Ok((note_count, known_mtimes, tree))
+}
+
 /// Set a vault by path (e.g. after the user picks one via the folder dialog).
 /// Two-tier (ADR-046): warm cache → sync full index (Mode 1); no cache → fast
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
@@ -591,35 +649,31 @@ pub fn set_vault(
     // Re-boot the plugin host for the newly selected vault.
     crate::core::plugins::dispatch_boot(&state, &vault_path);
 
-    // Cache restore and tree enumeration do not depend on each other.
-    let tree_path = vault_path.clone();
-    let tree_handle = std::thread::spawn(move || fast_scan_flat_tree(Path::new(&tree_path)));
-
     // ADR-046: Two-tier set_vault — branch on cache state. The probe returns
-    // the cached count (unused here — the switch reports the walked count), so
-    // only presence/validity matters.
+    // the cached count (unused here — the switch reports the tree-derived
+    // count), so only presence/validity matters.
+    //
+    // Probing BEFORE the walk is what keeps the walk off the warm path: a
+    // warm switch builds its tree from redb (`warm_switch_from_cache`) and
+    // never touches the filesystem, where it used to join a full
+    // `fast_scan_flat_tree` on the command thread while the cache loader
+    // rebuilt the identical tree from redb in the background.
     let has_cache = crate::cache::cached_note_count(&app, &vault_path).is_some();
+    let warm = if has_cache {
+        Some(warm_switch_from_cache(&state, &app, generation, &vault_path).ok())
+    } else {
+        None
+    };
 
-    if has_cache {
-        // ── Mode 1: warm cache → background deserialization, instant switch (<100ms) ──
-        let tree = tree_handle
-            .join()
-            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
-        let note_count = tree
-            .iter()
-            .filter(|n| n.kind == basalt_vault::NodeKind::File)
-            .count();
-        let config = load_config(&app);
-        let workspace = crate::workspace::load_workspace(&vault_path);
+    match warm {
+        // ── Mode 1: warm cache → redb tree, no disk walk ──
+        // `warm_switch_from_cache` already loaded the vault, published the
+        // tree bytes, prewarmed suggestions and installed search.
+        Some(Some((note_count, known_mtimes, tree))) => {
+            let config = load_config(&app);
+            let workspace = crate::workspace::load_workspace(&vault_path);
 
-        state.publish_tree_bytes(
-            generation,
-            &vault_path,
-            basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
-        );
-        crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
-
-        let boot_result = BootResult {
+            let boot_result = BootResult {
             vault_path: Some(vault_path.clone()),
             note_count,
             status: "loaded_cache".into(),
@@ -631,22 +685,30 @@ pub fn set_vault(
         };
         let boot_result = slim(boot_result);
 
-        // The switch settles the stage synchronously — the walked tree bytes
-        // are published above, so `Ready` is truthful the moment it lands.
-        // The loader lane's later publish is the same generation and no-ops.
+        // The switch settles the stage synchronously — the redb-derived tree
+        // bytes are published by `warm_switch_from_cache`, so `Ready` is
+        // truthful the moment it lands.
         state.publish_ready(generation, Arc::new(boot_result.clone()));
-        spawn_background_cache_load(
-            app.clone(),
+
+        // Reconcile files changed while the app was closed. The cache loader
+        // lane used to own this on the warm path; the switch runs the same
+        // tail directly now that it no longer spawns that lane.
+        crate::core::indexing::start_background_mtime_sync(
+            &state,
+            &app,
             vault_path,
-            generation,
-            Arc::new(boot_result.clone()),
+            known_mtimes,
         );
-        Ok(boot_result)
-    } else {
-        // ── Mode 2: cold boot → fast scan + fused background indexing ──
-        let tree = tree_handle
-            .join()
-            .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
+            Ok(boot_result)
+        }
+        // ── Mode 2: cold boot (no cache, or the cache failed to load) ──
+        // A probe hit whose load then fails lands here too, so a cache that
+        // is deleted between the probe and the load degrades to a cold boot
+        // instead of failing the switch.
+        None | Some(None) => {
+            // No cache to read from, so the tree must come from disk. This is
+            // the one path that walks on a vault switch.
+            let tree = fast_scan_flat_tree(Path::new(&vault_path));
 
         state.publish_tree_bytes(
             generation,
@@ -693,6 +755,7 @@ pub fn set_vault(
 
         state.publish_ready(generation, Arc::new(boot_result.clone()));
         Ok(boot_result)
+        }
     }
 }
 
