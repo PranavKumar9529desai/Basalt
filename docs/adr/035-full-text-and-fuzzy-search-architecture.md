@@ -119,6 +119,10 @@ Holding down the arrow keys to scroll through 30 search results fires key repeat
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ 8. Asynchronous Query Race Conditions (Query 1 finishes after Query 2)      │
 │    ──> Handled by monotonic searchSeq query sequence ID verification        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ 9. Documents Deleted While the App Was Closed (Ghost Index Entries)         │
+│    ──> Handled by reconciling the index against each complete vault walk;   │
+│       the cold-boot lane has no mtime map, so the INDEX is the authority    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -173,6 +177,31 @@ export async function runSearch(query: string) {
 ```
 
 ---
+
+#### 9. Documents Deleted While the App Was Closed
+
+`start_fused_indexing` only ever *adds* documents, and every one of its callers
+(`reindex_vault`, cold boot, vault switch) walks the whole vault before feeding
+it. A file deleted while the app was closed therefore has no walk entry and no
+mutation event to remove it, so the persisted tantivy index keeps answering
+full-text queries for it for the rest of the session.
+
+The warm lane already had the answer: it reconciles disk mtimes against the redb
+cache, which remembers which files used to exist. A cold boot is *defined* by
+having lost that cache, so it can never compute the stale set from its inputs —
+both cold-boot callers passed an empty stale list, which is why the ghost
+survived.
+
+The index is the authority on its own contents, so it is asked directly:
+`TantivyIndex::indexed_paths()` streams the path field's term dictionary, the
+caller subtracts the walk it is about to feed, and the remainder is purged. This
+is a superset of the live documents — a deleted path keeps its term until a
+segment merge rewrites the dictionary — so purging one is a no-op and the
+reconciliation is idempotent. Reading the dictionary rather than the document
+store matters at scale: `Searcher::doc` deserializes every field including the
+whole indexed `body` (228 ms at 25k notes) where the dictionary stream is 68 ms.
+Only the cold, reindex and vault-switch lanes pay it; warm boot still reconciles
+through the mtime sync.
 
 ## Verification Plan
 
