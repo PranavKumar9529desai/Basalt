@@ -25,19 +25,12 @@ export function createSeqGuard(): SeqGuard {
   };
 }
 
-const searchGuard = createSeqGuard();
-const switcherGuard = createSeqGuard();
-const previewGuard = createSeqGuard();
-const dockSearchGuard = createSeqGuard();
-
-export const nextSearchSeq = searchGuard.next;
-export const isSearchSeqCurrent = searchGuard.isCurrent;
-export const nextSwitcherSeq = switcherGuard.next;
-export const isSwitcherSeqCurrent = switcherGuard.isCurrent;
-export const nextPreviewSeq = previewGuard.next;
-export const isPreviewSeqCurrent = previewGuard.isCurrent;
-export const nextDockSearchSeq = dockSearchGuard.next;
-export const isDockSearchSeqCurrent = dockSearchGuard.isCurrent;
+/*
+ * The module-level singletons below are gone: each channel now owns its guard
+ * inside `createResultChannel` (search/store.ts), so nothing outside this file
+ * allocated sequence numbers. `createSeqGuard` stays exported as the one
+ * factory the store and the preview path construct their guards from.
+ */
 
 /** Number of line matches in the bounded result window shown in the modal. */
 export const countMatches = (results: FileMatch[]): number =>

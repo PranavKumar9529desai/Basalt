@@ -3,14 +3,7 @@ import { create } from "zustand";
 import {
   canCreateSwitcher,
   countMatches,
-  isDockSearchSeqCurrent,
-  isPreviewSeqCurrent,
-  isSearchSeqCurrent,
-  isSwitcherSeqCurrent,
-  nextDockSearchSeq,
-  nextPreviewSeq,
-  nextSearchSeq,
-  nextSwitcherSeq,
+  createSeqGuard,
   openFileForPreview,
   searchContent,
   searchFiles,
@@ -76,21 +69,39 @@ interface SearchStore {
 const PREVIEW_CACHE_MAX = 50;
 
 /**
- * The three async result channels (modal search, dock search, switcher)
- * share one decision — seq-guard → trim → min-length → loading → stale-drop
- * → error. They used to each carry their own copy, so a change to one
- * pipeline (e.g. the stale-drop rule) had to land three times.
- *
- * Per-channel policy stays with the channel: limits, result mapping, the
- * skip/start/error partials (which fields reset where) and the selection
- * rules (modal cycles, switcher clamps) are genuinely different.
+ * A self-contained async result channel with its own seq guard.
+ * Encapsulates: trim/guard → min-length → loading → stale-drop → error/result.
+ * Selection navigation (next/prev) is included when a selection config is provided.
  */
-interface ResultChannelConfig<R> {
-  /** Sequence guard for this channel. */
-  next: () => number;
+interface ResultChannel {
+  /** Run the fetch pipeline for `query`; drops stale responses. */
+  run: (query: string) => Promise<void>;
+  /** Bump the sequence so in-flight responses are dropped. */
+  invalidate: () => void;
+  /** True when `seq` is this channel's newest allocation. */
   isCurrent: (seq: number) => boolean;
-  /** Fetch the payload for a validated query. */
+  /** Allocate the next sequence number (for open-time preloads). */
+  nextSeq: () => number;
+  /** Move selection forward (null if channel has no selection). */
+  selectNext: (() => void) | null;
+  /** Move selection backward (null if channel has no selection). */
+  selectPrev: (() => void) | null;
+}
+
+interface SelectionConfig {
+  /** State field holding the selected index. */
+  field: "searchSelectedIndex" | "switcherSelectedIndex";
+  /** Current selectable item count. */
+  count: (s: SearchStore) => number;
+  /** "cycle" wraps around (modal), "clamp" stops at ends (switcher). */
+  mode: "cycle" | "clamp";
+}
+
+interface ChannelConfig<R> {
+  /** Fetch function with limit already applied. */
   fetch: (q: string) => Promise<R>;
+  /** Selection behavior; omit for channels without selection (dock). */
+  selection?: SelectionConfig;
   /** Partial applied when the query is too short (< 2 chars). */
   onSkip: (q: string) => Partial<SearchStore>;
   /** Partial applied before the await. */
@@ -103,27 +114,72 @@ interface ResultChannelConfig<R> {
   label: string;
 }
 
-async function runResultQuery<R>(
-  set: (partial: Partial<SearchStore>) => void,
-  config: ResultChannelConfig<R>,
-  query: string,
-): Promise<void> {
-  const seq = config.next();
-  const q = query.trim();
-  if (q.length < 2) {
-    set(config.onSkip(q));
-    return;
-  }
-  set(config.onStart());
-  try {
-    const payload = await config.fetch(q);
-    if (!config.isCurrent(seq)) return; // stale response, discard
-    set(config.onSuccess(payload, q));
-  } catch (err) {
-    if (!config.isCurrent(seq)) return;
-    console.error(`${config.label}:`, err);
-    set(config.onError());
-  }
+/** Create a result channel with its own seq guard and shared pipeline. */
+function createResultChannel<R>(
+  set: (partial: Partial<SearchStore> | ((s: SearchStore) => Partial<SearchStore>)) => void,
+  get: () => SearchStore,
+  config: ChannelConfig<R>,
+): ResultChannel {
+  const guard = createSeqGuard();
+
+  const run = async (query: string): Promise<void> => {
+    const seq = guard.next();
+    const q = query.trim();
+    if (q.length < 2) {
+      // Selection resets to 0 on skip if the channel has one.
+      const selReset = config.selection ? { [config.selection.field]: 0 } : {};
+      set({ ...config.onSkip(q), ...selReset });
+      return;
+    }
+    set(config.onStart());
+    try {
+      const payload = await config.fetch(q);
+      if (!guard.isCurrent(seq)) return; // stale response, discard
+      const selReset = config.selection ? { [config.selection.field]: 0 } : {};
+      set({ ...config.onSuccess(payload, q), ...selReset });
+    } catch (err) {
+      if (!guard.isCurrent(seq)) return;
+      console.error(`${config.label}:`, err);
+      set(config.onError());
+    }
+  };
+
+  const selectNext = config.selection
+    ? (): void => {
+        const s = get();
+        const total = config.selection!.count(s);
+        if (total === 0) return;
+        const cur = s[config.selection!.field];
+        if (config.selection!.mode === "cycle") {
+          set({ [config.selection!.field]: (cur + 1) % total });
+        } else {
+          set({ [config.selection!.field]: Math.min(cur + 1, total - 1) });
+        }
+      }
+    : null;
+
+  const selectPrev = config.selection
+    ? (): void => {
+        const s = get();
+        const total = config.selection!.count(s);
+        if (total === 0) return;
+        const cur = s[config.selection!.field];
+        if (config.selection!.mode === "cycle") {
+          set({ [config.selection!.field]: (cur - 1 + total) % total });
+        } else {
+          set({ [config.selection!.field]: Math.max(cur - 1, 0) });
+        }
+      }
+    : null;
+
+  return {
+    run,
+    invalidate: () => guard.next(),
+    isCurrent: guard.isCurrent,
+    nextSeq: guard.next,
+    selectNext,
+    selectPrev,
+  };
 }
 
 /** The modal's open state: both open paths reset the same fields, one keeps
@@ -144,270 +200,258 @@ function resetModalState(query: string): Partial<SearchStore> {
   };
 }
 
-export const useSearchStore = create<SearchStore>((set, get) => ({
-  isSearchOpen: false,
-  searchQuery: "",
-  searchTotalHits: 0,
-  searchResults: [],
-  isSearchLoading: false,
-  searchError: null,
-  searchSelectedIndex: 0,
-  previewPath: null,
-  previewText: null,
-  isPreviewLoading: false,
-  previewError: null,
-  previewCache: {},
-
-  openSearch: () => {
-    nextSearchSeq();
-    nextPreviewSeq();
-    set(resetModalState(""));
-  },
-  closeSearch: () => {
-    nextSearchSeq();
-    nextPreviewSeq();
-    set({ isSearchOpen: false, isPreviewLoading: false });
-  },
-  openSearchWithQuery: async (query) => {
-    nextSearchSeq();
-    nextPreviewSeq();
-    // Same reset openSearch performs, but keeping the caller's query instead
-    // of clearing it — tag-click prefills must survive the open.
-    set(resetModalState(query));
-    await get().runSearch(query);
-  },
-
-  setSearchQuery: (query) =>
-    set({ searchQuery: query, searchSelectedIndex: 0 }),
-
-  runSearch: (query) =>
-    runResultQuery(
-      set,
-      {
-        next: nextSearchSeq,
-        isCurrent: isSearchSeqCurrent,
-        fetch: (q) => searchContent(q, 20),
-        onSkip: () => ({
-          searchResults: [],
-          searchTotalHits: 0,
-          searchSelectedIndex: 0,
-          isSearchLoading: false,
-          searchError: null,
-        }),
-        onStart: () => ({ isSearchLoading: true }),
-        onSuccess: (res) => ({
-          searchResults: res.files,
-          searchTotalHits: res.totalHits,
-          searchSelectedIndex: 0,
-          isSearchLoading: false,
-          searchError: null,
-        }),
-        onError: () => ({
-          isSearchLoading: false,
-          searchError: "Search failed. Try again.",
-        }),
-        label: "[search] search_content error",
+export const useSearchStore = create<SearchStore>((set, get) => {
+  // Three result channels, each with its own seq guard inside.
+  const searchChannel = createResultChannel<{ files: FileMatch[]; totalHits: number }>(
+    set,
+    get,
+    {
+      fetch: (q) => searchContent(q, 20),
+      selection: {
+        field: "searchSelectedIndex",
+        count: (s) => countMatches(s.searchResults),
+        mode: "cycle",
       },
-      query,
-    ),
+      onSkip: () => ({
+        searchResults: [],
+        searchTotalHits: 0,
+        isSearchLoading: false,
+        searchError: null,
+      }),
+      onStart: () => ({ isSearchLoading: true }),
+      onSuccess: (res) => ({
+        searchResults: res.files,
+        searchTotalHits: res.totalHits,
+        isSearchLoading: false,
+        searchError: null,
+      }),
+      onError: () => ({
+        isSearchLoading: false,
+        searchError: "Search failed. Try again.",
+      }),
+      label: "[search] search_content error",
+    },
+  );
 
-  searchSelectNext: () => {
-    const { searchSelectedIndex, searchResults } = get();
-    const total = countMatches(searchResults);
-    if (total === 0) return;
-    set({
-      searchSelectedIndex: (searchSelectedIndex + 1) % total,
-    });
-  },
-  searchSelectPrev: () => {
-    const { searchSelectedIndex, searchResults } = get();
-    const total = countMatches(searchResults);
-    if (total === 0) return;
-    set({ searchSelectedIndex: (searchSelectedIndex - 1 + total) % total });
-  },
+  const dockChannel = createResultChannel<{ files: FileMatch[]; totalHits: number }>(
+    set,
+    get,
+    {
+      fetch: (q) => searchContent(q, 100),
+      // No selection for dock search.
+      onSkip: () => ({
+        dockSearchResults: [],
+        dockSearchTotalHits: 0,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+      }),
+      onStart: () => ({ isDockSearchLoading: true, dockSearchError: null }),
+      onSuccess: (res) => ({
+        dockSearchResults: res.files,
+        dockSearchTotalHits: res.totalHits,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+      }),
+      onError: () => ({
+        isDockSearchLoading: false,
+        dockSearchError: "Search failed. Try again.",
+      }),
+      label: "[search] dock search_content error",
+    },
+  );
 
-  loadPreview: async (path) => {
-    const { previewCache } = get();
-    const cached = previewCache[path];
-    if (cached !== undefined) {
+  const switcherChannel = createResultChannel<FileResult[]>(
+    set,
+    get,
+    {
+      fetch: (q) => searchFiles(q, 20),
+      selection: {
+        field: "switcherSelectedIndex",
+        count: (s) => s.switcherResults.length + (s.switcherCanCreate ? 1 : 0),
+        mode: "clamp",
+      },
+      onSkip: (q) => ({
+        switcherResults: [],
+        isSwitcherLoading: false,
+        switcherError: null,
+        switcherCanCreate: canCreateSwitcher(q, []),
+      }),
+      onStart: () => ({ isSwitcherLoading: true, switcherError: null }),
+      onSuccess: (results, q) => ({
+        switcherResults: results,
+        isSwitcherLoading: false,
+        switcherCanCreate: canCreateSwitcher(q, results),
+      }),
+      onError: () => ({
+        isSwitcherLoading: false,
+        switcherError: "File search failed.",
+      }),
+      label: "[search] search_files error",
+    },
+  );
+
+  // Preview channel — not a "result channel" per the review, but needs a seq guard.
+  const previewGuard = createSeqGuard();
+
+  return {
+    isSearchOpen: false,
+    searchQuery: "",
+    searchTotalHits: 0,
+    searchResults: [],
+    isSearchLoading: false,
+    searchError: null,
+    searchSelectedIndex: 0,
+    previewPath: null,
+    previewText: null,
+    isPreviewLoading: false,
+    previewError: null,
+    previewCache: {},
+
+    openSearch: () => {
+      searchChannel.invalidate();
+      previewGuard.next();
+      set(resetModalState(""));
+    },
+    closeSearch: () => {
+      searchChannel.invalidate();
+      previewGuard.next();
+      set({ isSearchOpen: false, isPreviewLoading: false });
+    },
+    openSearchWithQuery: async (query) => {
+      searchChannel.invalidate();
+      previewGuard.next();
+      // Same reset openSearch performs, but keeping the caller's query instead
+      // of clearing it — tag-click prefills must survive the open.
+      set(resetModalState(query));
+      await get().runSearch(query);
+    },
+
+    setSearchQuery: (query) =>
+      set({ searchQuery: query, searchSelectedIndex: 0 }),
+
+    runSearch: (query) => searchChannel.run(query),
+
+    searchSelectNext: () => searchChannel.selectNext?.(),
+    searchSelectPrev: () => searchChannel.selectPrev?.(),
+
+    loadPreview: async (path) => {
+      const { previewCache } = get();
+      const cached = previewCache[path];
+      if (cached !== undefined) {
+        set({
+          previewPath: path,
+          previewText: cached,
+          isPreviewLoading: false,
+          previewError: null,
+        });
+        return;
+      }
+      const seq = previewGuard.next();
       set({
-        previewPath: path,
-        previewText: cached,
-        isPreviewLoading: false,
+        isPreviewLoading: true,
         previewError: null,
       });
-      return;
-    }
-    const seq = nextPreviewSeq();
-    set({
-      isPreviewLoading: true,
-      previewError: null,
-    });
-    try {
-      const text = await openFileForPreview(path);
-      if (!isPreviewSeqCurrent(seq)) return;
-      set((s) => {
-        const keys = Object.keys(s.previewCache);
-        const nextCache =
-          keys.length >= PREVIEW_CACHE_MAX
-            ? Object.fromEntries(
-                keys.slice(1).map((k) => [k, s.previewCache[k]]),
-              )
-            : { ...s.previewCache };
-        nextCache[path] = text;
-        return {
-          previewCache: nextCache,
-          previewPath: path,
-          previewText: text,
-          isPreviewLoading: false,
-        };
+      try {
+        const text = await openFileForPreview(path);
+        if (!previewGuard.isCurrent(seq)) return;
+        set((s) => {
+          const keys = Object.keys(s.previewCache);
+          const nextCache =
+            keys.length >= PREVIEW_CACHE_MAX
+              ? Object.fromEntries(
+                  keys.slice(1).map((k) => [k, s.previewCache[k]]),
+                )
+              : { ...s.previewCache };
+          nextCache[path] = text;
+          return {
+            previewCache: nextCache,
+            previewPath: path,
+            previewText: text,
+            isPreviewLoading: false,
+          };
+        });
+      } catch (err) {
+        if (!previewGuard.isCurrent(seq)) return;
+        console.error("[search] preview open_file error:", err);
+        set({ isPreviewLoading: false, previewError: "Preview unavailable." });
+      }
+    },
+
+    dockSearchQuery: "",
+    dockSearchResults: [],
+    dockSearchTotalHits: 0,
+    isDockSearchLoading: false,
+    dockSearchError: null,
+    dockSortOrder: "relevance",
+    dockCollapseAll: false,
+    dockShowMoreContext: false,
+
+    setDockSearchQuery: (query) => set({ dockSearchQuery: query }),
+
+    runDockSearch: (query) => dockChannel.run(query),
+
+    setDockSortOrder: (order) => set({ dockSortOrder: order }),
+    toggleDockCollapseAll: () =>
+      set((s) => ({ dockCollapseAll: !s.dockCollapseAll })),
+    toggleDockShowMoreContext: () =>
+      set((s) => ({ dockShowMoreContext: !s.dockShowMoreContext })),
+    clearDockSearch: () => {
+      dockChannel.invalidate();
+      set({
+        dockSearchQuery: "",
+        dockSearchResults: [],
+        dockSearchTotalHits: 0,
+        isDockSearchLoading: false,
+        dockSearchError: null,
       });
-    } catch (err) {
-      if (!isPreviewSeqCurrent(seq)) return;
-      console.error("[search] preview open_file error:", err);
-      set({ isPreviewLoading: false, previewError: "Preview unavailable." });
-    }
-  },
+    },
 
-  dockSearchQuery: "",
-  dockSearchResults: [],
-  dockSearchTotalHits: 0,
-  isDockSearchLoading: false,
-  dockSearchError: null,
-  dockSortOrder: "relevance",
-  dockCollapseAll: false,
-  dockShowMoreContext: false,
+    isSwitcherOpen: false,
+    switcherQuery: "",
+    switcherResults: [],
+    switcherSelectedIndex: 0,
+    isSwitcherLoading: false,
+    switcherError: null,
+    switcherCanCreate: false,
 
-  setDockSearchQuery: (query) => set({ dockSearchQuery: query }),
-
-  runDockSearch: (query) =>
-    runResultQuery(
-      set,
-      {
-        next: nextDockSearchSeq,
-        isCurrent: isDockSearchSeqCurrent,
-        fetch: (q) => searchContent(q, 100),
-        onSkip: () => ({
-          dockSearchResults: [],
-          dockSearchTotalHits: 0,
-          isDockSearchLoading: false,
-          dockSearchError: null,
-        }),
-        onStart: () => ({ isDockSearchLoading: true, dockSearchError: null }),
-        onSuccess: (res) => ({
-          dockSearchResults: res.files,
-          dockSearchTotalHits: res.totalHits,
-          isDockSearchLoading: false,
-          dockSearchError: null,
-        }),
-        onError: () => ({
-          isDockSearchLoading: false,
-          dockSearchError: "Search failed. Try again.",
-        }),
-        label: "[search] dock search_content error",
-      },
-      query,
-    ),
-
-  setDockSortOrder: (order) => set({ dockSortOrder: order }),
-  toggleDockCollapseAll: () =>
-    set((s) => ({ dockCollapseAll: !s.dockCollapseAll })),
-  toggleDockShowMoreContext: () =>
-    set((s) => ({ dockShowMoreContext: !s.dockShowMoreContext })),
-  clearDockSearch: () => {
-    nextDockSearchSeq();
-    set({
-      dockSearchQuery: "",
-      dockSearchResults: [],
-      dockSearchTotalHits: 0,
-      isDockSearchLoading: false,
-      dockSearchError: null,
-    });
-  },
-
-  isSwitcherOpen: false,
-  switcherQuery: "",
-  switcherResults: [],
-  switcherSelectedIndex: 0,
-  isSwitcherLoading: false,
-  switcherError: null,
-  switcherCanCreate: false,
-
-  openSwitcher: () => {
-    const seq = nextSwitcherSeq();
-    set({
-      isSwitcherOpen: true,
-      switcherQuery: "",
-      switcherResults: [],
-      switcherSelectedIndex: 0,
-      isSwitcherLoading: true,
-      switcherError: null,
-      switcherCanCreate: false,
-    });
-    // Pre-load all files immediately so the switcher isn't empty on open.
-    searchFiles("", 20)
-      .then((results) => {
-        if (isSwitcherSeqCurrent(seq)) {
-          set({ switcherResults: results, isSwitcherLoading: false });
-        }
-      })
-      .catch((err) => {
-        if (!isSwitcherSeqCurrent(seq)) return;
-        console.error("[search] search_files error:", err);
-        set({ isSwitcherLoading: false, switcherError: "File search failed." });
+    openSwitcher: () => {
+      const seq = switcherChannel.nextSeq();
+      set({
+        isSwitcherOpen: true,
+        switcherQuery: "",
+        switcherResults: [],
+        switcherSelectedIndex: 0,
+        isSwitcherLoading: true,
+        switcherError: null,
+        switcherCanCreate: false,
       });
-  },
-  closeSwitcher: () => {
-    nextSwitcherSeq();
-    set({ isSwitcherOpen: false, isSwitcherLoading: false });
-  },
+      // Pre-load all files immediately so the switcher isn't empty on open.
+      searchFiles("", 20)
+        .then((results) => {
+          if (switcherChannel.isCurrent(seq)) {
+            set({ switcherResults: results, isSwitcherLoading: false });
+          }
+        })
+        .catch((err) => {
+          if (!switcherChannel.isCurrent(seq)) return;
+          console.error("[search] search_files error:", err);
+          set({ isSwitcherLoading: false, switcherError: "File search failed." });
+        });
+    },
+    closeSwitcher: () => {
+      switcherChannel.invalidate();
+      set({ isSwitcherOpen: false, isSwitcherLoading: false });
+    },
 
-  setSwitcherQuery: (query) =>
-    set((s) => ({
-      switcherQuery: query,
-      switcherCanCreate: canCreateSwitcher(query, s.switcherResults),
-    })),
+    setSwitcherQuery: (query) =>
+      set((s) => ({
+        switcherQuery: query,
+        switcherCanCreate: canCreateSwitcher(query, s.switcherResults),
+      })),
 
-  runSwitcher: (query) =>
-    runResultQuery(
-      set,
-      {
-        next: nextSwitcherSeq,
-        isCurrent: isSwitcherSeqCurrent,
-        fetch: (q) => searchFiles(q, 20),
-        onSkip: (q) => ({
-          switcherResults: [],
-          switcherSelectedIndex: 0,
-          isSwitcherLoading: false,
-          switcherError: null,
-          switcherCanCreate: canCreateSwitcher(q, []),
-        }),
-        onStart: () => ({ isSwitcherLoading: true, switcherError: null }),
-        onSuccess: (results, q) => ({
-          switcherResults: results,
-          switcherSelectedIndex: 0,
-          isSwitcherLoading: false,
-          switcherCanCreate: canCreateSwitcher(q, results),
-        }),
-        onError: () => ({
-          isSwitcherLoading: false,
-          switcherError: "File search failed.",
-        }),
-        label: "[search] search_files error",
-      },
-      query,
-    ),
+    runSwitcher: (query) => switcherChannel.run(query),
 
-  switcherSelectNext: () => {
-    const { switcherSelectedIndex, switcherResults, switcherCanCreate } = get();
-    const last = switcherResults.length - 1 + (switcherCanCreate ? 1 : 0);
-    if (last < 0) return;
-    set({
-      switcherSelectedIndex: Math.min(switcherSelectedIndex + 1, last),
-    });
-  },
-  switcherSelectPrev: () => {
-    const { switcherSelectedIndex } = get();
-    set({ switcherSelectedIndex: Math.max(switcherSelectedIndex - 1, 0) });
-  },
-}));
+    switcherSelectNext: () => switcherChannel.selectNext?.(),
+    switcherSelectPrev: () => switcherChannel.selectPrev?.(),
+  };
+});
