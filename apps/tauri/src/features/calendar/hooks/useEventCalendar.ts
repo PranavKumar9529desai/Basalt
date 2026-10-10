@@ -1,5 +1,5 @@
 /**
- * Calendar load + autosave (ADR-051 §2.4) — the `useDocumentModel` config
+ * Calendar load + autosave (ADR-051) — the `useDocumentModel` config
  * call: load via `read_calendar` on mount, 450 ms debounced `save_calendar` on
  * mutation, flush on unmount ONLY when loaded AND dirty.
  *
