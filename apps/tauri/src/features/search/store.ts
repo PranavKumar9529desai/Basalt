@@ -75,6 +75,75 @@ interface SearchStore {
 
 const PREVIEW_CACHE_MAX = 50;
 
+/**
+ * The three async result channels (modal search, dock search, switcher)
+ * share one decision — seq-guard → trim → min-length → loading → stale-drop
+ * → error. They used to each carry their own copy, so a change to one
+ * pipeline (e.g. the stale-drop rule) had to land three times.
+ *
+ * Per-channel policy stays with the channel: limits, result mapping, the
+ * skip/start/error partials (which fields reset where) and the selection
+ * rules (modal cycles, switcher clamps) are genuinely different.
+ */
+interface ResultChannelConfig<R> {
+  /** Sequence guard for this channel. */
+  next: () => number;
+  isCurrent: (seq: number) => boolean;
+  /** Fetch the payload for a validated query. */
+  fetch: (q: string) => Promise<R>;
+  /** Partial applied when the query is too short (< 2 chars). */
+  onSkip: (q: string) => Partial<SearchStore>;
+  /** Partial applied before the await. */
+  onStart: () => Partial<SearchStore>;
+  /** Partial applied for a fresh response. */
+  onSuccess: (payload: R, q: string) => Partial<SearchStore>;
+  /** Partial applied for a fresh failure. */
+  onError: () => Partial<SearchStore>;
+  /** Log prefix so a failure still names its channel. */
+  label: string;
+}
+
+async function runResultQuery<R>(
+  set: (partial: Partial<SearchStore>) => void,
+  config: ResultChannelConfig<R>,
+  query: string,
+): Promise<void> {
+  const seq = config.next();
+  const q = query.trim();
+  if (q.length < 2) {
+    set(config.onSkip(q));
+    return;
+  }
+  set(config.onStart());
+  try {
+    const payload = await config.fetch(q);
+    if (!config.isCurrent(seq)) return; // stale response, discard
+    set(config.onSuccess(payload, q));
+  } catch (err) {
+    if (!config.isCurrent(seq)) return;
+    console.error(`${config.label}:`, err);
+    set(config.onError());
+  }
+}
+
+/** The modal's open state: both open paths reset the same fields, one keeps
+ * the caller's query instead of clearing it. */
+function resetModalState(query: string): Partial<SearchStore> {
+  return {
+    isSearchOpen: true,
+    searchQuery: query,
+    searchResults: [],
+    searchSelectedIndex: 0,
+    isSearchLoading: false,
+    searchError: null,
+    previewPath: null,
+    previewText: null,
+    isPreviewLoading: false,
+    previewError: null,
+    previewCache: {},
+  };
+}
+
 export const useSearchStore = create<SearchStore>((set, get) => ({
   isSearchOpen: false,
   searchQuery: "",
@@ -92,19 +161,7 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
   openSearch: () => {
     nextSearchSeq();
     nextPreviewSeq();
-    set({
-      isSearchOpen: true,
-      searchQuery: "",
-      searchResults: [],
-      searchSelectedIndex: 0,
-      isSearchLoading: false,
-      searchError: null,
-      previewPath: null,
-      previewText: null,
-      isPreviewLoading: false,
-      previewError: null,
-      previewCache: {},
-    });
+    set(resetModalState(""));
   },
   closeSearch: () => {
     nextSearchSeq();
@@ -116,55 +173,43 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
     nextPreviewSeq();
     // Same reset openSearch performs, but keeping the caller's query instead
     // of clearing it — tag-click prefills must survive the open.
-    set({
-      isSearchOpen: true,
-      searchQuery: query,
-      searchResults: [],
-      searchSelectedIndex: 0,
-      isSearchLoading: false,
-      searchError: null,
-      previewPath: null,
-      previewText: null,
-      isPreviewLoading: false,
-      previewError: null,
-      previewCache: {},
-    });
+    set(resetModalState(query));
     await get().runSearch(query);
   },
 
   setSearchQuery: (query) =>
     set({ searchQuery: query, searchSelectedIndex: 0 }),
 
-  runSearch: async (query) => {
-    const seq = nextSearchSeq();
-    const q = query.trim();
-    if (q.length < 2) {
-      set({
-        searchResults: [],
-        searchTotalHits: 0,
-        searchSelectedIndex: 0,
-        isSearchLoading: false,
-        searchError: null,
-      });
-      return;
-    }
-    set({ isSearchLoading: true });
-    try {
-      const res = await searchContent(q, 20);
-      if (!isSearchSeqCurrent(seq)) return; // stale response, discard
-      set({
-        searchResults: res.files,
-        searchTotalHits: res.totalHits,
-        searchSelectedIndex: 0,
-        isSearchLoading: false,
-        searchError: null,
-      });
-    } catch (err) {
-      if (!isSearchSeqCurrent(seq)) return;
-      console.error("[search] search_content error:", err);
-      set({ isSearchLoading: false, searchError: "Search failed. Try again." });
-    }
-  },
+  runSearch: (query) =>
+    runResultQuery(
+      set,
+      {
+        next: nextSearchSeq,
+        isCurrent: isSearchSeqCurrent,
+        fetch: (q) => searchContent(q, 20),
+        onSkip: () => ({
+          searchResults: [],
+          searchTotalHits: 0,
+          searchSelectedIndex: 0,
+          isSearchLoading: false,
+          searchError: null,
+        }),
+        onStart: () => ({ isSearchLoading: true }),
+        onSuccess: (res) => ({
+          searchResults: res.files,
+          searchTotalHits: res.totalHits,
+          searchSelectedIndex: 0,
+          isSearchLoading: false,
+          searchError: null,
+        }),
+        onError: () => ({
+          isSearchLoading: false,
+          searchError: "Search failed. Try again.",
+        }),
+        label: "[search] search_content error",
+      },
+      query,
+    ),
 
   searchSelectNext: () => {
     const { searchSelectedIndex, searchResults } = get();
@@ -235,34 +280,34 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
 
   setDockSearchQuery: (query) => set({ dockSearchQuery: query }),
 
-  runDockSearch: async (query) => {
-    const seq = nextDockSearchSeq();
-    const q = query.trim();
-    if (q.length < 2) {
-      set({
-        dockSearchResults: [],
-        dockSearchTotalHits: 0,
-        isDockSearchLoading: false,
-        dockSearchError: null,
-      });
-      return;
-    }
-    set({ isDockSearchLoading: true, dockSearchError: null });
-    try {
-      const res = await searchContent(q, 100);
-      if (!isDockSearchSeqCurrent(seq)) return;
-      set({
-        dockSearchResults: res.files,
-        dockSearchTotalHits: res.totalHits,
-        isDockSearchLoading: false,
-        dockSearchError: null,
-      });
-    } catch (err) {
-      if (!isDockSearchSeqCurrent(seq)) return;
-      console.error("[search] dock search_content error:", err);
-      set({ isDockSearchLoading: false, dockSearchError: "Search failed. Try again." });
-    }
-  },
+  runDockSearch: (query) =>
+    runResultQuery(
+      set,
+      {
+        next: nextDockSearchSeq,
+        isCurrent: isDockSearchSeqCurrent,
+        fetch: (q) => searchContent(q, 100),
+        onSkip: () => ({
+          dockSearchResults: [],
+          dockSearchTotalHits: 0,
+          isDockSearchLoading: false,
+          dockSearchError: null,
+        }),
+        onStart: () => ({ isDockSearchLoading: true, dockSearchError: null }),
+        onSuccess: (res) => ({
+          dockSearchResults: res.files,
+          dockSearchTotalHits: res.totalHits,
+          isDockSearchLoading: false,
+          dockSearchError: null,
+        }),
+        onError: () => ({
+          isDockSearchLoading: false,
+          dockSearchError: "Search failed. Try again.",
+        }),
+        label: "[search] dock search_content error",
+      },
+      query,
+    ),
 
   setDockSortOrder: (order) => set({ dockSortOrder: order }),
   toggleDockCollapseAll: () =>
@@ -323,35 +368,35 @@ export const useSearchStore = create<SearchStore>((set, get) => ({
       switcherCanCreate: canCreateSwitcher(query, s.switcherResults),
     })),
 
-  runSwitcher: async (query) => {
-    const seq = nextSwitcherSeq();
-    const q = query.trim();
-    if (q.length < 2) {
-      set({
-        switcherResults: [],
-        switcherSelectedIndex: 0,
-        isSwitcherLoading: false,
-        switcherError: null,
-        switcherCanCreate: canCreateSwitcher(q, []),
-      });
-      return;
-    }
-    set({ isSwitcherLoading: true, switcherError: null });
-    try {
-      const results = await searchFiles(q, 20);
-      if (!isSwitcherSeqCurrent(seq)) return; // stale response, discard
-      set({
-        switcherResults: results,
-        switcherSelectedIndex: 0,
-        isSwitcherLoading: false,
-        switcherCanCreate: canCreateSwitcher(q, results),
-      });
-    } catch (err) {
-      if (!isSwitcherSeqCurrent(seq)) return;
-      console.error("[search] search_files error:", err);
-      set({ isSwitcherLoading: false, switcherError: "File search failed." });
-    }
-  },
+  runSwitcher: (query) =>
+    runResultQuery(
+      set,
+      {
+        next: nextSwitcherSeq,
+        isCurrent: isSwitcherSeqCurrent,
+        fetch: (q) => searchFiles(q, 20),
+        onSkip: (q) => ({
+          switcherResults: [],
+          switcherSelectedIndex: 0,
+          isSwitcherLoading: false,
+          switcherError: null,
+          switcherCanCreate: canCreateSwitcher(q, []),
+        }),
+        onStart: () => ({ isSwitcherLoading: true, switcherError: null }),
+        onSuccess: (results, q) => ({
+          switcherResults: results,
+          switcherSelectedIndex: 0,
+          isSwitcherLoading: false,
+          switcherCanCreate: canCreateSwitcher(q, results),
+        }),
+        onError: () => ({
+          isSwitcherLoading: false,
+          switcherError: "File search failed.",
+        }),
+        label: "[search] search_files error",
+      },
+      query,
+    ),
 
   switcherSelectNext: () => {
     const { switcherSelectedIndex, switcherResults, switcherCanCreate } = get();
