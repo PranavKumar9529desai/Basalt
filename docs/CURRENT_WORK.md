@@ -47,13 +47,20 @@ Open regressions to fix:
 - Graph drag is broken: CEF `browser_info_manager` "Timeout of new browser
   info response" errors, GPU-pick `readPixels` path stalls, benchmark
   drag phase times out at 30 s. Pan/zoom work.
-- `window.devicePixelRatio === 1` although Hyprland reports `scale: 1.25`.
-  T3 α does not propagate compositor fractional scale; Chromium ignores
-  `--force-device-scale-factor` on Ozone/Wayland (upstream
-  issues.chromium.org/40604649). We forward the detected scale via
-  `--force-device-scale-factor` from `platform::scale_factor()`
-  (hyprctl/wlr-randr/kscreen-doctor/GDK_SCALE) as a bridge, but on
-  Wayland it is a no-op until upstream lands scale propagation.
+- ~~`window.devicePixelRatio === 1` although Hyprland reports `scale: 1.25`~~
+  **fixed 2026-10-10.** The blocker was misdiagnosed as the Wayland
+  no-op at issues.chromium.org/40604649. That bug is about native
+  Ozone/**Wayland**, and `tauri-runtime-cef` forces `--ozone-platform=x11`
+  on Linux unconditionally (`runtime.rs`, "Force X11 usage on Linux"), so a
+  Wayland session presents an **X11/XWayland** surface where the switch is
+  honoured. The real cause was `platform::scale_factor()` early-returning
+  `None` whenever `WAYLAND_DISPLAY` was set — which disabled detection for
+  exactly the Hyprland users who needed it. The gate is gone; the detected
+  factor is now always forwarded.
+  Measured: a 200 CSS px box rasterises at **200 device px** without the
+  switch and **250 device px** with `--force-device-scale-factor=1.25`, i.e.
+  1 CSS px == 1 logical px. Cost: one `hyprctl`/`wlr-randr`/`kscreen-doctor`
+  probe (~26 ms) before CEF init.
 
 ### 4. Known UI deltas under CEF
 

@@ -15,20 +15,20 @@ pub fn init() {
 #[cfg(not(target_os = "linux"))]
 pub fn init() {}
 
-/// Returns the compositor-configured scale factor (e.g. 1.25) that T3's CEF
-/// runtime fails to propagate from the window server. Detection is best-effort
-/// across Hyprland/wlroots/KDE and env fallbacks; `None` means leave CEF at its
-/// default behaviour.
+/// Returns the compositor-configured scale factor (e.g. 1.25) to feed CEF via
+/// `--force-device-scale-factor`.
+///
+/// Needed under Wayland too: `tauri-runtime-cef` pins the Ozone backend to X11
+/// unconditionally ("Force X11 usage on Linux"), so a Wayland session still
+/// presents an X11/XWayland surface. Chromium's X11 backend never reads the
+/// compositor's fractional scale — a 1.25 panel arrives at the X screen as
+/// 1920x1080, so the app rasterises 1 device px per CSS px and draws everything
+/// 0.8x too small. X11 honours the switch, so forwarding the detected factor
+/// repairs layout, font rasterisation and pointer mapping at once.
+/// `issues.chromium.org/40604649` (switch ignored) is about native
+/// Ozone/**Wayland** — a backend this runtime never selects.
 #[cfg(target_os = "linux")]
 pub fn scale_factor() -> Option<f32> {
-    // TEMP bridge — see the `--force-device-scale-factor` note in lib.rs: the
-    // flag is a documented no-op on Ozone/Wayland (issues.chromium.org/40604649),
-    // and the `hyprctl` probe costs ~26 ms of the pre-CEF boot window. Skip the
-    // probe under Wayland; the switch is still passed on X11 and other backends
-    // where it takes effect. Remove when upstream propagates fractional scale.
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        return None;
-    }
     linux::detect_scale_factor()
 }
 
