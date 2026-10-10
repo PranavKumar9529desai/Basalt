@@ -9,6 +9,8 @@ export {
   basename,
   extensionOf,
   getVaultRelativePath,
+  LEAF_EXTENSIONS,
+  type ExtensionLeafKind,
   isCalendarPath,
   isCanvasPath,
   isDrawingPath,

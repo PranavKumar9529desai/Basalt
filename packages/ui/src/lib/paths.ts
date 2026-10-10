@@ -94,48 +94,59 @@ export function segmentsOf(path: string): string[] {
 }
 
 /**
- * Checks if a path or filename ends with a Markdown extension (`.md`). Case-insensitive.
+ * The extension → leaf-kind contract. THE single source of truth for which
+ * file extensions open as which surface.
+ *
+ * Both consumers below derive from it, so a kind can never drift between
+ * them — which is exactly what happened when the `leafRegistry` descriptors
+ * in `app-shell/registrations.ts` and the `is<Kind>Path` predicates each
+ * carried their own copy of this list (`.drawing.md` and `.kanban.md` were
+ * registered in one and not the other, so the two answered differently).
+ *
+ * Order is longest-first where a kind has compound extensions: consumers that
+ * match greedily must prefer `.excalidraw.md` over `.excalidraw`.
  */
+export const LEAF_EXTENSIONS = {
+  markdown: [".md", ".markdown"],
+  canvas: [".canvas"],
+  drawing: [".excalidraw.md", ".drawing.md", ".excalidraw"],
+  kanban: [".kanban.md", ".kanban"],
+  calendar: [".calendar.md"],
+} as const;
+
+/** A leaf kind that owns file extensions (excludes extensionless kinds like graph). */
+export type ExtensionLeafKind = keyof typeof LEAF_EXTENSIONS;
+
+/** True when the path ends with one of the kind's extensions. Case-insensitive. */
+function hasLeafExtension(path: string, kind: ExtensionLeafKind): boolean {
+  if (!path) return false;
+  const lower = path.toLowerCase();
+  return LEAF_EXTENSIONS[kind].some((ext) => lower.endsWith(ext.toLowerCase()));
+}
+
+/** True when the path ends with a Markdown extension (`.md`, `.markdown`). */
 export function isMarkdownPath(path: string): boolean {
-  if (!path) return false;
-  return /\.md$/i.test(path);
+  return hasLeafExtension(path, "markdown");
 }
 
-/**
- * Checks if a path or filename ends with a Canvas extension (`.canvas`). Case-insensitive.
- */
+/** True when the path ends with a Canvas extension (`.canvas`). */
 export function isCanvasPath(path: string): boolean {
-  if (!path) return false;
-  return /\.canvas$/i.test(path);
+  return hasLeafExtension(path, "canvas");
 }
 
-/**
- * Checks if a path or filename is a Drawing document (`.excalidraw.md`,
- * `.drawing.md`, or `.excalidraw`). Case-insensitive.
- */
+/** True when the path is a Drawing document (`.excalidraw.md`, `.drawing.md`, `.excalidraw`). */
 export function isDrawingPath(path: string): boolean {
-  if (!path) return false;
-  return (
-    /\.excalidraw\.md$/i.test(path) ||
-    /\.drawing\.md$/i.test(path) ||
-    /\.excalidraw$/i.test(path)
-  );
+  return hasLeafExtension(path, "drawing");
 }
 
-/**
- * Checks if a path or filename is a Kanban board (`.kanban.md` or `.kanban`). Case-insensitive.
- */
+/** True when the path is a Kanban board (`.kanban.md`, `.kanban`). */
 export function isKanbanPath(path: string): boolean {
-  if (!path) return false;
-  return /\.kanban\.md$/i.test(path) || /\.kanban$/i.test(path);
+  return hasLeafExtension(path, "kanban");
 }
 
-/**
- * Checks if a path or filename is a Calendar document (`.calendar.md`). Case-insensitive.
- */
+/** True when the path is a Calendar document (`.calendar.md`). */
 export function isCalendarPath(path: string): boolean {
-  if (!path) return false;
-  return /\.calendar\.md$/i.test(path);
+  return hasLeafExtension(path, "calendar");
 }
 
 /**

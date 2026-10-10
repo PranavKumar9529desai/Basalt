@@ -13,6 +13,7 @@ import {
   IconArtboard,
   IconNetwork,
 } from "@tabler/icons-react";
+import { LEAF_EXTENSIONS } from "@workspace/ui";
 import {
   leafRegistry,
   previewRegistry,
@@ -205,7 +206,7 @@ leafRegistry.register({
   type: "markdown",
   name: "Markdown",
   icon: IconFileText,
-  extensions: [".md", ".markdown"],
+  extensions: [...LEAF_EXTENSIONS.markdown],
   component: MarkdownLeaf,
 });
 leafRegistry.register({
@@ -219,28 +220,28 @@ leafRegistry.register({
   type: "canvas",
   name: "Canvas",
   icon: IconArtboard,
-  extensions: [".canvas"],
+  extensions: [...LEAF_EXTENSIONS.canvas],
   component: Canvas,
 });
 leafRegistry.register({
   type: "drawing",
   name: "Drawing",
   icon: IconPencil,
-  extensions: [".excalidraw.md", ".drawing.md", ".excalidraw"],
+  extensions: [...LEAF_EXTENSIONS.drawing],
   component: Drawing,
 });
 leafRegistry.register({
   type: "kanban",
   name: "Kanban",
   icon: IconLayoutKanban,
-  extensions: [".kanban.md", ".kanban"],
+  extensions: [...LEAF_EXTENSIONS.kanban],
   component: Kanban,
 });
 leafRegistry.register({
   type: "calendar",
   name: "Calendar",
   icon: IconCalendar,
-  extensions: [".calendar.md"],
+  extensions: [...LEAF_EXTENSIONS.calendar],
   component: EventCalendar,
 });
 

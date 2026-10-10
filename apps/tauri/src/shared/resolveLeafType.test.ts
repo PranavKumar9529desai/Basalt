@@ -4,6 +4,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
 
+import { LEAF_EXTENSIONS, type ExtensionLeafKind } from "@workspace/ui";
 import { leafRegistry } from "@workspace/views";
 import { resolveLeafType } from "./resolveLeafType";
 import { invoke } from "@tauri-apps/api/core";
@@ -14,36 +15,24 @@ describe("resolveLeafType", () => {
   beforeAll(() => {
     // The app-shell registrations never run under vitest; populate the
     // singleton with the real leaf types so leafTypeForPath works.
-    leafRegistry.register({
-      type: "markdown",
-      name: "Markdown",
-      extensions: [".md", ".markdown"],
-      component: () => null,
-    });
-    leafRegistry.register({
-      type: "drawing",
-      name: "Drawing",
-      extensions: [".drawing.md", ".excalidraw.md", ".excalidraw"],
-      component: () => null,
-    });
-    leafRegistry.register({
-      type: "kanban",
-      name: "Kanban",
-      extensions: [],
-      component: () => null,
-    });
-    leafRegistry.register({
-      type: "canvas",
-      name: "Canvas",
-      extensions: [".canvas"],
-      component: () => null,
-    });
-    leafRegistry.register({
-      type: "calendar",
-      name: "Calendar",
-      extensions: [],
-      component: () => null,
-    });
+    // Same single source as app-shell/registrations.ts, so the fixture can no
+    // longer drift from production the way it did (kanban registered [] there
+    // while production registered .kanban.md/.kanban).
+    const kinds: ExtensionLeafKind[] = [
+      "markdown",
+      "canvas",
+      "drawing",
+      "kanban",
+      "calendar",
+    ];
+    for (const type of kinds) {
+      leafRegistry.register({
+        type,
+        name: type,
+        extensions: [...LEAF_EXTENSIONS[type]],
+        component: () => null,
+      });
+    }
   });
 
   beforeEach(() => {

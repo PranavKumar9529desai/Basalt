@@ -69,7 +69,9 @@ describe("paths utility", () => {
     it("identifies markdown files case-insensitively", () => {
       expect(isMarkdownPath("note.md")).toBe(true);
       expect(isMarkdownPath("note.MD")).toBe(true);
-      expect(isMarkdownPath("note.markdown")).toBe(false);
+      // .markdown is registered for the markdown leaf in LEAF_EXTENSIONS
+      // (same source as app-shell/registrations.ts), so the predicate agrees.
+      expect(isMarkdownPath("note.markdown")).toBe(true);
       expect(isMarkdownPath("note.canvas")).toBe(false);
       expect(isMarkdownPath("")).toBe(false);
     });
