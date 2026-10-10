@@ -134,7 +134,8 @@ Optimize TTI on the CEF branch:
    vault, no filesystem access), the cold path walks on the background
    `cache-loader`, and the boot path's only filesystem probe is
    `cached_note_count`. Kept for the record: the CEF-zygote placement constraint
-   below is still true, and `config::last_vault_path_from_disk()` is now dead code.
+   below is still true; `config::last_vault_path_from_disk()` was dead code
+   and was deleted in `d8c0e814`.
    The 25k `fast_scan_flat_tree` (340–450 ms) used to run inside `perform_boot`,
    serialized against the `boot` invoke, then moved to its own `tree-walk` thread
    consumed via `rust:tree_walk_prestarted`. Placement was corrected once: it

@@ -299,23 +299,21 @@ pub fn start_fused_indexing(
             }
 
             // Prune orphan tags and persist VaultDb
-            if generation_arc.load(Ordering::Relaxed) == generation {
-                let vault_clone = {
-                    if let Ok(mut vault_guard) = vault_arc.write() {
-                        vault_guard.prune_orphan_tags();
-                        Some(vault_guard.clone())
-                    } else {
-                        None
-                    }
-                };
+            let vault_clone = {
+                if let Ok(mut vault_guard) = vault_arc.write() {
+                    vault_guard.prune_orphan_tags();
+                    Some(vault_guard.clone())
+                } else {
+                    None
+                }
+            };
 
-                if let Some(vault) = vault_clone {
-                    // Persist to ACID VaultDb (ADR-052)
-                    let redb_file = db_path(&app_handle, &vault_path);
-                    if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-                        if let Err(e) = db.persist_vault(&vault) {
-                            eprintln!("[vault-db] fused-index persist failed: {e}");
-                        }
+            if let Some(vault) = vault_clone {
+                // Persist to ACID VaultDb (ADR-052)
+                let redb_file = db_path(&app_handle, &vault_path);
+                if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                    if let Err(e) = db.persist_vault(&vault) {
+                        eprintln!("[vault-db] fused-index persist failed: {e}");
                     }
                 }
             }

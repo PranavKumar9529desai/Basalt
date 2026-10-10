@@ -85,12 +85,3 @@ export interface SettingSectionDef {
    */
   specs?: SettingItemSpec[];
 }
-
-/** One searchable record in the settings deep-search index (ADR-030 §5). */
-export interface SettingSearchEntry {
-  sectionId: string;
-  sectionLabel: string;
-  itemName: string;
-  itemDescription?: string;
-  keywords: string[];
-}

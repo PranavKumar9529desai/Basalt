@@ -3,7 +3,6 @@ import { create } from "zustand";
 import {
   listPlugins,
   pluginPromptResult,
-  runPluginCommand,
   setPluginEnabled,
 } from "./lib/api";
 import type {
@@ -79,15 +78,6 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
     } catch (err) {
       console.error("[plugins] set_plugin_enabled error:", err);
       set({ error: "Failed to toggle plugin." });
-    }
-  },
-
-  runCommand: async (commandId: string) => {
-    try {
-      await runPluginCommand(commandId);
-    } catch (err) {
-      console.error("[plugins] run_plugin_command error:", err);
-      set({ error: "Failed to run plugin command." });
     }
   },
 
