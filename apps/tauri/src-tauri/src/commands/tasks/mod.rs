@@ -17,7 +17,7 @@ use basalt_tables::{
 };
 use basalt_task::{
     build_task_line, next_in_cycle, parse_task_line, priority_from_name, status_from_name,
-    status_symbol, OwnedSignifiers, TaskLineParts, DEFAULT_STATUS_CYCLE,
+    status_symbol, OwnedSignifiers, TaskLineParts, TaskOverrides, DEFAULT_STATUS_CYCLE,
 };
 use basalt_vault::Vault;
 use serde::Deserialize;
@@ -169,35 +169,18 @@ fn toggle_task_blocking(
     };
     let next = next_in_cycle(parsed.status, &cycle);
 
-    let depends_on: Vec<String> = parsed
-        .signifiers
-        .depends_on
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let new_line = replace_line(
-        &content,
-        line_number,
-        &build_task_line(&TaskLineParts {
-            indent: parsed.indent,
-            status: next,
-            description: &parsed.description,
-            priority: parsed.signifiers.priority,
-            created: parsed.signifiers.created,
-            due: parsed.signifiers.due,
-            scheduled: parsed.signifiers.scheduled,
-            start: parsed.signifiers.start,
-            done: parsed.signifiers.done,
-            cancelled: parsed.signifiers.cancelled,
-            recurrence: parsed.signifiers.recurrence.as_deref(),
-            id: parsed.signifiers.id,
-            depends_on: &depends_on,
-            on_completion: parsed.signifiers.on_completion,
-            tags: None,
-        }),
-    );
+    // Preserve every signifier (tags included — this path used to pass
+    // tags: None and silently dropped them) and change only the status.
+    let new_line = build_task_line(&TaskLineParts::from_parsed(
+        &parsed,
+        TaskOverrides {
+            status: Some(next),
+            ..Default::default()
+        },
+    ));
+    let new_content = replace_line(&content, line_number, &new_line);
 
-    write_and_reindex(&abs, &new_line, &path, &st)?;
+    write_and_reindex(&abs, &new_content, &path, &st)?;
 
     Ok(next.name().to_string())
 }
@@ -245,34 +228,25 @@ fn update_task_blocking(input: UpdateTaskInput, st: TaskWriteState) -> AppResult
         .filter(|s| !s.is_empty())
         .unwrap_or(&parsed.description);
 
-    let depends_on: Vec<String> = parsed
-        .signifiers
-        .depends_on
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let new_line = build_task_line(&TaskLineParts {
-        indent: parsed.indent,
-        status: new_status,
-        description: new_desc,
-        priority: new_priority,
-        created: parsed.signifiers.created,
-        due: clearable(input.due.as_deref(), parsed.signifiers.due),
-        scheduled: clearable(input.scheduled.as_deref(), parsed.signifiers.scheduled),
-        start: clearable(input.start.as_deref(), parsed.signifiers.start),
-        done: parsed.signifiers.done,
-        cancelled: parsed.signifiers.cancelled,
-        recurrence: clearable(
-            input.recurrence.as_deref(),
-            parsed.signifiers.recurrence.as_deref(),
-        ),
-        id: parsed.signifiers.id,
-        depends_on: &depends_on,
-        on_completion: parsed.signifiers.on_completion,
-        tags: stripped_tags(input.tags.as_deref())
-            .or_else(|| non_empty_tags(&parsed.signifiers.tags))
-            .as_deref(),
-    });
+    // Anything the modal does not edit is preserved by `from_parsed`
+    // (created/done/cancelled, id, dependencies, on-completion, tags);
+    // the overrides below carry only the fields the modal can change,
+    // where an empty string means "clear".
+    let tags: Vec<&str> = stripped_tags(input.tags.as_deref())
+        .unwrap_or_else(|| parsed.signifiers.tags.clone());
+    let new_line = build_task_line(&TaskLineParts::from_parsed(
+        &parsed,
+        TaskOverrides {
+            status: Some(new_status),
+            description: Some(new_desc),
+            priority: new_priority,
+            due: clearable(input.due.as_deref()),
+            scheduled: clearable(input.scheduled.as_deref()),
+            start: clearable(input.start.as_deref()),
+            recurrence: clearable(input.recurrence.as_deref()),
+            tags: Some(&tags),
+        },
+    ));
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 
@@ -375,32 +349,24 @@ fn replace_line(content: &str, line_number: usize, new_line: &str) -> String {
     out
 }
 
-/// Strip leading `#` from tags (the serializer re-adds it). `None` when no
-/// tags are supplied.
-fn stripped_tags(tags: Option<&[String]>) -> Option<Vec<String>> {
+/// Strip leading `#` from tags (the serializer re-adds it). `None` when the
+/// modal supplied none — the caller then preserves the parsed tags.
+fn stripped_tags<'a>(tags: Option<&'a [String]>) -> Option<Vec<&'a str>> {
     tags.map(|t| {
         t.iter()
-            .map(|s| s.trim_start_matches('#').to_string())
+            .map(|s| s.trim_start_matches('#'))
             .filter(|s| !s.is_empty())
             .collect()
     })
 }
 
-/// Tags as `Some(Vec)` only when non-empty (fallback path for update).
-fn non_empty_tags(tags: &[&str]) -> Option<Vec<String>> {
-    if tags.is_empty() {
-        None
-    } else {
-        Some(tags.iter().map(|s| s.to_string()).collect())
-    }
-}
-
-/// `input` (with `""` meaning "clear") else the existing value.
-fn clearable<'a>(input: Option<&'a str>, existing: Option<&'a str>) -> Option<&'a str> {
+/// `input` (with `""` meaning "clear") as an override tri-state:
+/// `None` keeps the parsed value, `Some(None)` clears, `Some(Some(v))` sets.
+fn clearable(input: Option<&str>) -> Option<Option<&str>> {
     match input {
-        Some("") => None,
-        Some(v) => Some(v),
-        None => existing,
+        Some("") => Some(None),
+        Some(v) => Some(Some(v)),
+        None => None,
     }
 }
 

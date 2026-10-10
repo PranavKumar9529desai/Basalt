@@ -9,7 +9,7 @@
 
 use basalt_types::TaskStatus;
 
-use crate::signifiers::{is_signifier_token, parse_signifiers, status_from_symbol, Signifiers};
+use crate::signifiers::{parse_signifiers, status_from_symbol, Signifiers};
 
 // Extracted marker validation from parse_task_line to reduce nesting
 // in the main parser and make the validation logic self-documenting.
@@ -88,19 +88,12 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
 
     let signifiers = parse_signifiers(raw_desc);
 
-    // Description = everything before the first signifier token —
-    // signifiers are leaf suffixes in the canonical layout, so an
-    // authoring round-trip never duplicates them.
-    let mut description = String::new();
-    for token in raw_desc
-        .split_whitespace()
-        .take_while(|t| !is_signifier_token(t))
-    {
-        if !description.is_empty() {
-            description.push(' ');
-        }
-        description.push_str(token);
-    }
+    // Description = every non-signifier word, in order: prose may follow
+    // signifiers as well as precede them, and truncating at the first
+    // signifier dropped that tail on every round-trip (the task write
+    // commands re-serialize through this value). The parser loop consumes
+    // signifier values itself, so they never land here.
+    let description = signifiers.description.clone();
 
     Some(TaskLineRef {
         indent,

@@ -12,6 +12,7 @@ use basalt_types::task::{
 };
 use basalt_types::{TaskPriority, TaskStatus};
 
+use crate::line::TaskLineRef;
 use crate::signifiers::{priority_emoji, status_symbol};
 
 /// Parts of a task line — assembled by [`build_task_line`].
@@ -29,9 +30,11 @@ pub struct TaskLineParts<'a> {
     pub cancelled: Option<&'a str>,
     pub recurrence: Option<&'a str>,
     pub id: Option<&'a str>,
-    pub depends_on: &'a [String],
+    pub depends_on: &'a [&'a str],
     pub on_completion: Option<&'a str>,
-    pub tags: Option<&'a [String]>,
+    /// Tags without the leading `#`. An empty slice writes no tags — the
+    /// same output the old `Option` produced with `None`.
+    pub tags: &'a [&'a str],
 }
 
 /// Build the canonical checkbox line for `parts`.
@@ -62,14 +65,74 @@ pub fn build_task_line(parts: &TaskLineParts<'_>) -> String {
         append_signifier(&mut out, DEPENDS_ON, Some(dep));
     }
     append_signifier(&mut out, ON_COMPLETION, parts.on_completion);
-    if let Some(tags) = parts.tags {
-        for tag in tags {
-            // Tags are stored without '#'; the serializer adds it.
-            out.push_str(" #");
-            out.push_str(tag.trim_start_matches('#'));
-        }
+    for tag in parts.tags {
+        // Tags are stored without '#'; the serializer adds it.
+        out.push_str(" #");
+        out.push_str(tag.trim_start_matches('#'));
     }
     out
+}
+
+/// Overrides for [`TaskLineParts::from_parsed`]. Every field defaults to
+/// "keep what the parsed line had", so preservation is the default and a
+/// caller states only what it changes.
+///
+/// Fields the UI can *clear* use `Option<Option<&str>>`:
+/// `None` keeps the parsed value, `Some(None)` clears it, `Some(Some(v))`
+/// replaces it — the same tri-state the command layer's `clearable`
+/// already computes from its input.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TaskOverrides<'a> {
+    pub status: Option<TaskStatus>,
+    pub description: Option<&'a str>,
+    pub priority: Option<TaskPriority>,
+    pub due: Option<Option<&'a str>>,
+    pub scheduled: Option<Option<&'a str>>,
+    pub start: Option<Option<&'a str>>,
+    pub recurrence: Option<Option<&'a str>>,
+    /// Replace the parsed tags. `None` keeps them (the round-trip fix:
+    /// a toggle used to pass no tags and silently drop every `#tag`).
+    pub tags: Option<&'a [&'a str]>,
+}
+
+impl TaskLineParts<'_> {
+    /// Round-trip constructor: start from what the parsed line carried, then
+    /// apply the overrides. Every signifier not named in `overrides` is
+    /// preserved verbatim, so callers cannot forget one.
+    #[must_use]
+    pub fn from_parsed<'a>(
+        parsed: &'a TaskLineRef<'a>,
+        overrides: TaskOverrides<'a>,
+    ) -> TaskLineParts<'a> {
+        /// `None` keeps the parsed value; `Some(inner)` uses it (clearing
+        /// when the inner is `None`).
+        fn keep<T: Copy>(o: Option<T>, existing: T) -> T {
+            o.unwrap_or(existing)
+        }
+        let clearable =
+            |o: Option<Option<&'a str>>, existing: Option<&'a str>| o.unwrap_or(existing);
+
+        TaskLineParts {
+            indent: parsed.indent,
+            status: keep(overrides.status, parsed.status),
+            description: keep(overrides.description, &parsed.description),
+            priority: overrides.priority.or(parsed.signifiers.priority),
+            created: parsed.signifiers.created,
+            due: clearable(overrides.due, parsed.signifiers.due),
+            scheduled: clearable(overrides.scheduled, parsed.signifiers.scheduled),
+            start: clearable(overrides.start, parsed.signifiers.start),
+            done: parsed.signifiers.done,
+            cancelled: parsed.signifiers.cancelled,
+            recurrence: clearable(
+                overrides.recurrence,
+                parsed.signifiers.recurrence.as_deref(),
+            ),
+            id: parsed.signifiers.id,
+            depends_on: &parsed.signifiers.depends_on,
+            on_completion: parsed.signifiers.on_completion,
+            tags: overrides.tags.unwrap_or(&parsed.signifiers.tags),
+        }
+    }
 }
 
 /// Append ` <emoji><value>` when `value` is present.
@@ -87,7 +150,7 @@ mod tests {
     use crate::line::parse_task_line;
     use basalt_types::TaskStatus;
 
-    fn parts(tags: Option<&[String]>) -> TaskLineParts<'_> {
+    fn parts<'a>(tags: &'a [&'a str]) -> TaskLineParts<'a> {
         TaskLineParts {
             indent: "",
             status: TaskStatus::Todo,
@@ -109,8 +172,8 @@ mod tests {
 
     #[test]
     fn serializes_canonical_layout() {
-        let tags = [String::from("release"), String::from("#ops")];
-        let line = build_task_line(&parts(Some(&tags)));
+        let tags = ["release", "#ops"];
+        let line = build_task_line(&parts(&tags));
         assert_eq!(
             line,
             "- [ ] Ship release ⏫ 📅2024-02-01 ⏳2024-01-25 🛫2024-01-20 🔁every 2 weeks #release #ops"
@@ -118,9 +181,78 @@ mod tests {
     }
 
     #[test]
+    fn from_parsed_preserves_every_signifier_by_default() {
+        // The toggle round-trip used to pass tags: None, which silently
+        // dropped every #tag from the rewritten line.
+        let src = "- [ ] Ship 🔺 v2 📅2024-02-01 🔁every week #release #ops ⛔a-1 🆔ship-1 🏁delete";
+        let parsed = parse_task_line(src).unwrap();
+        let line = build_task_line(&TaskLineParts::from_parsed(
+            &parsed,
+            TaskOverrides {
+                status: Some(TaskStatus::Done),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(
+            line,
+            "- [x] Ship v2 🔺 📅2024-02-01 🔁every week 🆔ship-1 ⛔a-1 🏁delete #release #ops"
+        );
+        // Re-parsing the result yields the same signifiers.
+        let reparsed = parse_task_line(&line).unwrap();
+        assert_eq!(reparsed.status, TaskStatus::Done);
+        assert_eq!(reparsed.signifiers.tags, parsed.signifiers.tags);
+        assert_eq!(
+            reparsed.signifiers.depends_on,
+            parsed.signifiers.depends_on
+        );
+        assert_eq!(reparsed.signifiers.id, parsed.signifiers.id);
+        assert_eq!(
+            reparsed.signifiers.priority,
+            Some(TaskPriority::Highest)
+        );
+    }
+
+    #[test]
+    fn from_parsed_keeps_prose_after_signifiers() {
+        // Prose trailing a signifier is part of the description; a
+        // round-trip that truncated at the first signifier dropped it.
+        let src = "- [ ] Ship 🔺 v2 now";
+        let parsed = parse_task_line(src).unwrap();
+        assert_eq!(parsed.description, "Ship v2 now");
+        let line = build_task_line(&TaskLineParts::from_parsed(
+            &parsed,
+            TaskOverrides::default(),
+        ));
+        assert_eq!(line, "- [ ] Ship v2 now 🔺");
+    }
+
+    #[test]
+    fn from_parsed_overrides_can_clear_and_replace() {
+        let src = "- [ ] Task 📅2024-02-01 #keep";
+        let parsed = parse_task_line(src).unwrap();
+        let replaced = build_task_line(&TaskLineParts::from_parsed(
+            &parsed,
+            TaskOverrides {
+                due: Some(Some("2025-03-03")),
+                tags: Some(&["other"]),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(replaced, "- [ ] Task 📅2025-03-03 #other");
+        let cleared = build_task_line(&TaskLineParts::from_parsed(
+            &parsed,
+            TaskOverrides {
+                due: Some(None),
+                ..Default::default()
+            },
+        ));
+        assert_eq!(cleared, "- [ ] Task #keep");
+    }
+
+    #[test]
     fn round_trip_is_lossless() {
-        let tags = [String::from("release"), String::from("#ops")];
-        let p = parts(Some(&tags));
+        let tags = ["release", "#ops"];
+        let p = parts(&tags);
         let line = build_task_line(&p);
         let parsed = parse_task_line(&line).unwrap();
         assert_eq!(parsed.status, TaskStatus::Todo);
@@ -150,7 +282,7 @@ mod tests {
             id: None,
             depends_on: &[],
             on_completion: None,
-            tags: None,
+            tags: &[],
         });
         assert_eq!(line, "  - [/] WIP ⏬");
     }
@@ -170,9 +302,9 @@ mod tests {
             cancelled: None,
             recurrence: Some("every week"),
             id: Some("deploy-1"),
-            depends_on: &["build-3".to_string()],
+            depends_on: &["build-3"],
             on_completion: Some("keep"),
-            tags: None,
+            tags: &[],
         });
         let parsed = parse_task_line(&line).unwrap();
         assert_eq!(parsed.status, TaskStatus::Done);
@@ -201,7 +333,7 @@ mod tests {
             id: None,
             depends_on: &[],
             on_completion: None,
-            tags: None,
+            tags: &[],
         });
         assert_eq!(line, "- [ ] ");
     }

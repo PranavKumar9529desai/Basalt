@@ -19,7 +19,7 @@ struct Case {
     compare_description: bool,
 }
 
-/// A body with no signifier tokens: both grammars agree on the description.
+/// A body with no signifier tokens.
 const fn prose(status_char: char, body: &'static str) -> Case {
     Case {
         status_char,
@@ -37,7 +37,7 @@ const fn with_signifiers(status_char: char, body: &'static str) -> Case {
     Case {
         status_char,
         body,
-        compare_description: false,
+        compare_description: true,
     }
 }
 

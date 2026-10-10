@@ -135,6 +135,12 @@ pub fn priority_from_name(name: &str) -> Option<TaskPriority> {
 /// scanner and the query engine.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Signifiers<'a> {
+    /// All non-signifier words, in source order, single-space separated —
+    /// signifier *values* excluded because their arms consume them. This is
+    /// the full description: a task line may carry prose both before and
+    /// after its signifiers (`Ship 🔺 v2 now`), and a round-trip that
+    /// truncated at the first signifier silently dropped the tail.
+    pub description: String,
     pub priority: Option<TaskPriority>,
     pub created: Option<&'a str>,
     pub due: Option<&'a str>,
@@ -275,14 +281,22 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
             // #tag — stored without the '#' and terminated at the shared
             // boundary (`basalt-types::task::tag_name_after_hash`), so
             // `#tag.` yields `tag` exactly like the fused scanner.
+            // Whatever follows the boundary (the '.' in `#hex.`) stays in
+            // the description, matching the scanner's leftover runs.
             Some(emoji) if emoji == TAG => {
-                let name = token_name_after_hash(token);
+                let (name, rest) = split_tag_token(token);
                 if !name.is_empty() {
                     out.tags.push(name);
                 }
+                push_description(&mut out.description, rest);
                 i += 1;
             }
-            _ => i += 1,
+            // Plain word — part of the description. Signifier values never
+            // reach here: their arms consumed them above.
+            _ => {
+                push_description(&mut out.description, token);
+                i += 1;
+            }
         }
     }
     out
@@ -300,15 +314,28 @@ fn signifier_emoji(token: &str) -> Option<&'static str> {
 
 const TAG: &str = "#";
 
-/// Tag name from a whole token: strip the leading `#`, then apply the shared
-/// boundary rule from `basalt-types` (stops at punctuation, keeps `/` for
-/// nested tags) — the same rule the fused scanner uses.
-fn token_name_after_hash(token: &str) -> &str {
+/// Split a `#tag` token into its tag name and the remainder that follows
+/// the shared boundary rule (`#hex.` → `("hex", ".")`). An empty name means
+/// the token was not a tag (`#` alone, or `#` followed by punctuation).
+fn split_tag_token(token: &str) -> (&str, &str) {
     let after = token.strip_prefix(TAG).unwrap_or(token);
     let name = basalt_types::task::tag_name_after_hash(after.as_bytes());
     // Safe: the boundary rule only advances over ASCII/complete-char bytes,
     // so the cut is a char boundary.
-    std::str::from_utf8(name).unwrap_or("")
+    let name = std::str::from_utf8(name).unwrap_or("");
+    (name, &after[name.len()..])
+}
+
+/// Append a description word with a single-space separator (the same
+/// whitespace collapse the fused scanner applies to its runs).
+fn push_description(description: &mut String, word: &str) {
+    if word.is_empty() {
+        return;
+    }
+    if !description.is_empty() {
+        description.push(' ');
+    }
+    description.push_str(word);
 }
 
 fn is_priority_emoji(emoji: &str) -> bool {
