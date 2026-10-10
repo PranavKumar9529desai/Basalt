@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 /** Preview cache cap. Eviction is insertion-order (Map preserves it). */
 const CACHE_MAX = 50;
 
-export interface CachedPreviewOptions<T> {
+interface CachedPreviewOptions<T> {
   /** The caller's typed cache, shared across instances of this preview. */
   cache: Map<string, T>;
   /** Load the document for this preview. Resolves `null` when the document
@@ -35,24 +35,10 @@ export interface CachedPreviewOptions<T> {
   emptyMessage?: string;
 }
 
-export interface CachedPreviewResult<T> {
+interface CachedPreviewResult<T> {
   value: T | null;
   loading: boolean;
   error: string | null;
-}
-
-/** Whether this key is already cached (drives the initial loading state). */
-function isCached<T>(cache: Map<string, T>, key: string): boolean {
-  return cache.has(key);
-}
-
-/** Insert into the cache, evicting the oldest entry past `CACHE_MAX`. */
-function cachePut<T>(cache: Map<string, T>, key: string, value: T): void {
-  cache.set(key, value);
-  if (cache.size > CACHE_MAX) {
-    const firstKey = cache.keys().next().value;
-    if (firstKey) cache.delete(firstKey);
-  }
 }
 
 /**
@@ -67,7 +53,7 @@ export function useCachedPreview<T>(
   { cache, load, debounceMs = 50, label, errorMessage, emptyMessage }: CachedPreviewOptions<T>,
 ): CachedPreviewResult<T> {
   const [value, setValue] = useState<T | null>(() => cache.get(key) ?? null);
-  const [loading, setLoading] = useState<boolean>(() => !isCached(cache, key));
+  const [loading, setLoading] = useState<boolean>(() => !cache.has(key));
   const [error, setError] = useState<string | null>(null);
 
   // The loader closes over render-time state (drawing's theme mode), so hold
@@ -77,8 +63,7 @@ export function useCachedPreview<T>(
   loadRef.current = load;
 
   useEffect(() => {
-    // The component's render-phase cache check is per-render; the effect
-    // re-probes because the key may have changed under a live component.
+    // Re-probe: the key may have changed under a live component.
     const cached = cache.get(key);
     if (cached !== undefined) {
       setValue(cached);
@@ -102,7 +87,12 @@ export function useCachedPreview<T>(
             setLoading(false);
             return;
           }
-          cachePut(cache, key, loaded);
+          // LRU-50: insertion-order eviction (Map preserves it).
+          cache.set(key, loaded);
+          if (cache.size > CACHE_MAX) {
+            const firstKey = cache.keys().next().value;
+            if (firstKey) cache.delete(firstKey);
+          }
           setValue(loaded);
           setLoading(false);
         } catch (err) {

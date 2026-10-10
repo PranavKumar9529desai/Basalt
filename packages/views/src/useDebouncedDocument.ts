@@ -135,7 +135,6 @@ export function useDebouncedDocument<T>({
   return { isLoaded, markLoaded, saveNow, triggerSave };
 }
 
-
 /**
  * Document-leaf model: the load + mutate glue every stringly-typed document
  * leaf (kanban, calendar) re-implemented identically — a doc state + ref, a
@@ -149,8 +148,8 @@ export function useDebouncedDocument<T>({
  */
 export interface UseDocumentModelOptions<T> {
   tab: LeafTabInfo;
-  /** Debounce window in ms (kanban 450, calendar 450). */
-  debounceMs?: number;
+  /** Debounce window in ms. */
+  debounceMs: number;
   /** Read the document (the leaf's invoke). */
   read: () => Promise<T>;
   /** Persist the document (the leaf's invoke). */
@@ -161,7 +160,7 @@ export interface UseDocumentModelOptions<T> {
 
 export function useDocumentModel<T>({
   tab,
-  debounceMs = 450,
+  debounceMs,
   read,
   persist,
   label = "document",
@@ -169,20 +168,19 @@ export function useDocumentModel<T>({
   const [doc, setDoc] = useState<T | null>(null);
   const docRef = useRef<T | null>(null);
 
-  // Latest injected seams, so a reload or unmount flush reads the freshest
-  // closures rather than re-arming on identity churn.
+  // `read` is inline in every caller, so hold the latest in a ref: a new
+  // identity must not re-arm the load. `persist` goes straight through —
+  // `useDebouncedDocument` already re-refs it every render.
   const readRef = useRef(read);
   readRef.current = read;
-  const persistRef = useRef(persist);
-  persistRef.current = persist;
 
-  // Note: `docRef.current` can be null before the load resolves, so the
-  // non-null assertion is the same one both leaves used inline.
   const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument<T>({
     tab,
     debounceMs,
+    // docRef.current is null before the load resolves; the assertion is the
+    // one both leaves carried inline.
     serialize: () => docRef.current as T,
-    persist: (d) => persistRef.current(d),
+    persist,
   });
 
   /**
