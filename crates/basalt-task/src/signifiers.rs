@@ -28,17 +28,12 @@ use basalt_types::task::{
 // ---------------------------------------------------------------------------
 
 /// Checkbox character → `TaskStatus` (ADR-040 §2.2). Unknown symbols map to
-/// `Todo`, matching the scanner's treatment of `[z]`.
+/// `Todo`, matching the scanner's treatment of `[z]`. Delegates to the
+/// single authority in `basalt-types` so this parser and `basalt-parser`'s
+/// byte scanner cannot drift.
 #[must_use]
 pub fn status_from_symbol(c: char) -> TaskStatus {
-    match c {
-        ' ' => TaskStatus::Todo,
-        '/' => TaskStatus::InProgress,
-        '?' => TaskStatus::OnHold,
-        'x' | 'X' => TaskStatus::Done,
-        '-' => TaskStatus::Cancelled,
-        _ => TaskStatus::Todo,
-    }
+    TaskStatus::from_checkbox_char(c)
 }
 
 /// `TaskStatus` → its canonical checkbox character.
@@ -150,6 +145,10 @@ pub struct Signifiers<'a> {
     /// Rule text (e.g. "every week on Monday") — owned because it is the
     /// join of several source tokens in the separated form (`🔁 every week`).
     pub recurrence: Option<String>,
+    /// Whether the rule carried a trailing "when done" suffix — the flag
+    /// `TaskData` (and the fused scanner) carry, so the edit modal can show
+    /// it instead of silently dropping it.
+    pub recurrence_when_done: bool,
     pub id: Option<&'a str>,
     pub depends_on: Vec<&'a str>,
     pub on_completion: Option<&'a str>,
@@ -208,7 +207,9 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                 }
                 i += consumed;
             }
-            // Recurrence — rule text up to the next signifier token.
+            // Recurrence — rule text up to the next signifier token. A
+            // trailing "when done" suffix is flagged separately, exactly as
+            // the fused scanner does (`apply_recurrence`).
             Some(emoji) if emoji == RECURRENCE => {
                 if out.recurrence.is_none() {
                     let mut recurrence = String::new();
@@ -225,7 +226,12 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                         j += 1;
                     }
                     if !recurrence.is_empty() {
-                        out.recurrence = Some(recurrence);
+                        let (rule, when_done) = match recurrence.strip_suffix("when done") {
+                            Some(base) => (base.trim_end(), true),
+                            None => (recurrence.as_str(), false),
+                        };
+                        out.recurrence = Some(rule.to_string());
+                        out.recurrence_when_done = when_done;
                     }
                     i = j;
                 } else {
@@ -266,9 +272,14 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                     i += 1;
                 }
             }
-            // #tag — stored without the '#', matching the scanner.
+            // #tag — stored without the '#' and terminated at the shared
+            // boundary (`basalt-types::task::tag_name_after_hash`), so
+            // `#tag.` yields `tag` exactly like the fused scanner.
             Some(emoji) if emoji == TAG => {
-                out.tags.push(token.trim_start_matches('#'));
+                let name = token_name_after_hash(token);
+                if !name.is_empty() {
+                    out.tags.push(name);
+                }
                 i += 1;
             }
             _ => i += 1,
@@ -288,6 +299,17 @@ fn signifier_emoji(token: &str) -> Option<&'static str> {
 }
 
 const TAG: &str = "#";
+
+/// Tag name from a whole token: strip the leading `#`, then apply the shared
+/// boundary rule from `basalt-types` (stops at punctuation, keeps `/` for
+/// nested tags) — the same rule the fused scanner uses.
+fn token_name_after_hash(token: &str) -> &str {
+    let after = token.strip_prefix(TAG).unwrap_or(token);
+    let name = basalt_types::task::tag_name_after_hash(after.as_bytes());
+    // Safe: the boundary rule only advances over ASCII/complete-char bytes,
+    // so the cut is a char boundary.
+    std::str::from_utf8(name).unwrap_or("")
+}
 
 fn is_priority_emoji(emoji: &str) -> bool {
     matches!(

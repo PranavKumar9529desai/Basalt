@@ -482,6 +482,7 @@ dependencies = [
 name = "basalt-task"
 version = "0.1.0"
 dependencies = [
+ "basalt-parser",
  "basalt-types",
  "chrono",
  "serde",

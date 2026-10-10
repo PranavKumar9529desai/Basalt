@@ -3,9 +3,9 @@
 //! over a task line.
 
 use basalt_types::task::{
-    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
-    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
-    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
+    is_tag_name_byte, DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED,
+    DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW,
+    PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 use basalt_types::{TaskData, TaskPriority};
 use chrono::NaiveDate;
@@ -97,7 +97,9 @@ pub(crate) fn apply_signifier(
     }
     if has_at(bytes, j, end, TASK_ID) {
         let (s, e) = value_token_bounds(bytes, j + TASK_ID.len(), end);
-        if e > s {
+        // First occurrence wins — matches `basalt-task`'s `Signifiers` and
+        // Obsidian Tasks semantics.
+        if e > s && task.id.is_none() {
             task.id = Some(input[s..e].to_string());
         }
         return Some(e);
@@ -111,7 +113,8 @@ pub(crate) fn apply_signifier(
     }
     if has_at(bytes, j, end, ON_COMPLETION) {
         let (s, e) = value_token_bounds(bytes, j + ON_COMPLETION.len(), end);
-        if e > s {
+        // First occurrence wins — matches `basalt-task`'s `Signifiers`.
+        if e > s && task.on_completion.is_none() {
             task.on_completion = Some(input[s..e].to_string());
         }
         return Some(e);
@@ -240,17 +243,12 @@ pub(crate) fn value_token_bounds(bytes: &[u8], mut j: usize, end: usize) -> (usi
     (start, j)
 }
 
-/// End of the tag name after `#`. Nested tags (`#a/b`) share Obsidian's
-/// slash separator; hex colors and all-digit tokens are accepted here —
-/// whether they display as tags is the UI's call.
+/// End of the tag name after `#` — delegates the byte class to
+/// `basalt_types::task::is_tag_name_byte`, the single authority shared with
+/// `basalt-task`'s line parser (ADR-040 §2.3).
 pub(crate) fn scan_tag(bytes: &[u8], mut j: usize, end: usize) -> usize {
-    while j < end {
-        let b = bytes[j];
-        if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'/' || b > 127 {
-            j += 1;
-        } else {
-            break;
-        }
+    while j < end && is_tag_name_byte(bytes[j]) {
+        j += 1;
     }
     j
 }
@@ -259,9 +257,14 @@ pub(crate) fn has_at(bytes: &[u8], j: usize, end: usize, pat: &str) -> bool {
     j + p.len() <= end && bytes[j..j + p.len()] == *p
 }
 
-/// Whether any signifier emoji starts at `p` (boundary verified by caller).
+/// Whether any signifier starts at `p` (boundary verified by caller).
+///
+/// A word-boundary `#` counts: `basalt-task`'s `is_signifier_token` treats
+/// any `#`-prefixed token as a signifier, so the recurrence rule must stop
+/// there instead of swallowing a trailing tag into the rule text (which
+/// dropped the tag from the tag index).
 pub(crate) fn is_signifier_at(bytes: &[u8], p: usize, end: usize) -> bool {
-    SIGNIFIER_EMOJIS.iter().any(|s| has_at(bytes, p, end, s))
+    SIGNIFIER_EMOJIS.iter().any(|s| has_at(bytes, p, end, s)) || (p < end && bytes[p] == b'#')
 }
 
 #[inline]

@@ -8,3 +8,10 @@ basalt-types = { path = "../basalt-types" }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+
+[dev-dependencies]
+# Corupus parity harness only — asserts the two task grammars
+# (this crate's line parser and basalt-parser's fused scanner) agree.
+# Dev-dependency so the lib dependency direction stays
+# basalt-task → basalt-types with no cycle.
+basalt-parser = { path = "../basalt-parser" }

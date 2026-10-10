@@ -41,6 +41,33 @@ pub const SIGNIFIER_EMOJIS: &[&str] = &[
     ON_COMPLETION,
 ];
 
+/// The tag signifier (the only non-emoji signifier).
+pub const TAG: char = '#';
+
+/// Whether a byte can be part of a tag name. Nested tags (`#a/b`) keep the
+/// slash; hex colors and all-digit tokens are accepted — whether they
+/// display as tags is the UI's call. Trailing punctuation (`.` `,` `;` …)
+/// terminates the name and stays in the description.
+///
+/// THE single authority for the tag-token boundary, shared by
+/// `basalt-parser`'s byte scanner and `basalt-task`'s line parser so
+/// `#tag.` yields `tag` in both.
+#[must_use]
+pub const fn is_tag_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'/' || b > 127
+}
+
+/// Tag name from the slice starting right after `#`. Empty when nothing
+/// follows the `#` that can start a name.
+#[must_use]
+pub fn tag_name_after_hash(bytes: &[u8]) -> &[u8] {
+    let mut end = 0;
+    while end < bytes.len() && is_tag_name_byte(bytes[end]) {
+        end += 1;
+    }
+    &bytes[..end]
+}
+
 /// Checkbox status type of a task line (ADR-040 §2.2), derived from the
 /// character between `[` and `]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +109,21 @@ impl TaskStatus {
             Self::Done => "done",
             Self::Cancelled => "cancelled",
             Self::NonTask => "non_task",
+        }
+    }
+
+    /// Checkbox character → status (ADR-040 §2.2). Unknown symbols map to
+    /// `Todo`. THE single authority: `basalt-parser`'s byte scanner and
+    /// `basalt-task`'s line parser both delegate here, so the status map
+    /// cannot drift between the two task grammars.
+    #[must_use]
+    pub const fn from_checkbox_char(c: char) -> Self {
+        match c {
+            '/' => Self::InProgress,
+            '?' => Self::OnHold,
+            'x' | 'X' => Self::Done,
+            '-' => Self::Cancelled,
+            _ => Self::Todo,
         }
     }
 }

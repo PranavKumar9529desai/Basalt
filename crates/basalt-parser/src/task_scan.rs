@@ -168,15 +168,9 @@ fn push_task(meta: &mut FileMetadata, task: TaskData) {
     meta.tasks.push(task);
 }
 
-/// Checkbox status character → `TaskStatus` (ADR-040 §2.2). Unknown symbols
-/// are treated as `Todo`; their "Unknown" status name is a Phase 2 concern.
+/// Checkbox status character → `TaskStatus`. Delegates to the single
+/// authority in `basalt-types` (ADR-040 §2.2) so this scanner and
+/// `basalt-task`'s line parser cannot drift.
 fn status_from_char(c: u8) -> TaskStatus {
-    match c {
-        b' ' => TaskStatus::Todo,
-        b'/' => TaskStatus::InProgress,
-        b'?' => TaskStatus::OnHold,
-        b'x' | b'X' => TaskStatus::Done,
-        b'-' => TaskStatus::Cancelled,
-        _ => TaskStatus::Todo,
-    }
+    TaskStatus::from_checkbox_char(c as char)
 }
