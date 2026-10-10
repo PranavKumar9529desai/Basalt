@@ -15,21 +15,15 @@ pub fn init() {
 #[cfg(not(target_os = "linux"))]
 pub fn init() {}
 
-/// Returns the compositor-configured scale factor (e.g. 1.25) to feed CEF via
-/// `--force-device-scale-factor`.
+/// Compositor scale factor (e.g. 1.25) to feed CEF via
+/// `--force-device-scale-factor`. `None` leaves CEF at its default.
 ///
-/// Needed under Wayland too: `tauri-runtime-cef` pins the Ozone backend to X11
-/// unconditionally ("Force X11 usage on Linux"), so a Wayland session still
-/// presents an X11/XWayland surface. Chromium's X11 backend never reads the
-/// compositor's fractional scale — a 1.25 panel arrives at the X screen as
-/// 1920x1080, so the app rasterises 1 device px per CSS px and draws everything
-/// 0.8x too small. X11 honours the switch, so forwarding the detected factor
-/// repairs layout, font rasterisation and pointer mapping at once.
-/// `issues.chromium.org/40604649` (switch ignored) is about native
-/// Ozone/**Wayland** — a backend this runtime never selects.
+/// Applies under Wayland too: this runtime pins Ozone to X11, so a Wayland
+/// session still presents an X11/XWayland surface. Rationale and measurement:
+/// docs/CURRENT_WORK.md.
 #[cfg(target_os = "linux")]
 pub fn scale_factor() -> Option<f32> {
-    linux::detect_scale_factor()
+    linux::compositor_scale()
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -136,20 +130,14 @@ mod linux {
             .find(|&path| Path::new(path).exists())
     }
 
-    /// Compositor-reported fractional scale (e.g. Hyprland `scale:`, wlroots,
-    /// KDE), falling back to the usual env overrides. Returns `None` when the
-    /// compositor can't be queried.
-    ///
-    /// Every entry needs a *working* subcommand: `hyprctl` with no argument
-    /// prints usage text and no `scale:` line, which silently falls through to
-    /// the env defaults. `GDK_SCALE=1` would then pass
-    /// `--force-device-scale-factor=1` — the app stays at DPR 1 and the panel
-    /// looks exactly as broken as before, with no error anywhere.
-    pub fn detect_scale_factor() -> Option<f32> {
+    /// Compositor-reported scale factor (Hyprland `scale:`, wlroots, KDE), then
+    /// the usual env overrides. `None` when nothing can be queried.
+    pub fn compositor_scale() -> Option<f32> {
+        // `hyprctl` needs its subcommand — bare `hyprctl` prints usage text with
+        // no `scale:` line, which silently falls through to `GDK_SCALE`.
         for (cmd, args) in [
             ("hyprctl", &["monitors"][..]),
             ("wlr-randr", &[]),
-            ("kscreen-doctor", &["-o"][..]),
         ] {
             if let Ok(out) = std::process::Command::new(cmd).args(args).output() {
                 let text = String::from_utf8_lossy(&out.stdout);

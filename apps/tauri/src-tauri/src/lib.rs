@@ -135,14 +135,8 @@ pub fn run() {
     let theme_id = config::theme_from_disk();
     let (splash_r, splash_g, splash_b) = core::theme_surface::surface_rgb(&theme_id);
 
-    // tauri-runtime-cef pins Ozone to X11 even under a Wayland session, and
-    // Chromium's X11 backend does not read the compositor's fractional scale
-    // (a 1.25 panel reaches the X screen as 1920x1080). Forward it ourselves so
-    // CSS px map to one logical px: hyprctl / wlr-randr / kscreen-doctor /
-    // GDK_SCALE. Measured 2026-10-10: without this a 200 CSS px box rasterises
-    // at 200 device px (0.8x too small); with it, 250 device px — matching a
-    // native Wayland client. The switch is ignored only on native Ozone/Wayland
-    // (issues.chromium.org/40604649), a backend this runtime never selects.
+    // X11 backend never reads the compositor's fractional scale; forward it so
+    // 1 CSS px == 1 logical px. Rationale + measurement: docs/CURRENT_WORK.md.
     let scale_arg = platform::scale_factor().map(|f| f.to_string());
     let mut runtime = tauri_runtime_cef::Cef::default();
     // TEMP — whole CEF sandbox disabled because Mesa's driver dlopen fails
