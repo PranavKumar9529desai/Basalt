@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FileChangeEvent, FlatTreeNode } from "../types";
+import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { segmentsOf } from "@workspace/ui";
 
@@ -52,18 +52,12 @@ export interface UseVaultTreeReturn {
  * entirely Rust's responsibility.  This hook only answers: "given the tree
  * Rust built, which rows should be visible right now?"
  */
-export function useVaultTree(
-  initialTree: FlatTreeNode[],
-  treePublished: boolean,
-): UseVaultTreeReturn {
+export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
-  /** `vault://cache-ready` landed — the backend has published the tree bytes. */
-  const cacheReadyRef = useRef(false);
-  const fallbackTimerRef = useRef<number | null>(null);
 
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
@@ -156,49 +150,27 @@ export function useVaultTree(
     }
   }, []);
 
-  // The Rust watcher emits `vault://file-changed` whenever a .md file is
-  // created, modified, or deleted.  We re-fetch the full tree so the sidebar
-  // always reflects the real file system without any manual "re-index".
+  // ADR-054: hydrate from the boot stage. The route loader already seeds the
+  // tree on warm / vault-switch boots (it decodes the published bytes in
+  // parallel with `boot`), so this only covers the empty-seed case — a cold
+  // vault whose bytes land after the loader resolved, or a vault whose loader
+  // lane outlives first paint. `Ready` means "the tree bytes for this
+  // generation are published", so the refresh below serves bytes, never a disk
+  // walk on the IPC thread. The stage is re-readable state: a transition that
+  // lands before this listener exists is covered by the loader seed, and
+  // Rust's generation check makes a stale `Ready` structurally unservable.
   useEffect(() => {
-    // Slim-boot hydrate: `boot` returns an empty tree so the IPC stays off the
-    // first-paint path, and the backend builds the tree off it too (warm: from
-    // redb; cold: from its background walk). Two triggers, because the event
-    // one is racy: `vault://cache-ready` fires when the bytes are published,
-    // but on a warm vault that is ~100 ms in — before this listener exists
-    // (React mounts much later), and Tauri does not replay missed events. So
-    // when the bytes were already published at serve time (`treePublished`),
-    // refresh now; only otherwise arm the fallback timer.
-    // Skip when the seed already had rows (set_vault path).
-    if (initialTree.length === 0) {
-      if (treePublished && !cacheReadyRef.current) {
-        cacheReadyRef.current = true;
-        void refreshTree();
-      } else if (!treePublished && fallbackTimerRef.current === null) {
-        fallbackTimerRef.current = window.setTimeout(() => {
-          fallbackTimerRef.current = null;
-          if (!cacheReadyRef.current) void refreshTree();
-        }, 2000);
-      }
-    }
-    return () => {
-      if (fallbackTimerRef.current !== null) {
-        clearTimeout(fallbackTimerRef.current);
-        fallbackTimerRef.current = null;
-      }
-    };
-  }, [initialTree, refreshTree, treePublished]);
-
-  // Backend finished the background cache load and published the tree bytes.
-  useEffect(() => {
-    const unlistenPromise = listen("vault://cache-ready", () => {
-      cacheReadyRef.current = true;
+    const unlistenPromise = listen<BootStageEvent>("vault::stage", (event) => {
+      if (event.payload.stage !== "ready") return;
+      if (initialTree.length > 0) return;
       void refreshTree();
     });
 
     return () => {
+      // If listen() itself rejected there is nothing to unlisten.
       unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
     };
-  }, [refreshTree]);
+  }, [initialTree, refreshTree]);
 
   useEffect(() => {
     const unlistenPromise = listen<FileChangeEvent>(

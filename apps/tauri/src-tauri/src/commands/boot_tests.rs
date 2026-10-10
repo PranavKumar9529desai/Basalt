@@ -1,0 +1,211 @@
+//! ADR-054 boot-stage transition tests. Command-level: the stage, its
+//! generation guards, the bounded wait, and the generation-keyed tree bytes.
+//! The Tauri command wrappers over these are thin by design.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use super::{wait_for_ready, BootResult};
+use crate::app_state::{AppState, BootStage};
+
+fn boot_result(status: &str) -> BootResult {
+    BootResult {
+        vault_path: Some("/vault".into()),
+        note_count: 0,
+        status: status.into(),
+        tree: Vec::new(),
+        settings: Default::default(),
+        workspace: Default::default(),
+        timings: Default::default(),
+        indexing: false,
+    }
+}
+
+fn ready_result(status: &str) -> Arc<BootResult> {
+    Arc::new(boot_result(status))
+}
+
+#[test]
+fn ready_is_served_for_its_own_and_newer_generations() {
+    let state = AppState::default();
+    assert!(state.ready_boot(0).is_none(), "Empty serves nothing");
+
+    let published = state.publish_ready(0, ready_result("loaded_cache"));
+    assert!(published, "Empty -> Ready{{0}} is a valid first transition");
+    assert!(state.ready_boot(0).is_some());
+    assert!(
+        state.ready_boot(1).is_none(),
+        "a stale Ready must not satisfy a newer generation"
+    );
+}
+
+#[test]
+fn claim_then_publish_from_another_thread_serves_the_result() {
+    let state = Arc::new(AppState::default());
+    assert!(state.claim_booting(0));
+    assert_eq!(state.booting_generation(), Some(0));
+
+    let lane_state = Arc::clone(&state);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        lane_state.publish_ready(0, ready_result("cold_boot"));
+    });
+
+    let served = wait_for_ready(&state, 0).expect("the wait closes the invoke-beats-lane race");
+    assert_eq!(served.status, "cold_boot");
+}
+
+#[test]
+fn empty_stage_falls_through_to_inline_compute() {
+    let state = AppState::default();
+    assert!(
+        wait_for_ready(&state, 0).is_none(),
+        "no lane claimed this generation — the caller computes"
+    );
+}
+
+#[test]
+fn superseded_lane_never_publishes_and_newer_lane_can() {
+    let state = AppState::default();
+    state.claim_booting(0);
+    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    assert!(
+        !state.publish_ready(0, ready_result("boot_superseded")),
+        "a lane whose generation moved on must not write Ready"
+    );
+    assert!(state.ready_boot(0).is_none(), "and nothing stale is served");
+
+    // The newer lane owns the stage from here.
+    assert!(state.claim_booting(1));
+    assert!(state.publish_ready(1, ready_result("loaded_cache")));
+    assert_eq!(
+        state.ready_boot(1).map(|b| b.status.clone()).as_deref(),
+        Some("loaded_cache")
+    );
+}
+
+#[test]
+fn vault_switch_under_load_serves_the_newer_generation() {
+    let state = AppState::default();
+    state.publish_ready(0, ready_result("old_vault"));
+    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state.claim_booting(1);
+    state.publish_ready(1, ready_result("new_vault"));
+
+    let served = wait_for_ready(&state, 0).expect("the newer lane settles the invoke");
+    assert_eq!(served.status, "new_vault");
+}
+
+#[test]
+fn failed_lane_drops_its_claim_so_the_waiter_falls_through() {
+    let state = AppState::default();
+    state.claim_booting(0);
+    state.fail_boot_stage(0);
+    assert_eq!(state.booting_generation(), None);
+    assert!(wait_for_ready(&state, 0).is_none());
+
+    state.fail_boot_stage(0); // idempotent — no panic, no resurrection
+    assert!(wait_for_ready(&state, 0).is_none());
+}
+
+#[test]
+fn claim_loses_when_a_newer_lane_already_claimed() {
+    let state = AppState::default();
+    assert!(state.claim_booting(1));
+    assert!(
+        !state.claim_booting(0),
+        "the older lane must not steal the stage back"
+    );
+    assert_eq!(state.booting_generation(), Some(1));
+}
+
+#[test]
+fn repeat_publish_for_the_same_generation_is_a_no_op() {
+    let state = AppState::default();
+    assert!(state.publish_ready(0, ready_result("first")));
+    assert!(
+        !state.publish_ready(0, ready_result("second")),
+        "first writer wins; no duplicate readiness events"
+    );
+    assert_eq!(
+        state.ready_boot(0).map(|b| b.status.clone()).as_deref(),
+        Some("first")
+    );
+}
+
+#[test]
+fn tree_bytes_are_a_cache_not_a_handoff() {
+    let state = AppState::default();
+    state.publish_tree_bytes(0, "/vault", vec![1, 2, 3]);
+
+    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![1, 2, 3]));
+    assert_eq!(
+        state.cached_tree_bytes("/vault"),
+        Some(vec![1, 2, 3]),
+        "served repeatedly — the one-shot consume is gone"
+    );
+    assert_eq!(state.cached_tree_bytes("/other"), None, "path-scoped");
+}
+
+#[test]
+fn stale_generation_tree_bytes_are_not_served() {
+    let state = AppState::default();
+    state.publish_tree_bytes(0, "/vault", vec![9]);
+    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    assert_eq!(
+        state.cached_tree_bytes("/vault"),
+        None,
+        "invariant 1: stale-vault serving is structurally impossible"
+    );
+
+    // A superseded lane cannot poison the cache for the newer generation.
+    state.publish_tree_bytes(0, "/vault", vec![7]);
+    assert_eq!(state.cached_tree_bytes("/vault"), None);
+
+    state.publish_tree_bytes(1, "/vault", vec![8]);
+    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![8]));
+}
+
+#[test]
+fn republish_from_indexed_vault_serves_bytes() {
+    let state = AppState::default();
+    let root = std::env::temp_dir().join("basalt-boot-stage-test");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("note.md"), "# note").unwrap();
+    let note_path = root.join("note.md").to_string_lossy().to_string();
+    {
+        let mut vault = state.vault.write().unwrap();
+        vault.add_note(&note_path, "# note");
+    }
+
+    crate::app_state::republish_tree_cache(&state, &root.to_string_lossy());
+
+    let bytes = state
+        .cached_tree_bytes(&root.to_string_lossy())
+        .expect("the watcher-lane republish serves bytes");
+    assert!(!bytes.is_empty(), "a populated index encodes rows");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn republish_falls_back_to_the_walk_when_the_index_is_empty() {
+    let state = AppState::default();
+    // No notes: the in-memory build is empty, so the lane keeps the disk-walk
+    // path for folder suggestions and publishes no bytes.
+    crate::app_state::republish_tree_cache(&state, "/nonexistent-vault");
+    assert!(
+        state.cached_tree_bytes("/nonexistent-vault").is_none(),
+        "an empty index must not publish an empty tree over good bytes"
+    );
+}
+
+#[test]
+fn boot_stage_enum_starts_empty() {
+    let state = AppState::default();
+    let guard = state.boot_stage.read().unwrap();
+    assert!(matches!(&*guard, BootStage::Empty));
+}

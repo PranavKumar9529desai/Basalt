@@ -1,13 +1,11 @@
 # ADR-054: Boot-Stage Readiness — One Generation-Stamped State Machine
 
-- **Status:** Accepted 2026-10-09 — implementation pending. This ADR records
-  the decision; the five readiness devices it replaces still run until the
-  refactor lands (see §6). Until then ADR-038 §2 describes the pipeline as it
-  actually runs.
+- **Status:** Accepted 2026-10-09 — **implemented** 2026-10-10. The five
+  readiness devices are deleted; §6 records the landed shape.
 - **Date:** 2026-10-09
 - **Extends:** ADR-038 (Two-Tier Boot), ADR-052 (Vault Indexing & ACID Cache)
-- **Layer:** `apps/tauri/src-tauri/src/core/app_state.rs`,
-  `commands/boot.rs`, `commands/vault/mod.rs` (Rust);
+- **Layer:** `apps/tauri/src-tauri/src/core/app_state.rs`, `commands/boot.rs`,
+  `commands/vault/mod.rs`, `core/watcher.rs`, `lib.rs` (Rust);
   `apps/tauri/src/features/vault/hooks/useVaultTree.ts`,
   `apps/tauri/src/routes/index.tsx` (frontend)
 
@@ -85,10 +83,7 @@ Invariants (each is testable at the command boundary):
 superseded by invariant 2 (the lane writes `BootStage`; the mutex goes with
 the slot).
 
-## 3. The target handshake
-
-Target state (not yet current — ADR-038 §2 remains the as-built pipeline
-until §6 lands):
+## 3. The handshake, as landed
 
 ```mermaid
 sequenceDiagram
@@ -96,26 +91,44 @@ sequenceDiagram
     participant W as webview (React)
     participant S as AppState BootStage
     participant L as boot lanes
-    N->>S: BootStage::Booting{gen=0}
+    N->>S: BootStage::Booting{gen=0} (claim before the lane spawns)
     N->>L: preboot: cache probe → pipeline (generation-checked)
     L->>S: BootStage::Ready{gen, Arc<BootResult>} + tree bytes (keyed by gen)
     S-->>W: vault::stage{gen, ready}
-    W->>S: boot → returns the Ready BootResult
+    W->>S: boot → returns the Ready BootResult (bounded wait on Booting)
     W->>S: get_vault_tree → bytes for current gen (cache, republished)
-    Note over W,S: vault switch: gen bumps → stage Empty → lanes rebuild → Ready{gen+1}
+    Note over W,S: vault switch: gen bumps → lanes rebuild → Ready{gen+1}
     Note over W,S: no timer, no missed-event window — state is re-readable
 ```
+
+Two landed details the original target left open:
+
+- **Who writes `Ready`.** The cache-loader lane, not the pipeline: `Ready`
+  means "result served AND tree bytes published", and on the cold path the
+  bytes exist only after the loader's walk. Publishing earlier would fire
+  `vault::stage{ready}` into a `get_vault_tree` whose only source is a 25k
+  disk walk on the IPC thread. A no-vault boot (no loader lane) settles the
+  stage inside `perform_boot`; `set_vault` settles synchronously because it
+  publishes the walked bytes inline.
+- **`boot` never carries the tree.** Every invoke path slims (the `slim`
+  special-case on the boot path is gone — there is one shape now). The loader
+  lane (warm/switch) or `get_vault_tree`'s derive/walk fallback publishes the
+  bytes, and the route loader decodes them into the seed before first render.
+  The measured cost that motivated slim stands: ~5 MB of JSON on the invoke
+  measured ~198 ms.
 
 ## 4. What gets deleted
 
 - `static PREBOOT` and `preboot_mutex()` (`commands/boot.rs`), including
   `set_vault`'s clear-and-store dance.
 - `BootResult::tree_published` and `stamp_tree_published` (`commands/boot.rs`),
-  plus the `boot.slim()` special-case that existed to keep rows off the invoke
-  — the tree rides the stage's cache, not the result.
+  plus the `boot`-only `slim()` special-case: the tree rides the stage's
+  generation-keyed cache, never the invoke, so `slim()` now applies to every
+  invoke path (`boot`, `set_vault`, the `Ready` carry) instead of being a boot
+  special-case.
 - `vault://cache-ready` emission and listener.
 - The 2 s fallback timer in `useVaultTree.ts`; the hydrate branch simplifies to
-  "stage event says Ready for my generation → read".
+  "stage event says ready and my seed is empty → read".
 - `run_preboot`'s `boot_superseded` special status: a superseded pipeline now
   simply never writes `Ready` (the generation check inside it already exists).
 
@@ -138,21 +151,32 @@ sequenceDiagram
   generation stamp, and is republished by the watcher lane; no IPC payload
   shapes change, so no WIT/plugin surface moves.
 
-## 6. Landing plan (implementation pending)
+## 6. Landing plan — landed 2026-10-10
 
-1. `AppState`: add `BootStage` (+ generation-keyed tree bytes); keep
-   `indexing_generation` as the single generation source.
-2. `commands/boot.rs`: preboot writes the stage instead of the slot;
-   `perform_boot`'s existing generation checks become the stage transitions;
-   delete PREBOOT / tree_published / cache-ready.
-3. `commands/vault/mod.rs` (`get_vault_tree`) and the frontend hydrate branch:
-   read the stage; delete the timer.
-4. Tests: transition tests (boot/warm, cold, superseded mid-pipeline, vault
-   switch under load) at the command level; `useVaultTree` test moves from
+1. `AppState`: `BootStage` (`Booting`/`Ready`/`Empty`) +
+   generation-keyed `CachedTree` `(generation, vault_path, bytes)`; the
+   transition helpers (`claim_booting`, `publish_ready`, `fail_boot_stage`,
+   `ready_boot`, `booting_generation`, `publish_tree_bytes`,
+   `cached_tree_bytes`) live with the state they guard.
+2. `commands/boot.rs`: the preboot lane claims the stage in `setup()` before
+   the thread exists; `perform_boot`'s generation checks are unchanged, its
+   warm/cold branches hand the result to the loader lane, which publishes
+   `Ready` after the bytes. `boot` waits (bounded, 1 ms poll / 10 s cap) on
+   `Booting{entry_generation}` and falls through to an inline compute when no
+   lane owns the generation. PREBOOT / tree_published / cache-ready deleted.
+3. `commands/vault/mod.rs` (`get_vault_tree`): serves the current
+   generation's bytes and republishes its derive/walk fallback; `set_vault`
+   publishes gen-keyed bytes, a slimmed result and `Ready` synchronously.
+   `core/watcher.rs`: tree-changing batches republish the bytes and folder
+   suggestions from the in-memory index (the 25k disk walk survives only
+   while the index is empty).
+4. Tests: 13 command-level transition tests in `commands/boot_tests.rs`
+   (ready serve, wait-across-threads, empty fall-through, superseded skip,
+   vault-switch-under-load, claim races, idempotent publish, tree-bytes
+   cache/staleness, watcher republish); `useVaultTree.test.ts` moved from
    timer behavior to stage behavior.
-5. Docs: this ADR's status flips to Accepted (implemented) with the measured
-   numbers; ADR-038 gets a rev-line pointing here; `docs/STATUS.md` two-tier
-   boot row loses the hydrate caveat.
+5. Docs: this ADR's status flipped; ADR-038 §2/§5 carry a rev-line;
+   `docs/STATUS.md`'s two-tier boot row loses the hydrate caveat.
 
 **Out of scope:** lazy per-folder tree IPC (`list_dir`) — a separate perf
 decision with its own ADR; and the per-phase TTI budget table, which belongs

@@ -297,9 +297,17 @@ pub fn run() {
                 let _ = WINDOW_READY.set(std::time::Instant::now());
             }
             // Speculative parallel boot (ADR-020 move 1): run the full boot
-            // pipeline while the webview loads. The `boot` invoke serves the
-            // cached result — see commands::boot::run_preboot.
+            // pipeline while the webview loads. The `boot` invoke waits on the
+            // boot stage — see commands::boot::run_preboot.
             {
+                // Claim the stage BEFORE the lane exists (ADR-054): a `boot`
+                // invoke cannot arrive before setup() returns, so no path can
+                // observe an unclaimed stage and double-compute.
+                let state = app.state::<AppState>();
+                let generation = state
+                    .indexing_generation
+                    .load(std::sync::atomic::Ordering::SeqCst);
+                state.claim_booting(generation);
                 std::thread::Builder::new()
                     .name("preboot".into())
                     .spawn(move || commands::boot::run_preboot(handle))?;

@@ -128,9 +128,9 @@ pub fn start_watcher(
             // batch, not per file.
             crate::core::plugins::dispatch_events_async(plugins_slot.clone(), plugin_events);
 
-            // Folder suggestions are a projection of the vault's folder set:
-            // refresh them off this thread (a 25k walk must never sit between
-            // the event above and the next batch).
+            // The tree cache and folder suggestions are projections of the
+            // vault index: refresh them off this thread (a 25k walk must never
+            // sit between the event above and the next batch).
             if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
                 && !folder_refresh_active.swap(true, std::sync::atomic::Ordering::SeqCst)
             {
@@ -139,10 +139,7 @@ pub fn start_watcher(
                 let done = Arc::clone(&folder_refresh_active);
                 std::thread::spawn(move || {
                     let state = app_for_refresh.state::<AppState>();
-                    crate::app_state::refresh_folder_suggestions(
-                        &state,
-                        &vault_path_for_refresh,
-                    );
+                    crate::app_state::republish_tree_cache(&state, &vault_path_for_refresh);
                     done.store(false, std::sync::atomic::Ordering::SeqCst);
                 });
             }

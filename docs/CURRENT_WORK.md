@@ -194,12 +194,42 @@ and indexed (43 MB of tantivy segments); opt-in GPU run has no
 `setup_enter` 645 vs 309 ms); no panics. The pre-existing
 `browser_info_manager` timeout warnings remain (ADR-053 regression 3).
 
-Still open from the plan: the BootStage readiness state machine —
-**ADR-054 accepted 2026-10-09** (one generation-stamped state replaces the
-five readiness devices: PREBOOT slot, one-shot `cached_tree`, `cache-ready`
-event, `tree_published` flag, 2 s timer); implementation steps 1–5 are listed
-in the ADR's landing plan — and the lazy per-folder tree IPC (`list_dir`;
-kills the per-refresh 25k-row re-encode), which wants its own ADR.
+Still open from the plan: the lazy per-folder tree IPC (`list_dir`; kills the
+per-refresh 25k-row re-encode), which wants its own ADR.
+
+### 6a. Landed 2026-10-10 — ADR-054 boot-stage readiness
+
+One generation-stamped `BootStage` in `AppState` replaced the five readiness
+devices (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event,
+`tree_published` flag, 2 s `useVaultTree` timer):
+
+- `setup()` claims `Booting{gen}` before the preboot lane spawns; the
+  cache-loader lane publishes `Ready{gen, Arc<BootResult>}` **after** the
+  generation-keyed tree bytes are in the cache (a no-vault boot and
+  `set_vault` settle synchronously — they have no loader lane / publish
+  inline). `boot` waits bounded (1 ms poll, 10 s cap) on `Booting` for its
+  entry generation and falls through to an inline compute when no lane owns
+  it; the old mutex block is gone.
+- `vault::stage{generation, ready}` is the one readiness event, emitted
+  inside the state transition (it can never precede the state it announces).
+  The frontend hydrates on it only when the route loader's seed is empty.
+- `get_vault_tree` serves the current generation's bytes as a cache (no
+  destructive consume) and republishes its derive/walk fallback; the watcher
+  lane republishes bytes + folder suggestions from the in-memory index on
+  tree-changing batches (the 25k disk walk survives only while the index is
+  empty). Invariant: stale-vault serving is structurally impossible — every
+  read is generation-checked.
+- Every invoke path slims the tree off `BootResult` (the `slim`
+  special-case is gone; one shape now). The measured cost stands: ~5 MB of
+  JSON on the boot invoke measured ~198 ms.
+- 13 command-level transition tests (`commands/boot_tests.rs`) +
+  `useVaultTree.test.ts` rewritten from timer behavior to stage behavior.
+  `bun run lint`, `bunx tsc --noEmit`, `bun run lint:rust` (clippy -D
+  warnings + cargo test --workspace) and the vitest suite all pass.
+- Open follow-up: measured TTI/boot-smoke numbers for the landed shape are
+  not yet recorded — the pipeline is structurally unchanged (no new
+  synchronous work on the invoke path), but the debug-bin smoke run is due
+  before the row in `docs/performance-baseline.md` claims parity.
 
 ---
 

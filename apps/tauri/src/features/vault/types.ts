@@ -104,10 +104,10 @@ export interface TagEntry {
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 
 /**
- * Returned by both `boot` and `set_vault`.
- * `boot` omits `tree` (slim IPC — ~5 MB at 25k notes blocked first paint);
- * the sidebar hydrates via `get_vault_tree` after mount. `set_vault` still
- * returns the full tree so a vault switch paints immediately.
+ * Returned by both `boot` and `set_vault`. `tree` is always empty — the tree
+ * rides the generation-keyed bytes served by `get_vault_tree` (slim IPC: ~5 MB
+ * of JSON at 25k notes measured ~198 ms on the invoke path), and the route
+ * loader decodes those bytes into the seed before first render.
  */
 export interface BootResult {
   vault_path: string | null;
@@ -124,14 +124,18 @@ export interface BootResult {
   timings: Record<string, number>;
   /** ADR-038: true when Tier 2 background indexing is in progress. */
   indexing: boolean;
-  /**
-   * True when the sidebar tree bytes were already published to Rust state
-   * when this result was served. `vault://cache-ready` fires at ~130 ms on a
-   * warm vault — before React mounts its listener — and Tauri does not replay
-   * missed events, so this flag is what lets the mount effect hydrate at once
-   * instead of waiting out the 2 s fallback.
-   */
-  tree_published: boolean;
+}
+
+/**
+ * Payload emitted on the `vault::stage` Tauri event (ADR-054): the boot
+ * readiness stage and its generation. `ready` means the tree bytes for that
+ * generation are published, so `get_vault_tree` serves them. A wake-up, not
+ * a source of truth — the boot stage is re-readable state, so a listener
+ * that mounts after the transition re-reads instead of missing it.
+ */
+export interface BootStageEvent {
+  generation: number;
+  stage: "booting" | "ready";
 }
 
 /**

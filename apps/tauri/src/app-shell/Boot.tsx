@@ -14,11 +14,12 @@
  *
  * This component renders Shell as its ONLY child, passing the full
  * boot object so Shell can seed useVaultTree(boot.tree). On the `boot`
- * path the tree is intentionally empty (slim IPC); useVaultTree hydrates
- * via get_vault_tree after mount — immediately when boot.tree_published
- * says the bytes are ready, otherwise on the cache-ready event or the
- * 2 s fallback. The boot object is NOT stored — it's consumed and
- * discarded.
+ * path the tree is intentionally empty (the tree rides the generation-keyed
+ * bytes served by `get_vault_tree`, never the invoke), and the route loader
+ * decodes those bytes into the seed before the first render. When the seed
+ * is still empty (cold load still running), useVaultTree hydrates on the
+ * `vault::stage` ready event — state, not a timer (ADR-054). The boot
+ * object is NOT stored — it's consumed and discarded.
  *
  * Note: Command registration for vault actions (app:new-file, app:delete-file)
  * stays in Shell because those commands depend on `controller` from

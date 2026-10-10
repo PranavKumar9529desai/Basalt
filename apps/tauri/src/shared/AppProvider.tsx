@@ -13,12 +13,8 @@ import {
   useMemo,
 } from "react";
 
-function useWorkspaceState(
-  vaultPath: string,
-  initialTree: FlatTreeNode[],
-  treePublished: boolean,
-) {
-  const tree = useVaultTree(initialTree, treePublished);
+function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
+  const tree = useVaultTree(initialTree);
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
 
@@ -167,15 +163,13 @@ const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 export function AppProvider({
   vaultPath,
   initialTree,
-  treePublished,
   children,
 }: {
   vaultPath: string;
   initialTree: FlatTreeNode[];
-  treePublished: boolean;
   children: ReactNode;
 }) {
-  const value = useWorkspaceState(vaultPath, initialTree, treePublished);
+  const value = useWorkspaceState(vaultPath, initialTree);
   const actions = useMemo<WorkspaceActions>(
     () => ({
       openNote: value.openNote,

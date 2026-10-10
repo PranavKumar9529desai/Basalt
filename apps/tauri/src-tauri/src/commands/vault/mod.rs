@@ -68,9 +68,14 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 }
 
 /// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-038 Tier 1).
-/// Serves the bytes the loader published for this vault, rebuilds from the
-/// in-memory vault index on repeat calls, and walks disk only while the index
-/// is still empty (cold vault indexing in flight).
+///
+/// ADR-054: serves the generation-keyed bytes the boot / cache-loader / watcher
+/// lanes published for the CURRENT generation. The bytes are a cache, not a
+/// one-shot handoff — repeat calls are served, and a stale generation's bytes
+/// are structurally not served. Falls back to deriving rows from the in-memory
+/// index (repeat calls, structural changes) and walks disk only while the
+/// index is still empty (cold vault indexing in flight); every fallback
+/// republishes so the next call is served from the cache.
 #[tauri::command]
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
     let vault_path = state
@@ -80,23 +85,9 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let cached_bytes = {
-        let mut guard = state
-            .cached_tree
-            .lock()
-            .map_err(|_| AppError::LockPoisoned("cached tree"))?;
-        if let Some((ref cached_path, _)) = *guard {
-            if cached_path == &vault_path {
-                guard.take().map(|(_, bytes)| bytes)
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    };
+    let generation = state.indexing_generation.load(Ordering::SeqCst);
 
-    if let Some(bytes) = cached_bytes {
+    if let Some(bytes) = state.cached_tree_bytes(&vault_path) {
         return Ok(tauri::ipc::Response::new(bytes));
     }
 
@@ -124,6 +115,10 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
     };
 
     let bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+    // Republish so the next refresh serves bytes instead of re-deriving rows
+    // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
+    // not poison the cache with the old vault's bytes.
+    state.publish_tree_bytes(generation, &vault_path, bytes.clone());
     Ok(tauri::ipc::Response::new(bytes))
 }
 

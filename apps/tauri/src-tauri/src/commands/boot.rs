@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use basalt_vault::fast_scan_flat_tree;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::app_state::AppState;
 use crate::cache::update_last_vault;
@@ -15,24 +15,21 @@ use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
 use crate::workspace::load_workspace;
 
-/// Speculative parallel-boot cache (ADR-020 move 1): the setup thread runs
-/// the full boot pipeline while the webview loads; the `boot` invoke serves
-/// the cached result. The mutex guard is HELD during computation so a boot
-/// invoke arriving mid-compute blocks here instead of duplicating the work.
-static PREBOOT: OnceLock<Mutex<Option<BootResult>>> = OnceLock::new();
-
-fn preboot_mutex() -> &'static Mutex<Option<BootResult>> {
-    PREBOOT.get_or_init(|| Mutex::new(None))
-}
-
 /// Runs the boot pipeline off the command path; called from `setup()`.
-/// Locks `PREBOOT` for the duration — see above.
+///
+/// ADR-054: the pipeline is a LANE over the shared boot stage, not a mutex
+/// slot. `setup()` claims the stage before this thread exists, so a `boot`
+/// invoke can arrive before the lane starts without double-computing; the
+/// lane (or `perform_boot` itself for a no-vault boot) publishes `Ready`
+/// when the result and the tree bytes are both in place. A pipeline
+/// superseded by a vault switch simply never publishes — the generation
+/// guard inside `publish_ready` drops it.
 pub fn run_preboot(app: AppHandle) {
-    let mut guard = match preboot_mutex().lock() {
-        Ok(g) => g,
-        Err(poisoned) => poisoned.into_inner(),
-    };
     let state = app.state::<AppState>();
+    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    // No-op when setup() already claimed this generation; false only when a
+    // newer lane claimed first, in which case perform_boot's guards bail.
+    state.claim_booting(generation);
     let result = match perform_boot(&state, &app) {
         Ok(r) => {
             log_boot_timeline(&r.status, &r.timings);
@@ -40,34 +37,24 @@ pub fn run_preboot(app: AppHandle) {
         }
         Err(e) => {
             eprintln!("[boot] preboot failed: {e}");
-            BootResult {
-                vault_path: None,
-                note_count: 0,
-                status: format!("boot_error:{e}"),
-                tree: Vec::new(),
-                settings: Default::default(),
-                workspace: Default::default(),
-                timings: Default::default(),
-                indexing: false,
-                tree_published: false,
-            }
+            // Drop the claim so a waiting `boot` invoke falls through to an
+            // inline compute (the old PREBOOT slot's None fall-through).
+            state.fail_boot_stage(generation);
+            return;
         }
     };
-    if result.status == "boot_superseded" {
-        // A vault switch or reindex superseded this run mid-flight: the newer
-        // lane owns the slot and its cached result — caching this would clobber
-        // it with a result that wrote no state.
-        eprintln!("[boot] preboot superseded by a vault switch; result discarded");
-    } else {
-        *guard = Some(result);
-    }
+    // Warm/cold lanes moved `result` into the cache-loader thread, which
+    // publishes `Ready` once the tree bytes land; no_vault published it
+    // inside perform_boot. This call is the no-op idempotency net: it only
+    // lands if some branch produced a result without a publish site.
+    let _ = state.publish_ready(generation, Arc::new(result));
 }
 
 /// BootResult for a pipeline superseded by a vault switch or reindex: it
-/// wrote no state, and `run_preboot` discards it instead of caching it over
-/// the newer lane's result. The webview sees `status: "boot_superseded"` only
-/// if it invoked `boot` during the race — the switch's own result is what
-/// renders.
+/// wrote no state, and the lane never publishes `Ready` for it (the
+/// generation guard inside `publish_ready` drops it). The webview sees
+/// `status: "boot_superseded"` only if it invoked `boot` during the race —
+/// the switch's own result is what renders.
 fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
     BootResult {
         vault_path: None,
@@ -78,7 +65,6 @@ fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
         workspace: Default::default(),
         timings,
         indexing: false,
-        tree_published: false,
     }
 }
 
@@ -124,83 +110,95 @@ pub struct BootResult {
     /// The frontend uses this to show the search banner and graph progress
     /// indicator. `false` when the vault was fully loaded from cache (Mode 1).
     pub indexing: bool,
-    /// True when the sidebar tree bytes were already published into
-    /// `state.cached_tree` when this result was served.
-    pub tree_published: bool,
 }
 
 #[tauri::command]
 pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult> {
-    // True spawn→invoke arrival: when served from the preboot cache, the
-    // `process_to_invoke` stamp inside was recorded when the PREBOOT thread
-    // started (≈ process spawn), not when this webview invoke arrived. Stamp
-    // the real arrival here so the frontend's "spawn → painted" estimate is
-    // exact even when the webview was the slow part.
+    // ADR-054: the boot stage is state, not an event. Wait (bounded) for the
+    // lane that owns this generation to publish `Ready` — this replaces the
+    // PREBOOT mutex block. A generation that moved on (vault switch /
+    // reindex under load) falls through to an inline compute for the current
+    // vault, exactly as the cleared PREBOOT slot did.
     let arrival_ms = crate::process_uptime_ms().unwrap_or(0);
-    let lock_start = Instant::now();
-
-    // Serve the speculative preboot result when available. If the preboot
-    // thread is still computing, this lock BLOCKS until it finishes — never
-    // double work. Poison recovery falls through to inline compute.
-    {
-        let mut guard = match preboot_mutex().lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some(mut pre) = guard.take() {
-            pre.timings
-                .insert("process_to_invoke".into(), arrival_ms * 1000);
-            pre.timings.insert(
-                "invoke_wait_on_preboot_us".into(),
-                lock_start.elapsed().as_micros() as u64,
-            );
-            stamp_ui_marks(&mut pre.timings);
-            stamp_tree_published(state.inner(), &mut pre);
-            log_boot_timeline(&pre.status, &pre.timings);
-            return Ok(slim(pre));
-        }
-        // None: preboot never ran (e.g. thread spawn failed) — fall through.
+    let wait_start = Instant::now();
+    let entry_generation = state.indexing_generation.load(Ordering::SeqCst);
+    if let Some(ready) = wait_for_ready(state.inner(), entry_generation) {
+        return Ok(serve_ready(ready, arrival_ms, wait_start.elapsed()));
     }
+
+    // No lane owns this generation (preboot spawn failed / superseded):
+    // compute inline. `perform_boot` settles the stage itself.
     let mut result = perform_boot(state.inner(), &app)?;
-    stamp_tree_published(state.inner(), &mut result);
     result
         .timings
         .insert("process_to_invoke".into(), arrival_ms * 1000);
     result.timings.insert(
-        "invoke_wait_on_preboot_us".into(),
-        lock_start.elapsed().as_micros() as u64,
+        "invoke_wait_on_stage_us".into(),
+        wait_start.elapsed().as_micros() as u64,
     );
     stamp_ui_marks(&mut result.timings);
     log_boot_timeline(&result.status, &result.timings);
     Ok(slim(result))
 }
 
-/// Strip the flat tree from the `boot` IPC response. A 25k-row tree is ~5 MB
-/// of JSON — serialize + WebKit IPC + JS parse alone measured ~198 ms on the
-/// invoke critical path (no-vault control: 19 ms). The sidebar hydrates via
-/// `get_vault_tree` after first paint (`useVaultTree` refresh on empty seed,
-/// or immediately when `tree_published` says the bytes are ready). Only
-/// `boot` slims: a vault switch is off the TTI path and pays for its full
-/// tree so the sidebar paints the moment the switch resolves.
-fn slim(mut r: BootResult) -> BootResult {
+/// Bounded wait for `Ready { generation >= entry_generation }` (ADR-054
+/// invariant 2: commands read state, and the wait closes the race where the
+/// invoke beats the lane).
+// ponytail: 10 s cap, 1 ms poll. The lane's pipeline holds no unbounded wait
+/// (the filesystem walk lives on the loader thread, not the boot lane), so
+/// expiry means a wedged lane — falling through to an inline compute is the
+/// self-heal, and publish_ready's generation guard keeps it from clobbering.
+fn wait_for_ready(state: &AppState, entry_generation: u64) -> Option<Arc<BootResult>> {
+    const CAP: Duration = Duration::from_secs(10);
+    const POLL: Duration = Duration::from_millis(1);
+    let start = Instant::now();
+    loop {
+        if let Some(ready) = state.ready_boot(entry_generation) {
+            return Some(ready);
+        }
+        // Wait only while the lane that claimed OUR generation is still
+        // running. A generation bump means a newer lane owns the boot — its
+        // pipeline is longer (a vault switch walks the tree inline), so
+        // compute for the current vault instead of waiting it out.
+        let owns_generation = state.indexing_generation.load(Ordering::SeqCst) == entry_generation;
+        let lane_running = matches!(state.booting_generation(), Some(g) if g >= entry_generation);
+        if !owns_generation || !lane_running {
+            // Last look: the lane may have settled between the checks above.
+            return state.ready_boot(entry_generation);
+        }
+        if start.elapsed() >= CAP {
+            return None;
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Stamp the invoke-arrival marks onto a `Ready` result and return it. The
+/// stage keeps the lane's original timings — the next invoke re-stamps, so
+/// every report stays spawn-relative.
+fn serve_ready(ready: Arc<BootResult>, arrival_ms: u64, waited: Duration) -> BootResult {
+    let mut result = (*ready).clone();
+    result
+        .timings
+        .insert("process_to_invoke".into(), arrival_ms * 1000);
+    result
+        .timings
+        .insert("invoke_wait_on_stage_us".into(), waited.as_micros() as u64);
+    stamp_ui_marks(&mut result.timings);
+    log_boot_timeline(&result.status, &result.timings);
+    slim(result)
+}
+
+/// Strip the flat tree from an invoke response. A 25k-row tree is ~5 MB of
+/// JSON — serialize + WebKit IPC + JS parse alone measured ~198 ms on the
+/// invoke critical path (no-vault control: 19 ms). The tree rides the
+/// stage's generation-keyed bytes (`get_vault_tree`), never the result, so
+/// every invoke path slims: `boot`, `set_vault`, and the `Ready` carry.
+pub(crate) fn slim(mut r: BootResult) -> BootResult {
     r.timings
         .insert("tree_rows_omitted".into(), r.tree.len() as u64);
     r.tree = Vec::new();
     r
-}
-
-/// Records whether the sidebar bytes for this result's vault are already
-/// published in `state.cached_tree`. `vault://cache-ready` fires when the
-/// loader publishes them, but on a warm vault that is ~130 ms into boot —
-/// before React exists to hear it, and Tauri does not replay missed events.
-/// The flag lets the mount effect hydrate at once instead of waiting out a
-/// 2 s fallback timer; it also tells it nothing when the bytes are genuinely
-/// not there yet (cold vault still walking).
-fn stamp_tree_published(state: &AppState, r: &mut BootResult) {
-    r.tree_published = match (&r.vault_path, state.cached_tree.lock()) {
-        (Some(path), Ok(guard)) => matches!(&*guard, Some((cached, _)) if cached == path),
-        _ => false,
-    };
 }
 
 /// Spawn-relative UI bring-up marks for the TTI report (see lib.rs).
@@ -241,28 +239,22 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
     collect_ui_marks().into_iter().collect()
 }
 
-/// Encodes `tree` into `state.cached_tree`, where `get_vault_tree` serves it
-/// (and consumes it) for the sidebar hydrate.
-fn publish_cached_tree(
-    state: &AppState,
-    vault_path: &str,
-    tree: &[basalt_vault::FlatTreeNode],
-) {
-    let tree_bytes = basalt_vault::encode_flat_tree_binary(vault_path, tree);
-    if let Ok(mut guard) = state.cached_tree.lock() {
-        *guard = Some((vault_path.to_string(), tree_bytes));
-    }
-}
-
 /// Spawns a background thread to hydrate the vault from the persisted ACID
 /// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
 ///
-/// Also publishes the sidebar tree: warm derives it from the populated vault
-/// (`build_flat_tree`, no filesystem walk), cold derives it from its fallback
-/// walk. Either way `cached_tree` is filled and `vault://cache-ready` /
-/// `vault://indexing-complete` tells the frontend to hydrate.
-fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
+/// ADR-054: this lane also settles the boot stage. The `BootResult` rides in
+/// with its generation, and `Ready` is published HERE — after the tree bytes
+/// are in the cache — because readiness means "result served AND bytes
+/// published". Publishing before the bytes existed would fire
+/// `vault::stage{ready}` into a `get_vault_tree` whose only source is a 25k
+/// disk walk on the IPC thread.
+fn spawn_background_cache_load(
+    app: AppHandle,
+    vault_path: String,
+    generation: u64,
+    boot: Arc<BootResult>,
+) {
     let _ = std::thread::Builder::new()
         .name("cache-loader".into())
         .spawn(move || {
@@ -305,9 +297,13 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                         Ok(vault) => basalt_vault::build_flat_tree(&vault, Path::new(&vault_path)),
                         Err(_) => Vec::new(),
                     };
-                    publish_cached_tree(&state, &vault_path, &tree);
+                    state.publish_tree_bytes(
+                        generation,
+                        &vault_path,
+                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                    );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
-                    let _ = app.emit("vault://cache-ready", ());
+                    state.publish_ready(generation, boot);
                 }
                 Err(e) => {
                     eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
@@ -317,10 +313,18 @@ fn spawn_background_cache_load(app: AppHandle, vault_path: String) {
                         .filter(|n| n.kind == basalt_vault::NodeKind::File)
                         .map(|n| n.path.clone())
                         .collect();
-                    // Publish the walked tree first so the `indexing-complete`
-                    // refresh serves bytes instead of walking again.
-                    publish_cached_tree(&state, &vault_path, &tree);
+                    // Publish the walked tree first so the post-Ready
+                    // `get_vault_tree` serves bytes instead of walking again.
+                    state.publish_tree_bytes(
+                        generation,
+                        &vault_path,
+                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                    );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
+                    // Settle the stage BEFORE the indexer bumps the generation:
+                    // publish_ready is generation-guarded, so publishing after
+                    // start_fused_indexing would never land.
+                    state.publish_ready(generation, boot);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
                     }
@@ -344,8 +348,9 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // Staleness guard: a vault switch or reindex that bumps the generation
     // after this pipeline started makes every state write below stale — it
     // would clobber the newer lane's `vault_path` / search install and spawn a
-    // second loader for the old vault. Bail before touching any slot.
-    // `run_preboot` discards a superseded result instead of caching it.
+    // second loader for the old vault. Bail before touching any slot; the
+    // superseded result is never published, so the stage stays with the
+    // newer lane.
     let generation = state.indexing_generation.load(Ordering::SeqCst);
 
     let t = Instant::now();
@@ -369,7 +374,9 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
                 .vault_path
                 .write()
                 .map_err(|_| AppError::LockPoisoned("vault path"))? = None;
-            return Ok(BootResult {
+            // No loader lane exists for a no-vault boot, so the pipeline
+            // settles the stage itself (ADR-054): readiness = this result.
+            let result = BootResult {
                 vault_path: None,
                 note_count: 0,
                 status: "no_vault".into(),
@@ -378,8 +385,9 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
                 workspace: Default::default(),
                 timings,
                 indexing: false,
-                tree_published: false,
-            });
+            };
+            state.publish_ready(generation, Arc::new(result.clone()));
+            return Ok(result);
         }
     };
 
@@ -398,7 +406,8 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 
     // Ensure the vault directory still exists.
     if !Path::new(&vault_path).is_dir() {
-        return Ok(BootResult {
+        // Same no-loader-lane settle as the config branch above.
+        let result = BootResult {
             vault_path: None,
             note_count: 0,
             status: "no_vault".into(),
@@ -407,8 +416,9 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace: Default::default(),
             timings,
             indexing: false,
-            tree_published: false,
-        });
+        };
+        state.publish_ready(generation, Arc::new(result.clone()));
+        return Ok(result);
     }
 
     if let Ok(mut g) = state.app_handle.write() {
@@ -455,7 +465,7 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // (cold boot). No filesystem walk on the boot path — the walk that used to
     // produce the tree + count lives on the background lane now (warm: the
     // tree is derived from redb by `build_flat_tree`; cold: the loader walks),
-    // and the frontend hydrates the sidebar from a `vault://cache-ready` event.
+    // and the loader lane publishes `Ready` once the tree bytes land.
     let cached_count = {
         let t = Instant::now();
         let count = crate::cache::cached_note_count(app, &vault_path);
@@ -477,16 +487,14 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // immediately; the background loader walks and indexes.
     if let Some(note_count) = cached_count {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
-        spawn_background_cache_load(app.clone(), vault_path.clone());
-
         let t = Instant::now();
         let workspace = load_workspace(&vault_path);
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
 
-        Ok(BootResult {
-            vault_path: Some(vault_path),
+        let result = BootResult {
+            vault_path: Some(vault_path.clone()),
             note_count: note_count as usize,
             status: "loaded_cache".into(),
             tree: Vec::new(),
@@ -494,8 +502,16 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace,
             timings,
             indexing: false,
-            tree_published: false,
-        })
+        };
+        // The loader settles the stage when the redb-derived tree bytes are
+        // published — the result rides along for that publish.
+        spawn_background_cache_load(
+            app.clone(),
+            vault_path,
+            generation,
+            Arc::new(result.clone()),
+        );
+        Ok(result)
     } else {
         // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
         let t = Instant::now();
@@ -504,12 +520,8 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
 
         phase(&mut timings, "rust:boot_total", boot_start);
 
-        // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy).
-        // It walks the vault itself, so nothing here touches the filesystem.
-        spawn_background_cache_load(app.clone(), vault_path.clone());
-
-        Ok(BootResult {
-            vault_path: Some(vault_path),
+        let result = BootResult {
+            vault_path: Some(vault_path.clone()),
             note_count: 0,
             status: "cold_boot".into(),
             tree: Vec::new(),
@@ -517,8 +529,16 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
             workspace,
             timings,
             indexing: true,
-            tree_published: false,
-        })
+        };
+        // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy).
+        // It walks the vault itself, so nothing here touches the filesystem.
+        spawn_background_cache_load(
+            app.clone(),
+            vault_path,
+            generation,
+            Arc::new(result.clone()),
+        );
+        Ok(result)
     }
 }
 
@@ -542,13 +562,12 @@ pub fn set_vault(
 
     // Own the generation from here on: cancels any in-flight fused indexer /
     // mtime sync for the previous vault, and arms perform_boot's staleness
-    // guard against a preboot thread still running for the old vault.
+    // guard against a preboot thread still running for the old vault. ADR-054:
+    // the bump also retires every readiness device for the old generation —
+    // its stage entries, tree bytes and pending events are all generation-keyed
+    // and stop being served the moment this value moves.
     state.indexing_generation.fetch_add(1, Ordering::SeqCst);
-
-    // Any speculative preboot result is now stale — the user switched vaults.
-    if let Ok(mut guard) = preboot_mutex().lock() {
-        *guard = None;
-    }
+    let generation = state.indexing_generation.load(Ordering::SeqCst);
 
     let vault_path = root.to_string_lossy().to_string();
 
@@ -577,8 +596,6 @@ pub fn set_vault(
 
     if has_cache {
         // ── Mode 1: warm cache → background deserialization, instant switch (<100ms) ──
-        spawn_background_cache_load(app.clone(), vault_path.clone());
-
         let tree = tree_handle
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
@@ -589,14 +606,15 @@ pub fn set_vault(
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
-        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
-        if let Ok(mut guard) = state.cached_tree.lock() {
-            *guard = Some((vault_path.clone(), tree_bytes));
-        }
+        state.publish_tree_bytes(
+            generation,
+            &vault_path,
+            basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+        );
         crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 
-        let mut boot_result = BootResult {
-            vault_path: Some(vault_path),
+        let boot_result = BootResult {
+            vault_path: Some(vault_path.clone()),
             note_count,
             status: "loaded_cache".into(),
             tree,
@@ -604,15 +622,19 @@ pub fn set_vault(
             workspace,
             timings: HashMap::new(),
             indexing: false,
-            tree_published: false,
         };
+        let boot_result = slim(boot_result);
 
-        // Cache the result in PREBOOT so immediate router.invalidate() resolves in 0ms
-        if let Ok(mut guard) = preboot_mutex().lock() {
-            *guard = Some(boot_result.clone());
-        }
-
-        stamp_tree_published(state.inner(), &mut boot_result);
+        // The switch settles the stage synchronously — the walked tree bytes
+        // are published above, so `Ready` is truthful the moment it lands.
+        // The loader lane's later publish is the same generation and no-ops.
+        state.publish_ready(generation, Arc::new(boot_result.clone()));
+        spawn_background_cache_load(
+            app.clone(),
+            vault_path,
+            generation,
+            Arc::new(boot_result.clone()),
+        );
         Ok(boot_result)
     } else {
         // ── Mode 2: cold boot → fast scan + fused background indexing ──
@@ -620,10 +642,11 @@ pub fn set_vault(
             .join()
             .map_err(|_| AppError::Other("flat tree worker panicked".into()))?;
 
-        let tree_bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
-        if let Ok(mut guard) = state.cached_tree.lock() {
-            *guard = Some((vault_path.clone(), tree_bytes));
-        }
+        state.publish_tree_bytes(
+            generation,
+            &vault_path,
+            basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+        );
         crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 
         let paths: Vec<String> = tree
@@ -643,15 +666,11 @@ pub fn set_vault(
             *search_guard = None;
         }
 
-        if !paths.is_empty() {
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path.clone(), paths);
-        }
-
         let config = load_config(&app);
         let workspace = crate::workspace::load_workspace(&vault_path);
 
-        let mut boot_result = BootResult {
-            vault_path: Some(vault_path),
+        let boot_result = BootResult {
+            vault_path: Some(vault_path.clone()),
             note_count,
             status: "cold_boot".into(),
             tree,
@@ -659,14 +678,14 @@ pub fn set_vault(
             workspace,
             timings: HashMap::new(),
             indexing: true,
-            tree_published: false,
         };
+        let boot_result = slim(boot_result);
 
-        if let Ok(mut guard) = preboot_mutex().lock() {
-            *guard = Some(boot_result.clone());
+        if !paths.is_empty() {
+            crate::core::indexing::start_fused_indexing(&state, &app, vault_path.clone(), paths);
         }
 
-        stamp_tree_published(state.inner(), &mut boot_result);
+        state.publish_ready(generation, Arc::new(boot_result.clone()));
         Ok(boot_result)
     }
 }
@@ -676,6 +695,10 @@ pub fn set_vault(
 pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
     crate::platform::get_default_vault_parent(&app)
 }
+
+#[cfg(test)]
+#[path = "boot_tests.rs"]
+pub(crate) mod tests;
 
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 #[tauri::command]
