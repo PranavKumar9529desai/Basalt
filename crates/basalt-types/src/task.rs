@@ -68,6 +68,43 @@ pub fn tag_name_after_hash(bytes: &[u8]) -> &[u8] {
     &bytes[..end]
 }
 
+// ---------------------------------------------------------------------------
+// Task marker validation — shared between basalt-parser and basalt-task
+// ---------------------------------------------------------------------------
+
+/// Whether `b` can start a task list marker: `-`, `*`, or a digit (for `N.`).
+/// This is the single authority for the marker set (ADR-040 §2.1).
+#[must_use]
+pub const fn is_task_marker_start(b: u8) -> bool {
+    matches!(b, b'-' | b'*' | b'0'..=b'9')
+}
+
+/// Validate a task marker at `marker_idx` given the line's `content_start`
+/// (the first non-indent/blockquote byte). Returns `true` if the marker is
+/// `-`/`*` at `content_start`, or a numbered list `N.` where the digits
+/// start at `content_start`.
+///
+/// THE single authority for the marker rule, shared by `basalt-parser`'s
+/// `is_task_checkbox` and `basalt-task`'s `is_valid_task_marker` so the
+/// accepted marker set cannot drift.
+#[must_use]
+pub fn is_valid_task_marker(bytes: &[u8], marker_idx: usize, content_start: usize) -> bool {
+    let marker = bytes[marker_idx];
+    match marker {
+        b'-' | b'*' => marker_idx == content_start,
+        b'.' => {
+            // Numbered list: walk back from the '.' to find the digit start.
+            let mut k = marker_idx;
+            while k > content_start && bytes[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            // The number must start right at content_start (e.g., "1. ", "10. ").
+            k == content_start
+        }
+        _ => false,
+    }
+}
+
 /// Checkbox status type of a task line (ADR-040 §2.2), derived from the
 /// character between `[` and `]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

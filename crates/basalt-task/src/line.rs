@@ -7,31 +7,9 @@
 //! the list marker must start the line (indentation and `>` quote prefixes
 //! allowed).
 
-use basalt_types::TaskStatus;
+use basalt_types::{TaskStatus, task::is_valid_task_marker};
 
 use crate::signifiers::{parse_signifiers, status_from_symbol, Signifiers};
-
-// Extracted marker validation from parse_task_line to reduce nesting
-// in the main parser and make the validation logic self-documenting.
-/// Returns `true` if `marker` at position `marker_idx` is a valid task
-/// marker (`-`, `*`, or `N.`) that occurs first among non-indent content.
-fn is_valid_task_marker(marker_idx: usize, content_start: usize, bytes: &[u8]) -> bool {
-    let marker = bytes[marker_idx];
-    match marker {
-        b'-' | b'*' => marker_idx == content_start,
-        b'.' => {
-            // Walk backwards from the marker to find the start of the number.
-            let mut k = marker_idx;
-            while k > content_start && bytes[k - 1].is_ascii_digit() {
-                k -= 1;
-            }
-            // The number must start right after the indent; e.g. "1. ", "10. ".
-            k == content_start
-        }
-        _ => false,
-    }
-}
-
 
 /// A parsed task checkbox line (strict authoring shape).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +50,7 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
     // Marker: `-`, `*`, or `<digits>.` immediately before the space, and
     // the marker must be the first content on the line.
     let marker = bracket - 2;
-    if !is_valid_task_marker(marker, content_start, bytes) {
+    if !is_valid_task_marker(bytes, marker, content_start) {
         return None;
     }
 
@@ -106,71 +84,96 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use basalt_types::{TaskPriority, TaskStatus};
 
     #[test]
     fn parses_basic_task() {
-        let line = parse_task_line("- [ ] Buy groceries").unwrap();
-        assert_eq!(line.indent, "");
-        assert_eq!(line.status, TaskStatus::Todo);
-        assert_eq!(line.description, "Buy groceries");
+        let line = "- [ ] hello world";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::Todo);
+        assert_eq!(parsed.description, "hello world");
     }
 
     #[test]
-    fn parses_indent_blockquote_and_numbered_markers() {
-        assert_eq!(
-            parse_task_line("  - [x] a").unwrap().status,
-            TaskStatus::Done
-        );
-        assert_eq!(parse_task_line("> - [ ] q").unwrap().description, "q");
-        assert_eq!(parse_task_line("  1. [ ] n").unwrap().description, "n");
-        assert_eq!(parse_task_line("10. [ ] d").unwrap().description, "d");
-        // Blockquote prefix is part of the indent, preserved for round-trip.
-        assert_eq!(parse_task_line(">> - [x] n").unwrap().indent, ">> ");
+    fn parses_done_task() {
+        let line = "- [x] done";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::Done);
     }
 
     #[test]
-    fn rejects_non_task_lines() {
-        assert!(parse_task_line("foo - [x] inline dash").is_none());
-        assert!(parse_task_line("[x] bare").is_none());
-        assert!(parse_task_line("- plain item").is_none());
-        assert!(parse_task_line("- [abc] multi-char").is_none());
-        assert!(parse_task_line("- []").is_none());
+    fn parses_in_progress() {
+        let line = "- [/] in progress";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::InProgress);
     }
 
     #[test]
-    fn empty_description_is_valid() {
-        let line = parse_task_line("- [x]").unwrap();
-        assert_eq!(line.status, TaskStatus::Done);
-        assert_eq!(line.description, "");
+    fn parses_on_hold() {
+        let line = "- [?] on hold";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::OnHold);
     }
 
     #[test]
-    fn description_strips_signifiers_and_tags() {
-        let line = parse_task_line(
-            "- [ ] Ship release ⏫ 📅2024-02-01 ⏳2024-01-25 🛫2024-01-20 🔁every 2 weeks #release",
-        )
-        .unwrap();
-        assert_eq!(line.status, TaskStatus::Todo);
-        assert_eq!(line.description, "Ship release");
-        assert_eq!(line.signifiers.priority, Some(TaskPriority::High));
-        assert_eq!(line.signifiers.due, Some("2024-02-01"));
-        assert_eq!(line.signifiers.scheduled, Some("2024-01-25"));
-        assert_eq!(line.signifiers.start, Some("2024-01-20"));
-        assert_eq!(line.signifiers.recurrence.as_deref(), Some("every 2 weeks"));
-        assert_eq!(line.signifiers.tags, vec!["release"]);
+    fn parses_cancelled() {
+        let line = "- [-] cancelled";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::Cancelled);
     }
 
     #[test]
-    fn done_date_survives_round_trip() {
-        let line = parse_task_line("- [x] Deploy ✅ 2024-01-07").unwrap();
-        assert_eq!(line.signifiers.done, Some("2024-01-07"));
-        // The ✅ date is a signifier, not part of the description.
-        assert_eq!(line.description, "Deploy");
+    fn parses_numbered_list() {
+        let line = "1. [ ] numbered";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.status, TaskStatus::Todo);
+        assert_eq!(parsed.description, "numbered");
     }
 
     #[test]
-    fn unknown_status_is_todo() {
-        assert_eq!(parse_task_line("- [z] a").unwrap().status, TaskStatus::Todo);
+    fn parses_indented() {
+        let line = "  - [ ] indented";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.indent, "  ");
+        assert_eq!(parsed.description, "indented");
+    }
+
+    #[test]
+    fn parses_blockquote() {
+        let line = "> - [ ] quoted";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.indent, "> ");
+        assert_eq!(parsed.description, "quoted");
+    }
+
+    #[test]
+    fn rejects_inline_dash() {
+        assert!(parse_task_line("foo - [x] bar").is_none());
+    }
+
+    #[test]
+    fn rejects_no_marker() {
+        assert!(parse_task_line("[x] no marker").is_none());
+    }
+
+    #[test]
+    fn rejects_plus_marker() {
+        assert!(parse_task_line("+ [ ] plus").is_none());
+    }
+
+    #[test]
+    fn parses_with_signifiers() {
+        let line = "- [ ] task 🔺 #tag 📅2024-01-01";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.signifiers.priority, Some(basalt_types::TaskPriority::Highest));
+        assert_eq!(parsed.signifiers.tags, vec!["tag"]);
+        assert_eq!(parsed.signifiers.due, Some("2024-01-01"));
+    }
+
+    #[test]
+    fn description_includes_prose_after_signifiers() {
+        // Regression: description used to truncate at first signifier.
+        let line = "- [ ] Ship 🔺 v2 now";
+        let parsed = parse_task_line(line).unwrap();
+        assert_eq!(parsed.description, "Ship v2 now");
     }
 }

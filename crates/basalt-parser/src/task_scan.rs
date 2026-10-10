@@ -38,16 +38,22 @@ pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
     } else if bytes[marker] != b'-' && bytes[marker] != b'*' {
         return false;
     }
-    // Marker must start the line; only whitespace / `>` may precede it.
+
+    // Verify everything before marker_start is indent/blockquote or newline.
+    // This matches basalt-task's content_start calculation.
     for k in (0..marker_start).rev() {
         match bytes[k] {
             b' ' | b'\t' | b'>' => {}
-            b'\n' | b'\r' => return true,
+            b'\n' | b'\r' => break, // marker starts a new line
             _ => return false,
         }
     }
-    true
+
+    // marker_start IS the content_start (first non-indent/blockquote byte).
+    // Delegate marker validation to the single authority in basalt-types.
+    basalt_types::task::is_valid_task_marker(bytes, marker, marker_start)
 }
+
 /// Scan a checkbox task line (Tier 1 ASCII path).
 ///
 /// `i` points at the checkbox `[`. Runs only on pure-ASCII input

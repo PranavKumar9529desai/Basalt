@@ -10,7 +10,7 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 
 [dev-dependencies]
-# Corupus parity harness only — asserts the two task grammars
+# Corpus parity harness only — asserts the two task grammars
 # (this crate's line parser and basalt-parser's fused scanner) agree.
 # Dev-dependency so the lib dependency direction stays
 # basalt-task → basalt-types with no cycle.
