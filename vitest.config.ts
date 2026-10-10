@@ -25,6 +25,7 @@ export default defineConfig({
       "packages/benchmarks",
       "packages/commands",
       "packages/editor",
+      "packages/graph",
       "packages/ui",
       "packages/keybindings",
       "packages/views",

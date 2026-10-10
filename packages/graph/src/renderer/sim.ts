@@ -17,6 +17,7 @@ import {
   FRAG_SIM_INTEGRATE,
   VERT_SIM_QUAD,
 } from "../shaders";
+import { csrNeighbors, goldenSpiralSeed, nodeMasses } from "./sim-build";
 
 export interface GraphSimParams {
   repulsion: number;
@@ -40,9 +41,6 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   center: [0, 0],
 };
 
-// Golden-angle spiral seed, matching ForceGraph's initial scatter so the
-// GPU and WASM sims start from the same layout family (T5 parity).
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const FIELD_SIZE = 256;
 const REPULSION_RADIUS = 150;
 const ALPHA_DECAY = 0.94;
@@ -126,50 +124,30 @@ export class GraphSim {
       new Float32Array(nodeCount * 2),
     ];
 
-    // Initial state: golden spiral, zero velocity; alpha=1.
+    // Initial state: golden spiral, zero velocity; alpha=1. The scatter
+    // math lives in `sim-build` so it is testable without a GL context.
     const state = new Float32Array(this.tw * this.th * 4);
-    for (let i = 0; i < nodeCount; i++) {
-      const r = 20 * Math.sqrt(i + 1);
-      const a = i * GOLDEN;
-      state[i * 4] = this.params.center[0] + r * Math.cos(a);
-      state[i * 4 + 1] = this.params.center[1] + r * Math.sin(a);
-      state[i * 4 + 2] = 0;
-      state[i * 4 + 3] = 0;
-    }
+    state.set(goldenSpiralSeed(nodeCount, this.params.center));
     gl.bindTexture(gl.TEXTURE_2D, this.stateA);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, state);
     gl.bindTexture(gl.TEXTURE_2D, this.stateB);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, state);
 
     // Meta: per-node mass = 1 + incident edge count (matches ForceGraph).
-    const degree = new Uint32Array(nodeCount);
-    for (let e = 0; e < edges.length; e += 2) {
-      degree[edges[e]]++;
-      degree[edges[e + 1]]++;
-    }
+    const masses = nodeMasses(edges, nodeCount);
     const meta = new Float32Array(this.tw * this.th * 4);
-    for (let i = 0; i < nodeCount; i++) meta[i * 4] = 1 + degree[i];
+    for (let i = 0; i < nodeCount; i++) meta[i * 4] = masses[i];
     gl.bindTexture(gl.TEXTURE_2D, this.metaTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, meta);
 
     // CSR neighbor list (replaces the blend-accumulated spring buffers —
     // additive float blending over 2E points was the entire step cost).
-    // Build offsets from per-node directed out-degree (each undirected edge
-    // contributes one directed slot to both endpoints, same parity as before).
-    const offsets = new Int32Array(nodeCount + 1);
-    for (let e = 0; e < edges.length; e += 2) {
-      offsets[edges[e] + 1]++;
-      offsets[edges[e + 1] + 1]++;
-    }
-    for (let i = 1; i <= nodeCount; i++) offsets[i] += offsets[i - 1];
-    const nbr = new Float32Array(edges.length * 2);
-    const cursor = offsets.slice(0, nodeCount);
-    for (let e = 0; e < edges.length; e += 2) {
-      nbr[cursor[edges[e]]++] = edges[e + 1];
-      nbr[cursor[edges[e + 1]]++] = edges[e];
-    }
-    this.nbrW = Math.ceil(Math.sqrt(Math.max(edges.length * 2, 1)));
-    this.nbrH = Math.ceil((edges.length * 2) / this.nbrW);
+    // Offsets come from per-node directed out-degree (each undirected edge
+    // contributes one directed slot to both endpoints); the construction
+    // lives in `sim-build` so it is testable without a GL context.
+    const { offsets, nbr, nbrW, nbrH } = csrNeighbors(edges, nodeCount);
+    this.nbrW = nbrW;
+    this.nbrH = nbrH;
     const nbrTex = new Float32Array(this.nbrW * this.nbrH * 4);
     for (let i = 0; i < edges.length * 2; i++) nbrTex[i * 4] = nbr[i];
     this.nbrTex = this.makeTex(this.nbrW, this.nbrH);
@@ -184,8 +162,6 @@ export class GraphSim {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.offW, this.offH, 0, gl.RGBA, gl.FLOAT, offTex);
     this.massBuf = gl.createBuffer();
 
-    const masses = new Float32Array(nodeCount);
-    for (let i = 0; i < nodeCount; i++) masses[i] = 1 + degree[i];
     gl.bindBuffer(gl.ARRAY_BUFFER, this.massBuf);
     gl.bufferData(gl.ARRAY_BUFFER, masses, gl.STATIC_DRAW);
 

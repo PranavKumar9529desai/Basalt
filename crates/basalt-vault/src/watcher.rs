@@ -8,6 +8,27 @@ use std::time::Duration;
 
 use crate::Vault;
 
+/// Whether a notify event kind can change vault contents. Everything else
+/// — access reads, attribute churn, metadata-only updates — is noise that
+/// would otherwise wake the pipeline for no observable change.
+#[must_use]
+pub fn is_content_event(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
+    )
+}
+
+/// Whether a watched change must re-shape the tree handed to the UI.
+///
+/// A content-only edit of an already-indexed file leaves the tree structure
+/// alone (same node, same children); a file that was not indexed before, or
+/// one that no longer exists, changes the shape and needs a refresh.
+#[must_use]
+pub fn needs_tree_refresh(was_indexed: bool, still_exists: bool) -> bool {
+    !was_indexed || !still_exists
+}
+
 pub struct VaultWatcher {
     #[allow(dead_code)]
     watcher: RecommendedWatcher,
@@ -78,15 +99,13 @@ impl VaultWatcher {
     }
 
     fn handle_event(event: Event, pending: &mut HashSet<PathBuf>) {
-        match event.kind {
-            EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_) => {
-                for path in event.paths {
-                    if is_searchable_path(&path) {
-                        pending.insert(path);
-                    }
-                }
+        if !is_content_event(&event.kind) {
+            return;
+        }
+        for path in event.paths {
+            if is_searchable_path(&path) {
+                pending.insert(path);
             }
-            _ => {}
         }
     }
 
@@ -119,9 +138,7 @@ impl VaultWatcher {
                     vault.remove_note(&path_str);
                 }
 
-                // Content-only modification of an existing file doesn't change tree structure.
-                // New files (not previously indexed) and deletions always need a tree refresh.
-                let needs_refresh = !was_indexed || !path.exists();
+                let needs_refresh = needs_tree_refresh(was_indexed, path.exists());
                 changed.push((path, needs_refresh));
             }
         } // vault write guard dropped before the callback: per-file emits and
@@ -130,5 +147,85 @@ impl VaultWatcher {
         if !changed.is_empty() {
             on_change(&changed);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notify::event::{CreateKind, MetadataKind, ModifyKind, RemoveKind};
+
+    /// Constructible notify `Event` without a real filesystem session.
+    fn event(kind: EventKind, paths: Vec<PathBuf>) -> Event {
+        Event {
+            kind,
+            paths,
+            attrs: Default::default(),
+        }
+    }
+
+    #[test]
+    fn only_content_events_wake_the_pipeline() {
+        assert!(is_content_event(&EventKind::Create(CreateKind::File)));
+        assert!(is_content_event(&EventKind::Create(CreateKind::Any)));
+        assert!(is_content_event(&EventKind::Modify(ModifyKind::Data(
+            notify::event::DataChange::Any
+        ))));
+        assert!(is_content_event(&EventKind::Modify(ModifyKind::Name(
+            notify::event::RenameMode::Any
+        ))));
+        assert!(is_content_event(&EventKind::Remove(RemoveKind::File)));
+
+        // Every Modify variant counts — the kind check is coarse on purpose:
+        // a metadata-only Modify still wakes the pipeline (the alternative is
+        // enumerating every platform's metadata kinds), it just usually ends
+        // up a no-op content edit.
+        assert!(is_content_event(&EventKind::Modify(ModifyKind::Metadata(
+            MetadataKind::Any
+        ))));
+
+        // Noise that never changes contents.
+        assert!(!is_content_event(&EventKind::Access(
+            notify::event::AccessKind::Read
+        )));
+        assert!(!is_content_event(&EventKind::Other));
+        assert!(!is_content_event(&EventKind::Any));
+    }
+
+    #[test]
+    fn handle_event_queues_only_searchable_paths_from_content_events() {
+        let mut pending = HashSet::new();
+        VaultWatcher::handle_event(
+            event(
+                EventKind::Create(CreateKind::File),
+                vec![PathBuf::from("/vault/note.md"), PathBuf::from("/vault/img.png")],
+            ),
+            &mut pending,
+        );
+        assert!(pending.contains(&PathBuf::from("/vault/note.md")));
+        assert!(!pending.contains(&PathBuf::from("/vault/img.png")));
+
+        let before = pending.len();
+        VaultWatcher::handle_event(
+            event(
+                EventKind::Access(notify::event::AccessKind::Read),
+                vec![PathBuf::from("/vault/other.md")],
+            ),
+            &mut pending,
+        );
+        assert_eq!(pending.len(), before, "access events must not queue");
+    }
+
+    #[test]
+    fn refresh_needed_only_for_shape_changing_events() {
+        // Content edit of an indexed file: same tree shape.
+        assert!(!needs_tree_refresh(true, true));
+        // New file: it must appear in the tree.
+        assert!(needs_tree_refresh(false, true));
+        // Deletion of an indexed file: it must leave the tree.
+        assert!(needs_tree_refresh(true, false));
+        // Anything that is neither indexed nor present (create+delete in one
+        // window) still triggers a refresh — the tree may never have shown it.
+        assert!(needs_tree_refresh(false, false));
     }
 }
