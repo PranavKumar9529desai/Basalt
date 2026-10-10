@@ -160,8 +160,10 @@ export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
   // lands before this listener exists is covered by the loader seed, and
   // Rust's generation check makes a stale `Ready` structurally unservable.
   useEffect(() => {
-    const unlistenPromise = listen<BootStageEvent>("vault::stage", (event) => {
-      if (event.payload.stage !== "ready") return;
+    const unlistenPromise = listen<BootStageEvent>("vault::stage", () => {
+      // A ready stage means the tree bytes for the current generation are
+      // published; the loader seed covers the warm/vault-switch boots, so
+      // hydrate only when it did not.
       if (initialTree.length > 0) return;
       void refreshTree();
     });

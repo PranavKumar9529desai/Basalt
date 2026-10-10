@@ -352,6 +352,12 @@ fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
     // superseded result is never published, so the stage stays with the
     // newer lane.
     let generation = state.indexing_generation.load(Ordering::SeqCst);
+    // This pipeline IS the lane that owns the generation — claim the stage so
+    // a second concurrent `boot` invoke waits on this lane instead of
+    // computing alongside it (the old PREBOOT mutex serialized them). The
+    // preboot lane already claimed; the same-generation claim is idempotent,
+    // and a superseded claim is a no-op whose result the guards below drop.
+    state.claim_booting(generation);
 
     let t = Instant::now();
     let config = load_config(app);

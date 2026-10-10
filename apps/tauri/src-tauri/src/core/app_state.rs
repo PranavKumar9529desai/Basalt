@@ -103,17 +103,25 @@ pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
 /// Watcher lane only — never on a command thread.
 pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
     let generation = state.indexing_generation.load(Ordering::SeqCst);
-    let tree = match state.vault.read() {
-        Ok(vault) if vault.note_count() > 0 => {
-            basalt_vault::build_flat_tree(&vault, std::path::Path::new(vault_path))
+    // Build under the read guard, drop it before any lock or walk below: a
+    // 25k walk while holding `vault.read()` would block every vault writer
+    // (fused-index batches, saves) for its whole duration.
+    let tree = {
+        let guard = state.vault.read().ok();
+        match guard {
+            Some(vault) if vault.note_count() > 0 => Some(basalt_vault::build_flat_tree(
+                &vault,
+                std::path::Path::new(vault_path),
+            )),
+            _ => None,
         }
+    };
+    let Some(tree) = tree else {
         // Index still empty (cold indexing in flight): the disk walk stays
         // the only folder-suggestion source; the bytes arrive when the loader
         // lane publishes.
-        _ => {
-            refresh_folder_suggestions(state, vault_path);
-            return;
-        }
+        refresh_folder_suggestions(state, vault_path);
+        return;
     };
     state.publish_tree_bytes(
         generation,

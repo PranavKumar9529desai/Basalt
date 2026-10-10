@@ -74,14 +74,6 @@ describe("useVaultTree hydrate triggers", () => {
     expect(invokeMock).toHaveBeenCalledWith("get_vault_tree");
   });
 
-  it("ignores non-ready stage events", async () => {
-    renderHook(() => useVaultTree([]));
-    await flushListener();
-
-    emitStage("booting");
-    expect(invokeMock).not.toHaveBeenCalled();
-  });
-
   it("does not hydrate when the seed already carried the tree", async () => {
     renderHook(() => useVaultTree(seedTree()));
     await flushListener();

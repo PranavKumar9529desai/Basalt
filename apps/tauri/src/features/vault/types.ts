@@ -128,14 +128,15 @@ export interface BootResult {
 
 /**
  * Payload emitted on the `vault::stage` Tauri event (ADR-054): the boot
- * readiness stage and its generation. `ready` means the tree bytes for that
- * generation are published, so `get_vault_tree` serves them. A wake-up, not
- * a source of truth — the boot stage is re-readable state, so a listener
- * that mounts after the transition re-reads instead of missing it.
+ * readiness stage and its generation. The only stage emitted is `ready` —
+ * the tree bytes for that generation are published, so `get_vault_tree`
+ * serves them. A wake-up, not a source of truth: the boot stage is
+ * re-readable state, so a listener that mounts after the transition
+ * re-reads instead of missing it.
  */
 export interface BootStageEvent {
   generation: number;
-  stage: "booting" | "ready";
+  stage: "ready";
 }
 
 /**
