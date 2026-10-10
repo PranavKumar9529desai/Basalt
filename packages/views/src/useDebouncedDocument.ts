@@ -134,3 +134,90 @@ export function useDebouncedDocument<T>({
 
   return { isLoaded, markLoaded, saveNow, triggerSave };
 }
+
+
+/**
+ * Document-leaf model: the load + mutate glue every stringly-typed document
+ * leaf (kanban, calendar) re-implemented identically — a doc state + ref, a
+ * load-on-mount that unblocks the UI even when the read fails, and a pure
+ * mutation commit that renders immediately and debounces the write.
+ *
+ * Composes [`useDebouncedDocument`], which owns the persist policy
+ * (never save before load, debounce, flush-if-dirty). `read` and `persist`
+ * are the leaf's injected seams, so this stays Tauri-free exactly like the
+ * policy it builds on — each feature supplies its own invoke pair.
+ */
+export interface UseDocumentModelOptions<T> {
+  tab: LeafTabInfo;
+  /** Debounce window in ms (kanban 450, calendar 450). */
+  debounceMs?: number;
+  /** Read the document (the leaf's invoke). */
+  read: () => Promise<T>;
+  /** Persist the document (the leaf's invoke). */
+  persist: (doc: T) => Promise<void>;
+  /** Label for the load-failure log line. */
+  label?: string;
+}
+
+export function useDocumentModel<T>({
+  tab,
+  debounceMs = 450,
+  read,
+  persist,
+  label = "document",
+}: UseDocumentModelOptions<T>) {
+  const [doc, setDoc] = useState<T | null>(null);
+  const docRef = useRef<T | null>(null);
+
+  // Latest injected seams, so a reload or unmount flush reads the freshest
+  // closures rather than re-arming on identity churn.
+  const readRef = useRef(read);
+  readRef.current = read;
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+
+  // Note: `docRef.current` can be null before the load resolves, so the
+  // non-null assertion is the same one both leaves used inline.
+  const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument<T>({
+    tab,
+    debounceMs,
+    serialize: () => docRef.current as T,
+    persist: (d) => persistRef.current(d),
+  });
+
+  /**
+   * Commit a pure mutation: render the new state immediately, then debounce
+   * the write. Reading from the ref keeps the updater free of side effects
+   * (safe under StrictMode double-invocation).
+   */
+  const applyMutation = useCallback(
+    (mutate: (doc: T) => T) => {
+      const prev = docRef.current;
+      if (!prev) return;
+      const next = mutate(prev);
+      docRef.current = next;
+      setDoc(next);
+      triggerSave();
+    },
+    [triggerSave],
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const loaded = await readRef.current();
+        docRef.current = loaded;
+        setDoc(loaded);
+      } catch (e) {
+        console.error(`Failed to load ${label}`, e);
+        // Load failure still unblocks the UI (empty doc) — a failed read
+        // must not leave the tab stuck on "isLoaded=false".
+      }
+      markLoaded();
+    })();
+    // `label` is a primitive, so deps compare by value — a stable
+    // "kanban board" literal never re-arms the load.
+  }, [tab.path, markLoaded, label]);
+
+  return { doc, isLoaded, applyMutation, saveNow };
+}

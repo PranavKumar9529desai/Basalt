@@ -1,3 +1,4 @@
+import { useCachedPreview } from "@workspace/views";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -49,56 +50,20 @@ export function CanvasPreview({
   query = "",
   matchText,
 }: CanvasPreviewProps) {
-  const [doc, setDoc] = useState<CanvasDocument | null>(
-    () => canvasCache.get(path) ?? null,
-  );
-  const [loading, setLoading] = useState<boolean>(() => !canvasCache.has(path));
-  const [error, setError] = useState<string | null>(null);
+  const {
+    value: doc,
+    loading,
+    error,
+  } = useCachedPreview<CanvasDocument>(path, {
+    cache: canvasCache,
+    debounceMs: 50,
+    label: "[CanvasPreview] Failed to open canvas",
+    errorMessage: "Failed to load canvas.",
+    load: async () => JSON.parse(await invoke<string>("open_canvas", { path })),
+  });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    const cached = canvasCache.get(path);
-    if (cached) {
-      setDoc(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
 
-    setLoading(true);
-    setError(null);
-
-    const timer = setTimeout(() => {
-      invoke<string>("open_canvas", { path })
-        .then((jsonStr) => {
-          if (cancelled) return;
-          try {
-            const parsed = JSON.parse(jsonStr) as CanvasDocument;
-            canvasCache.set(path, parsed);
-            if (canvasCache.size > 50) {
-              const firstKey = canvasCache.keys().next().value;
-              if (firstKey) canvasCache.delete(firstKey);
-            }
-            setDoc(parsed);
-          } catch {
-            setError("Failed to parse canvas document.");
-          }
-          setLoading(false);
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          console.error("[CanvasPreview] Failed to open canvas:", err);
-          setError("Failed to load canvas.");
-          setLoading(false);
-        });
-    }, 50);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [path]);
 
   // Identify which node matched the search query or matchText
   const matchedNodeId = useMemo(() => {

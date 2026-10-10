@@ -1,3 +1,4 @@
+import { useCachedPreview } from "@workspace/views";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { IconTable, IconTableOff } from "@tabler/icons-react";
@@ -32,51 +33,20 @@ export function KanbanPreview({
   query = "",
   matchText,
 }: KanbanPreviewProps) {
-  const [board, setBoard] = useState<KanbanBoard | null>(
-    () => boardCache.get(path) ?? null,
-  );
-  const [loading, setLoading] = useState<boolean>(() => !boardCache.has(path));
-  const [error, setError] = useState<string | null>(null);
+  const {
+    value: board,
+    loading,
+    error,
+  } = useCachedPreview<KanbanBoard>(path, {
+    cache: boardCache,
+    debounceMs: 50,
+    label: "[KanbanPreview] Failed to read board",
+    errorMessage: "Failed to load kanban board.",
+    load: () => invoke<KanbanBoard>("read_kanban", { path }),
+  });
   const [selectedLaneIdx, setSelectedLaneIdx] = useState<number>(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    const cached = boardCache.get(path);
-    if (cached) {
-      setBoard(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
 
-    setLoading(true);
-    setError(null);
-
-    const timer = setTimeout(() => {
-      invoke<KanbanBoard>("read_kanban", { path })
-        .then((b) => {
-          if (cancelled) return;
-          boardCache.set(path, b);
-          if (boardCache.size > 50) {
-            const firstKey = boardCache.keys().next().value;
-            if (firstKey) boardCache.delete(firstKey);
-          }
-          setBoard(b);
-          setLoading(false);
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          console.error("[KanbanPreview] Failed to read board:", err);
-          setError("Failed to load kanban board.");
-          setLoading(false);
-        });
-    }, 50);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [path]);
 
   // Identify which lane and card matches the search query or matchText
   const { matchedLaneIdx, matchedCardId } = useMemo(() => {

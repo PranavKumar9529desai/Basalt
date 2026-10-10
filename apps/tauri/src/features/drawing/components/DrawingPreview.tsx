@@ -1,3 +1,4 @@
+import { useCachedPreview } from "@workspace/views";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
@@ -30,62 +31,27 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
     return () => observer.disconnect();
   }, []);
 
+  // The cache key includes the theme mode: a light-mode and a dark-mode SVG
+  // of the same drawing are different values.
   const cacheKey = `${themeMode}:${path}`;
-  const [svgHtml, setSvgHtml] = useState<string | null>(
-    () => previewCache.get(cacheKey) ?? null,
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => !previewCache.has(cacheKey),
-  );
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const currentKey = `${themeMode}:${path}`;
-    const cached = previewCache.get(currentKey);
-    if (cached) {
-      setSvgHtml(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    const timer = setTimeout(() => {
+  const {
+    value: svgHtml,
+    loading,
+    error,
+  } = useCachedPreview<string>(cacheKey, {
+    cache: previewCache,
+    debounceMs: 60,
+    label: "[DrawingPreview] Failed to render SVG preview",
+    errorMessage: "Failed to load drawing preview.",
+    emptyMessage: "Empty drawing or no visible elements.",
+    load: () =>
       getDrawingSvgPreview(
         (p) => invoke<{ data_json: string }>("read_drawing", { path: p }),
         path,
-      )
-        .then((svg) => {
-          if (cancelled) return;
-          if (!svg) {
-            setError("Empty drawing or no visible elements.");
-            setSvgHtml(null);
-          } else {
-            previewCache.set(currentKey, svg);
-            if (previewCache.size > 50) {
-              const firstKey = previewCache.keys().next().value;
-              if (firstKey) previewCache.delete(firstKey);
-            }
-            setSvgHtml(svg);
-          }
-          setLoading(false);
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          console.error("[DrawingPreview] Failed to render SVG preview:", err);
-          setError("Failed to load drawing preview.");
-          setLoading(false);
-        });
-    }, 60);
+      ),
+  });
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [path, themeMode]);
+
 
   if (loading) {
     return (
