@@ -145,6 +145,9 @@ Optimize TTI on the CEF branch:
    + the 2 s `useVaultTree` timer (missed-event hazard; `cd70f26f` added the
    `tree_published` fast path so warm/vault-switch hydrate at mount), and every
    refresh re-encodes ~25k rows in memory (the walk is gone) — see ADR-038 §5/§6.
+   ✗ RESOLVED 2026-10-10 by ADR-054 (§6a below): the stage is re-readable state,
+   the timer is deleted, and the bytes are a generation-keyed cache the
+   loader/watcher lanes republish.
 1f. ⚠️ Shared-machine measurement protocol (learned the hard way): two
    agents + one `target/debug/tauri` + one laptop. Concurrent builds
    overwrite the binary mid-run and produce empty logs; 5-run loops must

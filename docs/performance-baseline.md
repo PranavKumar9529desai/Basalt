@@ -604,8 +604,9 @@ cargo bench --workspace -- --baseline <name>        # compare a change against i
 
 Root cause of the old 198 ms `invoke(boot)` wait: the response shipped the full
 25k-node flat tree (~5 MB JSON). `boot` now returns a **slim** result
-(`slim()` strips `tree`, records `tree_rows_omitted`); the sidebar hydrates via
-`get_vault_tree` after first paint (`useVaultTree` effect on empty seed).
+(`slim()` strips `tree`, records `tree_rows_omitted`); the tree rides the
+generation-keyed bytes served by `get_vault_tree` — seeded by the route loader
+before first render, hydrated on `vault::stage` when the seed is empty (ADR-054).
 
 Prod-bin, cold_boot, 25014 notes. Run 1 had a search-index rebuild (LockBusy
 wipe); **run 2 is the clean sample** below. Shell→paint remains noisy on this
