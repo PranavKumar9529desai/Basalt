@@ -139,9 +139,15 @@ mod linux {
     /// Compositor-reported fractional scale (e.g. Hyprland `scale:`, wlroots,
     /// KDE), falling back to the usual env overrides. Returns `None` when the
     /// compositor can't be queried.
+    ///
+    /// Every entry needs a *working* subcommand: `hyprctl` with no argument
+    /// prints usage text and no `scale:` line, which silently falls through to
+    /// the env defaults. `GDK_SCALE=1` would then pass
+    /// `--force-device-scale-factor=1` — the app stays at DPR 1 and the panel
+    /// looks exactly as broken as before, with no error anywhere.
     pub fn detect_scale_factor() -> Option<f32> {
         for (cmd, args) in [
-            ("hyprctl", &[][..]),
+            ("hyprctl", &["monitors"][..]),
             ("wlr-randr", &[]),
             ("kscreen-doctor", &["-o"][..]),
         ] {
