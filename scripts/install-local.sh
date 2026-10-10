@@ -38,7 +38,20 @@ for f in "${CEF_FILES[@]}"; do
   [[ -e "$BIN_DIR/$f" ]] || { echo "missing CEF runtime file: $BIN_DIR/$f" >&2; exit 1; }
   install -m 755 "$BIN_DIR/$f" "$APP_DIR/$f"
 done
-install -m 644 "$BIN_DIR"/locales/*.pak "$APP_DIR/locales/"
+# cef-builds ships libcef.so unstripped: 1.4 GB, of which ~1.15 GB is debug
+# info and symbol tables nothing here symbolicates. --strip-unneeded keeps the
+# dynamic symbol table (the C API the Rust bindings call, $ORIGIN RUNPATH
+# resolution, dlopen), so it is load-safe; the staged copy in target/release
+# stays unstripped for crash triage.
+echo "==> Stripping CEF runtime (1.4 GB shipped unstripped)"
+for f in libcef.so libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 chrome-sandbox; do
+  strip --strip-unneeded "$APP_DIR/$f" 2>/dev/null \
+    || echo "  warning: strip failed for $f; shipping it unstripped" >&2
+done
+# Only `locale` from CefSettings picks a pak, and nothing here sets it, so CEF
+# stays on its en-US default; the other 219 paks were ~50 MB of dead weight
+# (the bundler upstream ships en-US only).
+install -m 644 "$BIN_DIR"/locales/en-US.pak "$APP_DIR/locales/"
 install -m 755 "$BIN_SRC" "$APP_DIR/$APP_NAME"
 
 # PATH wrapper: previous installs dropped a real binary here, so rewrite the
