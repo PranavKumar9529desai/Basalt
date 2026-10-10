@@ -163,6 +163,43 @@ impl TantivyIndex {
         Ok(())
     }
 
+    /// Every distinct path that has a term in the index's `path` field.
+    ///
+    /// Lets a caller that knows the complete set of live paths reconcile the
+    /// index against it: paths this returns that are not in the live set are
+    /// ghosts left by a document deleted while the app was closed, on a boot
+    /// path that had no mtime map to consult. Read-only — no commit needed.
+    ///
+    /// Read from the term dictionary, NOT the document store. The store holds
+    /// every field including the whole indexed `body`, and `Searcher::doc`
+    /// deserializes all of it — at 25k notes that measured 228 ms against
+    /// 68 ms for the dictionary stream (55 ms of which is tantivy's own term
+    /// iteration). The dictionary is segment metadata, so no body is ever
+    /// decompressed to read a 40-byte path.
+    ///
+    /// A path whose document was already deleted keeps its term until a
+    /// segment merge rewrites the dictionary, so this is a SUPERSET of the
+    /// live documents. That is what the caller wants — `remove_document` on
+    /// an already-deleted path is a no-op, so the reconciliation stays correct
+    /// without paying to filter.
+    pub fn indexed_paths(&self) -> Result<Vec<String>> {
+        let searcher = self.reader.searcher();
+        let mut paths = Vec::new();
+        for segment_reader in searcher.segment_readers() {
+            let inverted_index = segment_reader
+                .inverted_index(self.path_field)
+                .map_err(SearchError::from)?;
+            let mut stream = inverted_index.terms().stream()?;
+            while stream.advance() {
+                // The dictionary is keyed by `Term::serialized_value_bytes()`
+                // (see `get_term_info`), so for a STRING field the key IS the
+                // UTF-8 path — no field id, no type, no length prefix.
+                paths.push(String::from_utf8_lossy(stream.key()).into_owned());
+            }
+        }
+        Ok(paths)
+    }
+
     /// Flush pending adds/deletes to the index so they become visible to searchers.
     /// Call once after a batch of `update_document`/`remove_document` calls.
     pub fn commit(&mut self) -> Result<()> {
@@ -443,6 +480,51 @@ mod tests {
         assert!(
             !results.is_empty(),
             "partial word 'pack' should match 'package'"
+        );
+    }
+
+    /// The contract the ghost reconciliation depends on: every indexed path is
+    /// reported (a false negative would silently keep a ghost), and removal
+    /// makes the path unsearchable. Whether a removed path's term lingers in
+    /// the dictionary until a segment merge rewrites it is an implementation
+    /// detail of tantivy, so it is NOT asserted — `remove_document` is
+    /// idempotent, so a lingering term only costs a redundant delete.
+    #[test]
+    fn test_indexed_paths_reports_every_indexed_path() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        for path in ["/vault/a.md", "/vault/b.md"] {
+            idx.update_document(
+                path,
+                "title",
+                "body text",
+                "",
+                &basalt_types::LeafKind::Markdown,
+            )
+            .unwrap();
+        }
+        idx.commit().unwrap();
+
+        let mut reported = idx.indexed_paths().unwrap();
+        reported.sort();
+        assert_eq!(
+            reported,
+            vec!["/vault/a.md".to_string(), "/vault/b.md".to_string()],
+            "every indexed path must be reported"
+        );
+
+        idx.remove_document("/vault/a.md").unwrap();
+        idx.commit().unwrap();
+        assert!(
+            idx.indexed_paths()
+                .unwrap()
+                .contains(&"/vault/b.md".to_string()),
+            "the live doc must still be reported"
+        );
+        let (results, _) = idx.search("body", 10).unwrap();
+        assert!(
+            results.iter().all(|r| r.path != "/vault/a.md"),
+            "the removed doc must not answer a query"
         );
     }
 

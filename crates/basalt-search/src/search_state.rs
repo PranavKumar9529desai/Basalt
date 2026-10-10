@@ -236,6 +236,13 @@ impl SearchState {
         Ok(())
     }
 
+    /// Every path the tantivy index currently holds (non-deleted documents
+    /// only). See [`TantivyIndex::indexed_paths`] — the reconciliation input
+    /// for boot paths that have no mtime map.
+    pub fn indexed_paths(&self) -> Vec<String> {
+        self.tantivy.indexed_paths().unwrap_or_default()
+    }
+
     /// Commit all pending tantivy writes. Prefer [`flush_if_due`] /
     /// [`flush_pending`] — direct commits defeat the batching policy.
     pub fn commit(&mut self) -> Result<()> {
@@ -324,6 +331,54 @@ mod tests {
         assert_eq!(results.files[0].path, note_path.to_str().unwrap());
         assert!(!results.files[0].matches.is_empty());
         assert_eq!(results.files[0].matches[0].line_number, 1);
+    }
+
+    /// The ghost-doc invariant the fused indexer relies on: a cold boot (lost
+    /// redb cache) has no mtime map, so it asks the index which paths it holds
+    /// and purges the ones a fresh walk does not. Without this the search
+    /// pane keeps serving full-text hits for files deleted while the app was
+    /// closed.
+    #[test]
+    fn test_indexed_paths_exposes_ghosts_for_reconciliation() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), vec![]).unwrap();
+        state
+            .update_document("/vault/gone.md", "Vanished while closed", "")
+            .unwrap();
+        state
+            .update_document("/vault/kept.md", "Still on disk", "")
+            .unwrap();
+        state.commit().unwrap();
+
+        // Segment order is not meaningful — the contract is the SET of live
+        // paths, so callers must not depend on order.
+        let mut live = state.indexed_paths();
+        live.sort();
+        assert_eq!(
+            live,
+            vec!["/vault/gone.md".to_string(), "/vault/kept.md".to_string()],
+            "the index must report both docs before reconciliation"
+        );
+
+        // The walk yields only /vault/kept.md, so /vault/gone.md is a ghost.
+        let walked = ["/vault/kept.md".to_string()];
+        let on_disk: std::collections::HashSet<&str> =
+            walked.iter().map(String::as_str).collect();
+        let ghosts: Vec<String> = state
+            .indexed_paths()
+            .into_iter()
+            .filter(|path| !on_disk.contains(path.as_str()))
+            .collect();
+        assert_eq!(ghosts, vec!["/vault/gone.md".to_string()]);
+
+        for path in &ghosts {
+            state.remove_document(path).unwrap();
+        }
+        state.commit().unwrap();
+        assert!(
+            state.search_content("Vanished", 5).files.is_empty(),
+            "a purged ghost must not answer a full-text query"
+        );
     }
 
     /// End-to-end guard for the search preview pipeline: a `.excalidraw.md`

@@ -206,7 +206,6 @@ pub fn start_fused_indexing(
     app: &AppHandle,
     vault_path: String,
     paths: Vec<String>,
-    stale_paths: Vec<String>,
 ) {
     if paths.is_empty() {
         return;
@@ -233,14 +232,32 @@ pub fn start_fused_indexing(
                 return;
             }
 
-            // Purge stale docs from search (files deleted while app was closed).
+            // Purge ghost docs (files deleted while the app was closed). The
+            // persisted index can only hold documents this run is about to
+            // re-feed plus ghosts, because every caller walks the whole vault:
+            // reindex_vault and both boot walks are complete, and the mtime
+            // sync owns the warm path. A cold boot (lost redb cache) has no
+            // mtime map to consult, so the INDEX is the authority on what is
+            // stale — it is queried, not guessed at.
             // Must run AFTER ensure_search_installed rebuilds the SearchState.
-            if !stale_paths.is_empty() {
-                if let Ok(mut search_guard) = search_arc.write() {
-                    if let Some(ref mut search) = *search_guard {
-                        for path in &stale_paths {
-                            let _ = search.remove_document(path);
-                        }
+            if let Ok(mut search_guard) = search_arc.write() {
+                if let Some(ref mut search) = *search_guard {
+                    let on_disk: std::collections::HashSet<&str> =
+                        paths.iter().map(String::as_str).collect();
+                    let ghosts: Vec<String> = search
+                        .indexed_paths()
+                        .into_iter()
+                        .filter(|path| !on_disk.contains(path.as_str()))
+                        .collect();
+                    for path in &ghosts {
+                        let _ = search.remove_document(path);
+                    }
+                    if !ghosts.is_empty() {
+                        let _ = search.commit();
+                        eprintln!(
+                            "[search] purged {} ghost doc(s) deleted while closed",
+                            ghosts.len()
+                        );
                     }
                 }
             }
