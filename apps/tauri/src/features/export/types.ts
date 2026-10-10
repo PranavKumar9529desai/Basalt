@@ -29,10 +29,3 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeTables: true,
   includeCodeBlocks: true,
 };
-
-export const EMPTY_CONTENT_FEATURES: ContentFeatures = {
-  hasFrontmatter: false,
-  hasImages: false,
-  hasTables: false,
-  hasCodeBlocks: false,
-};

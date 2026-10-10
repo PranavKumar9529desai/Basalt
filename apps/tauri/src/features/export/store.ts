@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ContentFeatures, ExportOptions } from "./types";
-import { DEFAULT_EXPORT_OPTIONS, EMPTY_CONTENT_FEATURES } from "./types";
-import { hasLeadingFrontmatter } from "@workspace/editor";
+import { DEFAULT_EXPORT_OPTIONS } from "./types";
+import { detectFeatures, EMPTY_CONTENT_FEATURES } from "./lib/contentFeatures";
 
 interface ExportStore {
   isOpen: boolean;
@@ -45,13 +45,3 @@ export const useExportStore = create<ExportStore>()((set) => ({
   setOptions: (opts) => set((s) => ({ options: { ...s.options, ...opts } })),
   setFileName: (name) => set({ fileName: name }),
 }));
-
-function detectFeatures(content: string): ContentFeatures {
-  return {
-    hasFrontmatter: hasLeadingFrontmatter(content),
-    // Markdown image syntax + Obsidian ![[embed]] (ADR-027 real media).
-    hasImages: /!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\]\]/.test(content),
-    hasTables: /^\s*\|.+\|\s*$/m.test(content),
-    hasCodeBlocks: /^(```|~~~)/m.test(content),
-  };
-}

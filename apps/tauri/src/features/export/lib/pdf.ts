@@ -10,7 +10,7 @@ const PAGE_SIZES: Record<string, { width: string; height: string }> = {
   Legal: { width: "8.5in", height: "14in" },
 };
 
-function buildPrintStyles(options: ExportOptions): string {
+export function buildPrintStyles(options: ExportOptions): string {
   const page = PAGE_SIZES[options.pageSize] ?? PAGE_SIZES.A4;
   const isLandscape = options.orientation === "landscape";
   const w = isLandscape ? page.height : page.width;
@@ -141,7 +141,7 @@ export async function renderAndPrint(
 }
 
 /** Strip characters illegal in filenames; never let a blank name reach the print dialog. */
-function sanitizeFileName(name: string): string {
+export function sanitizeFileName(name: string): string {
   const cleaned = name.replace(/[\\/:*?"<>|]/g, "").trim();
   return cleaned || "Untitled";
 }
