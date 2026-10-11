@@ -302,12 +302,14 @@ export class KeybindingService {
   }
 
   handleKeydown(event: KeyboardEvent): boolean {
-    // A hotkey fires once per physical press. Chromium re-dispatches keydown
-    // while a key is held (auto-repeat); re-running the command on every
-    // repeat would, e.g., reopen the theme picker repeatedly. The keyup
-    // handler is the recovery path for accelerator-swallowed first presses,
-    // so suppressing repeats here loses nothing.
-    if (event.repeat) return false;
+    const id = this.comboId(event);
+    // Suppress repeated executions when a hotkey is held.
+    // However, if the initial keydown was swallowed by CEF as a browser
+    // accelerator, the first event the renderer receives while holding is an
+    // auto-repeat (event.repeat === true). Allow that first auto-repeat to
+    // fire so holding triggers immediately without waiting for key release.
+    if (event.repeat && this.firedCombos.has(id)) return false;
+
     const binding = this.resolve(event);
     if (import.meta.env.DEV) {
       console.log(
@@ -316,7 +318,7 @@ export class KeybindingService {
     }
     if (!binding) return false;
     event.preventDefault();
-    this.firedCombos.add(this.comboId(event));
+    this.firedCombos.add(id);
     this.execute(binding);
     return true;
   }

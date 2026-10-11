@@ -119,6 +119,43 @@ describe("KeybindingService — when-clause resolution", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("auto-repeat keydown fires once when initial keydown was swallowed", () => {
+    const handler = vi.fn();
+    service.registerAction("x", handler);
+    service.register({ key: "Ctrl+Shift+T", action: "x" });
+
+    // Initial keydown was swallowed by CEF. First event is auto-repeat:
+    const firstRepeat = new KeyboardEvent("keydown", {
+      key: "T",
+      ctrlKey: true,
+      shiftKey: true,
+      repeat: true,
+    });
+    const secondRepeat = new KeyboardEvent("keydown", {
+      key: "T",
+      ctrlKey: true,
+      shiftKey: true,
+      repeat: true,
+    });
+    const keyup = new KeyboardEvent("keyup", {
+      key: "T",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+
+    // First auto-repeat fires immediately so holding triggers without waiting for key release:
+    expect(service.handleKeydown(firstRepeat)).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // Subsequent auto-repeats while held are suppressed:
+    expect(service.handleKeydown(secondRepeat)).toBe(false);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // Keyup dedupes and does not double-fire:
+    expect(service.handleKeyup(keyup)).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("keyup fires a binding whose keydown was swallowed (CEF accelerator)", () => {
     // Regression: under CEF the first keydown of a registered accelerator
     // (Ctrl+Shift+T) never reaches the page; only keyup does. The keyup
