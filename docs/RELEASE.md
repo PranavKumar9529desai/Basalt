@@ -53,8 +53,9 @@ Consequences:
 - macOS job runs ~1 build per 1–2 days max if used daily; budget for
   ~2–4 tag releases/month comfortably.
 - Under no circumstances add macOS to PR/push workflows.
-- `ubuntu-22.04` (not `latest`) matches `release.yml` — keep the two files'
-  Linux image consistent so per-push builds predict release builds.
+- `ubuntu-24.04` (required for GTK4 >= 4.14 under CEF) matches `release.yml` —
+  keep the two files' Linux image consistent so per-push builds predict release
+  builds.
 
 ---
 
