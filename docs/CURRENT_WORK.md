@@ -197,7 +197,8 @@ callback batched (P2), mtime walk parallelized (G6a), folder-suggestion
 cache off the keystroke path (G6b) · `d223303c` one `feed_tantivy` for
 the two remaining batch loops (G3) · `4db14a8f` CEF sandbox disable
 gated behind `BASALT_DISABLE_GPU_SANDBOX` (N6; root `dev` exports it —
-the recorded baselines were measured with the sandbox off).
+the recorded baselines were measured with the sandbox off; **removed
+2026-10-11, see §5**).
 
 Boot-smoke verified at 25,024 notes (debug bin): warm `loaded_cache`
 `boot_total` 56–63 ms; cold `cold_boot` 2.8 ms with search installed
