@@ -147,6 +147,10 @@ URL(...))` or wasm import path must resolve from the file that contains it
   bind against GTK4 features requiring version `4.14+`. `ubuntu-22.04` ships GTK `4.6.9` and
   fails `pkg-config --libs --cflags gtk4 'gtk4 >= 4.14'`. Both `ci.yml` and `release.yml` MUST
   use `ubuntu-24.04` (which provides GTK 4.14.2). Never downgrade to `ubuntu-22.04`.
+- **Ubuntu 24.04 AppImage packaging (`failed to run linuxdeploy`).** Under Ubuntu 24.04:
+  1. The legacy `libfuse2` package has been replaced with `libfuse2t64`. Without it, `linuxdeploy-plugin-appimage` cannot mount AppImages.
+  2. `linuxdeploy` fails during symbol stripping on modern glibc ELF sections unless `NO_STRIP="true"` is set in the build environment.
+  Both workflows must install `libfuse2t64` and set `NO_STRIP: "true"`.
 - **Wall-clock performance assertions in CI tests.** Never assert tight real-time durations
   (e.g., `< 20ms` for 25k items) in unit tests without a generous ceiling (e.g., `< 100ms`).
   GitHub Actions runners share physical CPU threads and experience random scheduler throttles,

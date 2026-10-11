@@ -101,3 +101,21 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </ThemeProvider>
   </React.StrictMode>,
 );
+
+// TEMP (sandbox A/B experiment): auto-run the graph surface in VITE_BENCH
+// builds so GPU-vs-software numbers can be captured without hand-clicking the
+// palette. Revert once the measurement is done.
+if (__VITE_BENCH__) {
+  void (async () => {
+    await import("./shared/benchmarks/registrations");
+    await import("./shared/commands/devBenchmarks");
+    const w = window as unknown as { runBench?: (id: string) => void };
+    const tick = setInterval(() => {
+      if (typeof w.runBench === "function") {
+        clearInterval(tick);
+        // Let the vault finish loading before the graph opens.
+        setTimeout(() => w.runBench?.("graph"), 15000);
+      }
+    }, 500);
+  })();
+}
