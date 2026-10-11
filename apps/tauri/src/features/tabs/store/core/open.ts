@@ -1,6 +1,7 @@
 import { leafRegistry } from "@workspace/views";
 import type { StateCreator } from "zustand";
 import type { PaneId, LayoutNode } from "../../types";
+import type { TabId, TabModel } from "../../types";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
@@ -30,6 +31,20 @@ function resolveInsertPaneId(
   return leaves[0]?.id ?? null;
 }
 
+/**
+ * Resolve an existing tab for an incoming note: prefer `targetId`, then
+ * fall back to path lookup. Moved notes keep their original (path-derived)
+ * ids, so the path fallback keeps `activateTab` from no-op'ing on a tab that
+ * is already open in a different pane. Returns null when genuinely closed.
+ */
+function findExistingTab(tabs: Record<string, TabModel>, targetId: TabId, notePath: string): TabModel | null {
+  const existing = tabs[targetId];
+  if (existing) return existing;
+  const byPath = Object.values(tabs).find((tab) => tab.path === notePath);
+  return byPath ?? null;
+}
+
+
 export interface OpenSlice {
   openInPreview: TabsState["openInPreview"];
   openPinned: TabsState["openPinned"];
@@ -44,26 +59,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     const activate = options?.activate ?? true;
     const incomingTabId = newTabId(note.path);
 
-    // Prefer id lookup, then fall back to path lookup: a moved note's tab
-    // keeps its original (path-derived) id after updateTabPaths repoints it,
-    // so opening the note at its new path must find that tab, not duplicate.
-    let targetId = incomingTabId;
-    let existingTab = get().tabs[targetId];
-    if (!existingTab) {
-      const byPath = Object.values(get().tabs).find(
-        (t) => t.path === note.path,
-      );
-      if (byPath) {
-        targetId = byPath.id;
-        existingTab = byPath;
-      }
-    }
+    let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
     if (existingTab) {
       if (typeof note.line === "number") {
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], line: note.line },
+            [existingTab.id]: { ...s.tabs[existingTab.id], line: note.line },
           },
         }));
       }
@@ -71,7 +73,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], focusOnOpen: true },
+            [existingTab.id]: { ...s.tabs[existingTab.id], focusOnOpen: true },
           },
         }));
       }
@@ -79,7 +81,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], renameOnOpen: true },
+            [existingTab.id]: { ...s.tabs[existingTab.id], renameOnOpen: true },
           },
         }));
       }
@@ -90,12 +92,12 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], leafType },
+            [existingTab.id]: { ...s.tabs[existingTab.id], leafType },
           },
         }));
       }
-      if (activate) get().activateTab(targetId);
-      return targetId;
+      if (activate) get().activateTab(existingTab.id);
+      return existingTab.id;
     }
 
     set((state) => {
@@ -199,24 +201,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     const activate = options?.activate ?? true;
     const incomingTabId = newTabId(note.path);
 
-    // Same path fallback as openInPreview — moved notes keep stale ids.
-    let targetId = incomingTabId;
-    let existingTab = get().tabs[targetId];
-    if (!existingTab) {
-      const byPath = Object.values(get().tabs).find(
-        (t) => t.path === note.path,
-      );
-      if (byPath) {
-        targetId = byPath.id;
-        existingTab = byPath;
-      }
-    }
+    let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
     if (existingTab) {
       if (note.focusOnOpen) {
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], focusOnOpen: true },
+            [existingTab.id]: { ...s.tabs[existingTab.id], focusOnOpen: true },
           },
         }));
       }
@@ -224,7 +215,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], renameOnOpen: true },
+            [existingTab.id]: { ...s.tabs[existingTab.id], renameOnOpen: true },
           },
         }));
       }
@@ -235,13 +226,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         set((s) => ({
           tabs: {
             ...s.tabs,
-            [targetId]: { ...s.tabs[targetId], leafType },
+            [existingTab.id]: { ...s.tabs[existingTab.id], leafType },
           },
         }));
       }
-      get().pinTab(targetId);
-      if (activate) get().activateTab(targetId);
-      return targetId;
+      get().pinTab(existingTab.id);
+      if (activate) get().activateTab(existingTab.id);
+      return existingTab.id;
     }
 
     set((state) => {
