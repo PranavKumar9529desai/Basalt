@@ -189,6 +189,35 @@ export function useWorkspace({
     [vaultPath],
   );
 
+  // Shared rename-and-repoint: invoke the backend rename, refresh the tree,
+  // repoint any open tabs tracking the renamed path, and return the result.
+  // Both rename entry points (tree context-menu + inline title) route through
+  // this so the refresh/repoint logic lives in one place.
+  const renameAndRepoint = useCallback(
+    async (
+      oldPath: string,
+      invokeRename: () => Promise<RenameNodeResult>,
+    ): Promise<RenameResult> => {
+      try {
+        const result = await invokeRename();
+        await refreshTree();
+        const state = useTabsStore.getState();
+        const moves: Array<{ from: string; to: string }> = [
+          { from: oldPath, to: result.path },
+        ];
+        if (result.moved) {
+          moves.push(...result.moved.map(([from, to]) => ({ from, to })));
+        }
+        if (moves.length > 0) state.updateTabPaths(moves);
+        return { ok: true, path: result.path };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { ok: false, error: message };
+      }
+    },
+    [refreshTree],
+  );
+
   // Tree context-menu rename: notes go through rename_note (wikilink rewrite
   // by stem); folders and attachments through rename_path (folder renames
   // rewrite vault-relative path links and move every nested document). After
@@ -200,40 +229,27 @@ export function useWorkspace({
       target: RenameNodeTarget,
       newName: string,
     ): Promise<RenameResult> => {
-      try {
-        const isNote = !target.isFolder && isMarkdownPath(target.name);
-        const result: RenameNodeResult = isNote
-          ? await invoke<RenameNodeResult>("rename_note", {
-              path: target.path,
-              newName,
-            })
-          : await invoke<RenameNodeResult>("rename_path", {
-              path: target.path,
-              newName,
-            });
-
-        await refreshTree();
-
-        const state = useTabsStore.getState();
-        const moves: Array<{ from: string; to: string }> = [
-          { from: target.path, to: result.path },
-        ];
-        if (result.moved) {
-          moves.push(...result.moved.map(([from, to]) => ({ from, to })));
-        }
-        if (moves.length > 0) state.updateTabPaths(moves);
-
-        if (target.isFolder && vaultPath) {
-          const rel = getVaultRelativePath(vaultPath, result.path);
-          if (rel && rel !== result.path) openFolder(rel);
-        }
-        return { ok: true, path: result.path };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return { ok: false, error: message };
+      const isNote = !target.isFolder && isMarkdownPath(target.name);
+      const result = await renameAndRepoint(
+        target.path,
+        () =>
+          isNote
+            ? invoke<RenameNodeResult>("rename_note", {
+                path: target.path,
+                newName,
+              })
+            : invoke<RenameNodeResult>("rename_path", {
+                path: target.path,
+                newName,
+              }),
+      );
+      if (result.ok && target.isFolder && vaultPath) {
+        const rel = getVaultRelativePath(vaultPath, result.path);
+        if (rel && rel !== result.path) openFolder(rel);
       }
+      return result;
     },
-    [refreshTree, vaultPath, openFolder],
+    [renameAndRepoint, vaultPath, openFolder],
   );
 
   const controller = useVaultController({
@@ -276,22 +292,16 @@ export function useWorkspace({
       tab: { id: string; path: string },
       newName: string,
     ): Promise<RenameResult> => {
-      try {
-        const result = await invoke<{
-          path: string;
-          name: string;
-          updated_files: string[];
-        }>("rename_note", { path: tab.path, newName });
-        await refreshTree();
-        const state = useTabsStore.getState();
-        state.updateTabPaths([{ from: tab.path, to: result.path }]);
-        return { ok: true, path: result.path };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return { ok: false, error: message };
-      }
+      return renameAndRepoint(
+        tab.path,
+        () =>
+          invoke<RenameNodeResult>("rename_note", {
+            path: tab.path,
+            newName,
+          }),
+      );
     },
-    [refreshTree],
+    [renameAndRepoint],
   );
 
   return {
