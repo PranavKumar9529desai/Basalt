@@ -12,6 +12,7 @@ import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
 import type { FileMatch, LineMatch, PreviewDeps } from "../types";
+import { useDebouncedCallback } from "@workspace/views";
 
 /** Centered placeholder for an empty pane. */
 function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
@@ -52,9 +53,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   } = useSearchStore();
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Flatten into a windowed list model for virtualization (25k-vault safe).
@@ -139,21 +137,17 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [isSearchOpen]);
 
-  useEffect(() => {
-    return () => {
-      clearTimeout(debounceRef.current);
-      clearTimeout(previewDebounceRef.current);
-    };
-  }, []);
+  const debouncedSearch = useDebouncedCallback((q: string) => {
+    void runSearch(q);
+  }, 200);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setSearchQuery(q);
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => runSearch(q), 200);
+      debouncedSearch(q);
     },
-    [setSearchQuery, runSearch],
+    [setSearchQuery, debouncedSearch],
   );
 
   const openSelected = useCallback(() => {

@@ -8,6 +8,7 @@ export { LeafRegistry, leafRegistry } from "./leaf-registry";
 export { LeafServicesProvider, useLeafServices } from "./leaf-services";
 export { useDebouncedDocument, useDocumentModel } from "./useDebouncedDocument";
 export { useCachedPreview } from "./useCachedPreview";
+export { useDebouncedCallback } from "./useDebouncedCallback";
 export type { UseDebouncedDocumentOptions } from "./useDebouncedDocument";
 export type { LeafLinkTarget, LeafServices } from "./leaf-services";
 export type {

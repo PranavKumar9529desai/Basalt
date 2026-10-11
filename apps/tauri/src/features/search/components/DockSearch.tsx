@@ -22,11 +22,12 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchStore } from "../store";
 import { countMatches } from "../lib/searchApi";
 import type { FileMatch } from "../types";
 import { LeafIcon } from "./LeafIcon";
+import { useDebouncedCallback } from "@workspace/views";
 
 interface DockSearchProps {
   onOpenNote: (path: string, line?: number) => void;
@@ -58,38 +59,29 @@ export function DockSearch({
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>(
     {},
   );
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const debouncedSearch = useDebouncedCallback((q: string) => {
+    void runDockSearch(q);
+  }, 150);
 
-  // Debounced search on query change
   const handleQueryChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setDockSearchQuery(q);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        void runDockSearch(q);
-      }, 150);
+      debouncedSearch(q);
     },
-    [setDockSearchQuery, runDockSearch],
+    [setDockSearchQuery, debouncedSearch],
   );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") {
-        if (debounceRef.current) clearTimeout(debounceRef.current);
         void runDockSearch(dockSearchQuery);
       }
     },
     [dockSearchQuery, runDockSearch],
   );
 
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
+
 
   // Sort results based on dockSortOrder
   const sortedResults = useMemo(() => {

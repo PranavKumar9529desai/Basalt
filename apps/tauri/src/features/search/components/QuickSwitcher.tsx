@@ -19,6 +19,7 @@ import { label, segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
 import { LeafIcon } from "./LeafIcon";
+import { useDebouncedCallback } from "@workspace/views";
 
 export interface QuickSwitcherOpenOptions {
   split?: boolean;
@@ -200,9 +201,6 @@ export function QuickSwitcher({
 
   const parentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [loadedRecentPaths, setLoadedRecentPaths] = useState<string[]>(
@@ -279,7 +277,9 @@ export function QuickSwitcher({
     }
   }, [isSwitcherOpen]);
 
-  useEffect(() => () => clearTimeout(debounceRef.current), []);
+  const debouncedSwitcher = useDebouncedCallback((q: string) => {
+    void runSwitcher(q);
+  }, 180);
 
   // Keep the selected row visible without stealing focus from the input.
   useEffect(() => {
@@ -290,10 +290,9 @@ export function QuickSwitcher({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setSwitcherQuery(q);
-      clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => void runSwitcher(q), 180);
+      debouncedSwitcher(q);
     },
-    [setSwitcherQuery, runSwitcher],
+    [setSwitcherQuery, debouncedSwitcher],
   );
   const handleCreate = useCallback(async () => {
     if (isCreating) return;
