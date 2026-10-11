@@ -138,13 +138,25 @@ URL(...))` or wasm import path must resolve from the file that contains it
   the release artifacts will ship with stale compute binaries despite a green CI
   build. Always run `bun run build:wasm && bun run verify:wasm` prior to cutting
   any release tag.
-- **Rust cache** (`Swatinem/rust-cache`, `workspaces: target`) is keyed per
-  runner OS — Windows and macOS builds have their own caches. A cache hit is
-  per-OS; "works on Linux CI" ≠ "cached on Windows".
-- **`fail-fast: false`** in both matrix workflows — one OS failing must not
-  cancel the others (max signal per run).
-- **`concurrency` groups with `cancel-in-progress: true`** exist in both
-  workflows — keep them; they stop wasted minutes on superseded pushes.
+- **Runner disk exhaustion (`os error 28: No space left on device`).** Building
+  large native workspaces with CEF, Wasmtime, and debug archives (`libtauri_lib.a`
+  reaches >1GB) easily exhausts the default GitHub Actions runner storage (~14GB free).
+  Always execute a "Free disk space" step (`rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL`)
+  before cargo compilation on Linux runners.
+- **CEF Linux GTK requirement (`gtk4 >= 4.14`).** `tauri-runtime-cef` and `tauri-winit-gtk4`
+  bind against GTK4 features requiring version `4.14+`. `ubuntu-22.04` ships GTK `4.6.9` and
+  fails `pkg-config --libs --cflags gtk4 'gtk4 >= 4.14'`. Both `ci.yml` and `release.yml` MUST
+  use `ubuntu-24.04` (which provides GTK 4.14.2). Never downgrade to `ubuntu-22.04`.
+- **Wall-clock performance assertions in CI tests.** Never assert tight real-time durations
+  (e.g., `< 20ms` for 25k items) in unit tests without a generous ceiling (e.g., `< 100ms`).
+  GitHub Actions runners share physical CPU threads and experience random scheduler throttles,
+  which causes artificial test failures.
+- **Agent troubleshooting guide on CI failure:**
+  1. Inspect the failed job log via `gh run view <run-id> --log-failed` or `gh api repos/<owner>/<repo>/actions/jobs/<job-id>/logs`.
+  2. If the error is `No space left on device`: verify the disk space cleanup step ran before cargo.
+  3. If the error is `Requested 'gtk4 >= 4.14' but version of GTK is 4.6.9`: check that the runner image is `ubuntu-24.04`.
+  4. If a test assertion fails on timing: check if a benchmark test has an overly strict millisecond threshold.
+  5. Never trigger a `v*` release tag before `main` CI completes both Linux and Windows packaging passes cleanly.
 - No `Co-Authored-By` or any auto-generated trailer in commit messages (hard
   user rule).
 
