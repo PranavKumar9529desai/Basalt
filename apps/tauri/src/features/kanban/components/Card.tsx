@@ -20,6 +20,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
 import { transformString } from "../lib/dnd";
 import { CardMenu } from "./CardMenu";
+import { displayTitle } from "../lib/board";
 
 export interface CardProps {
   /** Card dnd id (`lib/dnd` `cardId`). */
@@ -58,8 +59,7 @@ export function Card({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const displayTitle = card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
+  const cardTitle = displayTitle(card);
   const hasMenu = Boolean(onArchive || onDelete);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
@@ -71,7 +71,7 @@ export function Card({
   const commit = () => {
     const title = draft.trim();
     setEditing(false);
-    if (title && title !== displayTitle) onRename(title);
+    if (title && title !== cardTitle) onRename(title);
   };
 
   return (
@@ -114,7 +114,7 @@ export function Card({
             type="button"
             variant="sat-ghost"
             onClick={() => {
-              setDraft(displayTitle);
+              setDraft(cardTitle);
               setEditing(true);
             }}
             className={cn(
@@ -122,7 +122,7 @@ export function Card({
               done && "line-through text-[var(--sat-text-secondary)]",
             )}
           >
-            {displayTitle}
+            {cardTitle}
             {card.lines.length > 0 && (
               <span className="ml-1 text-[11px] text-[var(--sat-text-secondary)]">
                 +{card.lines.length}

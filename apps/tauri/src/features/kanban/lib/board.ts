@@ -134,6 +134,10 @@ export function toggleCard(
 }
 
 /** Remove the card at an entry index (raw lines keep their position). */
+export function displayTitle(card: Card): string {
+  return card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
+}
+
 export function removeCard(
   board: KanbanBoard,
   laneIndex: number,

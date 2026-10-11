@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   addCard,
   addLane,
+  displayTitle,
   archiveCard,
   cardAt,
   cardCount,
@@ -102,10 +103,6 @@ function makeBoard(): KanbanBoard {
   };
 }
 
-/** Display title: verbatim title_raw minus its trailing ` ^blockid`. */
-function display(card: Card): string {
-  return card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
-}
 
 describe("createCard", () => {
   it("generates a 7-char block id and an unchecked card", () => {
@@ -168,14 +165,14 @@ describe("addCard", () => {
     const board = addCard(makeBoard(), 0, createCard("New task"));
     const lane = board.lanes[0];
     expect(lane.entries).toHaveLength(3);
-    expect(display(cardAt(lane.entries, 2)!)).toBe("New task");
+    expect(displayTitle(cardAt(lane.entries, 2)!)).toBe("New task");
   });
 
   it("prepends when position is 'prepend'", () => {
     const board = addCard(makeBoard(), 0, createCard("First"), "prepend");
     const lane = board.lanes[0];
     expect(lane.entries).toHaveLength(3);
-    expect(display(cardAt(lane.entries, 0)!)).toBe("First");
+    expect(displayTitle(cardAt(lane.entries, 0)!)).toBe("First");
   });
 });
 
@@ -183,7 +180,7 @@ describe("removeCard", () => {
   it("removes the card at the entry index", () => {
     const board = removeCard(makeBoard(), 0, 0);
     expect(board.lanes[0].entries).toHaveLength(1);
-    expect(display(cardAt(board.lanes[0].entries, 0)!)).toBe(
+    expect(displayTitle(cardAt(board.lanes[0].entries, 0)!)).toBe(
       "Fix leaky faucet",
     );
   });
@@ -201,22 +198,22 @@ describe("moveCard", () => {
   it("moves a card within the same lane", () => {
     const board = moveCard(makeBoard(), 0, 0, 0, 2);
     const lane = board.lanes[0];
-    expect(display(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
-    expect(display(cardAt(lane.entries, 1)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(displayTitle(cardAt(lane.entries, 1)!)).toBe("Buy milk");
   });
 
   it("moves a card to another lane", () => {
     const board = moveCard(makeBoard(), 0, 0, 1, 1);
     expect(cardCount(board.lanes[0].entries)).toBe(1);
     expect(cardCount(board.lanes[1].entries)).toBe(2);
-    expect(display(cardAt(board.lanes[1].entries, 1)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(board.lanes[1].entries, 1)!)).toBe("Buy milk");
   });
 
   it("handles same-lane move where target is after source", () => {
     const board = moveCard(makeBoard(), 0, 1, 0, 0);
     const lane = board.lanes[0];
-    expect(display(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
-    expect(display(cardAt(lane.entries, 1)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(lane.entries, 0)!)).toBe("Fix leaky faucet");
+    expect(displayTitle(cardAt(lane.entries, 1)!)).toBe("Buy milk");
   });
 });
 
@@ -297,7 +294,7 @@ describe("archiveCard", () => {
     expect(board.archive).not.toBeNull();
     expect(board.archive!.heading).toBe("## Archive\n");
     expect(cardCount(board.archive!.entries)).toBe(1);
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
+    expect(displayTitle(cardAt(board.archive!.entries, 0)!)).toBe(
       "Fix leaky faucet",
     );
     expect(cardCount(board.lanes[0].entries)).toBe(1);
@@ -307,10 +304,10 @@ describe("archiveCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = archiveCard(board, 0, 0);
     expect(cardCount(board.archive!.entries)).toBe(2);
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe(
+    expect(displayTitle(cardAt(board.archive!.entries, 0)!)).toBe(
       "Fix leaky faucet",
     );
-    expect(display(cardAt(board.archive!.entries, 1)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(board.archive!.entries, 1)!)).toBe("Buy milk");
     expect(cardCount(board.lanes[0].entries)).toBe(0);
   });
 
@@ -328,7 +325,7 @@ describe("restoreArchivedCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = restoreArchivedCard(board, 0);
     expect(cardCount(board.archive!.entries)).toBe(0);
-    expect(display(cardAt(board.lanes[0].entries, 1)!)).toBe(
+    expect(displayTitle(cardAt(board.lanes[0].entries, 1)!)).toBe(
       "Fix leaky faucet",
     );
   });
@@ -336,7 +333,7 @@ describe("restoreArchivedCard", () => {
   it("restores into the requested lane", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = restoreArchivedCard(board, 0, 2);
-    expect(display(cardAt(board.lanes[2].entries, 1)!)).toBe(
+    expect(displayTitle(cardAt(board.lanes[2].entries, 1)!)).toBe(
       "Fix leaky faucet",
     );
   });
@@ -345,7 +342,7 @@ describe("restoreArchivedCard", () => {
     let board = archiveCard(makeBoard(), 0, 1);
     board = archiveCard(board, 0, 0);
     board = restoreArchivedCard(board, 0);
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
     expect(cardCount(board.lanes[0].entries)).toBe(1);
   });
 });
@@ -357,7 +354,7 @@ describe("deleteArchivedCard", () => {
     board = deleteArchivedCard(board, 0);
     expect(cardCount(board.archive!.entries)).toBe(1);
     // deleteArchivedCard(0) removed the first archived card ("Fix leaky faucet").
-    expect(display(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
+    expect(displayTitle(cardAt(board.archive!.entries, 0)!)).toBe("Buy milk");
   });
 });
 
@@ -396,7 +393,7 @@ describe("removeLane", () => {
     ]);
     expect(removed.archive).not.toBeNull();
     expect(cardCount(removed.archive!.entries)).toBe(1);
-    expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("New task");
+    expect(displayTitle(cardAt(removed.archive!.entries, 0)!)).toBe("New task");
   });
 
   it("removes an empty custom lane without creating an archive", () => {
@@ -452,8 +449,8 @@ describe("removeLane", () => {
     );
     const removed = removeLane(withCards, 3);
     expect(cardCount(removed.archive!.entries)).toBe(2);
-    expect(display(cardAt(removed.archive!.entries, 0)!)).toBe("Card 1");
-    expect(display(cardAt(removed.archive!.entries, 1)!)).toBe("Card 2");
+    expect(displayTitle(cardAt(removed.archive!.entries, 0)!)).toBe("Card 1");
+    expect(displayTitle(cardAt(removed.archive!.entries, 1)!)).toBe("Card 2");
   });
 
   it("drops raw lines from the removed lane", () => {

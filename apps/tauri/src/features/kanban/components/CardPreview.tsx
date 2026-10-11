@@ -6,6 +6,7 @@
 
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
+import { displayTitle } from "../lib/board";
 
 export interface CardPreviewProps {
   card: CardModel;
@@ -15,7 +16,7 @@ export interface CardPreviewProps {
 
 export function CardPreview({ card, hideDates, hideTags }: CardPreviewProps) {
   const done = card.check_char !== " ";
-  const displayTitle = card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
+  const cardTitle = displayTitle(card);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
@@ -37,7 +38,7 @@ export function CardPreview({ card, hideDates, hideTags }: CardPreviewProps) {
             done && "line-through text-[var(--sat-text-secondary)]",
           )}
         >
-          {displayTitle}
+          {cardTitle}
           {card.lines.length > 0 && (
             <span className="ml-1 text-[11px] text-[var(--sat-text-secondary)]">
               +{card.lines.length}

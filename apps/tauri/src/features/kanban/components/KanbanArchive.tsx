@@ -8,7 +8,7 @@ import { useState } from "react";
 import { IconArchive, IconChevronDown, IconTrash } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { cardCount } from "../lib/board";
+import { cardCount, displayTitle } from "../lib/board";
 import type { Archive as ArchiveModel } from "../types";
 
 export interface KanbanArchiveProps {
@@ -66,7 +66,7 @@ export function KanbanArchive({
                 className="flex items-center gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2,#ffffff0d)] px-2 py-1.5"
               >
                 <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--sat-text-secondary)] line-through">
-                  {entry.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "")}
+                  {displayTitle(entry)}
                 </span>
                 <Button
                   type="button"

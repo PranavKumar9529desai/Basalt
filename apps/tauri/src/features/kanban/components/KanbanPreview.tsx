@@ -6,6 +6,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel, KanbanBoard, Lane } from "../types";
+import { displayTitle } from "../lib/board";
 
 export interface KanbanPreviewProps {
   path: string;
@@ -19,9 +20,7 @@ function getCards(lane: Lane): CardModel[] {
   return lane.entries.filter((e): e is CardModel => typeof e !== "string");
 }
 
-function getDisplayTitle(card: CardModel): string {
-  return card.title_raw.replace(/\s*\^[a-zA-Z0-9-]+\s*$/, "");
-}
+
 
 /**
  * Focused Lane preview for Kanban boards rendered inside the search preview pane.
@@ -186,7 +185,7 @@ export function KanbanPreview({
               const done = card.check_char !== " ";
               const isMatch =
                 matchedCardId !== null && card.title_raw === matchedCardId;
-              const displayTitle = getDisplayTitle(card);
+              const cardTitle = displayTitle(card);
 
               return (
                 <div
@@ -216,7 +215,7 @@ export function KanbanPreview({
                         done && "line-through opacity-60",
                       )}
                     >
-                      <HighlightedText text={displayTitle} query={query} />
+                      <HighlightedText text={cardTitle} query={query} />
                     </span>
                   </div>
 
