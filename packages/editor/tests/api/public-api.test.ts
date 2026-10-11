@@ -33,6 +33,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "createEditorExtensions",
   "findActiveMarkdownEditor",
   "handleTagsInLine",
+  "hasLeadingFrontmatter",
   "parsePluginExtension",
   "pluginBlockWidgetSpec",
   "readingExtensions",
@@ -42,6 +43,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
+  "splitLeadingFrontmatter",
 ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {

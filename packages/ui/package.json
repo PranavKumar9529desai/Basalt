@@ -16,6 +16,7 @@
     "./components/indexing-toast": "./src/components/indexing-toast/index.ts",
     "./components/brand": "./src/components/brand/index.ts",
     "./components/theme-preview": "./src/components/theme-preview/index.ts",
+    "./components/window-controls": "./src/components/window-controls/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./styles/globals.css": "./src/styles/globals.css",

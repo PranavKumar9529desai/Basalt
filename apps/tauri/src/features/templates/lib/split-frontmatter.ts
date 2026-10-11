@@ -15,5 +15,9 @@ export function splitTemplateFrontmatter(template: string): SplitTemplate {
   const { frontmatter, body } = splitLeadingFrontmatter(template);
   if (!frontmatter) return { frontmatter: null, body };
   // Drop the trailing newline; keep the closing ---
-  return { frontmatter: frontmatter.replace(/\r?\n$/, ""), body };
+  // Drop the single newline immediately following the closing fence from the body
+  return {
+    frontmatter: frontmatter.replace(/\r?\n$/, ""),
+    body: body.replace(/^\r?\n/, ""),
+  };
 }

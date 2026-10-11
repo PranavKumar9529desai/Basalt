@@ -53,6 +53,7 @@ import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
 import { StatusBar } from "./StatusBar";
+import { WindowControls, isWindowsPlatform } from "./WindowControls";
 import "./registrations";
 import { Overlays } from "./Overlays";
 
@@ -167,42 +168,47 @@ function Workspace() {
               onCloseTab={handleTabClose}
               onPinToggle={handleTabPinToggle}
               rightSlot={
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="sat-ghost"
-                        size="icon"
-                        onClick={() =>
-                          dockSetCollapsed("right", !rightCollapsed)
-                        }
-                        aria-label="Toggle right dock"
-                        aria-pressed={!rightCollapsed}
-                        className="h-8 w-8 self-center"
-                      >
-                        {rightCollapsed ? (
-                          <IconLayoutSidebarRightExpand
-                            size={16}
-                            stroke={1.5}
-                          />
-                        ) : (
-                          <IconLayoutSidebarRightCollapse
-                            size={16}
-                            stroke={1.5}
-                          />
-                        )}
-                      </Button>
-                    }
-                  />
-                  <TooltipContent side="bottom">
-                    <span>
-                      {rightCollapsed
-                        ? "Expand right dock"
-                        : "Collapse right dock"}
-                    </span>
-                  </TooltipContent>
-                </Tooltip>
+                <div className="flex items-center">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="sat-ghost"
+                          size="icon"
+                          onClick={() =>
+                            dockSetCollapsed("right", !rightCollapsed)
+                          }
+                          aria-label="Toggle right dock"
+                          aria-pressed={!rightCollapsed}
+                          className="h-8 w-8 self-center"
+                        >
+                          {rightCollapsed ? (
+                            <IconLayoutSidebarRightExpand
+                              size={16}
+                              stroke={1.5}
+                            />
+                          ) : (
+                            <IconLayoutSidebarRightCollapse
+                              size={16}
+                              stroke={1.5}
+                            />
+                          )}
+                        </Button>
+                      }
+                    />
+                    <TooltipContent side="bottom">
+                      <span>
+                        {rightCollapsed
+                          ? "Expand right dock"
+                          : "Collapse right dock"}
+                      </span>
+                    </TooltipContent>
+                  </Tooltip>
+                  {isWindowsPlatform() && rightCollapsed ? (
+                    <div className="w-[138px] shrink-0" aria-hidden="true" />
+                  ) : null}
+                </div>
               }
             />
             <HeaderBandRule className="absolute inset-x-0 bottom-0" />
@@ -253,7 +259,8 @@ function Workspace() {
   const root = useTabsStore((s) => s.root);
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col">
+    <div className="relative flex flex-1 min-h-0 flex-col">
+      <WindowControls />
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
         {/* Disjoint render probes (ADR-045 attribution): sibling wrappers,
             never nested, so per-region commit sums compose. Transparent to

@@ -15,6 +15,7 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
+import { isWindowsPlatform } from "./WindowControls";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -123,11 +124,25 @@ export function DockGroup({
     : undefined;
   const ActiveActions = activeView?.headerActions;
 
+  const isTopRightGroup =
+    side === "right" &&
+    dock.groups.indexOf(group) === 0 &&
+    isWindowsPlatform();
+
+  const stripActions = (
+    <div className="flex items-center">
+      {ActiveActions ? <ActiveActions /> : null}
+      {isTopRightGroup ? (
+        <div className="w-[138px] shrink-0" aria-hidden="true" />
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DockGroupStrip
         tabs={items}
-        actions={ActiveActions ? <ActiveActions /> : null}
+        actions={stripActions}
         onActivateTab={(id) => dockActivateTab(side, id)}
         groupId={group.id}
         caretIndex={caretIndex}
