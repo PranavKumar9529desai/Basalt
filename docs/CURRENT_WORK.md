@@ -242,6 +242,34 @@ devices (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event,
   synchronous work on the invoke path), but the debug-bin smoke run is due
   before the row in `docs/performance-baseline.md` claims parity.
 
+### 6b. Upstream watch — tauri-apps/tauri (check periodically)
+
+Reminder: periodically run — `gh issue view 16249 --repo tauri-apps/tauri`,
+`gh api 'repos/tauri-apps/tauri/commits?sha=feat/cef&since=<last-check>'`,
+and the crates.io version lists for `tauri-runtime-cef` / `cef`.
+
+- **tauri-apps/tauri#16249** — our filed upstream bug: *"[bug][cef] Linux:
+  keydown/keyup for browser-accelerator combos (e.g. Ctrl+Shift+T) never
+  reach the renderer; no API to intercept or disable accelerator
+  consumption"* (filed 2026-10-10). Open, no triage labels/comments yet.
+  If maintainers engage with the direction (expose the existing
+  `OnPreKeyEvent` handler / an accelerator-disable option), we implement
+  the upstream PR — likely a `[patch.crates-io]` interim fork only if
+  a fix is needed before upstream responds. **Do not remap the
+  `Ctrl+Shift+T` theme-picker binding** — the keyup-recovery in
+  `packages/keybindings` covers hold-to-repeat; quick-tap needs the
+  native fix.
+- State as of 2026-10-10: `tauri-runtime-cef` still at `3.0.0-alpha.5`
+  (2026-10-01, no new release since our migration); only one commit on
+  `feat/cef` since 2026-10-05 (`9d1a5b17` macOS-reopen fix, unrelated).
+  `cef` crate is ahead (154.5.0 published 2026-10-07; we pin 152.3.0 via
+  runtime-cef) — a runtime-cef release consuming 154.x is the next
+  bump-watch item.
+- Related open upstream issues to track for fixes that may land in the
+  next runtime-cef alpha: #16189 (idle main-thread 100% CPU),
+  #16205 (window maps despite `visible:false`), #16189/#16203 (WebGPU
+  SwiftShader-only pick).
+
 ---
 
 ## Historical note

@@ -102,6 +102,66 @@ describe("KeybindingService — when-clause resolution", () => {
     expect(preventDefault).not.toHaveBeenCalled();
   });
 
+  it("ignores key auto-repeat so a held hotkey fires once", () => {
+    const handler = vi.fn();
+    service.registerAction("x", handler);
+    service.register({ key: "Ctrl+5", action: "x" });
+
+    const first = new KeyboardEvent("keydown", { key: "5", ctrlKey: true });
+    const repeat = new KeyboardEvent("keydown", {
+      key: "5",
+      ctrlKey: true,
+      repeat: true,
+    });
+
+    expect(service.handleKeydown(first)).toBe(true);
+    expect(service.handleKeydown(repeat)).toBe(false);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("keyup fires a binding whose keydown was swallowed (CEF accelerator)", () => {
+    // Regression: under CEF the first keydown of a registered accelerator
+    // (Ctrl+Shift+T) never reaches the page; only keyup does. The keyup
+    // handler is the recovery path.
+    const handler = vi.fn();
+    service.registerAction("x", handler);
+    service.register({ key: "Ctrl+Shift+T", action: "x" });
+
+    // No keydown arrived (swallowed). The keyup carries the full combo.
+    const keyup = new KeyboardEvent("keyup", {
+      key: "T",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    const preventDefault = vi.spyOn(keyup, "preventDefault");
+
+    expect(service.handleKeyup(keyup)).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it("keyup does not double-fire a combo already handled on keydown", () => {
+    const handler = vi.fn();
+    service.registerAction("x", handler);
+    service.register({ key: "Ctrl+5", action: "x" });
+
+    const keydown = ctrlKey("5");
+    const keyup = new KeyboardEvent("keyup", { key: "5", ctrlKey: true });
+
+    expect(service.handleKeydown(keydown)).toBe(true);
+    // Same combo on keyup must be deduped, not fired again.
+    expect(service.handleKeyup(keyup)).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("keyup does not fire when no binding matches", () => {
+    service.registerAction("x", vi.fn());
+    service.register({ key: "Ctrl+5", action: "x" });
+
+    const keyup = new KeyboardEvent("keyup", { key: "9", ctrlKey: true });
+    expect(service.handleKeyup(keyup)).toBe(false);
+  });
+
   it("executes command bindings through the command service", () => {
     const callback = vi.fn();
     commandService.registerCommand("search:open", callback);
@@ -116,6 +176,29 @@ describe("KeybindingService — when-clause resolution", () => {
   it("skips command bindings whose command is not registered", () => {
     service.register({ key: "Ctrl+7", command: "test:never-registered" });
     expect(service.resolve(ctrlKey("7"))).toBeNull();
+  });
+
+  it("resolves the default CmdOrCtrl+Shift+T theme-picker binding", () => {
+    // Regression: the default `theme:open-picker` binding in keybindings.json
+    // must resolve and execute when its command is registered. A previous
+    // regression dead-ended this binding because the command was registered
+    // lazily; this test locks the wiring.
+    const callback = vi.fn();
+    commandService.registerCommand("theme:open-picker", callback);
+    try {
+      // Shift+T: event.key is "t" (lowercase), ctrlKey + shiftKey true.
+      const event = new KeyboardEvent("keydown", {
+        key: "t",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      const binding = service.resolve(event);
+      expect(binding?.command).toBe("theme:open-picker");
+      expect(service.handleKeydown(event)).toBe(true);
+      expect(callback).toHaveBeenCalledTimes(1);
+    } finally {
+      commandService.unregister("theme:open-picker");
+    }
   });
 });
 

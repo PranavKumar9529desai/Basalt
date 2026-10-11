@@ -61,9 +61,27 @@ import {
 | `resolve(event)`           | Find matching binding, or `null`                                  |
 | `execute(binding)`         | Run the binding's command/action                                  |
 | `handleKeydown(event)`     | Resolve + execute; returns `true` if handled                      |
+| `handleKeyup(event)`       | Dedupe / recover a swallowed keydown; returns `true` if handled    |
 
 `handleKeydown` returns `false` (and does **not** `preventDefault`) when no
-binding matches, letting other handlers see the event.
+binding matches, letting other handlers see the event. It also returns
+`false` on key auto-repeat (`event.repeat`), so a held hotkey fires exactly
+once per physical press.
+
+### CEF accelerator-swallow recovery (keyup)
+
+Under the Chromium/CEF webview (ADR-053), the **initial `keydown`** of a combo
+that collides with a registered Chromium browser accelerator — e.g.
+`Ctrl+Shift+T` ("reopen closed tab") — is consumed by the browser process
+before the page sees it; only key-auto-repeat events leak through. A quick tap
+therefore does nothing until the key is held.
+
+`handleKeyup` is the recovery path. `keyup` is never treated as an
+accelerator, so it always reaches the page: if a combo's `keydown` was
+swallowed, `handleKeyup` fires the binding on release. A per-combo latch
+(`firedCombos`) dedupes the pair, so a normal combo fired on keydown is not
+fired again on its keyup, and holding never double-fires. This is generic —
+it covers every accelerator-colliding combo, not just `Ctrl+Shift+T`.
 
 ### Binding schema (`keybindings.json`)
 

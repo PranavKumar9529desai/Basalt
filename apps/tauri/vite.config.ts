@@ -245,8 +245,12 @@ export default defineConfig(async () => ({
   },
 
   build: {
-    // Desktop app: chunks load from local disk via tauri:// protocol with zero network latency.
-    // Disabling modulePreload stops Vite from emitting spurious DOM preload links that trigger WebKitGTK warnings.
+    // Off: measured on CEF (Chromium 152) 2026-10-10, interleaved 3+3 A/B, no
+    // difference in `nav: responseEnd -> js_entry` (229.7 vs 229.4 ms) or TTI
+    // webview (739.9 vs 732.0). The hint only hides chunk *discovery* delay;
+    // siblings fetch in ~1 ms from the localhost cache. A/B numbers live in
+    // docs/performance-baseline.md. The old WebKitGTK-preload-warning reason
+    // is gone now that the bare entry edges are severed.
     modulePreload: false,
 
     chunkSizeWarningLimit: 800,

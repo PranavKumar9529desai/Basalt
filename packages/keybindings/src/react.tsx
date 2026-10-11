@@ -52,10 +52,24 @@ export function KeybindingListener() {
     [service],
   );
 
+  const handleKeyup = useCallback(
+    (e: KeyboardEvent) => {
+      service.handleKeyup(e);
+    },
+    [service],
+  );
+
   useEffect(() => {
     window.addEventListener("keydown", handleKeydown);
-    return () => window.removeEventListener("keydown", handleKeydown);
-  }, [handleKeydown]);
+    // Keyup is the recovery path for CEF accelerator-swallowed keydowns
+    // (e.g. Ctrl+Shift+T, a registered Chromium accelerator whose first
+    // keydown never reaches the page). See KeybindingService.handleKeyup.
+    window.addEventListener("keyup", handleKeyup);
+    return () => {
+      window.removeEventListener("keydown", handleKeydown);
+      window.removeEventListener("keyup", handleKeyup);
+    };
+  }, [handleKeydown, handleKeyup]);
 
   return null;
 }
