@@ -66,7 +66,7 @@ architecture, not something Basalt chose.
 | `CefSettings.background_color` | on — pre-document clear colour matches the theme, no white flash | `lib.rs` `run()` |
 | `command_line_args_disabled` | on in release — a user cannot pass `--remote-debugging-port` to the shipped binary | runtime default (`!(allow_chromium_command_line_args \|\| is_dev())`) |
 | `--no-first-run` | on | runtime default |
-| GPU sandbox disable | **env-gated** (`BASALT_DISABLE_GPU_SANDBOX=1`), off by default | `lib.rs` |
+| GPU sandbox disable | **removed 2026-10-11** — was env-gated; unnecessary (the GPU process is hardware through ANGLE with the sandbox on) | `lib.rs` |
 | Boot compute | preboot lane + generation-stamped stage; tree bytes off the invoke path | `commands/boot.rs`, ADR-054 |
 | Window reveal | created `visible:false`, revealed after the themed splash paints, 3 s failsafe | `lib.rs` |
 | Single instance | **landed 2026-10-10** — relaunch focuses the running window | `core/single_instance.rs`, ADR-055 |
@@ -119,7 +119,7 @@ Covered in §1.1. Remaining ideas and verdicts:
 | --- | --- | --- | --- |
 | Build CEF from source with `is_official_build` + feature pruning | 268 M → ~150 M | low | No. Hours per release, pinned milestone, and it breaks the cef-builds contract this migration depends on |
 | Download the runtime on first launch | install → ~40 M | medium | No. First-launch experience is the thing we are optimising, and it adds a network dependency to boot |
-| Drop `libvk_swiftshader.so` | 15 M | low | No. It is the software-GL fallback; on this very machine the GPU process falls back to it whenever `BASALT_DISABLE_GPU_SANDBOX` is unset |
+| Drop `libvk_swiftshader.so` | 15 M | low | No. It is the software-GL fallback; on this machine the GPU process uses the NVIDIA driver through ANGLE with the sandbox on, but SwiftShader is still the fallback on GPUs/drivers that cannot. |
 
 ### 3.2 Memory and process count
 
@@ -150,9 +150,9 @@ Covered in §1.1. Remaining ideas and verdicts:
 ### 3.4 What we deliberately do not touch
 
 `--disable-web-security`, `--ignore-certificate-errors`,
-`--allow-running-insecure-content`, permanently disabling the sandbox (ours is
-env-gated for a measured reason: Mesa's `dri_gbm.so` dlopen fails with EACCES
-inside the GPU-process sandbox on this box), and `--remote-debugging-port` in
+`--allow-running-insecure-content`, permanently disabling the sandbox (the temporary env-gated workaround was
+removed 2026-10-11 — it was unnecessary: the GPU is hardware with the sandbox
+on), and `--remote-debugging-port` in
 release. Each is either a security regression or a local workaround that would
 become every user's default.
 

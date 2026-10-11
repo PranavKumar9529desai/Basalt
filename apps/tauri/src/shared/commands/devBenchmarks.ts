@@ -424,7 +424,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       // the kernel default 8) — centralized here, not per surface spec.
       const run = await runSurface(e, benchServices, {
         onProgress: emit,
-        reps: 2,
+        reps: import.meta.env.DEV ? 2 : undefined,
       });
       if (writeFile) {
         enqueueReport(run.rows, run.notes);

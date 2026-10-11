@@ -9,7 +9,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "test": "bash scripts/with-limits.sh light bunx vitest run",
-    "dev": "BASALT_DISABLE_GPU_SANDBOX=1 bun run --cwd apps/tauri tauri dev",
+    "dev": "bun run --cwd apps/tauri tauri dev",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",

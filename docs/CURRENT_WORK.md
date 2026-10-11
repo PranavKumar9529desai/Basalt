@@ -37,8 +37,9 @@ State:
 
 Wins (faster interactive):
 - note-open 100KB: 239→76 ms; search open-cold 4KB: 135→18 ms
-- graph pan 86→17 ms; zoom 80→18.4 ms (with `SandboxPolicy::Disabled` —
-  real GPU path, no more SwiftShader fallback)
+- graph pan 86→17 ms; zoom 80→18.4 ms (measured with the sandbox workaround
+  then in place; see §5 — the workaround turned out to be unnecessary, the GPU
+  process is hardware either way)
 - theme-carousel tap-storm 739→406 ms
 
 Open regressions to fix:
@@ -81,13 +82,13 @@ Still open (engine diff, not app logic):
 
 ### 5. Active workarounds (marked in code with `// TEMP:`)
 
-- `BASALT_DISABLE_GPU_SANDBOX` gate in `lib.rs` (opt-in, was
-  unconditional): Mesa dlopen of `dri_gbm.so` fails EACCES inside the
-  GPU-process sandbox → forces SwiftShader. Default (unset) = sandboxed
-  GPU process; the root `dev` script exports the variable so dev and
-  bench runs match the recorded baselines (graph pan/zoom numbers were
-  measured with the sandbox off). Revert/root-cause before any real
-  release; the upstream issue is still to be filed.
+- ~~`BASALT_DISABLE_GPU_SANDBOX` gate in `lib.rs`~~ — **removed 2026-10-11.**
+  Measured wrong: the GPU process renders through ANGLE→NVIDIA regardless of
+  the sandbox (`WEBGL_debug_renderer_info` = `ANGLE (NVIDIA …)` with the
+  sandbox on, debug and release), and the 25k graph bench is identical with and
+  without the workaround. The Mesa `dri_gbm.so` EACCES line is a benign GBM
+  probe, not a SwiftShader fallback. Disabling the sandbox only dropped the
+  renderer sandbox — pure cost — so `lib.rs` now keeps Chromium's default.
 - `platform::scale_factor()` + `--force-device-scale-factor` bridge.
 
 ### 6. Next step (this workstream)

@@ -20,8 +20,7 @@
  N5 [correctness][low] — platform::detect_scale_factor (platform.rs:120-165) blocks on up to 3 un-timeouted subprocesses before CEF init. Gated off under Wayland (platform.rs:30-34, verified) so it's
  dead on the dev setup; on X11 a hung wlr-randr/kscreen-doctor stalls run() forever. ponytail: no std timeout for output(); keep and note the ceiling.
 
- N6 [security debt][low] — SandboxPolicy::Disabled + disable-gpu-sandbox (lib.rs:127-134). Correctly marked TEMP: with a root-cause note, but nothing forces tracking; the GPU process runs fully
- unsandboxed in any build. Fix: gate behind BASALT_DISABLE_GPU_SANDBOX so it must be opted into, and file the upstream issue.
+ N6 [security debt][low] — ~~SandboxPolicy::Disabled + disable-gpu-sandbox (lib.rs:127-134)~~ RESOLVED 2026-10-11: the workaround was removed entirely. The GPU process is hardware through ANGLE with the sandbox on (verified), so `lib.rs` keeps Chromium's default sandbox and no longer disables it in any build.
 
  ────────────────────────────────────────────────────────────────────────────────
 

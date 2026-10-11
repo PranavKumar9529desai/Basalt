@@ -169,9 +169,13 @@ Or merge forward when the branch's release bench suite matches
 
 ## Workarounds in code (all `TEMP:`-marked, all removable)
 
-1. `--disable-gpu-sandbox` + `SandboxPolicy::Disabled` in `lib.rs` — Mesa
-   `dri_gbm.so` dlopen fails EACCES in the GPU-process sandbox, forcing
-   SwiftShader. Root-cause and revert before any release.
+1. ~~`--disable-gpu-sandbox` + `SandboxPolicy::Disabled` in `lib.rs`~~ —
+   **removed 2026-10-11.** The premise was a misread: the GPU process logs the
+   Mesa `dri_gbm.so` EACCES line but renders through ANGLE→NVIDIA regardless of
+   the sandbox (`WEBGL_debug_renderer_info` reports `ANGLE (NVIDIA …)` with the
+   sandbox on, debug and release), and the 25k graph bench is identical with and
+   without the workaround. Disabling it only dropped the renderer sandbox, so
+   `lib.rs` now keeps Chromium's default (sandbox on).
 2. **Manual navigate on standalone builds** (`lib.rs`, `TEMP EXPERIMENT`) —
    `tauri-runtime-cef` defers the real initial navigation until CEF acks the
    CDP document-start message it sends for the IPC init script; that ack never
