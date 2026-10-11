@@ -15,27 +15,20 @@ export interface PreviewDescriptor {
 
 /**
  * Registry for type-aware search preview renderers (ADR-011 registry pattern).
- * Leaf types (canvas, drawing, kanban, future plugins) register rich preview components
- * that are displayed in the search modal preview pane instead of raw code/JSON.
+ * Leaf types (canvas, drawing, kanban, future plugins) register rich preview
+ * components that the search modal shows instead of raw code/JSON.
+ *
+ * A plain Map with the two operations callers use — no unregister/getAll
+ * (nothing calls them; a retired leaf just stops resolving).
  */
-export class PreviewRegistry {
-  private previews = new Map<string, PreviewDescriptor>();
+const previews = new Map<string, PreviewDescriptor>();
 
+export const previewRegistry = {
   register(preview: PreviewDescriptor): void {
-    this.previews.set(preview.type, preview);
-  }
-
-  unregister(type: string): void {
-    this.previews.delete(type);
-  }
-
+    previews.set(preview.type, preview);
+  },
   get(type: string): PreviewDescriptor | undefined {
-    return this.previews.get(type);
-  }
+    return previews.get(type);
+  },
+};
 
-  getAll(): PreviewDescriptor[] {
-    return [...this.previews.values()];
-  }
-}
-
-export const previewRegistry = new PreviewRegistry();

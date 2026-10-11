@@ -19,7 +19,7 @@ export type {
   RenameResult,
 } from "./leaf-types";
 export { ViewRegistry, viewRegistry } from "./registry";
-export { PreviewRegistry, previewRegistry } from "./preview-registry";
+export { previewRegistry } from "./preview-registry";
 export type { PreviewDescriptor, PreviewRenderProps } from "./preview-registry";
 export type {
   ViewDescriptor,
