@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import { themeMode, themes, type ThemeId } from "@workspace/theme/manifest";
+import { themes, type ThemeId } from "@workspace/theme/manifest";
+import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import {
   getSetting,
   setSetting,
@@ -46,8 +47,7 @@ export const THEME_PICKER_MODAL_ID = "basalt-theme-picker-modal";
  * Used for live morphing during preview.
  */
 export function applyThemeToDOM(themeId: ThemeId): void {
-  document.documentElement.setAttribute("data-theme", themeId);
-  document.documentElement.dataset.themeMode = themeMode(themeId);
+  applyThemeAttributes(document.documentElement, themeId);
 }
 
 /**
@@ -217,8 +217,7 @@ export function triggerCrestRing(
 
   const overlay = document.createElement("div");
   overlay.id = "basalt-theme-ripple-overlay";
-  overlay.setAttribute("data-theme", themeId);
-  overlay.dataset.themeMode = themeMode(themeId);
+  applyThemeAttributes(overlay, themeId);
   overlay.setAttribute("aria-hidden", "true");
   Object.assign(overlay.style, {
     position: "fixed",
@@ -466,8 +465,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
             // Clone the live workspace in its current state (safe DOM snapshot without WebKitGTK ViewTransition freezes)
             const clone = rootEl.cloneNode(true) as HTMLElement;
             clone.id = "basalt-theme-reveal-clone";
-            clone.setAttribute("data-theme", candidateThemeId);
-            clone.dataset.themeMode = themeMode(candidateThemeId);
+            applyThemeAttributes(clone, candidateThemeId);
 
             // Remove modal from clone if present
             const clonedModal = clone.querySelector(

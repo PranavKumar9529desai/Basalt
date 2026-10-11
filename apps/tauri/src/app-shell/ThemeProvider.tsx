@@ -1,10 +1,10 @@
 import {
   defaultThemeId,
-  themeMode,
   type ThemeId,
   type ThemeMeta,
   themes,
 } from "@workspace/theme/manifest";
+import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import type React from "react";
 import { createContext, useContext, useLayoutEffect, useMemo } from "react";
 import { setSetting, useSetting } from "../features/settings";
@@ -87,8 +87,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       ? (storeTheme as ThemeId)
       : initialThemeId;
   useLayoutEffect(() => {
-    document.documentElement.setAttribute("data-theme", themeId);
-    document.documentElement.dataset.themeMode = themeMode(themeId);
+    applyThemeAttributes(document.documentElement, themeId);
     window.localStorage.setItem(STORAGE_KEY, themeId);
   }, [themeId]);
 
