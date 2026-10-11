@@ -133,6 +133,62 @@ describe("openClose slice", () => {
     expect(leaf?.tabGroup.activeTabId).toBe("tab:view://graph");
   });
 
+  it("openInPreview self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
+    store.getState().openPinned({ path: "a.md" });
+    store.setState((s) => ({
+      tabs: {
+        ...s.tabs,
+        "tab:orphan.md": {
+          id: "tab:orphan.md",
+          path: "orphan.md",
+          title: "orphan",
+          leafType: "markdown",
+          viewMode: "edit",
+          isPinned: false,
+          isPreview: true,
+          isDirty: false,
+          createdAt: 1,
+          lastAccessedAt: 1,
+        },
+      },
+    }));
+    expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
+
+    store.getState().openInPreview({ path: "orphan.md" });
+
+    const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
+    expect(leaf?.tabGroup.tabIds).toContain("tab:orphan.md");
+    expect(leaf?.tabGroup.activeTabId).toBe("tab:orphan.md");
+  });
+
+  it("openPinned self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
+    store.getState().openPinned({ path: "a.md" });
+    store.setState((s) => ({
+      tabs: {
+        ...s.tabs,
+        "tab:orphan.md": {
+          id: "tab:orphan.md",
+          path: "orphan.md",
+          title: "orphan",
+          leafType: "markdown",
+          viewMode: "edit",
+          isPinned: true,
+          isPreview: false,
+          isDirty: false,
+          createdAt: 1,
+          lastAccessedAt: 1,
+        },
+      },
+    }));
+    expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
+
+    store.getState().openPinned({ path: "orphan.md" });
+
+    const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
+    expect(leaf?.tabGroup.tabIds).toContain("tab:orphan.md");
+    expect(leaf?.tabGroup.activeTabId).toBe("tab:orphan.md");
+  });
+
   it("open actions fall back to the first leaf and repair a stale activePaneId", () => {
     store.getState().openPinned({ path: "a.md" });
 

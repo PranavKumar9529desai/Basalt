@@ -6,11 +6,7 @@
 //! maps) lives in `basalt-task`; the query engine lives in `basalt-tables`
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
-
-use basalt_search::SearchState;
+use std::path::Path;
 use basalt_tables::QueryResult;
 use basalt_tables::{
     collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
@@ -19,7 +15,7 @@ use basalt_task::{
     build_task_line, next_in_cycle, parse_task_line, priority_from_name, status_from_name,
     status_symbol, OwnedSignifiers, TaskLineParts, TaskOverrides, DEFAULT_STATUS_CYCLE,
 };
-use basalt_vault::Vault;
+use crate::core::write_choke::WriteState;
 use serde::Deserialize;
 use tauri::State;
 
@@ -132,7 +128,7 @@ pub async fn toggle_task(
     status_sequence: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> AppResult<String> {
-    let st = TaskWriteState::from_state(&state);
+    let st = WriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || {
         toggle_task_blocking(path, line_number, status_sequence, st)
     })
@@ -144,7 +140,7 @@ fn toggle_task_blocking(
     path: String,
     line_number: usize,
     status_sequence: Option<Vec<String>>,
-    st: TaskWriteState,
+    st: WriteState,
 ) -> AppResult<String> {
     let abs = canonical_md_path(&path)?;
     let content = std::fs::read_to_string(&abs)
@@ -196,13 +192,13 @@ fn toggle_task_blocking(
 /// (created/done/cancelled dates, id, dependencies, on-completion).
 #[tauri::command]
 pub async fn update_task(input: UpdateTaskInput, state: State<'_, AppState>) -> AppResult<()> {
-    let st = TaskWriteState::from_state(&state);
+    let st = WriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || update_task_blocking(input, st))
         .await
         .map_err(|e| AppError::Io(format!("task update task failed: {e}")))?
 }
 
-fn update_task_blocking(input: UpdateTaskInput, st: TaskWriteState) -> AppResult<()> {
+fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()> {
     let abs = canonical_md_path(&input.path)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
@@ -288,27 +284,6 @@ fn get_task_line_blocking(path: String, line_number: usize) -> AppResult<TaskLin
 // Shared read/write helpers (CRLF-preserving)
 // ---------------------------------------------------------------------------
 
-/// Owned, `Send` handle to the `AppState` pieces the task write path touches —
-/// captured once on the main thread and moved into `spawn_blocking`, so the
-/// read-modify-write + reindex of `toggle_task`/`create_task`/`update_task`
-/// never blocks the WebView renderer (ADR-038).
-#[derive(Clone)]
-struct TaskWriteState {
-    vault: Arc<RwLock<Vault>>,
-    search: Arc<RwLock<Option<SearchState>>>,
-    self_writes: Arc<Mutex<HashSet<PathBuf>>>,
-}
-
-impl TaskWriteState {
-    fn from_state(state: &AppState) -> Self {
-        Self {
-            vault: state.vault.clone(),
-            search: state.search.clone(),
-            self_writes: state.self_writes.clone(),
-        }
-    }
-}
-
 /// Return the 1-indexed line, validating the range.
 fn line_at(content: &str, line_number: usize) -> AppResult<&str> {
     let line = content
@@ -371,7 +346,7 @@ fn clearable(input: Option<&str>) -> Option<Option<&str>> {
 }
 
 /// Write content to disk, update vault cache, and re-index.
-fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &TaskWriteState) -> AppResult<()> {
+fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> AppResult<()> {
     // Register self-write before touching disk.
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 

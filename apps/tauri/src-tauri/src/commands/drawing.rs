@@ -1,9 +1,6 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
 
-use basalt_search::SearchState;
-use basalt_vault::Vault;
+use crate::core::write_choke::WriteState;
 use serde::Serialize;
 use tauri::State;
 
@@ -84,25 +81,6 @@ pub fn read_drawing(path: String, state: State<AppState>) -> AppResult<DrawingPa
     Ok(parse_drawing_content(&content))
 }
 
-/// Owned handles for the drawing write path — lets `save_drawing` run off
-/// the WebView's main thread inside `spawn_blocking` (same pattern as the
-/// task write commands).
-struct DrawingWriteState {
-    vault: Arc<RwLock<Vault>>,
-    search: Arc<RwLock<Option<SearchState>>>,
-    self_writes: Arc<Mutex<HashSet<PathBuf>>>,
-}
-
-impl DrawingWriteState {
-    fn from_state(state: &AppState) -> Self {
-        Self {
-            vault: state.vault.clone(),
-            search: state.search.clone(),
-            self_writes: state.self_writes.clone(),
-        }
-    }
-}
-
 /// Write drawing content atomically to disk and synchronize vault cache and search index.
 ///
 /// Runs off the main thread — the drawing autosave fires on a 400ms cadence
@@ -116,7 +94,7 @@ pub async fn save_drawing(
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
-    let st = DrawingWriteState::from_state(&state);
+    let st = WriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || {
         save_drawing_blocking(abs, data_json, raw_markdown, st)
     })
@@ -128,7 +106,7 @@ fn save_drawing_blocking(
     abs: PathBuf,
     data_json: String,
     raw_markdown: Option<String>,
-    st: DrawingWriteState,
+    st: WriteState,
 ) -> AppResult<()> {
     // Never let a drawing scene overwrite a plain note: require the drawing
     // extension fast path or an existing file that actually carries the marker.
@@ -266,7 +244,7 @@ mod tests {
             abs.clone(),
             scene.to_string(),
             None,
-            DrawingWriteState::from_state(&state),
+            WriteState::from_state(&state),
         )
         .expect("blocking save failed");
 
@@ -285,7 +263,7 @@ mod tests {
             abs,
             EMPTY_DRAWING_JSON.to_string(),
             None,
-            DrawingWriteState::from_state(&state),
+            WriteState::from_state(&state),
         )
         .expect_err("plain-note overwrite must be rejected");
         assert!(matches!(err, AppError::Validation(_)));

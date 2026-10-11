@@ -198,6 +198,96 @@
     "icon": "IconBook"
   },
   {
+    "id": "editor:bold",
+    "name": "Bold",
+    "category": "Format",
+    "icon": "IconBold"
+  },
+  {
+    "id": "editor:italic",
+    "name": "Italic",
+    "category": "Format",
+    "icon": "IconItalic"
+  },
+  {
+    "id": "editor:strikethrough",
+    "name": "Strikethrough",
+    "category": "Format",
+    "icon": "IconStrikethrough"
+  },
+  {
+    "id": "editor:link",
+    "name": "WikiLink",
+    "category": "Editor",
+    "icon": "IconLink"
+  },
+  {
+    "id": "editor:external-link",
+    "name": "External Link",
+    "category": "Editor",
+    "icon": "IconExternalLink"
+  },
+  {
+    "id": "editor:h1",
+    "name": "Heading 1",
+    "category": "Format",
+    "icon": "IconH1"
+  },
+  {
+    "id": "editor:h2",
+    "name": "Heading 2",
+    "category": "Format",
+    "icon": "IconH2"
+  },
+  {
+    "id": "editor:h3",
+    "name": "Heading 3",
+    "category": "Format",
+    "icon": "IconH3"
+  },
+  {
+    "id": "editor:find",
+    "name": "Find…",
+    "category": "Editor",
+    "icon": "IconSearch"
+  },
+  {
+    "id": "editor:replace",
+    "name": "Replace…",
+    "category": "Editor",
+    "icon": "IconReplace"
+  },
+  {
+    "id": "editor:select-all",
+    "name": "Select All",
+    "category": "Editor",
+    "icon": "IconSelect"
+  },
+  {
+    "id": "editor:cut",
+    "name": "Cut",
+    "category": "Editor",
+    "icon": "IconScissors"
+  },
+  {
+    "id": "editor:copy",
+    "name": "Copy",
+    "category": "Editor",
+    "icon": "IconCopy"
+  },
+  {
+    "id": "editor:paste",
+    "name": "Paste",
+    "category": "Editor",
+    "icon": "IconClipboard"
+  },
+  {
+    "id": "editor:paste-formatted",
+    "name": "Paste as formatted text",
+    "category": "Editor",
+    "icon": "IconClipboard"
+  },
+  {
     "id": "export:note",
     "name": "Export as PDF",
     "category": "File",

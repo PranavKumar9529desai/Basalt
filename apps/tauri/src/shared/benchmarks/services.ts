@@ -196,4 +196,16 @@ export const benchServices: BenchServices = {
   async closeTab(tabId) {
     useTabsStore.getState().closeTab(tabId, { force: true });
   },
+
+  async writeReport(fileName, contents) {
+    return writeReport(fileName, contents);
+  },
 };
+
+/** Write a benchmark report markdown file to disk via Tauri IPC. */
+export async function writeReport(
+  fileName: string,
+  contents: string,
+): Promise<string> {
+  return invoke<string>("write_dev_report", { fileName, contents });
+}

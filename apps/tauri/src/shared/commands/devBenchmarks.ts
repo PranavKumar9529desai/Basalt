@@ -6,7 +6,6 @@
  * inflated by Vite HMR + unminified React). ADR-031 §3: split out of
  * shared/editorCommands.
  */
-import { invoke } from "@tauri-apps/api/core";
 import {
   formatBenchmarkReport as formatBenchDriverReport,
   formatBenchmarkSummary,
@@ -17,7 +16,11 @@ import {
   type ProgressUpdate,
   type StatRow,
 } from "@workspace/benchmarks";
-import { benchServices, disposeBenchPane } from "../benchmarks/services";
+import {
+  benchServices,
+  disposeBenchPane,
+  writeReport,
+} from "../benchmarks/services";
 import { commandService } from "@workspace/commands";
 import {
   formatBenchmarkReport as formatEditorBenchmarkReport,
@@ -51,10 +54,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     console.table(rows);
     const md = formatEditorBenchmarkReport(title, rows);
     try {
-      const path = await invoke<string>("write_dev_report", {
-        fileName,
-        contents: md,
-      });
+      const path = await writeReport(fileName, md);
       resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
     } catch (err) {
       console.error("[editorCommands] report write failed:", err);
@@ -169,10 +169,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         watchdogActive = false;
       }
       const watchdogMd = formatWatchdogReport(getWatchdogStats());
-      void invoke<string>("write_dev_report", {
-        fileName: "watchdog-report.md",
-        contents: watchdogMd,
-      });
+      void writeReport("watchdog-report.md", watchdogMd);
 
       void report(
         "editor-delete-benchmark.md",
@@ -284,10 +281,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
           watchdogActive = false;
         }
         const watchdogMd = formatWatchdogReport(getWatchdogStats());
-        void invoke<string>("write_dev_report", {
-          fileName: "watchdog-report.md",
-          contents: watchdogMd,
-        });
+        void writeReport("watchdog-report.md", watchdogMd);
 
         void report(
           "editor-delete-hold-benchmark.md",
@@ -318,10 +312,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     const s = getWatchdogStats();
     const md = formatWatchdogReport(s);
     try {
-      const path = await invoke<string>("write_dev_report", {
-        fileName: "watchdog-report.md",
-        contents: md,
-      });
+      const path = await writeReport("watchdog-report.md", md);
       resolveActiveController()?.io.setStatus(
         `Watchdog report written to ${path}`,
       );
@@ -354,10 +345,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   };
 
   const writeBenchReport = async (fileName: string, md: string) => {
-    const path = await invoke<string>("write_dev_report", {
-      fileName,
-      contents: md,
-    });
+    const path = await writeReport(fileName, md);
     resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
   };
 

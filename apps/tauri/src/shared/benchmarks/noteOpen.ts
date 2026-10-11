@@ -25,7 +25,7 @@
  * the surface finishes (devBenchmarks.ts runEntry) — never inside the timed
  * window, so the trace write's IPC cannot inflate the measured open.
  */
-import { invoke } from "@tauri-apps/api/core";
+import { writeReport } from "./services";
 import {
   formatRenderWindow,
   renderMeasure,
@@ -87,10 +87,7 @@ export async function writeNoteOpenTraceReport(): Promise<void> {
     ...traceRows,
     "",
   ].join("\n");
-  await invoke("write_dev_report", {
-    fileName: "note-open-trace.md",
-    contents: md,
-  }).catch(() => {});
+  await writeReport("note-open-trace.md", md).catch(() => {});
 }
 
 export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {

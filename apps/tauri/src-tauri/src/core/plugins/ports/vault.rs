@@ -1,56 +1,20 @@
 //! `VaultPort` adapter.
 //!
-//! Mirrors the command-layer write choke point (`commands/common.rs`):
-//! self-write markers BEFORE touching disk so the watcher stays silent, vault
-//! cache + search index updated directly, nothing emitted. The helpers here
-//! are small duplicates of those in `commands/` rather than imports — the
-//! ports live in `core/` (below `commands`), so an import would invert the
-//! layering. Keep them in lockstep with the command order; that order IS the
-//! contract.
+//! Implements the plugin host's `VaultPort` trait using the canonical
+//! write choke point (`core::write_choke`): self-write markers BEFORE
+//! touching disk so the watcher stays silent, vault cache + search index
+//! updated directly, nothing emitted.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::path::PathBuf;
 
 use basalt_plugin_host::VaultPort;
-use basalt_search::SearchState;
+
+use crate::core::write_choke::{
+    index_remove_on as index_remove, index_upsert_on as index_upsert,
+    register_self_write_on as register_self_write, rollback_self_write_on as rollback_self_write,
+};
 
 use super::PluginPorts;
-
-/// Mark a path as an app-initiated write so the watcher stays silent.
-fn register_self_write(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
-    if let Ok(mut guard) = self_writes.lock() {
-        guard.insert(path.to_path_buf());
-    }
-}
-
-fn rollback_self_write(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
-    if let Ok(mut guard) = self_writes.lock() {
-        guard.remove(path);
-    }
-}
-
-fn index_upsert(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
-    if let Ok(mut guard) = search.write() {
-        if let Some(ref mut s) = *guard {
-            // Same authority as indexing (see commands/common.rs): frontmatter
-            // + inline scan from one extractor, so a plugin-triggered save
-            // keeps the note's declared tags.
-            let tags = basalt_parser::extract_metadata(content).tags.join(" ");
-            let _ = s.update_document(path, content, &tags);
-            let _ = s.flush_if_due();
-        }
-    }
-}
-
-fn index_remove(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
-    if let Ok(mut guard) = search.write() {
-        if let Some(ref mut s) = *guard {
-            let _ = s.remove_document(path);
-            let _ = s.flush_if_due();
-        }
-    }
-}
 
 /// `VaultPort` over the real in-memory vault + on-disk notes. The host
 /// resolves every path to vault-relative form, so join it onto the vault
@@ -162,10 +126,13 @@ fn write_note_inner(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex, RwLock};
+
     use super::*;
     use crate::core::plugins::PromptBridge;
     use basalt_vault::Vault;
-
     fn port(root: &Path) -> AppVaultPort {
         AppVaultPort::new(PluginPorts {
             vault: Arc::new(RwLock::new(Vault::new())),

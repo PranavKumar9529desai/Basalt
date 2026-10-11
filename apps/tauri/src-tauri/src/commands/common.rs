@@ -10,66 +10,25 @@
 //!      own tree. `vault://file-changed` means "changed by something OTHER
 //!      than the app".
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
-
-use basalt_search::SearchState;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
+pub use crate::core::write_choke::{
+    index_remove_on, index_upsert_on, register_self_writes_on,
+};
+
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
     register_self_writes_on(&state.self_writes, paths);
-}
-
-/// Same marker registration on an owned `self_writes` handle — lets write
-/// commands run off the WebView's main thread inside `spawn_blocking`
-/// (ADR-038), with the canonical contract unchanged for main-thread callers.
-pub(super) fn register_self_writes_on(
-    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
-    paths: &[PathBuf],
-) {
-    if let Ok(mut guard) = self_writes.lock() {
-        for p in paths {
-            guard.insert(p.clone());
-        }
-    }
 }
 
 pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
     index_upsert_on(&state.search, path_str, content);
 }
 
-/// Same index upsert on an owned `search` handle — the off-main-thread mirror
-/// of [`index_upsert`] for write commands that run inside `spawn_blocking`.
-pub(super) fn index_upsert_on(
-    search: &Arc<RwLock<Option<SearchState>>>,
-    path_str: &str,
-    content: &str,
-) {
-    if let Ok(mut guard) = search.write() {
-        if let Some(ref mut search) = *guard {
-            // Same authority as indexing: extract_metadata merges declared
-            // frontmatter tags with the inline #hashtag scan, so a note's
-            // frontmatter tags survive a save. This used to be a naive
-            // split_whitespace tokenizer, which both disagreed with the
-            // parser on boundaries/charset and dropped frontmatter tags
-            // entirely (update_document replaces the whole doc).
-            let tags = basalt_parser::extract_metadata(content).tags.join(" ");
-            let _ = search.update_document(path_str, content, &tags);
-            let _ = search.flush_if_due();
-        }
-    }
-}
-
 pub(super) fn index_remove(state: &AppState, path_str: &str) {
-    if let Ok(mut guard) = state.search.write() {
-        if let Some(ref mut search) = *guard {
-            let _ = search.remove_document(path_str);
-            let _ = search.flush_if_due();
-        }
-    }
+    index_remove_on(&state.search, path_str);
 }
 
 pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {

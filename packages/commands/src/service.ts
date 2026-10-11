@@ -43,6 +43,13 @@ export class CommandService {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
     }
     this.commands.set(cmd.id, cmd);
+    if (!this.metadataById.has(cmd.id)) {
+      this.metadataById.set(cmd.id, {
+        id: cmd.id,
+        name: cmd.name,
+        category: cmd.category,
+      });
+    }
   }
 
   unregister(id: string): void {

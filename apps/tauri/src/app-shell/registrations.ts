@@ -208,6 +208,7 @@ leafRegistry.register({
   icon: IconFileText,
   extensions: [...LEAF_EXTENSIONS.markdown],
   component: MarkdownLeaf,
+  canToggleMode: true,
 });
 leafRegistry.register({
   type: "graph",
@@ -222,6 +223,7 @@ leafRegistry.register({
   icon: IconArtboard,
   extensions: [...LEAF_EXTENSIONS.canvas],
   component: Canvas,
+  canRename: true,
 });
 leafRegistry.register({
   type: "drawing",
@@ -229,6 +231,7 @@ leafRegistry.register({
   icon: IconPencil,
   extensions: [...LEAF_EXTENSIONS.drawing],
   component: Drawing,
+  canRename: true,
 });
 leafRegistry.register({
   type: "kanban",
@@ -236,6 +239,7 @@ leafRegistry.register({
   icon: IconLayoutKanban,
   extensions: [...LEAF_EXTENSIONS.kanban],
   component: Kanban,
+  canRename: true,
 });
 leafRegistry.register({
   type: "calendar",

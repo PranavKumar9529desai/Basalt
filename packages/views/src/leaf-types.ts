@@ -68,4 +68,8 @@ export interface LeafDescriptor {
   /** Owning plugin ID if registered dynamically by a plugin (ADR-049). */
   pluginId?: string;
   component: ComponentType<LeafProps>;
+  /** Whether the leaf header chrome should display note rename affordance. */
+  canRename?: boolean;
+  /** Whether the leaf header chrome should display view/edit mode toggle. */
+  canToggleMode?: boolean;
 }

@@ -107,9 +107,10 @@ pub fn is_valid_task_marker(bytes: &[u8], marker_idx: usize, content_start: usiz
 
 /// Checkbox status type of a task line (ADR-040 §2.2), derived from the
 /// character between `[` and `]`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
+    #[default]
     Todo,
     InProgress,
     OnHold,
@@ -122,12 +123,13 @@ pub enum TaskStatus {
 
 /// Priority level of a task, from an inline emoji signifier (ADR-040 §2.3).
 /// Defaults to `None` when no priority emoji is present.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskPriority {
     Highest,
     High,
     Medium,
+    #[default]
     None,
     Low,
     Lowest,
@@ -211,7 +213,7 @@ impl TaskPriority {
 ///
 /// Parsed by `basalt-parser::task_scan` during the ADR-034 metadata scan;
 /// stored in `FileMetadata.tasks` alongside tags, links, and headings.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TaskData {
     /// 1-indexed line number in the source file.
     pub line: u32,
@@ -368,26 +370,22 @@ mod tests {
         assert_eq!(task(TaskStatus::Cancelled).next_status_symbol(), ' ');
     }
 
+    #[test]
+    fn task_data_default_has_expected_defaults() {
+        let d = super::TaskData::default();
+        assert_eq!(d.line, 0);
+        assert_eq!(d.description, "");
+        assert_eq!(d.status, TaskStatus::Todo);
+        assert_eq!(d.priority, TaskPriority::None);
+        assert!(d.tags.is_empty());
+        assert!(!d.recurrence_when_done);
+    }
+
     fn task(status: TaskStatus) -> super::TaskData {
         super::TaskData {
             line: 1,
-            description: String::new(),
             status,
-            priority: TaskPriority::None,
-            created: None,
-            scheduled: None,
-            start: None,
-            due: None,
-            done: None,
-            cancelled: None,
-            recurrence: None,
-            recurrence_when_done: false,
-            tags: Vec::new(),
-            id: None,
-            depends_on: Vec::new(),
-            on_completion: None,
-            span_start: 0,
-            span_end: 0,
+            ..Default::default()
         }
     }
 }

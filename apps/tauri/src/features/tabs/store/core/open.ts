@@ -44,6 +44,68 @@ function findExistingTab(tabs: Record<string, TabModel>, targetId: TabId, notePa
   return byPath ?? null;
 }
 
+/**
+ * Self-heal for an orphaned tab: a tab in `tabs` that no leaf's tabGroup
+ * references is invisible to every pane, causing `activateTab` to silently
+ * no-op. Drop the orphan from `tabs` so the caller can fall through to
+ * creating and attaching a fresh tab.
+ * Returns true if the tab was an orphan (and was dropped), false if it is healthy.
+ */
+function dropOrphanTab(
+  get: () => TabsState,
+  set: (fn: (s: TabsState) => Partial<TabsState>) => void,
+  tab: TabModel,
+  context: string,
+): boolean {
+  if (findLeafByTab(get().root, tab.id)) return false;
+  console.warn(`[${context}] tab exists but is in NO pane`, {
+    id: tab.id,
+    path: tab.path,
+    activePaneId: get().activePaneId,
+  });
+  set((state) => {
+    const tabs = { ...state.tabs };
+    delete tabs[tab.id];
+    return { tabs, persistVersion: state.persistVersion + 1 };
+  });
+  return true;
+}
+
+/**
+ * Reconcile transient focus, rename, line, and stale-leafType state onto an
+ * existing tab in a single state transaction.
+ */
+function reconcileIncoming(
+  set: (fn: (s: TabsState) => Partial<TabsState>) => void,
+  tabId: TabId,
+  note: { line?: number; focusOnOpen?: boolean; renameOnOpen?: boolean; leafType?: string },
+): void {
+  set((s) => {
+    const existing = s.tabs[tabId];
+    if (!existing) return s;
+    let updated = existing;
+    if (typeof note.line === "number" && existing.line !== note.line) {
+      updated = { ...updated, line: note.line };
+    }
+    if (note.focusOnOpen && !existing.focusOnOpen) {
+      updated = { ...updated, focusOnOpen: true };
+    }
+    if (note.renameOnOpen && !existing.renameOnOpen) {
+      updated = { ...updated, renameOnOpen: true };
+    }
+    if (note.leafType && note.leafType !== existing.leafType) {
+      updated = { ...updated, leafType: note.leafType };
+    }
+    if (updated === existing) return s;
+    return {
+      tabs: {
+        ...s.tabs,
+        [tabId]: updated,
+      },
+    };
+  });
+}
+
 
 export interface OpenSlice {
   openInPreview: TabsState["openInPreview"];
@@ -61,43 +123,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
 
     let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
     if (existingTab) {
-      if (typeof note.line === "number") {
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], line: note.line },
-          },
-        }));
+      if (dropOrphanTab(get, set, existingTab, "openInPreview")) {
+        // Orphan dropped; fall through to create and attach fresh tab
+      } else {
+        reconcileIncoming(set, existingTab.id, note);
+        if (activate) get().activateTab(existingTab.id);
+        return existingTab.id;
       }
-      if (note.focusOnOpen) {
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], focusOnOpen: true },
-          },
-        }));
-      }
-      if (note.renameOnOpen) {
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], renameOnOpen: true },
-          },
-        }));
-      }
-      // Reconcile stale leaf kinds: the tab froze leafType at first open, but
-      // the index may have landed since (drawing first opened as markdown).
-      if (note.leafType && note.leafType !== existingTab.leafType) {
-        const leafType: string = note.leafType;
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], leafType },
-          },
-        }));
-      }
-      if (activate) get().activateTab(existingTab.id);
-      return existingTab.id;
     }
 
     set((state) => {
@@ -203,36 +235,14 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
 
     let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
     if (existingTab) {
-      if (note.focusOnOpen) {
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], focusOnOpen: true },
-          },
-        }));
+      if (dropOrphanTab(get, set, existingTab, "openPinned")) {
+        // Orphan dropped; fall through to create and attach fresh tab
+      } else {
+        reconcileIncoming(set, existingTab.id, note);
+        get().pinTab(existingTab.id);
+        if (activate) get().activateTab(existingTab.id);
+        return existingTab.id;
       }
-      if (note.renameOnOpen) {
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], renameOnOpen: true },
-          },
-        }));
-      }
-      // Reconcile stale leaf kinds: the tab froze leafType at first open, but
-      // the index may have landed since (drawing first opened as markdown).
-      if (note.leafType && note.leafType !== existingTab.leafType) {
-        const leafType: string = note.leafType;
-        set((s) => ({
-          tabs: {
-            ...s.tabs,
-            [existingTab.id]: { ...s.tabs[existingTab.id], leafType },
-          },
-        }));
-      }
-      get().pinTab(existingTab.id);
-      if (activate) get().activateTab(existingTab.id);
-      return existingTab.id;
     }
 
     set((state) => {
@@ -295,25 +305,10 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     const activate = options?.activate ?? true;
     const path = options?.path ?? `view://${leafType}`;
     const incomingTabId = newTabId(path);
-    const existing =
-      get().tabs[incomingTabId] ??
-      Object.values(get().tabs).find((t) => t.path === path);
+    const existing = findExistingTab(get().tabs, incomingTabId, path);
     if (existing) {
-      // Self-heal (graph-open regression): a tab in `tabs` that no leaf's
-      // tabGroup references is invisible to every pane, and `activateTab`
-      // silently no-ops on it — "nothing appears" on every open. Drop the
-      // orphan and fall through so the tab is created fresh and attached.
-      if (!findLeafByTab(get().root, existing.id)) {
-        console.warn(`[openView:${leafType}] tab exists but is in NO pane`, {
-          id: existing.id,
-          path,
-          activePaneId: get().activePaneId,
-        });
-        set((state) => {
-          const tabs = { ...state.tabs };
-          delete tabs[existing.id];
-          return { tabs, persistVersion: state.persistVersion + 1 };
-        });
+      if (dropOrphanTab(get, set, existing, `openView:${leafType}`)) {
+        // Orphan dropped; fall through to create fresh tab
       } else if (activate) {
         get().activateTab(existing.id);
         return existing.id;

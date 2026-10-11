@@ -56,16 +56,11 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind
 /// same path as every other kind — their body is stripped to text elements
 /// before indexing, so skipping the scan made them permanently untaggable.
 fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
-    let declared = vault
-        .metadata(path)
-        .map(|meta| meta.tags.join(" "))
-        .unwrap_or_default();
-    if !declared.is_empty() {
-        return declared;
+    if let Some(meta) = vault.metadata(path) {
+        return meta.tags.join(" ");
     }
-    // Same authority as indexing. This used to be a naive split_whitespace
-    // tokenizer that disagreed with the parser on boundaries (`#tag.`,
-    // `##foo`, `#!/bin/sh` shapes) and on the hex/numeric exclusions.
+    // Fall back to authoritative extract only when the vault has no metadata
+    // for this path yet (unindexed / cold note).
     basalt_parser::extract_metadata(content).tags.join(" ")
 }
 

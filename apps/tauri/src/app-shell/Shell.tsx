@@ -218,12 +218,8 @@ function Workspace() {
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
-            canRename={
-              leaf.type === "canvas" ||
-              leaf.type === "drawing" ||
-              leaf.type === "kanban"
-            }
-            canToggleMode={leaf.type === "markdown"}
+            canRename={Boolean(leaf.canRename)}
+            canToggleMode={Boolean(leaf.canToggleMode)}
             renameNote={ws.renameNote}
           />
           <div

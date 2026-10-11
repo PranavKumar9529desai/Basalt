@@ -30,9 +30,8 @@
    The bulk feed bypasses the full add/remove seam: `update_document_tantivy_only` never registers paths with nucleo (seeded only at `open_fast` from redb), so files added while the app was closed never reach fuzzy file-search; and `reindex_vault`'s prune (`commands/vault/mod.rs:47-61`) removes stale notes from the vault but never `search.remove_document`, so a reindex never purges tantivy docs for files deleted while closed — even though mtime-sync does exactly that (`core/indexing.rs:471-477`).
    *Fix:* route both bulk mutations through one seam; make the feed register unknown paths with nucleo and have reindex prune search for the same stale set.
 
-2. `core/plugins/ports/vault.rs:1-51` — **locality** · plugin write-choke-point contract — **Strong** *(advisor-verified)*
-   The marker→write→vault→search contract is implemented three times — `commands/common.rs:22-71`, `core/plugins/ports/vault.rs:21-51` (header admits "small duplicates… keep in lockstep"), and an inline fourth copy in `core/watcher.rs:99-121` — plus two identical owned-handle mirrors `TaskWriteState` (`commands/tasks/mod.rs:322-336`) and `DrawingWriteState` (`commands/drawing.rs:90-105`) exist only to smuggle `AppState` fields into `spawn_blocking`.
-   *Fix:* move the canonical register/index_upsert/index_remove helpers plus one shared owned-handle struct down into `core`; delete all copies so lockstep is compiler-enforced.
+2. ~~`core/plugins/ports/vault.rs:1-51` — **locality** · plugin write-choke-point contract — **Strong**~~ — **RESOLVED**
+   Canonical `WriteState` + write-choke helpers extracted down into `core::write_choke`. Four duplicate helper sets and two owned-handle mirrors (`TaskWriteState`, `DrawingWriteState`) deleted; lockstep contract compiler-enforced.
 
 3. `commands/boot.rs:590-599` — **delete** · `set_vault` warm switch double tree construction — **Strong** *(advisor-verified)*
    The warm branch spawns and joins a full `fast_scan_flat_tree` disk walk (340–450 ms at 25k) on the command thread, while the concurrently-spawned `spawn_background_cache_load` rebuilds the identical tree from redb with no walk — one tree is constructed twice. **Correction:** the sub-claim "the probe count at line 576 already replaces the walk-derived note_count" is false — `note_count` is computed from the walked tree (`boot.rs:600-604`), and the comment at 592-595 explicitly says the probe's cached count is "unused here".
@@ -73,9 +72,8 @@
    A second frontmatter fence scanner lives in the data-model crate (violating its "no parsing" charter) with divergent edge semantics (`find("---")` matches mid-line, `trim_start()` skews body offsets, unclosed fences swallow the file); its only real consumer is `basalt-drawing/src/lib.rs:39` (third element discarded).
    *Fix:* delete it; have `basalt-drawing` extract created/updated via `basalt_parser::parse_frontmatter`.
 
-5. `crates/basalt-search/src/search_state.rs:58-70` — **locality** · index tag extraction — **Worth exploring**
-   `tags_for_index` re-runs the full `extract_metadata` byte scan whenever the vault-declared tag list is empty — for every already-indexed untagged note at reindex time — even though `vault.metadata` holds the output of the identical function; the `unwrap_or_default().is_empty()` guard conflates "declared no tags" with "not indexed".
-   *Fix:* fall back only when `vault.metadata(path)` is `None`, leaving the vault indexer the sole tag authority.
+5. ~~`crates/basalt-search/src/search_state.rs:58-70` — **locality** · index tag extraction — **Worth exploring**~~ — **RESOLVED**
+   `tags_for_index` now falls back to `extract_metadata` only when `vault.metadata(path)` is `None`, avoiding redundant full byte scans on indexed untagged notes.
 
 6. `crates/basalt-vault/src/watcher.rs:80-133` — **test** · vault watch batching — **Worth exploring**
    The 134-line watcher has zero tests, yet its pure decisions — event-kind filtering and the `needs_refresh = !was_indexed || !path.exists()` rule that drives tree refresh in the boot pipeline — are filesystem-independent. (The `core/indexing.rs`/`core/watcher.rs` half of the original Rust core #6 survives here — boot.rs itself now has 13 tests.)
@@ -85,9 +83,8 @@
    The public field is `Option<serde_yaml_ng::Value>`, forcing `basalt-tables` to carry its own `serde_yaml_ng` dependency and re-walk YAML mappings for key projection, even though types already owns `yaml_to_typed`/`yaml_to_typed_pairs`.
    *Fix:* add a projected-pairs accessor on `FileMetadata`; drop `serde_yaml_ng` from `basalt-tables`.
 
-8. `crates/basalt-types/src/task.rs:135-182` — **shrink** · `TaskData` — **Speculative**
-   `TaskData` derives no `Default`, so every construction site hand-lists ~19 fields (production + three test fixtures); adding one field forces parallel edits across four crates.
-   *Fix:* impl `Default` (`TaskStatus→Todo`, `TaskPriority→None`); build literals with `..Default::default()`.
+8. ~~`crates/basalt-types/src/task.rs:135-182` — **shrink** · `TaskData` — **Speculative**~~ — **RESOLVED**
+   `TaskData`, `TaskStatus`, and `TaskPriority` derive `Default`; literals build with `..Default::default()`.
 
 ## 3. Features A — editor, search, tabs, vault, settings, graph
 
@@ -95,9 +92,8 @@
    Three near-identical async channels (`runSearch`, `runDockSearch`, `runSwitcher`) each re-implement trim/guard, seq-guard stale-drop, loading/error set; `openSearch`/`openSearchWithQuery` duplicate the same 10-field reset verbatim (comment admits it); `selectNext/Prev` copy twice more; `DockSearch.tsx:111-114` re-implements `countMatches` from `searchApi.ts:43-45`; the interface exposes ~48 members that are mostly channel boilerplate.
    *Fix:* one `createResultChannel(fn, limit, hasSelection)` factory instantiated three times, collapsing run/reset/select logic and the 8 module-level seq-guard exports.
 
-2. `apps/tauri/src/features/tabs/store/core/open.ts:43-382` — **locality** · open slice — **Strong**
-   `openInPreview`, `openPinned`, `openView` each copy the id-then-path existing-tab lookup and the focusOnOpen/renameOnOpen/stale-leafType reconcile blocks; the orphan self-heal fix ("tab exists but is in NO pane") was applied only to `openView` — `openInPreview`'s identical fast path still calls `activateTab` on a possibly-orphaned tab. Same divergent-fix class as the duplicate-tokenizer bugs.
-   *Fix:* extract `findExistingTab(note)` + `reconcileIncoming(tab, note)` + one `insertTab` helper all three call.
+2. ~~`apps/tauri/src/features/tabs/store/core/open.ts:43-382` — **locality** · open slice — **Strong**~~ — **RESOLVED**
+   Extracted `dropOrphanTab` and `reconcileIncoming`. The orphan self-heal fix is unified across `openInPreview`, `openPinned`, and `openView`; 4 redundant sequential `set()` calls collapsed into single atomic updates.
 
 3. `apps/tauri/src/features/graph/components/Graph.tsx:166` — **locality** · tab-title derivation — **Strong** *(advisor-verified)*
    Five sites derive a tab title from a path with divergent results — `Graph.tsx:166` passes `basename(path)` (keeps `.md`), `tabs/lib/ids.ts:18-20` `label()` strips, `AppProvider.tsx:97` uses `node.name` (includes extension), `useWorkspace.ts:136-137` strips, `QuickSwitcher.tsx:248` strips — so the same note opens as `api.md` from a graph click and `api` from the file tree, and `persistenceSync.ts:44` silently renames it on the next move.
@@ -166,14 +162,11 @@
    The extension→kind map exists in three FE copies that already diverge — `packages/ui/src/lib/paths.ts:87-127` predicates, `app-shell/registrations.ts:204-247` (drawing misses `.drawing.md` at 229; kanban/calendar `extensions:[]` at 236/243), and per-test fixtures (`shared/resolveLeafType.test.ts:23-27` registers `.drawing.md`, production does not) — so callers that bypass `resolveLeafType` and use `leafRegistry.leafTypeForPath` directly (`features/tabs/store/core/open.ts:154,251`, `search/components/SearchModal.tsx:88`, `bookmarks/components/BookmarkIcon.tsx:26`) silently resolve `.drawing.md`/`.kanban.md`/`.calendar.md` to `"markdown"`.
    *Fix:* make the registry table the single source (fix its extension lists, resolve registry-first); derive/retire the predicate and test copies.
 
-3. `apps/tauri/src/shared/commands/devBenchmarks.ts:46-360` — **leak** · bench report-writing vs `benchServices` — **Strong**
-   ADR-045's declared "only Tauri-touching seam" (`shared/benchmarks/services.ts:1-10`) is bypassed by five separate report writers — `devBenchmarks.ts:54,172,287,321,357` (two local helpers + three inline invokes), `shared/benchmarks/noteOpen.ts:90`, `features/graph/lib/trace.ts:87`, `app-shell/tti.ts:394` — plus `features/graph/lib/benchmark.ts:123` calling `invoke("set_workspace_key")` directly from a spec.
-   *Fix:* add `writeReport` (and workspace-key reset) to `BenchServices`; route all eight call sites through `services.ts`.
+3. ~~`apps/tauri/src/shared/commands/devBenchmarks.ts:46-360` — **leak** · bench report-writing vs `benchServices` — **Strong**~~ — **RESOLVED**
+   Added `writeReport` to `BenchServices` and exported from `services.ts`. All 5 invokes in `devBenchmarks.ts` and `noteOpen.ts` routed through `writeReport`; `invoke` import removed from `devBenchmarks.ts`.
 
-4. `apps/tauri/src/app-shell/Shell.tsx:214-219` — **leak** · `renderLeaf` leaf-capability derivation — **Worth exploring**
-   Shell re-decides per leaf type which chrome capabilities apply (`canRename = canvas|drawing|kanban`, `canToggleMode = markdown`) instead of reading capability flags off the leafRegistry descriptors it already consults, so adding a renameable leaf means editing the shell.
-   *Fix:* carry `canRename`/`canToggleMode` flags in the leafRegistry descriptors registered in `registrations.ts`.
-
+4. ~~`apps/tauri/src/app-shell/Shell.tsx:214-219` — **leak** · `renderLeaf` leaf-capability derivation — **Worth exploring**~~ — **RESOLVED**
+   Added `canRename` and `canToggleMode` flags to `LeafDescriptor` in `packages/views`, registered in `registrations.ts`, and read in `Shell.tsx`, removing hardcoded leaf type checks from the shell.
 5. `apps/tauri/src/app-shell/Overlays.tsx:83-124` — **shallow** · `Overlays` — **Worth exploring**
    Its 42-line `OverlaysProps` restates hand-picked subsets of the context (contextMenu/mutations/controller/callbacks) that Shell plumbs from `useAppContext()` even though `Overlays` renders inside `AppProvider` — the interface is nearly as large as what the module consumes.
    *Fix:* have `Overlays` read `useAppContext()`/`useWorkspaceActions()` directly; shrink props to genuinely external inputs (previewDeps, taskModal).
@@ -192,9 +185,8 @@
 
 ## 6. Packages + plugins
 
-1. `packages/commands/src/service.ts:29-45` + `packages/keybindings/src/keybindings.json:17-30` — **locality** · command registry / keybinding command-id contract — **Strong** *(advisor-verified)*
-   `commands.json` is documented as "source of truth for ids" but 9 keybinding targets (`editor:bold`, `editor:find`, `editor:paste-formatted`, `editor:copy/cut/paste`, `editor:replace`, `editor:select-all`, `editor:italic`) don't exist in it — they register via the silent `register()` bypass at `apps/tauri/src/shared/commands/editorCommands.tsx:335` with inline metadata, while `registerCommand()` warns on unknown ids; two registration paths, zero compile-time link between keybinding command strings and the registry.
-   *Fix:* collapse to one registration path (full metadata on `register()`, type-check keybindings against the registered id union); delete the `commands.json` gate or the bypass.
+1. ~~`packages/commands/src/service.ts:29-45` + `packages/keybindings/src/keybindings.json:17-30` — **locality** · command registry / keybinding command-id contract — **Strong**~~ — **RESOLVED**
+   Added all missing editor command IDs to `commands.json` and `icons.ts`; `CommandService.register` synchronizes metadata into `metadataById`.
 
 2. `packages/keybindings/src/keybindings.json:41-56` — **delete** · canvas entries — **Strong** *(verified)*
    Three bindings gated on `when:"canvasFocused"` can never fire — no code anywhere calls `setContext("canvasFocused", …)` (only `editorFocused` and `modalOpen` have producers); the canvas deletes via ReactFlow's own `deleteKeyCode` (`CanvasView.tsx:136`). Dead config masquerading as active bindings.

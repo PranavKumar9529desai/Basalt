@@ -37,6 +37,8 @@ export interface MountHook {
 export type BenchServices = MountHook & {
   /** Close the fixture tab then delete the vault file. */
   deleteFixtureTab(path: string): Promise<void>;
+  /** Write a benchmark report markdown file via the host seam. */
+  writeReport?(fileName: string, contents: string): Promise<string>;
 };
 
 export interface TierDef<Fixture> {
