@@ -32,24 +32,6 @@ void listen<void>("app://instance-focus", () => {
   void currentWindow.setFocus();
 });
 
-// DEV diagnostic — log every Ctrl/Shift keydown AND keyup so we can see
-// exactly what CEF delivers on the FIRST press vs auto-repeat (key repeat),
-// and whether the keyup carries the modifiers (the recovery path). Symptom
-// under investigation: Ctrl+Shift+T only fires after holding because the
-// first keydown is swallowed as a Chromium accelerator. Remove once the
-// root cause is confirmed and fixed.
-if (import.meta.env.DEV) {
-  const logKey = (phase: string) => (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) {
-      console.log(
-        `[kb-diag] ${phase} key=${JSON.stringify(e.key)} code=${JSON.stringify(e.code)} ` +
-          `ctrl=${e.ctrlKey} shift=${e.shiftKey} meta=${e.metaKey} alt=${e.altKey} repeat=${e.repeat}`,
-      );
-    }
-  };
-  window.addEventListener("keydown", logKey("keydown"));
-  window.addEventListener("keyup", logKey("keyup"));
-}
 
 // The visible "Loading Basalt…" splash covers everything before the first
 // React paint — including bundle fetch+eval, which this log quantifies

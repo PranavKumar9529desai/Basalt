@@ -215,19 +215,14 @@ describe("KeybindingService — when-clause resolution", () => {
     expect(service.resolve(ctrlKey("7"))).toBeNull();
   });
 
-  it("resolves the default CmdOrCtrl+Shift+T theme-picker binding", () => {
-    // Regression: the default `theme:open-picker` binding in keybindings.json
-    // must resolve and execute when its command is registered. A previous
-    // regression dead-ended this binding because the command was registered
-    // lazily; this test locks the wiring.
+  it("resolves the default CmdOrCtrl+Alt+T theme-picker binding", () => {
     const callback = vi.fn();
     commandService.registerCommand("theme:open-picker", callback);
     try {
-      // Shift+T: event.key is "t" (lowercase), ctrlKey + shiftKey true.
       const event = new KeyboardEvent("keydown", {
         key: "t",
         ctrlKey: true,
-        shiftKey: true,
+        altKey: true,
       });
       const binding = service.resolve(event);
       expect(binding?.command).toBe("theme:open-picker");
@@ -235,6 +230,63 @@ describe("KeybindingService — when-clause resolution", () => {
       expect(callback).toHaveBeenCalledTimes(1);
     } finally {
       commandService.unregister("theme:open-picker");
+    }
+  });
+
+  it("differentiates CmdOrCtrl+B for bold when editor is focused vs dock toggle when not", () => {
+    commandService.register({ id: "editor:bold", name: "Bold", category: "Format", callback: () => {} });
+    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", callback: () => {} });
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "b",
+        ctrlKey: true,
+      });
+
+      service.setContext("editorFocused", true);
+      expect(service.resolve(event)?.command).toBe("editor:bold");
+
+      service.setContext("editorFocused", false);
+      expect(service.resolve(event)?.command).toBe("dock:toggle-left");
+    } finally {
+      commandService.unregister("editor:bold");
+      commandService.unregister("dock:toggle-left");
+    }
+  });
+
+  it("resolves CmdOrCtrl+Alt+B for dock:toggle-left unconditionally", () => {
+    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", callback: () => {} });
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "b",
+        ctrlKey: true,
+        altKey: true,
+      });
+
+      service.setContext("editorFocused", true);
+      expect(service.resolve(event)?.command).toBe("dock:toggle-left");
+
+      service.setContext("editorFocused", false);
+      expect(service.resolve(event)?.command).toBe("dock:toggle-left");
+    } finally {
+      commandService.unregister("dock:toggle-left");
+    }
+  });
+
+  it("resolves CmdOrCtrl+L for editor:link when editor is focused", () => {
+    commandService.register({ id: "editor:link", name: "WikiLink", category: "Editor", callback: () => {} });
+    try {
+      const event = new KeyboardEvent("keydown", {
+        key: "l",
+        ctrlKey: true,
+      });
+
+      service.setContext("editorFocused", true);
+      expect(service.resolve(event)?.command).toBe("editor:link");
+
+      service.setContext("editorFocused", false);
+      expect(service.resolve(event)).toBeNull();
+    } finally {
+      commandService.unregister("editor:link");
     }
   });
 });

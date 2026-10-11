@@ -312,6 +312,18 @@
     "icon": "IconX"
   },
   {
+    "id": "dock:toggle-left",
+    "name": "Toggle Left Dock",
+    "category": "Workspace",
+    "icon": "IconLayoutSidebar"
+  },
+  {
+    "id": "dock:toggle-right",
+    "name": "Toggle Right Dock",
+    "category": "Workspace",
+    "icon": "IconLayoutSidebarRight"
+  },
+  {
     "id": "canvas:delete-selection",
     "name": "Delete Selected Items",
     "category": "Canvas",
