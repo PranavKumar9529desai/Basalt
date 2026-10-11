@@ -122,7 +122,7 @@ Depth for boot, state, seams, and the registry spine:
 
 - This is a large, convention-heavy codebase; when in doubt, follow the
   existing pattern in the nearest sibling file rather than inventing a new one.
-- Read `docs/CURRENT_WORK.md` at the repo root when you start a session — it
-  tracks the active workstream.
+- Read `../../CONVENTIONS.md` at the repo root when you start a session — it
+  tracks the mandatory naming, layer, and styling standards.
 - Keep this file lean; if a rule is repo-wide (not app-layer-specific), put it
   in `../../AGENTS.md` instead of here.

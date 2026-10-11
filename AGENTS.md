@@ -14,18 +14,14 @@ correctness — a bloated context window degrades an agent's recall (the
 "context rot" / lost-in-the-middle effects) and stale docs actively poison
 decisions.
 
-| File                                                               | Load when…                                                               | Always loaded?      |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------------------- |
-| **`AGENTS.md`** (this file)                                        | Every session                                                            | ✅ yes — keep lean  |
-| [`CONVENTIONS.md`](./CONVENTIONS.md)                               | **Every session — pre-flight** (mandatory before planning/editing code)  | ✅ yes — mandatory  |
-| [`root README.md`](./README.md)                                    | Human orientation / quick start                                          | ⚠️ on demand        |
-| [`apps/tauri/AGENTS.md`](apps/tauri/AGENTS.md)                     | Working inside `apps/tauri/` (app-layer rules)                           | ⚠️ auto via nesting |
-| [`docs/CURRENT_WORK.md`](./docs/CURRENT_WORK.md)                   | Starting a session — the active workstream handoff                       | ✅ every session    |
-| [`docs/RELEASE.md`](./docs/RELEASE.md)                             | Release / CI work — triggers, cost model, macOS-tag-only rule, checklist | ⚠️ on demand        |
-| [`docs/adr/018-*.md`](docs/adr/011-registry-driven-workbench.md)   | Registry / shell / leaf / pane work (the architectural spine)            | ⚠️ on demand        |
-| [`CONTEXT.md`](./CONTEXT.md)                                       | Domain vocabulary — naming anything new                                  | ⚠️ on demand        |
-| [`docs/obsidian-ui-alignment.md`](./docs/obsidian-ui-alignment.md) | Matching Obsidian UI, extracting app.css, debugging editor CSS           | ⚠️ on demand        |
-| [`docs/README.md`](./docs/README.md)                               | Finding any doc                                                          | ⚠️ on demand        |
+| File                                           | Load when…                                                              | Always loaded?      |
+| ---------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
+| **`AGENTS.md`** (this file)                    | Every session                                                           | ✅ yes — keep lean  |
+| [`CONVENTIONS.md`](./CONVENTIONS.md)           | **Every session — pre-flight** (mandatory before planning/editing code) | ✅ yes — mandatory  |
+| [`root README.md`](./README.md)                | Human orientation / quick start                                         | ⚠️ on demand        |
+| [`apps/tauri/AGENTS.md`](apps/tauri/AGENTS.md) | Working inside `apps/tauri/` (app-layer rules)                          | ⚠️ auto via nesting |
+| [`CONTEXT.md`](./CONTEXT.md)                   | Domain vocabulary — naming anything new                                 | ⚠️ on demand        |
+| [`docs/conventions/`](./docs/conventions/)     | Detailed Rust, frontend utils, file-org, or testing standards           | ⚠️ on demand        |
 
 Rules for keeping this lean:
 
@@ -33,8 +29,6 @@ Rules for keeping this lean:
   documents above, never duplicated here. If an explanation exists elsewhere,
   link to it (§8 ADR-as-provenance).
 - **Never paste a whole ADR or a whole `README.md` into this file.**
-- **Keep the status table fresh** (`docs/STATUS.md`). If it disagrees with
-  `CURRENT_WORK.md`, CURRENT_WORK wins — and the status doc must be updated.
 - **One concept, one word.** Vocabulary lives in CONVENTIONS §1.6; do not coin
   synonyms.
 
@@ -43,9 +37,8 @@ Rules for keeping this lean:
 Before planning OR editing any code, load in this order — skipping a file
 caused real misfires (hand-rolled UI where shadcn primitives existed):
 
-1. **`AGENTS.md`** (this file — architecture, status, commands)
-2. **`CONVENTIONS.md`** (naming, styling, shadcn/ADR-002 UI policy §5.3, state)
-3. **`docs/CURRENT_WORK.md`** (what's active right now)
+1. **`AGENTS.md`** (this file — architecture, commands)
+2. **`CONVENTIONS.md`** (naming, styling, shadcn UI policy §5.3, state, layer rules)
 
 Then run `bun run lint` as a **baseline precondition** — the result tells you
 which of your edits will fail. Conventions are **machine-checked** by oxlint
@@ -74,11 +67,12 @@ Guiding principles (expanded in `CONVENTIONS.md` §0):
 
 ## Current State
 
-The feature-status table lives in
-[`docs/STATUS.md`](./docs/STATUS.md) (moved 2026-09-14 so this file stays a
-lean index). It mirrors what's done / what's next; `docs/CURRENT_WORK.md`
-tracks the active workstream and wins on disagreement.
-
+The core Obsidian-class desktop architecture is established and active:
+- **CEF runtime**: Tauri 3-alpha + CEF runtime across Linux, macOS, and Windows.
+- **4-layer architecture**: Uncontrolled CM6 editor, split layout tree, and registry-driven workbench (`viewRegistry` + `leafRegistry`).
+- **Native search**: Tantivy BM25 full-text + Nucleo fuzzy search in Rust (`crates/basalt-search`).
+- **Knowledge views**: WebGL2/WASM Graph, Infinite Canvas, Native Drawing, Kanban, and Calendar.
+- **Verified test suite**: 152 test files (1,300+ tests) passing across backend crates and frontend packages.
 ---
 
 ## 1. Architecture
@@ -176,7 +170,7 @@ plugins/                   ← WASM plugin ecosystem (ADR-046/056/057/058), OUTS
 
 ---
 
-## 2. Component Rules — [ADR-002](docs/adr/002-shadcn-radix-over-raw-html.md)
+## 2. Component Rules
 
 ### 🚫 Always prefer shadcn/Radix over raw Tailwind markup
 
@@ -211,7 +205,7 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 
 ---
 
-## 4. Navigation Model — [ADR-003](docs/adr/003-state-driven-navigation.md)
+## 4. Navigation Model
 
 Desktop workspace app — navigation is **state-driven**, not URL-driven.
 
@@ -221,7 +215,7 @@ canvas).
 
 ---
 
-## 5. Styling — [ADR-001](docs/adr/001-sat-css-theme-tokens.md)
+## 5. Styling
 
 ### 🚫 ALWAYS use `--sat-*` theme variables for ALL colors
 
@@ -240,7 +234,7 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
 
 ---
 
-## 6. Performance — [ADR-005](docs/adr/005-typescript-rust-responsibilities.md)
+## 6. Performance
 
 - Heavy compute (parsing, search, indexing) → **Rust** (`crates/`)
 - Long lists → always virtualize (`@tanstack/react-virtual`)
@@ -257,9 +251,7 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
   `dev:watchdog` / `dev:watchdog-report`, `dev:editor-benchmark`, and
   `dev:editor-benchmark-isolation` (registered in
   `shared/commands/devBenchmarks.ts`; palette commands, not npm scripts),
-  plus the `editorBenchmarkState.debug` phase timings. The full recipe (and
-  how it caught the task-management regressions) is in
-  [`docs/performance-baseline.md`](docs/performance-baseline.md#debug-flow--finding-a-bottleneck-save-this-recipe).
+  plus the `editorBenchmarkState.debug` phase timings.
 
 ---
 
@@ -287,71 +279,19 @@ swap-thrash the laptop. `BASALT_LIMITS=0` disables; cargo itself is capped at
 
 ---
 
-## 8. Architectural Decision Records
+## 8. Architectural Foundation
 
-When we finalize an architectural decision, document it in `docs/adr/NNN-name.md`:
-
-<!-- ADR_INDEX_START -->
-
-| File                                                                                                             | Decision                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [001-sat-css-theme-tokens](docs/adr/001-sat-css-theme-tokens.md)                                                 | ADR-001: `--sat-*` CSS Custom Properties for All Colors                                                    |
-| [002-shadcn-radix-over-raw-html](docs/adr/002-shadcn-radix-over-raw-html.md)                                     | ADR-002: shadcn/Radix Over Raw Tailwind Markup                                                             |
-| [003-state-driven-navigation](docs/adr/003-state-driven-navigation.md)                                           | ADR-003: State-Driven Navigation Within the Workspace                                                      |
-| [004-zustand-feature-state](docs/adr/004-zustand-feature-state.md)                                               | ADR-004: Zustand for Feature State Management                                                              |
-| [005-typescript-rust-responsibilities](docs/adr/005-typescript-rust-responsibilities.md)                         | ADR-005: TypeScript vs Rust Responsibility Split                                                           |
-| [006-native-search-architecture](docs/adr/006-native-search-architecture.md)                                     | ADR-006: Native Search Architecture — Tantivy + Nucleo                                                     |
-| [007-rust-crate-restructure](docs/adr/007-rust-crate-restructure.md)                                             | ADR-007: Rust Crate Restructure — Hyphenated Names, Single Responsibility                                  |
-| [008-obsidian-style-note-creation](docs/adr/008-obsidian-style-note-creation.md)                                 | ADR-008: Obsidian-Style Instant Note Creation                                                              |
-| [009-prose-typography-system](docs/adr/009-prose-typography-system.md)                                           | ADR-009: Prose Typography System — Inter, Heading Scale, Editor Font Wiring                                |
-| [010-benchmark-infrastructure](docs/adr/010-benchmark-infrastructure.md)                                         | ADR-010: Benchmark Infrastructure — Criterion for Performance Measurement                                  |
-| [011-registry-driven-workbench](docs/adr/011-registry-driven-workbench.md)                                       | ADR-011: Registry-Driven Workbench                                                                         |
-| [012-editor-decoration-pipeline](docs/adr/012-editor-decoration-pipeline.md)                                     | ADR-012: Editor Decoration Pipeline — Single-Pass Architecture                                             |
-| [013-desktop-tier-performance](docs/adr/013-desktop-tier-performance.md)                                         | ADR-013: Desktop-Tier Performance Architecture                                                             |
-| [014-graph-view-architecture](docs/adr/014-graph-view-architecture.md)                                           | ADR-014: Graph View Architecture                                                                           |
-| [015-frontmatter-engine](docs/adr/015-frontmatter-engine.md)                                                     | ADR-015: Frontmatter Engine — Structured, Typed, First-Class Properties                                    |
-| [016-inline-title-rename](docs/adr/016-inline-title-rename.md)                                                   | ADR-016: Inline Note Title + Rename — Scroller-Injected React Title                                        |
-| [017-editor-surface-typography](docs/adr/017-editor-surface-typography.md)                                       | ADR-017: Editor Surface Typography and Spatial Rhythm                                                      |
-| [018-tab-lifecycle-and-persistence](docs/adr/018-tab-lifecycle-and-persistence.md)                               | ADR-018: Tab Lifecycle and Workspace Persistence                                                           |
-| [019-html-rendering-in-markdown](docs/adr/019-html-rendering-in-markdown.md)                                     | ADR-019: HTML Rendering in Markdown — Sanitization and Rendering Pipeline                                  |
-| [020-dql-query-engine](docs/adr/020-dql-query-engine.md)                                                         | ADR-020: DQL Query Engine — basalt-tables Crate                                                            |
-| [021-dql-aggregation](docs/adr/021-dql-aggregation.md)                                                           | ADR-021: DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions                                          |
-| [022-single-renderer-architecture](docs/adr/022-single-renderer-architecture.md)                                 | ADR-022: Single Renderer — Unify Edit and Reading Modes                                                    |
-| [023-rust-crates-quality-refactor](docs/adr/023-rust-crates-quality-refactor.md)                                 | ADR-023: Rust Crates Quality Refactor — Practices, Structure, Plan                                         |
-| [024-pdf-export-snapshot-reading-mode](docs/adr/024-pdf-export-snapshot-reading-mode.md)                         | ADR-024: PDF Export — Snapshot of Reading Mode                                                             |
-| [025-split-pane-layout-tree](docs/adr/025-split-pane-layout-tree.md)                                             | ADR-025: Split Pane Layout Tree — VS Code Grid + Obsidian Flexibility                                      |
-| [026-syntax-registry](docs/adr/026-syntax-registry.md)                                                           | ADR-026: Syntax Registry — Single-Parser Grammar Manifests                                                 |
-| [027-embed-rendering](docs/adr/027-embed-rendering.md)                                                           | ADR-027: Embed Rendering — Real Media in Every Surface                                                     |
-| [028-infinite-canvas](docs/adr/028-infinite-canvas.md)                                                           | ADR-028: Infinite Canvas — Spatial Note Layout                                                             |
-| [029-core-plugin-architecture](docs/adr/029-core-plugin-architecture.md)                                         | ADR-029: Core Plugin Architecture — Self-Contained First-Party Plugins                                     |
-| [030-settings-system-architecture](docs/adr/030-settings-system-architecture.md)                                 | ADR-030: Settings System Architecture — Registry-Driven Settings Modal                                     |
-| [031-file-decomposition-structural-clarity](docs/adr/031-file-decomposition-structural-clarity.md)               | ADR-031: File Decomposition for Structural Clarity                                                         |
-| [032-mermaid-math-rendering](docs/adr/032-mermaid-math-rendering.md)                                             | ADR-032: Mermaid Diagrams + KaTeX Math Rendering                                                           |
-| [033-editor-typing-latency-optimization](docs/adr/033-editor-typing-latency-optimization.md)                     | ADR-033: Editor Typing Latency & Live-Preview Pipeline Optimization                                        |
-| [034-zero-ast-parser-simd-optimization](docs/adr/034-zero-ast-parser-simd-optimization.md)                       | ADR-034: Markdown & Frontmatter Zero-AST Scanner + SIMD Optimization                                       |
-| [035-full-text-and-fuzzy-search-architecture](docs/adr/035-full-text-and-fuzzy-search-architecture.md)           | ADR-035: Full-Text & Fuzzy Search Engine Architecture                                                      |
-| [036-graph-view-layout-and-wasm-simulation](docs/adr/036-graph-view-layout-and-wasm-simulation.md)               | ADR-036: Graph View Layout & WASM Force Simulation                                                         |
-| [037-dql-query-engine-execution-and-optimization](docs/adr/037-dql-query-engine-execution-and-optimization.md)   | ADR-037: DQL Query Engine Execution & Optimization                                                         |
-| [038-instant-two-tier-boot-and-decoupled-indexing](docs/adr/038-instant-two-tier-boot-and-decoupled-indexing.md) | ADR-038: Instant Two-Tier Boot & Decoupled Indexing Architecture                                           |
-| [039-native-drawing-infinite-canvas](docs/adr/039-native-drawing-infinite-canvas.md)                             | ADR-039: Native Drawing and Infinite Whiteboard Integration                                                |
-| [040-native-task-management-system](docs/adr/040-native-task-management-system.md)                               | ADR-040: Native Task Management System                                                                     |
-| [041-clipboard-service-architecture](docs/adr/041-clipboard-service-architecture.md)                             | ADR-041: Clipboard Service Architecture — VS Code Model                                                    |
-| [042-native-kanban-board](docs/adr/042-native-kanban-board.md)                                                   | ADR-042: Native Kanban Board — Obsidian kanban-plugin Format Compatibility with a Rust Core                |
-| [043-obsidian-style-side-dock](docs/adr/043-obsidian-style-side-dock.md)                                         | ADR-043: Obsidian-Style Side Docks — Dock Groups, Icon Strips, and View Affordances                        |
-| [044-leaf-kind-resolution](docs/adr/044-leaf-kind-resolution.md)                                                 | ADR-044: Leaf-Kind Resolution — One Rust Authority, Indexed Materialization                                |
-| [045-benchmark-framework](docs/adr/045-benchmark-framework.md)                                                   | ADR-045: Unified Frontend Benchmark Architecture — Declarative Specs on a Restoration Kernel               |
-| [046-wasm-plugin-host](docs/adr/046-wasm-plugin-host.md)                                                         | ADR-046: WASM Plugin Host — Wasmtime Component Model, WIT Contract, Registry Integration                   |
-| [047-paste-cleaning-format-paste](docs/adr/047-paste-cleaning-format-paste.md)                                   | ADR-047: Paste Cleaning & Format Paste — Terminal-to-Markdown on Insert                                    |
-| [048-plugin-workbench-integration-and-runtime](docs/adr/048-plugin-workbench-integration-and-runtime.md)         | ADR-048: Plugin Workbench Integration — Structural Registries vs UI State, CM6 Reconstructor, Event Broker |
-| [049-dynamic-plugin-leaf-types](docs/adr/049-dynamic-plugin-leaf-types.md)                                       | ADR-049: Dynamic Plugin Leaf Types — Extensible LeafKind, register-leaf WIT, PluginLeafHost Container      |
-| [050-sandboxed-iframe-leaf-ui](docs/adr/050-sandboxed-iframe-leaf-ui.md)                                         | ADR-050: Sandboxed Iframe Leaf UI — Third-Party Renderers for Custom Leaves                                |
-| [051-core-calendar-markdown-notes](docs/adr/051-core-calendar-markdown-notes.md)                                 | ADR-051: Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin                                      |
-| [052-vault-indexing-and-acid-cache](docs/adr/052-vault-indexing-and-acid-cache.md)                       | ADR-052: Vault Indexing & ACID Cache — `VaultDb` with `redb`, Atomic Single-Row Saves, Sub-0.05ms Queries |
-|[053-tauri3-alpha-cef-migration](docs/adr/053-tauri3-alpha-cef-migration.md)                     | ADR-053: WebKitGTK to Tauri 3-alpha + CEF Migration - why CEF, why not Electron/WebKitGTK |
-|[054-boot-stage-readiness](docs/adr/054-boot-stage-readiness.md) | ADR-054: Boot-Stage Readiness — one generation-stamped state replaces the five boot readiness devices (implementation pending) |
-
-<!-- ADR_INDEX_END -->
-
+Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs/conventions/`:
+- **Theme tokens**: `--sat-*` CSS Custom Properties for all colors (`CONVENTIONS.md` §5).
+- **UI primitives**: shadcn/Radix over raw HTML/Tailwind (`CONVENTIONS.md` §4, §5.3).
+- **Navigation**: State-driven navigation within workspace (`/` route only).
+- **State**: Zustand for feature state (`CONVENTIONS.md` §3).
+- **Rust/TS split**: Heavy compute (parsing, search, indexing) in Rust `crates/`, UI in React (`CONVENTIONS.md` §2).
+- **Workbench**: Registry-driven docks (`viewRegistry`) and leaves (`leafRegistry`) (`CONVENTIONS.md` §1.6).
+- **Write choke-point**: Atomic self-write marker → disk write → cache/index upsert → rollback (`docs/conventions/rust.md` §11.6).
+- **Search**: Tantivy BM25 full-text + Nucleo fuzzy search.
+- **Boot & indexing**: Two-tier instant boot via `VaultDb` (redb) ACID cache with generation-checked readiness.
+- **Plugin host**: WASM Component Model runtime (`plugins/host/`).
 ## Quick Reference: Where Does It Go?
 
 | I need to...                          | Put it in...                                                                |
@@ -411,12 +351,12 @@ directly.
 
 ### Issue tracker
 
-Issues and specs live as GitHub issues in `github.com/PranavKumar9529desai/Basalt`, driven via the `gh` CLI (PRs are not a triage surface). See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in `github.com/PranavKumar9529desai/Basalt`, driven via the `gh` CLI (PRs are not a triage surface).
 
 ### Triage labels
 
-Five canonical roles with default label strings: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Five canonical roles with default label strings: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
 
 ### Domain docs
 
-Single-context layout: the root `CONTEXT.md` is the full domain glossary (there is no `CONTEXT-MAP.md`); `docs/adr/` holds system-wide decisions. See `docs/agents/domain.md`.
+Single-context layout: the root `CONTEXT.md` is the full domain glossary; `CONVENTIONS.md` holds system-wide decisions and standards.

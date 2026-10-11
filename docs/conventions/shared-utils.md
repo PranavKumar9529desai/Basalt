@@ -50,3 +50,42 @@ if (isMarkdownPath(path)) { ... }
 if (isCanvasPath(path)) { ... }
 if (isDrawingPath(path)) { ... }
 ```
+
+### 13.3 Tab Lifecycle & Orphan Self-Healing
+
+A tab present in `tabs` that is not referenced by any pane's `tabGroup` in the split layout tree is an **orphan**. Calling `activateTab` on an orphan tab silently no-ops, stranding the user ("nothing opens").
+
+- **Always verify attachment before activating an existing tab:**
+  ```ts
+  if (existingTab) {
+    if (dropOrphanTab(get, set, existingTab, context)) {
+      // Orphan dropped; fall through to create and attach fresh tab
+    } else {
+      reconcileIncoming(set, existingTab.id, note);
+      if (activate) get().activateTab(existingTab.id);
+      return existingTab.id;
+    }
+  }
+  ```
+- **Batch transient updates in one state transaction:** when reconciling incoming note overrides (`line`, `focusOnOpen`, `renameOnOpen`, `leafType`) onto an existing tab, perform a single atomic `set()` update rather than serial `set()` calls.
+
+### 13.4 Registry-First Leaf Capabilities (ADR-011)
+
+Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `LeafDescriptor` in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor.
+
+```tsx
+// ❌ WRONG — hardcoding leaf types in Shell.tsx or LeafHeader.tsx
+canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
+canToggleMode={leaf.type === "markdown"}
+
+// ✅ CORRECT — capability flag on LeafDescriptor
+canRename={Boolean(leaf.canRename)}
+canToggleMode={Boolean(leaf.canToggleMode)}
+```
+
+### 13.5 Command Registry Authority (packages/commands)
+
+`packages/commands/src/commands.json` is the single source of truth for command IDs, names, categories, and palette icons.
+
+- 🚫 Never add a keybinding in `packages/keybindings/src/keybindings.json` without registering its target command ID in `commands.json` and `icons.ts`.
+- 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.

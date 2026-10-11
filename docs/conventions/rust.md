@@ -81,6 +81,17 @@ Rules that follow from this:
 - Testable helpers that don't need `State` take `&AppState` (or plain
   arguments), letting tests drive them with a real temp vault.
 
+
+### 11.6 The Canonical Write Choke-Point Contract (`core::write_choke`)
+
+Every backend write operation touching notes or assets on disk (commands, background workers, or plugin port adapters) MUST follow the atomic write choke-point contract:
+
+1. **Register marker BEFORE disk I/O**: `register_self_writes_on(&st.self_writes, paths)` so the filesystem watcher ignores the change and doesn't emit redundant external change events.
+2. **Write to disk**: perform the filesystem modification (or atomic rename/delete).
+3. **Update in-memory state**: update `Vault` and `SearchState` directly (`index_upsert_on`, `index_remove_on`).
+4. **Rollback on failure**: if disk write fails, immediately remove the self-write marker (`rollback_self_write_on`).
+
+**Owned handle reuse:** Commands running inside `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)` to carry the required `Arc` handles (`vault`, `search`, `self_writes`). 🚫 NEVER create ad-hoc mirror structs (such as `TaskWriteState`, `DrawingWriteState`).
 These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
 [ADR-023](docs/adr/023-rust-crates-quality-refactor.md).
@@ -231,6 +242,8 @@ pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering { }
 If an operation on a type needs a new dependency (e.g. `chrono` for date
 comparison), the dependency goes where the type is — not where the first
 caller happens to be.
+
+**Derive `Default` on multi-field data structs:** Types with many fields (e.g. `TaskData`) MUST derive `Default` (providing `#[default]` on inner status/priority enums), allowing production and test construction to use `..Default::default()` rather than repeating 15+ unchanged fields at every construction site.
 
 ### 12.10 Error Display conventions
 

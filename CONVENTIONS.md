@@ -116,12 +116,18 @@ Rules for every new component, hook, store, and file:
    `useActiveNoteStore` ✅ — `useFocusedPaneStore` ❌ (there was no pane in it).
 2. **Registry-first**: new dock panels = `viewRegistry` entries, new tab
    content = `leafRegistry` entries (both in `app-shell/registrations.ts`).
-   Never a component switch in the shell.
+   Never a component switch in the shell. Chrome capabilities (`canRename`,
+   `canToggleMode`) live as boolean flags on `LeafDescriptor` in
+   `registrations.ts` — never an `if (leaf.type === ...)` switch in the shell.
 3. **No unwired exports**: exported means imported. Anything else is dead
    code — delete it (§6).
 4. **When a concept dies, rename its leftovers immediately** — a retired
    idea must not survive inside a name (`SidebarPanel` → `DockPanel`).
 5. **ADR references are footnotes, not explanations** (§8.3).
+6. **Command registry source of truth**: `packages/commands/src/commands.json` is
+   the single source of truth for command IDs, titles, categories, and icons. Any
+   command targetable by keybindings or the palette must be declared there; never
+   bypass it with ad-hoc metadata.
 
 ### 1.7 Domain-foldered modules → file names don't repeat the folder
 
