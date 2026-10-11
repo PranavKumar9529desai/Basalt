@@ -34,7 +34,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: 1.4.0
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -45,6 +45,16 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: target
+
+      - name: Free disk space
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -a --force || true
+          df -h
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
