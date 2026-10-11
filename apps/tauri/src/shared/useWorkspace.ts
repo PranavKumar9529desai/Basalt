@@ -24,7 +24,7 @@ import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
-import { useVaultMutations } from "../features/vault";
+import type { UseVaultMutationsReturn } from "../features/vault";
 import { getVaultRelativePath, isMarkdownPath, label } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
@@ -77,6 +77,7 @@ interface Props {
   toggleFolder: (id: string) => void;
   refreshTree: () => Promise<void>;
   editor: EditorInterface;
+  mutations: UseVaultMutationsReturn;
 }
 
 export function useWorkspace({
@@ -87,9 +88,8 @@ export function useWorkspace({
   toggleFolder,
   refreshTree,
   editor,
+  mutations,
 }: Props) {
-  const mutations = useVaultMutations();
-
   // Destructure stable action references so inline callbacks stay stable.
   const {
     openInPreview,

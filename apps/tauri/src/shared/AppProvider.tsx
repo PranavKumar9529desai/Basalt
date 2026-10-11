@@ -3,6 +3,7 @@ import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
 import { findLinkTarget, useVaultTree } from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
+import type { UseVaultMutationsReturn } from "../features/vault";
 import { resolveLeafType } from "./resolveLeafType";
 import { isMarkdownPath, label } from "@workspace/ui";
 import {
@@ -13,7 +14,11 @@ import {
   useMemo,
 } from "react";
 
-function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
+function useWorkspaceState(
+  vaultPath: string,
+  initialTree: FlatTreeNode[],
+  mutations: UseVaultMutationsReturn,
+) {
   const tree = useVaultTree(initialTree);
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
@@ -48,6 +53,7 @@ function useWorkspaceState(vaultPath: string, initialTree: FlatTreeNode[]) {
     openFolder,
     toggleFolder,
     refreshTree,
+    mutations,
     editor: {
       activeNote,
       activeNoteTab,
@@ -162,13 +168,15 @@ const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 export function AppProvider({
   vaultPath,
   initialTree,
+  mutations,
   children,
 }: {
   vaultPath: string;
   initialTree: FlatTreeNode[];
+  mutations: UseVaultMutationsReturn;
   children: ReactNode;
 }) {
-  const value = useWorkspaceState(vaultPath, initialTree);
+  const value = useWorkspaceState(vaultPath, initialTree, mutations);
   const actions = useMemo<WorkspaceActions>(
     () => ({
       openNote: value.openNote,

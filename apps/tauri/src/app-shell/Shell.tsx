@@ -62,6 +62,7 @@ interface ShellProps {
 }
 
 export function Shell({ boot }: ShellProps) {
+  const mutations = useVaultMutations();
   const {
     isIndexing,
     status,
@@ -69,7 +70,7 @@ export function Shell({ boot }: ShellProps) {
     createNewVault,
     getDefaultVaultParent,
     pickVaultParent,
-  } = useVaultMutations();
+  } = mutations;
 
   if (!boot.vault_path) {
     return (
@@ -88,6 +89,7 @@ export function Shell({ boot }: ShellProps) {
     <AppProvider
       vaultPath={boot.vault_path}
       initialTree={boot.tree}
+      mutations={mutations}
     >
       <Workspace />
     </AppProvider>

@@ -139,6 +139,7 @@ function setup(opts: SetupOpts = {}) {
       toggleFolder: vi.fn(),
       refreshTree,
       editor,
+      mutations: { pendingDeletePaths: opts.pendingDeletePaths ?? [] } as unknown as UseVaultMutationsReturn,
     }),
   );
 
