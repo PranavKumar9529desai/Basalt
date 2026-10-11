@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-pub use crate::core::write_choke::{
+pub(crate) use crate::core::write_choke::{
     index_remove_on, index_upsert_on, register_self_writes_on,
 };
 

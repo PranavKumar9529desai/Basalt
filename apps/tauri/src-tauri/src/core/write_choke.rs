@@ -19,14 +19,14 @@ use crate::app_state::AppState;
 /// WebView's main thread inside `spawn_blocking` (ADR-038) while keeping
 /// the canonical contract compiler-enforced.
 #[derive(Clone)]
-pub struct WriteState {
-    pub vault: Arc<RwLock<Vault>>,
-    pub search: Arc<RwLock<Option<SearchState>>>,
-    pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+pub(crate) struct WriteState {
+    pub(crate) vault: Arc<RwLock<Vault>>,
+    pub(crate) search: Arc<RwLock<Option<SearchState>>>,
+    pub(crate) self_writes: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
 impl WriteState {
-    pub fn from_state(state: &AppState) -> Self {
+    pub(crate) fn from_state(state: &AppState) -> Self {
         Self {
             vault: Arc::clone(&state.vault),
             search: Arc::clone(&state.search),
@@ -35,13 +35,13 @@ impl WriteState {
     }
 }
 
-pub fn register_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
+pub(crate) fn register_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
     if let Ok(mut guard) = self_writes.lock() {
         guard.insert(path.to_path_buf());
     }
 }
 
-pub fn register_self_writes_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, paths: &[PathBuf]) {
+pub(crate) fn register_self_writes_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, paths: &[PathBuf]) {
     if let Ok(mut guard) = self_writes.lock() {
         for p in paths {
             guard.insert(p.clone());
@@ -49,15 +49,18 @@ pub fn register_self_writes_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, paths
     }
 }
 
-pub fn rollback_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
+pub(crate) fn rollback_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, path: &Path) {
     if let Ok(mut guard) = self_writes.lock() {
         guard.remove(path);
     }
 }
 
-pub fn index_upsert_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
+pub(crate) fn index_upsert_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
     if let Ok(mut guard) = search.write() {
         if let Some(search) = &mut *guard {
+            // Same authority as indexing: extract_metadata merges declared
+            // frontmatter tags with the inline #hashtag scan, so a note's
+            // frontmatter tags survive a save (see commands/common.rs).
             let tags = basalt_parser::extract_metadata(content).tags.join(" ");
             let _ = search.update_document(path, content, &tags);
             let _ = search.flush_if_due();
@@ -65,7 +68,7 @@ pub fn index_upsert_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str, co
     }
 }
 
-pub fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
+pub(crate) fn index_remove_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str) {
     if let Ok(mut guard) = search.write() {
         if let Some(search) = &mut *guard {
             let _ = search.remove_document(path);

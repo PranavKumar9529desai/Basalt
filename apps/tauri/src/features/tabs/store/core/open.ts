@@ -1,7 +1,6 @@
 import { leafRegistry } from "@workspace/views";
 import type { StateCreator } from "zustand";
-import type { PaneId, LayoutNode } from "../../types";
-import type { TabId, TabModel } from "../../types";
+import type { PaneId, LayoutNode, TabId, TabModel, OpenableTabInput } from "../../types";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
@@ -78,7 +77,7 @@ function dropOrphanTab(
 function reconcileIncoming(
   set: (fn: (s: TabsState) => Partial<TabsState>) => void,
   tabId: TabId,
-  note: { line?: number; focusOnOpen?: boolean; renameOnOpen?: boolean; leafType?: string },
+  note: OpenableTabInput,
 ): void {
   set((s) => {
     const existing = s.tabs[tabId];
