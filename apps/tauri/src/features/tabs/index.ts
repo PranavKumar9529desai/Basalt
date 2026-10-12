@@ -13,6 +13,10 @@ export { useDockDnd } from "./hooks/useDockDnd";
 export { getTabByPath } from "./store/selectors";
 export { useTabsStore } from "./store";
 export type { TabsState } from "./store";
+export {
+  useRecentsStore,
+  RECENT_FILES_MAX,
+} from "./store/recents";
 export type {
   TabModel,
   DockGroupState,
