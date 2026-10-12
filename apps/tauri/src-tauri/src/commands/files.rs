@@ -9,6 +9,7 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
+use basalt_vault::linter::{lint_note, LintOptions};
 use super::common::{canonical_md_path, index_upsert};
 
 /// Resolve a vault-relative path to its canonical absolute form (the
@@ -42,7 +43,12 @@ pub fn open_note(path: String) -> AppResult<String> {
 ///     `vault://file-changed` therefore means "changed by something OTHER
 ///     than the app" — the contract graph view and plugins will rely on.
 #[tauri::command]
-pub fn save_note(path: String, content: String, state: State<AppState>) -> AppResult<()> {
+pub fn save_note(
+    app: tauri::AppHandle,
+    path: String,
+    content: String,
+    state: State<AppState>,
+) -> AppResult<String> {
     let abs = canonical_md_path(&path)?;
 
     // Register BEFORE the write so the watcher can never observe the file
@@ -51,7 +57,23 @@ pub fn save_note(path: String, content: String, state: State<AppState>) -> AppRe
         guard.insert(abs.clone());
     }
 
-    if let Err(e) = std::fs::write(&abs, &content) {
+    // Lint the document before it reaches disk: the text committed to disk is
+    // the source of truth for the index, VaultDb rows and anything else that
+    // reads the file. The returned value is what was written (equal to input
+    // when no rule fired), so callers can diff it against the document they
+    // sent and transparently apply the correction in the editor.
+    let config = crate::config::load_config(&app);
+    let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
+    let opts = LintOptions {
+        trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
+        collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(true),
+        heading_spacing: get("lintHeadingSpacing").unwrap_or(true),
+        list_markers: get("lintListMarkers").unwrap_or(false),
+        yaml_sort: get("lintYamlSort").unwrap_or(false),
+    };
+    let written = lint_note(&content, &opts);
+
+    if let Err(e) = std::fs::write(&abs, written.as_ref().as_bytes()) {
         // Roll the marker back so a failed save doesn't swallow the next
         // genuine external event for this file.
         if let Ok(mut guard) = state.self_writes.lock() {
@@ -66,7 +88,7 @@ pub fn save_note(path: String, content: String, state: State<AppState>) -> AppRe
         .map_err(|_| AppError::LockPoisoned("vault"))?;
 
     let saved_meta = if let Some(path_str) = abs.to_str() {
-        vault.add_note(path_str, &content);
+        vault.add_note(path_str, &written);
         vault.metadata(path_str).cloned()
     } else {
         None
@@ -76,7 +98,7 @@ pub fn save_note(path: String, content: String, state: State<AppState>) -> AppRe
 
     // Commit policy is owned by the search layer.
     if let Some(path_str) = abs.to_str() {
-        index_upsert(&state, path_str, &content);
+        index_upsert(&state, path_str, &written);
 
         // Incremental atomic row write to VaultDb (<0.2ms, single row write)
         if let Some(meta) = saved_meta {
@@ -94,5 +116,5 @@ pub fn save_note(path: String, content: String, state: State<AppState>) -> AppRe
         }
     }
 
-    Ok(())
+    Ok(written.into_owned())
 }

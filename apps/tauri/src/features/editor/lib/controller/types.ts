@@ -17,7 +17,9 @@ import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
  */
 export interface NoteIO {
   readFile: (path: string) => Promise<string>;
-  saveFile: (path: string, content: string) => Promise<unknown>;
+  /** Save and return the exact text committed to disk — the backend may
+   * apply save-time linting, so the written text can differ from `content`. */
+  saveFile: (path: string, content: string) => Promise<string>;
   refreshBacklinks: (path: string) => Promise<void>;
   setStatus: (status: string | null) => void;
   setSaveStatus: (status: SaveStatus) => void;

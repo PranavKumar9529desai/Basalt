@@ -53,7 +53,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
     readFile: (path: string) => invoke<string>("open_note", { path }),
 
     saveFile: (path: string, content: string) =>
-      invoke("save_note", { path, content }),
+      invoke<string>("save_note", { path, content }),
 
     async refreshBacklinks(path: string) {
       try {

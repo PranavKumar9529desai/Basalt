@@ -207,6 +207,46 @@ describe("EditorController", () => {
     expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
   });
 
+  it("mirrors a backend lint correction into the live doc", async () => {
+    const { controller, io } = makeController(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+    // Backend lint adjusted the doc on the way to disk.
+    io.saveFile = vi.fn().mockResolvedValue("linted doc");
+
+    await controller.saveTab(tabA.id);
+
+    expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "disk content");
+    expect(view.state.doc.toString()).toBe("linted doc");
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("does not mirror the correction when the doc changed during the save", async () => {
+    const { controller, io } = makeController(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+    let resolve!: (s: string) => void;
+    io.saveFile = vi.fn(() => new Promise<string>((r) => { resolve = r; }));
+
+    const pending = controller.saveTab(tabA.id);
+    // User types while the save is in flight — the linted text must not
+    // clobber the newer doc.
+    view.dispatch({ changes: { from: 0, insert: "Z" } });
+    resolve("linted doc");
+    await pending;
+
+    expect(view.state.doc.toString()).toBe("Zdisk content");
+    controller.destroy();
+    parent.remove();
+  });
+
   it("opens folder links by revealing them", () => {
     const openNote = vi.fn();
     const revealFolder = vi.fn();

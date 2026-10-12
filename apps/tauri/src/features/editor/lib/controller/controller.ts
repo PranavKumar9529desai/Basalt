@@ -547,9 +547,27 @@ export class EditorController {
     // save persist a newer doc than the one being written.
     if (isActive) this.statesRef.set(tabId, this.view!.state);
 
+    const sent = state.doc.toString();
     if (isActive) this.io.setSaveStatus("saving");
     try {
-      await this.io.saveFile(meta.path, state.doc.toString());
+      const written = await this.io.saveFile(meta.path, sent);
+      // The backend may apply save-time linting. Mirror the correction back
+      // into the live document — but only when the user has typed nothing
+      // since the save started, and never into a background tab (its cached
+      // state re-reads from disk on activation). CM6 maps the cursor through
+      // the replacement; the lint joins undo history like any edit.
+      if (
+        typeof written === "string" &&
+        written !== sent &&
+        isActive &&
+        this.view?.state.doc.toString() === sent
+      ) {
+        this.view.dispatch({
+          changes: { from: 0, to: this.view.state.doc.length, insert: written },
+        });
+        this.statesRef.set(tabId, this.view.state);
+        this.cancelScheduledSave();
+      }
       this.dirtyRef.delete(tabId);
       this.services.markTabDirty(tabId, false);
       this.services.emitLifecycleEvent?.("workspace:note-saved", {
