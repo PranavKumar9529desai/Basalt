@@ -272,6 +272,30 @@ pub fn extract_regex_matches(
     }
     out
 }
+
+/// Whole-word mode: keep only highlights bounded by non-word characters
+/// (or the line edges), then drop LineMatches left with none.
+///
+/// The index stores lowercased, stemmed tokens, so a whole-word `pack`
+/// query hits the token stemmed from `Packs` — without this bound the
+/// snippet would highlight `pack` inside `Packs`. Callers drop the files
+/// left with zero LineMatches.
+pub fn retain_whole_word_highlights(matches: &mut Vec<LineMatch>) {
+    for m in matches.iter_mut() {
+        let chars: Vec<char> = m.text.chars().collect();
+        m.highlights.retain(|h| {
+            let before_ok = h.start == 0 || !is_word_char(chars[h.start - 1]);
+            let after_ok = h.end >= chars.len() || !is_word_char(chars[h.end]);
+            before_ok && after_ok
+        });
+    }
+    matches.retain(|m| !m.highlights.is_empty());
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

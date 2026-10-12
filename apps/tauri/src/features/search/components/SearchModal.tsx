@@ -12,7 +12,13 @@ import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
-import type { FileMatch, LineMatch, PreviewDeps } from "../types";
+import { SearchOptionToggles } from "./SearchOptionToggles";
+import type {
+  FileMatch,
+  LineMatch,
+  PreviewDeps,
+  SearchOpenTarget,
+} from "../types";
 
 /** Centered placeholder for an empty pane. */
 function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
@@ -26,10 +32,7 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
 
 interface SearchModalProps {
   /** Called with the matched file path and 1-based line when a result is opened. */
-  onOpen: (
-    path: string,
-    lineOrOptions?: number | { line?: number; split?: boolean },
-  ) => void;
+  onOpen: (path: string, lineOrOptions?: SearchOpenTarget) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
 }
@@ -59,6 +62,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
 
   // Flatten into a windowed list model for virtualization (25k-vault safe).
   const { flatItems, matchIndexToFlatIndex } = useMemo(() => {
@@ -177,46 +181,40 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     [onOpen, closeSearch],
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        searchSelectNext();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        searchSelectPrev();
-      } else if (e.key === "Escape") {
-        // First press clears the query, second dismisses the modal.
-        if (searchQuery !== "") {
-          setSearchQuery("");
-          void runSearch("");
-        } else {
-          closeSearch();
-        }
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        openSelected(e.ctrlKey || e.metaKey);
-      } else if (e.key === "Tab") {
-        // Cycle focus input → results list → back to input. The preview
-        // pane is read-only (no focusable controls) so it is skipped.
-        e.preventDefault();
-        if (e.shiftKey) {
-          inputRef.current?.focus();
-        } else {
-          scrollRef.current?.focus();
-        }
+  // Shared by input, results list and preview pane. `fromList` marks the
+  // list origin (the input and preview pane pass false; the preview pane is
+  // told apart by `currentTarget` below).
+  const handleSearchKeys = (e: React.KeyboardEvent, fromList: boolean) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      searchSelectNext();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      searchSelectPrev();
+    } else if (e.key === "Escape") {
+      // First press clears the query, second dismisses the modal — from any
+      // focus origin, not just the input.
+      if (searchQuery !== "") {
+        setSearchQuery("");
+        void runSearch("");
+      } else {
+        closeSearch();
       }
-    },
-    [
-      searchSelectNext,
-      searchSelectPrev,
-      searchQuery,
-      setSearchQuery,
-      runSearch,
-      closeSearch,
-      openSelected,
-    ],
-  );
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      openSelected(e.ctrlKey || e.metaKey);
+    } else if (e.key === "Tab") {
+      // Cycle the three focus stops: input → results list → preview → input.
+      // Shift+Tab walks the same order backwards.
+      e.preventDefault();
+      const stops = [inputRef, scrollRef, previewRef];
+      let from = 0;
+      if (fromList) from = 1;
+      else if (e.currentTarget === previewRef.current) from = 2;
+      const next = (from + (e.shiftKey ? stops.length - 1 : 1)) % stops.length;
+      stops[next].current?.focus();
+    }
+  };
 
   return (
     <Dialog
@@ -236,7 +234,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               ref={inputRef}
               value={searchQuery}
               onChange={handleChange}
-              onKeyDown={handleKeyDown}
+              onKeyDown={(e) => handleSearchKeys(e, false)}
               role="combobox"
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
@@ -274,44 +272,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 {totalMatches} shown · {searchTotalHits} files matched
               </span>
             )}
-            <fieldset className="flex shrink-0 items-center gap-0.5 border-0 m-0 p-0" aria-label="Search options">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => toggleSearchOption("caseSensitive")}
-                aria-label="Match case"
-                aria-pressed={!!searchOptions.caseSensitive}
-                title="Match case (Aa)"
-                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.caseSensitive ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
-              >
-                Aa
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => toggleSearchOption("wholeWord")}
-                aria-label="Match whole word"
-                aria-pressed={!!searchOptions.wholeWord}
-                title="Match whole word"
-                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.wholeWord ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
-              >
-                W
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => toggleSearchOption("regex")}
-                aria-label="Use regular expression"
-                aria-pressed={!!searchOptions.regex}
-                title="Use regular expression (.*)"
-                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.regex ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
-              >
-                .*
-              </Button>
-            </fieldset>
+            <SearchOptionToggles
+              searchOptions={searchOptions}
+              toggleSearchOption={toggleSearchOption}
+            />
           </div>
           <div className="flex items-center justify-center gap-2 px-4 py-3 text-center">
             {selectedMatch && (
@@ -337,6 +301,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="listbox"
             aria-label="Search results"
+            onKeyDown={(e) => handleSearchKeys(e, true)}
             className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {searchError ? (
@@ -393,7 +358,17 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             )}
           </div>
 
-          <div className="overflow-y-auto min-h-0 relative basalt-slim-scroll" aria-live="polite">
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Keyboard-driven preview pane is a Tab stop */}
+          <div
+            ref={previewRef}
+            // Preview is a Tab stop so the keyboard cycle covers all three panes.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            aria-live="polite"
+            aria-label="Search preview"
+            onKeyDown={(e) => handleSearchKeys(e, false)}
+            className="overflow-y-auto min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+          >
             {previewError ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}

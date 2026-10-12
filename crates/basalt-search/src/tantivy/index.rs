@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use super::snippets::{extract_file_matches, extract_regex_matches, TermMatcher};
+use super::snippets::{
+    extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
+};
 use tantivy::collector::{Count, TopDocs};
 use tantivy::directory::MmapDirectory;
 use tantivy::query::{
@@ -9,7 +11,7 @@ use tantivy::query::{
 use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
 
-use basalt_types::FileMatch;
+use basalt_types::{FileMatch, LineMatch};
 
 use super::schema::build_schema;
 use crate::error::SearchError;
@@ -258,28 +260,41 @@ impl TantivyIndex {
         let searcher = self.reader.searcher();
 
         // Regex mode: one pattern across all text fields, no word splitting.
+        // The case and whole-word toggles are enforced snippet-side inside
+        // search_regex — the index tokens stay lowercased either way.
         if opts.regex {
-            return self.search_regex(query_str, limit, &searcher);
+            return self.search_regex(
+                query_str,
+                limit,
+                &searcher,
+                opts.case_sensitive,
+                opts.whole_word,
+            );
         }
 
-        let words: Vec<String> = query_str
+        // (lowered, raw) pairs: the lowered form drives the index queries
+        // (the tokenizer lowercases at index time); the raw form drives
+        // case-sensitive snippet matching so the `Aa` toggle filters on
+        // what the user actually typed.
+        let word_pairs: Vec<(String, String)> = query_str
             .split_whitespace()
-            .map(|w| w.to_lowercase())
+            .map(|w| (w.to_lowercase(), w.to_string()))
             .collect();
 
-        if words.is_empty() {
+        if word_pairs.is_empty() {
             return Ok((vec![], 0));
         }
 
         // `tag:x` words scope to the tags field; everything else keeps the
         // cross-field full-text behavior. Split before building clauses.
-        let (tag_words, fulltext): (Vec<&String>, Vec<&String>) =
-            words.iter().partition(|w| w.starts_with("tag:"));
+        let (tag_words, fulltext): (Vec<&(String, String)>, Vec<&(String, String)>) = word_pairs
+            .iter()
+            .partition(|(lowered, _)| lowered.starts_with("tag:"));
 
         let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
 
         for tag_word in &tag_words {
-            let Some(tag) = tag_word.strip_prefix("tag:") else {
+            let Some(tag) = tag_word.0.strip_prefix("tag:") else {
                 continue;
             };
             if tag.is_empty() {
@@ -303,7 +318,8 @@ impl TantivyIndex {
 
         // For each full-text word: build a prefix query per field (or TermQuery if < 2 chars),
         // OR across fields, AND words together.
-        for word in &fulltext {
+        for pair in &fulltext {
+            let word = pair.0.as_str();
             let title_term = Term::from_field_text(self.title_field, word);
             let body_term = Term::from_field_text(self.body_field, word);
             let tags_term = Term::from_field_text(self.tags_field, word);
@@ -396,21 +412,71 @@ impl TantivyIndex {
 
         // Excerpt matching uses the words WITHOUT the `tag:` prefix — the
         // tag itself is what should highlight in the body snippet.
+        // `raw_terms` keeps the typed casing for the `Aa` toggle; `terms`
+        // stays lowered for the default case-insensitive matcher.
         let mut terms: Vec<&str> = Vec::new();
+        let mut raw_terms: Vec<&str> = Vec::new();
         for tag_word in &tag_words {
-            terms.push(tag_word.strip_prefix("tag:").unwrap_or(tag_word));
+            terms.push(tag_word.0.strip_prefix("tag:").unwrap_or(&tag_word.0));
+            raw_terms.push(tag_word.1.strip_prefix("tag:").unwrap_or(&tag_word.1));
         }
         for w in &fulltext {
-            terms.push(w);
+            terms.push(&w.0);
+            raw_terms.push(&w.1);
         }
         // Build the matcher once for the whole query, then reuse it across
         // every result doc (avoids rebuilding the AhoCorasick automaton per
-        // document — ADR-023 §2.5). `case_sensitive` narrows highlights to
-        // exact-case matches; the index itself stays lowercased.
-        let matcher = TermMatcher::new_case(&terms, opts.case_sensitive);
+        // document — ADR-023 §2.5). With `Aa` on, the matcher marks exact
+        // case only; the index itself stays lowercased.
+        let matcher = if opts.case_sensitive {
+            TermMatcher::new_case(&raw_terms, true)
+        } else {
+            TermMatcher::new_case(&terms, false)
+        };
         const MAX_MATCHES_PER_FILE: usize = 30;
         const CONTEXT_LINES: usize = 4;
 
+        // Whole-word mode bounds highlights to whole words: the index matches
+        // stemmed tokens ("packs" stems to "pack"), so an unbounded snippet
+        // would highlight "pack" inside "Packs".
+        let matches_fn = |body: &str| {
+            let mut matches = match &matcher {
+                Some(m) => extract_file_matches(body, m, MAX_MATCHES_PER_FILE, CONTEXT_LINES),
+                None => vec![],
+            };
+            if opts.whole_word {
+                retain_whole_word_highlights(&mut matches);
+            }
+            matches
+        };
+
+        let mut results = self.build_file_matches(&searcher, top_docs, &matches_fn)?;
+
+        // The toggles are only checkable against stored text (index tokens
+        // are lowercased and stemmed), so a file survives `Aa` / whole-word
+        // mode only with a surviving body highlight — or a title hit under
+        // the same rules, which keeps its empty `matches` exactly like the
+        // untoggled default (snippets only scan the body).
+        if opts.case_sensitive || opts.whole_word {
+            results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
+        }
+
+        Ok((results, total_docs))
+    }
+
+    /// Shared result tail for every search mode: walk the top docs, pull the
+    /// stored `path`/`title`/`body`/`leaf_kind` fields, and build the
+    /// `matches` via `matches_fn` over the stored body. Both the term and
+    /// regex paths funnel through here so the shape never drifts.
+    fn build_file_matches<F>(
+        &self,
+        searcher: &tantivy::Searcher,
+        top_docs: Vec<(tantivy::Score, tantivy::DocAddress)>,
+        matches_fn: F,
+    ) -> Result<Vec<FileMatch>>
+    where
+        F: Fn(&str) -> Vec<LineMatch>,
+    {
         let mut results = Vec::with_capacity(top_docs.len());
         for (score, doc_address) in top_docs {
             let doc: TantivyDocument = searcher.doc(doc_address)?;
@@ -433,12 +499,7 @@ impl TantivyIndex {
                 .unwrap_or("")
                 .to_string();
 
-            let matches = match &matcher {
-                Some(m) if !body.is_empty() => {
-                    extract_file_matches(&body, m, MAX_MATCHES_PER_FILE, CONTEXT_LINES)
-                }
-                _ => vec![],
-            };
+            let matches = matches_fn(&body);
 
             // Read the kind stored at index time. Re-classifying here would
             // use the extracted body, not the file, and miss the frontmatter
@@ -458,33 +519,34 @@ impl TantivyIndex {
             });
         }
 
-        Ok((results, total_docs))
+        Ok(results)
     }
 
     /// Regex mode: the whole query is one pattern matched against title (3×
     /// boost), body, and tags via tantivy `RegexQuery` per field, OR'd. No
     /// word splitting — `bor+ow` matches the token "borrow" and nothing else.
     ///
-    /// Index terms are lowercased by the `en_stem` tokenizer, so the query
-    /// pattern is made case-insensitive (`(?i)`) and the stored-body snippet
-    /// regex is built with `case_insensitive(true)` — both sides agree.
+    /// Index terms are lowercased by the `en_stem` tokenizer, so the index
+    /// query is always case-insensitive (`(?i)`); case sensitivity is
+    /// enforced on the snippet side. With the `Aa` toggle on, the snippet
+    /// regex matches exact case only, and files with no exact-case hit
+    /// (body or title) drop out. Whole-word mode additionally bounds regex
+    /// highlights to whole words, the same bound the term path applies.
     /// Invalid patterns (e.g. `[`) return no results rather than an error:
     /// the user keeps typing until the pattern compiles.
-    ///
-    /// ponytail: regex snippets stay case-insensitive even when the `Aa`
-    /// toggle is on — a case-sensitive regex mode would need a post-filter
-    /// pass over each matched body; add when a user actually asks.
     pub fn search_regex(
         &self,
         pattern: &str,
         limit: usize,
         searcher: &tantivy::Searcher,
+        case_sensitive: bool,
+        whole_word: bool,
     ) -> Result<(Vec<FileMatch>, u64)> {
         // Snippet-side regex doubles as the validity gate. tantivy's fst
         // automaton rejects a few constructs the `regex` crate accepts; both
         // error paths return empty results.
         let snippet_re = match regex::RegexBuilder::new(pattern)
-            .case_insensitive(true)
+            .case_insensitive(!case_sensitive)
             .build()
         {
             Ok(re) => re,
@@ -511,44 +573,22 @@ impl TantivyIndex {
         const MAX_MATCHES_PER_FILE: usize = 30;
         const CONTEXT_LINES: usize = 4;
 
-        let mut results = Vec::with_capacity(top_docs.len());
-        for (score, doc_address) in top_docs {
-            let doc: TantivyDocument = searcher.doc(doc_address)?;
-            let path = doc
-                .get_first(self.path_field)
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let title = doc
-                .get_first(self.title_field)
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let body = doc
-                .get_first(self.body_field)
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
+        let matches_fn = |body: &str| {
+            let mut matches =
+                extract_regex_matches(body, &snippet_re, MAX_MATCHES_PER_FILE, CONTEXT_LINES);
+            if whole_word {
+                retain_whole_word_highlights(&mut matches);
+            }
+            matches
+        };
 
-            let matches = if body.is_empty() {
-                vec![]
-            } else {
-                extract_regex_matches(&body, &snippet_re, MAX_MATCHES_PER_FILE, CONTEXT_LINES)
-            };
+        let mut results = self.build_file_matches(&searcher, top_docs, &matches_fn)?;
 
-            let leaf_kind = basalt_types::LeafKind::from_str(
-                doc.get_first(self.leaf_kind_field)
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("markdown"),
-            );
-
-            results.push(FileMatch {
-                path,
-                title,
-                leaf_kind,
-                score,
-                matches,
-            });
+        // Toggle enforcement mirrors the term path: a file survives `Aa` /
+        // whole-word mode only with a surviving body highlight, or a title
+        // hit under the same rules (checked through the same snippet regex).
+        if case_sensitive || whole_word {
+            results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
         }
 
         Ok((results, total_docs))
@@ -1039,6 +1079,154 @@ mod tests {
         let (bad_results, bad_total) = idx.search_with_options("[", 10, opts).unwrap();
         assert_eq!(bad_total, 0);
         assert!(bad_results.is_empty());
+    }
+
+    #[test]
+    fn test_case_sensitive_toggle_filters_results() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/upper.md",
+            "upper",
+            "Rust is great.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/lower.md",
+            "lower",
+            "rust is great.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        // Default mode stays case-insensitive: both documents match.
+        let (results, _) = idx.search("Rust", 10).unwrap();
+        assert_eq!(results.len(), 2);
+
+        // `Aa` on: only the document with the exact-case occurrence survives.
+        let opts = basalt_types::SearchOptions {
+            case_sensitive: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("Rust", 10, opts).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/upper.md");
+
+        let (results, _) = idx.search_with_options("rust", 10, opts).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/lower.md");
+    }
+
+    #[test]
+    fn test_whole_word_drops_stemmed_substring_hits() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        // "packs" stems to "pack", so the whole-word index term matches it —
+        // the snippet bound must keep the file out of the results.
+        idx.update_document(
+            "/vault/packs.md",
+            "packs",
+            "Packs of bags.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/pack.md",
+            "pack",
+            "Pack the bags.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let opts = basalt_types::SearchOptions {
+            whole_word: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("pack", 10, opts).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/pack.md");
+
+        // The surviving highlight is the whole word, not a substring.
+        let line = &results[0].matches[0];
+        let h = &line.highlights[0];
+        let highlighted: String = line.text.chars().skip(h.start).take(h.end - h.start).collect();
+        assert_eq!(highlighted, "Pack");
+    }
+
+    #[test]
+    fn test_regex_mode_honors_case_and_whole_word_toggles() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/lower.md",
+            "lower",
+            "the rust belt",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/upper.md",
+            "upper",
+            "the Rust belt",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        // "Rusty belt" on its own line, plus a bounded "rust" — the whole-word
+        // filter must drop the substring highlight but keep the line.
+        idx.update_document(
+            "/vault/rusty.md",
+            "rusty",
+            "a Rusty belt\nplain rust here",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        // Default regex mode: all three documents match.
+        let opts = basalt_types::SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("rust", 10, opts).unwrap();
+        assert_eq!(results.len(), 3);
+
+        // `Aa` on: only exact-case occurrences survive — "Rusty" contains
+        // an exact-case "Rust" substring so it stays, "the rust belt" goes.
+        let opts = basalt_types::SearchOptions {
+            regex: true,
+            case_sensitive: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("Rust", 10, opts).unwrap();
+        let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
+        paths.sort_unstable();
+        assert_eq!(paths, vec!["/vault/rusty.md", "/vault/upper.md"]);
+
+        // Whole-word on: only the substring highlight inside "Rusty" is
+        // dropped — the bounded line survives, so all three files remain
+        // but the unbounded LineMatch is gone.
+        let opts = basalt_types::SearchOptions {
+            regex: true,
+            whole_word: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("rust", 10, opts).unwrap();
+        let rusty = results
+            .iter()
+            .find(|r| r.path == "/vault/rusty.md")
+            .expect("rusty.md survives via its bounded line");
+        assert_eq!(rusty.matches.len(), 1);
+        assert_eq!(rusty.matches[0].line_number, 2);
     }
 }
 
