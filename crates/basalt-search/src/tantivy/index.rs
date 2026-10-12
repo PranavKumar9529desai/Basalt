@@ -552,10 +552,34 @@ impl TantivyIndex {
         case_sensitive: bool,
         whole_word: bool,
     ) -> Result<(Vec<FileMatch>, u64)> {
+        // Handle glob-style wildcards: users frequently type `*txt` or `*pr*`
+        // expecting wildcard matching, where raw regex would fail on a
+        // dangling repeat operator. Normalize raw `*` to `.*`.
+        let mut effective_pattern = pattern.to_string();
+        if effective_pattern.starts_with('*') {
+            effective_pattern = format!(".{effective_pattern}");
+        }
+        if effective_pattern.ends_with('*')
+            && !effective_pattern.ends_with(".*")
+            && !effective_pattern.ends_with(r"\*")
+        {
+            let last_idx = effective_pattern.rfind('*').unwrap();
+            effective_pattern.insert(last_idx, '.');
+        }
+        // Guard against all-wildcard scans (e.g. `.*`, `*`, `.+`, `^$`) that
+        // match every term in the index FST and freeze the worker thread.
+        // Require at least one literal character.
+        let has_searchable = effective_pattern
+            .chars()
+            .any(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        if !has_searchable {
+            return Ok((vec![], 0));
+        }
+
         // Snippet-side regex doubles as the validity gate. tantivy's fst
         // automaton rejects a few constructs the `regex` crate accepts; both
         // error paths return empty results.
-        let snippet_re = match regex::RegexBuilder::new(pattern)
+        let snippet_re = match regex::RegexBuilder::new(&effective_pattern)
             .case_insensitive(!case_sensitive)
             .build()
         {
@@ -563,7 +587,7 @@ impl TantivyIndex {
             Err(_) => return Ok((vec![], 0)),
         };
 
-        let query_pattern = format!("(?i){pattern}");
+        let query_pattern = format!("(?i){effective_pattern}");
         let title_q = RegexQuery::from_pattern(&query_pattern, self.title_field);
         let body_q = RegexQuery::from_pattern(&query_pattern, self.body_field);
         let tags_q = RegexQuery::from_pattern(&query_pattern, self.tags_field);
@@ -1236,6 +1260,60 @@ mod tests {
             .expect("rusty.md survives via its bounded line");
         assert_eq!(rusty.matches.len(), 1);
         assert_eq!(rusty.matches[0].line_number, 2);
+    }
+
+    #[test]
+    fn test_regex_glob_normalization_and_guards() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/note1.md",
+            "Implement Trie (Prefix Tree)",
+            "A **prefix tree** (also known as a trie) is a tree data structure.",
+            "dsa/trie",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let opts_regex = basalt_types::SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
+
+        // 1. Glob-style wildcards (*tree, *pr*) normalize to .*tree / .*pr.* and match
+        let (results_tree, count_tree) = idx
+            .search_with_options("*tree", 10, opts_regex)
+            .unwrap();
+        assert_eq!(count_tree, 1);
+        assert_eq!(results_tree.len(), 1);
+        assert_eq!(results_tree[0].path, "/vault/note1.md");
+
+        let (results_pr, count_pr) = idx
+            .search_with_options("*pr*", 10, opts_regex)
+            .unwrap();
+        assert_eq!(count_pr, 1);
+        assert_eq!(results_pr.len(), 1);
+        assert_eq!(results_pr[0].path, "/vault/note1.md");
+        // 2. Pure wildcards (*, .*, .+) are guarded and return 0 hits without freezing
+        let (results_star, count_star) = idx
+            .search_with_options("*", 10, opts_regex)
+            .unwrap();
+        assert_eq!(count_star, 0);
+        assert!(results_star.is_empty());
+
+        let (results_dotstar, count_dotstar) = idx
+            .search_with_options(".*", 10, opts_regex)
+            .unwrap();
+        assert_eq!(count_dotstar, 0);
+        assert!(results_dotstar.is_empty());
+
+        // 3. Invalid syntax ([ or () returns 0 hits safely without error
+        let (results_bad, count_bad) = idx
+            .search_with_options("[", 10, opts_regex)
+            .unwrap();
+        assert_eq!(count_bad, 0);
+        assert!(results_bad.is_empty());
     }
 }
 

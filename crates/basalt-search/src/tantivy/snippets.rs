@@ -245,16 +245,30 @@ pub fn extract_regex_matches(
         if out.len() >= max_matches {
             break;
         }
-        let char_byte: Vec<usize> = line.char_indices().map(|(b, _)| b).collect();
-        let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
-        let raw: Vec<Highlight> = re
-            .find_iter(line)
-            .filter(|m| !m.is_empty())
-            .map(|m| Highlight {
-                start: byte_to_char(m.start()),
-                end: byte_to_char(m.end()),
-            })
-            .collect();
+        if !re.is_match(line) {
+            continue;
+        }
+        let raw: Vec<Highlight> = if line.is_ascii() {
+            re.find_iter(line)
+                .filter(|m| !m.is_empty())
+                .take(30)
+                .map(|m| Highlight {
+                    start: m.start(),
+                    end: m.end(),
+                })
+                .collect()
+        } else {
+            let char_byte: Vec<usize> = line.char_indices().map(|(b, _)| b).collect();
+            let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
+            re.find_iter(line)
+                .filter(|m| !m.is_empty())
+                .take(30)
+                .map(|m| Highlight {
+                    start: byte_to_char(m.start()),
+                    end: byte_to_char(m.end()),
+                })
+                .collect()
+        };
         if raw.is_empty() {
             continue;
         }
