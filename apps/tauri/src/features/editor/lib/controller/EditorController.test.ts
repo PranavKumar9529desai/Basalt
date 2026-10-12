@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
 import type { EditorControllerOptions, NoteIO } from "./types";
+import { useActiveNoteStore } from "../../store/activeNote";
 
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
 // SSR build (the `?init` import is a Vite-only URL). Stub it to resolve
@@ -366,6 +367,38 @@ describe("EditorController", () => {
           empty: true,
         },
       );
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("publishes selection stats to the active-note store", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ doc: "hello world", parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      view.dispatch({ selection: { anchor: 0, head: 11 } });
+      vi.advanceTimersByTime(300);
+
+      expect(useActiveNoteStore.getState().selectionStats).toEqual({
+        words: 2,
+        characters: 11,
+      });
+
+      view.dispatch({ selection: { anchor: 3 } });
+      vi.advanceTimersByTime(300);
+
+      expect(useActiveNoteStore.getState().selectionStats).toBeNull();
 
       controller.destroy();
       parent.remove();
