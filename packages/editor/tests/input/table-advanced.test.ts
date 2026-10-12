@@ -45,6 +45,67 @@ describe("moveColumn", () => {
   });
 });
 
+describe("moveColumn round-trip", () => {
+  it("round-trips: move right then left restores the original table", () => {
+    const moved = moveColumn(SAMPLE_TABLE, 1, 1);
+    expect(moved).not.toBeNull();
+    const restored = moveColumn(moved!.text, 2, -1);
+    expect(restored).not.toBeNull();
+    expect(restored!.text).toBe(SAMPLE_TABLE);
+  });
+});
+
+describe("sortRowsByColumn numeric edge cases", () => {
+  it("sorts $10, $2, $100 numerically (not lexicographically)", () => {
+    const table = `| Item | Price |
+| :--- | ---: |
+| C | $100 |
+| A | $2 |
+| B | $10 |`;
+    const result = sortRowsByColumn(table, 1, true);
+    expect(result).not.toBeNull();
+    expect(result!.text).toBe(
+      `| Item | Price |\n| :--- | ---: |\n| A | $2 |\n| B | $10 |\n| C | $100 |`,
+    );
+  });
+
+  it("sorts alphabetical text via collator fallback", () => {
+    const table = `| Name |
+| :--- |
+| Charlie |
+| Alice |
+| Bob |`;
+    const result = sortRowsByColumn(table, 0, true);
+    expect(result).not.toBeNull();
+    expect(result!.text).toBe(
+      `| Name |\n| :--- |\n| Alice |\n| Bob |\n| Charlie |`,
+    );
+  });
+});
+
+describe("evaluateTableFormulas row ranges", () => {
+  it("evaluates sum($2..$5) across the current row", () => {
+    const table = `| A | B | C | D | E | Total |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 2 | 3 | 4 | 5 | 0 |
+<!-- TBLFM: $6=sum($2..$5) -->`;
+    const result = evaluateTableFormulas(table);
+    expect(result).not.toBeNull();
+    expect(result!.text).toContain("| 1 | 2 | 3 | 4 | 5 | 14 |");
+  });
+
+  it("does not overwrite header labels with computed values", () => {
+    const table = `| Name | Total |
+| :--- | :--- |
+| Alice | 10 |
+| Bob | 20 |
+<!-- TBLFM: $2=$2 -->`;
+    const result = evaluateTableFormulas(table);
+    expect(result).not.toBeNull();
+    expect(result!.text).toContain("| Name | Total |");
+  });
+});
+
 describe("sortRowsByColumn", () => {
   it("sorts body rows numerically ascending by score", () => {
     const result = sortRowsByColumn(SAMPLE_TABLE, 2, true);

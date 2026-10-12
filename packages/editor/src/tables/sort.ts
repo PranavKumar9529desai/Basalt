@@ -6,10 +6,10 @@ import {
 } from "./model";
 
 /**
- * Sort table body rows by a column, header fixed. Numbers sort numerically
- * (currency/percent stripped: `$10` < `$100`); everything else sorts with a
- * numeric-aware collator (`file2` < `file10`). `Array.sort` is stable, so
- * equal keys keep their original order.
+ * Sort table body rows by a column, header fixed. Cells containing digits
+ * sort numerically (currency/percent stripped: `$10` < `$100`); text sorts
+ * with a numeric-aware collator (`file2` < `file10`). `Array.sort` is stable,
+ * so equal keys keep their original order.
  */
 export function sortRowsByColumn(
   raw: string,
@@ -29,11 +29,11 @@ export function sortRowsByColumn(
     const valA = (rowA[colIdx] || "").trim();
     const valB = (rowB[colIdx] || "").trim();
 
-    const numA = Number(valA.replace(/[^0-9.-]+/g, ""));
-    const numB = Number(valB.replace(/[^0-9.-]+/g, ""));
-
-    const bothNumeric =
-      valA !== "" && valB !== "" && !Number.isNaN(numA) && !Number.isNaN(numB);
+    const hasDigitsA = /\d/.test(valA);
+    const hasDigitsB = /\d/.test(valB);
+    const numA = hasDigitsA ? Number(valA.replace(/[^0-9.-]+/g, "")) : NaN;
+    const numB = hasDigitsB ? Number(valB.replace(/[^0-9.-]+/g, "")) : NaN;
+    const bothNumeric = !Number.isNaN(numA) && !Number.isNaN(numB);
 
     const cmp = bothNumeric ? numA - numB : collator.compare(valA, valB);
 

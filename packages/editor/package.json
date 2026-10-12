@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./task-signifiers": "./src/input/task-signifiers.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
+    "./table-mutations": "./src/tables/rows.ts",
     "./table-navigation": "./src/tables/navigation.ts",
     "./tables": "./src/tables/index.ts",
     "./editor-benchmark": "./src/perf/benchmark.ts",

@@ -121,7 +121,6 @@ export function deleteColumn(
   return { text, cursor };
 }
 
-// --- Move column ---
 
 /**
  * Move the column at `colIdx` one step left (`delta = -1`) or right

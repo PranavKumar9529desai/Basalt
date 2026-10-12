@@ -4,6 +4,7 @@ import { EditorView, type KeyBinding } from "@codemirror/view";
 import { moveRowUp, moveRowDown, setAlignment } from "./rows";
 import { moveColumn } from "./columns";
 import type { Alignment, MutationResult } from "./model";
+import { sortRowsByColumn } from "./sort";
 
 import type { SyntaxNode } from "@lezer/common";
 
@@ -320,5 +321,33 @@ export const tableNavigationKeymap: KeyBinding[] = [
   {
     key: "Mod-Shift-R",
     run: (view) => setColumnAlignment(view, "right"),
+  },
+  {
+    key: "Alt-Shift-S",
+    run: (view) => {
+      const pos = tablePositionAtCursor(view.state);
+      if (!pos) return false;
+      const result = sortRowsByColumn(pos.raw, pos.col, true);
+      if (!result) return false;
+      view.dispatch({
+        changes: { from: pos.table.from, to: pos.table.to, insert: result.text },
+        selection: { anchor: pos.table.from + result.cursor },
+      });
+      return true;
+    },
+  },
+  {
+    key: "Alt-Shift-D",
+    run: (view) => {
+      const pos = tablePositionAtCursor(view.state);
+      if (!pos) return false;
+      const result = sortRowsByColumn(pos.raw, pos.col, false);
+      if (!result) return false;
+      view.dispatch({
+        changes: { from: pos.table.from, to: pos.table.to, insert: result.text },
+        selection: { anchor: pos.table.from + result.cursor },
+      });
+      return true;
+    },
   },
 ];

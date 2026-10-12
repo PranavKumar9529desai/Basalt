@@ -183,7 +183,6 @@ export function moveRowDown(
   return { text, cursor };
 }
 
-// --- Alignment ---
 
 /** Set the alignment for a column in the delimiter row. */
 export function setAlignment(

@@ -17,11 +17,13 @@ import {
  */
 
 interface Coord {
-  /** 0-based row into model.rows, or -1 for "current row". */
+  /** 0-based row into model.rows, or CURRENT_ROW for "current row". */
   row: number;
   /** 0-based column. */
   col: number;
 }
+
+const CURRENT_ROW = -1;
 
 function numericValue(text: string): number | null {
   const t = text.trim();
@@ -36,7 +38,7 @@ function lookup(
   currentRow: number,
   c: Coord,
 ): number | null {
-  const rowIdx = c.row === -1 ? currentRow : c.row;
+  const rowIdx = c.row === CURRENT_ROW ? currentRow : resolveRow(model, c.row);
   const row = padCells(model.rows[rowIdx] ?? [], model.colCount);
   return numericValue(row[c.col] ?? "");
 }
@@ -48,8 +50,8 @@ function blockValues(
   a: Coord,
   b: Coord,
 ): number[] {
-  const rowA = a.row === -1 ? currentRow : a.row;
-  const rowB = b.row === -1 ? currentRow : b.row;
+  const rowA = a.row === CURRENT_ROW ? currentRow : resolveRow(model, a.row);
+  const rowB = b.row === CURRENT_ROW ? currentRow : resolveRow(model, b.row);
   const colA = Math.min(a.col, b.col);
   const colB = Math.max(a.col, b.col);
   const out: number[] = [];
@@ -93,7 +95,7 @@ function tokenize(expr: string): Token[] | null {
     if (ch === "@" || ch === "$") {
       const coord = (j: number): [Coord, number] | null => {
         // j at '@' or '$'; returns [coord, next index]
-        let row = -1;
+        let row = CURRENT_ROW;
         let k = j;
         if (expr[k] === "@") {
           const m = /^-?([0-9]+)/.exec(expr.slice(k + 1));
@@ -261,7 +263,7 @@ function formatNumber(n: number): string {
 /** Parse `target=expression`; target is `$C` or `@R$C`. */
 function parseTarget(target: string): Coord | null {
   let m = /^\$([0-9]+)$/.exec(target.trim());
-  if (m) return { row: -1, col: Number(m[1]) - 1 };
+  if (m) return { row: CURRENT_ROW, col: Number(m[1]) - 1 };
   m = /^@(-?[0-9]+)\$([0-9]+)$/.exec(target.trim());
   if (m) {
     const r = Number(m[1]);
@@ -303,11 +305,11 @@ export function evaluateTableFormulas(
     if (!target || !tokens) continue;
 
     const rowsToFill =
-      target.row === -1
-        ? newRows.map((_, i) => i)
+      target.row === CURRENT_ROW
+        ? newRows.map((_, i) => i + 1)
         : [resolveRow(model, target.row)];
     for (const r of rowsToFill) {
-      if (r < 0 || r >= newRows.length) continue;
+      if (r < 1 || r >= newRows.length) continue;
       const value = evaluate(tokens, { ...model, rows: newRows }, r);
       if (value === null || Number.isNaN(value)) continue;
       newRows[r][target.col] = formatNumber(value);
