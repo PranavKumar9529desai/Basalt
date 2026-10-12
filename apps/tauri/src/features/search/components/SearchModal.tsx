@@ -17,7 +17,6 @@ import type {
   FileMatch,
   LineMatch,
   PreviewDeps,
-  SearchOpenTarget,
 } from "../types";
 
 /** Centered placeholder for an empty pane. */
@@ -31,8 +30,8 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
 }
 
 interface SearchModalProps {
-  /** Called with the matched file path and 1-based line when a result is opened. */
-  onOpen: (path: string, lineOrOptions?: SearchOpenTarget) => void;
+  /** Called with the matched file path and target (1-based line, split intent). */
+  onOpen: (path: string, target?: { line?: number; split?: boolean }) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
 }
@@ -158,14 +157,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const openSelected = useCallback(
     (split = false) => {
       if (!selectedMatch) return;
-      if (split) {
-        onOpen(selectedMatch.file.path, {
-          line: selectedMatch.match.lineNumber,
-          split: true,
-        });
-      } else {
-        onOpen(selectedMatch.file.path, selectedMatch.match.lineNumber);
-      }
+      onOpen(selectedMatch.file.path, {
+        line: selectedMatch.match.lineNumber,
+        split,
+      });
       closeSearch();
     },
     [selectedMatch, onOpen, closeSearch],
@@ -175,16 +170,15 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   // change doesn't re-create handler identity and defeat the memo.
   const openItem = useCallback(
     (path: string, line: number) => {
-      onOpen(path, line);
+      onOpen(path, { line });
       closeSearch();
     },
     [onOpen, closeSearch],
   );
 
-  // Shared by input, results list and preview pane. `fromList` marks the
-  // list origin (the input and preview pane pass false; the preview pane is
-  // told apart by `currentTarget` below).
-  const handleSearchKeys = (e: React.KeyboardEvent, fromList: boolean) => {
+  // Shared by input, results list and preview pane. `origin` is the focus
+  // stop the event fired from: 0 = input, 1 = results list, 2 = preview.
+  const handleSearchKeys = (e: React.KeyboardEvent, origin: 0 | 1 | 2) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       searchSelectNext();
@@ -208,10 +202,8 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       // Shift+Tab walks the same order backwards.
       e.preventDefault();
       const stops = [inputRef, scrollRef, previewRef];
-      let from = 0;
-      if (fromList) from = 1;
-      else if (e.currentTarget === previewRef.current) from = 2;
-      const next = (from + (e.shiftKey ? stops.length - 1 : 1)) % stops.length;
+      const next =
+        (origin + (e.shiftKey ? stops.length - 1 : 1)) % stops.length;
       stops[next].current?.focus();
     }
   };
@@ -234,7 +226,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               ref={inputRef}
               value={searchQuery}
               onChange={handleChange}
-              onKeyDown={(e) => handleSearchKeys(e, false)}
+              onKeyDown={(e) => handleSearchKeys(e, 0)}
               role="combobox"
               aria-expanded={flatItems.length > 0}
               aria-controls="search-result-list"
@@ -301,7 +293,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="listbox"
             aria-label="Search results"
-            onKeyDown={(e) => handleSearchKeys(e, true)}
+            onKeyDown={(e) => handleSearchKeys(e, 1)}
             className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {searchError ? (
@@ -366,7 +358,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             tabIndex={0}
             aria-live="polite"
             aria-label="Search preview"
-            onKeyDown={(e) => handleSearchKeys(e, false)}
+            onKeyDown={(e) => handleSearchKeys(e, 2)}
             className="overflow-y-auto min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {previewError ? (

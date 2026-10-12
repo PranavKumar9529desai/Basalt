@@ -28,9 +28,6 @@ export interface LineMatch {
   contextAfter: ContextLine[];
 }
 
-/** Second argument of `onOpen`: a 1-based line, or line + split-leaf intent. */
-export type SearchOpenTarget = number | { line?: number; split?: boolean };
-
 /** One file with at least one matching line (LazyVim-style grep grouping). */
 export interface FileMatch {
   path: string;

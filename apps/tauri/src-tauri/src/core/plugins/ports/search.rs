@@ -24,7 +24,8 @@ impl SearchPort for AppSearchPort {
             return Vec::new();
         };
         let max_results = limit.unwrap_or(20) as usize;
-        let result = search.search_content(text, max_results);
+        let result =
+            search.search_content_with_options(text, max_results, basalt_types::SearchOptions::default());
         result.files.into_iter().map(|f| f.path).collect()
     }
 }

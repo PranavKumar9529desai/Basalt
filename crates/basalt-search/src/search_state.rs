@@ -13,7 +13,7 @@ use basalt_types::{
     is_canvas_path, mtime_secs, stem_of, FileResult, LeafKind, SearchContentResult,
 };
 
-type Result<T> = std::result::Result<T, SearchError>;
+type Result<T, E = SearchError> = std::result::Result<T, E>;
 
 /// How long the index may hold uncommitted in-memory updates before the
 /// next flush writes them to disk. Commits create a new tantivy segment
@@ -225,11 +225,8 @@ impl SearchState {
     /// the stored `body` field (no filesystem reads). Returns the display files
     /// plus `total_hits` — the total number of matching documents, from tantivy's
     /// `Count` collector (instant, independent of vault size).
-    pub fn search_content(&mut self, query: &str, limit: usize) -> SearchContentResult {
-        self.search_content_with_options(query, limit, basalt_types::SearchOptions::default())
-    }
-
-    /// Full-text search with query-time flags (whole-word, case, regex).
+    ///
+    /// Query-time flags (whole-word, case, regex) go through `opts`.
     pub fn search_content_with_options(
         &mut self,
         query: &str,
@@ -365,7 +362,7 @@ mod tests {
             .update_document(note_path.to_str().unwrap(), body, "rust")
             .unwrap();
         state.commit().unwrap();
-        let results = state.search_content("borrow", 5);
+        let results = state.search_content_with_options("borrow", 5, basalt_types::SearchOptions::default());
         assert!(!results.files.is_empty());
         assert_eq!(results.files[0].path, note_path.to_str().unwrap());
         assert!(!results.files[0].matches.is_empty());
@@ -415,7 +412,7 @@ mod tests {
         }
         state.commit().unwrap();
         assert!(
-            state.search_content("Vanished", 5).files.is_empty(),
+            state.search_content_with_options("Vanished", 5, basalt_types::SearchOptions::default()).files.is_empty(),
             "a purged ghost must not answer a full-text query"
         );
     }
@@ -439,7 +436,7 @@ mod tests {
             .unwrap();
         state.commit().unwrap();
 
-        let results = state.search_content("camera", 5);
+        let results = state.search_content_with_options("camera", 5, basalt_types::SearchOptions::default());
         let hit = results
             .files
             .iter()
@@ -469,7 +466,7 @@ mod tests {
             .update_document(note_path.to_str().unwrap(), content, &tags)
             .unwrap();
         state.commit().unwrap();
-        assert!(!state.search_content("architecture", 5).files.is_empty());
+        assert!(!state.search_content_with_options("architecture", 5, basalt_types::SearchOptions::default()).files.is_empty());
     }
 
     #[test]
@@ -501,7 +498,7 @@ mod tests {
             .unwrap();
 
         // search_content must flush pending updates automatically before searching
-        let content_results = state.search_content("uncommitted", 5);
+        let content_results = state.search_content_with_options("uncommitted", 5, basalt_types::SearchOptions::default());
         assert!(!content_results.files.is_empty());
         assert_eq!(content_results.files[0].path, note_path.to_str().unwrap());
 
@@ -532,7 +529,7 @@ mod tests {
             .unwrap();
         state.commit().unwrap();
 
-        let results = state.search_content("first arrow", 5);
+        let results = state.search_content_with_options("first arrow", 5, basalt_types::SearchOptions::default());
         assert_eq!(results.files.len(), 1);
         assert_eq!(results.files[0].path, drawing_path);
         assert_eq!(results.files[0].leaf_kind, LeafKind::Drawing);

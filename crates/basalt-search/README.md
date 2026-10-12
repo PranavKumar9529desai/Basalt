@@ -26,7 +26,7 @@ Rust only — uses the filesystem, no wasm.
 | Method              | Purpose                                                       |
 | ------------------- | ------------------------------------------------------------- |
 | `open_or_create(...)` | Open (or build) the on-disk index                            |
-| `search_content(q, limit)` | BM25 full-text content search → `SearchContentResult`    |
+| `search_content_with_options(q, limit, opts)` | BM25 full-text content search → `SearchContentResult`    |
 | `search_files(q, limit)` | Nucleo fuzzy file-name search → `Vec<FileResult>`           |
 | `update_document(path, content, tags)` | Upsert a doc; marks the index dirty (lazy commit) |
 | `remove_document(path)` | Remove a doc (lazy commit)                                  |

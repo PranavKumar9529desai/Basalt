@@ -10,11 +10,6 @@ pub struct TermMatcher {
 }
 
 impl TermMatcher {
-    /// Build from the query terms. Returns `None` if empty or unbuildable.
-    pub fn new(query_terms: &[&str]) -> Option<TermMatcher> {
-        Self::new_case(query_terms, false)
-    }
-
     /// Build with explicit case handling. `case_sensitive` matches exact
     /// case — used by the `Aa` search toggle; default stays insensitive.
     pub fn new_case(query_terms: &[&str], case_sensitive: bool) -> Option<TermMatcher> {
@@ -75,7 +70,7 @@ pub fn extract_file_matches(
 
         // Compute raw character highlight ranges.
         // For pure ASCII lines, byte offsets are identically equal to character offsets.
-        let mut raw_highlights: Vec<Highlight> = if line.is_ascii() {
+        let raw_highlights: Vec<Highlight> = if line.is_ascii() {
             ac.find_iter(line)
                 .map(|m| Highlight {
                     start: m.start(),
@@ -98,22 +93,28 @@ pub fn extract_file_matches(
         }
 
         // Edge-Case 1: Overlapping Highlight Interval Merging.
-        raw_highlights.sort_unstable_by_key(|h| h.start);
-        let mut merged: Vec<Highlight> = Vec::with_capacity(raw_highlights.len());
-        for h in raw_highlights {
-            if let Some(last) = merged.last_mut() {
-                if h.start <= last.end {
-                    last.end = last.end.max(h.end);
-                    continue;
-                }
-            }
-            merged.push(h);
-        }
+        let merged = merge_highlights(raw_highlights);
 
         out.push(build_line_match(&lines, idx, line, merged, context_lines));
     }
 
     out
+}
+
+/// Merge overlapping/adjacent highlight intervals, sorted by start.
+fn merge_highlights(mut raw: Vec<Highlight>) -> Vec<Highlight> {
+    raw.sort_unstable_by_key(|h| h.start);
+    let mut merged: Vec<Highlight> = Vec::with_capacity(raw.len());
+    for h in raw {
+        if let Some(last) = merged.last_mut() {
+            if h.start <= last.end {
+                last.end = last.end.max(h.end);
+                continue;
+            }
+        }
+        merged.push(h);
+    }
+    merged
 }
 
 /// Shared line-window builder: mega-line clamping + context lines + LineMatch.
@@ -246,7 +247,7 @@ pub fn extract_regex_matches(
         }
         let char_byte: Vec<usize> = line.char_indices().map(|(b, _)| b).collect();
         let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
-        let mut raw: Vec<Highlight> = re
+        let raw: Vec<Highlight> = re
             .find_iter(line)
             .filter(|m| !m.is_empty())
             .map(|m| Highlight {
@@ -257,17 +258,7 @@ pub fn extract_regex_matches(
         if raw.is_empty() {
             continue;
         }
-        raw.sort_unstable_by_key(|h| h.start);
-        let mut merged: Vec<Highlight> = Vec::with_capacity(raw.len());
-        for h in raw {
-            if let Some(last) = merged.last_mut() {
-                if h.start <= last.end {
-                    last.end = last.end.max(h.end);
-                    continue;
-                }
-            }
-            merged.push(h);
-        }
+        let merged = merge_highlights(raw);
         out.push(build_line_match(&lines, idx, line, merged, context_lines));
     }
     out
@@ -309,7 +300,7 @@ mod tests {
     #[test]
     fn test_single_term_one_match() {
         let body = "The quick brown fox jumps over the lazy dog. Rust is fast.";
-        let m = TermMatcher::new(&["rust"]).unwrap();
+        let m = TermMatcher::new_case(&["rust"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 2);
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].line_number, 1);
@@ -321,7 +312,7 @@ mod tests {
     #[test]
     fn test_two_terms_in_one_line_two_highlights() {
         let body = "We need to install some packages on this machine.";
-        let m = TermMatcher::new(&["some", "pack"]).unwrap();
+        let m = TermMatcher::new_case(&["some", "pack"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 2);
         assert_eq!(matches.len(), 1, "both terms share one line → one match");
         assert_eq!(matches[0].highlights.len(), 2, "both terms highlighted");
@@ -330,7 +321,7 @@ mod tests {
     #[test]
     fn test_context_lines_captured() {
         let body = "a\nb\nTARGET\nc\nd\ne";
-        let m = TermMatcher::new(&["target"]).unwrap();
+        let m = TermMatcher::new_case(&["target"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 2);
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].line_number, 3);
@@ -345,17 +336,17 @@ mod tests {
     #[test]
     fn test_max_matches_respected() {
         let body = "a x a x a x a x a x";
-        let m = TermMatcher::new(&["x"]).unwrap();
+        let m = TermMatcher::new_case(&["x"], false).unwrap();
         let matches = extract_file_matches(body, &m, 2, 1);
         assert!(matches.len() <= 2);
     }
 
     #[test]
     fn test_empty_inputs() {
-        let m = TermMatcher::new(&["rust"]).unwrap();
+        let m = TermMatcher::new_case(&["rust"], false).unwrap();
         assert!(extract_file_matches("", &m, 5, 2).is_empty());
         assert!(extract_file_matches("hello world", &m, 5, 2).is_empty());
-        assert!(TermMatcher::new(&[]).is_none());
+        assert!(TermMatcher::new_case(&[], false).is_none());
     }
 
     #[test]
@@ -363,7 +354,7 @@ mod tests {
         // "Rust" is preceded by a 2-byte char (é). The byte offset of 'R' would be 6,
         // but the char offset must be 5 so the JS frontend slices it correctly.
         let body = "café Rust";
-        let m = TermMatcher::new(&["rust"]).unwrap();
+        let m = TermMatcher::new_case(&["rust"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 0);
         assert_eq!(matches.len(), 1);
         let h = &matches[0].highlights[0];
@@ -373,7 +364,7 @@ mod tests {
     #[test]
     fn test_overlapping_highlights_merged() {
         let body = "The car carpet is red.";
-        let m = TermMatcher::new(&["car", "carpet"]).unwrap();
+        let m = TermMatcher::new_case(&["car", "carpet"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 0);
         assert_eq!(matches.len(), 1);
         // "car" at 4..7 and "carpet" at 8..14
@@ -390,7 +381,7 @@ mod tests {
     #[test]
     fn test_overlapping_prefix_substring_merged() {
         let body = "carpet";
-        let m = TermMatcher::new(&["car", "carpet"]).unwrap();
+        let m = TermMatcher::new_case(&["car", "carpet"], false).unwrap();
         let matches = extract_file_matches(body, &m, 5, 0);
         assert_eq!(matches.len(), 1);
         assert_eq!(
@@ -408,7 +399,7 @@ mod tests {
         let prefix_fill = "a".repeat(300);
         let suffix_fill = "b".repeat(300);
         let body = format!("{prefix_fill}TARGET{suffix_fill}");
-        let m = TermMatcher::new(&["target"]).unwrap();
+        let m = TermMatcher::new_case(&["target"], false).unwrap();
         let matches = extract_file_matches(&body, &m, 5, 0);
         assert_eq!(matches.len(), 1);
         let match_item = &matches[0];
@@ -431,7 +422,7 @@ mod tests {
             lines.push(format!("This is trailing line {i} without anything."));
         }
         let body = lines.join("\n");
-        let m = TermMatcher::new(&["needle"]).unwrap();
+        let m = TermMatcher::new_case(&["needle"], false).unwrap();
         let matches = extract_file_matches(&body, &m, 5, 1);
         assert_eq!(matches.len(), 1);
         assert_eq!(matches[0].line_number, 501);

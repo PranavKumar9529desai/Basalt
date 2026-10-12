@@ -16,7 +16,13 @@ use basalt_types::{FileMatch, LineMatch};
 use super::schema::build_schema;
 use crate::error::SearchError;
 
-type Result<T> = std::result::Result<T, SearchError>;
+type Result<T, E = SearchError> = std::result::Result<T, E>;
+
+/// Max line-level matches extracted per file in a snippet.
+const MAX_MATCHES_PER_FILE: usize = 30;
+
+/// Context lines captured before/after each match in a snippet.
+const CONTEXT_LINES: usize = 4;
 
 /// Wraps a tantivy index storing five fields per note: `path`, `title`,
 /// `body`, `tags`, and `leaf_kind`. `body` and `leaf_kind` are stored so
@@ -245,12 +251,9 @@ impl TantivyIndex {
     /// stored `body` field (a cheap in-process mmap read — no filesystem access)
     /// plus the total number of matching documents via tantivy's `Count` collector.
     /// Per-query cost is therefore O(limit), independent of how many files match.
-    pub fn search(&self, query_str: &str, limit: usize) -> Result<(Vec<FileMatch>, u64)> {
-        self.search_with_options(query_str, limit, basalt_types::SearchOptions::default())
-    }
-
-    /// Search with query-time flags (whole-word, case-sensitive, regex).
-    /// Default path stays prefix + typo-tolerant + case-insensitive.
+    ///
+    /// Query-time flags (whole-word, case-sensitive, regex) go through `opts`.
+    /// The default path stays prefix + typo-tolerant + case-insensitive.
     pub fn search_with_options(
         &self,
         query_str: &str,
@@ -433,8 +436,6 @@ impl TantivyIndex {
         } else {
             TermMatcher::new_case(&terms, false)
         };
-        const MAX_MATCHES_PER_FILE: usize = 30;
-        const CONTEXT_LINES: usize = 4;
 
         // Whole-word mode bounds highlights to whole words: the index matches
         // stemmed tokens ("packs" stems to "pack"), so an unbounded snippet
@@ -450,16 +451,13 @@ impl TantivyIndex {
             matches
         };
 
-        let mut results = self.build_file_matches(&searcher, top_docs, &matches_fn)?;
-
-        // The toggles are only checkable against stored text (index tokens
-        // are lowercased and stemmed), so a file survives `Aa` / whole-word
-        // mode only with a surviving body highlight — or a title hit under
-        // the same rules, which keeps its empty `matches` exactly like the
-        // untoggled default (snippets only scan the body).
-        if opts.case_sensitive || opts.whole_word {
-            results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
-        }
+        let results = self.build_file_matches(
+            &searcher,
+            top_docs,
+            &matches_fn,
+            opts.case_sensitive,
+            opts.whole_word,
+        )?;
 
         Ok((results, total_docs))
     }
@@ -468,11 +466,19 @@ impl TantivyIndex {
     /// stored `path`/`title`/`body`/`leaf_kind` fields, and build the
     /// `matches` via `matches_fn` over the stored body. Both the term and
     /// regex paths funnel through here so the shape never drifts.
+    ///
+    /// Toggle enforcement lives here too: the `Aa`/whole-word rules are only
+    /// checkable against stored text (index tokens are lowercased and
+    /// stemmed), so a file survives with a surviving body highlight — or a
+    /// title hit under the same rules, which keeps its empty `matches`
+    /// exactly like the untoggled default (snippets only scan the body).
     fn build_file_matches<F>(
         &self,
         searcher: &tantivy::Searcher,
         top_docs: Vec<(tantivy::Score, tantivy::DocAddress)>,
         matches_fn: F,
+        case_sensitive: bool,
+        whole_word: bool,
     ) -> Result<Vec<FileMatch>>
     where
         F: Fn(&str) -> Vec<LineMatch>,
@@ -517,6 +523,10 @@ impl TantivyIndex {
                 score,
                 matches,
             });
+        }
+
+        if case_sensitive || whole_word {
+            results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
         }
 
         Ok(results)
@@ -570,9 +580,6 @@ impl TantivyIndex {
             searcher.search(&query, &(TopDocs::with_limit(limit), Count))?;
         let total_docs = total_docs as u64;
 
-        const MAX_MATCHES_PER_FILE: usize = 30;
-        const CONTEXT_LINES: usize = 4;
-
         let matches_fn = |body: &str| {
             let mut matches =
                 extract_regex_matches(body, &snippet_re, MAX_MATCHES_PER_FILE, CONTEXT_LINES);
@@ -582,14 +589,16 @@ impl TantivyIndex {
             matches
         };
 
-        let mut results = self.build_file_matches(&searcher, top_docs, &matches_fn)?;
-
         // Toggle enforcement mirrors the term path: a file survives `Aa` /
         // whole-word mode only with a surviving body highlight, or a title
         // hit under the same rules (checked through the same snippet regex).
-        if case_sensitive || whole_word {
-            results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
-        }
+        let results = self.build_file_matches(
+            &searcher,
+            top_docs,
+            &matches_fn,
+            case_sensitive,
+            whole_word,
+        )?;
 
         Ok((results, total_docs))
     }
@@ -613,7 +622,7 @@ mod tests {
         )
         .unwrap();
         idx.commit().unwrap();
-        let (results, _) = idx.search("hello", 10).unwrap();
+        let (results, _) = idx.search_with_options("hello", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(!results.is_empty(), "expected at least one result");
         assert_eq!(results[0].path, "/vault/hello.md");
     }
@@ -631,12 +640,12 @@ mod tests {
         )
         .unwrap();
         idx.commit().unwrap();
-        let (results, _) = idx.search("packag", 10).unwrap();
+        let (results, _) = idx.search_with_options("packag", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
             !results.is_empty(),
             "partial word 'packag' should match 'package'"
         );
-        let (results, _) = idx.search("pack", 10).unwrap();
+        let (results, _) = idx.search_with_options("pack", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
             !results.is_empty(),
             "partial word 'pack' should match 'package'"
@@ -681,7 +690,7 @@ mod tests {
                 .contains(&"/vault/b.md".to_string()),
             "the live doc must still be reported"
         );
-        let (results, _) = idx.search("body", 10).unwrap();
+        let (results, _) = idx.search_with_options("body", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
             results.iter().all(|r| r.path != "/vault/a.md"),
             "the removed doc must not answer a query"
@@ -703,7 +712,7 @@ mod tests {
         idx.commit().unwrap();
         idx.remove_document("/vault/a.md").unwrap();
         idx.commit().unwrap();
-        let (results, _) = idx.search("alpha", 10).unwrap();
+        let (results, _) = idx.search_with_options("alpha", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
             results.is_empty(),
             "removed doc should not appear in results"
@@ -748,7 +757,7 @@ mod tests {
         let (dir, idx) = indexed_tag_fixture();
         // `tag:project` matches tagged docs even though "project" also appears
         // in ideas.md's BODY — scoping must exclude the plain-text hit.
-        let (results, _) = idx.search("tag:project", 10).unwrap();
+        let (results, _) = idx.search_with_options("tag:project", 10, basalt_types::SearchOptions::default()).unwrap();
         let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         // BM25 order is score-based, not insertion — compare as sets.
         paths.sort_unstable();
@@ -761,7 +770,7 @@ mod tests {
         let (dir, idx) = indexed_tag_fixture();
         // ideas.md's body contains "project" but only project.md carries the
         // `ideas` TAG. Looking up tag:ideas must NOT return other.md.
-        let (results, _) = idx.search("tag:ideas", 10).unwrap();
+        let (results, _) = idx.search_with_options("tag:ideas", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         assert_eq!(paths, vec!["/vault/ideas.md"]);
         let _ = dir;
@@ -770,7 +779,7 @@ mod tests {
     #[test]
     fn test_tag_operator_ands_with_fulltext() {
         let (dir, idx) = indexed_tag_fixture();
-        let (results, _) = idx.search("tag:project plan", 10).unwrap();
+        let (results, _) = idx.search_with_options("tag:project plan", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         assert_eq!(paths, vec!["/vault/project.md"]);
         let _ = dir;
@@ -779,7 +788,7 @@ mod tests {
     #[test]
     fn test_tag_operator_multiple_tags_are_and() {
         let (dir, idx) = indexed_tag_fixture();
-        let (results, _) = idx.search("tag:project tag:ideas", 10).unwrap();
+        let (results, _) = idx.search_with_options("tag:project tag:ideas", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         assert_eq!(paths, vec!["/vault/ideas.md"]);
         let _ = dir;
@@ -788,7 +797,7 @@ mod tests {
     #[test]
     fn test_tag_operator_prefix_and_case() {
         let (dir, idx) = indexed_tag_fixture();
-        let (results, _) = idx.search("TAG:Proj", 10).unwrap();
+        let (results, _) = idx.search_with_options("TAG:Proj", 10, basalt_types::SearchOptions::default()).unwrap();
         let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         paths.sort_unstable();
         assert_eq!(paths, vec!["/vault/ideas.md", "/vault/project.md"]);
@@ -818,7 +827,7 @@ mod tests {
         idx.commit().unwrap();
 
         // Single-character word query "a" should match exact "a", not prefix-expand to "another", "apple", "and".
-        let (results, _) = idx.search("a", 10).unwrap();
+        let (results, _) = idx.search_with_options("a", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].path, "/vault/note1.md");
     }
@@ -862,7 +871,7 @@ mod tests {
             .unwrap();
         recovered_idx.commit().unwrap();
 
-        let (results, total) = recovered_idx.search("fresh", 10).unwrap();
+        let (results, total) = recovered_idx.search_with_options("fresh", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results[0].path, "/vault/new.md");
     }
@@ -907,7 +916,7 @@ mod tests {
         .unwrap();
         idx.commit().unwrap();
 
-        let (results, _) = idx.search("camera", 10).unwrap();
+        let (results, _) = idx.search_with_options("camera", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 2);
         let drawing_res = results
             .iter()
@@ -920,11 +929,11 @@ mod tests {
             .unwrap();
         assert_eq!(md_res.leaf_kind, LeafKind::Markdown);
 
-        let (kanban_results, _) = idx.search("auth", 10).unwrap();
+        let (kanban_results, _) = idx.search_with_options("auth", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(kanban_results.len(), 1);
         assert_eq!(kanban_results[0].leaf_kind, LeafKind::Kanban);
 
-        let (canvas_results, _) = idx.search("ideas", 10).unwrap();
+        let (canvas_results, _) = idx.search_with_options("ideas", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(canvas_results.len(), 1);
         assert_eq!(canvas_results[0].leaf_kind, LeafKind::Canvas);
     }
@@ -950,7 +959,7 @@ mod tests {
         .unwrap();
         idx.commit().unwrap();
 
-        let (results, _) = idx.search("camera", 10).unwrap();
+        let (results, _) = idx.search_with_options("camera", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].leaf_kind, basalt_types::LeafKind::Drawing);
     }
@@ -977,7 +986,7 @@ mod tests {
         // Reopening should auto-clear the lock and retain existing documents
         let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         assert_eq!(idx.doc_count(), 1);
-        let (results, _) = idx.search("hello", 10).unwrap();
+        let (results, _) = idx.search_with_options("hello", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 1);
     }
 
@@ -996,7 +1005,7 @@ mod tests {
         idx.commit().unwrap();
 
         // "borow" is one edit from "borrow"; 4+ chars → distance 1 applies.
-        let (results, total) = idx.search("borow", 10).unwrap();
+        let (results, total) = idx.search_with_options("borow", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].path, "/vault/borrow.md");
@@ -1033,7 +1042,7 @@ mod tests {
         assert_eq!(results[0].path, "/vault/pack.md");
 
         // Default mode still prefix-matches both.
-        let (results, _) = idx.search("pack", 10).unwrap();
+        let (results, _) = idx.search_with_options("pack", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 2);
     }
 
@@ -1104,7 +1113,7 @@ mod tests {
         idx.commit().unwrap();
 
         // Default mode stays case-insensitive: both documents match.
-        let (results, _) = idx.search("Rust", 10).unwrap();
+        let (results, _) = idx.search_with_options("Rust", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 2);
 
         // `Aa` on: only the document with the exact-case occurrence survives.

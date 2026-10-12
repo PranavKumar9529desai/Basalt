@@ -56,17 +56,15 @@ export function SearchOptionToggle({
 interface SearchOptionTogglesProps {
   searchOptions: SearchOptions;
   toggleSearchOption: (key: keyof SearchOptions) => void;
-  className?: string;
 }
 
 /** Aa / whole-word / regex toggles shared by modal + dock (one copy). */
 export function SearchOptionToggles({
   searchOptions,
   toggleSearchOption,
-  className,
 }: SearchOptionTogglesProps) {
   return (
-    <div className={cn("flex shrink-0 items-center gap-0.5", className)}>
+    <div className="flex shrink-0 items-center gap-0.5">
       <SearchOptionToggle
         option="caseSensitive"
         active={!!searchOptions.caseSensitive}

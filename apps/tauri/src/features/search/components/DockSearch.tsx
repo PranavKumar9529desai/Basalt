@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Separator } from "@workspace/ui/components/ui/separator";
 import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchStore } from "../store";
@@ -197,7 +198,7 @@ export function DockSearch({
             >
               <IconNotes size={14} />
             </Button>
-            <span className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" aria-hidden="true" />
+            <Separator orientation="vertical" className="mx-0.5 h-4 bg-[var(--sat-layout-border)]" />
             <SearchOptionToggles
               searchOptions={searchOptions}
               toggleSearchOption={toggleSearchOption}
