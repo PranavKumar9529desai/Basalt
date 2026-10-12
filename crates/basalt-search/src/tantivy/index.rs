@@ -563,8 +563,9 @@ impl TantivyIndex {
             && !effective_pattern.ends_with(".*")
             && !effective_pattern.ends_with(r"\*")
         {
-            let last_idx = effective_pattern.rfind('*').unwrap();
-            effective_pattern.insert(last_idx, '.');
+            if let Some(last_idx) = effective_pattern.rfind('*') {
+                effective_pattern.insert(last_idx, '.');
+            }
         }
         // Guard against all-wildcard scans (e.g. `.*`, `*`, `.+`, `^$`) that
         // match every term in the index FST and freeze the worker thread.

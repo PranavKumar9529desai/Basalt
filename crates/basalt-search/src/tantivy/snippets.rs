@@ -224,6 +224,8 @@ fn build_line_match(
         }
 }
 
+const MAX_MATCHES_PER_LINE: usize = 30;
+
 /// Regex snippet extraction: same line-window shape as [`extract_file_matches`],
 /// with highlights from `re` find-matches instead of the term automaton.
 /// Zero-width matches are skipped (they would loop forever as empty ranges).
@@ -251,7 +253,7 @@ pub fn extract_regex_matches(
         let raw: Vec<Highlight> = if line.is_ascii() {
             re.find_iter(line)
                 .filter(|m| !m.is_empty())
-                .take(30)
+                .take(MAX_MATCHES_PER_LINE)
                 .map(|m| Highlight {
                     start: m.start(),
                     end: m.end(),
@@ -262,7 +264,7 @@ pub fn extract_regex_matches(
             let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
             re.find_iter(line)
                 .filter(|m| !m.is_empty())
-                .take(30)
+                .take(MAX_MATCHES_PER_LINE)
                 .map(|m| Highlight {
                     start: byte_to_char(m.start()),
                     end: byte_to_char(m.end()),
