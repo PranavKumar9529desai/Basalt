@@ -1,4 +1,4 @@
-import { tableNodeAt } from "./table-navigation";
+import { tableNodeAt } from "../tables/navigation";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 

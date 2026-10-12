@@ -115,13 +115,17 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(benchmark.formatBenchmarkReport).toBeTypeOf("function");
 
     // Table mutations (apps/tauri table controls).
-    const mutations = await import("@workspace/editor/table-mutations");
-    expect(mutations.insertRowAbove).toBeTypeOf("function");
-    expect(mutations.insertRowBelow).toBeTypeOf("function");
-    expect(mutations.deleteRow).toBeTypeOf("function");
-    expect(mutations.insertColumnLeft).toBeTypeOf("function");
-    expect(mutations.insertColumnRight).toBeTypeOf("function");
-    expect(mutations.deleteColumn).toBeTypeOf("function");
+    const tables = await import("@workspace/editor/tables");
+    expect(tables.insertRowAbove).toBeTypeOf("function");
+    expect(tables.insertRowBelow).toBeTypeOf("function");
+    expect(tables.deleteRow).toBeTypeOf("function");
+    expect(tables.insertColumnLeft).toBeTypeOf("function");
+    expect(tables.insertColumnRight).toBeTypeOf("function");
+    expect(tables.deleteColumn).toBeTypeOf("function");
+    expect(tables.moveColumn).toBeTypeOf("function");
+    expect(tables.sortRowsByColumn).toBeTypeOf("function");
+    expect(tables.tableToCsv).toBeTypeOf("function");
+    expect(tables.evaluateTableFormulas).toBeTypeOf("function");
 
     const navigation = await import("@workspace/editor/table-navigation");
     expect(navigation.tablePositionAtCursor).toBeTypeOf("function");

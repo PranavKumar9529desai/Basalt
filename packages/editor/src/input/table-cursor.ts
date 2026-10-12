@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tablePositionAtCursor } from "./table-navigation";
+import { tablePositionAtCursor } from "../tables/navigation";
 
 /** Lightweight table cursor snapshot for the host (no CM6 deps). */
 export interface TableCursorState {

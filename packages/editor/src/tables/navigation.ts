@@ -1,27 +1,28 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, type KeyBinding } from "@codemirror/view";
-import { moveRowUp, moveRowDown, setAlignment } from "./table-mutations";
-import type { Alignment, MutationResult } from "./table-mutations";
+import { moveRowUp, moveRowDown, setAlignment } from "./rows";
+import { moveColumn } from "./columns";
+import type { Alignment, MutationResult } from "./model";
 
 import type { SyntaxNode } from "@lezer/common";
 
-// ---------------------------------------------------------------------------
-// Table cell navigation — Tab/Shift-Tab/Enter inside native markdown tables.
-//
-// Works on the RAW SOURCE (the cursor is inside the table, so the block widget
-// has already revealed the source text — see table-widget.ts's `active` gate).
-// Cell boundaries are derived from `|` pipe positions in each TableRow line,
-// using the same approach as parseMarkdownTable() in table-widget.ts.
-//
-// Behavior (matches Obsidian's Advanced Tables plugin):
-//   Tab        → next cell; wraps to next row; appends a row at the last cell
-//                of the last row.
-//   Shift-Tab  → previous cell; wraps to previous row; no-op at the very start.
-//   Enter      → appends a row only at the last cell of the LAST row (matches
-//                Tab); otherwise falls through to CM6's default newline so
-//                multi-line cell content stays possible.
-// ---------------------------------------------------------------------------
+/**
+ * Table cell navigation — Tab/Shift-Tab/Enter inside native markdown tables.
+ *
+ * Works on the RAW SOURCE (the cursor is inside the table, so the block widget
+ * has already revealed the source text — see table-widget.ts's `active` gate).
+ * Cell boundaries are derived from `|` pipe positions in each TableRow line,
+ * using the same approach as parseMarkdownTable() in table-widget.ts.
+ *
+ * Behavior (matches Obsidian's Advanced Tables plugin):
+ *   Tab        → next cell; wraps to next row; appends a row at the last cell
+ *                of the last row.
+ *   Shift-Tab  → previous cell; wraps to previous row; no-op at the very start.
+ *   Enter      → appends a row only at the last cell of the LAST row (matches
+ *                Tab); otherwise falls through to CM6's default newline so
+ *                multi-line cell content stays possible.
+ */
 
 /** Find the innermost `Table` node containing `pos`, or null. */
 export function tableNodeAt(
@@ -203,10 +204,6 @@ export function enterInTable(view: EditorView): boolean {
   return appendRow(view, table, cellCount);
 }
 
-// ---------------------------------------------------------------------------
-// Row/column mutation keybindings + application helper.
-// ---------------------------------------------------------------------------
-
 /**
  * Resolve the cursor to a row index (0 = header, 1+ = body) and column index
  * within a table. Used by keybindings AND context menu commands.
@@ -261,6 +258,18 @@ function moveRowBy(view: EditorView, delta: number): boolean {
   return true;
 }
 
+function moveColumnBy(view: EditorView, delta: -1 | 1): boolean {
+  const pos = tablePositionAtCursor(view.state);
+  if (!pos) return false;
+  const result = moveColumn(pos.raw, pos.col, delta);
+  if (!result) return false;
+  view.dispatch({
+    changes: { from: pos.table.from, to: pos.table.to, insert: result.text },
+    selection: { anchor: pos.table.from + result.cursor },
+  });
+  return true;
+}
+
 /** Set the column alignment at the cursor position. */
 function setColumnAlignment(view: EditorView, alignment: Alignment): boolean {
   const pos = tablePositionAtCursor(view.state);
@@ -291,6 +300,14 @@ export const tableNavigationKeymap: KeyBinding[] = [
   {
     key: "Mod-Shift-ArrowDown",
     run: (view) => moveRowBy(view, 1),
+  },
+  {
+    key: "Mod-Shift-ArrowLeft",
+    run: (view) => moveColumnBy(view, -1),
+  },
+  {
+    key: "Mod-Shift-ArrowRight",
+    run: (view) => moveColumnBy(view, 1),
   },
   {
     key: "Mod-Shift-L",

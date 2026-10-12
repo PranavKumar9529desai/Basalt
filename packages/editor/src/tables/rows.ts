@@ -1,34 +1,16 @@
-// ---------------------------------------------------------------------------
-// Table source mutations — pure functions for manipulating markdown table text.
-//
-// These operate on the raw markdown source of a table (the text between the
-// Table node's `from`/`to` in the CM6 document). All functions are pure:
-// input string → output string + new cursor offset. No CM6 dependency.
-//
-// Split layout: the table model + parse/serialize live in table-source.ts,
-// column operations in table-columns.ts; this module re-exports them so the
-// public surface (used by table-navigation.ts keybindings, the table widget,
-// and apps/tauri context menu commands) is unchanged.
-// ---------------------------------------------------------------------------
+/**
+ * Row mutations over a table's raw markdown source. Pure functions
+ * (string → MutationResult), no CM6 dependency. Model + parse/serialize live
+ * in model.ts, column ops in columns.ts.
+ */
 import {
   padCells,
   parseTableSource,
   serializeTableSource,
+  type Alignment,
   type MutationResult,
   type TableSource,
-} from "./table-source";
-
-export {
-  parseTableSource,
-  serializeTableSource,
-  type MutationResult,
-  type TableSource,
-} from "./table-source";
-export {
-  deleteColumn,
-  insertColumnLeft,
-  insertColumnRight,
-} from "./table-columns";
+} from "./model";
 
 // ---------------------------------------------------------------------------
 // Mutations — each returns { text, cursor } where cursor is an offset within
@@ -201,7 +183,7 @@ export function moveRowDown(
   return { text, cursor };
 }
 
-export type Alignment = "left" | "center" | "right" | "none";
+// --- Alignment ---
 
 /** Set the alignment for a column in the delimiter row. */
 export function setAlignment(

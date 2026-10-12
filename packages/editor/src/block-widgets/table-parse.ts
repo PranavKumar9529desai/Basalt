@@ -1,4 +1,4 @@
-import { parseTableSource, type TableSource } from "../input/table-source";
+import { parseTableSource, type TableSource } from "../tables/model";
 
 export interface TableBlockModel {
   /** Raw markdown table text. */
