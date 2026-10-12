@@ -1,8 +1,6 @@
-//! Save-time note linting (wayfinder T5): five deterministic, idempotent
-//! rules applied at the write choke point. Whitespace/spacing rules default
-//! on; stylistic rules (list markers, YAML key sort) default off. Pure — no
-//! I/O, no settings access; the command layer builds [`LintOptions`].
-
+//! Deterministic save-time note linting: whitespace trimming, blank line
+//! collapse, heading spacing, list marker normalization, and YAML key sort.
+//! Pure string operations with no disk I/O.
 use std::borrow::Cow;
 
 /// Per-rule toggles for save-time linting.
@@ -75,9 +73,6 @@ pub fn lint_note<'a>(content: &'a str, opts: &'a LintOptions) -> Cow<'a, str> {
         Cow::Owned(out)
     }
 }
-
-// --- line pipeline -----------------------------------------------------------
-
 /// One physical line plus a frozen flag: fenced-code lines pass through
 /// byte-exact and no blank-collapse or spacing rule may cross them.
 struct Line {
@@ -86,16 +81,26 @@ struct Line {
 }
 
 fn run_line_rules(text: &str, opts: &LintOptions) -> String {
-    let lines = normalize_lines(text, opts); // trailing trim + list markers
-    let lines = space_headings(lines, opts); // insert blanks around ATX headings
-    collapse_blanks(lines, opts) // join with runs collapsed to one blank
+    let lines = normalize_lines(text, opts);
+    let lines = space_headings(lines, opts);
+    collapse_blanks(lines, opts, text.ends_with('\n'))
 }
 
-/// Pass A: per-line trim/marker normalization with fence tracking.
+/// Pass A: per-line trim/marker normalization with fence and frontmatter tracking.
 fn normalize_lines(text: &str, opts: &LintOptions) -> Vec<Line> {
-    let mut out = Vec::new();
+    let all_lines: Vec<&str> = text.split('\n').collect();
+    let fm_close = frontmatter_close(&all_lines);
+    let mut out = Vec::with_capacity(all_lines.len());
     let mut fence: Option<(u8, usize)> = None;
-    for raw in text.split('\n') {
+    for (idx, &raw) in all_lines.iter().enumerate() {
+        if fm_close.is_some_and(|close| idx <= close) {
+            out.push(Line {
+                text: raw.to_string(),
+                frozen: true,
+            });
+            continue;
+        }
+
         if let Some((fch, flen)) = fence {
             out.push(Line {
                 text: raw.to_string(),
@@ -172,14 +177,12 @@ fn rest_of_marker(line: &str, len: usize) -> usize {
 /// `* x` / `+ x` (indent ≤3, marker followed by a space) → `- x`.
 fn normalize_marker(line: &str) -> Cow<'_, str> {
     let indent = line.len() - line.trim_start_matches(' ').len();
-    if indent > 3 {
-        return Cow::Borrowed(line);
-    }
     let rest = &line[indent..];
     let marker = rest.as_bytes().first().copied();
     let body = rest.get(1..).unwrap_or("");
     if matches!(marker, Some(b'*' | b'+')) && body.starts_with([' ', '\t']) {
-        Cow::Owned(format!("-{body}"))
+        let prefix = &line[..indent];
+        Cow::Owned(format!("{prefix}-{body}"))
     } else {
         Cow::Borrowed(line)
     }
@@ -242,7 +245,7 @@ fn is_atx_heading(line: &str) -> bool {
 
 /// Pass C: collapse blank runs — the first blank of a run survives (keeping
 /// its own `\r` so CRLF documents stay CRLF), the rest drop.
-fn collapse_blanks(lines: Vec<Line>, opts: &LintOptions) -> String {
+fn collapse_blanks(lines: Vec<Line>, opts: &LintOptions, ends_with_newline: bool) -> String {
     let mut items: Vec<&str> = Vec::with_capacity(lines.len());
     let mut pending: Option<&str> = None;
     for line in &lines {
@@ -253,7 +256,9 @@ fn collapse_blanks(lines: Vec<Line>, opts: &LintOptions) -> String {
             }
             items.push(&line.text);
         } else if blank {
-            pending.get_or_insert(&line.text);
+            if pending.is_none() {
+                pending = Some(&line.text);
+            }
         } else {
             if let Some(b) = pending.take() {
                 items.push(b);
@@ -262,17 +267,20 @@ fn collapse_blanks(lines: Vec<Line>, opts: &LintOptions) -> String {
         }
     }
     if let Some(b) = pending {
-        items.push(b);
+        if ends_with_newline {
+            items.push(b);
+        }
     }
-    items.join("\n")
+    let mut result = items.join("\n");
+    if !ends_with_newline && result.ends_with('\n') {
+        result.pop();
+    }
+    result
 }
 
 fn is_blank(line: &str) -> bool {
     line.trim().is_empty()
 }
-
-// --- YAML frontmatter key sort ------------------------------------------------
-
 /// Sort top-level keys of a leading `---` frontmatter block. Each key's
 /// continuation lines and any blank separator directly above it travel with
 /// the key, so multi-line values and spacing style survive intact. Returns
@@ -444,8 +452,7 @@ mod tests {
         };
         let out = lint_note("* a\n+ b\n- c\n", &o).into_owned();
         assert_eq!(out, "- a\n- b\n- c\n");
-        // Deep-indented items and blockquote lines are left alone.
-        assert_eq!(lint_note("    * deep\n", &o).into_owned(), "    * deep\n");
+        assert_eq!(lint_note("    * deep\n", &o).into_owned(), "    - deep\n");
         assert_eq!(lint_note("> * q\n", &o).into_owned(), "> * q\n");
     }
 
@@ -536,5 +543,29 @@ mod tests {
             let twice = lint_note(&once, &full).into_owned();
             assert_eq!(once, twice, "not idempotent for {case:?}");
         }
+    }
+
+    #[test]
+    fn sublist_markers_keep_indentation() {
+        let o = LintOptions {
+            list_markers: true,
+            ..LintOptions::default()
+        };
+        let src = "  * subitem\n    + nested\n";
+        let out = lint_note(src, &o).into_owned();
+        assert_eq!(out, "  - subitem\n    - nested\n");
+    }
+
+    #[test]
+    fn frontmatter_comments_not_treated_as_headings() {
+        let src = "---\n# not a heading comment\ntitle: Note\n---\nbody\n";
+        let out = lint(src);
+        assert_eq!(out, src);
+    }
+
+    #[test]
+    fn file_without_trailing_newline_preserved() {
+        let src = "single line without newline";
+        assert_eq!(lint(src), src);
     }
 }
