@@ -17,6 +17,7 @@ export {
   useRecentsStore,
   RECENT_FILES_MAX,
 } from "./store/recents";
+export { DockRecentFiles } from "./components/DockRecentFiles";
 export type {
   TabModel,
   DockGroupState,
