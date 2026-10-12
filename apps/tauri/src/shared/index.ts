@@ -19,5 +19,11 @@ export {
   mediaUrlForMemo,
 } from "./mediaServer";
 export { useCalendar } from "./useCalendar";
+export {
+  openPeriodicNoteAt,
+  navigatePeriodicNote,
+  detectPeriodicNote,
+  resolvePeriodicConfig,
+} from "./usePeriodicNotes";
 export { startEditorContextSync } from "./activeEditor";
 export { useGestures } from "./gestures";

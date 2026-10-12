@@ -5,8 +5,8 @@ import { EDITOR_SPECS } from "./editor";
 import { FILES_LINKS_SPECS } from "./filesLinks";
 import { GENERAL_SPECS } from "./general";
 import { TASKS_SPECS } from "./tasks";
+import { PERIODIC_NOTES_SPECS } from "./periodicNotes";
 import { TEMPLATES_SPECS } from "./templates";
-
 /**
  * Aggregated declarative specs map — section id → item specs
  * (ADR-030 §2 / spec §8). Custom-component sections (hotkeys, plugin
@@ -20,6 +20,7 @@ export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
   templates: TEMPLATES_SPECS,
   dailies: DAILIES_SPECS,
   tasks: TASKS_SPECS,
+  "periodic-notes": PERIODIC_NOTES_SPECS,
 };
 
 export { GENERAL_SPECS } from "./general";
@@ -30,6 +31,7 @@ export { DAILIES_SPECS } from "./dailies";
 export { TASKS_SPECS } from "./tasks";
 export { EDITOR_SPECS } from "./editor";
 export { FILES_LINKS_SPECS } from "./filesLinks";
+export { PERIODIC_NOTES_SPECS } from "./periodicNotes";
 /** Does a spec item match the query? Name, description, or declared keywords. */
 export function specMatches(spec: SettingItemSpec, q: string): boolean {
   if (spec.name.toLowerCase().includes(q)) return true;

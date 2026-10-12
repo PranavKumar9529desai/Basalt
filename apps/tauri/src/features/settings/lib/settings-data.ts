@@ -64,6 +64,38 @@ const DEFAULTS = {
   calendarWeekStart: "auto" as string,
   /** Show week numbers in the calendar sidebar. */
   calendarShowWeekNumbers: true as boolean,
+  /** Enable weekly notes (Periodic notes). */
+  weeklyNotesEnabled: true as boolean,
+  /** Folder where new weekly notes are created (Periodic notes). */
+  weeklyNotesFolder: "Weekly" as string,
+  /** Weekly note file-name pattern (default gggg-[W]ww). */
+  weeklyNoteFormat: "gggg-[W]ww" as string,
+  /** Template file to apply to new weekly notes. */
+  weeklyNoteTemplate: "" as string,
+  /** Enable monthly notes (Periodic notes). */
+  monthlyNotesEnabled: true as boolean,
+  /** Folder where new monthly notes are created (Periodic notes). */
+  monthlyNotesFolder: "Monthly" as string,
+  /** Monthly note file-name pattern (default YYYY-MM). */
+  monthlyNoteFormat: "YYYY-MM" as string,
+  /** Template file to apply to new monthly notes. */
+  monthlyNoteTemplate: "" as string,
+  /** Enable quarterly notes (Periodic notes). */
+  quarterlyNotesEnabled: true as boolean,
+  /** Folder where new quarterly notes are created (Periodic notes). */
+  quarterlyNotesFolder: "Quarterly" as string,
+  /** Quarterly note file-name pattern (default YYYY-[Q]Q). */
+  quarterlyNoteFormat: "YYYY-[Q]Q" as string,
+  /** Template file to apply to new quarterly notes. */
+  quarterlyNoteTemplate: "" as string,
+  /** Enable yearly notes (Periodic notes). */
+  yearlyNotesEnabled: true as boolean,
+  /** Folder where new yearly notes are created (Periodic notes). */
+  yearlyNotesFolder: "Yearly" as string,
+  /** Yearly note file-name pattern (default YYYY). */
+  yearlyNoteFormat: "YYYY" as string,
+  /** Template file to apply to new yearly notes. */
+  yearlyNoteTemplate: "" as string,
   /** Auto-update to the latest stable release (General). */
   autoUpdates: true as boolean,
   /** Auto-update to early access builds (General). */

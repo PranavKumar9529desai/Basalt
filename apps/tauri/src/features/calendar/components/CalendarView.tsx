@@ -4,6 +4,7 @@ import {
   Calendar,
   CalendarDayButton,
 } from "@workspace/ui/components/ui/calendar";
+import { Button } from "@workspace/ui/components/ui/button";
 import type { DayActivity } from "../types";
 
 /**
@@ -97,6 +98,8 @@ export interface CalendarViewProps {
   onMonthChange: (year: number, month: number) => void;
   /** Open (or create) the daily note for a clicked date. */
   onSelectDay: (date: Date) => void;
+  /** Open (or create) the weekly periodic note for a clicked week-number. */
+  onSelectWeek?: (weekStart: Date) => void;
 }
 
 /**
@@ -116,6 +119,7 @@ export function CalendarView({
   showWeekNumbers,
   onMonthChange,
   onSelectDay,
+  onSelectWeek,
 }: CalendarViewProps) {
   const selectedMonth = new Date(year, month - 1, 1);
 
@@ -157,6 +161,26 @@ export function CalendarView({
               {...props}
               activity={activityMap[isoKey(props.day.date)]}
             />
+          ),
+          WeekNumberHeader: () => (
+            <th className="p-0">
+              <div className="flex h-7 w-8 items-center justify-center text-[10px] font-semibold text-[var(--sat-text-muted)]">
+                Wk
+              </div>
+            </th>
+          ),
+          WeekNumber: ({ week }) => (
+            <th className="p-0">
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                title={`Open weekly note (W${week.weekNumber})`}
+                onClick={() => onSelectWeek?.(week.days[0].date)}
+                className="h-7 w-8 p-0 text-[10px] text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
+              >
+                W{week.weekNumber}
+              </Button>
+            </th>
           ),
         }}
       />

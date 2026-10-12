@@ -2,7 +2,7 @@ import {
   CalendarView as CalendarGrid,
   resolveWeekStart,
 } from "../../features/calendar";
-import { useWorkspaceActions, useCalendar } from "../../shared";
+import { useWorkspaceActions, useCalendar, openPeriodicNoteAt } from "../../shared";
 import { useSetting } from "../../features/settings";
 
 /**
@@ -30,6 +30,9 @@ export function CalendarView() {
         calendar.setMonth(m);
       }}
       onSelectDay={(date) => void calendar.openDate(date)}
+      onSelectWeek={(weekStart) =>
+        void openPeriodicNoteAt("weekly", weekStart, openNote)
+      }
     />
   );
 }

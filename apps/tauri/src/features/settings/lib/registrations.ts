@@ -21,6 +21,7 @@ import {
   EDITOR_SPECS,
   FILES_LINKS_SPECS,
   GENERAL_SPECS,
+  PERIODIC_NOTES_SPECS,
   TASKS_SPECS,
   TEMPLATES_SPECS,
 } from "../lib/specs";
@@ -123,7 +124,9 @@ for (const plugin of CORE_PLUGINS) {
         ? DAILIES_SPECS
         : plugin.id === "tasks"
           ? TASKS_SPECS
-          : undefined;
+          : plugin.id === "periodic-notes"
+            ? PERIODIC_NOTES_SPECS
+            : undefined;
   settingsRegistry.register({
     id: plugin.id,
     label: plugin.name,
