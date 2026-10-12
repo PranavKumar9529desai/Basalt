@@ -10,3 +10,4 @@ export * from "./parse-markdown";
 export * from "./dump-tree";
 export * from "./dump-decos";
 export * from "./test-fixture";
+export * from "./keymap-harness";

@@ -1,72 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { EditorSelection } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { createEditorExtensionGroups } from "../../src/editor-groups";
+import {
+  buildKeymapEditor as buildEditor,
+  destroyKeymapEditor,
+  dispatchKeyEvent as dispatchKey,
+} from "../_helpers/keymap-harness";
 
-if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
-  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-}
-
-let activeView: EditorView | null = null;
-
-function buildEditor(doc: string, selection?: EditorSelection | number) {
-  const parent = document.createElement("div");
-  document.body.appendChild(parent);
-
-  const groups = createEditorExtensionGroups({
-    onFetchLinks: async () => [],
-    onFetchTags: async () => [],
-    onOpenLink: () => {},
-  });
-
-  const extensions = [
-    ...groups.base,
-    ...groups.syntax,
-    ...groups.input,
-    ...groups.livePreview,
-    ...groups.suggestions,
-    ...groups.links,
-    ...groups.blockWidgets,
-  ];
-
-  const view = new EditorView({
-    doc,
-    parent,
-    selection:
-      typeof selection === "number"
-        ? { anchor: selection }
-        : (selection ?? { anchor: 0 }),
-    extensions,
-  });
-
-  activeView = view;
-  return { view, parent, groups };
-}
-
-function dispatchKey(
-  view: EditorView,
-  key: string,
-  mods?: { ctrl?: boolean; shift?: boolean; alt?: boolean },
-): boolean {
-  const event = new KeyboardEvent("keydown", {
-    key,
-    ctrlKey: mods?.ctrl ?? false,
-    shiftKey: mods?.shift ?? false,
-    altKey: mods?.alt ?? false,
-    bubbles: true,
-    cancelable: true,
-  });
-  view.contentDOM.dispatchEvent(event);
-  return event.defaultPrevented;
-}
-
-afterEach(() => {
-  if (activeView) {
-    activeView.destroy();
-    activeView = null;
-  }
-  document.body.innerHTML = "";
-});
+afterEach(destroyKeymapEditor);
 
 describe("Outliner keymap (list subtree operations)", () => {
   it("indents a list item and its subtree on Tab", () => {

@@ -4,11 +4,10 @@ import { EditorView, type KeyBinding } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { dedentSubtree, indentSubtree } from "./outliner-mutations";
 
-// ---------------------------------------------------------------------------
 // Outliner keymap — list context operations (obsidian-outliner parity):
-//   Tab / Shift-Tab         indent / dedent the item plus its subtree
-//   Mod-Shift-ArrowUp/Down  move the item with its subtree past a sibling
-//   Mod-Enter               flip a task checkbox between " " and "x"
+// Tab/Shift-Tab indent/dedent the item plus its subtree, Mod-Shift-Arrow
+// and Alt-Arrow move the item with its subtree past a sibling, and
+// Mod-Enter flips a task checkbox between " " and "x".
 //
 // Every command runs only when the cursor's line intersects the relevant
 // node and returns false otherwise, so off-list Tab (indentWithTab),
@@ -16,7 +15,6 @@ import { dedentSubtree, indentSubtree } from "./outliner-mutations";
 // Indent/dedent additionally fall back to textual list parsing when the tree
 // has no ListItem (an indented top-level item parses as code), preserving the
 // indent-then-dedent round-trip.
-// ---------------------------------------------------------------------------
 
 /** Innermost node of `name` whose range intersects the cursor's line. */
 function nodeIntersectingLine(

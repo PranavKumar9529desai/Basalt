@@ -1,14 +1,7 @@
-// ---------------------------------------------------------------------------
-// Outliner list mutations — pure text operations for the outliner keymap
-// (outliner-keymap.ts). Operate on the raw source lines of a list item's
-// subtree: string in, string out, null when nothing changed. No CM6
-// dependency.
-//
-// Indent unit is 4 spaces: a nested item must sit at or past its parent's
-// content column ("- " = 2, "1. " = 3, "10. " = 4) to nest under the
-// CommonMark parser, so 4 is the smallest unit that nests under every
-// marker the editor recognizes.
-// ---------------------------------------------------------------------------
+// Outliner list mutations — pure text operations for the outliner keymap:
+// string in, string out, null when nothing changed. No CM6 dependency.
+// Indent unit is 4 spaces, the smallest unit that nests under every marker
+// the editor recognizes ("- " = 2, "1. " = 3, "10. " = 4).
 
 /** One indent level — see module comment. */
 const INDENT_UNIT = "    ";
