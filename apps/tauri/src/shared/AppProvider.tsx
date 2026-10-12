@@ -1,5 +1,5 @@
 import { useActiveNoteStore } from "../features/editor";
-import { findLeaf, getTabByPath, useTabsStore } from "../features/tabs";
+import { findLeaf, getTabByPath, useTabsStore, useRecentsStore } from "../features/tabs";
 import { findLinkTarget, useVaultTree } from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
 import { useWorkspace } from "./useWorkspace";
@@ -11,6 +11,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
 } from "react";
 
@@ -110,6 +111,23 @@ function useWorkspaceState(
     [splitActivePane, treeNodes, openInPreview, setTabTitle],
   );
   const { createNote } = workspace.mutations;
+
+  const pushRecent = useRecentsStore((s) => s.pushRecent);
+  const pruneRecents = useRecentsStore((s) => s.pruneRecents);
+
+  // Recents LRU (T4): the active note is the single "recently opened" signal —
+  // it covers opens, tab switches, history navigation, and pane focus.
+  useEffect(() => {
+    if (activeNotePath) pushRecent(activeNotePath);
+  }, [activeNotePath, pushRecent]);
+
+  // Deleted or moved notes drop out of the recents list.
+  useEffect(() => {
+    pruneRecents(
+      treeNodes.filter((n) => n.kind === "file").map((n) => n.path),
+    );
+  }, [treeNodes, pruneRecents]);
+
   // Quick-switcher "Create new note: <query>" (Obsidian parity): create the
   // named note at the vault root, refresh the tree, and open it.
   const createNoteFromQuery = useCallback(

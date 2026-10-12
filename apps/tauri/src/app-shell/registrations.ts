@@ -24,7 +24,12 @@ import {
 import { FileExplorerView } from "./views/FileExplorer";
 import { SearchView } from "./views/SearchView";
 import { BookmarksView } from "./views/BookmarksView";
-import { IconBookmark, IconSearch } from "@tabler/icons-react";
+import { RecentFilesView } from "./views/RecentFilesView";
+import {
+  IconBookmark,
+  IconClock,
+  IconSearch,
+} from "@tabler/icons-react";
 
 // Right-dock views are not needed to render the initial workspace. Keep their
 // registries synchronous, but defer each implementation until its tab is
@@ -169,6 +174,14 @@ viewRegistry.register({
   icon: IconBookmark,
   side: "left",
   component: BookmarksView,
+});
+
+viewRegistry.register({
+  type: "recent-files",
+  name: "Recent files",
+  icon: IconClock,
+  side: "left",
+  component: RecentFilesView,
 });
 
 viewRegistry.register({

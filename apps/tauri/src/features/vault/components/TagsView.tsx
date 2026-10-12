@@ -1,10 +1,23 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
-import { IconTag, IconSearch, IconX } from "@tabler/icons-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
+import {
+  IconTag,
+  IconSearch,
+  IconX,
+  IconPencil,
+  IconTrash,
+} from "@tabler/icons-react";
 import type { TagEntry } from "../types";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+} from "@workspace/ui/components/ui/context-menu";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 
 interface TagsViewProps {
   /** Click a tag — opens search with `tag:<tag>`. */
@@ -15,6 +28,8 @@ interface TagsViewProps {
  * Right-dock Tags pane. Loads `get_tag_counts` (vault tags + per-tag note
  * counts, frontmatter and body) and renders a virtualized list sorted by
  * count descending, matching Obsidian's tag pane tree-item styling.
+ * Provides context-menu actions for tag renaming (with merge confirmation)
+ * and deletion.
  */
 export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -22,20 +37,95 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    invoke<TagEntry[]>("get_tag_counts")
-      .then((rows) => {
-        if (!cancelled) setTags(rows);
-      })
-      .catch((err) => {
-        console.error("[tags] get_tag_counts failed:", err);
-        if (!cancelled) setError("Could not load tags.");
-      });
-    return () => {
-      cancelled = true;
-    };
+  const [renamingTag, setRenamingTag] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [clashModal, setClashModal] = useState<{
+    source: string;
+    target: string;
+  } | null>(null);
+  const [deletingTag, setDeletingTag] = useState<string | null>(null);
+  const [isOperating, setIsOperating] = useState(false);
+
+  const refreshTags = useCallback(async () => {
+    try {
+      const rows = await invoke<TagEntry[]>("get_tag_counts");
+      setTags(rows);
+    } catch (err) {
+      console.error("[tags] get_tag_counts failed:", err);
+      setError("Could not load tags.");
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshTags();
+  }, [refreshTags]);
+
+  const handleStartRename = (tag: string) => {
+    setRenamingTag(tag);
+    setRenameValue(tag);
+  };
+
+  const handleCommitRename = async () => {
+    if (!renamingTag) return;
+    const clean = renameValue.trim().replace(/^#+/, "");
+    if (!clean || clean === renamingTag) {
+      setRenamingTag(null);
+      return;
+    }
+    // Clash check (willMergeTags rule): renaming onto an existing tag
+    // requires explicit confirmation before merging.
+    const clash = tags?.find(
+      (t) =>
+        t.tag.toLowerCase() === clean.toLowerCase() && t.tag !== renamingTag,
+    );
+    if (clash) {
+      setClashModal({ source: renamingTag, target: clash.tag });
+      setRenamingTag(null);
+      return;
+    }
+
+    setIsOperating(true);
+    try {
+      await invoke("tag_rename", { oldTag: renamingTag, newTag: clean });
+      await refreshTags();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsOperating(false);
+      setRenamingTag(null);
+    }
+  };
+
+  const handleConfirmMerge = async () => {
+    if (!clashModal) return;
+    setIsOperating(true);
+    try {
+      await invoke("tag_rename", {
+        oldTag: clashModal.source,
+        newTag: clashModal.target,
+      });
+      await refreshTags();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsOperating(false);
+      setClashModal(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingTag) return;
+    setIsOperating(true);
+    try {
+      await invoke("tag_delete", { tag: deletingTag });
+      await refreshTags();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsOperating(false);
+      setDeletingTag(null);
+    }
+  };
 
   const filteredTags = useMemo(() => {
     if (!tags) return null;
@@ -138,6 +228,8 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
           >
             {rowVirtualizer.getVirtualItems().map((vItem) => {
               const entry = filteredTags![vItem.index];
+              const isRenaming = renamingTag === entry.tag;
+
               return (
                 <div
                   key={entry.tag}
@@ -149,25 +241,88 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                     transform: `translateY(${vItem.start}px)`,
                   }}
                 >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => onOpenTag(entry.tag)}
-                    title={`Show notes tagged #${entry.tag}`}
-                    className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] h-7"
-                  >
-                    <span className="truncate">#{entry.tag}</span>
-                    <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-secondary)]">
-                      {entry.count}
-                    </span>
-                  </Button>
+                  {isRenaming ? (
+                    <div className="flex items-center px-1 py-0.5 h-7">
+                      <Input
+                        type="text"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void handleCommitRename();
+                          if (e.key === "Escape") setRenamingTag(null);
+                        }}
+                        onBlur={() => void handleCommitRename()}
+                        ref={(el) => el?.focus()}
+                        aria-label="Rename tag"
+                        className="h-6 w-full text-xs px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
+                      />
+                    </div>
+                  ) : (
+                    <ContextMenu>
+                      <ContextMenuTrigger className="w-full block">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => onOpenTag(entry.tag)}
+                          title={`Show notes tagged #${entry.tag}`}
+                          className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] h-7"
+                        >
+                          <span className="truncate">#{entry.tag}</span>
+                          <span className="ml-auto shrink-0 text-[11px] tabular-nums text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-secondary)]">
+                            {entry.count}
+                          </span>
+                        </Button>
+                      </ContextMenuTrigger>
+                      <ContextMenuContent className="w-36 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+                        <ContextMenuItem
+                          onClick={() => handleStartRename(entry.tag)}
+                          className="flex items-center gap-2 text-xs text-[var(--sat-text-primary)]"
+                        >
+                          <IconPencil size={13} />
+                          <span>Rename Tag</span>
+                        </ContextMenuItem>
+                        <ContextMenuItem
+                          onClick={() => setDeletingTag(entry.tag)}
+                          className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)] focus:text-[var(--sat-state-danger)]"
+                        >
+                          <IconTrash size={13} />
+                          <span>Delete Tag</span>
+                        </ContextMenuItem>
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {clashModal && (
+        <ConfirmDialog
+          open={Boolean(clashModal)}
+          onOpenChange={(open) => !open && setClashModal(null)}
+          title="Merge tags"
+          description={`Tag #${clashModal.target} already exists. Renaming #${clashModal.source} to #${clashModal.target} will merge all notes carrying both tags. Do you want to continue?`}
+          confirmLabel="Merge"
+          isLoading={isOperating}
+          onConfirm={handleConfirmMerge}
+        />
+      )}
+
+      {deletingTag && (
+        <ConfirmDialog
+          open={Boolean(deletingTag)}
+          onOpenChange={(open) => !open && setDeletingTag(null)}
+          title={`Delete #${deletingTag}?`}
+          description={`Are you sure you want to delete #${deletingTag}? It will be removed from all notes across the vault.`}
+          confirmLabel="Delete"
+          variant="destructive"
+          isLoading={isOperating}
+          onConfirm={handleConfirmDelete}
+        />
+      )}
     </div>
   );
 };

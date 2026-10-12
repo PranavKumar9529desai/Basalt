@@ -21,7 +21,7 @@ import {
   PluginPromptDialog,
 } from "../features/plugins";
 import { IndexingProgressToast } from "../features/vault";
-import { findLeaf, useTabsStore } from "../features/tabs";
+import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
 
@@ -148,30 +148,13 @@ export function Overlays({
     });
   }, []);
 
-  const getRecentPaths = useCallback(() => {
-    const s = useTabsStore.getState();
-    const paths: string[] = [];
-    const activeLeaf = findLeaf(s.root, s.activePaneId);
-    const activeTabId = activeLeaf?.tabGroup.activeTabId;
-    const activeTab = activeTabId ? s.tabs[activeTabId] : undefined;
-    if (activeTab?.path) {
-      paths.push(activeTab.path);
-    }
-    for (const tab of Object.values(s.tabs)) {
-      if (tab.path && !paths.includes(tab.path)) {
-        paths.push(tab.path);
-      }
-      if (tab.history) {
-        for (let i = tab.history.length - 1; i >= 0; i--) {
-          const hPath = tab.history[i]?.path;
-          if (hPath && !paths.includes(hPath)) {
-            paths.push(hPath);
-          }
-        }
-      }
-    }
-    return paths;
-  }, []);
+  // Recents LRU (T4) — newest-first, persisted; the switcher shows these
+  // while the query is empty. Read lazily so Overlays does not re-render
+  // on every recents change.
+  const getRecentPaths = useCallback(
+    () => useRecentsStore.getState().paths,
+    [],
+  );
 
   const targetNode = contextMenu.menuState.target?.node;
   const isTargetBookmarked = useBookmarksStore((s) =>

@@ -23,6 +23,29 @@ describe("<StatusBar />", () => {
     expect(screen.getByText("8,400 characters")).toBeInTheDocument();
   });
 
+  it("shows document totals when the selection is empty", () => {
+    useActiveNoteStore
+      .getState()
+      .setActiveNote({ path: "/vault/test.md", name: "test.md" });
+    useActiveNoteStore.getState().setDocStats({ words: 1250, characters: 8400 });
+    useActiveNoteStore.getState().setSelectionStats(null);
+
+    render(<StatusBar />);
+    expect(screen.getByText("1,250 words")).toBeInTheDocument();
+    expect(screen.getByText("8,400 characters")).toBeInTheDocument();
+  });
+
+  it("shows selection counts when the selection is non-empty", () => {
+    useActiveNoteStore
+      .getState()
+      .setSelectionStats({ words: 3, characters: 17 });
+
+    render(<StatusBar />);
+    expect(screen.getByText("3 words")).toBeInTheDocument();
+    expect(screen.getByText("17 characters")).toBeInTheDocument();
+    expect(screen.queryByText("1,250 words")).not.toBeInTheDocument();
+  });
+
   it("renders dynamic plugin status items", () => {
     usePluginsStore.getState().setStatusBarItem({
       pluginId: "test-timer",

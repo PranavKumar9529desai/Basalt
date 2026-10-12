@@ -6,8 +6,6 @@ export {
   useActiveNoteStore,
   useRenameSignalStore,
   useTableCursorStore,
-  computeDocStats,
-  type ActiveNoteDocStats,
 } from "./store";
 export { editorControllerRegistry } from "./lib/registry";
 export type { EditorController } from "./lib/controller";

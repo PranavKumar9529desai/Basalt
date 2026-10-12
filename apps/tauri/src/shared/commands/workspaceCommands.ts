@@ -15,6 +15,7 @@
 import { commandService } from "@workspace/commands";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useTabsStore } from "../../features/tabs";
+import { useSearchStore } from "../../features/search";
 import { resolveActiveTab } from "../activeEditor";
 
 commandService.registerCommand(
@@ -147,4 +148,18 @@ commandService.registerCommand(
   },
   () => Boolean(resolveActiveTab()?.path),
 );
+
+// Opens the quick switcher with an empty query — QuickSwitcher prioritizes
+// the recents LRU (getRecentPaths) while the query is empty.
+commandService.registerCommand("app:open-recent", () => {
+  useSearchStore.getState().openSwitcher();
+});
+
+commandService.registerCommand("tags:rename", () => {
+  useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+});
+
+commandService.registerCommand("tags:delete", () => {
+  useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+});
 

@@ -70,4 +70,65 @@ describe("TagsView", () => {
 
     expect(await screen.findByText("Could not load tags.")).toBeInTheDocument();
   });
+
+  it("renames tag directly when there is no clash", async () => {
+    vi.mocked(invoke).mockResolvedValue([tag("ideas", 3)]);
+    const onOpenTag = vi.fn();
+    render(<TagsView onOpenTag={onOpenTag} />);
+
+    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.click(await screen.findByText("Rename Tag"));
+
+    const input = screen.getByLabelText("Rename tag");
+    expect(input).toHaveValue("ideas");
+
+    fireEvent.change(input, { target: { value: "thoughts" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(invoke).toHaveBeenCalledWith("tag_rename", {
+      oldTag: "ideas",
+      newTag: "thoughts",
+    });
+  });
+
+  it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {
+    vi.mocked(invoke).mockResolvedValue([
+      tag("ideas", 3),
+      tag("thoughts", 5),
+    ]);
+    render(<TagsView onOpenTag={() => {}} />);
+
+    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.click(await screen.findByText("Rename Tag"));
+
+    const input = screen.getByLabelText("Rename tag");
+    fireEvent.change(input, { target: { value: "thoughts" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText("Merge tags")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Tag #thoughts already exists/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+
+    expect(invoke).toHaveBeenCalledWith("tag_rename", {
+      oldTag: "ideas",
+      newTag: "thoughts",
+    });
+  });
+
+  it("prompts delete confirmation and deletes tag when confirmed", async () => {
+    vi.mocked(invoke).mockResolvedValue([tag("ideas", 3)]);
+    render(<TagsView onOpenTag={() => {}} />);
+
+    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.click(await screen.findByText("Delete Tag"));
+
+    expect(await screen.findByText("Delete #ideas?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(invoke).toHaveBeenCalledWith("tag_delete", { tag: "ideas" });
+  });
 });

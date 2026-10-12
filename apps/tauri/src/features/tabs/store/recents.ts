@@ -1,0 +1,85 @@
+import { create } from "zustand";
+
+/** Bound on the recent-files LRU (ticket T4). */
+export const RECENT_FILES_MAX = 20;
+
+const STORAGE_KEY = "basalt.recent-files";
+
+/**
+ * Recent-files LRU: newest-first, bounded, localStorage-persisted.
+ *
+ * Fed from `shared/AppProvider` on active-note change (covers opens, tab
+ * switches, history navigation, and pane focus) and pruned against the
+ * vault tree so deleted notes drop out.
+ */
+export interface RecentFilesState {
+  paths: string[];
+  pushRecent: (path: string) => void;
+  pruneRecents: (existingPaths: readonly string[]) => void;
+  clearRecents: () => void;
+}
+
+/** Pure LRU step: dedupe + move-to-front, bounded at RECENT_FILES_MAX. */
+export function pushRecentPath(
+  paths: readonly string[],
+  path: string,
+): string[] {
+  return [path, ...paths.filter((p) => p !== path)].slice(
+    0,
+    RECENT_FILES_MAX,
+  );
+}
+
+/** Drop entries whose file is not in `existingPaths` (deleted or moved). */
+export function pruneRecentPaths(
+  paths: readonly string[],
+  existingPaths: readonly string[],
+): string[] {
+  const existing = new Set(existingPaths);
+  return paths.filter((p) => existing.has(p));
+}
+
+function loadPaths(): string[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p): p is string => typeof p === "string")
+      .slice(0, RECENT_FILES_MAX);
+  } catch {
+    return [];
+  }
+}
+
+function persist(paths: readonly string[]): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(paths));
+  } catch {
+    // Storage full or unavailable — recents are best-effort, never fatal.
+  }
+}
+
+export const useRecentsStore = create<RecentFilesState>()((set) => ({
+  paths: loadPaths(),
+  pushRecent: (path) =>
+    set((s) => {
+      const paths = pushRecentPath(s.paths, path);
+      persist(paths);
+      return { paths };
+    }),
+  pruneRecents: (existingPaths) =>
+    set((s) => {
+      const paths = pruneRecentPaths(s.paths, existingPaths);
+      if (paths.length === s.paths.length) return s;
+      persist(paths);
+      return { paths };
+    }),
+  clearRecents: () =>
+    set((s) => {
+      if (s.paths.length === 0) return s;
+      persist([]);
+      return { paths: [] };
+    }),
+}));

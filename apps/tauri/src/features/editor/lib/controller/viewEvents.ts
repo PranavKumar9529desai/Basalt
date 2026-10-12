@@ -12,13 +12,12 @@ import type { LeafTabInfo } from "@workspace/views";
 export function createDocChangedListener(config: {
   getCurrentTab: () => LeafTabInfo | null;
   onEdit: (tabId: string, state: EditorState) => void;
-  onSelectionChange?: (from: number, to: number, empty: boolean) => void;
+  onSelectionChange?: (state: EditorState) => void;
 }): Extension {
   return EditorView.updateListener.of((u) => {
     if (editorBenchmarkState.active) return;
     if (u.selectionSet && config.onSelectionChange) {
-      const sel = u.state.selection.main;
-      config.onSelectionChange(sel.from, sel.to, sel.empty);
+      config.onSelectionChange(u.state);
     }
     if (!u.docChanged) return;
     const t = config.getCurrentTab();

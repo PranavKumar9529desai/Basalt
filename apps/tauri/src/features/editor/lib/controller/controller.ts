@@ -20,7 +20,8 @@ import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../../lib/pasteAsPicker";
 import { taskStatusChar } from "./helpers";
 import type { NoteIO, EditorControllerOptions } from "./types";
-import { useActiveNoteStore, computeDocStats } from "../../store/activeNote";
+import { useActiveNoteStore } from "../../store/activeNote";
+import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 
 // Install the plugin-extension runtime as soon as the (lazy) editor chunk
@@ -69,6 +70,7 @@ export class EditorController {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | null = null;
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
+  private selectionStatsTimer: NodeJS.Timeout | undefined;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
   private pluginUnsubscribe?: () => void;
@@ -104,22 +106,25 @@ export class EditorController {
             this.statsTimer = null;
             useActiveNoteStore
               .getState()
-              .setDocStats(computeDocStats(state.doc.toString()));
+              .setDocStats(computeSelectionStats(state.doc.toString()));
+            this.applySelectionStats(state);
           }, 200);
         }
       },
-      onSelectionChange: (from, to, empty) => {
+      onSelectionChange: (state) => {
+        const sel = state.selection.main;
         // Debounce selection change lifecycle events by 300ms.
         // Raw cursor movements must NEVER emit Tauri IPC on every keystroke or key-repeat.
         if (this.selectionTimer) clearTimeout(this.selectionTimer);
         this.selectionTimer = setTimeout(() => {
           this.selectionTimer = null;
           this.services.emitLifecycleEvent?.("editor:selection-changed", {
-            from,
-            to,
-            empty,
+            from: sel.from,
+            to: sel.to,
+            empty: sel.empty,
           });
         }, 300);
+        this.queueSelectionStats(state);
       },
     });
     const groups = this.editGroups(options.onTableCursorChange);
@@ -341,12 +346,37 @@ export class EditorController {
    * in the doc-changed listener.) */
   private queueDocStats(text: string) {
     const update = () =>
-      useActiveNoteStore.getState().setDocStats(computeDocStats(text));
+      useActiveNoteStore.getState().setDocStats(computeSelectionStats(text));
     if (typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(update, { timeout: 500 });
     } else {
       setTimeout(update, 0);
     }
+  }
+
+  /** Refresh selection counts with a 20ms debounce (better-word-count parity)
+   * so a dragged selection updates live without per-mousemove store writes. */
+  private queueSelectionStats(state: EditorState) {
+    clearTimeout(this.selectionStatsTimer);
+    this.selectionStatsTimer = setTimeout(() => {
+      this.selectionStatsTimer = undefined;
+      this.applySelectionStats(state);
+    }, 20);
+  }
+
+  /** Publish the live state's selection counts — null when the selection is
+   * empty. Skips stale states: a tab switch (setState) can land while a
+   * debounce is pending, and only the live document may write stats. */
+  private applySelectionStats(state: EditorState) {
+    if (this.view?.state !== state) return;
+    const sel = state.selection.main;
+    useActiveNoteStore
+      .getState()
+      .setSelectionStats(
+        sel.empty
+          ? null
+          : computeSelectionStats(state.sliceDoc(sel.from, sel.to)),
+      );
   }
 
   /** Reconfigure dynamic plugin extensions in the editor without rebuilding the view. */
@@ -447,6 +477,7 @@ export class EditorController {
         view.setState(cached);
         this.setTabMode(t.viewMode ?? "edit");
         this.queueDocStats(cached.doc.toString());
+        this.applySelectionStats(cached);
         view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
         this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
         this.onDocumentReady?.();
@@ -483,6 +514,7 @@ export class EditorController {
       noteOpenTrace.mark("view.setState done");
       this.setTabMode(t.viewMode ?? "edit");
       this.queueDocStats(text);
+      this.applySelectionStats(state);
       // Reset scroll asynchronously on the next animation frame so CodeMirror's
       // setState does not trigger a forced synchronous layout/reflow during showTab.
       requestAnimationFrame(() => {
@@ -693,6 +725,8 @@ export class EditorController {
       clearTimeout(this.selectionTimer);
       this.selectionTimer = null;
     }
+    clearTimeout(this.selectionStatsTimer);
+    this.selectionStatsTimer = undefined;
     this.view?.destroy();
     this.view = null;
   }
