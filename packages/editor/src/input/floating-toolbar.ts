@@ -22,7 +22,7 @@ import {
  * offering instant Markdown formatting (bold, italic, strikethrough,
  * inline code, highlight, link, heading).
  *
- * Self-hides when selection collapses or editor blurs.
+ * Self-hides when selection collapses.
  * Dispatches pure CM6 transactions preserving selection bounds.
  */
 
@@ -31,6 +31,8 @@ export interface ToolbarAction {
   label: string;
   iconHtml: string;
   run: (view: EditorView) => boolean;
+  /** Insert a divider before this action's button. */
+  dividerBefore?: boolean;
 }
 
 export const TOOLBAR_ACTIONS: ToolbarAction[] = [
@@ -75,6 +77,7 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
     label: "Heading",
     iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"></path><path d="M6 4v16"></path><path d="M18 4v16"></path></svg>`,
     run: formatHeading,
+    dividerBefore: true,
   },
 ];
 
@@ -150,9 +153,9 @@ export class FloatingToolbarPlugin implements PluginValue {
   }
 
   private createButtons(): void {
-    TOOLBAR_ACTIONS.forEach((action, index) => {
+    TOOLBAR_ACTIONS.forEach((action) => {
       // Add divider before heading
-      if (index === 6) {
+      if (action.dividerBefore) {
         const divider = document.createElement("span");
         divider.className = "cm-floating-toolbar-divider";
         this.dom.appendChild(divider);
@@ -166,12 +169,15 @@ export class FloatingToolbarPlugin implements PluginValue {
       btn.setAttribute("aria-label", action.label);
       btn.innerHTML = action.iconHtml;
 
-      btn.addEventListener("mousedown", (e) => {
+      const activate = (e: Event) => {
         e.preventDefault();
         e.stopPropagation();
         action.run(this.view);
         this.updatePosition();
-      });
+      };
+
+      btn.addEventListener("mousedown", activate);
+      btn.addEventListener("click", activate);
 
       this.dom.appendChild(btn);
     });

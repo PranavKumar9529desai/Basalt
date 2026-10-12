@@ -84,36 +84,6 @@ export function wrapSelection(
   return true;
 }
 
-/**
- * Toggle or cycle a line prefix at the start of the line containing the selection.
- */
-export function applyToLineStart(view: EditorView, prefix: string): boolean {
-  const { from } = view.state.selection.main;
-  const line = view.state.doc.lineAt(from);
-
-  if (line.text.startsWith(prefix)) {
-    view.dispatch({
-      changes: {
-        from: line.from,
-        to: line.from + prefix.length,
-        insert: "",
-      },
-      userEvent: "format.linePrefix",
-    });
-  } else {
-    view.dispatch({
-      changes: {
-        from: line.from,
-        to: line.from,
-        insert: prefix,
-      },
-      userEvent: "format.linePrefix",
-    });
-  }
-  view.focus();
-  return true;
-}
-
 /** Toggle bold formatting (`**`). */
 export function formatBold(view: EditorView): boolean {
   return wrapSelection(view, "**");
@@ -193,20 +163,22 @@ export function formatHeading(view: EditorView): boolean {
   const currentLevel = match[1].length;
   const matchLen = match[0].length;
 
-  if (currentLevel >= 3) {
-    // Cycle back to plain text
-    view.dispatch({
-      changes: { from: line.from, to: line.from + matchLen, insert: "" },
-      userEvent: "format.heading",
-    });
+  let newPrefix: string;
+  if (currentLevel <= 2) {
+    // H1 -> H2, H2 -> H3
+    newPrefix = `${"#".repeat(currentLevel + 1)} `;
+  } else if (currentLevel === 3) {
+    // H3 -> plain text
+    newPrefix = "";
   } else {
-    // Increment heading level (H1 -> H2 -> H3)
-    const newPrefix = `${"#".repeat(currentLevel + 1)} `;
-    view.dispatch({
-      changes: { from: line.from, to: line.from + matchLen, insert: newPrefix },
-      userEvent: "format.heading",
-    });
+    // H4-H6 -> H1 (wrap, never delete)
+    newPrefix = "# ";
   }
+
+  view.dispatch({
+    changes: { from: line.from, to: line.from + matchLen, insert: newPrefix },
+    userEvent: "format.heading",
+  });
 
   view.focus();
   return true;
