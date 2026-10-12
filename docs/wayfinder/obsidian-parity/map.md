@@ -34,7 +34,7 @@ Deliver true native parity for the top high-demand Obsidian community plugins cu
 
 | # | Title | GitHub Issue | Type | Blocked by | Status |
 |---|---|---|---|---|---|
-| T1 | Advanced Tables: Spreadsheet Formulas, Column Reordering, Sorting & CSV Export | [#32](https://github.com/PranavKumar9529desai/Basalt/issues/32) | task | — | open |
+| T1 | Advanced Tables: Spreadsheet Formulas, Column Reordering, Sorting & CSV Export | [#32](https://github.com/PranavKumar9529desai/Basalt/issues/32) | task | — | closed |
 | T2 | Periodic Notes: 5-Period Cadence, Week-Gutter Trigger & Chronological Traversal | [#33](https://github.com/PranavKumar9529desai/Basalt/issues/33) | task | — | open |
 | T3 | Tasks: Recurrence Auto-Cloning on Completion & DAG Dependency Resolution | [#34](https://github.com/PranavKumar9529desai/Basalt/issues/34) | task | — | open |
 | T4 | Dataview: Inline Metadata Fields (`Key:: Value`) & Calendar Query Support | [#35](https://github.com/PranavKumar9529desai/Basalt/issues/35) | task | — | open |
@@ -49,3 +49,4 @@ Map issue: [#31](https://github.com/PranavKumar9529desai/Basalt/issues/31) (`way
 
 - (2026-10-12, planning) Verified live codebase reality: `crates/basalt-tables` is the DQL Dataview engine, NOT the markdown table editor; `features/templates` implements Obsidian core Templates, not Templater or Periodic Notes.
 - (2026-10-12, planning) Established clean modular file structure invariant: all new features must be separated into dedicated submodules rather than appending code to existing monolithic files.
+- (2026-10-12, resolved) T1 Advanced Tables closed: c6f5f3ff + e44ce6e8 on feat/obsidian-parity. moveColumn, sortRowsByColumn, tableToCsv, evaluateTableFormulas implemented in packages/editor/src/tables/. 22 palette commands, 20 unit tests, full review loop remediated.
