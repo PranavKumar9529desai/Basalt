@@ -228,7 +228,11 @@ fn is_atx_heading(line: &str) -> bool {
     if line.len() - trimmed.len() > 3 {
         return false;
     }
-    let hashes = trimmed.as_bytes().iter().take_while(|&&b| b == b'#').count();
+    let hashes = trimmed
+        .as_bytes()
+        .iter()
+        .take_while(|&&b| b == b'#')
+        .count();
     if hashes == 0 || hashes > 6 {
         return false;
     }
@@ -338,7 +342,7 @@ fn parse_fm_blocks<'a>(inner: &[&'a str]) -> (Vec<&'a str>, Vec<FmBlock<'a>>) {
             }
             Some(key) => {
                 // First key: blanks before it stay put, never travel.
-                prefix.extend(blanks.drain(..));
+                prefix.append(&mut blanks);
                 blocks.push(FmBlock {
                     key: key.to_string(),
                     lines: vec![line],
@@ -346,7 +350,7 @@ fn parse_fm_blocks<'a>(inner: &[&'a str]) -> (Vec<&'a str>, Vec<FmBlock<'a>>) {
             }
             None => {
                 if let Some(block) = blocks.last_mut() {
-                    block.lines.extend(blanks.drain(..));
+                    block.lines.append(&mut blanks);
                     block.lines.push(line);
                 } else {
                     prefix.push(line);
@@ -470,7 +474,10 @@ mod tests {
         // Keys travel with their leading blank, so 'a' moves in front of 'b'
         // carrying its blank line with it.
         assert_eq!(out, "---\n\na: 1\nb: 2\n---\n");
-        assert_eq!(lint_note("---\na: 1\n\nb: 2\n---\n", &o).into_owned(), "---\na: 1\n\nb: 2\n---\n");
+        assert_eq!(
+            lint_note("---\na: 1\n\nb: 2\n---\n", &o).into_owned(),
+            "---\na: 1\n\nb: 2\n---\n"
+        );
     }
 
     #[test]

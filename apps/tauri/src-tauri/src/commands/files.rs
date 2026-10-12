@@ -9,8 +9,8 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use basalt_vault::linter::{lint_note, LintOptions};
 use super::common::{canonical_md_path, index_upsert};
+use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Resolve a vault-relative path to its canonical absolute form (the
 /// frontend can't — it only holds the vault root inside React context).

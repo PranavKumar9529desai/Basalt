@@ -94,6 +94,16 @@ const DEFAULTS = {
   tabSize: "2" as "2" | "4" | "tab",
   /** Vim modal editing keybindings (Editor). */
   vimMode: false as boolean,
+  /** Strip trailing whitespace on save; hard line breaks preserved (Editor). */
+  lintTrailingWhitespace: true as boolean,
+  /** Collapse blank runs to one blank on save (Editor). */
+  lintCollapseBlankLines: true as boolean,
+  /** Ensure blank lines around headings on save (Editor). */
+  lintHeadingSpacing: true as boolean,
+  /** Normalize `*`/`+` bullets to `-` on save (Editor). */
+  lintListMarkers: false as boolean,
+  /** Sort top-level frontmatter keys on save (Editor). */
+  lintYamlSort: false as boolean,
   /** Where newly created notes are saved (Files & links). */
   defaultNoteLocation: "vault-root" as
     | "vault-root"

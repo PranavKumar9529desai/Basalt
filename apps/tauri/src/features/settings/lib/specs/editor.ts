@@ -70,4 +70,43 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     type: "toggle",
     keywords: ["vim", "modal", "vi"],
   },
+  {
+    key: "lintTrailingWhitespace",
+    name: "Lint: trim trailing whitespace",
+    description:
+      "Strip trailing spaces and tabs on save. Lines ending in two or more spaces (hard line breaks) are preserved.",
+    type: "toggle",
+    keywords: ["lint", "trailing", "whitespace", "save"],
+  },
+  {
+    key: "lintCollapseBlankLines",
+    name: "Lint: collapse blank lines",
+    description:
+      "Collapse runs of blank lines to a single blank on save. Fenced code blocks are preserved byte-exact.",
+    type: "toggle",
+    keywords: ["lint", "blank", "lines", "spacing", "save"],
+  },
+  {
+    key: "lintHeadingSpacing",
+    name: "Lint: blank lines around headings",
+    description:
+      "Ensure one blank line before and after Markdown headings on save.",
+    type: "toggle",
+    keywords: ["lint", "heading", "spacing", "save"],
+  },
+  {
+    key: "lintListMarkers",
+    name: "Lint: normalize list markers",
+    description: "Convert asterisk and plus bullets to dashes on save.",
+    type: "toggle",
+    keywords: ["lint", "list", "bullet", "marker", "save"],
+  },
+  {
+    key: "lintYamlSort",
+    name: "Lint: sort frontmatter keys",
+    description:
+      "Sort top-level YAML frontmatter keys alphabetically on save, preserving multi-line values.",
+    type: "toggle",
+    keywords: ["lint", "frontmatter", "yaml", "sort", "save"],
+  },
 ];
