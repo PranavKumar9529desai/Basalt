@@ -15,6 +15,9 @@ export function StatusBar() {
   const statusBarItems = Object.values(statusBarMap);
   const activeNote = useActiveNoteStore((s) => s.activeNote);
   const docStats = useActiveNoteStore((s) => s.docStats);
+  const selectionStats = useActiveNoteStore((s) => s.selectionStats);
+  // Selection counts override document totals while a selection is live.
+  const stats = selectionStats ?? docStats;
 
   return (
     <footer
@@ -23,15 +26,15 @@ export function StatusBar() {
     >
       <div className="flex items-center gap-4">
         <span className="text-[11px] opacity-70">Ready</span>
-        {activeNote && docStats && (
+        {activeNote && stats && (
           <div className="flex items-center gap-3 text-[11px] text-[var(--sat-text-muted)] font-normal">
             <span data-testid="status-word-count">
-              {docStats.words.toLocaleString()}{" "}
-              {docStats.words === 1 ? "word" : "words"}
+              {stats.words.toLocaleString()}{" "}
+              {stats.words === 1 ? "word" : "words"}
             </span>
             <span data-testid="status-character-count">
-              {docStats.characters.toLocaleString()}{" "}
-              {docStats.characters === 1 ? "character" : "characters"}
+              {stats.characters.toLocaleString()}{" "}
+              {stats.characters === 1 ? "character" : "characters"}
             </span>
           </div>
         )}
