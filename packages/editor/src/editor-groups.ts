@@ -36,6 +36,7 @@ import {
 import { search } from "@codemirror/search";
 import { fencesKeymap } from "./input/fences";
 import { tableNavigationKeymap } from "./input/table-navigation";
+import { outlinerKeymap } from "./input/outliner-keymap";
 import { tableCursorExtension } from "./input/table-cursor";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
@@ -252,15 +253,17 @@ export function createEditorExtensionGroups(
       // Keymap hierarchy (ordered by precedence):
       // 1. Enter-based code fence sealing (fencesKeymap)
       // 2. Table cell navigation (tableNavigationKeymap: Tab/Shift-Tab/Enter in tables)
-      // 3. Section and block folding (foldKeymap)
-      // 4. Undo/redo history (historyKeymap)
-      // 5. Markdown list continuation and deletion (markdownKeymap)
-      // 6. Paired bracket deletion (closeBracketsKeymap)
-      // 7. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
-      // 8. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      // 3. Outliner list operations (outlinerKeymap: Tab/Shift-Tab/Mod-Shift-Arrows/Alt-Arrows/Mod-Enter in lists)
+      // 4. Section and block folding (foldKeymap)
+      // 5. Undo/redo history (historyKeymap)
+      // 6. Markdown list continuation and deletion (markdownKeymap)
+      // 7. Paired bracket deletion (closeBracketsKeymap)
+      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
+      // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
         ...tableNavigationKeymap,
+        ...outlinerKeymap,
         ...foldKeymap,
         ...historyKeymap,
         ...markdownKeymap,
