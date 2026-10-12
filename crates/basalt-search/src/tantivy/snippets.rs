@@ -12,11 +12,17 @@ pub struct TermMatcher {
 impl TermMatcher {
     /// Build from the query terms. Returns `None` if empty or unbuildable.
     pub fn new(query_terms: &[&str]) -> Option<TermMatcher> {
+        Self::new_case(query_terms, false)
+    }
+
+    /// Build with explicit case handling. `case_sensitive` matches exact
+    /// case — used by the `Aa` search toggle; default stays insensitive.
+    pub fn new_case(query_terms: &[&str], case_sensitive: bool) -> Option<TermMatcher> {
         if query_terms.is_empty() {
             return None;
         }
         AhoCorasick::builder()
-            .ascii_case_insensitive(true)
+            .ascii_case_insensitive(!case_sensitive)
             .match_kind(aho_corasick::MatchKind::LeftmostLongest)
             .build(query_terms)
             .ok()
@@ -104,6 +110,22 @@ pub fn extract_file_matches(
             merged.push(h);
         }
 
+        out.push(build_line_match(&lines, idx, line, merged, context_lines));
+    }
+
+    out
+}
+
+/// Shared line-window builder: mega-line clamping + context lines + LineMatch.
+/// Both the term-automaton and regex paths funnel through here so the shape
+/// never drifts between modes.
+fn build_line_match(
+    lines: &[&str],
+    idx: usize,
+    line: &str,
+    merged: Vec<Highlight>,
+    context_lines: usize,
+) -> LineMatch {
         // Edge-Case 2: Mega-Line Preview Clamping.
         // Clamp preview lines longer than 250 characters around match bounds.
         let total_chars = if line.is_ascii() {
@@ -192,18 +214,64 @@ pub fn extract_file_matches(
             })
             .collect();
 
-        out.push(LineMatch {
+        LineMatch {
             line_number: line_no,
             text,
             highlights,
             context_before,
             context_after,
-        });
-    }
-
-    out
+        }
 }
 
+/// Regex snippet extraction: same line-window shape as [`extract_file_matches`],
+/// with highlights from `re` find-matches instead of the term automaton.
+/// Zero-width matches are skipped (they would loop forever as empty ranges).
+pub fn extract_regex_matches(
+    body: &str,
+    re: &regex::Regex,
+    max_matches: usize,
+    context_lines: usize,
+) -> Vec<LineMatch> {
+    if body.is_empty() {
+        return vec![];
+    }
+    let lines: Vec<&str> = body
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let mut out = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        if out.len() >= max_matches {
+            break;
+        }
+        let char_byte: Vec<usize> = line.char_indices().map(|(b, _)| b).collect();
+        let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
+        let mut raw: Vec<Highlight> = re
+            .find_iter(line)
+            .filter(|m| !m.is_empty())
+            .map(|m| Highlight {
+                start: byte_to_char(m.start()),
+                end: byte_to_char(m.end()),
+            })
+            .collect();
+        if raw.is_empty() {
+            continue;
+        }
+        raw.sort_unstable_by_key(|h| h.start);
+        let mut merged: Vec<Highlight> = Vec::with_capacity(raw.len());
+        for h in raw {
+            if let Some(last) = merged.last_mut() {
+                if h.start <= last.end {
+                    last.end = last.end.max(h.end);
+                    continue;
+                }
+            }
+            merged.push(h);
+        }
+        out.push(build_line_match(&lines, idx, line, merged, context_lines));
+    }
+    out
+}
 #[cfg(test)]
 mod tests {
     use super::*;

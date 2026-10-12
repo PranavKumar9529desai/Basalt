@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { IconPencil, IconPhotoOff } from "@tabler/icons-react";
+import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
 export interface DrawingPreviewProps {
   path: string;
@@ -18,7 +19,7 @@ const previewCache = new Map<string, string>();
  * Rich vector SVG preview for Excalidraw drawings (.excalidraw and .excalidraw.md)
  * rendered directly inside the search modal preview pane.
  */
-export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
+export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewProps) {
   const [themeMode, setThemeMode] = useState<"light" | "dark">(detectTheme);
 
   useEffect(() => {
@@ -83,7 +84,7 @@ export function DrawingPreview({ path, matchText }: DrawingPreviewProps) {
             <div className="flex items-center gap-1 max-w-[260px] truncate text-[10px] bg-[var(--sat-surface-3)] px-2 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
               <span className="text-[var(--sat-text-muted)]">Matched:</span>
               <span className="font-semibold text-[var(--sat-text-primary)] truncate">
-                {matchText}
+                <HighlightedText text={matchText} query={query} />
               </span>
             </div>
           )}

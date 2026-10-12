@@ -29,10 +29,7 @@ export function buildDecorations(
     if (from >= line.from && to <= line.to && from < to) {
       ranges.push(
         Decoration.mark({
-          attributes: {
-            style:
-              "background: var(--sat-accent-primary); color: var(--sat-text-inverse); border-radius: 2px;",
-          },
+          class: "cm-search-match-inline",
         }).range(from, to),
       );
     }

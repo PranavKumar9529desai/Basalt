@@ -1,6 +1,7 @@
+import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
-import { IconFileSearch, IconSearch } from "@tabler/icons-react";
+import { IconFileSearch, IconSearch, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { commandInputClassName } from "@workspace/ui/components/ui/command";
@@ -12,7 +13,6 @@ import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
 import type { FileMatch, LineMatch, PreviewDeps } from "../types";
-import { useDebouncedCallback } from "@workspace/views";
 
 /** Centered placeholder for an empty pane. */
 function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
@@ -26,7 +26,10 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
 
 interface SearchModalProps {
   /** Called with the matched file path and 1-based line when a result is opened. */
-  onOpen: (path: string, line?: number) => void;
+  onOpen: (
+    path: string,
+    lineOrOptions?: number | { line?: number; split?: boolean },
+  ) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
 }
@@ -50,6 +53,8 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     previewText,
     isPreviewLoading,
     previewError,
+    searchOptions,
+    toggleSearchOption,
   } = useSearchStore();
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -137,24 +142,30 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [isSearchOpen]);
 
-  const debouncedSearch = useDebouncedCallback((q: string) => {
-    void runSearch(q);
-  }, 200);
-
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setSearchQuery(q);
-      debouncedSearch(q);
+      void runSearch(q);
     },
-    [setSearchQuery, debouncedSearch],
+    [setSearchQuery, runSearch],
   );
 
-  const openSelected = useCallback(() => {
-    if (!selectedMatch) return;
-    onOpen(selectedMatch.file.path, selectedMatch.match.lineNumber);
-    closeSearch();
-  }, [selectedMatch, onOpen, closeSearch]);
+  const openSelected = useCallback(
+    (split = false) => {
+      if (!selectedMatch) return;
+      if (split) {
+        onOpen(selectedMatch.file.path, {
+          line: selectedMatch.match.lineNumber,
+          split: true,
+        });
+      } else {
+        onOpen(selectedMatch.file.path, selectedMatch.match.lineNumber);
+      }
+      closeSearch();
+    },
+    [selectedMatch, onOpen, closeSearch],
+  );
 
   // Stable row handler — passed through to memoized rows so a selection
   // change doesn't re-create handler identity and defeat the memo.
@@ -175,13 +186,36 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         e.preventDefault();
         searchSelectPrev();
       } else if (e.key === "Escape") {
-        closeSearch();
+        // First press clears the query, second dismisses the modal.
+        if (searchQuery !== "") {
+          setSearchQuery("");
+          void runSearch("");
+        } else {
+          closeSearch();
+        }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        openSelected();
+        openSelected(e.ctrlKey || e.metaKey);
+      } else if (e.key === "Tab") {
+        // Cycle focus input → results list → back to input. The preview
+        // pane is read-only (no focusable controls) so it is skipped.
+        e.preventDefault();
+        if (e.shiftKey) {
+          inputRef.current?.focus();
+        } else {
+          scrollRef.current?.focus();
+        }
       }
     },
-    [searchSelectNext, searchSelectPrev, closeSearch, openSelected],
+    [
+      searchSelectNext,
+      searchSelectPrev,
+      searchQuery,
+      setSearchQuery,
+      runSearch,
+      closeSearch,
+      openSelected,
+    ],
   );
 
   return (
@@ -219,11 +253,65 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 "text-[12px] text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]",
               )}
             />
+            {searchQuery !== "" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  setSearchQuery("");
+                  void runSearch("");
+                  inputRef.current?.focus();
+                }}
+                aria-label="Clear search query"
+                className="h-6 w-6 shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+              >
+                <IconX className="size-3.5" />
+              </Button>
+            )}
             {showCount && (
               <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
                 {totalMatches} shown · {searchTotalHits} files matched
               </span>
             )}
+            <fieldset className="flex shrink-0 items-center gap-0.5 border-0 m-0 p-0" aria-label="Search options">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => toggleSearchOption("caseSensitive")}
+                aria-label="Match case"
+                aria-pressed={!!searchOptions.caseSensitive}
+                title="Match case (Aa)"
+                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.caseSensitive ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
+              >
+                Aa
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => toggleSearchOption("wholeWord")}
+                aria-label="Match whole word"
+                aria-pressed={!!searchOptions.wholeWord}
+                title="Match whole word"
+                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.wholeWord ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
+              >
+                W
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => toggleSearchOption("regex")}
+                aria-label="Use regular expression"
+                aria-pressed={!!searchOptions.regex}
+                title="Use regular expression (.*)"
+                className={`h-6 w-6 text-[11px] font-semibold ${searchOptions.regex ? "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]" : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"}`}
+              >
+                .*
+              </Button>
+            </fieldset>
           </div>
           <div className="flex items-center justify-center gap-2 px-4 py-3 text-center">
             {selectedMatch && (
@@ -244,11 +332,12 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           <div
             ref={scrollRef}
             id="search-result-list"
+            tabIndex={0}
             // Virtualized result rows require an ARIA listbox container rather than native select.
             // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
             role="listbox"
             aria-label="Search results"
-            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll"
+            className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {searchError ? (
               <EmptyPane

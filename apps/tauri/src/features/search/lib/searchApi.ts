@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { basename, stemOf } from "@workspace/ui";
 
-import type { FileMatch, FileResult, SearchContentResult } from "../types";
+import type { FileMatch, FileResult, SearchContentResult, SearchOptions } from "../types";
 
 /** Per-slice sequence guard for stale async responses. */
 export interface SeqGuard {
@@ -53,8 +53,9 @@ export const canCreateSwitcher = (
 export const searchContent = (
   query: string,
   limit: number,
+  options?: SearchOptions,
 ): Promise<SearchContentResult> =>
-  invoke<SearchContentResult>("search_content", { query, limit });
+  invoke<SearchContentResult>("search_content", { query, limit, options });
 
 /** Nucleo fuzzy file search for the quick switcher. */
 export const searchFiles = (

@@ -19,7 +19,6 @@ import { label, segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
 import { LeafIcon } from "./LeafIcon";
-import { useDebouncedCallback } from "@workspace/views";
 
 export interface QuickSwitcherOpenOptions {
   split?: boolean;
@@ -277,10 +276,6 @@ export function QuickSwitcher({
     }
   }, [isSwitcherOpen]);
 
-  const debouncedSwitcher = useDebouncedCallback((q: string) => {
-    void runSwitcher(q);
-  }, 180);
-
   // Keep the selected row visible without stealing focus from the input.
   useEffect(() => {
     rowVirtualizer.scrollToIndex(switcherSelectedIndex, { align: "auto" });
@@ -290,9 +285,9 @@ export function QuickSwitcher({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setSwitcherQuery(q);
-      debouncedSwitcher(q);
+      void runSwitcher(q);
     },
-    [setSwitcherQuery, debouncedSwitcher],
+    [setSwitcherQuery, runSwitcher],
   );
   const handleCreate = useCallback(async () => {
     if (isCreating) return;

@@ -54,6 +54,22 @@ pub struct FileMatch {
     /// Matching lines, in document order.
     pub matches: Vec<LineMatch>,
 }
+/// Query-time search flags from the search bar toggles (`Aa`, whole-word,
+/// regex). All default off: prefix + typo-tolerant + case-insensitive.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchOptions {
+    /// Exact-term match instead of prefix + typo-tolerant fuzzy.
+    #[serde(default)]
+    pub whole_word: bool,
+    /// Match exact case (post-filtered on the stored body — the index itself
+    /// is lowercased, so this narrows rather than re-queries).
+    #[serde(default)]
+    pub case_sensitive: bool,
+    /// Treat the whole query as one regex (tantivy `RegexQuery` per field).
+    #[serde(default)]
+    pub regex: bool,
+}
 /// Top-level result of `search_content`.
 ///
 /// `total_hits` is the total number of matching documents, returned instantly by

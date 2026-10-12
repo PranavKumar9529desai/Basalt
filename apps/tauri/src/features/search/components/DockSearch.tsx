@@ -27,7 +27,6 @@ import { useSearchStore } from "../store";
 import { countMatches } from "../lib/searchApi";
 import type { FileMatch } from "../types";
 import { LeafIcon } from "./LeafIcon";
-import { useDebouncedCallback } from "@workspace/views";
 
 interface DockSearchProps {
   onOpenNote: (path: string, line?: number) => void;
@@ -53,23 +52,21 @@ export function DockSearch({
     toggleDockCollapseAll,
     toggleDockShowMoreContext,
     clearDockSearch,
+    searchOptions,
+    toggleSearchOption,
   } = useSearchStore();
 
   const [copied, setCopied] = useState(false);
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>(
     {},
   );
-  const debouncedSearch = useDebouncedCallback((q: string) => {
-    void runDockSearch(q);
-  }, 150);
-
   const handleQueryChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const q = e.target.value;
       setDockSearchQuery(q);
-      debouncedSearch(q);
+      void runDockSearch(q);
     },
-    [setDockSearchQuery, debouncedSearch],
+    [setDockSearchQuery, runDockSearch],
   );
 
   const handleKeyDown = useCallback(
@@ -198,6 +195,58 @@ export function DockSearch({
               title="Show more context"
             >
               <IconNotes size={14} />
+            </Button>
+            <span className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleSearchOption("caseSensitive")}
+              title="Match case (Aa)"
+              aria-label="Match case"
+              aria-pressed={!!searchOptions.caseSensitive}
+              className={cn(
+                "h-6 w-6 text-[11px] font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+                searchOptions.caseSensitive
+                  ? "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]"
+                  : "text-[var(--sat-text-muted)]",
+              )}
+            >
+              Aa
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleSearchOption("wholeWord")}
+              title="Match whole word"
+              aria-label="Match whole word"
+              aria-pressed={!!searchOptions.wholeWord}
+              className={cn(
+                "h-6 w-6 text-[11px] font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+                searchOptions.wholeWord
+                  ? "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]"
+                  : "text-[var(--sat-text-muted)]",
+              )}
+            >
+              W
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => toggleSearchOption("regex")}
+              title="Use regular expression (.*)"
+              aria-label="Use regular expression"
+              aria-pressed={!!searchOptions.regex}
+              className={cn(
+                "h-6 w-6 text-[11px] font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+                searchOptions.regex
+                  ? "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]"
+                  : "text-[var(--sat-text-muted)]",
+              )}
+            >
+              .*
             </Button>
 
             <DropdownMenu>

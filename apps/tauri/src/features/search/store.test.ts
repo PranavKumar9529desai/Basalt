@@ -96,6 +96,7 @@ describe("useSearchStore", () => {
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_content", {
         query: "needle",
         limit: 20,
+        options: {},
       });
       expect(useSearchStore.getState().searchResults).toEqual([
         content("a.md", "A"),

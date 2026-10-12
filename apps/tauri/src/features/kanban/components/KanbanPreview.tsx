@@ -168,7 +168,7 @@ export function KanbanPreview({
         <div className="mx-auto max-w-md flex flex-col gap-2">
           <div className="flex items-center justify-between pb-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--sat-text-secondary)]">
-              {currentLane.title}
+              <HighlightedText text={currentLane.title} query={query} />
             </span>
             <span className="text-[11px] text-[var(--sat-text-muted)]">
               {currentCards.length}{" "}
@@ -239,7 +239,7 @@ export function KanbanPreview({
                           key={t}
                           className="rounded bg-[var(--sat-accent-primary)]/10 px-1.5 py-0.5 text-[10px] text-[var(--sat-accent-primary)] font-medium"
                         >
-                          #{t}
+                          #<HighlightedText text={t} query={query} />
                         </span>
                       ))}
                     </div>

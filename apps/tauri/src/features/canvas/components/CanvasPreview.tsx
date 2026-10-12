@@ -253,10 +253,12 @@ export function CanvasPreview({
                   size={16}
                   className="text-[var(--sat-accent-primary)]"
                 />
-                <span className="font-medium truncate">{currentNode.file}</span>
+                <span className="font-medium truncate">
+                  <HighlightedText text={currentNode.file} query={query} />
+                </span>
                 {currentNode.subpath && (
                   <span className="text-[11px] text-[var(--sat-text-muted)]">
-                    #{currentNode.subpath}
+                    #<HighlightedText text={currentNode.subpath} query={query} />
                   </span>
                 )}
               </div>
@@ -265,13 +267,19 @@ export function CanvasPreview({
             {currentNode.type === "link" && (
               <div className="flex items-center gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-3 text-xs text-[var(--sat-accent-primary)]">
                 <IconLink size={16} />
-                <span className="truncate underline">{currentNode.url}</span>
+                <span className="truncate underline">
+                  <HighlightedText text={currentNode.url} query={query} />
+                </span>
               </div>
             )}
 
             {currentNode.type === "group" && (
               <div className="text-xs text-[var(--sat-text-secondary)] italic">
-                Group container: {currentNode.label || "Unnamed group"}
+                Group container:{" "}
+                <HighlightedText
+                  text={currentNode.label || "Unnamed group"}
+                  query={query}
+                />
               </div>
             )}
           </div>

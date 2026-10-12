@@ -46,9 +46,43 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind
     let body = match kind {
         LeafKind::Canvas => extract_text_from_json(content).join("\n"),
         LeafKind::Drawing => parse_drawing_content(content).text_elements.join("\n"),
+        LeafKind::Kanban => extract_kanban_text(content),
         _ => content.to_string(),
     };
     (body, kind)
+}
+
+/// Kanban boards index as lane titles + card text, not raw board markdown.
+/// Falls back to raw content when the board fails to parse (malformed file).
+fn extract_kanban_text(content: &str) -> String {
+    let Ok(board) = basalt_kanban::parse_kanban(content) else {
+        return content.to_string();
+    };
+    let mut lines = Vec::new();
+    for lane in &board.lanes {
+        if !lane.title.is_empty() {
+            lines.push(lane.title.clone());
+        }
+        for entry in &lane.entries {
+            match entry {
+                basalt_kanban::LaneEntry::Card(card) => {
+                    lines.push(card.title_raw.clone());
+                    lines.extend(card.lines.iter().cloned());
+                }
+                basalt_kanban::LaneEntry::Raw(raw) => {
+                    let trimmed = raw.trim();
+                    if !trimmed.is_empty() {
+                        lines.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+    }
+    if lines.is_empty() {
+        content.to_string()
+    } else {
+        lines.join("\n")
+    }
 }
 
 /// Frontmatter tags when the vault's metadata declares them, otherwise the
@@ -192,8 +226,18 @@ impl SearchState {
     /// plus `total_hits` — the total number of matching documents, from tantivy's
     /// `Count` collector (instant, independent of vault size).
     pub fn search_content(&mut self, query: &str, limit: usize) -> SearchContentResult {
+        self.search_content_with_options(query, limit, basalt_types::SearchOptions::default())
+    }
+
+    /// Full-text search with query-time flags (whole-word, case, regex).
+    pub fn search_content_with_options(
+        &mut self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+    ) -> SearchContentResult {
         self.flush_best_effort();
-        let (files, total_docs) = match self.tantivy.search(query, limit) {
+        let (files, total_docs) = match self.tantivy.search_with_options(query, limit, opts) {
             Ok(r) => r,
             Err(e) => {
                 eprintln!("[search] tantivy error: {e}");

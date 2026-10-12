@@ -44,6 +44,13 @@ export interface SearchContentResult {
   files: FileMatch[];
 }
 
+/** Query-time flags from the search bar toggles. All default off. */
+export interface SearchOptions {
+  wholeWord?: boolean;
+  caseSensitive?: boolean;
+  regex?: boolean;
+}
+
 /** One result from `search_files` (nucleo fuzzy file switcher). */
 export interface FileResult {
   path: string;

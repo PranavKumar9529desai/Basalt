@@ -8,7 +8,7 @@ import {
   searchContent,
   searchFiles,
 } from "./lib/searchApi";
-import type { FileMatch, FileResult, SearchSortOrder } from "./types";
+import type { FileMatch, FileResult, SearchOptions, SearchSortOrder } from "./types";
 
 interface SearchStore {
   isSearchOpen: boolean;
@@ -23,6 +23,7 @@ interface SearchStore {
   isPreviewLoading: boolean;
   previewError: string | null;
   previewCache: Record<string, string>;
+  searchOptions: SearchOptions;
 
   openSearch: () => void;
   /** Open search with a pre-filled query (tag clicks, link suggestions). */
@@ -46,6 +47,7 @@ interface SearchStore {
   setDockSearchQuery: (query: string) => void;
   runDockSearch: (query: string) => Promise<void>;
   setDockSortOrder: (order: SearchSortOrder) => void;
+  toggleSearchOption: (key: keyof SearchOptions) => void;
   toggleDockCollapseAll: () => void;
   toggleDockShowMoreContext: () => void;
   clearDockSearch: () => void;
@@ -206,7 +208,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 20),
+      fetch: (q) => searchContent(q, 20, get().searchOptions),
       selection: {
         field: "searchSelectedIndex",
         count: (s) => countMatches(s.searchResults),
@@ -237,7 +239,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     set,
     get,
     {
-      fetch: (q) => searchContent(q, 100),
+      fetch: (q) => searchContent(q, 100, get().searchOptions),
       // No selection for dock search.
       onSkip: () => ({
         dockSearchResults: [],
@@ -306,6 +308,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     isPreviewLoading: false,
     previewError: null,
     previewCache: {},
+    searchOptions: {},
 
     openSearch: () => {
       searchChannel.invalidate();
@@ -391,6 +394,15 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     runDockSearch: (query) => dockChannel.run(query),
 
     setDockSortOrder: (order) => set({ dockSortOrder: order }),
+    toggleSearchOption: (key) => {
+      set((s) => ({
+        searchOptions: { ...s.searchOptions, [key]: !s.searchOptions[key] },
+      }));
+      // Re-run active searches so the toggles take effect immediately.
+      const { searchQuery, dockSearchQuery } = get();
+      if (searchQuery.trim()) void get().runSearch(searchQuery);
+      if (dockSearchQuery.trim()) void get().runDockSearch(dockSearchQuery);
+    },
     toggleDockCollapseAll: () =>
       set((s) => ({ dockCollapseAll: !s.dockCollapseAll })),
     toggleDockShowMoreContext: () =>

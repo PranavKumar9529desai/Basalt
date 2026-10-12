@@ -1,9 +1,11 @@
 use std::path::Path;
 
-use super::snippets::{extract_file_matches, TermMatcher};
+use super::snippets::{extract_file_matches, extract_regex_matches, TermMatcher};
 use tantivy::collector::{Count, TopDocs};
 use tantivy::directory::MmapDirectory;
-use tantivy::query::{BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, TermQuery};
+use tantivy::query::{
+    BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery,
+};
 use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
 
@@ -242,7 +244,23 @@ impl TantivyIndex {
     /// plus the total number of matching documents via tantivy's `Count` collector.
     /// Per-query cost is therefore O(limit), independent of how many files match.
     pub fn search(&self, query_str: &str, limit: usize) -> Result<(Vec<FileMatch>, u64)> {
+        self.search_with_options(query_str, limit, basalt_types::SearchOptions::default())
+    }
+
+    /// Search with query-time flags (whole-word, case-sensitive, regex).
+    /// Default path stays prefix + typo-tolerant + case-insensitive.
+    pub fn search_with_options(
+        &self,
+        query_str: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+    ) -> Result<(Vec<FileMatch>, u64)> {
         let searcher = self.reader.searcher();
+
+        // Regex mode: one pattern across all text fields, no word splitting.
+        if opts.regex {
+            return self.search_regex(query_str, limit, &searcher);
+        }
 
         let words: Vec<String> = query_str
             .split_whitespace()
@@ -269,13 +287,16 @@ impl TantivyIndex {
             }
             let tags_term = Term::from_field_text(self.tags_field, tag);
             // 1-letter prefix explosion prevention (ADR-035):
-            let tag_q: Box<dyn Query> = if tag.chars().count() < 2 {
+            let tag_q: Box<dyn Query> = if opts.whole_word || tag.chars().count() < 2 {
                 Box::new(TermQuery::new(
                     tags_term,
                     IndexRecordOption::WithFreqsAndPositions,
                 ))
             } else {
-                Box::new(FuzzyTermQuery::new_prefix(tags_term, 0, true))
+                // Typo tolerance for 4+ char tags (distance 1); shorter tags
+                // stay exact-prefix to avoid term explosion on huge vaults.
+                let dist = if tag.chars().count() >= 4 { 1 } else { 0 };
+                Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true))
             };
             clauses.push((Occur::Must, tag_q));
         }
@@ -289,8 +310,9 @@ impl TantivyIndex {
 
             // 1-letter prefix explosion prevention (ADR-035):
             let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-
-            if word.chars().count() < 2 {
+            // Whole-word mode shares the exact-TermQuery path with the
+            // 1-letter explosion guard (ADR-035): no prefix, no fuzz, no stems.
+            if opts.whole_word || word.chars().count() < 2 {
                 field_clauses.push((
                     Occur::Should,
                     Box::new(BoostQuery::new(
@@ -316,20 +338,24 @@ impl TantivyIndex {
                     )),
                 ));
             } else {
+                // Typo tolerance: 4+ char words get edit distance 1 (matches
+                // "borow" → "borrow"); shorter words stay exact-prefix to keep
+                // the term dictionary from exploding (ADR-035).
+                let dist = if word.chars().count() >= 4 { 1 } else { 0 };
                 field_clauses.push((
                     Occur::Should,
                     Box::new(BoostQuery::new(
-                        Box::new(FuzzyTermQuery::new_prefix(title_term, 0, true)),
+                        Box::new(FuzzyTermQuery::new_prefix(title_term, dist, true)),
                         3.0,
                     )),
                 ));
                 field_clauses.push((
                     Occur::Should,
-                    Box::new(FuzzyTermQuery::new_prefix(body_term, 0, true)),
+                    Box::new(FuzzyTermQuery::new_prefix(body_term, dist, true)),
                 ));
                 field_clauses.push((
                     Occur::Should,
-                    Box::new(FuzzyTermQuery::new_prefix(tags_term, 0, true)),
+                    Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true)),
                 ));
 
                 // If word stems to a shorter or different root, also match the stemmed root
@@ -339,13 +365,13 @@ impl TantivyIndex {
                     field_clauses.push((
                         Occur::Should,
                         Box::new(BoostQuery::new(
-                            Box::new(FuzzyTermQuery::new_prefix(stemmed_title_term, 0, true)),
+                            Box::new(FuzzyTermQuery::new_prefix(stemmed_title_term, dist, true)),
                             3.0,
                         )),
                     ));
                     field_clauses.push((
                         Occur::Should,
-                        Box::new(FuzzyTermQuery::new_prefix(stemmed_body_term, 0, true)),
+                        Box::new(FuzzyTermQuery::new_prefix(stemmed_body_term, dist, true)),
                     ));
                 }
             }
@@ -377,10 +403,11 @@ impl TantivyIndex {
         for w in &fulltext {
             terms.push(w);
         }
-        // Build the case-insensitive matcher once for the whole query, then reuse
-        // it across every result doc (avoids rebuilding the AhoCorasick automaton
-        // per document — ADR-023 §2.5).
-        let matcher = TermMatcher::new(&terms);
+        // Build the matcher once for the whole query, then reuse it across
+        // every result doc (avoids rebuilding the AhoCorasick automaton per
+        // document — ADR-023 §2.5). `case_sensitive` narrows highlights to
+        // exact-case matches; the index itself stays lowercased.
+        let matcher = TermMatcher::new_case(&terms, opts.case_sensitive);
         const MAX_MATCHES_PER_FILE: usize = 30;
         const CONTEXT_LINES: usize = 4;
 
@@ -416,6 +443,99 @@ impl TantivyIndex {
             // Read the kind stored at index time. Re-classifying here would
             // use the extracted body, not the file, and miss the frontmatter
             // that marks a `.excalidraw.md` note as a drawing.
+            let leaf_kind = basalt_types::LeafKind::from_str(
+                doc.get_first(self.leaf_kind_field)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("markdown"),
+            );
+
+            results.push(FileMatch {
+                path,
+                title,
+                leaf_kind,
+                score,
+                matches,
+            });
+        }
+
+        Ok((results, total_docs))
+    }
+
+    /// Regex mode: the whole query is one pattern matched against title (3×
+    /// boost), body, and tags via tantivy `RegexQuery` per field, OR'd. No
+    /// word splitting — `bor+ow` matches the token "borrow" and nothing else.
+    ///
+    /// Index terms are lowercased by the `en_stem` tokenizer, so the query
+    /// pattern is made case-insensitive (`(?i)`) and the stored-body snippet
+    /// regex is built with `case_insensitive(true)` — both sides agree.
+    /// Invalid patterns (e.g. `[`) return no results rather than an error:
+    /// the user keeps typing until the pattern compiles.
+    ///
+    /// ponytail: regex snippets stay case-insensitive even when the `Aa`
+    /// toggle is on — a case-sensitive regex mode would need a post-filter
+    /// pass over each matched body; add when a user actually asks.
+    pub fn search_regex(
+        &self,
+        pattern: &str,
+        limit: usize,
+        searcher: &tantivy::Searcher,
+    ) -> Result<(Vec<FileMatch>, u64)> {
+        // Snippet-side regex doubles as the validity gate. tantivy's fst
+        // automaton rejects a few constructs the `regex` crate accepts; both
+        // error paths return empty results.
+        let snippet_re = match regex::RegexBuilder::new(pattern)
+            .case_insensitive(true)
+            .build()
+        {
+            Ok(re) => re,
+            Err(_) => return Ok((vec![], 0)),
+        };
+
+        let query_pattern = format!("(?i){pattern}");
+        let title_q = RegexQuery::from_pattern(&query_pattern, self.title_field);
+        let body_q = RegexQuery::from_pattern(&query_pattern, self.body_field);
+        let tags_q = RegexQuery::from_pattern(&query_pattern, self.tags_field);
+        let (Ok(title_q), Ok(body_q), Ok(tags_q)) = (title_q, body_q, tags_q) else {
+            return Ok((vec![], 0));
+        };
+        let query = BooleanQuery::new(vec![
+            (Occur::Should, Box::new(BoostQuery::new(Box::new(title_q), 3.0))),
+            (Occur::Should, Box::new(body_q)),
+            (Occur::Should, Box::new(tags_q)),
+        ]);
+
+        let (top_docs, total_docs) =
+            searcher.search(&query, &(TopDocs::with_limit(limit), Count))?;
+        let total_docs = total_docs as u64;
+
+        const MAX_MATCHES_PER_FILE: usize = 30;
+        const CONTEXT_LINES: usize = 4;
+
+        let mut results = Vec::with_capacity(top_docs.len());
+        for (score, doc_address) in top_docs {
+            let doc: TantivyDocument = searcher.doc(doc_address)?;
+            let path = doc
+                .get_first(self.path_field)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let title = doc
+                .get_first(self.title_field)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let body = doc
+                .get_first(self.body_field)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+
+            let matches = if body.is_empty() {
+                vec![]
+            } else {
+                extract_regex_matches(&body, &snippet_re, MAX_MATCHES_PER_FILE, CONTEXT_LINES)
+            };
+
             let leaf_kind = basalt_types::LeafKind::from_str(
                 doc.get_first(self.leaf_kind_field)
                     .and_then(|v| v.as_str())
@@ -819,6 +939,106 @@ mod tests {
         assert_eq!(idx.doc_count(), 1);
         let (results, _) = idx.search("hello", 10).unwrap();
         assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn test_typo_tolerance_dist_one() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/borrow.md",
+            "borrow",
+            "The borrow checker enforces ownership rules.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        // "borow" is one edit from "borrow"; 4+ chars → distance 1 applies.
+        let (results, total) = idx.search("borow", 10).unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/borrow.md");
+    }
+
+    #[test]
+    fn test_whole_word_excludes_prefix_and_stem_matches() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/pack.md",
+            "pack",
+            "Pack the bags.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/package.md",
+            "package",
+            "The package arrived.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let opts = basalt_types::SearchOptions {
+            whole_word: true,
+            ..Default::default()
+        };
+        let (results, _) = idx.search_with_options("pack", 10, opts).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/pack.md");
+
+        // Default mode still prefix-matches both.
+        let (results, _) = idx.search("pack", 10).unwrap();
+        assert_eq!(results.len(), 2);
+    }
+
+    #[test]
+    fn test_regex_mode_matches_and_rejects_bad_pattern() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "/vault/borrow.md",
+            "borrow",
+            "The borrow checker enforces rules.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.update_document(
+            "/vault/other.md",
+            "other",
+            "Nothing relevant here.",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let opts = basalt_types::SearchOptions {
+            regex: true,
+            ..Default::default()
+        };
+
+        // "bor+ow" matches the token "borrow" and nothing else.
+        let (results, total) = idx.search_with_options("bor+ow", 10, opts).unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/borrow.md");
+        // Snippets are highlighted by the regex on the stored body.
+        assert!(results[0]
+            .matches
+            .iter()
+            .any(|m| !m.highlights.is_empty()));
+
+        // Invalid pattern → empty results, not an error.
+        let (bad_results, bad_total) = idx.search_with_options("[", 10, opts).unwrap();
+        assert_eq!(bad_total, 0);
+        assert!(bad_results.is_empty());
     }
 }
 
