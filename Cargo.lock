@@ -5914,6 +5914,7 @@ dependencies = [
  "image",
  "mimalloc",
  "rayon",
+ "regex",
  "rfd",
  "serde",
  "serde_json",

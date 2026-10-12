@@ -92,7 +92,8 @@ use commands::{
     read_template, reindex_vault, rename_note, rename_path, reorganize_assets, resolve_note_kind,
     resolve_path, run_plugin_command, run_query, save_attachment, save_bookmarks, save_calendar, save_canvas,
     save_drawing, save_kanban, save_note, search_content, search_files, serialize_drawing,
-    set_plugin_enabled, set_setting, set_vault, set_workspace_key, toggle_task, update_task,
+    set_plugin_enabled, set_setting, set_vault, set_workspace_key, tag_delete, tag_rename,
+    toggle_task, update_task,
     write_dev_report, dev_console,
 };
 
@@ -359,6 +360,8 @@ pub fn run() {
             move_paths,
             rename_note,
             rename_path,
+            tag_rename,
+            tag_delete,
             search_content,
             search_files,
             write_dev_report, dev_console,
