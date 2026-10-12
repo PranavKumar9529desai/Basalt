@@ -11,11 +11,13 @@ use basalt_tables::QueryResult;
 use basalt_tables::{
     collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
 };
-use basalt_task::{
-    build_task_line, next_in_cycle, parse_task_line, priority_from_name, status_from_name,
-    status_symbol, OwnedSignifiers, TaskLineParts, TaskOverrides, DEFAULT_STATUS_CYCLE,
-};
 use crate::core::write_choke::WriteState;
+use basalt_types::TaskStatus;
+use basalt_task::{
+    build_task_line, next_in_cycle, next_recurrence_due, parse_task_line, priority_from_name,
+    status_from_name, status_symbol, TaskLineParts, TaskOverrides,
+    OwnedSignifiers, DEFAULT_STATUS_CYCLE,
+};
 use serde::Deserialize;
 use tauri::State;
 
@@ -174,7 +176,33 @@ fn toggle_task_blocking(
             ..Default::default()
         },
     ));
-    let new_content = replace_line(&content, line_number, &new_line);
+    let mut new_content = replace_line(&content, line_number, &new_line);
+
+    // When a recurring task is marked done, spawn the next occurrence
+    // directly below. The clone keeps description/priority/tags/recurrence
+    // but gets a fresh Todo status, the next due date, and cleared
+    // done/cancelled dates.
+    if next == TaskStatus::Done {
+        if let Some(rule_text) = &parsed.signifiers.recurrence {
+            if let Some(next_due) = next_recurrence_due(
+                parsed.signifiers.due,
+                rule_text,
+                parsed.signifiers.recurrence_when_done,
+            ) {
+                let next_task_line = build_task_line(&TaskLineParts::from_parsed(
+                    &parsed,
+                    TaskOverrides {
+                        status: Some(TaskStatus::Todo),
+                        due: Some(Some(next_due.as_str())),
+                        done: Some(None),
+                        cancelled: Some(None),
+                        ..Default::default()
+                    },
+                ));
+                new_content = insert_line_after(&new_content, line_number, &next_task_line);
+            }
+        }
+    }
 
     write_and_reindex(&abs, &new_content, &path, &st)?;
 
@@ -240,9 +268,10 @@ fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()>
             scheduled: clearable(input.scheduled.as_deref()),
             start: clearable(input.start.as_deref()),
             recurrence: clearable(input.recurrence.as_deref()),
+            done: None,
+            cancelled: None,
             tags: Some(&tags),
-        },
-    ));
+        },));
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 
@@ -319,6 +348,26 @@ fn replace_line(content: &str, line_number: usize, new_line: &str) -> String {
             out.push_str(new_line);
         } else {
             out.push_str(line);
+        }
+    }
+    out
+}
+/// Insert a new line after the given 1-indexed line, preserving EOL style.
+fn insert_line_after(content: &str, line_number: usize, new_line: &str) -> String {
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut out = String::with_capacity(content.len() + new_line.len() + eol.len());
+    for (idx, line) in content.lines().enumerate() {
+        if idx > 0 {
+            out.push_str(eol);
+        }
+        out.push_str(line);
+        if idx + 1 == line_number {
+            out.push_str(eol);
+            out.push_str(new_line);
         }
     }
     out

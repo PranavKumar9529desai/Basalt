@@ -268,3 +268,46 @@ fn dql_task_query_filters_and_limits() {
     assert_eq!(result_limit.rows.len(), 2);
     assert_total(&result_limit, 5);
 }
+#[test]
+fn task_query_filters_by_blocked_and_blocking() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "notes/dag.md",
+        r#"# Tasks DAG
+- [ ] Task 1 🆔 t1
+- [ ] Task 2 ⛔ t1 🆔 t2
+- [x] Task 3 🆔 t3
+- [ ] Task 4 ⛔ t3
+"#,
+    );
+
+    // Filter blocked tasks (t2 is blocked because t1 is incomplete; t4 is NOT blocked because t3 is done)
+    let query_blocked = TaskQuery {
+        filters: vec![TaskFilter {
+            field: "is_blocked".into(),
+            op: "equals".into(),
+            value: "true".into(),
+        }],
+        sorts: vec![],
+        groups: vec![],
+        limit: None,
+    };
+    let result_blocked = execute_task_query(&vault, Some(&query_blocked)).unwrap();
+    assert_eq!(result_blocked.rows.len(), 1);
+    assert_eq!(first_row_desc(&result_blocked.rows[0]), "Task 2");
+
+    // Filter blocking tasks (t1 is blocking because t2 depends on it and t1 is incomplete)
+    let query_blocking = TaskQuery {
+        filters: vec![TaskFilter {
+            field: "is_blocking".into(),
+            op: "equals".into(),
+            value: "true".into(),
+        }],
+        sorts: vec![],
+        groups: vec![],
+        limit: None,
+    };
+    let result_blocking = execute_task_query(&vault, Some(&query_blocking)).unwrap();
+    assert_eq!(result_blocking.rows.len(), 1);
+    assert_eq!(first_row_desc(&result_blocking.rows[0]), "Task 1");
+}

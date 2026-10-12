@@ -97,6 +97,18 @@ fn collect_where_task_filters(expr: &Expr, filters: &mut Vec<TaskFilter>) {
                         op: "not_done".into(),
                         value: "".into(),
                     });
+                } else if name == "blocked" || name == "is_blocked" {
+                    filters.push(TaskFilter {
+                        field: "is_blocked".into(),
+                        op: "equals".into(),
+                        value: "false".into(),
+                    });
+                } else if name == "blocking" || name == "is_blocking" {
+                    filters.push(TaskFilter {
+                        field: "is_blocking".into(),
+                        op: "equals".into(),
+                        value: "false".into(),
+                    });
                 }
             }
         }
@@ -107,6 +119,18 @@ fn collect_where_task_filters(expr: &Expr, filters: &mut Vec<TaskFilter>) {
                     field: "status".into(),
                     op: "done".into(),
                     value: "".into(),
+                });
+            } else if name == "blocked" || name == "is_blocked" {
+                filters.push(TaskFilter {
+                    field: "is_blocked".into(),
+                    op: "equals".into(),
+                    value: "true".into(),
+                });
+            } else if name == "blocking" || name == "is_blocking" {
+                filters.push(TaskFilter {
+                    field: "is_blocking".into(),
+                    op: "equals".into(),
+                    value: "true".into(),
                 });
             }
         }
