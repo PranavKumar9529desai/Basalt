@@ -48,8 +48,7 @@ const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
-/** Returns the ISO 8601 week-numbering year and week number. */
-export function getIsoWeekInfo(date: Date): { year: number; week: number } {
+function getIsoWeekInfo(date: Date): { year: number; week: number } {
   const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const dayNr = (target.getDay() + 6) % 7 + 1;
   target.setDate(target.getDate() - dayNr + 4);

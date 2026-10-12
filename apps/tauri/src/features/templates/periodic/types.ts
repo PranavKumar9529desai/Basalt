@@ -25,10 +25,3 @@ export interface PeriodicContext {
   /** Week start day: 0 for Sunday, 1 for Monday (defaults to 1 / Monday). */
   weekStartDay?: number;
 }
-
-export interface PeriodicSettingKeys {
-  enabledKey: string;
-  folderKey: string;
-  formatKey: string;
-  templateKey: string;
-}
