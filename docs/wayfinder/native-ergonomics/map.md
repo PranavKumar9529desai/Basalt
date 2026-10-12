@@ -30,10 +30,11 @@ Deliver the top 6 high-demand Obsidian editor and workflow capabilities natively
 | T2 | Outliner Keymaps & List Subtree Operations | task | — | open |
 | T3 | Floating Editing Toolbar on Text Selection | task | T2 | open |
 | T4 | Recent Files LRU Dock View & Palette Switcher | task | — | open |
-| T5 | Fast Vault Note Linter on Save | task | — | open |
+| T5 | Fast Vault Note Linter on Save | task | — | closed |
 | T6 | Tag Wrangler: Vault-wide Tag Rename & Merge | task | — | open |
 
 ## Decisions so far
 
 - (2026-10-12, planning) Reject un-sandboxed Obsidian JS compatibility layer based on empirical download statistics and malware risk.
 - (2026-10-12, planning) Implement the 6 high-volume editor utilities natively in Basalt.
+- (2026-10-12, T5 closed) Pure Rust linter in `crates/basalt-vault/src/linter.rs` (5 rules) wired into `save_note` write choke point with live CM6 doc mirror-back and editor settings toggles.

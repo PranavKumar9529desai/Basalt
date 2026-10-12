@@ -1,7 +1,7 @@
 # T5: Fast Vault Note Linter on Save
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -23,4 +23,4 @@ Full parity (80 plus rules) is out of scope for one person. Ship the five highes
 
 ## Resolution
 
-Unresolved.
+Chosen: 5 deterministic save-time rules in `crates/basalt-vault/src/linter.rs` (`trailing_whitespace`, `collapse_blank_lines`, `heading_spacing`, `list_markers`, `yaml_sort`) with frontmatter and code-fence protection, sublist indentation preservation, and trailing newline preservation. Wired into `save_note` write choke point in `apps/tauri/src-tauri/src/commands/files.rs`, with frontend mirror-back to live CM6 doc in `EditorController.ts`, and 5 settings toggles in Editor settings. 17 unit tests in `basalt-vault` plus controller characterization tests pass.
