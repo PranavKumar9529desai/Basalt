@@ -137,8 +137,7 @@ pub fn create_untitled_kanban(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = PathBuf::from(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(PathBuf::from(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
@@ -164,8 +163,7 @@ pub fn create_untitled_kanban(
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
-    let abs_path = file_path
-        .canonicalize()
+    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
         .to_string_lossy()
         .to_string();

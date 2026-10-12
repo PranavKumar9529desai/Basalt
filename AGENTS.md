@@ -292,6 +292,14 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 - **Search**: Tantivy BM25 full-text + Nucleo fuzzy search.
 - **Boot & indexing**: Two-tier instant boot via `VaultDb` (redb) ACID cache with generation-checked readiness.
 - **Plugin host**: WASM Component Model runtime (`plugins/host/`).
+## 9. Cross-Platform Packaging & Windows Runtime Invariants
+
+- 🚫 NEVER assume the Tauri/Cargo bundler ships non-binary runtime assets (`.dat`, `.pak`, `.bin`, `locales/`). Every native runtime file (e.g. CEF `icudtl.dat`, `v8_context_snapshot.bin`, `*.pak`) MUST be explicitly declared in `tauri.conf.json` → `bundle.resources` or staged by `build.rs` behind `#[cfg(windows)]`.
+- 🚫 Changing backend deps, native libs, or the webview runtime without auditing all 3 targets (Linux, macOS, Windows) is a hard error.
+- On Windows release builds `#![windows_subsystem = "windows"]` detaches stdout/stderr: early-boot failures MUST surface via `platform::show_startup_error` (crash log + native dialog, `platform.rs` seam), never a silent exit.
+- Internal paths (note ids, wikilinks, cache keys) MUST use forward-slash virtual paths; native separators only at the OS fs boundary. Rust code MUST use `basalt_types::path_utils::canonicalize` (dunce-backed, strips `\\?\` UNC prefixes) — never bare `Path::canonicalize`.
+- A task touching build config, packaging, or native runtimes is NOT complete until the Windows bundle/CI job passes.
+
 ## Quick Reference: Where Does It Go?
 
 | I need to...                          | Put it in...                                                                |

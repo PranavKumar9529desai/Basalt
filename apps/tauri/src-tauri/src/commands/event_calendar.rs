@@ -118,8 +118,7 @@ fn create_untitled_calendar_impl(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = PathBuf::from(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(PathBuf::from(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     // No parent given → `Calendars/` (created on demand like kanban parents).

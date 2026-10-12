@@ -55,3 +55,6 @@ tempfile = "3"
 chrono = "0.4"
 tauri-plugin-clipboard-manager = "3.0.0-alpha"
 ureq = "3.4.2"
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.16", default-features = false }

@@ -75,8 +75,7 @@ pub fn read_template_impl(
 
     let vault_root = canonical_vault_path(state)?;
     let candidate = vault_root.join(template_folder(settings)).join(name);
-    let canonical = candidate
-        .canonicalize()
+    let canonical = basalt_types::path_utils::canonicalize(&candidate)
         .map_err(|_| AppError::Io(format!("template not found: {name}")))?;
     ensure_inside_vault(&canonical, &vault_root)?;
     if !canonical.is_file() {

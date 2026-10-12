@@ -21,4 +21,5 @@ pub mod single_instance;
 pub mod theme_surface;
 pub mod watcher;
 pub mod workspace;
+pub mod vault_dirs;
 pub mod write_choke;

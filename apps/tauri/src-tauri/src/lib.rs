@@ -15,6 +15,7 @@ pub use core::app_state;
 pub use core::cache;
 pub use core::config;
 pub use core::watcher;
+pub use core::vault_dirs;
 pub use core::workspace;
 
 pub use app_state::AppState;
@@ -398,6 +399,8 @@ pub fn run() {
                         .to_owned(),
                 _ => error.to_string(),
             };
+            #[cfg(target_os = "windows")]
+            platform::show_startup_error(&reason);
             eprintln!("Basalt failed to start: {reason}");
             std::process::exit(1);
         });

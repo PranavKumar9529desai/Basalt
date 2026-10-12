@@ -191,8 +191,7 @@ pub fn create_note(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = Path::new(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
@@ -216,8 +215,7 @@ pub fn create_untitled_note(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = Path::new(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;

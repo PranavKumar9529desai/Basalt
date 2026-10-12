@@ -40,15 +40,13 @@ pub fn move_paths(
         ));
     }
 
-    let destination_path = destination_path
-        .canonicalize()
+    let destination_path = basalt_types::path_utils::canonicalize(&destination_path)
         .map_err(|e| AppError::Io(format!("invalid destination: {e}")))?;
     ensure_inside_vault(&destination_path, &vault_root)?;
 
     let mut source_pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
     for raw_source in &source_paths {
-        let source = Path::new(raw_source)
-            .canonicalize()
+        let source = basalt_types::path_utils::canonicalize(Path::new(raw_source))
             .map_err(|e| AppError::Io(format!("invalid source path '{raw_source}': {e}")))?;
         ensure_inside_vault(&source, &vault_root)?;
 

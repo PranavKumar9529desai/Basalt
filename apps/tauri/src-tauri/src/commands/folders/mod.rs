@@ -92,8 +92,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
     let mut canonical: Vec<PathBuf> = Vec::new();
     for raw in raw_paths {
-        let abs = Path::new(&raw)
-            .canonicalize()
+        let abs = basalt_types::path_utils::canonicalize(Path::new(&raw))
             .map_err(|e| AppError::Io(format!("invalid path '{raw}': {e}")))?;
         ensure_inside_vault(&abs, &vault_root)?;
         if !abs.exists() {

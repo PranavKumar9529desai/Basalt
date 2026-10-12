@@ -44,8 +44,7 @@ pub fn rename_path(
 fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<RenamePathResult> {
     let vault_root = canonical_vault_path(state)?;
 
-    let old_abs = Path::new(path)
-        .canonicalize()
+    let old_abs = basalt_types::path_utils::canonicalize(Path::new(path))
         .map_err(|e| AppError::Io(format!("invalid path '{path}': {e}")))?;
     ensure_inside_vault(&old_abs, &vault_root)?;
     if !old_abs.exists() {

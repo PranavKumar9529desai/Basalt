@@ -32,8 +32,7 @@ pub fn open_or_create_note_impl(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = Path::new(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
@@ -43,8 +42,7 @@ pub fn open_or_create_note_impl(
         basalt_types::path_utils::resolve_creation_path(&parent_dir, None, &name, false)?;
     let clean_name = file_name.trim_end_matches(".md").to_string();
     if file_path.exists() {
-        let abs = file_path
-            .canonicalize()
+        let abs = basalt_types::path_utils::canonicalize(&file_path)
             .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
             .to_string_lossy()
             .to_string();
@@ -92,8 +90,7 @@ mod tests {
     }
 
     fn abs_of(root: &std::path::Path, rel: &str) -> String {
-        root.join(rel)
-            .canonicalize()
+        basalt_types::path_utils::canonicalize(root.join(rel))
             .unwrap()
             .to_string_lossy()
             .to_string()

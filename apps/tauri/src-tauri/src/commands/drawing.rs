@@ -162,16 +162,14 @@ pub fn create_untitled_drawing(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    let vault_root = Path::new(&vault_path_str)
-        .canonicalize()
+    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = match parent.as_deref() {
         Some(rel) if !rel.is_empty() => {
             let candidate = vault_root.join(rel);
             if candidate.exists() {
-                let canonical = candidate
-                    .canonicalize()
+                let canonical = basalt_types::path_utils::canonicalize(&candidate)
                     .map_err(|e| AppError::Io(format!("invalid parent path: {e}")))?;
                 ensure_inside_vault(&canonical, &vault_root)?;
                 canonical
@@ -208,8 +206,7 @@ pub fn create_untitled_drawing(
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
-    let abs_path = file_path
-        .canonicalize()
+    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
         .to_string_lossy()
         .to_string();

@@ -71,14 +71,14 @@ pub fn media_server_url(app: tauri::AppHandle, _state: State<AppState>) -> AppRe
 /// resolve strictly inside `vault_root`. Also rejects non-files and paths
 /// that don't exist.
 fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
-    let root = vault_root.canonicalize().ok()?;
+    let root = basalt_types::path_utils::canonicalize(vault_root).ok()?;
     let candidate = PathBuf::from(target);
     let candidate = if candidate.is_absolute() {
         candidate
     } else {
         root.join(candidate)
     };
-    let canonical = candidate.canonicalize().ok()?;
+    let canonical = basalt_types::path_utils::canonicalize(&candidate).ok()?;
     if canonical.starts_with(&root) && canonical.is_file() {
         Some(canonical)
     } else {

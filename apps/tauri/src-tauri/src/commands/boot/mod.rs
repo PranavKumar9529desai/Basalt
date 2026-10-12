@@ -245,7 +245,7 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
 /// Returns the default parent directory for a new vault (e.g. ~/Documents or ~).
 #[tauri::command]
 pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
-    crate::platform::get_default_vault_parent(&app)
+    crate::vault_dirs::get_default_vault_parent(&app)
 }
 
 #[cfg(test)]
@@ -260,6 +260,6 @@ pub fn create_new_vault(
     state: State<AppState>,
     app: AppHandle,
 ) -> AppResult<BootResult> {
-    let vault_dir = crate::platform::create_vault_folder(&parent_path, &name, &app)?;
+    let vault_dir = crate::vault_dirs::create_vault_folder(&parent_path, &name, &app)?;
     set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state, app)
 }
