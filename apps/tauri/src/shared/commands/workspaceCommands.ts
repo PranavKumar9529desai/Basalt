@@ -155,3 +155,11 @@ commandService.registerCommand("app:open-recent", () => {
   useSearchStore.getState().openSwitcher();
 });
 
+commandService.registerCommand("tags:rename", () => {
+  useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+});
+
+commandService.registerCommand("tags:delete", () => {
+  useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+});
+

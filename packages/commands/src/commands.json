@@ -418,5 +418,17 @@
     "name": "Open theme picker",
     "category": "Appearance",
     "icon": "IconPalette"
+  },
+  {
+    "id": "tags:rename",
+    "name": "Rename tag",
+    "category": "Vault",
+    "icon": "IconPencil"
+  },
+  {
+    "id": "tags:delete",
+    "name": "Delete tag",
+    "category": "Vault",
+    "icon": "IconTrash"
   }
 ]
