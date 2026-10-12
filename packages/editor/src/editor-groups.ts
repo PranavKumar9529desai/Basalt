@@ -37,6 +37,7 @@ import { search } from "@codemirror/search";
 import { fencesKeymap } from "./input/fences";
 import { tableNavigationKeymap } from "./input/table-navigation";
 import { outlinerKeymap } from "./input/outliner-keymap";
+import { floatingToolbarExtension } from "./input/floating-toolbar";
 import { tableCursorExtension } from "./input/table-cursor";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
@@ -245,6 +246,7 @@ export function createEditorExtensionGroups(
       TASK_CHECKBOX_THEME,
       taskListPlugin,
       keyRepeatCoalescingExtension,
+      ...floatingToolbarExtension,
       closeBrackets(),
       bracketMatching(),
       indentOnInput(),
