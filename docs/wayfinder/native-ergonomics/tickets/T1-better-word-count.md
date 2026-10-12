@@ -1,7 +1,7 @@
 # T1: Selection Word and Character Count in StatusBar
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -23,4 +23,4 @@ Basalt already shows document totals in apps/tauri/src/app-shell/StatusBar.tsx v
 
 ## Resolution
 
-Unresolved.
+Implemented `computeSelectionStats` in `apps/tauri/src/features/editor/lib/selectionStats.ts` matching `better-word-count` whitespace-split semantics. Wired into `useActiveNoteStore` as `selectionStats: SelectionStats | null` with 20ms debounced updates in `EditorController.ts` on selection changes. `StatusBar.tsx` dynamically renders selection counts (`selectionStats ?? docStats`) with full characterization tests passing.

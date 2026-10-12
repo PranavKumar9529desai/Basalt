@@ -1,7 +1,7 @@
 # T4: Recent Files LRU Dock View and Palette Switcher
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -23,4 +23,4 @@ Basalt equivalent: active note changes flow through useActiveNoteStore and tab o
 
 ## Resolution
 
-Unresolved.
+Implemented `useRecentsStore` in `apps/tauri/src/features/tabs/store/recents.ts` (bounded 20, dedupe move-to-front, localStorage write-through), `DockRecentFiles.tsx` dock view registered in `viewRegistry`, and `app:open-recent` palette command pre-populating QuickSwitcher via `Overlays.tsx` getRecentPaths. 6 recents + 3 dock characterization tests pass.

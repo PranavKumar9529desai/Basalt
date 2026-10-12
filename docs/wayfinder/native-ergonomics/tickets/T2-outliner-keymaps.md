@@ -1,7 +1,7 @@
 # T2: Outliner Keymaps and List Subtree Operations
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -23,4 +23,4 @@ Basalt editor lives in packages/editor with CM6 compartments. No list-tree opera
 
 ## Resolution
 
-Unresolved.
+Implemented in `packages/editor/src/input/outliner-keymap.ts` and `outliner-mutations.ts` with 4-space CommonMark-compliant indent unit, ListItem/TaskMarker tree guards (code-safe by construction), Tab shift-dedent convention, and Mod-Shift-ArrowUp/Down item movement. 14 characterization tests in `packages/editor/tests/input/outliner-keymap.test.ts` pass (indent round-trips, move round-trips, checkbox toggle, table/fence guards).
