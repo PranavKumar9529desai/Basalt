@@ -11,9 +11,6 @@ use nom::{
     IResult,
 };
 
-// ---------------------------------------------------------------------------
-// Query planning
-// ---------------------------------------------------------------------------
 
 fn query_header(input: &str) -> IResult<&str, (QueryType, bool)> {
     alt((
@@ -29,6 +26,13 @@ fn query_header(input: &str) -> IResult<&str, (QueryType, bool)> {
         ),
         value((QueryType::List, false), tag_no_case("LIST")),
         value((QueryType::Task, false), tag_no_case("TASK")),
+        map(
+            pair(
+                tag_no_case("CALENDAR"),
+                opt(preceded(multispace1, map(simple_expr, Box::new))),
+            ),
+            |(_, expr)| (QueryType::Calendar(expr), false),
+        ),
     ))(input)
 }
 

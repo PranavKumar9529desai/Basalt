@@ -5,6 +5,7 @@ import { usePluginBridge } from "./usePluginBridge";
 import type { AppContextValue } from "./AppProvider";
 import { registerDockCommands } from "./commands/dockCommands";
 import { openDailyNoteAt } from "./useCalendar";
+import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 
 /**
  * Registers vault-level commands that require runtime context (controller,
@@ -40,8 +41,13 @@ export function useShellCommands(ws: AppContextValue) {
         "calendar:open-today",
         () => openDailyNoteAt(new Date(), handlers.current.openNote),
       ],
+      ["periodic:open-weekly", () => void openPeriodicNoteAt("weekly", new Date(), handlers.current.openNote)],
+      ["periodic:open-monthly", () => void openPeriodicNoteAt("monthly", new Date(), handlers.current.openNote)],
+      ["periodic:open-quarterly", () => void openPeriodicNoteAt("quarterly", new Date(), handlers.current.openNote)],
+      ["periodic:open-yearly", () => void openPeriodicNoteAt("yearly", new Date(), handlers.current.openNote)],
+      ["periodic:next-note", () => void navigatePeriodicNote(1, handlers.current.openNote, handlers.current.treeNodes)],
+      ["periodic:prev-note", () => void navigatePeriodicNote(-1, handlers.current.openNote, handlers.current.treeNodes)],
       ["app:new-file", () => handlers.current.controller.createNoteInstant()],
-      ["app:new-canvas", () => handlers.current.controller.createCanvasInstant()],
       [
         "app:new-drawing",
         () => handlers.current.controller.createDrawingInstant(),

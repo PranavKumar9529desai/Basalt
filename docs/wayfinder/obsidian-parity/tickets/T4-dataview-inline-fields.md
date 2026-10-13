@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -40,11 +40,11 @@ Explicit non-goal (record in Resolution if challenged): `dataviewjs` / inline-JS
 
 ## What exactly needs to be done
 
-- [ ] `scan_inline_fields()`: streaming byte scan per line; key = text before `::` back to whitespace/`[`/`(`/line-start (trimmed); value = text after `::` to `]`/`)`/EOL (trimmed); skip empty key/value; no regex dep (house style: memchr byte scan).
-- [ ] Ingestion: call scanner from the metadata pass; store on `FileMetadata.inline_fields`; reindex path (`basalt-vault`) carries them without schema break.
-- [ ] Field resolution: `WHERE Author = "Herbert"`, `TABLE Author`, `SORT rating` resolve inline fields alongside frontmatter keys; define + document precedence (frontmatter > inline).
-- [ ] `CALENDAR` queries: `parse_query` accepts `CALENDAR <date-expr> FROM <source>`; emitter buckets notes by day for the viewed month (mirror Dataview's `file.day` semantics against daily-note filenames/frontmatter dates).
-- [ ] Characterization tests: bare/bold/bracket/paren forms, multi-field line, empty-key rejection, frontmatter-vs-inline precedence, CALENDAR bucketing fixture.
+- [x] `scan_inline_fields()`: streaming byte scan per line; key = text before `::` back to whitespace/`[`/`(`/line-start (trimmed); value = text after `::` to `]`/`)`/EOL (trimmed); skip empty key/value; no regex dep (house style: memchr byte scan).
+- [x] Ingestion: call scanner from the metadata pass; store on `FileMetadata.inline_fields`; reindex path (`basalt-vault`) carries them without schema break.
+- [x] Field resolution: `WHERE Author = "Herbert"`, `TABLE Author`, `SORT rating` resolve inline fields alongside frontmatter keys; define + document precedence (frontmatter > inline).
+- [x] `CALENDAR` queries: `parse_query` accepts `CALENDAR <date-expr> FROM <source>`; emitter buckets notes by day for the viewed month (mirror Dataview's `file.day` semantics against daily-note filenames/frontmatter dates).
+- [x] Characterization tests: bare/bold/bracket/paren forms, multi-field line, empty-key rejection, frontmatter-vs-inline precedence, CALENDAR bucketing fixture.
 
 ## References (primary sources — read before coding)
 
@@ -70,4 +70,4 @@ Explicit non-goal (record in Resolution if challenged): `dataviewjs` / inline-JS
 
 ## Resolution
 
-Unresolved.
+Implemented `scan_inline_fields` in `crates/basalt-parser/src/metadata/inline_fields.rs` with `memchr::memmem` fast-exit, fenced/inline code skipping, and list/checkbox prefix stripping. Extended `FileMetadata` with `inline_fields: Vec<(String, String)>` (`#[serde(default)]`). Added `inline_str_to_typed` in `basalt-types` and `merge_inline_fields` in `crates/basalt-tables/src/page_row.rs` (YAML frontmatter wins over both raw and canonical Dataview keys; duplicate inline keys collapse into `TypedValue::List`). Extended `QueryType::Calendar(Option<Box<Expr>>)` in `basalt-parser` and added `file.day` resolution + day-bucketed `execute_calendar_query` in `basalt-tables`. `dataviewjs` / arbitrary JS execution remains explicitly out of scope for security/sandboxing.

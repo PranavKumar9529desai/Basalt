@@ -12,6 +12,7 @@ members = [
   "crates/basalt-drawing",
   "crates/basalt-kanban",
   "crates/basalt-calendar",
+  "crates/basalt-doc-text",
   "plugins/host",
   "plugins/sdk",
   "apps/tauri/src-tauri",

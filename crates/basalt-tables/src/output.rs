@@ -142,3 +142,68 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
         ),
     }
 }
+
+/// CALENDAR query: evaluate target date expression (defaulting to `file.day`)
+/// per matching row and bucket notes by resolved ISO date (`day`, `count`).
+pub(crate) fn execute_calendar_query(
+    plan: &QueryPlan,
+    rows: &[WorkRow],
+    _total: usize,
+) -> Result<QueryResult, DqlError> {
+    let default_expr = Expr::Field(basalt_parser::query::FieldRef(vec![
+        "file".to_string(),
+        "day".to_string(),
+    ]));
+    let date_expr = match &plan.query_type {
+        basalt_parser::query::QueryType::Calendar(Some(expr)) => expr.as_ref(),
+        _ => &default_expr,
+    };
+
+    let mut day_counts: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for row in rows {
+        let val = eval_to_typed(date_expr, &row.ctx());
+        let date_str = match val {
+            TypedValue::Date { value } => value,
+            TypedValue::DateTime { value } => {
+                value.split('T').next().unwrap_or(&value).to_string()
+            }
+            TypedValue::Text { value } => {
+                let Some(d) = crate::expr::extract_iso_date(&value) else {
+                    continue;
+                };
+                d
+            }
+            _ => continue,
+        };
+        *day_counts.entry(date_str).or_insert(0) += 1;
+    }
+
+    let columns = vec![
+        QueryColumn {
+            name: "day".to_string(),
+            type_: QueryColumnType::Date,
+        },
+        QueryColumn {
+            name: "count".to_string(),
+            type_: QueryColumnType::Number,
+        },
+    ];
+    let data: Vec<Vec<TypedValue>> = day_counts
+        .into_iter()
+        .map(|(day, count)| {
+            vec![
+                TypedValue::Date { value: day },
+                TypedValue::Number {
+                    value: count as f64,
+                },
+            ]
+        })
+        .collect();
+    let matched_total = data.len();
+    Ok(QueryResult {
+        columns,
+        rows: data,
+        total: matched_total,
+    })
+}

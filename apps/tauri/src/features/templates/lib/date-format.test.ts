@@ -33,6 +33,16 @@ describe("formatDate", () => {
     expect(formatDate(new Date(2026, 8, 7, 12, 0), "h A")).toBe("12 PM");
   });
 
+  it("formats periodic notes tokens (weeks, quarters, ISO week-years)", () => {
+    expect(formatDate(NOW, "gggg-[W]ww")).toBe("2026-W37");
+    expect(formatDate(NOW, "YYYY-[Q]Q")).toBe("2026-Q3");
+    expect(formatDate(NOW, "YYYY-MM")).toBe("2026-09");
+    expect(formatDate(NOW, "YYYY")).toBe("2026");
+    // Boundary: 2025-12-31 is Wednesday in week 1 of 2026
+    const endOf2025 = new Date(2025, 11, 31);
+    expect(formatDate(endOf2025, "gggg-[W]ww")).toBe("2026-W01");
+  });
+
   it("passes literal text through and unescapes bracket literals", () => {
     expect(formatDate(NOW, "YYYY-[Q]1")).toBe("2026-Q1");
     expect(formatDate(NOW, "note/YYYY/MM/DD")).toBe("note/2026/09/07");

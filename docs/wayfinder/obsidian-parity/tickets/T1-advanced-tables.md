@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed (completed in `Basalt-wt3` on `feat/obsidian-parity`, commits `c6f5f3ff` + `e44ce6e8` — DO NOT TOUCH in `Basalt-wt4`)
 - **Blocked by**: none
 
 ## Question
@@ -74,4 +74,4 @@ Keep every function pure (`string -> MutationResult | null`), zero CM6 imports b
 
 ## Resolution
 
-Unresolved.
+Resolved in `Basalt-wt3` (`feat/obsidian-parity`, commits `c6f5f3ff`, `e44ce6e8`, GitHub Issue #32 closed). Implemented in `packages/editor/src/tables/`.

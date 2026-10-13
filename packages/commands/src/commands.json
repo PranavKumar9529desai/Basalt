@@ -348,6 +348,42 @@
     "icon": "IconCalendarEvent"
   },
   {
+    "id": "periodic:open-weekly",
+    "name": "Open weekly note",
+    "category": "Periodic notes",
+    "icon": "IconCalendarWeek"
+  },
+  {
+    "id": "periodic:open-monthly",
+    "name": "Open monthly note",
+    "category": "Periodic notes",
+    "icon": "IconCalendarMonth"
+  },
+  {
+    "id": "periodic:open-quarterly",
+    "name": "Open quarterly note",
+    "category": "Periodic notes",
+    "icon": "IconCalendar"
+  },
+  {
+    "id": "periodic:open-yearly",
+    "name": "Open yearly note",
+    "category": "Periodic notes",
+    "icon": "IconCalendar"
+  },
+  {
+    "id": "periodic:next-note",
+    "name": "Open next periodic note",
+    "category": "Periodic notes",
+    "icon": "IconChevronRight"
+  },
+  {
+    "id": "periodic:prev-note",
+    "name": "Open previous periodic note",
+    "category": "Periodic notes",
+    "icon": "IconChevronLeft"
+  },
+  {
     "id": "calendar:open-today",
     "name": "Calendar: Open today's note",
     "category": "Calendar",

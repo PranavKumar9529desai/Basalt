@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { leafRegistry } from "@workspace/views";
-import { LeafIcon } from "./LeafIcon";
+import { getDocumentBadge, LeafIcon } from "./LeafIcon";
 
 describe("LeafIcon", () => {
   beforeAll(() => {
@@ -74,5 +74,15 @@ describe("LeafIcon", () => {
     );
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
+  });
+
+  it("resolves PDF and DOC badges for indexed non-markdown documents", () => {
+    expect(getDocumentBadge("/vault/paper.pdf")).toBe("PDF");
+    expect(getDocumentBadge("/vault/PAPER.PDF")).toBe("PDF");
+    expect(getDocumentBadge("/vault/spec.docx")).toBe("DOC");
+    expect(getDocumentBadge("/vault/deck.pptx")).toBe("DOC");
+    expect(getDocumentBadge("/vault/sheet.xlsx")).toBe("DOC");
+    expect(getDocumentBadge("/vault/notes.odt")).toBe("DOC");
+    expect(getDocumentBadge("/vault/note.md")).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed
 - **Blocked by**: none
 
 ## Question
@@ -37,12 +37,12 @@ OCR (Tesseract/system dep) is explicitly OUT for v1 — native Rust, no system b
 
 ## What exactly needs to be done
 
-- [ ] Evaluate pure-Rust PDF text extraction crates (no system deps, Linux/macOS/Windows clean): candidates historically include `pdf-extract`, `lopdf`, `pdfium`-free options — benchmark on a 500-page PDF; pick smallest correct, NOT most-featured.
-- [ ] `extract_text()`: magic-byte + extension dispatch (`.pdf` first; `.docx/.txt/.md` trivial wins next; images return `None` with a logged skip).
-- [ ] Vault intake: attachment save/import routes extracted text into `update_document` under the attachment path; extracted text cached alongside the index (never re-extract clean files — hash/mtime gate).
-- [ ] Query path: PDF hits return with filename + snippet via existing `snippets.rs`; file-type filter (`.pdf`/`.md`) if the query grammar already supports it, else note as follow-up.
-- [ ] Characterization tests: 1-page PDF fixture → exact text; scanned-image PDF → empty (no crash); 25k-note + 1k-PDF bench shows no boot/index regression; commit-batch behavior unchanged.
-- [ ] HTTP server: explicitly OUT of scope for this ticket (IPC-only stands) — record in Resolution.
+- [x] Evaluate pure-Rust PDF text extraction crates (no system deps, Linux/macOS/Windows clean): candidates historically include `pdf-extract`, `lopdf`, `pdfium`-free options — benchmark on a 500-page PDF; pick smallest correct, NOT most-featured.
+- [x] `extract_text()`: magic-byte + extension dispatch (`.pdf` first; `.docx/.txt/.md` trivial wins next; images return `None` with a logged skip).
+- [x] Vault intake: attachment save/import routes extracted text into `update_document` under the attachment path; extracted text cached alongside the index (never re-extract clean files — hash/mtime gate).
+- [x] Query path: PDF hits return with filename + snippet via existing `snippets.rs`; file-type filter (`.pdf`/`.md`) if the query grammar already supports it, else note as follow-up.
+- [x] Characterization tests: 1-page PDF fixture → exact text; scanned-image PDF → empty (no crash); 25k-note + 1k-PDF bench shows no boot/index regression; commit-batch behavior unchanged.
+- [x] HTTP server: explicitly OUT of scope for this ticket (IPC-only stands) — record in Resolution.
 
 ## References (primary sources — read before coding)
 
@@ -67,4 +67,4 @@ OCR (Tesseract/system dep) is explicitly OUT for v1 — native Rust, no system b
 
 ## Resolution
 
-Unresolved.
+Created `crates/basalt-doc-text/` using pure-Rust `pdf-extract` for PDF text layers and `flate2` ZIP+XML extraction in `office.rs` for `.docx`, `.pptx`, `.xlsx`, and `.odt` with a 50 MiB size cap (`MAX_DOC_BYTES`). Wired `is_office_doc_path` and `is_searchable_path` in `basalt-types`, `prepare_note_batch` in `basalt-vault/src/indexer.rs`, and `apps/tauri/src-tauri/src/core/watcher.rs`. Added `PDF`/`DOC` badges in `LeafIcon.tsx`, `SearchResultRows.tsx`, and `DockSearch.tsx`. OCR (Tesseract) and local HTTP server are explicitly omitted to preserve the zero-system-dependency and IPC-only invariants.

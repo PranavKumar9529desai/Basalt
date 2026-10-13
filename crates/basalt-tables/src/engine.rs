@@ -1,3 +1,4 @@
+use crate::output::execute_calendar_query;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -326,6 +327,7 @@ pub fn execute_query_with_root(
     match plan.query_type {
         QueryType::Table => execute_table_query(&plan, &rows, total),
         QueryType::List => execute_list_query(&rows, total),
+        QueryType::Calendar(_) => execute_calendar_query(&plan, &rows, total),
         QueryType::Task => unreachable!("Task queries handled early"),
     }
 }

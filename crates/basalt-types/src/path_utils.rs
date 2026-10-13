@@ -142,14 +142,27 @@ pub fn is_pdf_path(path: &Path) -> bool {
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
 }
- 
- /// True for file types that receive full-text indexing in Tantivy.
- /// Superset of `is_note_path` — adds PDFs which are indexed but not "notes"
- /// in the vault graph (no leaf, no content classification).
- #[inline]
- pub fn is_searchable_path(path: &Path) -> bool {
-     is_note_path(path) || is_pdf_path(path)
- }
+
+/// True when the path has an Office/ODF document extension (`.docx`, `.pptx`, `.xlsx`, `.odt`).
+#[inline]
+pub fn is_office_doc_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("docx")
+                || ext.eq_ignore_ascii_case("pptx")
+                || ext.eq_ignore_ascii_case("xlsx")
+                || ext.eq_ignore_ascii_case("odt")
+        })
+}
+
+/// True for file types that receive full-text indexing in Tantivy.
+/// Superset of `is_note_path` — adds PDFs and Office/ODF documents which are
+/// indexed for full-text search but not "notes" in the vault graph.
+#[inline]
+pub fn is_searchable_path(path: &Path) -> bool {
+    is_note_path(path) || is_pdf_path(path) || is_office_doc_path(path)
+}
 
 // ---------------------------------------------------------------------------
 // Creation-path resolution (moved from basalt-vault, CONVENTIONS §12.8)

@@ -58,6 +58,12 @@ export const CORE_PLUGINS: CorePluginMeta[] = [
     icon: IconCalendar,
   },
   {
+    id: "periodic-notes",
+    name: "Periodic notes",
+    description: "Weekly, monthly, quarterly, and yearly notes.",
+    icon: IconCalendar,
+  },
+  {
     id: "file-recovery",
     name: "File recovery",
     description: "Local snapshot history.",

@@ -32,14 +32,14 @@ Deliver true native parity for the top high-demand Obsidian community plugins cu
 
 ## Tickets
 
-| # | Title | GitHub Issue | Type | Blocked by | Status |
-|---|---|---|---|---|---|
-| T1 | Advanced Tables: Spreadsheet Formulas, Column Reordering, Sorting & CSV Export | [#32](https://github.com/PranavKumar9529desai/Basalt/issues/32) | task | — | open |
-| T2 | Periodic Notes: 5-Period Cadence, Week-Gutter Trigger & Chronological Traversal | [#33](https://github.com/PranavKumar9529desai/Basalt/issues/33) | task | — | open |
-| T3 | Tasks: Recurrence Auto-Cloning on Completion & DAG Dependency Resolution | [#34](https://github.com/PranavKumar9529desai/Basalt/issues/34) | task | — | open |
-| T4 | Dataview: Inline Metadata Fields (`Key:: Value`) & Calendar Query Support | [#35](https://github.com/PranavKumar9529desai/Basalt/issues/35) | task | — | open |
-| T5 | Omnisearch: Embedded PDF & Document Text Indexing in Tantivy | [#36](https://github.com/PranavKumar9529desai/Basalt/issues/36) | task | — | open |
-| T6 | Excalidraw: `.excalidraw.md` Dual Format & Note Transclusion Frames | [#37](https://github.com/PranavKumar9529desai/Basalt/issues/37) | task | — | open |
+| # | Title | GitHub Issue | Type | Blocked by | Status | Worktree / Owner |
+|---|---|---|---|---|---|---|
+| T1 | Advanced Tables: Spreadsheet Formulas, Column Reordering, Sorting & CSV Export | [#32](https://github.com/PranavKumar9529desai/Basalt/issues/32) | task | — | closed | `Basalt-wt3` (`feat/obsidian-parity`, commits `c6f5f3ff`, `e44ce6e8`) — **DONE, DO NOT TOUCH** |
+| T2 | Periodic Notes: 5-Period Cadence, Week-Gutter Trigger & Chronological Traversal | [#33](https://github.com/PranavKumar9529desai/Basalt/issues/33) | task | — | closed | `Basalt-wt4` (`feat/obsidian-parity-periodic`, commits `eee834ee`, `d5146954`) — **DONE** |
+| T3 | Tasks: Recurrence Auto-Cloning on Completion & DAG Dependency Resolution | [#34](https://github.com/PranavKumar9529desai/Basalt/issues/34) | task | — | closed | `Basalt-wt3` (`feat/obsidian-parity`, commit `b9ab8b37`) — **DONE, DO NOT TOUCH** |
+| T4 | Dataview: Inline Metadata Fields (`Key:: Value`) & Calendar Query Support | [#35](https://github.com/PranavKumar9529desai/Basalt/issues/35) | task | — | closed | `Basalt-wt4` (`feat/obsidian-parity-periodic`) — **DONE** |
+| T5 | Omnisearch: Embedded PDF & Document Text Indexing in Tantivy | [#36](https://github.com/PranavKumar9529desai/Basalt/issues/36) | task | — | closed | `Basalt-wt4` (`feat/obsidian-parity-periodic`) — **DONE** |
+| T6 | Excalidraw: `.excalidraw.md` Dual Format & Note Transclusion Frames | [#37](https://github.com/PranavKumar9529desai/Basalt/issues/37) | task | — | closed | `Basalt-wt3` (`feat/obsidian-parity`, commit `166e2128`) — **DONE, DO NOT TOUCH** |
 
 Map issue: [#31](https://github.com/PranavKumar9529desai/Basalt/issues/31) (`wayfinder:map`). Local `tickets/*.md` mirror the issue bodies; the GitHub issue is canonical once work starts.
 
@@ -49,3 +49,8 @@ Map issue: [#31](https://github.com/PranavKumar9529desai/Basalt/issues/31) (`way
 
 - (2026-10-12, planning) Verified live codebase reality: `crates/basalt-tables` is the DQL Dataview engine, NOT the markdown table editor; `features/templates` implements Obsidian core Templates, not Templater or Periodic Notes.
 - (2026-10-12, planning) Established clean modular file structure invariant: all new features must be separated into dedicated submodules rather than appending code to existing monolithic files.
+- (2026-10-12, resolved in `Basalt-wt3`) T1 Advanced Tables (#32) closed: `c6f5f3ff` + `e44ce6e8` on `feat/obsidian-parity`. `moveColumn`, `sortRowsByColumn`, `tableToCsv`, `evaluateTableFormulas` implemented in `packages/editor/src/tables/`.
+- (2026-10-12, resolved in `Basalt-wt4`) T2 Periodic Notes (#33) closed: `eee834ee` + `d5146954` on `feat/obsidian-parity-periodic`. 5-period cadence, `expandPeriodicTemplate`, `stepDate`, `usePeriodicNotes`, week-number gutter in `CalendarView.tsx`.
+- (2026-10-13, resolved in `Basalt-wt3`) T3 Tasks Recurrence (#34) closed: `b9ab8b37` on `feat/obsidian-parity`. Recurrence engine (`parse_recurrence_rule` + `calculate_next_occurrence`), `toggle_task_blocking` auto-cloning, and DAG `is_blocked`/`is_blocking` filters in `basalt-tables`.
+- (2026-10-13, resolved in `Basalt-wt4`) T4 Dataview Inline Fields (#35) and T5 Omnisearch PDF/Office Document Indexing (#36) closed on `feat/obsidian-parity-periodic`: `scan_inline_fields` in `basalt-parser`, `merge_inline_fields` + `file.day` + `CALENDAR` day-bucketing in `basalt-tables`, pure-Rust PDF (`pdf-extract`) + Office/ODF (`flate2` ZIP+XML) extraction in `basalt-doc-text`, `prepare_note_batch` & `watcher.rs` integration, and `PDF`/`DOC` search badges.
+- (2026-10-13, resolved in `Basalt-wt3`) T6 Excalidraw Note Transclusion Frames (#37) closed: `166e2128` on `feat/obsidian-parity`. Verified `.excalidraw.md` shell round-trip already implemented in `crates/basalt-drawing/src/obsidian/serialize.rs`; added `apps/tauri/src/features/drawing/transclusion/` (`types.ts`, `loader.ts`, `FrameNode.tsx`, `transclusion.test.tsx`), `ExcalidrawWrapper.tsx` overlay, and `lib/export.ts` rasterization.

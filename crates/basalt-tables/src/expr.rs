@@ -185,6 +185,29 @@ pub fn field_value(field: &FieldRef, ctx: &EvalCtx) -> TypedValue {
     }
 }
 
+/// Extract the first `YYYY-MM-DD` date substring from `s`, if present.
+pub(crate) fn extract_iso_date(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    if bytes.len() < 10 {
+        return None;
+    }
+    for window in bytes.windows(10) {
+        if window[4] == b'-'
+            && window[7] == b'-'
+            && window[0..4].iter().all(|b| b.is_ascii_digit())
+            && window[5..7].iter().all(|b| b.is_ascii_digit())
+            && window[8..10].iter().all(|b| b.is_ascii_digit())
+        {
+            if let Ok(sub) = std::str::from_utf8(window) {
+                if basalt_types::parse_date_ts(sub).is_some() {
+                    return Some(sub.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Resolve a field against a single page (the pre-group row shape).
 fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
     if field.0.is_empty() {
@@ -209,6 +232,38 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                     return TypedValue::Text {
                         value: page.folder().to_string(),
                     }
+                }
+                "day" => {
+                    if let Some(d) = extract_iso_date(page.name()) {
+                        return TypedValue::Date { value: d };
+                    }
+                    for (k, v) in &page.frontmatter {
+                        if k == "date" || k == "day" {
+                            match v {
+                                TypedValue::Date { value } => {
+                                    return TypedValue::Date {
+                                        value: value.clone(),
+                                    };
+                                }
+                                TypedValue::DateTime { value } => {
+                                    return TypedValue::Date {
+                                        value: value
+                                            .split('T')
+                                            .next()
+                                            .unwrap_or(value)
+                                            .to_string(),
+                                    };
+                                }
+                                TypedValue::Text { value } => {
+                                    if let Some(d) = extract_iso_date(value) {
+                                        return TypedValue::Date { value: d };
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    return TypedValue::Null;
                 }
                 "tags" => {
                     return TypedValue::List {
@@ -475,6 +530,9 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
     for f in &plan.fields {
         collect_expr_fields(&f.expr, &mut fields);
     }
+    if let basalt_parser::query::QueryType::Calendar(Some(expr)) = &plan.query_type {
+        collect_expr_fields(expr, &mut fields);
+    }
 
     // Commands (WHERE, SORT, GROUP BY, FLATTEN)
     for cmd in &plan.commands {
@@ -501,6 +559,10 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
     let mut needs_tags = false;
     let mut needs_links = false;
 
+    if matches!(plan.query_type, basalt_parser::query::QueryType::Calendar(None)) {
+        projected_keys.insert("date".to_string());
+        projected_keys.insert("day".to_string());
+    }
     for field in fields {
         if field.0.is_empty() {
             continue;
@@ -511,6 +573,10 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
                 match field.0[1].as_str() {
                     "tags" => needs_tags = true,
                     "links" | "outlinks" => needs_links = true,
+                    "day" => {
+                        projected_keys.insert("date".to_string());
+                        projected_keys.insert("day".to_string());
+                    }
                     _ => {}
                 }
             }

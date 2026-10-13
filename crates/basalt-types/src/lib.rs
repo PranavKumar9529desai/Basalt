@@ -23,11 +23,11 @@ pub mod wikilink;
 
 pub use path_utils::{
     is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, is_note_path,
-    is_pdf_path, is_searchable_path, mtime_secs, parse_frontmatter_timestamps,
+    is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs, parse_frontmatter_timestamps,
     resolve_creation_path, stem_lower, stem_of, PathError,
 };
 pub use value::{
-    compare_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed, yaml_to_typed_pairs,
-    TypedValue,
+    compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,
+    yaml_to_typed_pairs, TypedValue,
 };
 pub use wikilink::{wikilink_target, wikilink_target_owned};

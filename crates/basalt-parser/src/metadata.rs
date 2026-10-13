@@ -17,12 +17,14 @@ use basalt_types::FileMetadata;
 
 mod block_ids;
 mod headings_tags;
+mod inline_fields;
 mod links;
 #[cfg(test)]
 mod tests;
 
 use block_ids::{scan_block_id_ascii, scan_block_id_unicode};
 use headings_tags::{scan_heading_or_tag_ascii, scan_heading_or_tag_unicode};
+use inline_fields::scan_inline_fields;
 use links::{scan_wikilink_or_embed_ascii, scan_wikilink_or_embed_unicode};
 
 /// Consume YAML frontmatter between `---` fences, extracting its properties
@@ -196,6 +198,7 @@ pub fn extract_metadata(input: &str) -> FileMetadata {
     let mut meta = FileMetadata::new();
     let body_start = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
+    meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
     meta.links.dedup();
     meta.tags.sort_unstable();

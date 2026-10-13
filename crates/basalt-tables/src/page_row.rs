@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use basalt_parser::query::SourceFilter;
-use basalt_types::{yaml_to_typed, TypedValue};
+use basalt_types::{inline_str_to_typed, yaml_to_typed, TypedValue};
 use basalt_vault::Vault;
 
 #[derive(Clone)]
@@ -59,6 +59,84 @@ pub fn extract_projected_frontmatter(
             }
         }
         _ => vec![],
+    }
+}
+
+/// Canonical Dataview lookup key: lowercase with whitespace runs collapsed to `-`.
+pub fn canonical_inline_key(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_dash = false;
+    for c in raw.trim().chars() {
+        if c.is_whitespace() {
+            if !prev_dash && !out.is_empty() {
+                out.push('-');
+                prev_dash = true;
+            }
+        } else {
+            for lc in c.to_lowercase() {
+                out.push(lc);
+            }
+            prev_dash = c == '-';
+        }
+    }
+    out
+}
+
+fn push_inline_entry(
+    frontmatter_vals: &mut Vec<(String, TypedValue)>,
+    fm_len: usize,
+    key: &str,
+    tv: TypedValue,
+) {
+    if frontmatter_vals[..fm_len]
+        .iter()
+        .any(|(k, _)| k == key || canonical_inline_key(k) == key)
+    {
+        return;
+    }
+    if let Some((_, existing)) = frontmatter_vals[fm_len..].iter_mut().find(|(k, _)| k == key) {
+        match existing {
+            TypedValue::List { items } => items.push(tv),
+            other => {
+                let prev = std::mem::replace(other, TypedValue::Null);
+                *other = TypedValue::List {
+                    items: vec![prev, tv],
+                };
+            }
+        }
+    } else {
+        frontmatter_vals.push((key.to_string(), tv));
+    }
+}
+
+/// Merge inline fields into `frontmatter_vals`. Frontmatter keys win on exact
+/// collision; multiple inline fields sharing a key collapse into `TypedValue::List`.
+pub fn merge_inline_fields(
+    frontmatter_vals: &mut Vec<(String, TypedValue)>,
+    inline_fields: &[(String, String)],
+    projected: Option<&HashSet<String>>,
+) {
+    if let Some(set) = projected {
+        if set.is_empty() {
+            return;
+        }
+    }
+    let fm_len = frontmatter_vals.len();
+    for (raw_key, raw_val) in inline_fields {
+        let canon = canonical_inline_key(raw_key);
+        let want_raw = projected.is_none_or(|set| set.contains(raw_key.as_str()));
+        let want_canon =
+            canon != *raw_key && projected.is_none_or(|set| set.contains(canon.as_str()));
+        if !want_raw && !want_canon {
+            continue;
+        }
+        let tv = inline_str_to_typed(raw_val);
+        if want_raw {
+            push_inline_entry(frontmatter_vals, fm_len, raw_key, tv.clone());
+        }
+        if want_canon {
+            push_inline_entry(frontmatter_vals, fm_len, &canon, tv);
+        }
     }
 }
 
@@ -155,11 +233,14 @@ pub fn build_page_rows_projected(
             }
         }
 
-        let frontmatter_vals = if let Some(ref fm) = meta.frontmatter {
+        let mut frontmatter_vals = if let Some(fm) = &meta.frontmatter {
             extract_projected_frontmatter(fm, projected_frontmatter)
         } else {
             Vec::new()
         };
+        if !meta.inline_fields.is_empty() {
+            merge_inline_fields(&mut frontmatter_vals, &meta.inline_fields, projected_frontmatter);
+        }
 
         pages.push(PageRow {
             path: rel_path.to_string(),

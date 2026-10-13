@@ -82,11 +82,10 @@ pub fn start_watcher(
 
                 if is_searchable_path(changed_path) {
                     if exists {
-                        if let Ok(content) = std::fs::read_to_string(changed_path) {
-                            let tags = basalt_parser::extract_metadata(&content)
-                                .tags
-                                .join(" ");
-                            upserts.push((path_str.clone(), content, tags));
+                        for prepared in
+                            basalt_vault::prepare_note_batch(std::slice::from_ref(&path_str))
+                        {
+                            upserts.push((prepared.path, prepared.content, prepared.tags));
                         }
                     } else {
                         removals.push(path_str.clone());
