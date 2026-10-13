@@ -3,8 +3,9 @@
  * synthetic key events against it. Used by the input keymap suites so the
  * Range shim, editor factory, and event helper stay in one place.
  */
-import { EditorSelection } from "@codemirror/state";
+import { EditorSelection, type SelectionRange } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
@@ -26,7 +27,7 @@ export function buildKeymapEditor(
     onOpenLink: () => {},
   });
 
-  let editorSelection: EditorSelection;
+  let editorSelection: EditorSelection | SelectionRange;
   if (typeof selection === "number") {
     editorSelection = EditorSelection.cursor(selection);
   } else if (selection instanceof EditorSelection) {
@@ -56,6 +57,7 @@ export function buildKeymapEditor(
       ...groups.blockWidgets,
     ],
   });
+  ensureSyntaxTree(view.state, view.state.doc.length, 5000);
 
   activeView = view;
   return { view, parent, groups };

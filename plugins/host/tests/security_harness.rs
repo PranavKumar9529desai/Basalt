@@ -280,12 +280,24 @@ fn fixture() -> Fixture {
     // Exfiltration targets: a file symlink to a real file outside the vault, a
     // directory symlink to outside, and a dangling (target-missing) leaf
     // symlink. Skipped silently where unsupported.
-    let _ = std::os::unix::fs::symlink(
-        outside.path().join("secret.txt"),
-        vault.path().join("evil_link"),
-    );
-    let _ = std::os::unix::fs::symlink(outside.path(), notes.join("evil"));
-    let _ = std::os::unix::fs::symlink(outside.path().join("missing.txt"), notes.join("dangling"));
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(
+            outside.path().join("secret.txt"),
+            vault.path().join("evil_link"),
+        );
+        let _ = std::os::unix::fs::symlink(outside.path(), notes.join("evil"));
+        let _ = std::os::unix::fs::symlink(outside.path().join("missing.txt"), notes.join("dangling"));
+    }
+    #[cfg(windows)]
+    {
+        let _ = std::os::windows::fs::symlink_file(
+            outside.path().join("secret.txt"),
+            vault.path().join("evil_link"),
+        );
+        let _ = std::os::windows::fs::symlink_dir(outside.path(), notes.join("evil"));
+        let _ = std::os::windows::fs::symlink_file(outside.path().join("missing.txt"), notes.join("dangling"));
+    }
     let plugins = vault.path().join(".basalt").join("plugins");
     fs::create_dir_all(&plugins).expect("plugins dir");
     Fixture {

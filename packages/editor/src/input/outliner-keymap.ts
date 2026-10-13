@@ -1,4 +1,4 @@
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, type KeyBinding } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
@@ -15,6 +15,10 @@ import { dedentSubtree, indentSubtree } from "./outliner-mutations";
 // Indent/dedent additionally fall back to textual list parsing when the tree
 // has no ListItem (an indented top-level item parses as code), preserving the
 // indent-then-dedent round-trip.
+
+function getTree(state: EditorState): Tree {
+  return ensureSyntaxTree(state, state.doc.length, 500) ?? syntaxTree(state);
+}
 
 /** Innermost node of `name` whose range intersects the cursor's line. */
 function nodeIntersectingLine(
@@ -37,7 +41,7 @@ function nodeIntersectingLine(
 /** Innermost ListItem the cursor's line belongs to, or null. */
 function listItemAt(state: EditorState, pos: number): SyntaxNode | null {
   return nodeIntersectingLine(
-    syntaxTree(state),
+    getTree(state),
     "ListItem",
     state.doc.lineAt(pos),
   );
@@ -66,7 +70,7 @@ function itemBlock(
 
   // Fenced code lines never belong to a list; indented code blocks are
   // indistinguishable from indented list lines, and the round-trip needs them.
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
+  let node: SyntaxNode | null = getTree(state).resolveInner(pos, -1);
   while (node) {
     if (node.name === "FencedCode") return null;
     node = node.parent;
@@ -238,7 +242,7 @@ function toggleTaskCheckbox(view: EditorView): boolean {
   const line = state.doc.lineAt(state.selection.main.head);
   // TaskMarker ("[x]") only exists inside ListItems, so it doubles as the
   // list guard; code blocks and plain text never carry one.
-  const marker = nodeIntersectingLine(syntaxTree(state), "TaskMarker", line);
+  const marker = nodeIntersectingLine(getTree(state), "TaskMarker", line);
   if (!marker) return false;
   const from = marker.from + 1;
   const char = state.doc.sliceString(from, marker.to - 1);
