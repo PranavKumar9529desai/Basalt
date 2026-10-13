@@ -419,18 +419,20 @@ export function buildTaskDecorations(view: EditorView) {
         const signifiers = parseTaskSignifiers(line.text);
 
         // Replace checkbox with interactive widget
-        builder.add(
-          node.from,
-          node.to,
-          Decoration.replace({
-            widget: new TaskCheckboxWidget(
-              node.from,
-              node.to,
-              marker,
-              signifiers,
-            ),
-          }),
-        );
+        if (node.from < node.to) {
+          builder.add(
+            node.from,
+            node.to,
+            Decoration.replace({
+              widget: new TaskCheckboxWidget(
+                node.from,
+                node.to,
+                marker,
+                signifiers,
+              ),
+            }),
+          );
+        }
 
         // Strikethrough on done tasks
         if (checked && node.to < line.to) {

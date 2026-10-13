@@ -207,6 +207,7 @@ class EmbedMediaPlugin implements PluginValue {
     const deco: Array<{ from: number; to: number; value: Decoration }> = [];
 
     for (const { from, to, target } of scanEmbedWikiLinks(view)) {
+      if (from >= to) continue;
       if (isEmbedInRawMode(view.state, from, to)) continue;
       const url = resolveAsset(target);
       if (!url) {

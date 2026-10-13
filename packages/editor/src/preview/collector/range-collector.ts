@@ -38,9 +38,11 @@ export function makeCollector() {
       widgets.push(getLineDeco(className).range(pos, pos));
     },
     addMark(from, to, className) {
+      if (from >= to) return;
       widgets.push(getMarkDeco(className).range(from, to));
     },
     addReplace(from, to, widget, block = false, atomic = false) {
+      if (from >= to) return;
       const deco = Decoration.replace({ widget, block });
       const range = deco.range(from, to);
       widgets.push(range);
