@@ -52,6 +52,7 @@
 }
 .basalt-drawing .excalidraw,
 .basalt-drawing .excalidraw.theme--dark {
+  /* Accent tokens mapped to active theme */
   --color-primary: var(--sat-excalidraw-primary);
   --color-primary-darker: var(--sat-excalidraw-primary-darker);
   --color-primary-darkest: var(--sat-excalidraw-primary-darkest);
@@ -66,4 +67,82 @@
   --color-slider-track: var(--sat-excalidraw-primary);
   --select-highlight-color: var(--sat-excalidraw-select-highlight);
   --focus-highlight-color: var(--sat-excalidraw-focus-highlight);
+
+  /* Surface & container palette mapped to Basalt tokens */
+  --sidebar-bg-color: var(--sat-surface-1);
+  --sidebar-border-color: var(--sat-layout-border);
+  --island-bg-color: var(--sat-surface-2);
+  --popup-bg-color: var(--sat-surface-2);
+  --default-bg-color: var(--sat-surface-1);
+  --default-border-color: var(--sat-layout-border);
+  --color-surface-lowest: var(--sat-surface-1);
+  --color-surface-low: var(--sat-surface-1);
+  --color-surface-mid: var(--sat-surface-2);
+  --color-surface-high: var(--sat-surface-3);
+  --color-border-outline: var(--sat-layout-border);
+  --color-border-outline-variant: var(--sat-layout-border);
+
+  /* Inputs, text, and scrollbar mapped to Basalt tokens */
+  --input-bg-color: var(--sat-surface-1);
+  --input-border-color: var(--sat-layout-border);
+  --input-label-color: var(--sat-text-secondary);
+  --text-primary-color: var(--sat-text-primary);
+  --color-on-surface: var(--sat-text-primary);
+  --icon-fill-color: var(--sat-text-primary);
+  --scrollbar-thumb: var(--sat-surface-3);
+  --scrollbar-thumb-hover: var(--sat-surface-4);
+}
+
+/*
+ * Library panel & sidebar styling bridge.
+ *
+ * Upstream Excalidraw hardcodes `--color-primary` on section titles
+ * (.library-menu-items-container__header) and empty-state labels
+ * (.library-menu-items__no-items__label). Because --color-primary maps to
+ * Basalt's vivid accent token (e.g. Magma Orange on dark), those headings
+ * scream in accent color instead of clean text hierarchy.
+ *
+ * We restore section headers and labels to Basalt text tokens, align the
+ * browse button with standard primary action styling, and tone the active
+ * sidebar tab trigger to match the workbench dock feel.
+ */
+.basalt-drawing .excalidraw .library-menu-items-container__header,
+.basalt-drawing .excalidraw.theme--dark .library-menu-items-container__header,
+.basalt-drawing .excalidraw .library-menu-items__no-items__label,
+.basalt-drawing .excalidraw.theme--dark .library-menu-items__no-items__label {
+  color: var(--sat-text-primary);
+  font-weight: 600;
+}
+
+.basalt-drawing .excalidraw .library-menu-items__no-items,
+.basalt-drawing .excalidraw.theme--dark .library-menu-items__no-items {
+  color: var(--sat-text-muted);
+}
+
+.basalt-drawing .excalidraw .library-menu-browse-button,
+.basalt-drawing .excalidraw.theme--dark .library-menu-browse-button {
+  background-color: var(--sat-accent-primary);
+  color: var(--sat-text-inverse);
+  border-radius: var(--border-radius-md, 6px);
+  font-weight: 600;
+}
+
+.basalt-drawing .excalidraw .library-menu-browse-button:hover,
+.basalt-drawing .excalidraw.theme--dark .library-menu-browse-button:hover {
+  background-color: var(--sat-accent-hover, var(--color-brand-hover));
+}
+
+.basalt-drawing .excalidraw .sidebar-tab-trigger[data-state="active"],
+.basalt-drawing .excalidraw.theme--dark .sidebar-tab-trigger[data-state="active"] {
+  --button-bg: var(--sat-surface-3);
+  --button-hover-bg: var(--sat-surface-3);
+  --button-hover-color: var(--sat-accent-primary);
+  --button-border: var(--sat-layout-border);
+  color: var(--sat-accent-primary);
+}
+
+.basalt-drawing .excalidraw .sidebar-triggers,
+.basalt-drawing .excalidraw.theme--dark .sidebar-triggers {
+  border-color: var(--sat-layout-border);
+  background: var(--sat-surface-2);
 }
