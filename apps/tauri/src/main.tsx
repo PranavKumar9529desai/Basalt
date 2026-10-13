@@ -23,9 +23,7 @@ ttiMark("js_entry");
 // process singleton (Rust: core/single_instance.rs). A compositor that refuses
 // an activate request still gets the window back on screen.
 const currentWindow = getCurrentWindow();
-requestAnimationFrame(() => {
-  void currentWindow.show();
-});
+void currentWindow.show();
 
 void listen<void>("app://instance-focus", () => {
   void currentWindow.show();
