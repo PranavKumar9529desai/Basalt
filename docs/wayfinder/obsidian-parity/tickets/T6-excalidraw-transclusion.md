@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: closed (completed in `Basalt-wt3` on `feat/obsidian-parity` — DO NOT TOUCH in `Basalt-wt4`)
+- **Status**: closed (completed in `Basalt-wt3` on `feat/obsidian-parity`, commit `166e2128` — DO NOT TOUCH in `Basalt-wt4`)
 - **Blocked by**: none
 
 ## Question
@@ -63,4 +63,4 @@ Script engine + auto-export-sync + presentation mode are explicitly OUT (record 
 
 ## Resolution
 
-Resolved in `Basalt-wt3` (`feat/obsidian-parity`): verified `crates/basalt-drawing/src/obsidian/serialize.rs` already preserves non-`## Drawing` sections in-place; implemented Note Transclusion Frames in `apps/tauri/src/features/drawing/transclusion/` (`types.ts`, `loader.ts`, `FrameNode.tsx`), wired live overlay + `![[note#subpath]]` decoration in `ExcalidrawWrapper.tsx`, and added export text synthesis in `lib/export.ts` with 10 unit/component tests in `transclusion.test.tsx`. Script engine, auto-export-sync, and presentation mode remain out of scope.
+Resolved in `Basalt-wt3` (`feat/obsidian-parity`, commit `166e2128`): verified `crates/basalt-drawing/src/obsidian/serialize.rs` already preserves non-`## Drawing` sections in-place; implemented Note Transclusion Frames in `apps/tauri/src/features/drawing/transclusion/` (`types.ts`, `loader.ts`, `FrameNode.tsx`), wired live overlay + `![[note#subpath]]` decoration in `ExcalidrawWrapper.tsx`, and added export text synthesis in `lib/export.ts` with 10 unit/component tests in `transclusion.test.tsx`. Script engine, auto-export-sync, and presentation mode remain out of scope.

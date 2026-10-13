@@ -32,7 +32,7 @@ export function clearTransclusionCache(): void {
 /**
  * Strip leading YAML frontmatter (`---\n...\n---`) from markdown content.
  */
-export function stripFrontmatter(markdown: string): string {
+function stripFrontmatter(markdown: string): string {
   if (!markdown.startsWith("---")) return markdown;
   const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown);
   return match ? markdown.slice(match[0].length) : markdown;
@@ -96,7 +96,7 @@ export function extractSubpathContent(
  * Convert markdown into clean plain-text lines for compact frame display and
  * SVG/PNG export rasterization.
  */
-export function markdownToPlainLines(markdown: string): string[] {
+function markdownToPlainLines(markdown: string): string[] {
   if (!markdown.trim()) return [];
   const rawLines = markdown.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
@@ -247,7 +247,7 @@ export async function loadTransclusionContent(
  * Format a `TransclusionContent` payload into the multi-line text string
  * rasterized inside a transclusion frame during SVG/PNG export.
  */
-export function formatTransclusionExportText(
+function formatTransclusionExportText(
   content: TransclusionContent,
 ): string {
   const header = content.subpath
@@ -274,10 +274,8 @@ export async function materializeTransclusionElementsForExport(
   const frames = extractTransclusionFrames(elements);
   if (frames.length === 0) return elements;
 
-  const frameById: Record<string, (typeof frames)[number] | undefined> = {};
-  for (const frame of frames) {
-    frameById[frame.id] = frame;
-  }
+  const frameById: Record<string, (typeof frames)[number] | undefined> =
+    Object.fromEntries(frames.map((f) => [f.id, f]));
   const contents: Record<string, TransclusionContent | undefined> = {};
 
   await Promise.all(

@@ -6,15 +6,11 @@ import type { ExcalidrawElementStub } from "../types";
  * - `![[folder/note.md#Heading]]`
  * - `![[note#^blockid|Alias]]`
  */
-export const DRAWING_TRANSCLUSION_RE =
+const DRAWING_TRANSCLUSION_RE =
   /!\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|[^\]]+)?\]\]/;
-
-/** Prefix supported on `element.link` for explicit note transclusions. */
-export const DRAWING_TRANSCLUSION_LINK_PREFIX = "basalt://transclude/" as const;
-
-export const DEFAULT_TRANSCLUSION_WIDTH = 320;
-export const DEFAULT_TRANSCLUSION_HEIGHT = 220;
-
+const DRAWING_TRANSCLUSION_LINK_PREFIX = "basalt://transclude/";
+const DEFAULT_TRANSCLUSION_WIDTH = 320;
+const DEFAULT_TRANSCLUSION_HEIGHT = 220;
 export interface TransclusionRef {
   notePath: string;
   subpath?: string;
@@ -28,7 +24,7 @@ export interface TransclusionFrame extends TransclusionRef {
   height: number;
 }
 
-export interface CreateTransclusionFrameInput extends TransclusionRef {
+interface CreateTransclusionFrameInput extends TransclusionRef {
   id?: string;
   x: number;
   y: number;

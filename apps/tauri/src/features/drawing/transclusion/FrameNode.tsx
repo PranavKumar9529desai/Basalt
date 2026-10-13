@@ -16,7 +16,7 @@ export interface FrameCamera {
   zoom: number;
 }
 
-export interface FrameNodeProps {
+interface FrameNodeProps {
   frame: TransclusionFrame;
   camera?: FrameCamera;
   loaderDeps?: TransclusionLoaderDeps;
@@ -31,18 +31,21 @@ export const FrameNode = memo(function FrameNode({
 }: FrameNodeProps) {
   const [content, setContent] = useState<TransclusionContent | null>(null);
 
+  const readNote = loaderDeps?.readNote;
+  const findLinkTarget = loaderDeps?.findLinkTarget;
+
   useEffect(() => {
     let active = true;
     void loadTransclusionContent(
       { notePath: frame.notePath, subpath: frame.subpath },
-      loaderDeps,
+      { readNote, findLinkTarget },
     ).then((res) => {
       if (active) setContent(res);
     });
     return () => {
       active = false;
     };
-  }, [frame.notePath, frame.subpath, loaderDeps]);
+  }, [frame.notePath, frame.subpath, readNote, findLinkTarget]);
 
   const zoom = camera?.zoom ?? 1;
   const left = camera ? (frame.x + camera.scrollX) * zoom : frame.x;
@@ -133,7 +136,7 @@ export const FrameNode = memo(function FrameNode({
   );
 });
 
-export interface TransclusionLayerProps {
+interface TransclusionLayerProps {
   frames: readonly TransclusionFrame[];
   camera: FrameCamera;
   loaderDeps?: TransclusionLoaderDeps;

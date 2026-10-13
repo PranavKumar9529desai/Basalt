@@ -145,6 +145,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     scrollY: initialData?.appState?.scrollY ?? 0,
     zoom: initialData?.appState?.zoom?.value ?? 1,
   }));
+  const loaderDeps = useMemo(() => ({ findLinkTarget }), [findLinkTarget]);
 
   /**
    * Paste fallback: Excalidraw's own clipboard paths run first and only call
@@ -241,12 +242,35 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
           decoratingRef.current = false;
         }
       }
-      setFrames(extractTransclusionFrames(decorated));
-      setCamera({
-        scrollX: appState.scrollX ?? 0,
-        scrollY: appState.scrollY ?? 0,
-        zoom: appState.zoom?.value ?? 1,
+      const nextFrames = extractTransclusionFrames(decorated);
+      setFrames((prev) => {
+        if (
+          prev.length === nextFrames.length &&
+          prev.every(
+            (f, i) =>
+              f.id === nextFrames[i].id &&
+              f.notePath === nextFrames[i].notePath &&
+              f.subpath === nextFrames[i].subpath &&
+              f.x === nextFrames[i].x &&
+              f.y === nextFrames[i].y &&
+              f.width === nextFrames[i].width &&
+              f.height === nextFrames[i].height,
+          )
+        ) {
+          return prev;
+        }
+        return nextFrames;
       });
+      const nextScrollX = appState.scrollX ?? 0;
+      const nextScrollY = appState.scrollY ?? 0;
+      const nextZoom = appState.zoom?.value ?? 1;
+      setCamera((prev) =>
+        prev.scrollX === nextScrollX &&
+        prev.scrollY === nextScrollY &&
+        prev.zoom === nextZoom
+          ? prev
+          : { scrollX: nextScrollX, scrollY: nextScrollY, zoom: nextZoom },
+      );
       onChange(
         decorated,
         appState as unknown as Partial<ExcalidrawAppStateStub>,
@@ -276,7 +300,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       <TransclusionLayer
         frames={frames}
         camera={camera}
-        loaderDeps={{ findLinkTarget }}
+        loaderDeps={loaderDeps}
         onOpenNote={openNote}
       />
     </div>
