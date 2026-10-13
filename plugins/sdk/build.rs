@@ -16,6 +16,7 @@ fn main() {
     // Escape the WIT as a standard Rust string literal (not raw) so no
     // delimiter can collide: `\` and `"` escaped, newlines as \n.
     let escaped = wit_content
+        .replace('\r', "")
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
         .replace('\n', "\\n");
