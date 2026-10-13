@@ -17,6 +17,7 @@ import { logWalkBenchmark } from "./walk-benchmark";
 import { noteOpenTrace } from "../../perf/note-open-trace";
 import { renderModeFacet } from "../render-mode";
 import { makeDecorationContext } from "./context";
+import { pointerHoldField } from "../pointer-hold";
 import { handleCodeBlockNode } from "../code-blocks";
 import { isBasaltFencedBlockNode } from "../../syntax/fenced-blocks";
 import { handleFrontmatterFallback } from "../frontmatter";
@@ -56,7 +57,14 @@ export function buildPreviewState(
   // activeLine to null so mark-hiding, heading-7, and other reveal logic always
   // render the rich presentation (see render-mode.ts).
   const fullyRendered = state.facet(renderModeFacet) === "reading";
-  const ctx = makeDecorationContext(state, hasFocus, headPos, fullyRendered);
+  const pointerHold = state.field(pointerHoldField, false) ?? false;
+  const ctx = makeDecorationContext(
+    state,
+    hasFocus,
+    headPos,
+    fullyRendered,
+    pointerHold,
+  );
 
   // Full-document coverage is required for StateField-provided line/replace
   // decorations. Budgeted so first paint on huge notes is never blocked; once

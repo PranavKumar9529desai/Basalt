@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from "vitest";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import {
+  livePreviewField,
+  livePreviewPlugin,
+} from "../../src/preview/live-preview";
+import { setPointerHold, pointerHoldField } from "../../src/preview/pointer-hold";
+import { basaltMarkdownExtensions } from "../_helpers";
+import { clickableLinksPlugin } from "../../src/syntax/wiki-links";
+import { clickableTagsPlugin } from "../../src/syntax/tags";
+
+function marksIn(state: EditorState, from: number, to: number): string[] {
+  const field = state.field(livePreviewField, false);
+  if (!field) return [];
+  const out: string[] = [];
+  field.decorations.between(from, to, (_f, _t, value) => {
+    if (value.spec.class) out.push(String(value.spec.class));
+  });
+  return out;
+}
+
+function stateFor(
+  doc: string,
+  selection?: { anchor: number; head?: number } | number,
+): EditorState {
+  return EditorState.create({
+    doc,
+    selection:
+      typeof selection === "number"
+        ? { anchor: selection }
+        : selection ?? { anchor: 0 },
+    extensions: [
+      markdown({
+        base: markdownLanguage,
+        extensions: basaltMarkdownExtensions,
+      }),
+      livePreviewPlugin,
+    ],
+  });
+}
+
+describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
+  it("reveals heading marker when selection is collapsed on the heading", () => {
+    const state = stateFor("# Heading\n", 0);
+    const classes = marksIn(state, 0, 1);
+    expect(classes).toContain("cm-live-block-mark");
+    expect(classes).not.toContain("cm-live-hide");
+  });
+
+  it("defers heading marker reveal and keeps preview rendered when selection is a range (Invariant 1)", () => {
+    // Range selection across "# He" (indices 0..4)
+    const state = stateFor("# Heading\n", { anchor: 0, head: 4 });
+    const classes = marksIn(state, 0, 1);
+    // When range-selected, syntax stays in rendered preview (hidden) to prevent text shifts
+    expect(classes).toContain("cm-live-hide");
+    expect(classes).not.toContain("cm-live-block-mark");
+  });
+
+  it("defers heading marker reveal while pointerHold is active (Invariant 1)", () => {
+    let state = stateFor("# Heading\n", 0);
+    expect(marksIn(state, 0, 1)).toContain("cm-live-block-mark");
+
+    // Pointer down occurs:
+    state = state.update({ effects: setPointerHold.of(true) }).state;
+    expect(state.field(pointerHoldField)).toBe(true);
+
+    const classesDuringHold = marksIn(state, 0, 1);
+    expect(classesDuringHold).toContain("cm-live-hide");
+    expect(classesDuringHold).not.toContain("cm-live-block-mark");
+  });
+
+  it("reveals heading marker when pointerHold is released on mouseup (Invariant 1)", () => {
+    let state = stateFor("# Heading\n", 0);
+    state = state.update({ effects: setPointerHold.of(true) }).state;
+    expect(marksIn(state, 0, 1)).toContain("cm-live-hide");
+
+    // Pointer up occurs with collapsed caret:
+    state = state.update({ effects: setPointerHold.of(false) }).state;
+    expect(state.field(pointerHoldField)).toBe(false);
+
+    const classesAfterRelease = marksIn(state, 0, 1);
+    expect(classesAfterRelease).toContain("cm-live-block-mark");
+    expect(classesAfterRelease).not.toContain("cm-live-hide");
+  });
+
+  it("blocks wikilink navigation when selection is non-empty (Invariant 4)", () => {
+    const onOpen = vi.fn();
+    const doc = "[[TargetNote]]";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 0, head: 5 }, // non-empty range
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableLinksPlugin(onOpen),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      button: 0,
+      detail: 1,
+    });
+    // Dispatch click
+    view.contentDOM.dispatchEvent(event);
+
+    expect(onOpen).not.toHaveBeenCalled();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("blocks wikilink navigation on double-click (detail > 1) (Invariant 4)", () => {
+    const onOpen = vi.fn();
+    const doc = "[[TargetNote]]";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 2, head: 2 },
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableLinksPlugin(onOpen),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+
+    const doubleClickEvent = new MouseEvent("click", {
+      bubbles: true,
+      button: 0,
+      detail: 2, // Double-click
+    });
+    view.contentDOM.dispatchEvent(doubleClickEvent);
+
+    expect(onOpen).not.toHaveBeenCalled();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("blocks tag navigation when selection is non-empty (Invariant 4)", () => {
+    const onOpenTag = vi.fn();
+    const state = EditorState.create({
+      doc: "#my-tag",
+      selection: { anchor: 0, head: 4 }, // non-empty range
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableTagsPlugin(onOpenTag),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+
+    const tagSpan = document.createElement("span");
+    tagSpan.className = "cm-live-tag";
+    tagSpan.textContent = "#my-tag";
+    view.contentDOM.appendChild(tagSpan);
+
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      button: 0,
+      detail: 1,
+    });
+    tagSpan.dispatchEvent(event);
+
+    expect(onOpenTag).not.toHaveBeenCalled();
+    view.destroy();
+    parent.remove();
+  });
+});

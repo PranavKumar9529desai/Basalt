@@ -3,7 +3,7 @@
  * synthetic key events against it. Used by the input keymap suites so the
  * Range shim, editor factory, and event helper stay in one place.
  */
-import type { EditorSelection } from "@codemirror/state";
+import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 
@@ -15,7 +15,7 @@ let activeView: EditorView | null = null;
 
 export function buildKeymapEditor(
   doc: string,
-  selection?: EditorSelection | number,
+  selection?: EditorSelection | { anchor: number; head?: number } | number,
 ) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -26,13 +26,26 @@ export function buildKeymapEditor(
     onOpenLink: () => {},
   });
 
+  let editorSelection: EditorSelection;
+  if (typeof selection === "number") {
+    editorSelection = EditorSelection.cursor(selection);
+  } else if (selection instanceof EditorSelection) {
+    // Full EditorSelection instance
+    editorSelection = selection;
+  } else if (selection && typeof selection === "object") {
+    // Plain { anchor, head? } object
+    editorSelection = EditorSelection.single(
+      selection.anchor,
+      selection.head ?? selection.anchor,
+    );
+  } else {
+    editorSelection = EditorSelection.cursor(0);
+  }
+
   const view = new EditorView({
     doc,
     parent,
-    selection:
-      typeof selection === "number"
-        ? { anchor: selection }
-        : (selection ?? { anchor: 0 }),
+    selection: editorSelection,
     extensions: [
       ...groups.base,
       ...groups.syntax,

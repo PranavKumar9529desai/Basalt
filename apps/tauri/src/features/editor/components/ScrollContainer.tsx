@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 export function ScrollContainer({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto basalt-slim-scroll">
+      <div className="relative flex min-h-0 flex-1 flex-col basalt-slim-scroll">
         {children}
       </div>
     </div>

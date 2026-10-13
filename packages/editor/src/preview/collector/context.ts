@@ -12,18 +12,18 @@ import type { DecorationContext } from "../types";
  */
 export function makeDecorationContext(
   state: EditorState,
-  hasFocus: boolean,
+  _hasFocus: boolean,
   headPos: number,
   fullyRendered: boolean,
+  pointerHold = false,
 ): DecorationContext {
   const doc = state.doc;
   return {
-    // A stale focus flag must not hide syntax at the current caret position.
-    // During typing, the empty selection is the authoritative active-line
-    // signal; hiding a heading marker before the next input breaks DOM-to-doc
-    // mapping and can insert the next character before `#`.
+    // ADR-061: Active line requires collapsed selection and no active pointer hold.
+    // Selecting a multi-character or multi-line range leaves all lines in rendered
+    // preview presentation, eliminating geometry churn during drag selection.
     activeLine:
-      !fullyRendered && (hasFocus || state.selection.main.empty)
+      !fullyRendered && state.selection.main.empty && !pointerHold
         ? (() => {
             const l = doc.lineAt(headPos);
             return { from: l.from, to: l.to, number: l.number };

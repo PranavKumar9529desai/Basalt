@@ -13,10 +13,11 @@ import { EditorView } from "@codemirror/view";
  */
 export function clickableTagsPlugin(onOpenTag?: (tag: string) => void) {
   return EditorView.domEventHandlers({
-    click(event, _view) {
+    click(event, view) {
       if (!onOpenTag) return false;
       if (event.button !== 0 || event.ctrlKey || event.metaKey) return false;
-
+      // ADR-061: Tag navigation requires collapsed selection and primary single click
+      if (!view.state.selection.main.empty || event.detail > 1) return false;
       const target = event.target as HTMLElement | null;
       const pill = target?.closest?.(".cm-live-tag");
       if (!pill) return false;

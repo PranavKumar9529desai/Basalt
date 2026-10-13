@@ -60,7 +60,9 @@
     "popoverMuted": "{palette.popoverMuted}",
     "popoverActiveBg": "{palette.popoverActiveBg}",
     "popoverActiveText": "{palette.popoverActiveText}",
-    "taskAccent": "{palette.taskAccent}"
+    "taskAccent": "{palette.taskAccent}",
+    "selection": "color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent)",
+    "selectionBlur": "color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent)"
   },
   "graph": {
     "background": "var(--sat-editor-background)",

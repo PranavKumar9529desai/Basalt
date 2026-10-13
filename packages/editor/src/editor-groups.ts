@@ -40,6 +40,7 @@ import {
   tableNavigationKeymap,
 } from "./tables/navigation";
 import { outlinerKeymap } from "./input/outliner-keymap";
+import { floatingToolbarExtension } from "./input/floating-toolbar";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
 import {
@@ -247,6 +248,7 @@ export function createEditorExtensionGroups(
       TASK_CHECKBOX_THEME,
       taskListPlugin,
       keyRepeatCoalescingExtension,
+      ...floatingToolbarExtension,
       closeBrackets(),
       bracketMatching(),
       indentOnInput(),
