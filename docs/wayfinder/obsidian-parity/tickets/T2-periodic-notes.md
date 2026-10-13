@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed (completed in `Basalt-wt4` on `feat/obsidian-parity-periodic`, commits `eee834ee` + `d5146954` — DO NOT TOUCH in `Basalt-wt3`)
 - **Blocked by**: none
 
 ## Question
@@ -70,4 +70,4 @@ Rust backend untouched (`open_or_create_note_impl` already accepts arbitrary par
 
 ## Resolution
 
-Unresolved.
+Resolved in `Basalt-wt4` (`feat/obsidian-parity-periodic`, commits `eee834ee`, `d5146954`, GitHub Issue #33 closed).

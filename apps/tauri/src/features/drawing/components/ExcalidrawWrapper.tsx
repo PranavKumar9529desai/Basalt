@@ -28,6 +28,14 @@ import { useLeafServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
 import { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE } from "../constants";
 
+import type { FrameCamera } from "../transclusion/FrameNode";
+import { TransclusionLayer } from "../transclusion/FrameNode";
+import type { TransclusionFrame } from "../transclusion/types";
+import {
+  extractTransclusionFrames,
+  formatTransclusionLink,
+  parseTransclusionRef,
+} from "../transclusion/types";
 export { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE };
 
 /**
@@ -69,6 +77,22 @@ export function decorateWikiLinks(
     if (el.type !== "text" || typeof el.text !== "string") return el;
     const link = el.link as unknown;
     if (typeof link === "string" && link.length > 0) return el;
+    const transclusion = parseTransclusionRef(el.text);
+    if (transclusion) {
+      changed = true;
+      const existingCustom =
+        typeof el.customData === "object" && el.customData !== null
+          ? (el.customData as Record<string, unknown>)
+          : {};
+      return {
+        ...el,
+        link: formatTransclusionLink(transclusion),
+        customData: {
+          ...existingCustom,
+          transclusion,
+        },
+      };
+    }
     const match = DRAWING_WIKI_LINK_RE.exec(el.text);
     if (!match) return el;
     changed = true;
@@ -113,6 +137,14 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     useLeafServices();
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const decoratingRef = useRef(false);
+  const [frames, setFrames] = useState<readonly TransclusionFrame[]>(() =>
+    extractTransclusionFrames(initialData?.elements ?? []),
+  );
+  const [camera, setCamera] = useState<FrameCamera>(() => ({
+    scrollX: initialData?.appState?.scrollX ?? 0,
+    scrollY: initialData?.appState?.scrollY ?? 0,
+    zoom: initialData?.appState?.zoom?.value ?? 1,
+  }));
 
   /**
    * Paste fallback: Excalidraw's own clipboard paths run first and only call
@@ -139,10 +171,15 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   const handleLinkOpen = useCallback(
     (element: Parameters<NonNullable<ExcalidrawProps["onLinkOpen"]>>[0]) => {
       const link = element.link;
-      if (
-        typeof link !== "string" ||
-        !link.startsWith(DRAWING_NOTE_LINK_PREFIX)
-      ) {
+      if (typeof link !== "string") return;
+      const transclusion = parseTransclusionRef(link);
+      if (transclusion) {
+        const found = findLinkTarget(transclusion.notePath);
+        if (found?.type === "folder") revealFolder(found.relPath);
+        else openNote(found?.path ?? transclusion.notePath);
+        return;
+      }
+      if (!link.startsWith(DRAWING_NOTE_LINK_PREFIX)) {
         return;
       }
       const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
@@ -204,6 +241,12 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
           decoratingRef.current = false;
         }
       }
+      setFrames(extractTransclusionFrames(decorated));
+      setCamera({
+        scrollX: appState.scrollX ?? 0,
+        scrollY: appState.scrollY ?? 0,
+        zoom: appState.zoom?.value ?? 1,
+      });
       onChange(
         decorated,
         appState as unknown as Partial<ExcalidrawAppStateStub>,
@@ -229,6 +272,12 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         onChange={handleChange}
         onLinkOpen={handleLinkOpen}
         UIOptions={UI_OPTIONS}
+      />
+      <TransclusionLayer
+        frames={frames}
+        camera={camera}
+        loaderDeps={{ findLinkTarget }}
+        onOpenNote={openNote}
       />
     </div>
   );

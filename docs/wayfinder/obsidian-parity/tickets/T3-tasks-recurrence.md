@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: closed (completed in `Basalt-wt3` on `feat/obsidian-parity`, commit `b9ab8b37` — DO NOT TOUCH in `Basalt-wt4`)
 - **Blocked by**: none
 
 ## Question
@@ -66,4 +66,4 @@ crates/basalt-tables/src/task_query/
 
 ## Resolution
 
-Unresolved.
+Resolved in `Basalt-wt3` (`feat/obsidian-parity`, commit `b9ab8b37`, GitHub Issue #34 closed). Implemented in `crates/basalt-task/src/recurrence.rs` and `crates/basalt-tables/src/task_query/deps.rs`.

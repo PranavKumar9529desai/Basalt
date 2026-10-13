@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: in-progress (taken by `Basalt-wt4` on `feat/obsidian-parity-periodic`, commit `055c68ae` + uncommitted changes — DO NOT TOUCH in `Basalt-wt3`)
 - **Blocked by**: none
 
 ## Question

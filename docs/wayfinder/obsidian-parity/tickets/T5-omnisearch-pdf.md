@@ -3,7 +3,7 @@
 Part of #31
 
 - **Type**: task
-- **Status**: open
+- **Status**: in-progress (taken by `Basalt-wt4` on `feat/obsidian-parity-periodic`, untracked `crates/basalt-doc-text/` + `crates/basalt-vault/src/indexer.rs` — DO NOT TOUCH in `Basalt-wt3`)
 - **Blocked by**: none
 
 ## Question
