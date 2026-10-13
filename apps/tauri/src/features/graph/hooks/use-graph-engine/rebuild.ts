@@ -37,14 +37,26 @@ export function initRebuild(ctx: EngineContext): void {
         c.localRoot ?? c.activeNotePath,
         c.localDepth,
         paths,
+        {
+          forwardAdj: ctx.forwardAdjRef.current,
+          backwardAdj: ctx.backwardAdjRef.current,
+          forelinks: c.localForelinks ?? true,
+          backlinks: c.localBacklinks ?? true,
+        },
       );
       if (sub) finalVisible = sub;
     }
+    // Resolve the local root's full-graph index for interlinks filtering.
+    const localRootPath = c.localRoot ?? c.activeNotePath;
+    const localRootIdx =
+      c.local && localRootPath ? paths.indexOf(localRootPath) : null;
     const subset = buildSubset({
       visible: finalVisible,
       fullEdges: ctx.edgesRef.current,
       fullWeights: ctx.edgeWeightsRef.current,
       scaleInputs: ctx.scaleInputsRef.current,
+      interlinks: c.localInterlinks ?? true,
+      localRootIdx,
     });
     const map = subset.map;
     ctx.activeMapRef.current = map;
@@ -71,6 +83,8 @@ export function initRebuild(ctx: EngineContext): void {
     const renderer = ctx.rendererRef.current;
     if (!renderer) return;
     renderer.setSizes(subset.sizes);
+    renderer.setNodeSizeMult(c.nodeSizeMult ?? 1);
+    renderer.setLineSizeMult(c.lineSizeMult ?? 1);
     renderer.setShapes(
       Float32Array.from(map, (full) => (ctx.isFolderRef.current[full] ? 1 : 0)),
     );

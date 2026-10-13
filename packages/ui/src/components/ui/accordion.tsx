@@ -50,8 +50,8 @@ function AccordionTrigger({
         "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
         "transition-colors outline-none cursor-pointer",
         "focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
-        "[[data-panel-open]]:text-[var(--sat-text-primary)]",
-        "[&>svg]:size-3 [&>svg]:transition-transform [[data-panel-open]>svg]:rotate-180",
+        "[data-panel-open]:text-[var(--sat-text-primary)]",
+        "[&>svg]:size-3 [&>svg]:transition-transform [data-panel-open]>svg:rotate-180",
         className,
       )}
       {...props}

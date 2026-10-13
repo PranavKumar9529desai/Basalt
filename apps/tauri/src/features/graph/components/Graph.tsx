@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLeafServices, type LeafProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
-import type { GraphColorMode } from "../types";
+import type { GraphColorGroup, GraphColorMode } from "../types";
 import { GraphContextMenu } from "./GraphContextMenu";
 import {
   useGraphEngine,
@@ -49,6 +49,13 @@ export function Graph({ tab }: LeafProps) {
   const [localRoot, setLocalRoot] = useState<string | null>(null);
   const [colorMode, setColorMode] = useState<GraphColorMode>("single");
   const [controlsOpen, setControlsOpen] = useState(true);
+  const [colorGroups, setColorGroups] = useState<GraphColorGroup[]>([]);
+  const [localForelinks, setLocalForelinks] = useState(true);
+  const [localBacklinks, setLocalBacklinks] = useState(true);
+  const [localInterlinks, setLocalInterlinks] = useState(true);
+  const [nodeSizeMult, setNodeSizeMult] = useState(1);
+  const [lineSizeMult, setLineSizeMult] = useState(1);
+  const [textFadeMult, setTextFadeMult] = useState(0);
 
   // Live mirrors of control state so the mount-only engine reads current values.
   const controlsRef = useRef<GraphEngineControls>({
@@ -61,6 +68,13 @@ export function Graph({ tab }: LeafProps) {
     localDepth: 2,
     localRoot: null,
     colorMode: "single",
+    colorGroups: [],
+    localForelinks: true,
+    localBacklinks: true,
+    localInterlinks: true,
+    nodeSizeMult: 1,
+    lineSizeMult: 1,
+    textFadeMult: 0,
   });
   controlsRef.current = {
     query,
@@ -72,6 +86,13 @@ export function Graph({ tab }: LeafProps) {
     localDepth,
     localRoot,
     colorMode,
+    colorGroups,
+    localForelinks,
+    localBacklinks,
+    localInterlinks,
+    nodeSizeMult,
+    lineSizeMult,
+    textFadeMult,
   };
 
   const {
@@ -107,6 +128,13 @@ export function Graph({ tab }: LeafProps) {
       showAttach,
       colorMode,
       controlsOpen,
+      colorGroups,
+      localForelinks,
+      localBacklinks,
+      localInterlinks,
+      nodeSizeMult,
+      lineSizeMult,
+      textFadeMult,
     },
     viewRef,
     (saved) => {
@@ -119,6 +147,13 @@ export function Graph({ tab }: LeafProps) {
       setShowAttach(saved.showAttach ?? true);
       setColorMode(saved.colorMode ?? "single");
       setControlsOpen(saved.controlsOpen ?? true);
+      setColorGroups(saved.colorGroups ?? []);
+      setLocalForelinks(saved.localForelinks ?? true);
+      setLocalBacklinks(saved.localBacklinks ?? true);
+      setLocalInterlinks(saved.localInterlinks ?? true);
+      setNodeSizeMult(saved.nodeSizeMult ?? 1);
+      setLineSizeMult(saved.lineSizeMult ?? 1);
+      setTextFadeMult(saved.textFadeMult ?? 0);
       if (saved.camera) viewRef.current = { ...saved.camera, fitted: true };
     },
   );
@@ -148,6 +183,12 @@ export function Graph({ tab }: LeafProps) {
     rebuildOnActiveNote,
     loaded,
     rebuild,
+    colorGroups,
+    localForelinks,
+    localBacklinks,
+    localInterlinks,
+    nodeSizeMult,
+    lineSizeMult,
   ]);
 
   const centerActive = () => {
@@ -223,6 +264,20 @@ export function Graph({ tab }: LeafProps) {
           showAttach={showAttach}
           onToggleAttach={() => setShowAttach((a) => !a)}
           onClose={() => setControlsOpen(false)}
+          colorGroups={colorGroups}
+          onColorGroupsChange={setColorGroups}
+          localForelinks={localForelinks}
+          onToggleForelinks={() => setLocalForelinks((f) => !f)}
+          localBacklinks={localBacklinks}
+          onToggleBacklinks={() => setLocalBacklinks((b) => !b)}
+          localInterlinks={localInterlinks}
+          onToggleInterlinks={() => setLocalInterlinks((i) => !i)}
+          nodeSizeMult={nodeSizeMult}
+          onNodeSizeMultChange={setNodeSizeMult}
+          lineSizeMult={lineSizeMult}
+          onLineSizeMultChange={setLineSizeMult}
+          textFadeMult={textFadeMult}
+          onTextFadeMultChange={setTextFadeMult}
         />
       )}
       <div

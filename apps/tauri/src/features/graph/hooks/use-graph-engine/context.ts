@@ -20,6 +20,12 @@ export interface GraphEngineControls {
   localRoot: string | null;
   colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
+  localForelinks?: boolean;
+  localBacklinks?: boolean;
+  localInterlinks?: boolean;
+  nodeSizeMult?: number;
+  lineSizeMult?: number;
+  textFadeMult?: number;
 }
 
 export interface GraphEngineOptions {
@@ -75,6 +81,8 @@ export interface EngineContext {
   clusterCountRef: Ref<number>;
   themeColorsRef: Ref<ThemeColors>;
   adjRef: Ref<number[][]>;
+  forwardAdjRef: Ref<number[][]>;
+  backwardAdjRef: Ref<number[][]>;
   syntheticRef: Ref<boolean>;
 
   // Active (visible) subset, recomputed by rebuild.
@@ -156,6 +164,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const clusterCountRef = useRef(1);
   const themeColorsRef = useRef<ThemeColors>(FALLBACK_COLORS);
   const adjRef = useRef<number[][]>([]);
+  const forwardAdjRef = useRef<number[][]>([]);
+  const backwardAdjRef = useRef<number[][]>([]);
   const syntheticRef = useRef(false);
 
   // Active (visible) subset, recomputed by `rebuild`.
@@ -226,6 +236,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     clusterCountRef,
     themeColorsRef,
     adjRef,
+    forwardAdjRef,
+    backwardAdjRef,
     syntheticRef,
     activeMapRef,
     activeEdgesRef,

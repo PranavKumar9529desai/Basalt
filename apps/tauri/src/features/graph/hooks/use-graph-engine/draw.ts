@@ -164,6 +164,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         paths: ctx.pathsRef.current,
         labelColor: ctx.themeColorsRef.current.label,
         scale: v.scale,
+        textFadeMult: ctx.controls.current.textFadeMult,
       });
     }
     ctx.dirtyRef.current = false;

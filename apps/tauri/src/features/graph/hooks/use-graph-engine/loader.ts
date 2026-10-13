@@ -69,6 +69,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.clusterRef.current = d.cluster;
       ctx.clusterCountRef.current = d.clusterCount;
       ctx.adjRef.current = d.adj;
+      ctx.forwardAdjRef.current = d.forwardAdj ?? [];
+      ctx.backwardAdjRef.current = d.backwardAdj ?? [];
       ctx.scaleInputsRef.current = d.scaleInputs;
       ctx.syntheticRef.current = false;
       ctx.setError(null);
@@ -83,6 +85,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.leafKindsRef.current = [];
       ctx.edgeWeightsRef.current = new Float32Array(0);
       ctx.adjRef.current = [];
+      ctx.forwardAdjRef.current = [];
+      ctx.backwardAdjRef.current = [];
       ctx.scaleInputsRef.current = new Float32Array(0);
       ctx.isTagRef.current = [];
       ctx.activeMapRef.current = [];
