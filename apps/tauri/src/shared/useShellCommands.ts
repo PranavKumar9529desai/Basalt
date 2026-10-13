@@ -45,6 +45,10 @@ export function useShellCommands(ws: AppContextValue) {
       ["periodic:prev-note", () => void navigatePeriodicNote(-1, handlers.current.openNote, handlers.current.treeNodes)],
       ["app:new-file", () => handlers.current.controller.createNoteInstant()],
       [
+        "app:new-canvas",
+        () => handlers.current.controller.createCanvasInstant(),
+      ],
+      [
         "app:new-drawing",
         () => handlers.current.controller.createDrawingInstant(),
       ],
