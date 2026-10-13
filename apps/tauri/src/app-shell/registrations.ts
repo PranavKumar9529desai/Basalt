@@ -22,9 +22,15 @@ import {
 } from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
-import { SearchView } from "./views/SearchView";
-import { BookmarksView } from "./views/BookmarksView";
-import { RecentFilesView } from "./views/RecentFilesView";
+const SearchView = lazy(() =>
+  import("./views/SearchView").then((m) => ({ default: m.SearchView })),
+);
+const BookmarksView = lazy(() =>
+  import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView })),
+);
+const RecentFilesView = lazy(() =>
+  import("./views/RecentFilesView").then((m) => ({ default: m.RecentFilesView })),
+);
 import {
   IconBookmark,
   IconClock,
