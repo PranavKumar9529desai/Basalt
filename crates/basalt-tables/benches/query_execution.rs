@@ -22,26 +22,51 @@ fn populate_vault(size: usize) -> Vault {
     vault
 }
 
+const TABLE_QUERIES: &[(&str, &str)] = &[
+    ("table_from_tag", "TABLE file.name FROM #work"),
+    ("list_sort_limit", "LIST SORT file.name ASC LIMIT 50"),
+    // ADR-037 Benchmark 1: Scan & Filter over notes
+    ("scan_and_filter", "TABLE file.name, priority WHERE priority = 2"),
+    // ADR-037 Benchmark 2: Sort & Top-K Limit
+    ("sort_limit", "TABLE file.name, priority SORT priority DESC LIMIT 20"),
+];
+
+const AGGREGATION_QUERIES: &[(&str, &str)] = &[
+    (
+        "group_by_count",
+        "TABLE priority, count(rows) FROM #work GROUP BY priority",
+    ),
+    (
+        "group_by_sum",
+        "TABLE priority, sum(rows.priority) FROM #work GROUP BY priority",
+    ),
+    (
+        "flatten_then_group_by",
+        "TABLE p, count(rows) FROM #work FLATTEN priority AS \"p\" GROUP BY p",
+    ),
+    (
+        "where_numeric",
+        "TABLE file.name FROM #work WHERE priority > 2",
+    ),
+    (
+        "flatten_list_group_by",
+        "TABLE label, count(rows) FROM #work FLATTEN labels AS \"label\" GROUP BY label",
+    ),
+    (
+        "where_contains_list",
+        "TABLE file.name FROM #work WHERE contains(labels, \"l0\")",
+    ),
+];
+
 fn bench_table_query(c: &mut Criterion) {
     let mut group = c.benchmark_group("query_execution");
     for size in [1_000, 5_000, 25_000] {
         let vault = populate_vault(size);
-        group.bench_with_input(BenchmarkId::new("table_from_tag", size), &vault, |b, v| {
-            b.iter(|| execute_query(v, "TABLE file.name FROM #work").unwrap());
-        });
-        group.bench_with_input(BenchmarkId::new("list_sort_limit", size), &vault, |b, v| {
-            b.iter(|| execute_query(v, "LIST SORT file.name ASC LIMIT 50").unwrap());
-        });
-        // ADR-037 Benchmark 1: Scan & Filter over notes
-        group.bench_with_input(BenchmarkId::new("scan_and_filter", size), &vault, |b, v| {
-            b.iter(|| execute_query(v, "TABLE file.name, priority WHERE priority = 2").unwrap());
-        });
-        // ADR-037 Benchmark 2: Sort & Top-K Limit
-        group.bench_with_input(BenchmarkId::new("sort_limit", size), &vault, |b, v| {
-            b.iter(|| {
-                execute_query(v, "TABLE file.name, priority SORT priority DESC LIMIT 20").unwrap()
+        for &(name, query) in TABLE_QUERIES {
+            group.bench_with_input(BenchmarkId::new(name, size), &vault, |b, v| {
+                b.iter(|| execute_query(v, query).unwrap());
             });
-        });
+        }
     }
     group.finish();
 }
@@ -50,66 +75,11 @@ fn bench_aggregation(c: &mut Criterion) {
     let mut group = c.benchmark_group("aggregation");
     for size in [5_000, 25_000] {
         let vault = populate_vault(size);
-        group.bench_with_input(BenchmarkId::new("group_by_count", size), &vault, |b, v| {
-            b.iter(|| {
-                execute_query(
-                    v,
-                    "TABLE priority, count(rows) FROM #work GROUP BY priority",
-                )
-                .unwrap()
+        for &(name, query) in AGGREGATION_QUERIES {
+            group.bench_with_input(BenchmarkId::new(name, size), &vault, |b, v| {
+                b.iter(|| execute_query(v, query).unwrap());
             });
-        });
-        group.bench_with_input(BenchmarkId::new("group_by_sum", size), &vault, |b, v| {
-            b.iter(|| {
-                execute_query(
-                    v,
-                    "TABLE priority, sum(rows.priority) FROM #work GROUP BY priority",
-                )
-                .unwrap()
-            });
-        });
-        group.bench_with_input(
-            BenchmarkId::new("flatten_then_group_by", size),
-            &vault,
-            |b, v| {
-                b.iter(|| {
-                    execute_query(
-                        v,
-                        "TABLE p, count(rows) FROM #work FLATTEN priority AS \"p\" GROUP BY p",
-                    )
-                    .unwrap()
-                });
-            },
-        );
-        group.bench_with_input(BenchmarkId::new("where_numeric", size), &vault, |b, v| {
-            b.iter(|| execute_query(v, "TABLE file.name FROM #work WHERE priority > 2").unwrap());
-        });
-        group.bench_with_input(
-            BenchmarkId::new("flatten_list_group_by", size),
-            &vault,
-            |b, v| {
-                b.iter(|| {
-                    execute_query(
-                        v,
-                        "TABLE label, count(rows) FROM #work FLATTEN labels AS \"label\" GROUP BY label",
-                    )
-                    .unwrap()
-                });
-            },
-        );
-        group.bench_with_input(
-            BenchmarkId::new("where_contains_list", size),
-            &vault,
-            |b, v| {
-                b.iter(|| {
-                    execute_query(
-                        v,
-                        "TABLE file.name FROM #work WHERE contains(labels, \"l0\")",
-                    )
-                    .unwrap()
-                });
-            },
-        );
+        }
     }
     group.finish();
 }

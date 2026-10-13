@@ -65,8 +65,7 @@ export const THEME_TRANSITION_DURATION_MS = 500;
 export const THEME_TRANSITION_EASING = "ease-in-out";
 
 function polygonCollapsed(point: string, vertexCount: number): string {
-  const pairs = Array.from({ length: vertexCount }, () => point).join(", ");
-  return `polygon(${pairs})`;
+  return `polygon(${Array(vertexCount).fill(point).join(", ")})`;
 }
 
 /**
@@ -81,111 +80,85 @@ export function getThemeTransitionClipPaths(
   viewportWidth: number,
   viewportHeight: number,
 ): [string, string] {
-  const toX = (x: number) => `${((x / viewportWidth) * 100).toFixed(3)}%`;
-  const toY = (y: number) => `${((y / viewportHeight) * 100).toFixed(3)}%`;
-  const point = (x: number, y: number) => `${toX(x)} ${toY(y)}`;
-  const toRadius = (r: number) =>
-    `${((r / (Math.hypot(viewportWidth, viewportHeight) / Math.SQRT2)) * 100).toFixed(3)}%`;
+  const toPoint = (x: number, y: number) =>
+    `${((x / viewportWidth) * 100).toFixed(3)}% ${((y / viewportHeight) * 100).toFixed(3)}%`;
 
   switch (variant) {
     case "square": {
       const halfW = Math.max(cx, viewportWidth - cx);
       const halfH = Math.max(cy, viewportHeight - cy);
-      const halfSide = Math.max(halfW, halfH) * 1.05;
+      const half = Math.max(halfW, halfH) * 1.05;
       const end = [
-        point(cx - halfSide, cy - halfSide),
-        point(cx + halfSide, cy - halfSide),
-        point(cx + halfSide, cy + halfSide),
-        point(cx - halfSide, cy + halfSide),
+        toPoint(cx - half, cy - half),
+        toPoint(cx + half, cy - half),
+        toPoint(cx + half, cy + half),
+        toPoint(cx - half, cy + half),
       ].join(", ");
-      return [polygonCollapsed(point(cx, cy), 4), `polygon(${end})`];
+      return [polygonCollapsed(toPoint(cx, cy), 4), `polygon(${end})`];
     }
-    case "triangle": {
-      const scale = maxRadius * 2.2;
-      const dx = (Math.sqrt(3) / 2) * scale;
-      const verts = [
-        point(cx, cy - scale),
-        point(cx + dx, cy + 0.5 * scale),
-        point(cx - dx, cy + 0.5 * scale),
+    case "rectangle": {
+      const hw = Math.max(cx, viewportWidth - cx);
+      const hh = Math.max(cy, viewportHeight - cy);
+      const end = [
+        toPoint(cx - hw, cy - hh),
+        toPoint(cx + hw, cy - hh),
+        toPoint(cx + hw, cy + hh),
+        toPoint(cx - hw, cy + hh),
       ].join(", ");
-      return [polygonCollapsed(point(cx, cy), 3), `polygon(${verts})`];
+      return [polygonCollapsed(toPoint(cx, cy), 4), `polygon(${end})`];
     }
     case "diamond": {
       const R = maxRadius * Math.SQRT2;
       const end = [
-        point(cx, cy - R),
-        point(cx + R, cy),
-        point(cx, cy + R),
-        point(cx - R, cy),
+        toPoint(cx, cy - R),
+        toPoint(cx + R, cy),
+        toPoint(cx, cy + R),
+        toPoint(cx - R, cy),
       ].join(", ");
-      return [polygonCollapsed(point(cx, cy), 4), `polygon(${end})`];
+      return [polygonCollapsed(toPoint(cx, cy), 4), `polygon(${end})`];
+    }
+    case "triangle": {
+      const scale = maxRadius * 2.2;
+      const dx = (Math.sqrt(3) / 2) * scale;
+      const end = [
+        toPoint(cx, cy - scale),
+        toPoint(cx + dx, cy + 0.5 * scale),
+        toPoint(cx - dx, cy + 0.5 * scale),
+      ].join(", ");
+      return [polygonCollapsed(toPoint(cx, cy), 3), `polygon(${end})`];
     }
     case "hexagon": {
       const R = maxRadius * Math.SQRT2;
-      const verts: string[] = [];
-      for (let i = 0; i < 6; i++) {
+      const verts = Array.from({ length: 6 }, (_, i) => {
         const a = -Math.PI / 2 + (i * Math.PI) / 3;
-        verts.push(point(cx + R * Math.cos(a), cy + R * Math.sin(a)));
-      }
-      return [
-        polygonCollapsed(point(cx, cy), 6),
-        `polygon(${verts.join(", ")})`,
-      ];
-    }
-    case "rectangle": {
-      const halfW = Math.max(cx, viewportWidth - cx);
-      const halfH = Math.max(cy, viewportHeight - cy);
-      const end = [
-        point(cx - halfW, cy - halfH),
-        point(cx + halfW, cy - halfH),
-        point(cx + halfW, cy + halfH),
-        point(cx - halfW, cy + halfH),
-      ].join(", ");
-      return [polygonCollapsed(point(cx, cy), 4), `polygon(${end})`];
+        return toPoint(cx + R * Math.cos(a), cy + R * Math.sin(a));
+      }).join(", ");
+      return [polygonCollapsed(toPoint(cx, cy), 6), `polygon(${verts})`];
     }
     case "star": {
       const R = maxRadius * Math.SQRT2 * 1.05;
-      const innerRatio = 0.42;
-      const starPolygon = (radius: number) => {
-        const verts: string[] = [];
-        for (let i = 0; i < 5; i++) {
-          const outerA = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-          verts.push(
-            point(
-              cx + radius * Math.cos(outerA),
-              cy + radius * Math.sin(outerA),
-            ),
-          );
-          const innerA = outerA + Math.PI / 5;
-          verts.push(
-            point(
-              cx + radius * innerRatio * Math.cos(innerA),
-              cy + radius * innerRatio * Math.sin(innerA),
-            ),
-          );
-        }
-        return `polygon(${verts.join(", ")})`;
-      };
-      const startR = Math.max(2, R * 0.025);
-      return [starPolygon(startR), starPolygon(R)];
+      const star = (radius: number) =>
+        Array.from({ length: 10 }, (_, i) => {
+          const a = -Math.PI / 2 + (i * Math.PI) / 5;
+          const rad = i % 2 === 0 ? radius : radius * 0.42;
+          return toPoint(cx + rad * Math.cos(a), cy + rad * Math.sin(a));
+        }).join(", ");
+      return [`polygon(${star(Math.max(2, R * 0.025))})`, `polygon(${star(R)})`];
     }
     case "circle":
-    default:
+    default: {
+      const toRadius = `${((maxRadius / (Math.hypot(viewportWidth, viewportHeight) / Math.SQRT2)) * 100).toFixed(3)}%`;
       return [
-        `circle(0% at ${point(cx, cy)})`,
-        `circle(${toRadius(maxRadius)} at ${point(cx, cy)})`,
+        `circle(0% at ${toPoint(cx, cy)})`,
+        `circle(${toRadius} at ${toPoint(cx, cy)})`,
       ];
+    }
   }
 }
 
 /**
  * Animate the primary accent color ring that rides the expanding crest of the circular wipe,
  * accompanied by an epicenter flare and a harmonic echo ripple.
- * - Primary Ring: Sits at radius R expanding from 0 to endRadius with accent glow.
- * - Harmonic Echo: A secondary softer ring expanding behind the crest for shockwave depth.
- * - Epicenter Flare: An initial radial burst at (x, y) giving instant tactile feedback.
- * - Dynamic color: var(--sat-accent-primary) of the selected theme.
- * - Duration & easing: Material 3 Emphasized Decelerate (480ms, cubic-bezier(0.2, 0, 0, 1)).
  */
 export function triggerCrestRing(
   themeId: ThemeId,
@@ -196,13 +169,8 @@ export function triggerCrestRing(
   easing = THEME_TRANSITION_EASING,
 ): void {
   if (typeof document === "undefined" || !document.body) return;
+  document.getElementById("basalt-theme-ripple-overlay")?.remove();
 
-  const existing = document.getElementById("basalt-theme-ripple-overlay");
-  if (existing) {
-    existing.remove();
-  }
-
-  // Respect OS / user preference for reduced motion
   if (
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -210,10 +178,7 @@ export function triggerCrestRing(
     return;
   }
 
-  // Graceful no-op in environments without Web Animations API (e.g. jsdom in tests)
-  if (typeof document.body.animate !== "function") {
-    return;
-  }
+  if (typeof document.body.animate !== "function") return;
 
   const overlay = document.createElement("div");
   overlay.id = "basalt-theme-ripple-overlay";
@@ -228,74 +193,57 @@ export function triggerCrestRing(
   });
 
   const diameter = endRadius * 2;
+  const makeLayer = (
+    tag: string,
+    size: number,
+    border: string,
+    boxShadow: string,
+    bg = "",
+  ) => {
+    const el = document.createElement("div");
+    el.setAttribute("data-element", tag);
+    Object.assign(el.style, {
+      position: "absolute",
+      left: `${x}px`,
+      top: `${y}px`,
+      width: `${size}px`,
+      height: `${size}px`,
+      marginLeft: `-${Math.round(size / 2)}px`,
+      marginTop: `-${Math.round(size / 2)}px`,
+      borderRadius: "50%",
+      border,
+      boxShadow,
+      background: bg,
+      pointerEvents: "none",
+      transformOrigin: "center center",
+      willChange: "transform, opacity",
+    });
+    overlay.appendChild(el);
+    return el;
+  };
 
-  // 1. Primary Crest Ring: crisp accent boundary tracking the circular reveal
-  const primaryRing = document.createElement("div");
-  primaryRing.setAttribute("data-element", "crest-ring-primary");
-  Object.assign(primaryRing.style, {
-    position: "absolute",
-    left: `${x}px`,
-    top: `${y}px`,
-    width: `${diameter}px`,
-    height: `${diameter}px`,
-    marginLeft: `-${endRadius}px`,
-    marginTop: `-${endRadius}px`,
-    borderRadius: "50%",
-    border: "2.5px solid var(--sat-accent-primary)",
-    boxShadow:
-      "0 0 20px var(--sat-accent-primary), 0 0 45px var(--sat-accent-primary), inset 0 0 12px var(--sat-accent-primary)",
-    pointerEvents: "none",
-    transformOrigin: "center center",
-    willChange: "transform, opacity",
-  });
-  overlay.appendChild(primaryRing);
-
-  // 2. Harmonic Echo Ring: trailing ambient ripple creating fluid shockwave depth
-  const echoRing = document.createElement("div");
-  echoRing.setAttribute("data-element", "crest-ring-echo");
-  const echoDiameter = Math.round(diameter * 0.88);
-  const echoRadius = Math.round(echoDiameter / 2);
-  Object.assign(echoRing.style, {
-    position: "absolute",
-    left: `${x}px`,
-    top: `${y}px`,
-    width: `${echoDiameter}px`,
-    height: `${echoDiameter}px`,
-    marginLeft: `-${echoRadius}px`,
-    marginTop: `-${echoRadius}px`,
-    borderRadius: "50%",
-    border: "1.5px solid var(--sat-accent-primary)",
-    boxShadow: "0 0 16px var(--sat-accent-primary)",
-    pointerEvents: "none",
-    transformOrigin: "center center",
-    willChange: "transform, opacity",
-  });
-  overlay.appendChild(echoRing);
-
-  // 3. Epicenter Flare: immediate tactile feedback at point of impact
-  const flare = document.createElement("div");
-  flare.setAttribute("data-element", "epicenter-flare");
-  const flareSize = 120;
-  Object.assign(flare.style, {
-    position: "absolute",
-    left: `${x}px`,
-    top: `${y}px`,
-    width: `${flareSize}px`,
-    height: `${flareSize}px`,
-    marginLeft: `-${flareSize / 2}px`,
-    marginTop: `-${flareSize / 2}px`,
-    borderRadius: "50%",
-    background:
-      "radial-gradient(circle, var(--sat-accent-primary) 0%, transparent 70%)",
-    pointerEvents: "none",
-    transformOrigin: "center center",
-    willChange: "transform, opacity",
-  });
-  overlay.appendChild(flare);
+  const primaryRing = makeLayer(
+    "crest-ring-primary",
+    diameter,
+    "2.5px solid var(--sat-accent-primary)",
+    "0 0 20px var(--sat-accent-primary), 0 0 45px var(--sat-accent-primary), inset 0 0 12px var(--sat-accent-primary)",
+  );
+  const echoRing = makeLayer(
+    "crest-ring-echo",
+    Math.round(diameter * 0.88),
+    "1.5px solid var(--sat-accent-primary)",
+    "0 0 16px var(--sat-accent-primary)",
+  );
+  const flare = makeLayer(
+    "epicenter-flare",
+    120,
+    "",
+    "",
+    "radial-gradient(circle, var(--sat-accent-primary) 0%, transparent 70%)",
+  );
 
   document.body.appendChild(overlay);
 
-  // Animate Primary Crest Ring
   const ringAnim = primaryRing.animate(
     [
       { transform: "scale(0)", opacity: 1 },
@@ -303,49 +251,29 @@ export function triggerCrestRing(
       { transform: "scale(0.85)", opacity: 0.65, offset: 0.75 },
       { transform: "scale(1)", opacity: 0 },
     ],
-    {
-      duration,
-      easing,
-      fill: "forwards",
-    },
+    { duration, easing, fill: "forwards" },
   );
 
-  // Animate Harmonic Echo Ring
   echoRing.animate(
     [
       { transform: "scale(0)", opacity: 0.5 },
       { transform: "scale(0.5)", opacity: 0.35, offset: 0.4 },
       { transform: "scale(1)", opacity: 0 },
     ],
-    {
-      duration: Math.round(duration * 1.05),
-      easing,
-      fill: "forwards",
-    },
+    { duration: Math.round(duration * 1.05), easing, fill: "forwards" },
   );
 
-  // Animate Epicenter Flare
   flare.animate(
     [
       { transform: "scale(0.2)", opacity: 0.85 },
       { transform: "scale(2.2)", opacity: 0 },
     ],
-    {
-      duration: Math.round(duration * 0.6),
-      easing,
-      fill: "forwards",
-    },
+    { duration: Math.round(duration * 0.6), easing, fill: "forwards" },
   );
 
-  let cleanedUp = false;
   const cleanup = () => {
-    if (cleanedUp) return;
-    cleanedUp = true;
-    if (overlay.parentNode) {
-      overlay.parentNode.removeChild(overlay);
-    }
+    overlay.parentNode?.removeChild(overlay);
   };
-
   ringAnim.onfinish = cleanup;
   setTimeout(cleanup, duration + 150);
 }
@@ -364,7 +292,14 @@ export function triggerCircularThemeReveal(
   const y = origin?.y ?? Math.round(vh / 2);
   const endRadius =
     Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y))) + 30;
-  triggerCrestRing(themeId, x, y, endRadius, THEME_TRANSITION_DURATION_MS, THEME_TRANSITION_EASING);
+  triggerCrestRing(
+    themeId,
+    x,
+    y,
+    endRadius,
+    THEME_TRANSITION_DURATION_MS,
+    THEME_TRANSITION_EASING,
+  );
 }
 
 /**
