@@ -31,7 +31,7 @@ function ToggleRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex items-center gap-2 py-1 text-xs text-[var(--sat-text-primary)]">
+    <label className="flex items-center gap-2 py-1.5 text-xs text-[var(--sat-text-primary)]">
       <Switch.Root
         checked={checked}
         onCheckedChange={onChange}
@@ -63,7 +63,7 @@ function SliderRow({
   format?: (v: number) => string;
 }) {
   return (
-    <div className="flex items-center gap-2 py-1 text-xs text-[var(--sat-text-primary)]">
+    <div className="flex items-center gap-2 py-1.5 text-xs text-[var(--sat-text-primary)]">
       <span className="shrink-0">{label}</span>
       <Slider.Root
         min={min}
@@ -97,7 +97,7 @@ function ColorGroupRow({
   onRemove: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5 py-1">
+    <div className="flex items-center gap-1.5 py-1.5">
       <input
         type="color"
         value={group.color.startsWith("#") ? group.color.slice(0, 7) : "#888888"}
@@ -256,7 +256,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
                   </Slider.Root>
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
-                <div className="mt-1 border-t border-[var(--sat-layout-border)] pt-1">
+                <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-2">
                   <ToggleRow label="Forelinks" checked={localForelinks} onChange={onToggleForelinks} />
                   <ToggleRow label="Backlinks" checked={localBacklinks} onChange={onToggleBacklinks} />
                   <ToggleRow label="Interlinks" checked={localInterlinks} onChange={onToggleInterlinks} />

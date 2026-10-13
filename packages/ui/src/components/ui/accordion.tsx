@@ -46,7 +46,7 @@ function AccordionTrigger({
   return (
     <Accordion.Trigger
       className={cn(
-        "flex flex-1 items-center justify-between gap-2 py-2 text-xs font-medium",
+        "flex flex-1 items-center justify-between gap-2 px-3 py-2.5 text-xs font-medium",
         "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
         "transition-colors outline-none cursor-pointer",
         "focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
@@ -79,7 +79,7 @@ function AccordionPanel({
 }: React.ComponentProps<typeof Accordion.Panel>) {
   return (
     <Accordion.Panel
-      className={cn("overflow-hidden pb-3", className)}
+      className={cn("overflow-hidden px-3 pt-1 pb-3", className)}
       {...props}
     />
   );
