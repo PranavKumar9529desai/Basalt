@@ -44,6 +44,7 @@ export class ProgramSet {
   readonly uSceneAccent: WebGLUniformLocation | null;
   readonly uSceneRing: WebGLUniformLocation | null;
   readonly uSceneSprite: WebGLUniformLocation | null;
+  readonly uSceneNodeSizeMult: WebGLUniformLocation | null;
   readonly uEdgeRes: WebGLUniformLocation | null;
   readonly uEdgeScale: WebGLUniformLocation | null;
   readonly uEdgeOffset: WebGLUniformLocation | null;
@@ -51,6 +52,7 @@ export class ProgramSet {
   readonly uEdgeColor: WebGLUniformLocation | null;
   readonly uEdgeHasHover: WebGLUniformLocation | null;
   readonly uEdgeAccent: WebGLUniformLocation | null;
+  readonly uEdgeLineSizeMult: WebGLUniformLocation | null;
   readonly uEdgePositions: WebGLUniformLocation | null;
   readonly uEdgePositionsW: WebGLUniformLocation | null;
   readonly uPickRes: WebGLUniformLocation | null;
@@ -58,6 +60,7 @@ export class ProgramSet {
   readonly uPickOffset: WebGLUniformLocation | null;
   readonly uPickDpr: WebGLUniformLocation | null;
   readonly uPickSprite: WebGLUniformLocation | null;
+  readonly uPickNodeSizeMult: WebGLUniformLocation | null;
   readonly uScenePositions: WebGLUniformLocation | null;
   readonly uScenePositionsW: WebGLUniformLocation | null;
   readonly uPickPositions: WebGLUniformLocation | null;
@@ -126,6 +129,7 @@ export class ProgramSet {
     this.uSceneSprite = gl.getUniformLocation(this.progScene, "uSprite");
     this.uScenePositions = gl.getUniformLocation(this.progScene, "uPositions");
     this.uScenePositionsW = gl.getUniformLocation(this.progScene, "uPositionsW");
+    this.uSceneNodeSizeMult = gl.getUniformLocation(this.progScene, "uNodeSizeMult");
     this.uEdgeRes = gl.getUniformLocation(this.progEdge, "uResolution");
     this.uEdgeScale = gl.getUniformLocation(this.progEdge, "uScale");
     this.uEdgeOffset = gl.getUniformLocation(this.progEdge, "uOffset");
@@ -135,6 +139,7 @@ export class ProgramSet {
     this.uEdgeAccent = gl.getUniformLocation(this.progEdge, "uEdgeAccent");
     // TexelFetch edge program only; null on the gather program (unused there).
     this.uEdgePositions = gl.getUniformLocation(this.progEdge, "uPositions");
+    this.uEdgeLineSizeMult = gl.getUniformLocation(this.progEdge, "uLineSizeMult");
     this.uEdgePositionsW = gl.getUniformLocation(this.progEdge, "uPositionsW");
     this.uPickRes = gl.getUniformLocation(this.progPick, "uResolution");
     this.uPickScale = gl.getUniformLocation(this.progPick, "uScale");
@@ -143,6 +148,7 @@ export class ProgramSet {
     this.uPickSprite = gl.getUniformLocation(this.progPick, "uSprite");
     this.uPickPositions = gl.getUniformLocation(this.progPick, "uPositions");
     this.uPickPositionsW = gl.getUniformLocation(this.progPick, "uPositionsW");
+    this.uPickNodeSizeMult = gl.getUniformLocation(this.progPick, "uNodeSizeMult");
     this.uArrowRes = gl.getUniformLocation(this.progArrows, "uResolution");
     this.uArrowScale = gl.getUniformLocation(this.progArrows, "uScale");
     this.uArrowOffset = gl.getUniformLocation(this.progArrows, "uOffset");

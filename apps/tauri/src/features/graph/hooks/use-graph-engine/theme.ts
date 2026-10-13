@@ -22,6 +22,7 @@ export function buildColorContext(ctx: EngineContext): ColorContext {
     cluster: ctx.clusterRef.current,
     clusterCount: ctx.clusterCountRef.current,
     tags: ctx.tagsRef.current,
+    colorGroups: ctx.controls.current.colorGroups,
   };
 }
 

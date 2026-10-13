@@ -276,7 +276,20 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const [mx, my] = canvasCoords(e);
-    zoomAt(ctx.view.current, mx, my, e.deltaY);
+    if (e.ctrlKey) {
+      // Pinch-to-zoom on trackpad (or Ctrl + mouse wheel)
+      zoomAt(ctx.view.current, mx, my, e.deltaY);
+    } else if (Math.abs(e.deltaX) > 0 || e.shiftKey) {
+      // Two-finger trackpad pan or Shift + wheel horizontal scroll
+      const dx = e.shiftKey ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey ? 0 : e.deltaY;
+      const v = ctx.view.current;
+      v.ox -= dx;
+      v.oy -= dy;
+    } else {
+      // Standard mouse wheel notch -> Zoom at pointer
+      zoomAt(ctx.view.current, mx, my, e.deltaY);
+    }
     ctx.lastWheel.current = performance.now();
     ctx.dirty.current = true;
   };

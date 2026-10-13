@@ -3,28 +3,55 @@
 // the renderer and the wasm worker.
 import { computeNodeSize } from "./nodeScale";
 
-/** Set of full indices reachable from `root` within `depth` hops. */
+/** Set of full indices reachable from `root` within `depth` hops with optional directional filtering. */
 export function bfsReachable(
   adj: number[][],
   root: number,
   depth: number,
+  forwardAdj?: number[][],
+  backwardAdj?: number[][],
+  forelinks = true,
+  backlinks = true,
 ): Set<number> {
-  const dist = new Map<number, number>();
-  const q = [root];
-  dist.set(root, 0);
-  let head = 0;
-  while (head < q.length) {
-    const u = q[head++]!;
-    const d = dist.get(u)!;
-    if (d >= depth) continue;
-    for (const v of adj[u]) {
-      if (!dist.has(v)) {
-        dist.set(v, d + 1);
-        q.push(v);
+  const visited = new Set<number>([root]);
+  let currentLayer = [root];
+  const useDirectional =
+    forwardAdj !== undefined &&
+    backwardAdj !== undefined &&
+    (!forelinks || !backlinks);
+
+  for (let d = 0; d < depth; d++) {
+    const nextLayer: number[] = [];
+    for (const u of currentLayer) {
+      if (useDirectional) {
+        if (forelinks) {
+          for (const v of forwardAdj[u] ?? []) {
+            if (!visited.has(v)) {
+              visited.add(v);
+              nextLayer.push(v);
+            }
+          }
+        }
+        if (backlinks) {
+          for (const v of backwardAdj[u] ?? []) {
+            if (!visited.has(v)) {
+              visited.add(v);
+              nextLayer.push(v);
+            }
+          }
+        }
+      } else {
+        for (const v of adj[u] ?? []) {
+          if (!visited.has(v)) {
+            visited.add(v);
+            nextLayer.push(v);
+          }
+        }
       }
     }
+    currentLayer = nextLayer;
   }
-  return new Set(dist.keys());
+  return visited;
 }
 
 /**
@@ -37,11 +64,25 @@ export function localSubset(
   rootPath: string | null,
   depth: number,
   paths: string[],
+  directional?: {
+    forwardAdj?: number[][];
+    backwardAdj?: number[][];
+    forelinks?: boolean;
+    backlinks?: boolean;
+  },
 ): number[] | null {
   if (!rootPath) return null;
   const root = paths.indexOf(rootPath);
   if (root < 0) return null;
-  const reach = bfsReachable(adj, root, depth);
+  const reach = bfsReachable(
+    adj,
+    root,
+    depth,
+    directional?.forwardAdj,
+    directional?.backwardAdj,
+    directional?.forelinks ?? true,
+    directional?.backlinks ?? true,
+  );
   return visible.filter((i) => reach.has(i));
 }
 
@@ -59,14 +100,17 @@ export interface SubsetInputs {
   fullEdges: Uint32Array;
   fullWeights: Float32Array;
   scaleInputs: Float32Array;
+  interlinks?: boolean;
+  localRootIdx?: number | null;
 }
-
 /** Remap a visible subset to subset-indexed edges/adjacency/sizes. */
 export function buildSubset({
   visible,
   fullEdges,
   fullWeights,
   scaleInputs,
+  interlinks = true,
+  localRootIdx = null,
 }: SubsetInputs): SubsetResult {
   const fullToSub = new Map<number, number>();
   const map: number[] = [];
@@ -84,8 +128,19 @@ export function buildSubset({
   const edges: number[] = [];
   const edgeWeights: number[] = [];
   for (let e = 0; e < fullEdges.length; e += 2) {
-    const u = fullToSub.get(fullEdges[e]);
-    const v = fullToSub.get(fullEdges[e + 1]);
+    const fullU = fullEdges[e];
+    const fullV = fullEdges[e + 1];
+    if (
+      !interlinks &&
+      localRootIdx !== null &&
+      localRootIdx >= 0 &&
+      fullU !== localRootIdx &&
+      fullV !== localRootIdx
+    ) {
+      continue; // Skip inter-neighbor links when interlinks is off (Obsidian starburst)
+    }
+    const u = fullToSub.get(fullU);
+    const v = fullToSub.get(fullV);
     if (u !== undefined && v !== undefined) {
       edges.push(u, v);
       edgeWeights.push(fullWeights[e >> 1] ?? 1);

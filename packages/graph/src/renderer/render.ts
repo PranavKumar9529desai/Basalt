@@ -22,6 +22,8 @@ export class FrameRenderer {
   private showEdges = true;
   private hasHover = false;
   private view: GraphTransform = { scale: 1, ox: 0, oy: 0 };
+  private nodeSizeMult = 1;
+  private lineSizeMult = 1;
 
   private edgeColor: [number, number, number] = [0.5, 0.6, 0.78];
   private hoverAccent: [number, number, number] = [0.3, 0.76, 1];
@@ -93,6 +95,13 @@ export class FrameRenderer {
     this.hoverRing = ring;
   }
 
+  setNodeSizeMult(v: number): void {
+    this.nodeSizeMult = v;
+  }
+  setLineSizeMult(v: number): void {
+    this.lineSizeMult = v;
+  }
+
   /**
    * GPU pick: render nodes (id-as-color) into an offscreen FBO, read the 1px
    * under the cursor, decode the node index. O(1) readback replaces the CPU
@@ -140,6 +149,8 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uPickScale, v.scale);
     gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uPickDpr, this.dpr);
+    if (this.progs.uPickNodeSizeMult)
+      gl.uniform1f(this.progs.uPickNodeSizeMult, this.nodeSizeMult);
     this.buffers.refreshSimTexture();
     if (this.progs.pickTexelFetch && this.buffers.simTexture) {
       gl.uniform1i(this.progs.uPickSprite, 1);
@@ -231,6 +242,8 @@ export class FrameRenderer {
       gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
       gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
+      if (this.progs.uEdgeLineSizeMult)
+        gl.uniform1f(this.progs.uEdgeLineSizeMult, this.lineSizeMult);
       const edgePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
       const edgePosTexW = this.buffers.simSource
         ? this.buffers.simTextureW
@@ -257,6 +270,8 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uSceneHasHover, this.hasHover ? 1 : 0);
     gl.uniform3fv(this.progs.uSceneAccent, this.hoverAccent);
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
+    if (this.progs.uSceneNodeSizeMult)
+      gl.uniform1f(this.progs.uSceneNodeSizeMult, this.nodeSizeMult);
     if (this.progs.sceneTexelFetch && this.buffers.simTexture) {
       gl.uniform1i(this.progs.uSceneSprite, 1);
       gl.uniform1i(this.progs.uScenePositions, 0);

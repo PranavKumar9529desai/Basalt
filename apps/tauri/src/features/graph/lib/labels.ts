@@ -1,5 +1,5 @@
 import { basename } from "@workspace/ui";
-import { LABEL_CAP, LABEL_SCALE, NODE_R } from "./geometry";
+import { LABEL_CAP, NODE_R } from "./geometry";
 
 const LABEL_CULL_MARGIN_X = 120;
 const LABEL_CULL_MARGIN_Y = 20;
@@ -21,6 +21,7 @@ export interface OverlayLabelsOptions {
   paths: string[];
   labelColor: string;
   scale: number;
+  textFadeMult?: number;
 }
 
 /** Draw the label overlay onto the transparent 2D canvas above the WebGL
@@ -49,8 +50,12 @@ export function drawOverlayLabels(
   ctx.clearRect(0, 0, canvasW, canvasH);
   const neighborSet = neighbors ? new Set(neighbors) : null;
   const hoverMode = hoverIndex >= 0;
-  const showLabels = count < LABEL_CAP && (hoverMode || scale > LABEL_SCALE);
-  if (!showLabels) return;
+  const fadeOffset = opts.textFadeMult ?? 0;
+  const octaveAlpha = Math.max(
+    0,
+    Math.min(1, Math.log2(scale) + 1.0 - fadeOffset),
+  );
+  if (count >= LABEL_CAP || (octaveAlpha <= 0.02 && !hoverMode)) return;
 
   ctx.font = "10px system-ui, sans-serif";
   ctx.fillStyle = labelColor;
@@ -69,7 +74,7 @@ export function drawOverlayLabels(
     const related =
       hoverMode && (i === hoverIndex || (neighborSet && neighborSet.has(i)));
     if (hoverMode && !related) continue;
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = hoverMode ? (related ? 1.0 : 0.15) : octaveAlpha;
     const lbl = isTag[full]
       ? `#${paths[full] ?? ""}`
       : basename(paths[full] ?? "");

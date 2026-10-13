@@ -2,23 +2,32 @@
 // §3 graph split). Pure: given the full-graph arrays and the query, returns
 // the subset of full indices passing the tag:/path:/text filter and the
 // orphan/attachment display toggles.
-interface FilterTokens {
+export interface FilterTokens {
   tagToks: string[];
+  negTagToks: string[];
   pathToks: string[];
+  negPathToks: string[];
   textToks: string[];
+  negTextToks: string[];
 }
 
-function parseQuery(query: string): FilterTokens {
+export function parseQuery(query: string): FilterTokens {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tagToks: string[] = [];
+  const negTagToks: string[] = [];
   const pathToks: string[] = [];
+  const negPathToks: string[] = [];
   const textToks: string[] = [];
+  const negTextToks: string[] = [];
   for (const t of tokens) {
-    if (t.startsWith("tag:")) tagToks.push(t.slice(4));
+    if (t.startsWith("-tag:")) negTagToks.push(t.slice(5));
+    else if (t.startsWith("tag:")) tagToks.push(t.slice(4));
+    else if (t.startsWith("-path:")) negPathToks.push(t.slice(6));
     else if (t.startsWith("path:")) pathToks.push(t.slice(5));
+    else if (t.startsWith("-") && t.length > 1) negTextToks.push(t.slice(1));
     else textToks.push(t);
   }
-  return { tagToks, pathToks, textToks };
+  return { tagToks, negTagToks, pathToks, negPathToks, textToks, negTextToks };
 }
 
 import { stemOf } from "@workspace/ui";
@@ -35,38 +44,59 @@ interface FilterContext {
   showAttach: boolean;
 }
 
+/** Test if a node matches query tokens (used by filters and color groups). */
+export function nodeMatchesQuery(
+  i: number,
+  tokens: FilterTokens,
+  ctx: {
+    paths: string[];
+    tags: string[][];
+    isTag: boolean[];
+  },
+): boolean {
+  const isTag = ctx.isTag[i];
+  const p = ctx.paths[i]?.toLowerCase() ?? "";
+  const name = stemOf(p);
+  const ts = ctx.tags[i] ?? [];
+
+  if (tokens.negPathToks.length && tokens.negPathToks.some((tok) => p.includes(tok)))
+    return false;
+  if (
+    tokens.negTagToks.length &&
+    tokens.negTagToks.some((tok) => ts.some((x) => x.toLowerCase().includes(tok)))
+  )
+    return false;
+  if (tokens.negTextToks.length && tokens.negTextToks.some((tok) => name.includes(tok)))
+    return false;
+
+  if (isTag) {
+    if (
+      tokens.tagToks.length === 0 &&
+      tokens.pathToks.length === 0 &&
+      tokens.textToks.length === 0
+    )
+      return true;
+    if (tokens.tagToks.length)
+      return tokens.tagToks.every((tok) => p.includes(tok));
+    return false;
+  }
+
+  if (tokens.pathToks.length && !tokens.pathToks.every((tok) => p.includes(tok)))
+    return false;
+  if (
+    tokens.tagToks.length &&
+    !tokens.tagToks.every((tok) => ts.some((x) => x.toLowerCase().includes(tok)))
+  )
+    return false;
+  if (tokens.textToks.length && !tokens.textToks.every((tok) => name.includes(tok)))
+    return false;
+  return true;
+}
+
 /** Full indices passing the query filter AND the display toggles. */
 export function buildVisible(query: string, ctx: FilterContext): number[] {
-  const { tagToks, pathToks, textToks } = parseQuery(query);
-  const passFilter = (i: number): boolean => {
-    const isTag = ctx.isTag[i];
-    if (isTag) {
-      // Tags participate only via tag: queries; no active filter shows them.
-      if (
-        tagToks.length === 0 &&
-        pathToks.length === 0 &&
-        textToks.length === 0
-      )
-        return true;
-      if (tagToks.length)
-        return tagToks.every((tok) => ctx.paths[i].toLowerCase().includes(tok));
-      return false;
-    }
-    const p = ctx.paths[i].toLowerCase();
-    const name = stemOf(p);
-    if (pathToks.length && !pathToks.every((tok) => p.includes(tok)))
-      return false;
-    if (tagToks.length) {
-      const ts = ctx.tags[i] ?? [];
-      if (
-        !tagToks.every((tok) => ts.some((x) => x.toLowerCase().includes(tok)))
-      )
-        return false;
-    }
-    if (textToks.length && !textToks.every((tok) => name.includes(tok)))
-      return false;
-    return true;
-  };
+  const tokens = parseQuery(query);
+  const passFilter = (i: number): boolean => nodeMatchesQuery(i, tokens, ctx);
   const visible: number[] = [];
   for (let i = 0; i < ctx.paths.length; i++) {
     if (!passFilter(i)) continue;

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
-import type { GraphColorMode } from "../../types";
+import type { GraphColorGroup, GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
@@ -19,6 +19,7 @@ export interface GraphEngineControls {
   localDepth: number;
   localRoot: string | null;
   colorMode: GraphColorMode;
+  colorGroups?: GraphColorGroup[];
 }
 
 export interface GraphEngineOptions {

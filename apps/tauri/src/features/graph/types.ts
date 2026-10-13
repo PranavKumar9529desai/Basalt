@@ -8,6 +8,13 @@
 /** Color mode for node/edge tinting — `GraphControls` offers the picker. */
 export type GraphColorMode = "single" | "tag" | "folder" | "cluster";
 
+/** Priority query-based color rule for custom node coloring. */
+export interface GraphColorGroup {
+  id: string;
+  query: string;
+  color: string;
+}
+
 /** Camera/viewBox of the graph canvas (engine keeps it in `viewRef`). */
 export interface ViewTransform {
   scale: number;
@@ -58,6 +65,8 @@ export interface GraphData {
   cluster: Uint32Array;
   clusterCount: number;
   adj: number[][];
+  forwardAdj?: number[][];
+  backwardAdj?: number[][];
   scaleInputs: Float32Array;
 }
 
@@ -67,10 +76,17 @@ export interface PersistedGraphState {
   local: boolean;
   localDepth: number;
   localRoot: string | null;
+  localForelinks?: boolean;
+  localBacklinks?: boolean;
+  localInterlinks?: boolean;
   showOrphans: boolean;
   showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
+  colorGroups?: GraphColorGroup[];
+  nodeSizeMult?: number;
+  lineSizeMult?: number;
+  textFadeMult?: number;
   controlsOpen: boolean;
   camera?: { scale: number; ox: number; oy: number };
 }
@@ -81,9 +97,16 @@ export interface PersistenceValues {
   local: boolean;
   localDepth: number;
   localRoot: string | null;
+  localForelinks?: boolean;
+  localBacklinks?: boolean;
+  localInterlinks?: boolean;
   showOrphans: boolean;
   showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
+  colorGroups?: GraphColorGroup[];
+  nodeSizeMult?: number;
+  lineSizeMult?: number;
+  textFadeMult?: number;
   controlsOpen: boolean;
 }

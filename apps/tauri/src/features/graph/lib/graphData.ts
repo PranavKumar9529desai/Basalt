@@ -57,11 +57,15 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
   const cluster = Uint32Array.from(g.nodes.map((n) => n.cluster));
   const clusterCount = new Set(cluster).size;
   const adj: number[][] = Array.from({ length: g.nodes.length }, () => []);
+  const forwardAdj: number[][] = Array.from({ length: g.nodes.length }, () => []);
+  const backwardAdj: number[][] = Array.from({ length: g.nodes.length }, () => []);
   for (let e = 0; e < edges.length; e += 2) {
     const u = edges[e];
     const v = edges[e + 1];
     adj[u].push(v);
     adj[v].push(u);
+    forwardAdj[u].push(v);
+    backwardAdj[v].push(u);
   }
   // Sizing importance = number of *note* neighbors. Notes size by link
   // degree; the Rust-emitted tag nodes size by their note count. Tag→tag
@@ -84,6 +88,8 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
     cluster,
     clusterCount,
     adj,
+    forwardAdj,
+    backwardAdj,
     scaleInputs,
   };
 }

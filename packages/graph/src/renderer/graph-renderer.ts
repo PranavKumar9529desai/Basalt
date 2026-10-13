@@ -102,6 +102,12 @@ export class GraphRenderer {
   setEdgeColor(c: [number, number, number]): void {
     this.frame.setEdgeColor(c);
   }
+  setNodeSizeMult(v: number): void {
+    this.frame.setNodeSizeMult(v);
+  }
+  setLineSizeMult(v: number): void {
+    this.frame.setLineSizeMult(v);
+  }
 
   setHoverColors(
     accent: [number, number, number],

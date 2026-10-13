@@ -2,6 +2,8 @@
 // graph split). `readThemeColors` resolves CSS custom properties once per
 // theme change; `colorFor` maps a full-graph node to its drawn RGB triple.
 import type { GraphColorMode } from "../types";
+import type { GraphColorGroup } from "../types";
+import { evaluateColorGroups } from "./colorGroups";
 import { segmentsOf } from "@workspace/ui";
 
 export interface ThemeColors {
@@ -86,10 +88,20 @@ export interface ColorContext {
   cluster: Uint32Array;
   clusterCount: number;
   tags: string[][];
+  colorGroups?: GraphColorGroup[];
 }
 
 /** Drawn RGB triple for a full-graph node under the current color mode. */
 function colorFor(full: number, ctx: ColorContext): [number, number, number] {
+  // Priority: user-defined color groups evaluated in definition order.
+  if (ctx.colorGroups?.length) {
+    const match = evaluateColorGroups(
+      full,
+      ctx.colorGroups,
+      { tags: ctx.tags, paths: ctx.paths, isTag: ctx.isTag },
+    );
+    if (match) return match;
+  }
   const tc = ctx.colors;
   const mode = ctx.mode;
   if (ctx.isTag[full]) {

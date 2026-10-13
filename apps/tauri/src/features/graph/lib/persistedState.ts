@@ -25,6 +25,13 @@ function buildPersistedState(
     colorMode: values.colorMode,
     controlsOpen: values.controlsOpen,
     camera: { scale: camera.scale, ox: camera.ox, oy: camera.oy },
+    colorGroups: values.colorGroups,
+    nodeSizeMult: values.nodeSizeMult,
+    lineSizeMult: values.lineSizeMult,
+    textFadeMult: values.textFadeMult,
+    localForelinks: values.localForelinks,
+    localBacklinks: values.localBacklinks,
+    localInterlinks: values.localInterlinks,
   };
 }
 

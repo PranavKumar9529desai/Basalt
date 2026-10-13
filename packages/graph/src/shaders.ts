@@ -35,6 +35,7 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
+uniform float uNodeSizeMult;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 out vec3 vColor;
@@ -56,7 +57,8 @@ void main() {
   // CSS px diameter (pre-DPR). 2.0px minimum keeps every node visible even at
   // full-vault overview zoom; the fragment shader's alpha dimming handles the
   // "unrelated nodes recede" effect without needing vertex-side size changes.
-  float psize = clamp(aSize * uScale, 4.0, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float psize = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -117,6 +119,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uHasHover;
+uniform float uLineSizeMult;
 out float vWeight;
 out float vEdgeFlag;
 out float vEdgeAlpha;
@@ -127,7 +130,7 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr;
+  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr * uLineSizeMult;
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.7;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
@@ -181,6 +184,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uHasHover;
+uniform float uLineSizeMult;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vWeight;
@@ -199,7 +203,7 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr;
+  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr * uLineSizeMult;
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.7;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
@@ -297,6 +301,7 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
+uniform float uNodeSizeMult;
 layout(location = 3) in float aSize;
 out float vId;
 void main() {
@@ -310,7 +315,8 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +4px hit padding so hover is forgiving on small nodes without excessive overlap.
-  gl_PointSize = (clamp(aSize * uScale, 4.0, 30.0) + 4.0) * uDpr;
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  gl_PointSize = (clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
 
@@ -489,6 +495,7 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
+uniform float uNodeSizeMult;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 uniform sampler2D uPositions;
@@ -499,7 +506,8 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * uScale, 4.0, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float psize = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -512,12 +520,14 @@ uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
+uniform float uNodeSizeMult;
 layout(location = 3) in float aSize;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  gl_PointSize = (clamp(aSize * uScale, 4.0, 30.0) + 4.0) * uDpr;
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  gl_PointSize = (clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0) + 4.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
