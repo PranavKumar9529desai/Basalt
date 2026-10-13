@@ -290,7 +290,8 @@ impl TantivyIndex {
 
         // `tag:x` words scope to the tags field; everything else keeps the
         // cross-field full-text behavior. Split before building clauses.
-        let (tag_words, fulltext): (Vec<&(String, String)>, Vec<&(String, String)>) = word_pairs
+        type WordRefs<'a> = Vec<&'a (String, String)>;
+        let (tag_words, fulltext): (WordRefs<'_>, WordRefs<'_>) = word_pairs
             .iter()
             .partition(|(lowered, _)| lowered.starts_with("tag:"));
 
@@ -454,7 +455,7 @@ impl TantivyIndex {
         let results = self.build_file_matches(
             &searcher,
             top_docs,
-            &matches_fn,
+            matches_fn,
             opts.case_sensitive,
             opts.whole_word,
         )?;
@@ -618,9 +619,9 @@ impl TantivyIndex {
         // whole-word mode only with a surviving body highlight, or a title
         // hit under the same rules (checked through the same snippet regex).
         let results = self.build_file_matches(
-            &searcher,
+            searcher,
             top_docs,
-            &matches_fn,
+            matches_fn,
             case_sensitive,
             whole_word,
         )?;

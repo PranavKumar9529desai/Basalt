@@ -12,14 +12,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileChangeEvent } from "../../vault/types";
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
-import { useTableCursorStore } from "../store/tableCursor";
 import {
   EditorController,
   type EditorControllerOptions,
 } from "../lib/controller";
 import { decideReconcileAction } from "../lib/reconcile";
 import { editorControllerRegistry } from "../lib/registry";
-import { useActiveNoteStore } from "../store/activeNote";
+import { useActiveNoteStore, useTableCursorStore } from "../store";
 
 /**
  * Orchestrates the Markdown editor leaf: constructs the controller once,

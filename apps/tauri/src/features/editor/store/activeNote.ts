@@ -40,3 +40,41 @@ export const useActiveNoteStore = create<ActiveNoteStore>()((set) => ({
   setDocStats: (stats) => set({ docStats: stats }),
   setSelectionStats: (stats) => set({ selectionStats: stats }),
 }));
+
+/**
+ * Table cursor state — updated by the CM6 tableCursorExtension when the
+ * cursor enters/leaves/moves within a markdown table. Consumed by the
+ * table controls sidebar to enable/disable buttons.
+ */
+export interface TableCursorStore {
+  /** Current table cursor state, or null when cursor is outside a table. */
+  tableCursor: { inTable: boolean; row: number; col: number } | null;
+  setTableCursor: (
+    state: { inTable: boolean; row: number; col: number } | null,
+  ) => void;
+}
+
+export const useTableCursorStore = create<TableCursorStore>()((set) => ({
+  tableCursor: null,
+  setTableCursor: (state) => set({ tableCursor: state }),
+}));
+
+/**
+ * One-way rename signal from chrome (F2 keybinding, ⋮ "Rename note" menu,
+ * future rename commands) to the inline title of the note currently open in
+ * a given tab.
+ */
+export interface RenameSignalStore {
+  /** Tab whose note should enter rename mode. */
+  tabId: string | null;
+  /** Monotonic signal counter — the actual "did a new signal happen" bit. */
+  seq: number;
+  /** Ask the note open in `tabId` to start an inline rename. */
+  request: (tabId: string) => void;
+}
+
+export const useRenameSignalStore = create<RenameSignalStore>()((set) => ({
+  tabId: null,
+  seq: 0,
+  request: (tabId) => set((s) => ({ tabId, seq: s.seq + 1 })),
+}));

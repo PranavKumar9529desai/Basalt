@@ -10,7 +10,7 @@ import { Host } from "./Host";
 import { ScrollContainer } from "./ScrollContainer";
 import { StatusLine } from "./StatusLine";
 import { useEditor } from "../hooks/useEditor";
-import { useRenameSignalStore } from "../store/renameSignal";
+import { useRenameSignalStore } from "../store";
 
 /**
  * Registered "markdown" view (ADR-011 Phase 2). One EditorView per session;

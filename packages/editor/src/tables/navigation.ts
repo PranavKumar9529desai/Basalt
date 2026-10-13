@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
+import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView, type KeyBinding } from "@codemirror/view";
 import { moveRowUp, moveRowDown, setAlignment } from "./rows";
 import { moveColumn } from "./columns";
@@ -351,3 +351,32 @@ export const tableNavigationKeymap: KeyBinding[] = [
     },
   },
 ];
+
+/** Lightweight table cursor snapshot for the host (no CM6 deps). */
+export interface TableCursorState {
+  inTable: boolean;
+  row: number;
+  col: number;
+}
+
+/**
+ * Create a CM6 extension that calls `onChange` whenever the cursor crosses
+ * a table boundary (enters/leaves) or moves within a table.
+ */
+export function tableCursorExtension(
+  onChange: (state: TableCursorState | null) => void,
+): Extension {
+  let prev: string | null = null;
+
+  return EditorView.updateListener.of((update) => {
+    if (!update.selectionSet && !update.docChanged) return;
+
+    const pos = tablePositionAtCursor(update.state);
+    const key = pos ? `${pos.row}:${pos.col}` : null;
+
+    if (key === prev) return;
+    prev = key;
+
+    onChange(pos ? { inTable: true, row: pos.row, col: pos.col } : null);
+  });
+}

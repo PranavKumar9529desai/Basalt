@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { usePluginBridge } from "./usePluginBridge";
 import type { AppContextValue } from "./AppProvider";
 import { registerDockCommands } from "./commands/dockCommands";
-import { openDailyNoteAt } from "./useCalendar";
 import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 
 /**
@@ -33,14 +32,11 @@ export function useShellCommands(ws: AppContextValue) {
      * expansion run entirely in TS; Rust only resolves + creates-if-missing.
      */
     const openToday = () =>
-      openDailyNoteAt(new Date(), handlers.current.openNote);
+      void openPeriodicNoteAt("daily", new Date(), handlers.current.openNote);
 
     const registrations: Array<[string, () => void]> = [
       ["dailies:open-today", openToday],
-      [
-        "calendar:open-today",
-        () => openDailyNoteAt(new Date(), handlers.current.openNote),
-      ],
+      ["calendar:open-today", openToday],
       ["periodic:open-weekly", () => void openPeriodicNoteAt("weekly", new Date(), handlers.current.openNote)],
       ["periodic:open-monthly", () => void openPeriodicNoteAt("monthly", new Date(), handlers.current.openNote)],
       ["periodic:open-quarterly", () => void openPeriodicNoteAt("quarterly", new Date(), handlers.current.openNote)],

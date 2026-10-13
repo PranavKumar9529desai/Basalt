@@ -318,13 +318,10 @@ export class TaskCheckboxWidget extends WidgetType {
 // ---------------------------------------------------------------------------
 
 function buildInlineDecorations(
-  view: EditorView,
+  lineEnd: number,
   signifiers: TaskSignifiers,
-  from: number,
   builder: RangeSetBuilder<Decoration>,
 ) {
-  const line = view.state.doc.lineAt(from);
-  const lineEnd = line.to;
 
   // We place inline decorations at the END of the line (after the text)
   // so they don't interfere with the editable content.
@@ -418,9 +415,8 @@ export function buildTaskDecorations(view: EditorView) {
         const checked =
           statusChar === "x" || statusChar === "X" || statusChar === "-";
 
-        // Parse signifiers from the full line text
-        const lineText = view.state.doc.lineAt(node.from).text;
-        const signifiers = parseTaskSignifiers(lineText);
+        const line = view.state.doc.lineAt(node.from);
+        const signifiers = parseTaskSignifiers(line.text);
 
         // Replace checkbox with interactive widget
         builder.add(
@@ -437,20 +433,17 @@ export function buildTaskDecorations(view: EditorView) {
         );
 
         // Strikethrough on done tasks
-        if (checked) {
-          const line = view.state.doc.lineAt(node.from);
-          if (node.to < line.to) {
-            builder.add(
-              node.to,
-              line.to,
-              Decoration.mark({ class: "cm-task-done" }),
-            );
-          }
+        if (checked && node.to < line.to) {
+          builder.add(
+            node.to,
+            line.to,
+            Decoration.mark({ class: "cm-task-done" }),
+          );
         }
 
         // Inline chips (dates, tags) at end of line
         if (signifiers) {
-          buildInlineDecorations(view, signifiers, node.from, builder);
+          buildInlineDecorations(line.to, signifiers, builder);
         }
       },
     });

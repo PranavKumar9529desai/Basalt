@@ -1,48 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting } from "../features/settings";
-import { expandTemplate } from "../features/templates";
-import { formatDate } from "../features/templates";
-import { stemOf } from "@workspace/ui";
 import type { DayActivity } from "../features/calendar";
-
-/**
- * Open (or create) the daily note for an arbitrary date — reads the dailies
- * settings (folder/format/template) at call time, expands the template in
- * TS (ADR-029 §Conventions), and reuses the idempotent `open_daily_note` Rust command.
- * Standalone so both the calendar dock and `calendar:open-today` share it.
- */
-export async function openDailyNoteAt(
-  date: Date,
-  openNote: (path: string, line?: number) => void,
-) {
-  const folder = getSetting("dailyNotesFolder");
-  const dateFormat = getSetting("dailyNoteDateFormat");
-  const template = getSetting("dailyNoteTemplate");
-
-  const fileName = formatDate(date, dateFormat);
-  const title = stemOf(fileName) || fileName;
-
-  let content = "";
-  if (template) {
-    try {
-      const raw = await invoke<string>("read_template", { name: template });
-      content = expandTemplate(raw, { title, now: date });
-    } catch (err) {
-      console.warn(
-        `Daily template "${template}" could not be read; creating blank note.`,
-        err,
-      );
-    }
-  }
-
-  const result = await invoke<{ path: string; name: string }>(
-    "open_daily_note",
-    { parent: folder, name: fileName, content },
-  );
-  openNote(result.path);
-}
-
+import { openPeriodicNoteAt } from "./usePeriodicNotes";
 /**
  * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):
  * merges settings (dailies folder/format/template), the template engine,
@@ -85,7 +45,7 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
 
   // Open (or create) the daily note for a specific date.
   const openDate = useCallback(
-    (date: Date) => openDailyNoteAt(date, openNote),
+    (date: Date) => void openPeriodicNoteAt("daily", date, openNote),
     [openNote],
   );
 
