@@ -68,6 +68,12 @@ resolved across four architectural phases:
    wrapped in CSS `contain: layout style`, eliminating line-measurement
    reflow thrashing and preventing local edits from triggering document-wide
    relayouts.
+5. **Zero-Allocation Word & Character Counting (2026-10-13):** `computeSelectionStats`
+   now operates directly on CodeMirror's `Text` instances via `doc.iterLines()`
+   regex word-boundary scanning, reading character counts in $O(1)$ from
+   `doc.length`. This eliminates monolithic string allocations (`doc.toString()`)
+   and thousands of temporary string objects (`split(/\s+/)`) during active
+   typing pauses, preventing V8 nursery GC latency spikes.
 
 **Measured Result:** Corrected in-viewport typing on 100 KB documents dropped
 from **38.1 ms mean / 55.3 ms p95** down to **2.50 ms mean / 3.30 ms p95**,

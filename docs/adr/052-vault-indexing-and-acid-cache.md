@@ -143,6 +143,11 @@ forward edges, and its tags in one ACID transaction — `<0.2 ms` and `<1 KB`
   probe (one open plus a table `len()`, which returns the note count as a
   by-product), so warm-boot TTI stays under 100 ms.
 
+### B5. AppState persistent handle retention & zero-syscall tree generation (2026-10-13)
+
+- **Persistent `VaultDb` in `AppState`**: Rather than calling `VaultDb::open_or_create` on disk for every autosave flush in `save_note` (which incurred advisory file-lock acquisition, header verification, and page allocation), `AppState` holds `pub vault_db: Arc<RwLock<Option<VaultDb>>>`. Warm boot (`load_cached_vault`) and background indexing lanes populate this handle, reducing single-row autosave latency to `<0.1 ms`.
+- **Zero-Syscall `build_flat_tree`**: Removed the synchronous `Path::exists()` check across `vault.note_paths()`. The in-memory note graph index is already the authoritative set of active notes, eliminating 25,000 redundant `stat` system calls per tree construction cycle.
+
 ---
 
 ## Consequences

@@ -130,3 +130,10 @@ One run on the CEF branch (25,024 notes, debug bin, 2026-10-09, `/tmp/basalt-rep
 - The walk ran inside `perform_boot`, serialized against the invoke: replaced by a setup()-launched pre-started walk (2026-10-08), which 359a3429 then removed outright in favour of serving the tree from redb. There is no pre-started walk, no `take_prewalked_tree`, and no `rust:tree_walk_prestarted` mark any more.
 - Mode 2 ran `SearchState::open_fast` synchronously so the quick switcher worked on a fresh vault: the cold path now defers all search work to the loader.
 - "the sidebar hydrates because `get_vault_tree` serves the cached blob when fresh": only for the *first* call. `get_vault_tree` consumes those bytes and never republishes — what that bullet predicted as "every later refresh walks the vault again" is fixed: a populated `Vault` now rebuilds the tree in memory (`build_flat_tree`) and the disk walk runs only while the index is empty. What remains is the ~25k-row re-encode each refresh pays. *Fully fixed 2026-10-10 by ADR-054: the bytes are a generation-keyed cache, republished by the loader and watcher lanes, so refreshes serve bytes instead of re-deriving rows.*
+
+---
+
+## 7. Frontend Startup & Reveal Optimization (2026-10-13)
+
+- **Synchronous Window Reveal at JS Entry**: In `apps/tauri/src/main.tsx`, `currentWindow.show()` was previously deferred inside `requestAnimationFrame`. Because the window starts hidden (`visible: false` in `tauri.conf.json`), Chromium suspends/throttles `requestAnimationFrame` on hidden webviews, creating a deadlock that added **~1.5 seconds** of idle latency between document load and window mapping. Calling `void currentWindow.show();` directly on `js_entry` maps the window immediately after the static DOM and inline `#startup-splash` style are ready, cutting TTI by ~1.5s.
+- **Lazy-Loaded Dock Views**: In `apps/tauri/src/app-shell/registrations.ts`, non-initial left-dock views (`SearchView`, `BookmarksView`, `RecentFilesView`) are now loaded with `React.lazy()`. Only `FileExplorerView` is loaded on initial render, dropping non-critical feature graphs (Tantivy bindings, bookmarks store) from the entry bundle.
