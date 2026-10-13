@@ -46,7 +46,7 @@ export function Host({ initialState, onReady, className = "" }: HostProps) {
     >
       <div
         ref={parentRef}
-        className="relative flex flex-1 min-h-0 overflow-hidden"
+        className="relative flex flex-col flex-1 min-h-0 w-full overflow-hidden [&>.cm-editor]:h-full [&>.cm-editor]:w-full [&>.cm-editor]:flex-1"
       />
     </div>
   );

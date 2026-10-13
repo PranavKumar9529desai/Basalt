@@ -8,6 +8,8 @@ const baseTheme = EditorView.theme({
   // We only set styles that are NOT conflicting with that.
   "&": {
     height: "100%",
+    width: "100%",
+    flex: "1 1 0%",
     backgroundColor: "transparent",
     fontSize: "var(--sat-editor-font-size, 16px)",
     fontFamily: "var(--sat-font-sans)",
@@ -20,8 +22,12 @@ const baseTheme = EditorView.theme({
     fontSynthesis: "none",
   },
   ".cm-scroller": {
+    height: "100%",
+    width: "100%",
     overflowY: "auto",
     overflowX: "hidden",
+    scrollbarWidth: "thin",
+    scrollbarColor: "var(--sat-layout-divider) transparent",
     // Obsidian file-margins: 32px padding with stable scrollbar gutter
     padding: "32px",
     scrollbarGutter: "stable",
@@ -50,6 +56,8 @@ const baseTheme = EditorView.theme({
   ".cm-content": {
     fontFamily: "inherit",
     width: "100%",
+    maxWidth: "var(--sat-editor-readable-width, 700px)",
+    marginInline: "auto",
     flex: "0 0 auto",
     caretColor: "var(--sat-editor-caret, var(--sat-text-primary))",
     padding: "0",

@@ -8,8 +8,8 @@ import type { ReactNode } from "react";
  */
 export function ScrollContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="relative flex min-h-0 flex-1 flex-col basalt-slim-scroll">
+    <div className="flex min-h-0 flex-1 w-full">
+      <div className="relative flex min-h-0 flex-1 w-full flex-col basalt-slim-scroll">
         {children}
       </div>
     </div>
