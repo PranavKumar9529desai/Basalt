@@ -5,11 +5,8 @@ import type { BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import { resolveAssetFacet } from "../facets";
 import { isTableInRawMode, tableRawModeField } from "./table-state";
-import {
-  insertColumnRight,
-  insertRowBelow,
-  updateCellText,
-} from "../input/table-mutations";
+import { insertRowBelow, updateCellText } from "../tables/rows";
+import { insertColumnRight } from "../tables/columns";
 import { parseMarkdownTable, type TableBlockModel } from "./table-parse";
 import type { ResolveAssetFn } from "./table-html";
 import { TABLE_BLOCK_THEME } from "./table-theme";

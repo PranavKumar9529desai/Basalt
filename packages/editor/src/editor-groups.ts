@@ -35,7 +35,7 @@ import {
 } from "@codemirror/view";
 import { search } from "@codemirror/search";
 import { fencesKeymap } from "./input/fences";
-import { tableNavigationKeymap } from "./input/table-navigation";
+import { tableNavigationKeymap } from "./tables/navigation";
 import { outlinerKeymap } from "./input/outliner-keymap";
 import { tableCursorExtension } from "./input/table-cursor";
 import { pasteExtension } from "./input/paste-extension";

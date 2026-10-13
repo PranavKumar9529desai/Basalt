@@ -6,6 +6,8 @@ import type {
 import type { ExcalidrawElementStub, ExcalidrawAppStateStub } from "../types";
 import { CANVAS_BG, darkModePreInvert, getSurfaceColor } from "./scene";
 import { withDarkCanvasMappingSuspended } from "./darkCanvasColors";
+import type { TransclusionLoaderDeps } from "../transclusion/loader";
+import { materializeTransclusionElementsForExport } from "../transclusion/loader";
 
 /**
  * How the exported image should treat its background.
@@ -20,6 +22,7 @@ export type ExportBackground = "none" | "theme";
 export interface ExportSceneOptions {
   background?: ExportBackground;
   theme?: "light" | "dark";
+  transclusionDeps?: TransclusionLoaderDeps;
 }
 
 /** Read the binary mode signal written by ThemeProvider — never parse theme ids. */
@@ -78,13 +81,17 @@ export async function exportSceneToSvg(
   files?: Record<string, unknown>,
   opts: ExportSceneOptions = {},
 ): Promise<SVGSVGElement> {
-  const { exportToSvg } = await import("@excalidraw/excalidraw");
+  const [{ exportToSvg }, resolvedElements] = await Promise.all([
+    import("@excalidraw/excalidraw"),
+    materializeTransclusionElementsForExport(elements, opts.transclusionDeps),
+  ]);
   // Excalidraw's export engine applies its own dark inversion via ctx.filter
   // in bootstrapCanvas; our setter mapping must be off for those canvases or
   // every color double-inverts. Held across the async pipeline.
   const svg = await withDarkCanvasMappingSuspended(() =>
     exportToSvg({
-      elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
+      elements:
+        resolvedElements as unknown as readonly NonDeleted<ExcalidrawElement>[],
       appState: exportAppState(appState, opts.background ?? "none", opts.theme),
       files: (files || {}) as unknown as BinaryFiles,
     }),
@@ -108,12 +115,16 @@ export async function exportSceneToBlob(
   files?: Record<string, unknown>,
   opts: ExportSceneOptions = {},
 ): Promise<Blob> {
-  const { exportToBlob } = await import("@excalidraw/excalidraw");
+  const [{ exportToBlob }, resolvedElements] = await Promise.all([
+    import("@excalidraw/excalidraw"),
+    materializeTransclusionElementsForExport(elements, opts.transclusionDeps),
+  ]);
   // Same suspension as exportSceneToSvg: export canvases self-darken via
   // ctx.filter and must never receive mapped colors.
   return withDarkCanvasMappingSuspended(() =>
     exportToBlob({
-      elements: elements as unknown as readonly NonDeleted<ExcalidrawElement>[],
+      elements:
+        resolvedElements as unknown as readonly NonDeleted<ExcalidrawElement>[],
       appState: exportAppState(appState, opts.background ?? "none", opts.theme),
       files: (files || {}) as unknown as BinaryFiles,
       mimeType: "image/png",

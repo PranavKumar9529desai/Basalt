@@ -89,6 +89,8 @@ pub struct TaskOverrides<'a> {
     pub due: Option<Option<&'a str>>,
     pub scheduled: Option<Option<&'a str>>,
     pub start: Option<Option<&'a str>>,
+    pub done: Option<Option<&'a str>>,
+    pub cancelled: Option<Option<&'a str>>,
     pub recurrence: Option<Option<&'a str>>,
     /// Replace the parsed tags. `None` keeps them (the round-trip fix:
     /// a toggle used to pass no tags and silently drop every `#tag`).
@@ -121,8 +123,8 @@ impl TaskLineParts<'_> {
             due: clearable(overrides.due, parsed.signifiers.due),
             scheduled: clearable(overrides.scheduled, parsed.signifiers.scheduled),
             start: clearable(overrides.start, parsed.signifiers.start),
-            done: parsed.signifiers.done,
-            cancelled: parsed.signifiers.cancelled,
+            done: clearable(overrides.done, parsed.signifiers.done),
+            cancelled: clearable(overrides.cancelled, parsed.signifiers.cancelled),
             recurrence: clearable(
                 overrides.recurrence,
                 parsed.signifiers.recurrence.as_deref(),

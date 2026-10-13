@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 
 use basalt_types::TaskData;
-
+use super::deps::TaskDepIndex;
 use super::types::TaskFilter;
 
 // ---------------------------------------------------------------------------
@@ -74,6 +74,15 @@ pub(crate) fn prepare_filter(filter: &TaskFilter) -> PreparedFilter<'_> {
 /// `path` is the source file's vault-relative path (needed for
 /// path/folder/filename predicates).
 pub(crate) fn matches_prepared(path: &str, task: &TaskData, pf: &PreparedFilter<'_>) -> bool {
+    matches_prepared_with_deps(path, task, pf, None)
+}
+
+pub(crate) fn matches_prepared_with_deps(
+    path: &str,
+    task: &TaskData,
+    pf: &PreparedFilter<'_>,
+    deps: Option<&TaskDepIndex>,
+) -> bool {
     match pf.field {
         "status" => match pf.op {
             // Parser-emitted semantics — exclude done AND cancelled.
@@ -165,6 +174,18 @@ pub(crate) fn matches_prepared(path: &str, task: &TaskData, pf: &PreparedFilter<
                 .as_deref()
                 .map(|r| contains_ignore_case(r, pf.value))
                 .unwrap_or(false),
+            _ => false,
+        },
+        "is_blocked" | "blocked" => match pf.op {
+            "equals" => deps.is_some_and(|d| d.is_blocked(task)) == (pf.value == "true"),
+            "exists" => deps.is_some_and(|d| d.is_blocked(task)),
+            "is_empty" => deps.is_none_or(|d| !d.is_blocked(task)),
+            _ => false,
+        },
+        "is_blocking" | "blocking" => match pf.op {
+            "equals" => deps.is_some_and(|d| d.is_blocking(task)) == (pf.value == "true"),
+            "exists" => deps.is_some_and(|d| d.is_blocking(task)),
+            "is_empty" => deps.is_none_or(|d| !d.is_blocking(task)),
             _ => false,
         },
         _ => false,

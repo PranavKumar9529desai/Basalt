@@ -1,11 +1,9 @@
-// ---------------------------------------------------------------------------
-// Table source model — parsing and serialization of raw markdown table text.
-//
-// Pure functions: input string → structured `TableSource`, and back to text.
-// No CM6 dependency. Shared by table-mutations.ts (row/cell ops) and
-// table-columns.ts (column ops); each mutation returns `MutationResult`
-// (new text + cursor offset).
-// ---------------------------------------------------------------------------
+/**
+ * Source model for raw markdown table text: parse to TableSource and back.
+ * Pure functions, no CM6 dependency; every mutation returns MutationResult
+ * (new text + cursor offset). Row ops live in rows.ts, column ops in
+ * columns.ts, navigation (CM6) in navigation.ts.
+ */
 
 export interface TableSource {
   /** Raw lines: header, delimiter, body rows. */
@@ -17,6 +15,8 @@ export interface TableSource {
   /** Number of columns (from header). */
   colCount: number;
 }
+
+export type Alignment = "left" | "center" | "right" | "none";
 
 export interface MutationResult {
   text: string;

@@ -18,6 +18,78 @@
     "icon": "IconPencil"
   },
   {
+    "id": "table:insert-row-above",
+    "name": "Insert Row Above",
+    "category": "Table",
+    "icon": "IconRowInsertTop"
+  },
+  {
+    "id": "table:insert-row-below",
+    "name": "Insert Row Below",
+    "category": "Table",
+    "icon": "IconRowInsertBottom"
+  },
+  {
+    "id": "table:delete-row",
+    "name": "Delete Row",
+    "category": "Table",
+    "icon": "IconTableOff"
+  },
+  {
+    "id": "table:insert-column-left",
+    "name": "Insert Column Left",
+    "category": "Table",
+    "icon": "IconColumnInsertLeft"
+  },
+  {
+    "id": "table:insert-column-right",
+    "name": "Insert Column Right",
+    "category": "Table",
+    "icon": "IconColumnInsertRight"
+  },
+  {
+    "id": "table:delete-column",
+    "name": "Delete Column",
+    "category": "Table",
+    "icon": "IconColumnRemove"
+  },
+  {
+    "id": "table:move-column-left",
+    "name": "Move Column Left",
+    "category": "Table",
+    "icon": "IconArrowLeft"
+  },
+  {
+    "id": "table:move-column-right",
+    "name": "Move Column Right",
+    "category": "Table",
+    "icon": "IconArrowRight"
+  },
+  {
+    "id": "table:sort-ascending",
+    "name": "Sort Column Ascending",
+    "category": "Table",
+    "icon": "IconArrowsSort"
+  },
+  {
+    "id": "table:sort-descending",
+    "name": "Sort Column Descending",
+    "category": "Table",
+    "icon": "IconArrowsSort"
+  },
+  {
+    "id": "table:evaluate-formulas",
+    "name": "Evaluate Table Formulas",
+    "category": "Table",
+    "icon": "IconCalculator"
+  },
+  {
+    "id": "table:copy-as-csv",
+    "name": "Copy Table as CSV",
+    "category": "Table",
+    "icon": "IconFileSpreadsheet"
+  },
+  {
     "id": "kanban:create-board",
     "name": "Create New Board",
     "category": "File",

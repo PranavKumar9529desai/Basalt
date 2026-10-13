@@ -3,11 +3,11 @@ use basalt_vault::Vault;
 
 use crate::query::QueryResult;
 
-use super::filter::{matches_prepared, prepare_filter, PreparedFilter};
+use super::deps::TaskDepIndex;
+use super::filter::{matches_prepared, matches_prepared_with_deps, prepare_filter, PreparedFilter};
 use super::rows::{task_columns, task_to_row};
 use super::sort::sort_tasks;
 use super::types::{TaskFilter, TaskQuery, TaskQueryError};
-
 /// Collect all tasks from the vault, with their source file paths.
 ///
 /// The **only** phase of query execution that reads the vault — callers in
@@ -78,8 +78,20 @@ pub(crate) fn execute_collected_tasks_inner(
     if apply_filters {
         if let Some(q) = query {
             let prepared: Vec<PreparedFilter<'_>> = q.filters.iter().map(prepare_filter).collect();
+            let dep_index = if q.filters.iter().any(|f| {
+                matches!(
+                    f.field.as_str(),
+                    "is_blocked" | "blocked" | "is_blocking" | "blocking"
+                )
+            }) {
+                Some(TaskDepIndex::build(&tasks))
+            } else {
+                None
+            };
             for pf in &prepared {
-                tasks.retain(|(path, t)| matches_prepared(path, t, pf));
+                tasks.retain(|(path, t)| {
+                    matches_prepared_with_deps(path, t, pf, dep_index.as_ref())
+                });
             }
         }
     }
@@ -120,6 +132,21 @@ pub(crate) fn execute_collected_tasks_inner(
 pub fn collect_matching_tasks(vault: &Vault, filters: &[TaskFilter]) -> Vec<(String, TaskData)> {
     if filters.is_empty() {
         return collect_tasks(vault);
+    }
+    let has_dep_filter = filters.iter().any(|f| {
+        matches!(
+            f.field.as_str(),
+            "is_blocked" | "blocked" | "is_blocking" | "blocking"
+        )
+    });
+    if has_dep_filter {
+        let mut tasks = collect_tasks(vault);
+        let dep_index = TaskDepIndex::build(&tasks);
+        let prepared: Vec<PreparedFilter<'_>> = filters.iter().map(prepare_filter).collect();
+        for pf in &prepared {
+            tasks.retain(|(path, t)| matches_prepared_with_deps(path, t, pf, Some(&dep_index)));
+        }
+        return tasks;
     }
     let prepared: Vec<PreparedFilter<'_>> = filters.iter().map(prepare_filter).collect();
     let mut tasks = Vec::new();

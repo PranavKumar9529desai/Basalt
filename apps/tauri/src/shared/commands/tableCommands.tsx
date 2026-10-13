@@ -1,7 +1,7 @@
 /**
- * tableCommands — app-level registrations for rich-table (native markdown
- * table) row/column operations. Registered separately with a table-specific
- * checkCallback (ADR-031 §3: split out of shared/editorCommands).
+ * tableCommands — app-level registrations for rich-table row/column
+ * operations, sorting, CSV export, and TBLFM formula evaluation.
+ * Registered with a table-specific checkCallback.
  */
 import { tablePositionAtCursor } from "@workspace/editor/table-navigation";
 import {
@@ -11,8 +11,12 @@ import {
   insertColumnLeft,
   insertColumnRight,
   deleteColumn,
-} from "@workspace/editor/table-mutations";
-import type { MutationResult } from "@workspace/editor/table-mutations";
+  moveColumn,
+  sortRowsByColumn,
+  tableToCsv,
+  evaluateTableFormulas,
+  type MutationResult,
+} from "@workspace/editor/tables";
 import {
   IconColumnInsertLeft,
   IconColumnInsertRight,
@@ -20,6 +24,11 @@ import {
   IconRowInsertTop,
   IconRowInsertBottom,
   IconTableOff,
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowsSort,
+  IconCalculator,
+  IconFileSpreadsheet,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { getActiveView } from "./editorCommands";
@@ -44,6 +53,53 @@ function tableMutate(
       selection: { anchor: pos.table.from + result.cursor },
     });
   };
+}
+
+function evaluateFormulasAtCursor(): void {
+  const view = getActiveView();
+  if (!view) return;
+  const pos = tablePositionAtCursor(view.state);
+  if (!pos) return;
+
+  const doc = view.state.doc;
+  const tableEndLine = doc.lineAt(pos.table.to).number;
+  let commentEnd = pos.table.to;
+
+  // Scan up to 3 lines after the table for an attached <!-- TBLFM: ... --> comment
+  for (
+    let lineNo = tableEndLine + 1;
+    lineNo <= Math.min(doc.lines, tableEndLine + 3);
+    lineNo++
+  ) {
+    const lineText = doc.line(lineNo).text.trim();
+    if (lineText.length === 0) continue;
+    if (lineText.startsWith("<!--") && lineText.includes("TBLFM:")) {
+      commentEnd = doc.line(lineNo).to;
+    }
+    break;
+  }
+
+  if (commentEnd <= pos.table.to) return;
+
+  const slice = doc.sliceString(pos.table.from, commentEnd);
+  const result = evaluateTableFormulas(slice);
+  if (!result) return;
+
+  view.dispatch({
+    changes: { from: pos.table.from, to: commentEnd, insert: result.text },
+    selection: { anchor: pos.table.from + result.cursor },
+  });
+}
+
+function copyTableAsCsvAtCursor(): void {
+  const view = getActiveView();
+  if (!view) return;
+  const pos = tablePositionAtCursor(view.state);
+  if (!pos) return;
+  const csv = tableToCsv(pos.raw);
+  if (csv && typeof navigator !== "undefined" && navigator.clipboard) {
+    void navigator.clipboard.writeText(csv);
+  }
 }
 
 const tableCommands = [
@@ -88,6 +144,48 @@ const tableCommands = [
     category: "Table",
     icon: <IconColumnRemove size={16} />,
     callback: tableMutate(deleteColumn),
+  },
+  {
+    id: "table:move-column-left",
+    name: "Move Column Left",
+    category: "Table",
+    icon: <IconArrowLeft size={16} />,
+    callback: tableMutate((raw, _r, col) => moveColumn(raw, col, -1)),
+  },
+  {
+    id: "table:move-column-right",
+    name: "Move Column Right",
+    category: "Table",
+    icon: <IconArrowRight size={16} />,
+    callback: tableMutate((raw, _r, col) => moveColumn(raw, col, 1)),
+  },
+  {
+    id: "table:sort-ascending",
+    name: "Sort Column Ascending",
+    category: "Table",
+    icon: <IconArrowsSort size={16} />,
+    callback: tableMutate((raw, _r, col) => sortRowsByColumn(raw, col, true)),
+  },
+  {
+    id: "table:sort-descending",
+    name: "Sort Column Descending",
+    category: "Table",
+    icon: <IconArrowsSort size={16} />,
+    callback: tableMutate((raw, _r, col) => sortRowsByColumn(raw, col, false)),
+  },
+  {
+    id: "table:evaluate-formulas",
+    name: "Evaluate Table Formulas",
+    category: "Table",
+    icon: <IconCalculator size={16} />,
+    callback: evaluateFormulasAtCursor,
+  },
+  {
+    id: "table:copy-as-csv",
+    name: "Copy Table as CSV",
+    category: "Table",
+    icon: <IconFileSpreadsheet size={16} />,
+    callback: copyTableAsCsvAtCursor,
   },
 ];
 

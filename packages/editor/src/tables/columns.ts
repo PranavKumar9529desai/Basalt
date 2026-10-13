@@ -1,16 +1,28 @@
-// ---------------------------------------------------------------------------
-// Table column mutations — insert/delete columns in raw markdown table text.
-//
-// Split out of table-mutations.ts: each mutation is pure (input string →
-// output string + cursor offset), built on the shared table-source model.
-// ---------------------------------------------------------------------------
+/**
+ * Column mutations over a table's raw markdown source. Pure functions, no
+ * CM6 dependency. Model + parse/serialize live in model.ts.
+ */
 
 import {
   parseTableSource,
   serializeTableSource,
   type MutationResult,
   type TableSource,
-} from "./table-source";
+} from "./model";
+
+/** Find the cursor offset at the start of column `targetCol` of the header. */
+function columnCursor(headerLine: string, targetCol: number): number {
+  let pipeCount = 0;
+  for (let i = 0; i < headerLine.length; i++) {
+    if (headerLine[i] === "|") {
+      if (pipeCount === targetCol) {
+        return i + 2; // after "| "
+      }
+      pipeCount++;
+    }
+  }
+  return 2; // fallback
+}
 
 // --- Insert column ---
 
@@ -38,21 +50,9 @@ export function insertColumnLeft(
   };
   const text = serializeTableSource(newModel);
 
-  let cursor = 0;
-  const lines = text.split("\n");
-  const headerLine = lines[0];
+  const headerLine = text.split("\n")[0];
   // Count pipes to find the position after colIdx-th pipe.
-  let pipeCount = 0;
-  for (let i = 0; i < headerLine.length; i++) {
-    if (headerLine[i] === "|") {
-      if (pipeCount === colIdx) {
-        cursor = i + 2; // after "| "
-        break;
-      }
-      pipeCount++;
-    }
-  }
-  if (cursor === 0) cursor = 2; // fallback
+  const cursor = columnCursor(headerLine, colIdx);
 
   return { text, cursor };
 }
@@ -82,20 +82,8 @@ export function insertColumnRight(
   const text = serializeTableSource(newModel);
 
   // Cursor lands in the new column (now at colIdx+1).
-  let cursor = 0;
-  const lines = text.split("\n");
-  const headerLine = lines[0];
-  let pipeCount = 0;
-  for (let i = 0; i < headerLine.length; i++) {
-    if (headerLine[i] === "|") {
-      if (pipeCount === colIdx + 1) {
-        cursor = i + 2;
-        break;
-      }
-      pipeCount++;
-    }
-  }
-  if (cursor === 0) cursor = 2;
+  const headerLine = text.split("\n")[0];
+  const cursor = columnCursor(headerLine, colIdx + 1);
 
   return { text, cursor };
 }
@@ -127,20 +115,53 @@ export function deleteColumn(
 
   // Cursor lands in the column to the right (clamped).
   const targetCol = Math.min(colIdx, newModel.colCount - 1);
-  let cursor = 0;
-  const lines = text.split("\n");
-  const headerLine = lines[0];
-  let pipeCount = 0;
-  for (let i = 0; i < headerLine.length; i++) {
-    if (headerLine[i] === "|") {
-      if (pipeCount === targetCol) {
-        cursor = i + 2;
-        break;
-      }
-      pipeCount++;
-    }
-  }
-  if (cursor === 0) cursor = 2;
+  const headerLine = text.split("\n")[0];
+  const cursor = columnCursor(headerLine, targetCol);
+
+  return { text, cursor };
+}
+
+
+/**
+ * Move the column at `colIdx` one step left (`delta = -1`) or right
+ * (`delta = +1`). Swaps both cell contents and delimiter alignments so the
+ * moved column keeps its formatting. Returns null at table edges — matches
+ * the moveRowUp/moveRowDown contract.
+ */
+export function moveColumn(
+  raw: string,
+  colIdx: number,
+  delta: -1 | 1,
+): MutationResult | null {
+  const model = parseTableSource(raw);
+  if (!model) return null;
+  if (colIdx < 0 || colIdx >= model.colCount) return null;
+
+  const target = colIdx + delta;
+  if (target < 0 || target >= model.colCount) return null;
+
+  const newAlignments = [...model.alignments];
+  [newAlignments[colIdx], newAlignments[target]] = [
+    newAlignments[target],
+    newAlignments[colIdx],
+  ];
+
+  const newRows = model.rows.map((row) => {
+    const copy = [...row];
+    [copy[colIdx], copy[target]] = [copy[target], copy[colIdx]];
+    return copy;
+  });
+
+  const newModel: TableSource = {
+    ...model,
+    rows: newRows,
+    alignments: newAlignments,
+  };
+  const text = serializeTableSource(newModel);
+
+  // Cursor follows the moved column to its new position.
+  const headerLine = text.split("\n")[0];
+  const cursor = columnCursor(headerLine, target);
 
   return { text, cursor };
 }
