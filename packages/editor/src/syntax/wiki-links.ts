@@ -125,8 +125,9 @@ export function clickableLinksPlugin(onOpenLink?: (link: string) => void) {
     click(event, view) {
       if (!onOpenLink) return false;
 
-      // Ensure it's a left click without modifier keys (optional but good practice)
-      if (event.button !== 0 || event.ctrlKey || event.metaKey) return false;
+      // ADR-061: Navigation requires primary single-click with collapsed selection
+      if (event.button !== 0) return false;
+      if (!view.state.selection.main.empty || event.detail > 1) return false;
 
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos === null) return false;
@@ -141,6 +142,17 @@ export function clickableLinksPlugin(onOpenLink?: (link: string) => void) {
       }
 
       if (node.name === "WikiLink") {
+        const isModifier = event.ctrlKey || event.metaKey;
+        const line = view.state.doc.lineAt(pos);
+        const curLine = view.state.doc.lineAt(view.state.selection.main.head);
+        const isActiveLine = line.number === curLine.number;
+
+        // ADR-061: In edit mode (live), raw Markdown link text under an active caret
+        // remains selectable and editable. Direct navigation requires Ctrl/Cmd+Click.
+        if (isActiveLine && !isModifier) {
+          return false;
+        }
+
         // Slice the `[[`/`]]` off via the syntax span (never plain textContent —
         // the brackets would leak into the lookup).
         const text = targetFromWikiLinkNode(view.state, node);

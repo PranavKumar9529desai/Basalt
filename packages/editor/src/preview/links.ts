@@ -17,6 +17,9 @@ import { openTagFacet, openExternalLinkFacet } from "../facets";
 export function readingLinkHandler(): Extension {
   return EditorView.domEventHandlers({
     click(event, view) {
+      // ADR-061: Navigation requires collapsed selection and non-multi-click (detail > 1 is double-click)
+      if (event.button !== 0) return false;
+      if (!view.state.selection.main.empty || event.detail > 1) return false;
       const target = event.target as HTMLElement | null;
       if (!target) return false;
 

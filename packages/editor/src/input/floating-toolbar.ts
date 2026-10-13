@@ -131,6 +131,9 @@ export const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
 export class FloatingToolbarPlugin implements PluginValue {
   readonly dom: HTMLDivElement;
   readonly view: EditorView;
+  private isPointerDown = false;
+  private onWindowMouseDown: (e: MouseEvent) => void;
+  private onWindowMouseUp: (e: MouseEvent) => void;
 
   constructor(view: EditorView) {
     this.view = view;
@@ -147,6 +150,28 @@ export class FloatingToolbarPlugin implements PluginValue {
       e.preventDefault();
       e.stopPropagation();
     });
+
+    this.onWindowMouseDown = (e: MouseEvent) => {
+      if (this.dom.contains(e.target as Node)) return;
+      if (e.button === 0) {
+        this.isPointerDown = true;
+        this.dom.style.display = "none";
+      }
+    };
+
+    this.onWindowMouseUp = (e: MouseEvent) => {
+      if (e.button === 0 || e.buttons === 0) {
+        this.isPointerDown = false;
+        if (!this.view.state.selection.main.empty) {
+          this.updatePosition();
+        }
+      }
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("mousedown", this.onWindowMouseDown, true);
+      window.addEventListener("mouseup", this.onWindowMouseUp, true);
+    }
 
     view.dom.appendChild(this.dom);
     this.updatePosition();
@@ -185,6 +210,19 @@ export class FloatingToolbarPlugin implements PluginValue {
 
   update(update: ViewUpdate): void {
     if (update.selectionSet || update.docChanged || update.geometryChanged) {
+      if (this.isPointerDown) {
+        this.dom.style.display = "none";
+        return;
+      }
+      const sel = update.state.selection.main;
+      if (sel.empty) {
+        this.dom.style.display = "none";
+        return;
+      }
+      this.view.requestMeasure({
+        read: () => null,
+        write: () => this.updatePosition(),
+      });
       this.updatePosition();
     }
   }
@@ -235,6 +273,10 @@ export class FloatingToolbarPlugin implements PluginValue {
   }
 
   destroy(): void {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("mousedown", this.onWindowMouseDown, true);
+      window.removeEventListener("mouseup", this.onWindowMouseUp, true);
+    }
     this.dom.remove();
   }
 }

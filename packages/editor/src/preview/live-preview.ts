@@ -65,6 +65,7 @@ import type { PreviewState } from "./collector";
 import { rebuildPreview, previewScheduler } from "./scheduler";
 import { tagMarksPlugin } from "./tag-marks";
 import { isKeyRepeatActive } from "./key-repeat";
+import { pointerHoldExtension, setPointerHold } from "./pointer-hold";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -106,7 +107,7 @@ export const livePreviewField = StateField.define<PreviewState>({
       if (e.is(setHasFocus)) {
         focused = e.value;
         focusChanged = focused !== value.focused;
-      } else if (e.is(rebuildPreview)) {
+      } else if (e.is(rebuildPreview) || e.is(setPointerHold)) {
         forced = true;
       }
     }
@@ -183,6 +184,7 @@ const focusTracking = EditorView.domEventHandlers({
 export const livePreviewPlugin = [
   livePreviewField,
   focusTracking,
+  ...pointerHoldExtension,
   previewScheduler(livePreviewField),
   tagMarksPlugin(livePreviewField),
 ];

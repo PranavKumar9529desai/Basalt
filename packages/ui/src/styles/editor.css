@@ -18,6 +18,16 @@
   color: var(--sat-text-primary);
 }
 
+/* ADR-061: Simulated selection layer must sit above line backgrounds */
+.cm-selectionLayer {
+  z-index: 1 !important;
+  pointer-events: none;
+}
+
+.cm-cursorLayer {
+  z-index: 2 !important;
+}
+
 .cm-content {
   color: var(--sat-text-primary);
   min-height: 50vh;

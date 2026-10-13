@@ -7,6 +7,7 @@ const baseTheme = EditorView.theme({
   // @uiw/react-codemirror's internal theme (height="100%" prop).
   // We only set styles that are NOT conflicting with that.
   "&": {
+    height: "100%",
     backgroundColor: "transparent",
     fontSize: "var(--sat-editor-font-size, 16px)",
     fontFamily: "var(--sat-font-sans)",
@@ -31,17 +32,6 @@ const baseTheme = EditorView.theme({
   // scrolls with the document.
   "&[data-basalt-title] .cm-scroller": {
     flexDirection: "column",
-  },
-  // Obsidian .cm-sizer readable-width model: centering .cm-sizer ensures all
-  // internal CM6 layers (content, selection layer, cursor layer) stay aligned.
-  ".cm-sizer": {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "stretch",
-    width: "100%",
-    minHeight: "100%",
-    maxWidth: "var(--sat-editor-readable-width, 700px)",
-    marginInline: "auto",
   },
   "&[data-basalt-title] .cm-scroller > .cm-content": {
     width: "100%",
@@ -74,6 +64,13 @@ const baseTheme = EditorView.theme({
   },
   ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container": {
     contain: "layout style",
+  },
+  ".cm-selectionLayer": {
+    zIndex: "1 !important",
+    pointerEvents: "none",
+  },
+  ".cm-cursorLayer": {
+    zIndex: "2 !important",
   },
   ".cm-scroller-title button, .cm-scroller-title input": {
     fontSize: "var(--sat-editor-title-size, 2em)",

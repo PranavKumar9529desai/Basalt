@@ -46,7 +46,7 @@ export function Host({ initialState, onReady, className = "" }: HostProps) {
     >
       <div
         ref={parentRef}
-        className="relative flex-1 min-h-0 overflow-hidden"
+        className="relative flex flex-1 min-h-0 overflow-hidden"
       />
     </div>
   );
