@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { stemOf } from "@workspace/ui";
+import { normalizePath, stemOf } from "@workspace/ui";
 import { getSetting } from "../features/settings";
 import {
   expandPeriodicTemplate,
@@ -129,13 +129,13 @@ const PERIOD_PRIORITIES: Periodicity[] = [
  * its periodicity and date.
  */
 export function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
-  const normalized = path.replace(/\\/g, "/");
+  const normalized = normalizePath(path);
 
   // First check if path resides within a configured periodic folder.
   for (const period of PERIOD_PRIORITIES) {
     const config = resolvePeriodicConfig(period);
     if (!config.enabled) continue;
-    const folder = config.folder.replace(/\\/g, "/");
+    const folder = normalizePath(config.folder);
     const inFolder =
       normalized.includes(`/${folder}/`) ||
       normalized.startsWith(`${folder}/`) ||

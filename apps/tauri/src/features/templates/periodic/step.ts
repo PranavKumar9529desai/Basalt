@@ -1,3 +1,4 @@
+import { basename, normalizePath } from "@workspace/ui";
 import type { Periodicity } from "./types";
 
 /**
@@ -135,10 +136,11 @@ export function parsePeriodicFilename(
   filename: string,
   format: string,
 ): Date | null {
-  const clean = filename.endsWith(".md") ? filename.slice(0, -3) : filename;
-  const target = format.includes("/")
-    ? clean
-    : (clean.split("/").pop() ?? clean);
+  const normalized = normalizePath(filename);
+  const clean = normalized.endsWith(".md")
+    ? normalized.slice(0, -3)
+    : normalized;
+  const target = format.includes("/") ? clean : basename(clean);
   const regex = buildFormatRegex(format);
   const match = regex.exec(target);
   if (!match || !match.groups) return null;
