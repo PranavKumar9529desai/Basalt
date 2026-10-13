@@ -215,6 +215,7 @@ pub fn start_fused_indexing(
     let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&state.vault);
     let search_arc = Arc::clone(&state.search);
+    let vault_db_arc = Arc::clone(&state.vault_db);
     let app_handle = app.clone();
 
     std::thread::Builder::new()
@@ -311,7 +312,20 @@ pub fn start_fused_indexing(
             if let Some(vault) = vault_clone {
                 // Persist to ACID VaultDb (ADR-052)
                 let redb_file = db_path(&app_handle, &vault_path);
-                if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                let db_opt = {
+                    let cached = vault_db_arc.read().ok().and_then(|g| g.clone());
+                    if cached.is_some() {
+                        cached
+                    } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                        if let Ok(mut g) = vault_db_arc.write() {
+                            *g = Some(db.clone());
+                        }
+                        Some(db)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(db) = db_opt {
                     if let Err(e) = db.persist_vault(&vault) {
                         eprintln!("[vault-db] fused-index persist failed: {e}");
                     }
@@ -344,6 +358,7 @@ pub fn start_background_mtime_sync(
     let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&state.vault);
     let search_arc = Arc::clone(&state.search);
+    let vault_db_arc = Arc::clone(&state.vault_db);
     let app_handle = app.clone();
 
     std::thread::Builder::new()
@@ -538,7 +553,20 @@ pub fn start_background_mtime_sync(
                 && generation_arc.load(Ordering::Relaxed) == generation
             {
                 let redb_file = db_path(&app_handle, &vault_path);
-                if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                let db_opt = {
+                    let cached = vault_db_arc.read().ok().and_then(|g| g.clone());
+                    if cached.is_some() {
+                        cached
+                    } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                        if let Ok(mut g) = vault_db_arc.write() {
+                            *g = Some(db.clone());
+                        }
+                        Some(db)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(db) = db_opt {
                     if let Err(e) = sync_incremental_updates_to_db(&db, &prepared_for_sync, &disk_mtimes, &cached_mtimes) {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
                     }

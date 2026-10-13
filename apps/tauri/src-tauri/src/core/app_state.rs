@@ -205,6 +205,9 @@ pub struct AppState {
     /// Boot readiness (ADR-054). Transitioned only by the lane that owns the
     /// boot; read by every command. `Empty` is also the initial state.
     pub boot_stage: Arc<RwLock<BootStage>>,
+    /// Persistent, connection-cached VaultDb handle (ADR-038). Avoids re-opening
+    /// redb from disk on every autosave.
+    pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
 }
 
 impl AppState {
@@ -351,6 +354,7 @@ impl Default for AppState {
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
+            vault_db: Arc::new(RwLock::new(None)),
         }
     }
 }

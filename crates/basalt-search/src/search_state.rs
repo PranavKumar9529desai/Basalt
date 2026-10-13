@@ -254,7 +254,6 @@ impl SearchState {
     /// Fuzzy file-name search via nucleo. Requires `&mut self` because
     /// `nucleo_matcher::Matcher::score` takes `&mut self`.
     pub fn search_files(&mut self, query: &str, limit: usize) -> Vec<FileResult> {
-        self.flush_best_effort();
         self.nucleo.search(query, limit)
     }
 

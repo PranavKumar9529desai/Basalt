@@ -107,6 +107,9 @@ pub fn set_vault(
         .vault_path
         .write()
         .map_err(|_| AppError::LockPoisoned("vault path"))? = Some(vault_path.clone());
+    if let Ok(mut g) = state.vault_db.write() {
+        *g = None;
+    }
 
     update_last_vault(&app, &vault_path);
 

@@ -106,7 +106,7 @@ export class EditorController {
             this.statsTimer = null;
             useActiveNoteStore
               .getState()
-              .setDocStats(computeSelectionStats(state.doc.toString()));
+              .setDocStats(computeSelectionStats(state.doc));
             this.applySelectionStats(state);
           }, 200);
         }

@@ -72,7 +72,11 @@ impl NucleoScorer {
 
         // Stage 1: score-only filter across all candidates (zero allocations in loop).
         for (idx, (_, title)) in self.items.iter().enumerate() {
-            let haystack = Utf32Str::new(title.as_str(), &mut char_buf);
+            let haystack = if title.is_ascii() {
+                Utf32Str::Ascii(title.as_bytes())
+            } else {
+                Utf32Str::new(title.as_str(), &mut char_buf)
+            };
             if let Some(score) = pattern.score(haystack, &mut self.matcher) {
                 scored.push((score, idx));
             }
@@ -96,7 +100,11 @@ impl NucleoScorer {
         for (score, idx) in scored {
             let (path, title) = &self.items[idx];
             match_indices.clear();
-            let haystack = Utf32Str::new(title.as_str(), &mut char_buf);
+            let haystack = if title.is_ascii() {
+                Utf32Str::Ascii(title.as_bytes())
+            } else {
+                Utf32Str::new(title.as_str(), &mut char_buf)
+            };
             if pattern
                 .indices(haystack, &mut self.matcher, &mut match_indices)
                 .is_some()

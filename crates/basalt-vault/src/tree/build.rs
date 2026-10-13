@@ -53,7 +53,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     let mut paths: Vec<String> = vault
         .note_paths()
         .into_iter()
-        .filter(|p| is_searchable_path(Path::new(p)) && Path::new(p).exists())
+        .filter(|p| is_searchable_path(Path::new(p)))
         .collect();
     paths.sort_unstable();
 

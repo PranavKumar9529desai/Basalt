@@ -61,6 +61,9 @@ pub fn load_cached_vault(
                 .vault
                 .write()
                 .map_err(|_| "vault lock poisoned".to_string())? = vault;
+            if let Ok(mut g) = state.vault_db.write() {
+                *g = Some(db);
+            }
             return Ok((note_count, mtimes));
         }
     }
