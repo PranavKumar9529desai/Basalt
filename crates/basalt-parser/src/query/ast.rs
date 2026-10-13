@@ -1,6 +1,7 @@
 /// The type of query output.
 #[derive(Debug, Clone, PartialEq)]
 pub enum QueryType {
+    Calendar(Option<Box<Expr>>),
     Table,
     List,
     Task,

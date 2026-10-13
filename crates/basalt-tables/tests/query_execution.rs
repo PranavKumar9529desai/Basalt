@@ -699,3 +699,93 @@ fn where_in_operator_execution() {
     assert_eq!(res.rows[0][0], TypedValue::Text { value: "t1".into() });
     assert_eq!(res.rows[1][0], TypedValue::Text { value: "t2".into() });
 }
+
+#[test]
+fn inline_fields_queryable_and_frontmatter_wins_on_collision() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "books/dune.md",
+        "---\nrating: 10\n---\n# Dune\nRating:: 5\nAuthor Name:: Frank Herbert\n[genre:: sci-fi]\n(mood:: epic)\n",
+    );
+    vault.add_note(
+        "books/foundation.md",
+        "# Foundation\nRating:: 4\nAuthor Name:: Isaac Asimov\nTag:: classic\nTag:: galactic\n",
+    );
+
+    let res = execute_query(
+        &vault,
+        "TABLE WITHOUT ID file.name, rating, author-name WHERE rating >= 4 SORT rating DESC",
+    )
+    .unwrap();
+    assert_eq!(res.rows.len(), 2);
+    assert_eq!(res.rows[0][0], TypedValue::Text { value: "dune".into() });
+    assert_eq!(res.rows[0][1], TypedValue::Number { value: 10.0 });
+    assert_eq!(
+        res.rows[0][2],
+        TypedValue::Text {
+            value: "Frank Herbert".into()
+        }
+    );
+    assert_eq!(
+        res.rows[1][0],
+        TypedValue::Text {
+            value: "foundation".into()
+        }
+    );
+    assert_eq!(res.rows[1][1], TypedValue::Number { value: 4.0 });
+
+    let multi = execute_query(
+        &vault,
+        "TABLE WITHOUT ID tag WHERE file.name = \"foundation\"",
+    )
+    .unwrap();
+    assert_eq!(
+        multi.rows[0][0],
+        TypedValue::List {
+            items: vec![
+                TypedValue::Text {
+                    value: "classic".into()
+                },
+                TypedValue::Text {
+                    value: "galactic".into()
+                },
+            ]
+        }
+    );
+}
+
+#[test]
+fn calendar_query_buckets_by_file_day_and_custom_date_expr() {
+    let mut vault = Vault::new();
+    vault.add_note("Daily/2026-10-13.md", "# Oct 13 A\n");
+    vault.add_note(
+        "Daily/extra.md",
+        "---\ndate: 2026-10-13\n---\n# Oct 13 B\n",
+    );
+    vault.add_note("Daily/notes.md", "---\ndate: 2026-10-14\n---\n# Oct 14\n");
+    vault.add_note("Daily/undated.md", "# No date\n");
+
+    let res = execute_query(&vault, "CALENDAR file.day FROM \"Daily\"").unwrap();
+    assert_eq!(res.columns.len(), 2);
+    assert_eq!(res.columns[0].name, "day");
+    assert_eq!(res.columns[1].name, "count");
+    assert_eq!(res.rows.len(), 2);
+    assert_eq!(
+        res.rows[0],
+        vec![
+            TypedValue::Date {
+                value: "2026-10-13".into()
+            },
+            TypedValue::Number { value: 2.0 },
+        ]
+    );
+    assert_eq!(
+        res.rows[1],
+        vec![
+            TypedValue::Date {
+                value: "2026-10-14".into()
+            },
+            TypedValue::Number { value: 1.0 },
+        ]
+    );
+}

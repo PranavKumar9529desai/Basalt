@@ -21,6 +21,8 @@ pub struct FileMetadata {
     /// Property names declared as `aliases:` in frontmatter (Obsidian alternate
     /// note names). Extracted from the parsed YAML so the app can surface them.
     pub aliases: Vec<String>,
+    #[serde(default)]
+    pub inline_fields: Vec<(String, String)>,
 
     // UI tracking data uses UTF-16 code unit offsets for CodeMirror
     pub tag_locations: Vec<(String, Span)>,

@@ -46,3 +46,18 @@ fn parse_table_without_id() {
         Expr::Field(FieldRef(vec!["status".into()]))
     );
 }
+
+#[test]
+fn parse_calendar_queries() {
+    let bare = parse_query("CALENDAR FROM \"Daily\"").unwrap();
+    assert_eq!(bare.query_type, QueryType::Calendar(None));
+
+    let with_expr = parse_query("CALENDAR file.day FROM \"Daily\"").unwrap();
+    assert_eq!(
+        with_expr.query_type,
+        QueryType::Calendar(Some(Box::new(Expr::Field(FieldRef(vec![
+            "file".into(),
+            "day".into()
+        ])))))
+    );
+}

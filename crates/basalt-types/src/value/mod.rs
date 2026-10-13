@@ -7,7 +7,7 @@ mod yaml;
 
 pub use compare::{compare_typed, type_tier};
 pub use date_utils::{parse_date_ts, parse_datetime_ts};
-pub use yaml::{yaml_to_typed, yaml_to_typed_pairs};
+pub use yaml::{inline_str_to_typed, yaml_to_typed, yaml_to_typed_pairs};
 
 use serde::{Deserialize, Serialize};
 

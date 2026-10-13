@@ -53,3 +53,41 @@ pub fn yaml_to_typed_pairs(val: &serde_yaml_ng::Value) -> Vec<(String, TypedValu
         _ => vec![],
     }
 }
+
+/// Convert a raw inline field value string into a `TypedValue`.
+pub fn inline_str_to_typed(s: &str) -> TypedValue {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return TypedValue::Null;
+    }
+    if trimmed.eq_ignore_ascii_case("true") {
+        return TypedValue::Checkbox { value: true };
+    }
+    if trimmed.eq_ignore_ascii_case("false") {
+        return TypedValue::Checkbox { value: false };
+    }
+    if let Ok(n) = trimmed.parse::<f64>() {
+        if n.is_finite() {
+            return TypedValue::Number { value: n };
+        }
+    }
+    if let Some(target) = wikilink_target_owned(trimmed) {
+        return TypedValue::Link {
+            name: target.clone(),
+            path: target,
+        };
+    }
+    if is_iso_datetime_string(trimmed) {
+        return TypedValue::DateTime {
+            value: trimmed.to_string(),
+        };
+    }
+    if is_iso_date_string(trimmed) {
+        return TypedValue::Date {
+            value: trimmed.to_string(),
+        };
+    }
+    TypedValue::Text {
+        value: trimmed.to_string(),
+    }
+}

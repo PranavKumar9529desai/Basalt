@@ -17,7 +17,8 @@ use super::ast::*;
 
 const DQL_KEYWORDS: &[&str] = &[
     "from", "where", "sort", "limit", "group", "flatten", "asc", "desc", "as", "table", "list",
-    "task", "and", "or", "not", "contains", "true", "false", "null", "in", "without", "id",
+    "task", "calendar", "and", "or", "not", "contains", "true", "false", "null", "in", "without",
+    "id",
 ];
 
 fn is_keyword(s: &str) -> bool {
