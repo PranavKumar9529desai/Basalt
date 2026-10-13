@@ -3,7 +3,7 @@ import { memo, type CSSProperties } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 
 import type { FileMatch, LineMatch } from "../types";
-import { LeafIcon } from "./LeafIcon";
+import { getDocumentBadge, LeafIcon } from "./LeafIcon";
 
 /** Absolute position for a virtualized row inside the grid's fixed container. */
 function rowStyle(top: number): CSSProperties {
@@ -29,6 +29,7 @@ export const FileRow = memo(function FileRow({
   top: number;
   query: string;
 }) {
+  const badge = getDocumentBadge(file.path);
   return (
     <div
       style={rowStyle(top)}
@@ -43,6 +44,11 @@ export const FileRow = memo(function FileRow({
       <span className="flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">
         <HighlightedText text={file.title} query={query} />
       </span>
+      {badge && (
+        <span className="shrink-0 rounded bg-[var(--sat-surface-1)] px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
+          {badge}
+        </span>
+      )}
       <span className="text-[10px] tabular-nums text-[var(--sat-text-muted)]">
         {file.matches.length}
       </span>

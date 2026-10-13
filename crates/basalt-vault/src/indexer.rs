@@ -6,8 +6,8 @@ use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_pdf_path, is_searchable_path,
-    mtime_secs, stem_of, FileMetadata, LeafKind,
+    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_office_doc_path, is_pdf_path,
+    is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -102,18 +102,26 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
                 })
-            } else if is_pdf_path(path_ref) {
-                // PDF files are indexed for full-text search but don't participate
-                // in the vault graph (no leaf, no content classification).
-                // Text extraction happens via pdf_oxide in a separate step.
-                let content = String::new(); // TODO: extract via pdf_oxide
+            } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
+                // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
+                let within_cap = std::fs::metadata(path)
+                    .map(|m| m.len() <= basalt_doc_text::MAX_DOC_BYTES as u64)
+                    .unwrap_or(false);
+                let content = if within_cap {
+                    std::fs::read(path)
+                        .ok()
+                        .and_then(|bytes| basalt_doc_text::extract_text(path_ref, &bytes))
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
                     title,
                     content,
                     tags: String::new(),
-                    leaf_kind: LeafKind::Markdown, // placeholder; not used for PDFs
+                    leaf_kind: LeafKind::Markdown,
                 })
             } else {
                 let content = std::fs::read_to_string(path).ok()?;

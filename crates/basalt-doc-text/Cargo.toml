@@ -1,0 +1,8 @@
+[package]
+name = "basalt-doc-text"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+flate2 = "1"
+pdf-extract = "0.12.1"
