@@ -493,13 +493,12 @@ function mightAffectTasks(
       }
 
       // 3. Did the deleted text contain brackets?
-      if (
-        toA > fromA &&
-        (update.startState.doc.sliceString(fromA, toA).includes("[") ||
-          update.startState.doc.sliceString(fromA, toA).includes("]"))
-      ) {
-        affected = true;
-        return;
+      if (toA > fromA) {
+        const deletedText = update.startState.doc.sliceString(fromA, toA);
+        if (deletedText.includes("[") || deletedText.includes("]")) {
+          affected = true;
+          return;
+        }
       }
 
       // 4. Does any line touched by the edit currently contain '['?

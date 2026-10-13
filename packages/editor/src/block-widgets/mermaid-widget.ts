@@ -59,17 +59,26 @@ class MermaidWidget extends WidgetType {
 
   constructor(
     private readonly diagramText: string,
-    private readonly from: number,
+    public from: number,
     private readonly renderMode: RenderMode,
     private readonly theme: string,
   ) {
     super();
   }
 
-  /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused. */
+  /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused and
+   *  shifted `from` is adopted so the code-toggle button stays accurate. */
   eq(other: MermaidWidget): boolean {
     if (this.cacheVersion !== svgCache.version) return false;
-    return this.diagramText === other.diagramText && this.theme === other.theme;
+    if (
+      this.diagramText !== other.diagramText ||
+      this.theme !== other.theme ||
+      this.renderMode !== other.renderMode
+    ) {
+      return false;
+    }
+    this.from = other.from;
+    return true;
   }
 
   toDOM(view: EditorView): HTMLElement {

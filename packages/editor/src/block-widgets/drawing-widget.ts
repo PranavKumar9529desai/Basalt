@@ -20,8 +20,8 @@ class DrawingWidget extends WidgetType {
   constructor(
     private readonly target: string,
     private readonly path: string,
-    private readonly from: number,
-    private readonly to: number,
+    public from: number,
+    public to: number,
     private readonly isLive: boolean,
   ) {
     super();
@@ -29,12 +29,12 @@ class DrawingWidget extends WidgetType {
 
   eq(other: DrawingWidget): boolean {
     if (this.cacheVersion !== drawingSvgCache.version) return false;
-
-    return (
-      this.target === other.target &&
-      this.from === other.from &&
-      this.to === other.to
-    );
+    if (this.target !== other.target || this.isLive !== other.isLive) {
+      return false;
+    }
+    this.from = other.from;
+    this.to = other.to;
+    return true;
   }
 
   toDOM(view: EditorView): HTMLElement {

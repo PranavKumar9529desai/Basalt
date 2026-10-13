@@ -42,7 +42,10 @@ class HtmlBlockWidget extends WidgetType {
   }
 
   eq(other: HtmlBlockWidget): boolean {
-    return this.model.html === other.model.html;
+    if (this.model.html !== other.model.html) return false;
+    this.model.from = other.model.from;
+    this.model.to = other.model.to;
+    return true;
   }
 
   toDOM(view: EditorView): HTMLElement {

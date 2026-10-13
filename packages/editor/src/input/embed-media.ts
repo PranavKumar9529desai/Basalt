@@ -73,21 +73,24 @@ export class EmbedMediaWidget extends WidgetType {
   constructor(
     private readonly url: string,
     private readonly target: string,
-    private readonly from?: number,
-    private readonly to?: number,
+    public from?: number,
+    public to?: number,
     private readonly isLive: boolean = true,
   ) {
     super();
   }
 
   eq(other: EmbedMediaWidget): boolean {
-    return (
-      this.url === other.url &&
-      this.target === other.target &&
-      this.from === other.from &&
-      this.to === other.to &&
-      this.isLive === other.isLive
-    );
+    if (
+      this.url !== other.url ||
+      this.target !== other.target ||
+      this.isLive !== other.isLive
+    ) {
+      return false;
+    }
+    this.from = other.from;
+    this.to = other.to;
+    return true;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -96,8 +99,8 @@ export class EmbedMediaWidget extends WidgetType {
 
     if (this.isLive && this.from !== undefined && this.to !== undefined) {
       const codeBtn = createCodeToggleButton(view, (v) => {
-        const from = this.from!;
-        const to = this.to!;
+        const from = this.from ?? 0;
+        const to = this.to ?? from;
         v.dispatch({
           effects: setEmbedRawMode.of({ from, to }),
           selection: { anchor: from },
@@ -163,6 +166,27 @@ export function buildEmbedWidget(
   return new EmbedMediaWidget(url, target, from, to, isLive);
 }
 
+class EmbedFallbackWidget extends WidgetType {
+  constructor(private readonly target: string) {
+    super();
+  }
+
+  eq(other: EmbedFallbackWidget): boolean {
+    return this.target === other.target;
+  }
+
+  toDOM(): HTMLElement {
+    const fallback = document.createElement("span");
+    fallback.className = "cm-embed-fallback";
+    fallback.textContent = `⚠ ${this.target}`;
+    return fallback;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
 class EmbedMediaPlugin implements PluginValue {
   decorations: DecorationSet = Decoration.none;
 
@@ -186,22 +210,9 @@ class EmbedMediaPlugin implements PluginValue {
       if (isEmbedInRawMode(view.state, from, to)) continue;
       const url = resolveAsset(target);
       if (!url) {
-        const fallback = document.createElement("span");
-        fallback.className = "cm-embed-fallback";
-        fallback.textContent = `⚠ ${target}`;
         deco.push(
           Decoration.replace({
-            widget: new (class extends WidgetType {
-              toDOM() {
-                return fallback;
-              }
-              eq() {
-                return true;
-              }
-              ignoreEvent() {
-                return true;
-              }
-            })(),
+            widget: new EmbedFallbackWidget(target),
             inclusive: true,
           }).range(from, to),
         );

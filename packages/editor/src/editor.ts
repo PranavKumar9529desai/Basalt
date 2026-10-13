@@ -55,7 +55,7 @@ export function createEditorExtensions(config: EditorConfig): Extension[] {
  * `EditorController.setMode()` to switch between edit and reading modes
  * without recreating the view.
  */
-export function readingExtensions(config: {
+interface ReadingSurfaceConfig {
   runQuery?: EditorConfig["runQuery"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
   onOpenLink?: EditorConfig["onOpenLink"];
@@ -64,9 +64,32 @@ export function readingExtensions(config: {
   resolveAsset?: EditorConfig["resolveAsset"];
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
-}): Extension[] {
+}
+
+function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
   return [
-    // Same markdown grammar + live-preview as edit mode.
+    TASK_CHECKBOX_THEME,
+    taskListPlugin,
+    ...frontmatterBlockWidgetGroup({
+      parseFrontmatter: config.parseFrontmatter,
+    }),
+    ...commonBlockWidgetExtensions({
+      runQuery: config.runQuery,
+      runTasksQuery: config.runTasksQuery,
+      onOpenLink: config.onOpenLink,
+    }),
+    resolveAssetFacet.of(config.resolveAsset),
+    drawingSvgFacet.of(config.getDrawingSvg),
+    openTagFacet.of(config.onOpenTag),
+    openExternalLinkFacet.of(config.openExternalLink),
+    EMBED_MEDIA_THEME,
+    embedMediaPlugin,
+    readingLinkHandler(),
+  ];
+}
+
+export function readingExtensions(config: ReadingSurfaceConfig): Extension[] {
+  return [
     markdown({
       base: markdownLanguage,
       codeLanguages: matchCodeLanguage,
@@ -75,32 +98,7 @@ export function readingExtensions(config: {
     codeSyntaxHighlightingExtension(),
     ...LIVE_PREVIEW_THEME,
     ...livePreviewPlugin,
-    // Task widgets render in reading mode + PDF export snapshots too
-    // (ADR-040 §17.1: the edit-mode-only gap). Checkbox clicks dispatch a
-    // doc change; in a print snapshot there are no clicks, so export is
-    // unaffected.
-    TASK_CHECKBOX_THEME,
-    taskListPlugin,
-    // Block widgets — all render rich in read-only (no cursor to activate/deactivate).
-    ...frontmatterBlockWidgetGroup({
-      parseFrontmatter: config.parseFrontmatter,
-    }),
-    ...commonBlockWidgetExtensions({
-      runQuery: config.runQuery,
-      runTasksQuery: config.runTasksQuery,
-      onOpenLink: config.onOpenLink,
-    }),
-    // Embed asset resolution facet.
-    resolveAssetFacet.of(config.resolveAsset),
-    drawingSvgFacet.of(config.getDrawingSvg),
-    openTagFacet.of(config.onOpenTag),
-    // External http/https links — system browser via injected opener.
-    openExternalLinkFacet.of(config.openExternalLink),
-    // Reading-mode embed: resolves ![[file]] to actual media.
-    EMBED_MEDIA_THEME,
-    embedMediaPlugin,
-    // Link click handling in reading mode.
-    readingLinkHandler(),
+    ...readingCoreExtensions(config),
     EditorView.lineWrapping,
   ];
 }
@@ -108,37 +106,9 @@ export function readingExtensions(config: {
 /** Reading-specific extensions only — block widgets (reading config), embed media,
  * link handler, readOnly/editable. Used inside the mode compartment; the shared
  * grammar + live-preview live outside the compartment. */
-export function readingModeExtras(config: {
-  runQuery?: EditorConfig["runQuery"];
-  runTasksQuery?: EditorConfig["runTasksQuery"];
-  onOpenLink?: EditorConfig["onOpenLink"];
-  onOpenTag?: EditorConfig["onOpenTag"];
-  openExternalLink?: EditorConfig["openExternalLink"];
-  resolveAsset?: EditorConfig["resolveAsset"];
-  getDrawingSvg?: EditorConfig["getDrawingSvg"];
-  parseFrontmatter?: EditorConfig["parseFrontmatter"];
-}): Extension[] {
+export function readingModeExtras(config: ReadingSurfaceConfig): Extension[] {
   return [
-    // Task chrome (checkbox widgets, priority badges, date/tag chips) must be
-    // present in reading mode too — ADR-040 §17.1 flagged it as edit-only.
-    // Checkbox clicks dispatch a doc change, which works on readOnly states
-    // (Obsidian parity: toggling in reading mode edits the note).
-    TASK_CHECKBOX_THEME,
-    taskListPlugin,
-    ...frontmatterBlockWidgetGroup({
-      parseFrontmatter: config.parseFrontmatter,
-    }),
-    ...commonBlockWidgetExtensions({
-      runQuery: config.runQuery,
-      runTasksQuery: config.runTasksQuery,
-      onOpenLink: config.onOpenLink,
-    }),
-    resolveAssetFacet.of(config.resolveAsset),
-    drawingSvgFacet.of(config.getDrawingSvg),
-    openExternalLinkFacet.of(config.openExternalLink),
-    EMBED_MEDIA_THEME,
-    embedMediaPlugin,
-    readingLinkHandler(),
+    ...readingCoreExtensions(config),
     renderModeReading,
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),

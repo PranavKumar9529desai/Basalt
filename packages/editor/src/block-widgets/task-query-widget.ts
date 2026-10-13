@@ -106,8 +106,8 @@ export class TaskQueryWidget extends WidgetType {
     private readonly body: string,
     private readonly runTasks: RunTasksQueryFn | undefined,
     private readonly onOpenLink: OpenLinkFn | undefined,
-    private readonly from?: number,
-    private readonly to?: number,
+    public from?: number,
+    public to?: number,
     private readonly isLive: boolean = true,
     private readonly onToggleTask?: TaskRowActionFn,
     private readonly onEditTask?: TaskRowActionFn,
@@ -115,19 +115,20 @@ export class TaskQueryWidget extends WidgetType {
     super();
   }
 
-  /** A toolbar rewrite changes the body (and often the span); without the
-   *  body/position comparison CM6 reuses this widget's DOM and keeps
-   *  stale rows after a `view.dispatch` filter change. Toggles ride the
-   *  IPC → refresh() path, which is why they stayed instant. */
+  /** Content-keyed eq(): edits above the block shift from/to without changing
+   *  body. Adopting the updated span preserves the mounted DOM across edits. */
   eq(other: TaskQueryWidget): boolean {
-    return (
-      this.body === other.body &&
-      this.from === other.from &&
-      this.to === other.to &&
-      this.isLive === other.isLive &&
-      this.onToggleTask === other.onToggleTask &&
-      this.onEditTask === other.onEditTask
-    );
+    if (
+      this.body !== other.body ||
+      this.isLive !== other.isLive ||
+      this.onToggleTask !== other.onToggleTask ||
+      this.onEditTask !== other.onEditTask
+    ) {
+      return false;
+    }
+    this.from = other.from;
+    this.to = other.to;
+    return true;
   }
 
   /**
@@ -272,11 +273,19 @@ export class TaskQueryWidget extends WidgetType {
     const cleanups: Array<() => void> = [this.bindLinks(div)];
     if (this.isLive && this.from !== undefined && this.to !== undefined) {
       cleanups.push(
-        bindTaskQueryInteractions(div, view, this.from, this.to, parsed, {
-          onToggleTask: this.onToggleTask,
-          onEditTask: this.onEditTask,
-          onOpenLink: this.onOpenLink,
-        }),
+        bindTaskQueryInteractions(
+          div,
+          view,
+          this.from,
+          this.to,
+          parsed,
+          {
+            onToggleTask: this.onToggleTask,
+            onEditTask: this.onEditTask,
+            onOpenLink: this.onOpenLink,
+          },
+          this,
+        ),
       );
     }
     this.unbind = () => {

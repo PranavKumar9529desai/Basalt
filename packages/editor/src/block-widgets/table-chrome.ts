@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { setTableRawMode } from "./table-state";
-import type { TableBlockModel } from "./table-parse";
+import type { TableBlockModel } from "../tables/model";
 import type { TableRenderCallbacks } from "./table-render";
 
 // ---------------------------------------------------------------------------

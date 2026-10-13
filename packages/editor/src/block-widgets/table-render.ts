@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import type { TableBlockModel } from "./table-parse";
+import type { TableBlockModel } from "../tables/model";
 import { renderInlineCell, type ResolveAssetFn } from "./table-html";
 
 // ---------------------------------------------------------------------------

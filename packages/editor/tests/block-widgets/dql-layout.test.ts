@@ -195,6 +195,20 @@ describe("EmbedMediaWidget layout notification", () => {
     const readingDom = readingWidget.toDOM(view);
     expect(readingDom.querySelector(".cm-code-btn-toggle")).toBeNull();
   });
+
+  it("adopts shifted from/to spans in eq() when content matches so edits above do not tear down DOM", () => {
+    const dqlA = new DqlResultWidget('TABLE FROM "docs"', undefined, undefined, 10, 35, true);
+    const dqlB = new DqlResultWidget('TABLE FROM "docs"', undefined, undefined, 15, 40, true);
+    expect(dqlA.eq(dqlB)).toBe(true);
+    expect(dqlA.from).toBe(15);
+    expect(dqlA.to).toBe(40);
+
+    const embedA = new EmbedMediaWidget("asset.png", "asset.png", 5, 20, true);
+    const embedB = new EmbedMediaWidget("asset.png", "asset.png", 12, 27, true);
+    expect(embedA.eq(embedB)).toBe(true);
+    expect(embedA.from).toBe(12);
+    expect(embedA.to).toBe(27);
+  });
 });
 
 /**

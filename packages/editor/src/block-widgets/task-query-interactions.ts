@@ -32,12 +32,15 @@ export function bindTaskQueryInteractions(
    *  rebuilds the widget (each toolbar edit re-renders the whole block). */
   parsed: ParsedTaskQuery,
   deps: TaskQueryInteractions,
+  spanSource?: { from?: number; to?: number },
 ): () => void {
-  /** Recompute the live body span each dispatch: an earlier toolbar edit may
-   *  have shifted the doc, so `from`/`to` positions are re-resolved. */
+  /** Recompute the live body span each dispatch: an earlier edit above or inside
+   *  the block may have shifted the doc, so `from`/`to` positions are re-resolved. */
   const apply = (edits: TaskQueryBodyEdits) => {
-    const start = view.state.doc.lineAt(from).to + 1;
-    const end = view.state.doc.lineAt(to).from;
+    const curFrom = spanSource?.from ?? from;
+    const curTo = spanSource?.to ?? to;
+    const start = view.state.doc.lineAt(curFrom).to + 1;
+    const end = view.state.doc.lineAt(curTo).from;
     if (start > end) return;
     const body = view.state.doc.sliceString(start, end);
     const next = rewriteTaskQueryBody(body, edits);

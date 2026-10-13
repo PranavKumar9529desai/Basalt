@@ -64,20 +64,23 @@ export class DqlResultWidget extends WidgetType {
     private readonly queryText: string,
     private readonly runQuery: RunQueryFn | undefined,
     private readonly onOpenLink: OpenLinkFn | undefined,
-    private readonly from?: number,
-    private readonly to?: number,
+    public from?: number,
+    public to?: number,
     private readonly isLive: boolean = true,
   ) {
     super();
   }
 
   eq(other: DqlResultWidget): boolean {
-    return (
-      this.queryText === other.queryText &&
-      this.from === other.from &&
-      this.to === other.to &&
-      this.isLive === other.isLive
-    );
+    if (
+      this.queryText !== other.queryText ||
+      this.isLive !== other.isLive
+    ) {
+      return false;
+    }
+    this.from = other.from;
+    this.to = other.to;
+    return true;
   }
 
   destroy(): void {

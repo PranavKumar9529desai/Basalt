@@ -7,7 +7,8 @@ import { resolveAssetFacet } from "../facets";
 import { isTableInRawMode, tableRawModeField } from "./table-state";
 import { insertRowBelow, updateCellText } from "../tables/rows";
 import { insertColumnRight } from "../tables/columns";
-import { parseMarkdownTable, type TableBlockModel } from "./table-parse";
+import { evaluateTableFormulas } from "../tables/formula";
+import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
 import type { ResolveAssetFn } from "./table-html";
 import { TABLE_BLOCK_THEME } from "./table-theme";
 import { buildTableElement, type TableRenderCallbacks } from "./table-render";
@@ -34,8 +35,8 @@ import { buildInteractiveChrome } from "./table-chrome";
 // Re-exports from split modules (ADR-031 §3): the public surface of this module
 // is unchanged — parsing lives in table-parse.ts, HTML building in table-html.ts,
 // and the theme in table-theme.ts.
-export type { TableBlockModel } from "./table-parse";
-export { parseMarkdownTable } from "./table-parse";
+export type { TableBlockModel } from "../tables/model";
+export { parseMarkdownTable } from "../tables/model";
 export type { ResolveAssetFn } from "./table-html";
 export { renderInlineCell } from "./table-html";
 export { TABLE_BLOCK_THEME } from "./table-theme";
@@ -102,6 +103,28 @@ export class TableBlockWidget extends WidgetType {
     }
   }
 
+  private dispatchTableUpdate(nextTableText: string): void {
+    if (!this.view) return;
+    const doc = this.view.state.doc;
+    let to = this.model.to;
+    let insert = nextTableText;
+    if (to + 1 <= doc.length) {
+      const nextLine = doc.lineAt(to + 1);
+      if (/^\s*<!--\s*TBLFM:/.test(nextLine.text)) {
+        const evaluated = evaluateTableFormulas(
+          `${nextTableText}\n${nextLine.text}`,
+        );
+        if (evaluated) {
+          to = nextLine.to;
+          insert = evaluated.text;
+        }
+      }
+    }
+    this.view.dispatch({
+      changes: { from: this.model.from, to, insert },
+    });
+  }
+
   private handleAddColumn(): void {
     if (!this.view) return;
     const lastColIdx = this.model.headers.length - 1;
@@ -112,13 +135,7 @@ export class TableBlockWidget extends WidgetType {
       row: 0,
       col: lastColIdx + 1,
     };
-    this.view.dispatch({
-      changes: {
-        from: this.model.from,
-        to: this.model.to,
-        insert: result.text,
-      },
-    });
+    this.dispatchTableUpdate(result.text);
   }
 
   private handleAddRow(): void {
@@ -131,13 +148,7 @@ export class TableBlockWidget extends WidgetType {
       row: lastRowIdx + 1,
       col: 0,
     };
-    this.view.dispatch({
-      changes: {
-        from: this.model.from,
-        to: this.model.to,
-        insert: result.text,
-      },
-    });
+    this.dispatchTableUpdate(result.text);
   }
 
   private commitCell(
@@ -162,13 +173,7 @@ export class TableBlockWidget extends WidgetType {
         col: nextFocus.col,
       };
     }
-    this.view.dispatch({
-      changes: {
-        from: this.model.from,
-        to: this.model.to,
-        insert: result.text,
-      },
-    });
+    this.dispatchTableUpdate(result.text);
   }
 
   private commitAndAppendRow(
@@ -195,13 +200,7 @@ export class TableBlockWidget extends WidgetType {
       row: newRowIdx,
       col: targetCol,
     };
-    this.view.dispatch({
-      changes: {
-        from: this.model.from,
-        to: this.model.to,
-        insert: appendRes.text,
-      },
-    });
+    this.dispatchTableUpdate(appendRes.text);
   }
 
   toDOM(view?: EditorView): HTMLElement {
