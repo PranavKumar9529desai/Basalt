@@ -76,12 +76,7 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
   }, [tab.path, sceneDataRef]);
 
   const handleZoomToFit = useCallback(() => {
-    if (
-      apiRef.current &&
-      typeof apiRef.current.scrollToContent === "function"
-    ) {
-      apiRef.current.scrollToContent(undefined, { fitToViewport: true });
-    }
+    apiRef.current?.scrollToContent?.(undefined, { fitToViewport: true });
   }, []);
 
   const handleLoadLibraryFromUrl = useCallback(async () => {
@@ -93,13 +88,11 @@ export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
       const library = await response.json();
       const items = Array.isArray(library) ? library : library.items;
       if (!Array.isArray(items)) throw new Error("Invalid library format");
-      if (apiRef.current?.updateLibrary) {
-        await apiRef.current.updateLibrary({
-          libraryItems: items,
-          merge: true,
-          prompt: false,
-        });
-      }
+      await apiRef.current?.updateLibrary?.({
+        libraryItems: items,
+        merge: true,
+        prompt: false,
+      });
     } catch (err) {
       console.error("Failed to load library:", err);
       window.alert(

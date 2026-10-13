@@ -10,11 +10,6 @@ export interface DrawingPayload {
   updated?: string | null;
 }
 
-export interface CreateDrawingResult {
-  path: string;
-  name: string;
-}
-
 export interface ExcalidrawElementStub {
   id: string;
   type: string;
