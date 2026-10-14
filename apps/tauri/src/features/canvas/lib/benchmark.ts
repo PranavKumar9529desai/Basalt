@@ -11,10 +11,11 @@
  *     (O(nodes)) + full ReactFlow re-render;
  *   - pan/zoom: viewport camera change → full re-raster.
  *
- * ReactFlow has no virtualization — the re-render cost of dense scenes is
- * the finding. One typical tier: 200 cards (bigger canvases are rare in the
- * wild; a 2000-card tier pinned the renderer for ~20s/rep and froze the dev
- * suite — see docs/performance-baseline.md).
+ * The canvas virtualizes node bodies with IntersectionObserver, but retains
+ * ReactFlow node shells and edges for stable geometry and hit testing. The
+ * benchmark therefore still measures scene reconciliation as well as the
+ * reduced editor/media DOM cost; its 2000-card tier previously pinned the
+ * renderer for ~20s/rep and froze the dev suite (docs/performance-baseline.md).
  */
 import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";

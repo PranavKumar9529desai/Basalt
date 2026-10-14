@@ -17,6 +17,7 @@ import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
 import { CardHandles } from "./CardHandles";
 import { useCanvas } from "../lib/CanvasContext";
+import { useCanvasNodeVisibility } from "../hooks/useCanvasNodeVisibility";
 
 function normalizeUrl(input: string): string {
   const trimmed = input.trim();
@@ -35,6 +36,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   const [isEditing, setIsEditing] = useState(url === "" || url === "https://");
   const [inputUrl, setInputUrl] = useState(url);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { nodeRef, isVisible } = useCanvasNodeVisibility(selected || isEditing);
 
   useEffect(() => {
     setInputUrl(url);
@@ -96,7 +98,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   };
 
   return (
-    <div className="group relative w-full h-full">
+    <div ref={nodeRef} className="group relative w-full h-full">
       <NodeResizer
         minWidth={180}
         minHeight={80}
@@ -186,50 +188,56 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
 
         {/* URL Body / Live Web Preview */}
         <div className="flex-1 w-full h-full overflow-hidden flex flex-col relative">
-          {isEditing ? (
-            <div className="p-3 flex flex-col justify-center gap-1 w-full h-full">
-              <Input
-                ref={inputRef}
-                type="text"
-                value={inputUrl}
-                onChange={(e) => setInputUrl(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onBlur={commitUrl}
-                onDoubleClick={(e) => e.stopPropagation()}
-                placeholder="https://example.com"
-                className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
-              />
-              <span className="text-[10px] text-[var(--sat-text-muted)]">
-                Press Enter to save, Escape to cancel
-              </span>
-            </div>
-          ) : hasValidUrl ? (
-            <div className="relative w-full h-full flex-1 overflow-hidden bg-[var(--sat-surface-0)]">
-              <iframe
-                src={url}
-                title={domain || "Embedded Webpage"}
-                className={`w-full h-full border-0 ${selected ? "pointer-events-auto" : "pointer-events-none"}`}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
-                loading="lazy"
-              />
-              {/* When card is not selected, this transparent shield lets user pan canvas and drag card freely */}
-              {!selected && (
-                <div
-                  className="absolute inset-0 z-10 bg-transparent cursor-pointer"
-                  onDoubleClick={startEditing}
-                  title="Click to select card · Double-click to edit URL"
+          {isVisible ? (
+            isEditing ? (
+              <div className="p-3 flex flex-col justify-center gap-1 w-full h-full">
+                <Input
+                  ref={inputRef}
+                  type="text"
+                  value={inputUrl}
+                  onChange={(e) => setInputUrl(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onBlur={commitUrl}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  placeholder="https://example.com"
+                  className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
                 />
-              )}
-            </div>
+                <span className="text-[10px] text-[var(--sat-text-muted)]">
+                  Press Enter to save, Escape to cancel
+                </span>
+              </div>
+            ) : hasValidUrl ? (
+              <div className="relative w-full h-full flex-1 overflow-hidden bg-[var(--sat-surface-0)]">
+                <iframe
+                  src={url}
+                  title={domain || "Embedded Webpage"}
+                  className={`w-full h-full border-0 ${selected ? "pointer-events-auto" : "pointer-events-none"}`}
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
+                  loading="lazy"
+                />
+                {!selected && (
+                  <div
+                    className="absolute inset-0 z-10 bg-transparent cursor-pointer"
+                    onDoubleClick={startEditing}
+                    title="Click to select card · Double-click to edit URL"
+                  />
+                )}
+              </div>
+            ) : (
+              <div
+                className="flex-1 p-3 flex flex-col justify-center items-center cursor-pointer text-center"
+                onDoubleClick={startEditing}
+              >
+                <span className="text-xs text-[var(--sat-text-muted)]">
+                  Double-click to set website URL
+                </span>
+              </div>
+            )
           ) : (
             <div
-              className="flex-1 p-3 flex flex-col justify-center items-center cursor-pointer text-center"
-              onDoubleClick={startEditing}
-            >
-              <span className="text-xs text-[var(--sat-text-muted)]">
-                Double-click to set website URL
-              </span>
-            </div>
+              className="canvas-node-placeholder w-full h-full bg-[var(--sat-surface-2)]"
+              aria-label="Canvas link content not loaded"
+            />
           )}
         </div>
       </div>

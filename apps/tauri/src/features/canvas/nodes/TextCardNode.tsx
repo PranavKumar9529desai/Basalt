@@ -5,10 +5,12 @@ import { resolveCanvasColor } from "../lib/colors";
 import { CardHandles } from "./CardHandles";
 import { useCanvas } from "../lib/CanvasContext";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
+import { useCanvasNodeVisibility } from "../hooks/useCanvasNodeVisibility";
 
 function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   const [isEditing, setIsEditing] = useState(false);
   const canvas = useCanvas();
+  const { nodeRef, isVisible } = useCanvasNodeVisibility(selected || isEditing);
   const text = (data.text as string) || "";
 
   const borderColor = resolveCanvasColor(
@@ -34,7 +36,7 @@ function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
   }, []);
 
   return (
-    <div className="group relative w-full h-full">
+    <div ref={nodeRef} className="group relative w-full h-full">
       {selected && (
         <NodeResizer
           minWidth={160}
@@ -51,17 +53,24 @@ function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
         onDoubleClick={!isEditing ? handleDoubleClick : undefined}
       >
         <div className="flex-1 w-full h-full min-h-0 overflow-hidden">
-          {isEditing || text ? (
-            <CanvasCardEditor
-              text={text}
-              isEditing={isEditing}
-              onCommit={handleCommit}
-              onCancel={handleCancel}
-            />
+          {isVisible ? (
+            isEditing || text ? (
+              <CanvasCardEditor
+                text={text}
+                isEditing={isEditing}
+                onCommit={handleCommit}
+                onCancel={handleCancel}
+              />
+            ) : (
+              <div className="w-full h-full p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
+                Double-click to edit
+              </div>
+            )
           ) : (
-            <div className="w-full h-full p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
-              Double-click to edit
-            </div>
+            <div
+              className="canvas-node-placeholder w-full h-full bg-[var(--sat-surface-2)]"
+              aria-label="Canvas card content not loaded"
+            />
           )}
         </div>
       </div>

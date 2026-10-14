@@ -26,6 +26,7 @@ import { setActiveCanvas } from "../lib/commands";
 import { useCanvasScene } from "../hooks/useCanvasScene";
 import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useCanvasModals } from "../hooks/useCanvasModals";
+import { withCanvasRoutingObstacles } from "../lib/bezier";
 
 const edgeTypes = {
   bezier: CanvasEdge,
@@ -37,6 +38,10 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
   const reactFlowInstance = useReactFlow();
   const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
+  const routedEdges = useMemo(
+    () => withCanvasRoutingObstacles(scene.nodes, scene.edges),
+    [scene.nodes, scene.edges],
+  );
   const [ctxMenu, setCtxMenu] = useState<{
     target: ContextTarget;
     anchor: { x: number; y: number };
@@ -91,9 +96,10 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
         onContextMenu={handleContextMenu}
         onDoubleClick={scene.creators.handleDoubleClick}
       >
+        {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
         <ReactFlow
           nodes={scene.nodes}
-          edges={scene.edges}
+          edges={routedEdges}
           onNodesChange={scene.onNodesChange}
           onEdgesChange={scene.onEdgesChange}
           onConnect={scene.connect.onConnect}
@@ -104,7 +110,7 @@ function CanvasFlow({ tab, paneId }: LeafProps) {
           onPaneClick={scene.clearGhost}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          onlyRenderVisibleElements={true}
+          onlyRenderVisibleElements={false}
           connectionMode={ConnectionMode.Loose}
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{

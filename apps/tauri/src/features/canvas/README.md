@@ -18,7 +18,7 @@ It targets the open **JSON Canvas v1.0** specification (`.canvas` files) — a d
 ```
                   ┌──────────────────────────────────────────────┐
                   │          Canvas View (React Flow)            │
-                  │   onlyRenderVisibleElements={true}           │
+                  │ IntersectionObserver content virtualization  │
                   └──────────────────────┬───────────────────────┘
                                          │
                  ┌───────────────────────┴───────────────────────┐
@@ -45,11 +45,13 @@ To ensure **Obsidian-class 60fps performance**:
    - Double-clicking or clicking "Edit" mounts the live editor on _only the single focused card_.
    - Only one active editor instance exists at any time.
 3. **Viewport Virtualization**:
-   - Canvas utilizes React Flow's `onlyRenderVisibleElements={true}` so off-screen elements are culled from DOM painting during pan and zoom.
-4. **Wikilink `[[ ]]` Autocompletion**:
+   - Node shells remain mounted while a shared `IntersectionObserver` swaps off-screen editor, markdown, media, and iframe bodies for `.canvas-node-placeholder` elements. Selected and edited nodes stay loaded; active video/audio nodes remain mounted during playback. React Flow's built-in whole-node culling stays disabled so placeholders preserve node geometry and handles.
+4. **Obstacle-Aware Edge Routing**:
+   - Edges whose direct Bezier bounds intersect another node route around expanded node rectangles with 20px clearance and rounded orthogonal corners. Endpoint handles remain perpendicular and clamp to 70–150px; if overlapping nodes block every clamped endpoint, the router falls back to a direct edge because no collision-free path exists for those anchors.
+5. **Wikilink `[[ ]]` Autocompletion**:
    - Typing `[[` inside an active card triggers an inline popover dropdown connected to `invoke("autocomplete_links")`.
    - Keyboard accessible (`Up`/`Down`/`Enter`), inserting `[[Target Note]]`.
-5. **Floating Card Toolbar**:
+6. **Floating Card Toolbar**:
    - Selected cards display a contextual action bar:
      - 🗑️ Delete node and connected edges
      - 🎨 Color palette (sets JSON Canvas color `1`–`6` or custom)
@@ -120,20 +122,25 @@ features/canvas/
 │   ├── nodeChanges.ts          # ReactFlow onNodesChange reducer
 │   ├── createNodes.ts          # Node construction helpers
 │   ├── commands.ts             # Canvas workbench commands (zoom to fit, reset view, …)
-│   └── CanvasContext.ts        # React Context — { updateNodeData, saveNow }
+│   ├── CanvasContext.ts        # React Context — { updateNodeData, saveNow }
+│   ├── bezier.ts               # Clamped Bezier edges and canvas node obstacle geometry
+│   └── route.ts                # Orthogonal A* paths around node bounds
 ├── hooks/
-│   └── useCanvasScene.ts       # Single entry point: state + persistence + guidelines +
+│   ├── useCanvasScene.ts       # Single entry point: state + persistence + guidelines +
 │                               #   selection + clipboard, over SceneCore
+│   └── useCanvasNodeVisibility.ts # Shared IntersectionObserver for node-body virtualization
 ├── nodes/
 │   ├── TextCardNode.tsx        # Markdown text card with inline double-click editing
 │   ├── FileNode.tsx            # Embedded note (.md) or media (images, video, audio, pdf)
+│   ├── FileNodeContent.tsx     # File card header and content shell
+│   ├── FileNodeBody.tsx        # Markdown, media, and off-screen placeholder rendering
 │   ├── GroupNode.tsx           # Visual bounding container for grouping cards
 │   ├── LinkNode.tsx            # External URL link preview card with inline URL editing
 │   ├── GhostCardNode.tsx       # Obsidian UX: ghost preview card when stretching arrows
 │   ├── UnknownCardNode.tsx     # Foreign node types round-trip verbatim (no data loss)
 │   └── CardHandles.tsx         # Shared 4-sided connection handles (top, bottom, left, right)
 └── edges/
-    └── CanvasEdge.tsx          # Custom Bezier edge with arrow marker and theme colors
+    └── CanvasEdge.tsx          # Clamped Bezier handles with node-obstacle routing
 ```
 
 ---

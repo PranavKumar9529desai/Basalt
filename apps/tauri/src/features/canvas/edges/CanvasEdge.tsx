@@ -1,13 +1,12 @@
 import { memo } from "react";
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  getBezierPath,
-  type EdgeProps,
-} from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, type EdgeProps } from "@xyflow/react";
 import { resolveCanvasColor } from "../lib/colors";
+import { createCanvasBezier } from "../lib/bezier";
+import type { CanvasNodeObstacle } from "../lib/route";
 
 function CanvasEdgeInner({
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -19,14 +18,15 @@ function CanvasEdgeInner({
   label,
   data,
 }: EdgeProps) {
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
+  const { path: edgePath, labelX, labelY } = createCanvasBezier(
+    { x: sourceX, y: sourceY },
     sourcePosition,
-    targetX,
-    targetY,
+    { x: targetX, y: targetY },
     targetPosition,
-  });
+    (data?.canvasObstacles as CanvasNodeObstacle[] | undefined) ?? [],
+    source,
+    target,
+  );
 
   const strokeColor =
     (style?.stroke as string) ||

@@ -33,6 +33,7 @@ import {
 } from "../lib/nodeChanges";
 import { mapToCanvasDocument, mapToXYFlow } from "../lib/mapper";
 import type { CanvasXYNode } from "../lib/mapper";
+import { resolveCanvasNodeSize } from "../lib/bezier";
 import { EMPTY_GUIDELINES, type GuidelinesState } from "../lib/guidelines";
 import { kindByDocumentType, type CanvasNodeType } from "../lib/nodeKinds";
 import type { CanvasScene, SaveMode, SceneCore } from "../lib/scene";
@@ -45,25 +46,6 @@ export interface UseCanvasSceneOptions {
   debounceMs?: number;
 }
 
-/** Resolve a node's rendered size: measured → style → 250×140 default. */
-function resolveSize(n: CanvasXYNode): { width: number; height: number } {
-  const styleWidth =
-    typeof n.style?.width === "number"
-      ? n.style.width
-      : parseInt(String(n.style?.width), 10);
-  const styleHeight =
-    typeof n.style?.height === "number"
-      ? n.style.height
-      : parseInt(String(n.style?.height), 10);
-  return {
-    width:
-      n.measured?.width ??
-      (Number.isFinite(styleWidth) && styleWidth > 0 ? styleWidth : 250),
-    height:
-      n.measured?.height ??
-      (Number.isFinite(styleHeight) && styleHeight > 0 ? styleHeight : 140),
-  };
-}
 
 export function useCanvasScene({
   tab,
@@ -273,10 +255,10 @@ export function useCanvasScene({
         const left = Math.min(...selected.map((n) => n.position.x));
         const top = Math.min(...selected.map((n) => n.position.y));
         const right = Math.max(
-          ...selected.map((n) => n.position.x + resolveSize(n).width),
+          ...selected.map((n) => n.position.x + resolveCanvasNodeSize(n).width),
         );
         const bottom = Math.max(
-          ...selected.map((n) => n.position.y + resolveSize(n).height),
+          ...selected.map((n) => n.position.y + resolveCanvasNodeSize(n).height),
         );
         const PADDING = 24;
         const width = Math.max(120, right - left + PADDING * 2);
