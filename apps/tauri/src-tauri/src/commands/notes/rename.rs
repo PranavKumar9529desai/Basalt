@@ -10,8 +10,7 @@ use crate::error::{AppError, AppResult};
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
-    resolve_md_path, validate_name,
+    index_remove, index_upsert, register_self_writes, resolve_md_path, validate_name,
 };
 use basalt_parser::{rewrite_wikilinks, NoteRename};
 
@@ -73,16 +72,8 @@ fn rename_note_impl(
     state: &AppState,
     settings: Option<&std::collections::HashMap<String, serde_json::Value>>,
 ) -> AppResult<RenameNoteResult> {
-    let vault_root = canonical_vault_path(state)?;
 
     let old_abs = resolve_md_path(path, state)?;
-    ensure_inside_vault(&old_abs, &vault_root)?;
-    if !old_abs.exists() {
-        return Err(AppError::Validation(format!(
-            "file does not exist: {}",
-            old_abs.display()
-        )));
-    }
 
     let new_stem = sanitize_name(new_name)?;
     let (suffix, old_stem_owned) = {

@@ -73,18 +73,9 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
 /// not-yet-existing relative paths too so writes can't escape).
 pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
     let p = basalt_types::path_utils::sanitize_path_for_fs(path);
-    if p.is_absolute() {
-        if p.exists() {
-            return basalt_types::path_utils::canonicalize(&p)
-                .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-        }
-        if p.extension().is_none() {
-            let p_md = p.with_extension("md");
-            if p_md.exists() {
-                return basalt_types::path_utils::canonicalize(&p_md)
-                    .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-            }
-        }
+    if p.is_absolute() && p.exists() {
+        return basalt_types::path_utils::canonicalize(&p)
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
     }
 
     if let Ok(guard) = state.vault_path.read() {
@@ -139,9 +130,10 @@ pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf
         ));
     }
     if !abs.exists() {
-        return Err(AppError::Io(
-            "failed to resolve path: No such file or directory (os error 2)".to_string(),
-        ));
+        return Err(AppError::Io(format!(
+            "failed to resolve path: {}",
+            std::io::Error::from(std::io::ErrorKind::NotFound)
+        )));
     }
     Ok(abs)
 }

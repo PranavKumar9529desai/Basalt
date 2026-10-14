@@ -90,7 +90,7 @@ mod resolve_md_path_tests {
     #[test]
     fn resolves_absolute_and_relative_paths() {
         let (root, state) = temp_vault();
-        let a_abs = root.join("a.md");
+        let a_abs = basalt_types::path_utils::canonicalize(&root.join("a.md")).unwrap();
 
         // Absolute path
         let res_abs = resolve_md_path(&a_abs.to_string_lossy(), &state).expect("resolve absolute");
@@ -109,7 +109,7 @@ mod resolve_md_path_tests {
         std::fs::create_dir_all(&nested_dir).unwrap();
         let nested_file = nested_dir.join("nested.md");
         std::fs::write(&nested_file, "nested content").unwrap();
-
+        let nested_file = basalt_types::path_utils::canonicalize(&nested_file).unwrap();
         let res_nested = resolve_md_path("subfolder/nested.md", &state).expect("resolve nested");
         assert_eq!(res_nested, nested_file);
 
