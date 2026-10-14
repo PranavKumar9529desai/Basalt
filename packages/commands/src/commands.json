@@ -541,7 +541,7 @@
   },
   {
     "id": "vault:file-recovery",
-    "name": "File Recovery: View snapshot history",
+    "name": "File Recovery: Restore deleted notes",
     "category": "Vault",
     "icon": "IconHistory"
   },

@@ -66,7 +66,7 @@ export const CORE_PLUGINS: CorePluginMeta[] = [
   {
     id: "file-recovery",
     name: "File recovery",
-    description: "Local snapshot history.",
+    description: "Restore deleted notes within seven days.",
     icon: IconHistory,
   },
   {

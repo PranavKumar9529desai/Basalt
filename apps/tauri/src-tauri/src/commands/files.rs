@@ -4,6 +4,7 @@
 //! Heavy mutations (create, rename, delete, move, assets) live in sibling
 //! modules: `notes`, `folders`, `assets`.
 
+use std::path::Path;
 use tauri::State;
 
 use crate::app_state::AppState;
@@ -49,20 +50,42 @@ pub fn save_note(
     content: String,
     state: State<AppState>,
 ) -> AppResult<String> {
-    let abs = canonical_md_path(&path)?;
+    write_note(&app, &path, &content, &state, false)
+}
 
-    // Register BEFORE the write so the watcher can never observe the file
-    // in a written-but-unregistered state.
+pub(crate) fn write_note(
+    app: &tauri::AppHandle,
+    path: &str,
+    content: &str,
+    state: &AppState,
+    create_new: bool,
+) -> AppResult<String> {
+    let abs = if create_new {
+        let abs = super::common::resolve_vault_path(path, state)?;
+        if abs
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+            != Some("md")
+        {
+            return Err(AppError::Validation(
+                "only markdown files can be restored".to_string(),
+            ));
+        }
+        let vault_root = super::common::canonical_vault_path(state)?;
+        super::common::ensure_inside_vault(&abs, &vault_root)?;
+        create_restore_parent(&abs, &vault_root)?;
+        abs
+    } else {
+        canonical_md_path(path)?
+    };
+
     if let Ok(mut guard) = state.self_writes.lock() {
         guard.insert(abs.clone());
     }
 
-    // Lint the document before it reaches disk: the text committed to disk is
-    // the source of truth for the index, VaultDb rows and anything else that
-    // reads the file. The returned value is what was written (equal to input
-    // when no rule fired), so callers can diff it against the document they
-    // sent and transparently apply the correction in the editor.
-    let config = crate::config::load_config(&app);
+    let config = crate::config::load_config(app);
     let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
     let opts = LintOptions {
         trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
@@ -71,40 +94,82 @@ pub fn save_note(
         list_markers: get("lintListMarkers").unwrap_or(false),
         yaml_sort: get("lintYamlSort").unwrap_or(false),
     };
-    let written = lint_note(&content, &opts);
+    let written = lint_note(content, &opts);
 
-    if let Err(e) = std::fs::write(&abs, written.as_ref().as_bytes()) {
-        // Roll the marker back so a failed save doesn't swallow the next
-        // genuine external event for this file.
+    let write_result = if create_new {
+        use std::io::Write;
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&abs)
+        {
+            Ok(mut file) => file
+                .write_all(written.as_ref().as_bytes())
+                .map_err(|error| {
+                    let _ = std::fs::remove_file(&abs);
+                    error
+                }),
+            Err(error) => Err(error),
+        }
+    } else {
+        std::fs::write(&abs, written.as_ref().as_bytes())
+    };
+    if let Err(error) = write_result {
         if let Ok(mut guard) = state.self_writes.lock() {
             guard.remove(&abs);
         }
-        return Err(AppError::Io(format!("failed to write file: {e}")));
+        return Err(AppError::Io(format!("failed to write file: {error}")));
     }
 
     let mut vault = state
         .vault
         .write()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
-
     let saved_meta = if let Some(path_str) = abs.to_str() {
         vault.add_note(path_str, &written);
         vault.metadata(path_str).cloned()
     } else {
         None
     };
-
     drop(vault);
 
-    // Commit policy is owned by the search layer.
     if let Some(path_str) = abs.to_str() {
-        index_upsert(&state, path_str, &written);
-
-        // Incremental atomic row write to VaultDb (<0.2ms, single row write)
+        index_upsert(state, path_str, &written);
         if let Some(meta) = saved_meta {
             state.sync_note_to_db(path_str, &abs, &meta);
         }
     }
 
     Ok(written.into_owned())
+}
+fn create_restore_parent(file: &Path, vault_root: &Path) -> AppResult<()> {
+    let parent = file
+        .parent()
+        .ok_or_else(|| AppError::Validation("restored note has no parent directory".to_string()))?;
+    let mut existing = parent;
+    while !existing.exists() {
+        existing = existing.parent().ok_or_else(|| {
+            AppError::Validation("restored note parent is outside the vault".to_string())
+        })?;
+    }
+    let existing =
+        basalt_types::path_utils::canonicalize(existing).map_err(AppError::InvalidVaultPath)?;
+    super::common::ensure_inside_vault(&existing, vault_root)?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| AppError::Io(format!("failed to create recovery folder: {error}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_creates_missing_parent_directories_inside_the_vault() {
+        let vault = tempfile::tempdir().expect("tempdir");
+        let file = vault.path().join("nested/folder/note.md");
+
+        create_restore_parent(&file, vault.path()).expect("create parent directories");
+
+        assert!(file.parent().unwrap().is_dir());
+    }
 }

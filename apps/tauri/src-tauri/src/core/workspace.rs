@@ -19,7 +19,7 @@ mod recovery;
 pub use named::NAMED_WORKSPACES_TABLE;
 pub use paths::normalize_workspace_paths;
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
-pub use recovery::{FileRecoveryMeta, FileRecoverySnapshot, FILE_RECOVERY_TABLE};
+pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
 
 #[derive(Debug, Error)]
 pub enum WorkspaceDbError {

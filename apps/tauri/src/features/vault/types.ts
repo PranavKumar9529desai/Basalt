@@ -173,11 +173,10 @@ export interface IndexingCompletePayload {
   duration_ms: number;
 }
 
-export interface FileRecoveryMeta {
+export interface DeletedFileMeta {
   path: string;
   timestamp: number;
   size_bytes: number;
-  reason: string;
 }
 
 export interface VaultRegistryEntry {

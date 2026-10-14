@@ -137,7 +137,7 @@ After migration, `workspace.redb` is authoritative. The implementation MUST NOT 
 4. Add tree expansion and unknown-leaf preservation to the typed snapshot.
 5. Unify watcher/plugin/specialized writes with VaultDb updates.
 6. Add complete visible-file tree semantics and structural events.
-7. Add file recovery, generalized workspace operations, metadata-cache parity, named workspaces, and multi-vault lifecycle as subsequent slices.
+7. Add deleted-Markdown-file recovery (not periodic content snapshots), generalized workspace operations, metadata-cache parity, named workspaces, and multi-vault lifecycle as subsequent slices.
 
 ## 5. Validation
 

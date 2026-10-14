@@ -34,18 +34,18 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
     setSelectedPath,
     searchQuery,
     setSearchQuery,
-    snapshots,
-    selectedSnapshot,
-    setSelectedSnapshot,
+    files,
+    selectedFile,
+    setSelectedFile,
     previewContent,
     isLoading,
     isRestoring,
-    restoreSnapshot,
+    restoreDeletedFile,
   } = useFileRecovery(open, initialPath);
 
   const handleRestore = async () => {
-    if (!selectedPath || previewContent === null) return;
-    const ok = await restoreSnapshot(selectedPath, previewContent);
+    if (!selectedPath || !selectedFile || previewContent === null) return;
+    const ok = await restoreDeletedFile(selectedPath, selectedFile.timestamp);
     if (ok) {
       onRestored?.(selectedPath);
       onOpenChange(false);
@@ -53,7 +53,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
   };
 
   const formatTimestamp = (ts: number) => {
-    const d = new Date(ts * 1000);
+    const d = new Date(ts);
     const now = new Date();
     const isToday = d.toDateString() === now.toDateString();
     const timeStr = d.toLocaleTimeString([], {
@@ -95,8 +95,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 File Recovery
               </h2>
               <p className="text-xs text-[var(--sat-text-secondary)]">
-                Inspect and restore automated version snapshots for notes in your
-                vault
+                Recover deleted notes from this vault
               </p>
             </div>
           </div>
@@ -130,7 +129,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
               </div>
             </div>
             <div className="px-3 py-2 text-[10px] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]/50">
-              <span>Notes</span>
+              <span>Deleted notes</span>
               <span className="text-[var(--sat-text-muted)] font-mono">
                 {filteredPaths.length}
               </span>
@@ -171,32 +170,31 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 })}
                 {filteredPaths.length === 0 && (
                   <div className="p-4 text-xs text-[var(--sat-text-muted)] italic text-center">
-                    No notes recorded yet.
+                    No deleted notes available.
                   </div>
                 )}
               </div>
             </ScrollArea>
           </div>
 
-          {/* Column 2: Snapshots List */}
+          {/* Column 2: Deletion Records */}
           <div className="w-72 border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex flex-col shrink-0">
             <div className="px-3 py-2.5 text-[10px] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]">
-              <span>Snapshots</span>
+              <span>Deletion records</span>
               <span className="text-[var(--sat-text-muted)] font-mono">
-                {snapshots.length}
+                {files.length}
               </span>
             </div>
             <ScrollArea className="flex-1 min-h-0">
               <div className="p-2 space-y-1">
-                {snapshots.map((snap) => {
-                  const isSelected =
-                    selectedSnapshot?.timestamp === snap.timestamp;
+                {files.map((file) => {
+                  const isSelected = selectedFile?.timestamp === file.timestamp;
                   return (
                     <Button
-                      key={snap.timestamp}
+                      key={file.timestamp}
                       type="button"
                       variant="ghost"
-                      onClick={() => setSelectedSnapshot(snap)}
+                      onClick={() => setSelectedFile(file)}
                       className={`w-full justify-start h-auto py-2 px-2.5 text-xs flex flex-col items-start gap-1 rounded-md transition-all text-left border ${
                         isSelected
                           ? "bg-[var(--sat-surface-3)] border-[var(--sat-accent-primary)]/50 shadow-xs ring-1 ring-[var(--sat-accent-primary)]/30 text-[var(--sat-text-primary)]"
@@ -206,54 +204,50 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                       <div className="flex items-center justify-between w-full">
                         <span className="font-medium text-[var(--sat-text-primary)] flex items-center gap-1">
                           <IconClock size={12} className="opacity-60" />
-                          {formatTimestamp(snap.timestamp)}
+                          {formatTimestamp(file.timestamp)}
                         </span>
                         <Badge
                           variant="outline"
                           className="text-[9px] px-1 py-0 uppercase tracking-wider font-mono text-[var(--sat-text-muted)]"
                         >
-                          {snap.reason}
+                          Deleted
                         </Badge>
                       </div>
                       <span className="text-[10px] text-[var(--sat-text-muted)] pl-4">
-                        {(snap.size_bytes / 1024).toFixed(1)} KB (
-                        {snap.size_bytes.toLocaleString()} bytes)
+                        {(file.size_bytes / 1024).toFixed(1)} KB (
+                        {file.size_bytes.toLocaleString()} bytes)
                       </span>
                     </Button>
                   );
                 })}
-                {snapshots.length === 0 && (
+                {files.length === 0 && (
                   <div className="p-6 text-xs text-[var(--sat-text-muted)] italic text-center">
-                    {isLoading
-                      ? "Loading snapshots..."
-                      : "No snapshots recorded yet."}
+                    {isLoading ? "Loading deleted files..." : "No deleted files yet."}
                   </div>
                 )}
               </div>
             </ScrollArea>
           </div>
 
-          {/* Column 3: Snapshot Content Preview */}
+          {/* Column 3: Deleted Note Preview */}
           <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-surface-base)]">
             <div className="px-5 py-2.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs font-semibold text-[var(--sat-text-primary)] truncate">
                   {selectedPath ? basename(selectedPath) : "Preview"}
                 </span>
-                {selectedSnapshot && (
+                {selectedFile && (
                   <Badge
                     variant="secondary"
                     className="text-[10px] px-1.5 py-0"
                   >
-                    {selectedSnapshot.reason}
+                    Deleted
                   </Badge>
                 )}
               </div>
-              {selectedSnapshot && (
+              {selectedFile && (
                 <span className="text-xs text-[var(--sat-text-muted)] shrink-0 font-mono">
-                  {new Date(
-                    selectedSnapshot.timestamp * 1000,
-                  ).toLocaleString()}
+                  {new Date(selectedFile.timestamp).toLocaleString()}
                 </span>
               )}
             </div>
@@ -266,9 +260,9 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 <div className="h-full flex flex-col items-center justify-center gap-2 p-8 text-center text-[var(--sat-text-muted)]">
                   <IconFileText size={32} className="opacity-40" />
                   <p className="text-xs italic">
-                    {selectedSnapshot
+                    {selectedFile
                       ? "Loading preview..."
-                      : "Select a snapshot to preview contents"}
+                      : "Select a deleted note to preview contents"}
                   </p>
                 </div>
               )}
@@ -279,11 +273,11 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
         {/* Modal Footer */}
         <div className="px-6 py-3.5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
           <div className="text-xs text-[var(--sat-text-muted)] flex items-center gap-2">
-            {selectedSnapshot && (
+            {selectedFile && (
               <span>
-                Snapshot size:{" "}
+                Deleted file size:{" "}
                 <strong className="text-[var(--sat-text-primary)] font-medium">
-                  {selectedSnapshot.size_bytes.toLocaleString()} bytes
+                  {selectedFile.size_bytes.toLocaleString()} bytes
                 </strong>
               </span>
             )}
@@ -302,13 +296,13 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
               variant="default"
               size="sm"
               disabled={
-                !selectedSnapshot || previewContent === null || isRestoring
+                !selectedFile || previewContent === null || isRestoring
               }
               onClick={handleRestore}
               className="gap-1.5"
             >
               <IconRotate size={14} />
-              {isRestoring ? "Restoring..." : "Restore Version"}
+              {isRestoring ? "Restoring..." : "Restore File"}
             </Button>
           </div>
         </div>

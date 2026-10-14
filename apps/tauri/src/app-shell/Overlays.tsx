@@ -27,7 +27,7 @@ import {
 import { IndexingProgressToast, useVaultModalStore } from "../features/vault";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
-import { CommunityPluginProvider } from "../shared";
+import { CommunityPluginProvider, useAppContext } from "../shared";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
@@ -181,6 +181,7 @@ export function Overlays({
     const type = targetNode.kind === "folder" ? "folder" : "file";
     void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
+  const { refreshTree } = useAppContext();
   const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
   const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
   const closeFileRecovery = useCallback((open: boolean) => {
@@ -188,7 +189,8 @@ export function Overlays({
   }, []);
   const handleRecoveryRestored = useCallback((path: string) => {
     editorControllerRegistry.syncFileRestored(path);
-  }, []);
+    void refreshTree();
+  }, [refreshTree]);
   const isVaultSwitcherOpen = useVaultModalStore((s) => s.isSwitcherOpen);
   const closeVaultSwitcher = useCallback((open: boolean) => {
     if (!open) useVaultModalStore.getState().closeSwitcher();

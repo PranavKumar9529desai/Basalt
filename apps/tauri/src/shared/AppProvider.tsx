@@ -14,7 +14,7 @@ import {
   useEffect,
   useMemo,
 } from "react";
-import { startFileRecoveryScheduler } from "./fileRecoveryService";
+import { startDeletedFilePurgeScheduler } from "./deletedFilePurge";
 
 function useWorkspaceState(
   vaultPath: string,
@@ -207,7 +207,7 @@ export function AppProvider({
     [value.openNote, value.createNoteFromQuery],
   );
   useEffect(() => {
-    const cleanup = startFileRecoveryScheduler();
+    const cleanup = startDeletedFilePurgeScheduler();
     return cleanup;
   }, []);
   return (

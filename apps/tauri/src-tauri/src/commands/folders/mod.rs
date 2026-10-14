@@ -113,6 +113,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
     // (ADR-054), so this call emits nothing.
     let mut self_write_paths: Vec<PathBuf> = Vec::new();
     let mut deleted_md_paths: Vec<String> = Vec::new();
+    let mut deleted_notes: Vec<(String, String)> = Vec::new();
     {
         let vault = state
             .vault
@@ -120,20 +121,40 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         for abs in &targets {
             self_write_paths.push(abs.clone());
-            if abs.is_dir() {
+            let mut note_paths = if abs.is_dir() {
                 let abs_str = abs.to_string_lossy().to_string();
-                for p in vault.paths_under(&abs_str) {
-                    self_write_paths.push(PathBuf::from(&p));
-                    if p.ends_with(".md") {
-                        deleted_md_paths.push(p);
-                    }
-                }
-            } else if abs.extension().and_then(|e| e.to_str()) == Some("md") {
-                if let Some(p) = abs.to_str() {
-                    deleted_md_paths.push(p.to_string());
-                }
+                vault.paths_under(&abs_str)
+            } else if abs.extension().and_then(|ext| ext.to_str()) == Some("md") {
+                vec![abs.to_string_lossy().to_string()]
+            } else {
+                Vec::new()
+            };
+            for path in &note_paths {
+                self_write_paths.push(PathBuf::from(path));
+            }
+            note_paths.retain(|path| path.ends_with(".md"));
+            for path in note_paths {
+                let relative = Path::new(&path)
+                    .strip_prefix(&vault_root)
+                    .map_err(|_| {
+                        AppError::Validation("deleted note is outside the vault".to_string())
+                    })?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let content = std::fs::read_to_string(&path).map_err(|error| {
+                    AppError::Io(format!("failed to read note before deletion: {error}"))
+                })?;
+                deleted_md_paths.push(path);
+                deleted_notes.push((relative, content));
             }
         }
+    }
+    if !deleted_notes.is_empty() {
+        let db = state
+            .current_workspace_db()
+            .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
+        db.record_deleted_files(&deleted_notes)
+            .map_err(|error| AppError::Other(error.to_string()))?;
     }
     register_self_writes(&state, &self_write_paths);
 
