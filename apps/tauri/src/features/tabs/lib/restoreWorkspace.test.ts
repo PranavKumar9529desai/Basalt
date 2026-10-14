@@ -71,4 +71,52 @@ describe("restoreTabWorkspace", () => {
     expect(docks.right).toBeDefined();
     expect(docks.right!.collapsed).toBe(true);
   });
+
+  it("marks background tabs as isDeferred: true and active focused tab as false", () => {
+    const snap = {
+      version: 2 as const,
+      root: {
+        id: "p1",
+        type: "leaf" as const,
+        tabGroup: {
+          id: "g1",
+          tabIds: ["tab-1", "tab-2"],
+          activeTabId: "tab-1",
+          previewTabId: null,
+        },
+      },
+      activePaneId: "p1",
+      tabs: [
+        {
+          id: "tab-1",
+          path: "notes/a.md",
+          title: "A",
+          leafType: "markdown",
+          isPinned: false,
+          isPreview: false,
+          isDirty: false,
+          createdAt: Date.now(),
+          lastAccessedAt: Date.now(),
+        },
+        {
+          id: "tab-2",
+          path: "notes/b.md",
+          title: "B",
+          leafType: "markdown",
+          isPinned: false,
+          isPreview: false,
+          isDirty: false,
+          createdAt: Date.now(),
+          lastAccessedAt: Date.now(),
+        },
+      ],
+    };
+
+    useTabsStore.getState().reset();
+    restoreTabWorkspace({ workspace: { tabsWorkspace: snap } });
+
+    const { tabs } = useTabsStore.getState();
+    expect(tabs["tab-1"]?.isDeferred).toBe(false);
+    expect(tabs["tab-2"]?.isDeferred).toBe(true);
+  });
 });

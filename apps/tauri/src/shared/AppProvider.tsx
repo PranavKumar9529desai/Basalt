@@ -14,6 +14,7 @@ import {
   useEffect,
   useMemo,
 } from "react";
+import { startFileRecoveryScheduler } from "./fileRecoveryService";
 
 function useWorkspaceState(
   vaultPath: string,
@@ -205,6 +206,10 @@ export function AppProvider({
     }),
     [value.openNote, value.createNoteFromQuery],
   );
+  useEffect(() => {
+    const cleanup = startFileRecoveryScheduler();
+    return cleanup;
+  }, []);
   return (
     <AppContext.Provider value={value}>
       <WorkspaceActionsContext.Provider value={actions}>

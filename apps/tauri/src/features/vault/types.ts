@@ -170,3 +170,17 @@ export interface IndexingCompletePayload {
   total: number;
   duration_ms: number;
 }
+
+export interface FileRecoveryMeta {
+  path: string;
+  timestamp: number;
+  size_bytes: number;
+  reason: string;
+}
+
+export interface VaultRegistryEntry {
+  id: string;
+  path: string;
+  name: string;
+  last_opened: number;
+}

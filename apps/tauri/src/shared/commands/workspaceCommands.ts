@@ -16,6 +16,10 @@ import { commandService } from "@workspace/commands";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
+import {
+  useFileRecoveryModalStore,
+  useVaultSwitcherStore,
+} from "../../features/vault";
 import { resolveActiveTab } from "../activeEditor";
 
 commandService.registerCommand(
@@ -161,5 +165,14 @@ commandService.registerCommand("tags:rename", () => {
 
 commandService.registerCommand("tags:delete", () => {
   useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+});
+
+commandService.registerCommand("vault:file-recovery", () => {
+  const tab = resolveActiveTab();
+  useFileRecoveryModalStore.getState().open(tab?.path ?? null);
+});
+
+commandService.registerCommand("vault:switch", () => {
+  useVaultSwitcherStore.getState().open();
 });
 

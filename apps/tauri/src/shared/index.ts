@@ -27,3 +27,9 @@ export { startEditorContextSync } from "./activeEditor";
 export { useGestures } from "./gestures";
 export { workspaceService } from "./workspaceService";
 export type { WorkspacePort, WorkspaceLeaf } from "./workspaceService";
+export {
+  fileRecoveryService,
+  startFileRecoveryScheduler,
+  type FileRecoveryMeta,
+  type FileRecoveryPort,
+} from "./fileRecoveryService";

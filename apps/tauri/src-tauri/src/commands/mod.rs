@@ -59,7 +59,8 @@ pub use media::media_server_url;
 pub use search::{search_content, search_files};
 pub use links::{get_unlinked_mentions, get_unresolved_links};
 pub use recovery::{
-    get_file_recovery_snapshot, list_file_recovery_snapshots, save_file_recovery_snapshot,
+    get_file_recovery_snapshot, list_all_file_recovery_paths, list_file_recovery_snapshots,
+    purge_expired_file_recovery_snapshots, save_file_recovery_snapshot,
 };
 pub use settings::set_setting;
 pub use vault_registry::{list_vaults, remove_vault};

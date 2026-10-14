@@ -421,6 +421,13 @@ export class EditorController {
     return this.statesRef.get(tabId)?.doc.toString() ?? "";
   }
 
+  getTabDocText(tabId: string): string | null {
+    const isActive = this.currentTab?.id === tabId;
+    const state =
+      (isActive ? this.view?.state : undefined) ?? this.statesRef.get(tabId);
+    return state ? state.doc.toString() : null;
+  }
+
   /** Drop a tab's cached editor state so its next open performs a real cold
    *  read. Closures between reps don't prune the fixture tab's cache (the
    *  note-open bench relies on this to force every rep to cold-open). */

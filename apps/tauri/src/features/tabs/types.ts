@@ -4,6 +4,14 @@ export type PaneId = string;
 export type TabGroupId = string;
 export type NoteViewMode = "edit" | "reading";
 
+export interface TabEphemeralState {
+  scrollTop?: number;
+  scrollLeft?: number;
+  cursor?: { line: number; ch: number };
+  selection?: { anchor: number; head: number };
+  [key: string]: unknown;
+}
+
 export interface OpenableTabInput {
   path: string;
   title?: string;
@@ -58,6 +66,8 @@ export interface TabModel {
   renameOnOpen?: boolean;
   /** Optional group id for linked views synchronized across panes. */
   linkedGroup?: string;
+  /** Whether this tab view is currently deferred until focused (Obsidian parity). */
+  isDeferred?: boolean;
 }
 
 export interface LegacyFlatPane {

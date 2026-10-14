@@ -538,5 +538,17 @@
     "name": "Delete tag",
     "category": "Vault",
     "icon": "IconTrash"
+  },
+  {
+    "id": "vault:file-recovery",
+    "name": "File Recovery: View snapshot history",
+    "category": "Vault",
+    "icon": "IconHistory"
+  },
+  {
+    "id": "vault:switch",
+    "name": "Manage Vaults…",
+    "category": "Vault",
+    "icon": "IconFolder"
   }
 ]

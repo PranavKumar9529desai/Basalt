@@ -46,6 +46,7 @@ import {
   LeafHeader,
   startEditorContextSync,
 } from "../shared";
+import { DeferredView } from "./DeferredView";
 import { usePreviewDeps } from "../shared/usePreviewDeps";
 import { ttiMark } from "./tti";
 import { setTaskContext } from "../features/tasks";
@@ -239,7 +240,15 @@ function Workspace() {
                   </div>
                 }
               >
-                <LeafComponent tab={tab} paneId={ctx.paneId} />
+                {tab.isDeferred ? (
+                  <DeferredView
+                    tabId={tab.id}
+                    title={tab.title}
+                    leafType={tab.leafType}
+                  />
+                ) : (
+                  <LeafComponent tab={tab} paneId={ctx.paneId} />
+                )}
               </Suspense>
             </LeafServicesProvider>
           </div>
@@ -306,6 +315,7 @@ function Workspace() {
         taskModal={{
           getActivePath: () => ws.activeNote?.path ?? null,
         }}
+        vaultPath={ws.vaultPath}
       />
 
       <TabDragGhost />

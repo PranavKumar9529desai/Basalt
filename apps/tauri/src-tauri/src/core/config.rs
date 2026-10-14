@@ -120,7 +120,7 @@ pub fn register_vault_entry(app: &tauri::AppHandle, path: &str) {
             last_opened: ts,
         });
     }
-    config.vaults.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
+    config.vaults.sort_by_key(|a| std::cmp::Reverse(a.last_opened));
     save_config(app, &config);
 }
 

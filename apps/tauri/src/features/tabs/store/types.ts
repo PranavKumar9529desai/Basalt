@@ -3,6 +3,8 @@ import type {
   LegacyFlatPaneId,
   TabId,
   TabModel,
+  TabEphemeralState,
+  NoteViewMode,
   TabsWorkspaceSnapshot,
   PaneId,
   LayoutNode,
@@ -26,6 +28,12 @@ export interface OpenTabOptions {
 
 export interface TabsState {
   tabs: Record<TabId, TabModel>;
+  ephemeralStates: Record<TabId, TabEphemeralState>;
+  setTabEphemeralState: (
+    tabId: TabId,
+    state: Partial<TabEphemeralState>,
+  ) => void;
+  getTabEphemeralState: (tabId: TabId) => TabEphemeralState | undefined;
   /**
    * Monotonically increasing version counter bumped on workspace mutations
    * that must be persisted. Dirty state remains ephemeral because the editor
@@ -46,10 +54,11 @@ export interface TabsState {
     options?: { title?: string; path?: string; activate?: boolean },
   ) => TabId;
   activateTab: (tabId: TabId) => void;
+  loadIfDeferred: (tabId: TabId) => void;
   markTabDirty: (tabId: TabId, isDirty: boolean) => void;
   setTabTitle: (tabId: TabId, title: string) => void;
   setLinkedGroup: (tabId: TabId, group?: string) => void;
-  setTabViewMode: (tabId: TabId, mode: import("../types").NoteViewMode) => void;
+  setTabViewMode: (tabId: TabId, mode: NoteViewMode) => void;
   pinTab: (tabId: TabId) => void;
   unpinTab: (tabId: TabId) => void;
   togglePinTab: (tabId: TabId) => void;

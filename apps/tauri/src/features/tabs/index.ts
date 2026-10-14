@@ -15,6 +15,8 @@ export { useTabsStore } from "./store";
 export type { TabsState } from "./store";
 export { useRecentsStore } from "./store/recents";
 export { DockRecentFiles } from "./components/DockRecentFiles";
+export { collectRecentPath, classifyRecentPath } from "./lib/recentQuota";
+export type { RecentFileType, RecentQuotas } from "./lib/recentQuota";
 export type {
   TabModel,
   DockGroupState,

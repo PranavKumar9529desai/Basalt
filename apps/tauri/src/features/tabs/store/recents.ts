@@ -1,4 +1,9 @@
 import { create } from "zustand";
+import {
+  collectRecentPath,
+  DEFAULT_RECENT_QUOTAS,
+  type RecentQuotas,
+} from "../lib/recentQuota";
 
 /** Bound on the recent-files LRU (ticket T4). */
 export const RECENT_FILES_MAX = 20;
@@ -19,15 +24,13 @@ export interface RecentFilesState {
   clearRecents: () => void;
 }
 
-/** Pure LRU step: dedupe + move-to-front, bounded at RECENT_FILES_MAX. */
+/** Quota-balanced LRU step: dedupe + move-to-front with per-type capacity protection. */
 export function pushRecentPath(
   paths: readonly string[],
   path: string,
+  quotas: RecentQuotas = { ...DEFAULT_RECENT_QUOTAS, md: RECENT_FILES_MAX },
 ): string[] {
-  return [path, ...paths.filter((p) => p !== path)].slice(
-    0,
-    RECENT_FILES_MAX,
-  );
+  return collectRecentPath(paths, path, quotas);
 }
 
 /** Drop entries whose file is not in `existingPaths` (deleted or moved). */

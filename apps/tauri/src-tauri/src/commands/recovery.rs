@@ -42,3 +42,27 @@ pub fn get_file_recovery_snapshot(
     db.get_file_recovery_snapshot(&path, timestamp)
         .map_err(|e| AppError::Other(e.to_string()))
 }
+
+#[tauri::command]
+pub fn list_all_file_recovery_paths(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<String>> {
+    let db = state
+        .current_workspace_db()
+        .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
+    db.list_all_file_recovery_paths()
+        .map_err(|e| AppError::Other(e.to_string()))
+}
+
+#[tauri::command]
+pub fn purge_expired_file_recovery_snapshots(
+    max_age_secs: Option<u64>,
+    state: State<'_, AppState>,
+) -> AppResult<usize> {
+    let db = state
+        .current_workspace_db()
+        .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
+    let ttl = max_age_secs.unwrap_or(7 * 86400);
+    db.purge_expired_file_recovery_snapshots(ttl)
+        .map_err(|e| AppError::Other(e.to_string()))
+}

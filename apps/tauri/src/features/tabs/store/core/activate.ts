@@ -8,10 +8,13 @@ function nowMs() {
 
 export interface ActivateSlice {
   activateTab: TabsState["activateTab"];
+  loadIfDeferred: TabsState["loadIfDeferred"];
   markTabDirty: TabsState["markTabDirty"];
   setTabTitle: TabsState["setTabTitle"];
   setLinkedGroup: TabsState["setLinkedGroup"];
   setTabViewMode: TabsState["setTabViewMode"];
+  setTabEphemeralState: TabsState["setTabEphemeralState"];
+  getTabEphemeralState: TabsState["getTabEphemeralState"];
 }
 
 export const createActivateSlice: StateCreator<
@@ -19,7 +22,7 @@ export const createActivateSlice: StateCreator<
   [],
   [],
   ActivateSlice
-> = (set) => ({
+> = (set, get) => ({
   activateTab: (tabId) => {
     set((state) => {
       const tab = state.tabs[tabId];
@@ -28,7 +31,8 @@ export const createActivateSlice: StateCreator<
       if (!leaf) return state;
       if (
         state.activePaneId === leaf.id &&
-        leaf.tabGroup.activeTabId === tabId
+        leaf.tabGroup.activeTabId === tabId &&
+        !tab.isDeferred
       ) {
         return state;
       }
@@ -40,12 +44,25 @@ export const createActivateSlice: StateCreator<
         activePaneId: leaf.id,
         tabs: {
           ...state.tabs,
-          [tabId]: { ...tab, lastAccessedAt: nowMs() },
+          [tabId]: { ...tab, lastAccessedAt: nowMs(), isDeferred: false },
         },
         persistVersion: state.persistVersion + 1,
       };
     });
   },
+  loadIfDeferred: (tabId) => {
+    set((state) => {
+      const tab = state.tabs[tabId];
+      if (!tab || !tab.isDeferred) return state;
+      return {
+        tabs: {
+          ...state.tabs,
+          [tabId]: { ...tab, isDeferred: false },
+        },
+      };
+    });
+  },
+
 
   markTabDirty: (tabId, isDirty) => {
     set((state) => {
@@ -100,4 +117,15 @@ export const createActivateSlice: StateCreator<
       };
     });
   },
+
+  setTabEphemeralState: (tabId, ephemeral) => {
+    set((state) => ({
+      ephemeralStates: {
+        ...state.ephemeralStates,
+        [tabId]: { ...state.ephemeralStates[tabId], ...ephemeral },
+      },
+    }));
+  },
+
+  getTabEphemeralState: (tabId) => get().ephemeralStates[tabId],
 });

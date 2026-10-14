@@ -9,13 +9,14 @@ const initialLeaf = createLeaf();
 
 const initial: Pick<
   TabsState,
-  "tabs" | "root" | "activePaneId" | "persistVersion" | "docks"
+  "tabs" | "ephemeralStates" | "root" | "activePaneId" | "persistVersion" | "docks"
 > = {
   tabs: {} as Record<TabId, TabModel>,
   root: initialLeaf as LayoutNode,
   activePaneId: initialLeaf.id,
   persistVersion: 0,
   docks: {},
+  ephemeralStates: {},
 };
 
 export const useTabsStore = create<TabsState>()((set, get, api) => ({

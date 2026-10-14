@@ -211,6 +211,12 @@ export const createPersistenceSlice: StateCreator<
           ? snapshot.activePaneId
           : (firstLeafId ?? (ROOT_PANE_ID as PaneId));
 
+      const activeLeafNode = findLeafById(root, activePaneId);
+      const activeLeafActiveTabId = activeLeafNode?.tabGroup.activeTabId;
+      for (const [id, tab] of Object.entries(prunedTabs)) {
+        tab.isDeferred = id !== activeLeafActiveTabId;
+      }
+
       set({ tabs: prunedTabs, root, activePaneId, docks });
       return;
     }
@@ -245,6 +251,10 @@ export const createPersistenceSlice: StateCreator<
     const leaf = createLeaf(tabIds);
     leaf.tabGroup.activeTabId = pane.activeTabId;
     leaf.tabGroup.previewTabId = pane.previewTabId;
+
+    for (const [id, tab] of Object.entries(tabs)) {
+      tab.isDeferred = id !== pane.activeTabId;
+    }
 
     set({
       tabs,

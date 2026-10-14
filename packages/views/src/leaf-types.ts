@@ -24,6 +24,8 @@ export interface LeafTabInfo {
   /** Transient: enter the leaf's title-rename flow once on first show.
    * Set by note creation; cleared by the leaf after entering. Not persisted. */
   renameOnOpen?: boolean;
+  /** Whether this tab view is currently deferred until focused (Obsidian parity). */
+  isDeferred?: boolean;
 }
 
 export interface LeafProps {
