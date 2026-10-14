@@ -22,8 +22,31 @@ import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
 import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
 
-function nodeRef(from: number, to: number, name: string): SyntaxNodeRef {
-  return { from, to, type: { name } as SyntaxNodeRef["type"] } as SyntaxNodeRef;
+function nodeRef(
+  from: number,
+  to: number,
+  name: string,
+  parent?: { from: number; to: number; name: string },
+): SyntaxNodeRef {
+  const nodeObj: {
+    from: number;
+    to: number;
+    type: { name: string };
+    parent?: { from: number; to: number; type: { name: string } };
+  } = { from, to, type: { name } };
+  if (parent) {
+    nodeObj.parent = {
+      from: parent.from,
+      to: parent.to,
+      type: { name: parent.name },
+    };
+  }
+  return {
+    from,
+    to,
+    type: { name } as SyntaxNodeRef["type"],
+    node: nodeObj,
+  } as unknown as SyntaxNodeRef;
 }
 
 describe("HIDE_MARKS", () => {
@@ -86,6 +109,37 @@ describe("handleMarkHidingNode on the active line", () => {
     handleMarkHidingNode(nodeRef(0, 1, "LinkMark"), ctx, collector);
     expect(collector.marks).toEqual([
       { from: 0, to: 1, className: "cm-live-inline-mark" },
+    ]);
+  });
+
+  it("keeps inline markers hidden when cursor is on the line but outside the formatting span (zero jitter)", () => {
+    // Line: "**bold** plain text", cursor at offset 15 (inside "plain")
+    const { ctx } = makeContext("**bold** plain text", { headPos: 15 });
+    const collector = makeCollector();
+    // EmphasisMark at 0..2 with parent StrongEmphasis at 0..8
+    const markNode = nodeRef(0, 2, "EmphasisMark", {
+      from: 0,
+      to: 8,
+      name: "StrongEmphasis",
+    });
+    handleMarkHidingNode(markNode, ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 0, to: 2, className: "cm-live-hide" },
+    ]);
+  });
+
+  it("reveals inline markers when cursor enters the formatting span", () => {
+    // Line: "**bold** plain text", cursor at offset 4 (inside "bold")
+    const { ctx } = makeContext("**bold** plain text", { headPos: 4 });
+    const collector = makeCollector();
+    const markNode = nodeRef(0, 2, "EmphasisMark", {
+      from: 0,
+      to: 8,
+      name: "StrongEmphasis",
+    });
+    handleMarkHidingNode(markNode, ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 0, to: 2, className: "cm-live-inline-mark" },
     ]);
   });
 });

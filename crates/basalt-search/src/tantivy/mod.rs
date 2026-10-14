@@ -1,5 +1,6 @@
 pub mod index;
 mod schema;
+mod scoped_query;
 pub mod snippets;
 
 pub use index::TantivyIndex;

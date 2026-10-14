@@ -37,10 +37,10 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
     display: "none",
   },
   ".cm-live-block-mark": {
-    color: "#94a3b8",
+    color: "var(--sat-editor-delimiter, var(--sat-text-muted))",
   },
   ".cm-live-inline-mark": {
-    color: "#94a3b8",
+    color: "var(--sat-editor-delimiter, var(--sat-text-muted))",
   },
 });
 
@@ -53,6 +53,30 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
  *
  * Returns true if the node was handled.
  */
+function isSelectionTouchingSpan(
+  from: number,
+  to: number,
+  ctx: DecorationContext,
+): boolean {
+  if (!ctx.state) return false;
+  const ranges = ctx.state.selection?.ranges;
+  if (!ranges || ranges.length === 0) {
+    return ctx.headPos >= from && ctx.headPos <= to;
+  }
+  for (const range of ranges) {
+    if (range.empty) {
+      if (range.head >= from && range.head <= to) {
+        return true;
+      }
+    } else {
+      if (Math.max(from, range.from) <= Math.min(to, range.to)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function handleMarkHidingNode(
   node: SyntaxNodeRef,
   ctx: DecorationContext,
@@ -63,30 +87,36 @@ export function handleMarkHidingNode(
   // register after load, so consult the live registry too.
   if (!HIDE_MARKS.has(name) && !isSyntaxHiddenMark(name)) return false;
 
-  // Check if this node is on the active (focused) line
   const onActiveLine = ctx.activeLine
     ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
     : false;
 
-  if (onActiveLine) {
-    // Style marks as muted rather than hiding them
-    if (name === "HeaderMark" || name === "QuoteMark") {
+  const isBlockMark = name === "HeaderMark" || name === "QuoteMark";
+
+  if (isBlockMark) {
+    if (onActiveLine) {
       const markTo = skipTrailingSpaces(node.to, ctx.state);
       collector.addMark(node.from, markTo, "cm-live-block-mark");
-    } else {
-      collector.addMark(node.from, node.to, "cm-live-inline-mark");
+      return true;
     }
+    const hideTo = skipTrailingSpaces(node.to, ctx.state);
+    collector.addMark(node.from, hideTo, "cm-live-hide");
     return true;
   }
 
-  const hideFrom = node.from;
-  let hideTo = node.to;
+  // Inline mark: token-level scoping (Obsidian parity).
+  // Delimiters only reveal when cursor/selection intersects the formatted span.
+  const parent = node.node?.parent;
+  const spanFrom = parent ? parent.from : node.from;
+  const spanTo = parent ? parent.to : node.to;
+  const isTouching =
+    onActiveLine && isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 
-  // For HeaderMark (#) and QuoteMark (>), also hide the trailing space
-  if (name === "HeaderMark" || name === "QuoteMark") {
-    hideTo = skipTrailingSpaces(node.to, ctx.state);
+  if (isTouching) {
+    collector.addMark(node.from, node.to, "cm-live-inline-mark");
+  } else {
+    collector.addMark(node.from, node.to, "cm-live-hide");
   }
 
-  collector.addMark(hideFrom, hideTo, "cm-live-hide");
   return true;
 }

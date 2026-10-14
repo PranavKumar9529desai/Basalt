@@ -81,4 +81,51 @@ describe("editor:find / editor:replace", () => {
     expect(replace?.key).toBe("CmdOrCtrl+H");
     expect(replace?.when).toBe("editorFocused");
   });
+
+  it("blocks editor commands when active tab is in reading mode", () => {
+    useTabsStore.setState({
+      tabs: {
+        "tab-1": {
+          id: "tab-1",
+          path: "notes/a.md",
+          title: "A",
+          leafType: "markdown",
+          viewMode: "reading",
+          isPinned: false,
+          isPreview: false,
+          isDirty: false,
+          createdAt: Date.now(),
+          lastAccessedAt: Date.now(),
+        },
+      },
+      root: {
+        id: "search-test-pane",
+        type: "leaf",
+        tabGroup: {
+          id: "g1",
+          tabIds: ["tab-1"],
+          activeTabId: "tab-1",
+          previewTabId: null,
+        },
+      },
+      activePaneId: "search-test-pane",
+    });
+
+    commandService.execute("editor:bold");
+    // Document must not be modified in reading mode
+    expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
+  });
+
+  it("blocks editor commands when focus is in an input outside CodeMirror", () => {
+    const titleInput = document.createElement("input");
+    titleInput.setAttribute("data-note-title", "true");
+    document.body.appendChild(titleInput);
+    titleInput.focus();
+
+    commandService.execute("editor:bold");
+    // Document must not be modified when focus is in note title input
+    expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
+
+    titleInput.remove();
+  });
 });

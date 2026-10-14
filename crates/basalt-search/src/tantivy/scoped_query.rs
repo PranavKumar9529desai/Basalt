@@ -1,0 +1,311 @@
+#[derive(Clone, Copy)]
+pub(super) enum ScopeKind {
+    Line,
+    Block,
+    Section,
+    Task(Option<TaskState>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TaskState {
+    Todo,
+    Done,
+}
+
+pub(super) struct ScopedTerm {
+    pub lowered: String,
+    pub raw: String,
+}
+
+pub(super) struct ScopedClause {
+    kind: ScopeKind,
+    terms: Vec<ScopedTerm>,
+}
+
+pub(super) struct ParsedQuery {
+    pub terms: Vec<(String, String)>,
+    clauses: Vec<ScopedClause>,
+    pub valid: bool,
+}
+
+impl ParsedQuery {
+    pub fn parse(query: &str) -> Self {
+        let mut terms = Vec::new();
+        let mut clauses = Vec::new();
+        let mut active_scope: Option<(ScopeKind, Vec<ScopedTerm>)> = None;
+        let mut valid = true;
+
+        for token in query.split_whitespace() {
+            let (lowered, raw) = (token.to_lowercase(), token.to_string());
+            if let Some((_, scope_terms)) = active_scope.as_mut() {
+                let closes = raw.ends_with(')');
+                let content = if closes {
+                    raw.trim_end_matches(')')
+                } else {
+                    raw.as_str()
+                };
+                if !content.is_empty() {
+                    add_term(&mut terms, scope_terms, content);
+                }
+                if closes {
+                    let (kind, scope_terms) = active_scope.take().expect("active scope exists");
+                    if scope_terms.is_empty() {
+                        valid = false;
+                    } else {
+                        clauses.push(ScopedClause {
+                            kind,
+                            terms: scope_terms,
+                        });
+                    }
+                }
+                continue;
+            }
+
+            let scope_prefix = [
+                ("line:(", ScopeKind::Line),
+                ("block:(", ScopeKind::Block),
+                ("section:(", ScopeKind::Section),
+            ]
+            .into_iter()
+            .find(|(prefix, _)| lowered.starts_with(prefix));
+            if let Some((prefix, kind)) = scope_prefix {
+                let content = &raw[prefix.len()..];
+                let closes = content.ends_with(')');
+                let content = if closes {
+                    content.trim_end_matches(')')
+                } else {
+                    content
+                };
+                let mut scope_terms = Vec::new();
+                if !content.is_empty() {
+                    add_term(&mut terms, &mut scope_terms, content);
+                }
+                if closes {
+                    if scope_terms.is_empty() {
+                        valid = false;
+                    } else {
+                        clauses.push(ScopedClause {
+                            kind,
+                            terms: scope_terms,
+                        });
+                    }
+                } else {
+                    active_scope = Some((kind, scope_terms));
+                }
+                continue;
+            }
+
+            if let Some((kind, _)) = parse_task_operator(&lowered) {
+                let mut task_terms = Vec::new();
+                let value = raw.get(raw.find(':').unwrap() + 1..).unwrap_or("");
+                if !value.is_empty() {
+                    add_term(&mut terms, &mut task_terms, value);
+                }
+                clauses.push(ScopedClause {
+                    kind: ScopeKind::Task(kind),
+                    terms: task_terms,
+                });
+                continue;
+            }
+
+            terms.push((lowered, raw));
+        }
+
+        if active_scope.is_some() {
+            valid = false;
+        }
+        Self {
+            terms,
+            clauses,
+            valid,
+        }
+    }
+
+    pub fn has_scopes(&self) -> bool {
+        !self.clauses.is_empty()
+    }
+
+    pub fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
+        self.clauses
+            .iter()
+            .all(|clause| clause.matches(body, case_sensitive, whole_word))
+    }
+}
+
+fn add_term(
+    query_terms: &mut Vec<(String, String)>,
+    scoped_terms: &mut Vec<ScopedTerm>,
+    raw: &str,
+) {
+    let lowered = raw.to_lowercase();
+    query_terms.push((lowered.clone(), raw.to_string()));
+    scoped_terms.push(ScopedTerm {
+        lowered,
+        raw: raw.to_string(),
+    });
+}
+
+fn parse_task_operator(token: &str) -> Option<(Option<TaskState>, &str)> {
+    [
+        ("task-todo:", Some(TaskState::Todo)),
+        ("task-done:", Some(TaskState::Done)),
+        ("task:", None),
+    ]
+    .into_iter()
+    .find_map(|(prefix, state)| token.strip_prefix(prefix).map(|value| (state, value)))
+}
+
+impl ScopedClause {
+    fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
+        match self.kind {
+            ScopeKind::Line => body.lines().any(|line| {
+                self.terms
+                    .iter()
+                    .all(|term| term_matches(line, term, case_sensitive, whole_word))
+            }),
+            ScopeKind::Block => markdown_blocks(body).any(|block| {
+                self.terms
+                    .iter()
+                    .all(|term| term_matches(&block, term, case_sensitive, whole_word))
+            }),
+            ScopeKind::Section => markdown_sections(body).any(|section| {
+                self.terms
+                    .iter()
+                    .all(|term| term_matches(&section, term, case_sensitive, whole_word))
+            }),
+            ScopeKind::Task(state) => body.lines().any(|line| {
+                task_text(line).is_some_and(|(line_state, text)| {
+                    state.is_none_or(|expected| expected == line_state)
+                        && self.terms.iter().all(|term| {
+                            term_matches(text, term, case_sensitive, whole_word)
+                        })
+                })
+            }),
+        }
+    }
+}
+
+fn term_matches(text: &str, term: &ScopedTerm, case_sensitive: bool, whole_word: bool) -> bool {
+    let needle = if case_sensitive {
+        term.raw.as_str()
+    } else {
+        term.lowered.as_str()
+    };
+    let tokens = text.split(|c: char| !c.is_alphanumeric() && c != '_');
+    let query_tokens = needle.split(|c: char| !c.is_alphanumeric() && c != '_');
+    let query_tokens: Vec<_> = query_tokens.filter(|part| !part.is_empty()).collect();
+    !query_tokens.is_empty()
+        && query_tokens.iter().all(|query| {
+            tokens.clone().any(|token| {
+                let token = if case_sensitive {
+                    token.to_string()
+                } else {
+                    token.to_lowercase()
+                };
+                if whole_word {
+                    token == *query
+                } else {
+                    token.starts_with(query)
+                }
+            })
+        })
+}
+
+fn markdown_blocks(body: &str) -> impl Iterator<Item = String> + '_ {
+    let mut blocks = Vec::new();
+    let mut current = Vec::new();
+    for line in body.lines() {
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+        } else if is_heading(line) {
+            if !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+            blocks.push(line.to_string());
+        } else {
+            current.push(line);
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current.join("\n"));
+    }
+    blocks.into_iter()
+}
+
+fn markdown_sections(body: &str) -> impl Iterator<Item = String> + '_ {
+    let lines: Vec<_> = body.lines().collect();
+    let mut sections = Vec::new();
+    for (start, line) in lines.iter().enumerate() {
+        let Some(level) = heading_level(line) else {
+            continue;
+        };
+        let end = lines[start + 1..]
+            .iter()
+            .position(|next| heading_level(next).is_some_and(|next_level| next_level <= level))
+            .map_or(lines.len(), |offset| start + 1 + offset);
+        sections.push(lines[start..end].join("\n"));
+    }
+    sections.into_iter()
+}
+
+fn is_heading(line: &str) -> bool {
+    heading_level(line).is_some()
+}
+
+fn heading_level(line: &str) -> Option<usize> {
+    let trimmed = line.trim_start();
+    let hashes = trimmed.bytes().take_while(|byte| *byte == b'#').count();
+    (1..=6)
+        .contains(&hashes)
+        .then_some(hashes)
+        .filter(|_| trimmed.as_bytes().get(hashes).is_some_and(u8::is_ascii_whitespace))
+}
+
+fn task_text(line: &str) -> Option<(TaskState, &str)> {
+    let trimmed = line.trim_start();
+    let marker = trimmed
+        .strip_prefix("- ")
+        .or_else(|| trimmed.strip_prefix("* "))
+        .or_else(|| trimmed.strip_prefix("+ "))?;
+    let checkbox = marker.get(..3)?;
+    let state = match checkbox {
+        "[ ]" => TaskState::Todo,
+        "[x]" | "[X]" => TaskState::Done,
+        _ => return None,
+    };
+    let text = marker.get(3..)?.trim_start();
+    Some((state, text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_and_section_require_all_terms_in_the_same_scope() {
+        let parsed = ParsedQuery::parse("line:(alpha beta) section:(Roadmap launch)");
+        assert!(parsed.valid);
+        assert!(parsed.matches("# Roadmap\n\nalpha beta\nlaunch next", false, false));
+        assert!(!parsed.matches("# Roadmap\n\nalpha\nbeta\nlaunch next", false, false));
+        assert!(!parsed.matches("# Other\n\nalpha beta\nlaunch\n\n# Roadmap\n\nnothing", false, false));
+    }
+
+    #[test]
+    fn block_and_task_operators_are_bounded() {
+        let parsed = ParsedQuery::parse("block:(alpha beta) task-todo:ship task-done:release");
+        assert!(parsed.matches("alpha beta\n\n- [ ] ship it\n- [x] release it", false, false));
+        assert!(!parsed.matches("alpha\n\nbeta\n\n- [ ] ship it\n- [x] release it", false, false));
+        assert!(!parsed.matches("alpha beta\n\n- [x] ship it\n- [ ] release it", false, false));
+    }
+
+    #[test]
+    fn query_without_task_term_matches_any_task_in_the_requested_state() {
+        let parsed = ParsedQuery::parse("task-todo:");
+        assert!(parsed.matches("- [ ] open item", false, false));
+        assert!(!parsed.matches("- [x] closed item", false, false));
+    }
+}

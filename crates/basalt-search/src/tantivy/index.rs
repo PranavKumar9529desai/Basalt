@@ -3,10 +3,11 @@ use std::path::Path;
 use super::snippets::{
     extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
 };
+use super::scoped_query::ParsedQuery;
 use tantivy::collector::{Count, TopDocs};
 use tantivy::directory::MmapDirectory;
 use tantivy::query::{
-    BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery,
+    BooleanQuery, BoostQuery, FuzzyTermQuery, AllQuery, Occur, Query, RegexQuery, TermQuery,
 };
 use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
@@ -279,12 +280,13 @@ impl TantivyIndex {
         // (the tokenizer lowercases at index time); the raw form drives
         // case-sensitive snippet matching so the `Aa` toggle filters on
         // what the user actually typed.
-        let word_pairs: Vec<(String, String)> = query_str
-            .split_whitespace()
-            .map(|w| (w.to_lowercase(), w.to_string()))
-            .collect();
+        let mut parsed = ParsedQuery::parse(query_str);
+        if !parsed.valid {
+            return Ok((vec![], 0));
+        }
+        let word_pairs = std::mem::take(&mut parsed.terms);
 
-        if word_pairs.is_empty() {
+        if word_pairs.is_empty() && !parsed.has_scopes() {
             return Ok((vec![], 0));
         }
 
@@ -401,18 +403,21 @@ impl TantivyIndex {
             clauses.push((Occur::Must, field_or));
         }
 
+        if clauses.is_empty() && parsed.has_scopes() {
+            clauses.push((Occur::Must, Box::new(AllQuery)));
+        }
+
         if clauses.is_empty() {
             // Only empty `tag:` words — nothing to match.
             return Ok((vec![], 0));
         }
 
         let query = BooleanQuery::new(clauses);
-        // Single pass: collect the top `limit` docs for display AND the exact
-        // match count. Counting happens during the same traversal, so `Count`
-        // adds ~nothing over a plain TopDocs search.
+        // Exact scoped counts require filtering all broad Tantivy candidates.
+        let scoped = parsed.has_scopes();
+        let retrieval_limit = if scoped { searcher.num_docs() as usize } else { limit };
         let (top_docs, total_docs) =
-            searcher.search(&query, &(TopDocs::with_limit(limit), Count))?;
-        let total_docs = total_docs as u64;
+            searcher.search(&query, &(TopDocs::with_limit(retrieval_limit), Count))?;
 
         // Excerpt matching uses the words WITHOUT the `tag:` prefix — the
         // tag itself is what should highlight in the body snippet.
@@ -452,15 +457,23 @@ impl TantivyIndex {
             matches
         };
 
+        let body_filter = |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
         let results = self.build_file_matches(
             &searcher,
             top_docs,
             matches_fn,
             opts.case_sensitive,
             opts.whole_word,
+            if scoped { Some(&body_filter as &dyn Fn(&str) -> bool) } else { None },
         )?;
 
-        Ok((results, total_docs))
+        if scoped {
+            let total = results.len() as u64;
+            Ok((results.into_iter().take(limit).collect(), total))
+        } else {
+            Ok((results, total_docs as u64))
+        }
+
     }
 
     /// Shared result tail for every search mode: walk the top docs, pull the
@@ -480,6 +493,7 @@ impl TantivyIndex {
         matches_fn: F,
         case_sensitive: bool,
         whole_word: bool,
+        body_filter: Option<&dyn Fn(&str) -> bool>,
     ) -> Result<Vec<FileMatch>>
     where
         F: Fn(&str) -> Vec<LineMatch>,
@@ -487,6 +501,13 @@ impl TantivyIndex {
         let mut results = Vec::with_capacity(top_docs.len());
         for (score, doc_address) in top_docs {
             let doc: TantivyDocument = searcher.doc(doc_address)?;
+            let body = doc
+                .get_first(self.body_field)
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if body_filter.is_some_and(|filter| !filter(body)) {
+                continue;
+            }
             let path = doc
                 .get_first(self.path_field)
                 .and_then(|v| v.as_str())
@@ -497,16 +518,8 @@ impl TantivyIndex {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            // Body is stored in the index for snippet extraction, but is not
-            // sent with every result. The selected preview fetches its body
-            // on demand through the existing open_file command.
-            let body = doc
-                .get_first(self.body_field)
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
 
-            let matches = matches_fn(&body);
+            let matches = matches_fn(body);
 
             // Read the kind stored at index time. Re-classifying here would
             // use the extracted body, not the file, and miss the frontmatter
@@ -624,6 +637,7 @@ impl TantivyIndex {
             matches_fn,
             case_sensitive,
             whole_word,
+            None,
         )?;
 
         Ok((results, total_docs))
@@ -1316,6 +1330,74 @@ mod tests {
             .unwrap();
         assert_eq!(count_bad, 0);
         assert!(results_bad.is_empty());
+    }
+    #[test]
+    fn test_scoped_and_task_search_queries() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        for (path, title, body) in [
+            ("/vault/same-line.md", "same line", "alpha beta"),
+            ("/vault/different-lines.md", "different lines", "alpha\nbeta"),
+            ("/vault/title-only.md", "alpha beta", "no body match"),
+            (
+                "/vault/roadmap.md",
+                "roadmap",
+                "# Roadmap\n\nLaunch checklist",
+            ),
+            (
+                "/vault/separate-section.md",
+                "separate section",
+                "# Roadmap\n\nnothing\n\n# Archive\nlaunch",
+            ),
+            ("/vault/open-task.md", "open", "- [ ] release build"),
+            ("/vault/done-task.md", "done", "- [x] release build"),
+            ("/vault/plain.md", "plain", "release build without checkbox"),
+        ] {
+            idx.update_document(
+                path,
+                title,
+                body,
+                "",
+                &basalt_types::LeafKind::Markdown,
+            )
+            .unwrap();
+        }
+        idx.commit().unwrap();
+
+        let (results, total) = idx
+            .search_with_options("line:(alpha beta)", 1, Default::default())
+            .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "/vault/same-line.md");
+
+        let (results, total) = idx
+            .search_with_options("block:(alpha beta)", 10, Default::default())
+            .unwrap();
+        assert_eq!(total, 2);
+        assert!(results.iter().any(|file| file.path == "/vault/different-lines.md"));
+        let (results, total) = idx
+            .search_with_options("section:(Roadmap launch)", 10, Default::default())
+            .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results[0].path, "/vault/roadmap.md");
+
+        for (query, expected) in [
+            ("task-todo:release", "/vault/open-task.md"),
+            ("task-done:release", "/vault/done-task.md"),
+        ] {
+            let (results, total) = idx
+                .search_with_options(query, 10, Default::default())
+                .unwrap();
+            assert_eq!(total, 1, "{query}");
+            assert_eq!(results[0].path, expected, "{query}");
+        }
+
+        let (results, total) = idx
+            .search_with_options("task-todo:", 10, Default::default())
+            .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results[0].path, "/vault/open-task.md");
     }
 }
 

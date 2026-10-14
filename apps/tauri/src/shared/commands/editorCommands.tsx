@@ -113,7 +113,28 @@ keybindingService.registerAction("renameActiveNote", () => {
   if (tab) useRenameSignalStore.getState().request(tab.id);
 });
 
+function isEditorEditable(): boolean {
+  const view = getActiveView();
+  if (!view) return false;
+
+  const tab = resolveActiveTab();
+  if (tab?.viewMode === "reading") return false;
+
+  const activeEl =
+    typeof document !== "undefined" ? document.activeElement : null;
+  if (
+    activeEl &&
+    (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") &&
+    !view.dom.contains(activeEl)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
+  if (!isEditorEditable()) return;
   const { from, to } = view.state.selection.main;
   const selectedText = view.state.sliceDoc(from, to);
 
@@ -150,6 +171,7 @@ function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
 }
 
 function applyToLineStart(view: EditorView, prefix: string) {
+  if (!isEditorEditable()) return;
   const { from } = view.state.selection.main;
   const line = view.state.doc.lineAt(from);
 
@@ -173,7 +195,7 @@ function applyToLineStart(view: EditorView, prefix: string) {
   view.focus();
 }
 
-const hasActiveEditor = () => getActiveView() !== null;
+const hasActiveEditor = () => isEditorEditable();
 
 const editorCommands = [
   {
