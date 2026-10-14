@@ -10,7 +10,7 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{canonical_md_path, index_upsert, register_self_writes};
+use super::common::{index_upsert, register_self_writes, resolve_md_path};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Resolve a vault-relative path to its canonical absolute form (the
@@ -24,9 +24,8 @@ pub fn resolve_path(path: String, state: State<AppState>) -> AppResult<String> {
 /// reading a markdown file takes <40µs on disk, so avoiding Tokio's spawn_blocking
 /// eliminates threadpool queueing and context-switch latency under background load.
 #[tauri::command]
-pub fn open_note(path: String) -> AppResult<String> {
-    let abs = canonical_md_path(&path)
-        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
+pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
+    let abs = resolve_md_path(&path, &state)?;
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
 
@@ -86,7 +85,7 @@ pub(crate) fn write_note(
         }
         abs
     } else {
-        canonical_md_path(path)?
+        resolve_md_path(path, state)?
     };
 
     if let Ok(mut guard) = state.self_writes.lock() {
@@ -113,9 +112,8 @@ pub(crate) fn write_note(
         {
             Ok(mut file) => file
                 .write_all(written.as_ref().as_bytes())
-                .map_err(|error| {
+                .inspect_err(|_error| {
                     let _ = std::fs::remove_file(&abs);
-                    error
                 }),
             Err(error) => Err(error),
         }

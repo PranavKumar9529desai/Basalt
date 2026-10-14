@@ -81,3 +81,40 @@ mod untitled_name_tests {
         assert!(result.is_err());
     }
 }
+
+#[cfg(test)]
+mod resolve_md_path_tests {
+    use super::super::resolve_md_path;
+    use super::temp_vault;
+
+    #[test]
+    fn resolves_absolute_and_relative_paths() {
+        let (root, state) = temp_vault();
+        let a_abs = root.join("a.md");
+
+        // Absolute path
+        let res_abs = resolve_md_path(&a_abs.to_string_lossy(), &state).expect("resolve absolute");
+        assert_eq!(res_abs, a_abs);
+
+        // Vault-relative path with extension
+        let res_rel = resolve_md_path("a.md", &state).expect("resolve relative with ext");
+        assert_eq!(res_rel, a_abs);
+
+        // Vault-relative path without extension
+        let res_stem = resolve_md_path("a", &state).expect("resolve relative stem");
+        assert_eq!(res_stem, a_abs);
+
+        // Nested relative path
+        let nested_dir = root.join("subfolder");
+        std::fs::create_dir_all(&nested_dir).unwrap();
+        let nested_file = nested_dir.join("nested.md");
+        std::fs::write(&nested_file, "nested content").unwrap();
+
+        let res_nested = resolve_md_path("subfolder/nested.md", &state).expect("resolve nested");
+        assert_eq!(res_nested, nested_file);
+
+        // Non-existent path
+        let err_missing = resolve_md_path("nonexistent.md", &state);
+        assert!(err_missing.is_err());
+    }
+}

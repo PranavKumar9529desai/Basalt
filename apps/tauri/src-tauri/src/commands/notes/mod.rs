@@ -10,7 +10,7 @@ use crate::app_state::{AppState, FolderSuggestionCache};
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_md_path, canonical_vault_path, first_available_untitled_name, resolve_parent_dir,
+    canonical_vault_path, first_available_untitled_name, resolve_md_path, resolve_parent_dir,
     write_markdown_note,
 };
 use basalt_types::path_utils::resolve_creation_path;
@@ -18,8 +18,8 @@ use basalt_vault::BacklinkContext;
 mod rename;
 mod rename_attachments;
 mod tags;
-pub use tags::{autocomplete_tags, get_tag_counts, tag_delete, tag_rename};
 pub use rename::rename_note;
+pub use tags::{autocomplete_tags, get_tag_counts, tag_delete, tag_rename};
 
 /// Result of renaming a note.
 #[derive(Debug, Serialize)]
@@ -38,9 +38,8 @@ pub struct RenameNoteResult {
 /// aliases all count.
 #[tauri::command]
 pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<BacklinkContext>> {
-    let abs = canonical_md_path(&path)?;
+    let abs = resolve_md_path(&path, &state)?;
     let abs_str = abs.to_str().unwrap_or_default();
-
     let vault = state
         .vault
         .read()

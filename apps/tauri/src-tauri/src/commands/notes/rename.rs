@@ -10,8 +10,8 @@ use crate::error::{AppError, AppResult};
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    canonical_md_path, canonical_vault_path, ensure_inside_vault, index_remove, index_upsert,
-    register_self_writes, validate_name,
+    canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
+    resolve_md_path, validate_name,
 };
 use basalt_parser::{rewrite_wikilinks, NoteRename};
 
@@ -75,7 +75,7 @@ fn rename_note_impl(
 ) -> AppResult<RenameNoteResult> {
     let vault_root = canonical_vault_path(state)?;
 
-    let old_abs = canonical_md_path(path)?;
+    let old_abs = resolve_md_path(path, state)?;
     ensure_inside_vault(&old_abs, &vault_root)?;
     if !old_abs.exists() {
         return Err(AppError::Validation(format!(
@@ -97,15 +97,9 @@ fn rename_note_impl(
                 file_name[..file_name.len() - 14].to_string(),
             )
         } else if lower.ends_with(".drawing.md") {
-            (
-                ".drawing.md",
-                file_name[..file_name.len() - 11].to_string(),
-            )
+            (".drawing.md", file_name[..file_name.len() - 11].to_string())
         } else if lower.ends_with(".kanban.md") {
-            (
-                ".kanban.md",
-                file_name[..file_name.len() - 10].to_string(),
-            )
+            (".kanban.md", file_name[..file_name.len() - 10].to_string())
         } else if lower.ends_with(".calendar.md") {
             (
                 ".calendar.md",

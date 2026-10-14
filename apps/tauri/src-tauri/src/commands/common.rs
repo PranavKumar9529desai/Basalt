@@ -73,9 +73,18 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
 /// not-yet-existing relative paths too so writes can't escape).
 pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
     let p = basalt_types::path_utils::sanitize_path_for_fs(path);
-    if p.is_absolute() && p.exists() {
-        return basalt_types::path_utils::canonicalize(&p)
-            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
+    if p.is_absolute() {
+        if p.exists() {
+            return basalt_types::path_utils::canonicalize(&p)
+                .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
+        }
+        if p.extension().is_none() {
+            let p_md = p.with_extension("md");
+            if p_md.exists() {
+                return basalt_types::path_utils::canonicalize(&p_md)
+                    .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
+            }
+        }
     }
 
     if let Ok(guard) = state.vault_path.read() {
@@ -89,6 +98,15 @@ pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<Path
                     ensure_inside_vault(&canonical, &vault_root)?;
                     return Ok(canonical);
                 }
+                if candidate.extension().is_none() {
+                    let candidate_md = candidate.with_extension("md");
+                    if candidate_md.exists() {
+                        let canonical = basalt_types::path_utils::canonicalize(&candidate_md)
+                            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
+                        ensure_inside_vault(&canonical, &vault_root)?;
+                        return Ok(canonical);
+                    }
+                }
                 if !p.is_absolute() {
                     ensure_inside_vault(&candidate, &vault_root)?;
                     return Ok(candidate);
@@ -97,8 +115,35 @@ pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<Path
         }
     }
 
+    if p.extension().is_none() {
+        let p_md = p.with_extension("md");
+        if p_md.exists() {
+            return basalt_types::path_utils::canonicalize(&p_md)
+                .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
+        }
+    }
+
     basalt_types::path_utils::canonicalize(&p)
         .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
+}
+
+pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
+    let abs = resolve_vault_path(path, state)?;
+    let ext = abs
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas")) {
+        return Err(AppError::Validation(
+            "only .md, .canvas and .excalidraw files are supported".to_string(),
+        ));
+    }
+    if !abs.exists() {
+        return Err(AppError::Io(
+            "failed to resolve path: No such file or directory (os error 2)".to_string(),
+        ));
+    }
+    Ok(abs)
 }
 
 pub(super) fn prune_nested_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
