@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCanvasBezier } from "./bezier";
-
-type Side = "top" | "right" | "bottom" | "left";
+import type { Side } from "../types";
 
 function edgeAnchor(id: string, x: number, y: number, side: Side) {
   return { id, point: { x, y }, side };
