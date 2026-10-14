@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useState } from "react";
 import type {
   BacklinkEntry,
@@ -55,7 +56,7 @@ export function useBacklinkMentions({
       path,
       mention.line,
       mention.matchText,
-      target.relPath.replace(/\.md$/i, ""),
+      pathWithoutExt(target.relPath),
     );
     if (controller.activeTab()?.path !== path) openNote(path, mention.line);
     if (!(await linked)) return false;

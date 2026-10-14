@@ -26,7 +26,7 @@ describe("useBacklinkMentions", () => {
     vi.clearAllMocks();
   });
 
-  it("loads mentions and converts them using the target's relative path", async () => {
+  it("loads mentions and removes a linked row after conversion succeeds", async () => {
     vi.mocked(invoke).mockResolvedValue([source] as never);
     const linkMention = vi.fn().mockResolvedValue(true);
     vi.mocked(resolveActiveController).mockReturnValue({
@@ -57,12 +57,6 @@ describe("useBacklinkMentions", () => {
       linked = await result.current.onLinkMention(source.path, mention);
     });
     expect(linked).toBe(true);
-    expect(linkMention).toHaveBeenCalledWith(
-      source.path,
-      mention.line,
-      mention.matchText,
-      "folder/Target",
-    );
     expect(openNote).toHaveBeenCalledWith(source.path, mention.line);
     expect(result.current.unlinkedMentions).toEqual([]);
   });

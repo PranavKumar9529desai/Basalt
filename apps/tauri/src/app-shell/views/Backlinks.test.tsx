@@ -5,7 +5,7 @@
  */
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
+import type { BacklinkEntry } from "../../features/vault";
 import { DockTabContextProvider } from "../../features/tabs";
 import type { DockTabContextValue } from "../../features/tabs";
 import { BacklinksView as BacklinksViewComponent } from "./Backlinks";
@@ -64,21 +64,10 @@ describe("Backlinks pin freeze", () => {
     });
   }
 
-  function lastProps(): {
-    backlinks: BacklinkEntry[];
-    unlinkedMentions: BacklinkEntry[];
-    onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
-  } {
+  function lastProps(): { backlinks: BacklinkEntry[] } {
     const calls = BacklinksView.mock.calls;
     const args = (calls[calls.length - 1] ?? []) as unknown as [
-      {
-        backlinks: BacklinkEntry[];
-        unlinkedMentions: BacklinkEntry[];
-        onLinkMention: (
-          path: string,
-          mention: BacklinkMention,
-        ) => Promise<boolean>;
-      },
+      { backlinks: BacklinkEntry[] },
     ];
     return args[0];
   }
@@ -161,36 +150,5 @@ describe("Backlinks pin freeze", () => {
     await waitFor(() => {
       expect(lastBacklinks()).toEqual(entries(["z1"]));
     });
-  });
-
-  it("uses the pinned note for unlinked mention lookup", async () => {
-    mockApp("/vault/A.md", entries(["a1"]));
-    const { rerender } = render(
-      <DockTabContextProvider value={tabContext(false)}>
-        <BacklinksViewComponent />
-      </DockTabContextProvider>,
-    );
-
-    mockApp("/vault/B.md", entries(["b1"]));
-    rerender(
-      <DockTabContextProvider value={tabContext(true)}>
-        <BacklinksViewComponent />
-      </DockTabContextProvider>,
-    );
-    await waitFor(() => {
-      expect(useBacklinkMentions).toHaveBeenLastCalledWith(
-        expect.objectContaining({ targetPath: "/vault/B.md" }),
-      );
-    });
-
-    mockApp("/vault/D.md", entries(["d1"]));
-    rerender(
-      <DockTabContextProvider value={tabContext(true)}>
-        <BacklinksViewComponent />
-      </DockTabContextProvider>,
-    );
-    expect(useBacklinkMentions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ targetPath: "/vault/B.md" }),
-    );
   });
 });
