@@ -122,13 +122,20 @@ function isEditorEditable(): boolean {
 
   const activeEl =
     typeof document !== "undefined" ? document.activeElement : null;
+  if (!activeEl) return true;
+
   if (
-    activeEl &&
-    (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") &&
-    !view.dom.contains(activeEl)
+    activeEl.tagName === "INPUT" ||
+    activeEl.tagName === "TEXTAREA" ||
+    Boolean(
+      activeEl.closest?.(
+        "[data-note-title], .metadata-container, .cm-search, .cm-frontmatter-widget",
+      ),
+    )
   ) {
     return false;
   }
+
 
   return true;
 }

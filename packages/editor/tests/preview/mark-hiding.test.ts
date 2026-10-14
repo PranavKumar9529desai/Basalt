@@ -142,6 +142,22 @@ describe("handleMarkHidingNode on the active line", () => {
       { from: 0, to: 2, className: "cm-live-inline-mark" },
     ]);
   });
+
+  it("reveals delimiters in a multiline formatted span even on non-active line when cursor intersects span", () => {
+    // Multiline: "**line1\nline2**", cursor at offset 4 (on line 1, inside span [0, 15])
+    const { ctx } = makeContext("**line1\nline2**", { headPos: 4 });
+    const collector = makeCollector();
+    // Closing mark on line 2 (offset 13..15) with parent StrongEmphasis from 0..15
+    const closingMark = nodeRef(13, 15, "EmphasisMark", {
+      from: 0,
+      to: 15,
+      name: "StrongEmphasis",
+    });
+    handleMarkHidingNode(closingMark, ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 13, to: 15, className: "cm-live-inline-mark" },
+    ]);
+  });
 });
 
 describe("handleMarkHidingNode on a non-active line", () => {

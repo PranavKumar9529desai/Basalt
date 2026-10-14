@@ -128,4 +128,15 @@ describe("editor:find / editor:replace", () => {
 
     titleInput.remove();
   });
+
+  it("blocks editor commands when focus is in an input inside view.dom (e.g. search or frontmatter)", () => {
+    const innerInput = document.createElement("input");
+    view.dom.appendChild(innerInput);
+    innerInput.focus();
+
+    commandService.execute("editor:bold");
+    expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
+
+    innerInput.remove();
+  });
 });

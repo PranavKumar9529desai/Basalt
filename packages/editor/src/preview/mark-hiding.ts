@@ -109,8 +109,7 @@ export function handleMarkHidingNode(
   const parent = node.node?.parent;
   const spanFrom = parent ? parent.from : node.from;
   const spanTo = parent ? parent.to : node.to;
-  const isTouching =
-    onActiveLine && isSelectionTouchingSpan(spanFrom, spanTo, ctx);
+  const isTouching = isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 
   if (isTouching) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");

@@ -65,6 +65,9 @@ impl ParsedQuery {
                 ("line:(", ScopeKind::Line),
                 ("block:(", ScopeKind::Block),
                 ("section:(", ScopeKind::Section),
+                ("task:(", ScopeKind::Task(None)),
+                ("task-todo:(", ScopeKind::Task(Some(TaskState::Todo))),
+                ("task-done:(", ScopeKind::Task(Some(TaskState::Done))),
             ]
             .into_iter()
             .find(|(prefix, _)| lowered.starts_with(prefix));
@@ -126,9 +129,13 @@ impl ParsedQuery {
     }
 
     pub fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
+        let flags = MatchFlags {
+            case_sensitive,
+            whole_word,
+        };
         self.clauses
             .iter()
-            .all(|clause| clause.matches(body, case_sensitive, whole_word))
+            .all(|clause| clause.matches(body, flags))
     }
 }
 
@@ -155,55 +162,69 @@ fn parse_task_operator(token: &str) -> Option<(Option<TaskState>, &str)> {
     .find_map(|(prefix, state)| token.strip_prefix(prefix).map(|value| (state, value)))
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct MatchFlags {
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+}
+
 impl ScopedClause {
-    fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
+    fn matches(&self, body: &str, flags: MatchFlags) -> bool {
         match self.kind {
             ScopeKind::Line => body.lines().any(|line| {
                 self.terms
                     .iter()
-                    .all(|term| term_matches(line, term, case_sensitive, whole_word))
+                    .all(|term| term_matches(line, term, flags))
             }),
             ScopeKind::Block => markdown_blocks(body).any(|block| {
                 self.terms
                     .iter()
-                    .all(|term| term_matches(&block, term, case_sensitive, whole_word))
+                    .all(|term| term_matches(&block, term, flags))
             }),
             ScopeKind::Section => markdown_sections(body).any(|section| {
                 self.terms
                     .iter()
-                    .all(|term| term_matches(&section, term, case_sensitive, whole_word))
+                    .all(|term| term_matches(&section, term, flags))
             }),
-            ScopeKind::Task(state) => {
-                task_matches(body, state, &self.terms, case_sensitive, whole_word)
-            }
+            ScopeKind::Task(state) => task_matches(body, state, &self.terms, flags),
         }
     }
 }
 
-fn term_matches(text: &str, term: &ScopedTerm, case_sensitive: bool, whole_word: bool) -> bool {
-    let needle = if case_sensitive {
+fn term_matches(text: &str, term: &ScopedTerm, flags: MatchFlags) -> bool {
+    let needle = if flags.case_sensitive {
         term.raw.as_str()
     } else {
         term.lowered.as_str()
     };
-    let tokens = text.split(|c: char| !c.is_alphanumeric() && c != '_');
-    let query_tokens = needle.split(|c: char| !c.is_alphanumeric() && c != '_');
-    let query_tokens: Vec<_> = query_tokens.filter(|part| !part.is_empty()).collect();
-    !query_tokens.is_empty()
-        && query_tokens.iter().all(|query| {
-            tokens.clone().any(|token| {
-                let token = if case_sensitive {
-                    token.to_string()
-                } else {
-                    token.to_lowercase()
-                };
-                if whole_word {
-                    token == *query
+    let query_parts = needle
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|part| !part.is_empty());
+    let mut has_query = false;
+
+    for query in query_parts {
+        has_query = true;
+        let tokens = text
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|part| !part.is_empty());
+        let found = tokens.into_iter().any(|token| {
+            if flags.case_sensitive {
+                if flags.whole_word {
+                    token == query
                 } else {
                     token.starts_with(query)
                 }
-            })
-        })
+            } else if flags.whole_word {
+                token.eq_ignore_ascii_case(query)
+            } else {
+                token.len() >= query.len() && token[..query.len()].eq_ignore_ascii_case(query)
+            }
+        });
+        if !found {
+            return false;
+        }
+    }
+    has_query
 }
 
 fn markdown_blocks(body: &str) -> impl Iterator<Item = String> + '_ {
@@ -330,8 +351,7 @@ fn task_matches(
     body: &str,
     state: Option<TaskState>,
     terms: &[ScopedTerm],
-    case_sensitive: bool,
-    whole_word: bool,
+    flags: MatchFlags,
 ) -> bool {
     let mut fence = None;
     body.lines().any(|line| {
@@ -350,7 +370,7 @@ fn task_matches(
             state.is_none_or(|expected| expected == line_state)
                 && terms
                     .iter()
-                    .all(|term| term_matches(text, term, case_sensitive, whole_word))
+                    .all(|term| term_matches(text, term, flags))
         })
     })
 }
@@ -399,5 +419,13 @@ mod tests {
         assert!(!parsed.matches("- [x] closed item", false, false));
         assert!(parsed.matches("1. [ ] numbered task", false, false));
         assert!(!parsed.matches("```md\n- [ ] hidden task\n```", false, false));
+    }
+
+    #[test]
+    fn parenthesized_task_scope_matches() {
+        let parsed = ParsedQuery::parse("task:(ship fast)");
+        assert!(parsed.valid);
+        assert!(parsed.matches("- [ ] ship fast today", false, false));
+        assert!(!parsed.matches("- [ ] ship today\n- [ ] fast tomorrow", false, false));
     }
 }
