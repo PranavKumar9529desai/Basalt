@@ -43,7 +43,7 @@ export function Graph({ tab }: LeafProps) {
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState(false);
   const [showOrphans, setShowOrphans] = useState(true);
-  const [showTags, setShowTags] = useState(false);
+  const [showTags, setShowTags] = useState(true);
   const [showFolders, setShowFolders] = useState(false);
   const [showAttach, setShowAttach] = useState(false);
   const [localDepth, setLocalDepth] = useState(2);
@@ -63,7 +63,7 @@ export function Graph({ tab }: LeafProps) {
     query: "",
     local: false,
     showOrphans: true,
-    showTags: false,
+    showTags: true,
     showFolders: false,
     showAttach: false,
     activeNotePath: null,
@@ -148,7 +148,7 @@ export function Graph({ tab }: LeafProps) {
       setLocalDepth(Math.max(1, Math.min(5, saved.localDepth ?? 2)));
       setLocalRoot(null);
       setShowOrphans(saved.showOrphans ?? true);
-      setShowTags(saved.showTags ?? false);
+      setShowTags(saved.showTags ?? true);
       setShowFolders(saved.showFolders ?? false);
       setShowAttach(saved.showAttach ?? false);
       setColorMode(saved.colorMode ?? "single");

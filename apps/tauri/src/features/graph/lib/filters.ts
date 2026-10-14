@@ -20,11 +20,12 @@ export function parseQuery(query: string): FilterTokens {
   const textToks: string[] = [];
   const negTextToks: string[] = [];
   for (const t of tokens) {
-    if (t.startsWith("-tag:")) negTagToks.push(t.slice(5));
-    else if (t.startsWith("tag:")) tagToks.push(t.slice(4));
+    if (t.startsWith("-tag:")) negTagToks.push(t.slice(5).replace(/^#/, ""));
+    else if (t.startsWith("tag:")) tagToks.push(t.slice(4).replace(/^#/, ""));
     else if (t.startsWith("-path:")) negPathToks.push(t.slice(6));
     else if (t.startsWith("path:")) pathToks.push(t.slice(5));
     else if (t.startsWith("-") && t.length > 1) negTextToks.push(t.slice(1));
+    else if (t.startsWith("#") && t.length > 1) tagToks.push(t.slice(1));
     else textToks.push(t);
   }
   return { tagToks, negTagToks, pathToks, negPathToks, textToks, negTextToks };
@@ -101,7 +102,7 @@ export function buildVisible(query: string, ctx: FilterContext): number[] {
   const visible: number[] = [];
   for (let i = 0; i < ctx.paths.length; i++) {
     if (!passFilter(i)) continue;
-    if (!ctx.showTags && ctx.isTag[i]) continue;
+    if (!ctx.showTags && ctx.isTag[i] && tokens.tagToks.length === 0) continue;
     if (!ctx.showFolders && ctx.isFolder[i]) continue;
     if (!ctx.showOrphans && ctx.adj[i].length === 0) continue;
     if (!ctx.showAttach && ctx.attach[i]) continue;

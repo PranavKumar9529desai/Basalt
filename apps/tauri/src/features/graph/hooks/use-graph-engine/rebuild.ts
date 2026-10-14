@@ -75,11 +75,9 @@ export function initRebuild(ctx: EngineContext): void {
         map.length,
       );
     }
-    // Keep the current camera when narrowing the graph. The initial graph
-    // still auto-fits because `fitted` starts false; users can explicitly
-    // reframe any subset with the Fit graph action.
-    ctx.viewRef.current.fitted = ctx.viewRef.current.fitted && map.length > 0;
-
+    // Auto-fit the camera to the new active subset so filtered views (e.g. tag clicks)
+    // frame immediately at readable scale.
+    ctx.viewRef.current.fitted = map.length === 0;
     // Rebuild renderer color + reset hover flags for the new subset.
     const renderer = ctx.rendererRef.current;
     if (!renderer) return;
@@ -99,8 +97,8 @@ export function initRebuild(ctx: EngineContext): void {
     const folderEdges = new Float32Array(edgeCount);
     for (let e = 0; e < edgeCount; e++) {
       folderEdges[e] =
-        isFolderFull[subset.edges[e * 2]] ||
-        isFolderFull[subset.edges[e * 2 + 1]]
+        isFolderFull[map[subset.edges[e * 2]]] ||
+        isFolderFull[map[subset.edges[e * 2 + 1]]]
           ? 1
           : 0;
     }
@@ -117,6 +115,18 @@ export function initRebuild(ctx: EngineContext): void {
       if (ctx.simRef.current) {
         ctx.simRef.current.build(map.length, Uint32Array.from(subset.edges));
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
+        const freshPositions = ctx.simRef.current.readPositions();
+        ctx.frameRef.current = {
+          positions: freshPositions,
+          nodeCount: map.length,
+          alpha: ctx.simRef.current.alphaValue,
+        };
+        renderer.setPositions(freshPositions);
+        ctx.spatialGridRef.current.build(
+          freshPositions,
+          subset.sizes,
+          map.length,
+        );
       } else {
         ctx.workerRef.current?.postMessage({
           action: "build",
@@ -124,6 +134,8 @@ export function initRebuild(ctx: EngineContext): void {
           edges: Uint32Array.from(subset.edges),
         });
       }
+    } else if (map.length === 0) {
+      renderer.setPositions(new Float32Array(0));
     }
     ctx.dirtyRef.current = true;
   };

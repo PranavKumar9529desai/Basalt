@@ -57,7 +57,10 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         lastCpuReadAt = now;
         lastReadSettled = sim.settled;
       }
-    } else if (!ctx.frameRef.current) {
+    } else if (
+      !ctx.frameRef.current ||
+      ctx.frameRef.current.nodeCount !== ctx.activeMapRef.current.length
+    ) {
       // One CPU mirror read to seed labels/fit; nothing per-frame. The
       // per-frame positions path is the sim state texture, not this.
       p = sim.readPositions();
@@ -132,7 +135,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     const p = f.positions;
     const renderer = ctx.rendererRef.current;
     if (renderer) {
-      const positionsChanged = p !== lastUploadedP;
+      const positionsChanged =
+        p !== lastUploadedP || (p && lastUploadedP && p.length !== lastUploadedP.length);
       if (positionsChanged) {
         renderer.setPositions(p);
         ctx.spatialGridRef.current.build(p, ctx.sizesRef.current, count);
