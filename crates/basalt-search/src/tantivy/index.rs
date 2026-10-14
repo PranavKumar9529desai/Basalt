@@ -1,13 +1,13 @@
 use std::path::Path;
 
+use super::scoped_query::ParsedQuery;
 use super::snippets::{
     extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
 };
-use super::scoped_query::ParsedQuery;
 use tantivy::collector::{Count, TopDocs};
 use tantivy::directory::MmapDirectory;
 use tantivy::query::{
-    BooleanQuery, BoostQuery, FuzzyTermQuery, AllQuery, Occur, Query, RegexQuery, TermQuery,
+    AllQuery, BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery,
 };
 use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::{doc, Index, IndexWriter, ReloadPolicy, TantivyDocument, Term};
@@ -414,8 +414,14 @@ impl TantivyIndex {
 
         let query = BooleanQuery::new(clauses);
         // Exact scoped counts require filtering all broad Tantivy candidates.
+        // ponytail: exact counts read every broad candidate; add unit-level
+        // postings if 25k-vault measurements warrant it.
         let scoped = parsed.has_scopes();
-        let retrieval_limit = if scoped { searcher.num_docs() as usize } else { limit };
+        let retrieval_limit = if scoped {
+            searcher.num_docs() as usize
+        } else {
+            limit
+        };
         let (top_docs, total_docs) =
             searcher.search(&query, &(TopDocs::with_limit(retrieval_limit), Count))?;
 
@@ -457,14 +463,20 @@ impl TantivyIndex {
             matches
         };
 
-        let body_filter = |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
+        let body_filter =
+            |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
         let results = self.build_file_matches(
             &searcher,
             top_docs,
             matches_fn,
             opts.case_sensitive,
             opts.whole_word,
-            if scoped { Some(&body_filter as &dyn Fn(&str) -> bool) } else { None },
+            !word_pairs.is_empty(),
+            if scoped {
+                Some(&body_filter as &dyn Fn(&str) -> bool)
+            } else {
+                None
+            },
         )?;
 
         if scoped {
@@ -473,7 +485,6 @@ impl TantivyIndex {
         } else {
             Ok((results, total_docs as u64))
         }
-
     }
 
     /// Shared result tail for every search mode: walk the top docs, pull the
@@ -493,6 +504,7 @@ impl TantivyIndex {
         matches_fn: F,
         case_sensitive: bool,
         whole_word: bool,
+        filter_text_toggles: bool,
         body_filter: Option<&dyn Fn(&str) -> bool>,
     ) -> Result<Vec<FileMatch>>
     where
@@ -539,7 +551,7 @@ impl TantivyIndex {
             });
         }
 
-        if case_sensitive || whole_word {
+        if filter_text_toggles && (case_sensitive || whole_word) {
             results.retain(|fm| !fm.matches.is_empty() || !matches_fn(&fm.title).is_empty());
         }
 
@@ -637,6 +649,7 @@ impl TantivyIndex {
             matches_fn,
             case_sensitive,
             whole_word,
+            true,
             None,
         )?;
 
@@ -1396,6 +1409,14 @@ mod tests {
         let (results, total) = idx
             .search_with_options("task-todo:", 10, Default::default())
             .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(results[0].path, "/vault/open-task.md");
+        let opts = basalt_types::SearchOptions {
+            whole_word: true,
+            case_sensitive: true,
+            ..Default::default()
+        };
+        let (results, total) = idx.search_with_options("task-todo:", 10, opts).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results[0].path, "/vault/open-task.md");
     }

@@ -173,14 +173,9 @@ impl ScopedClause {
                     .iter()
                     .all(|term| term_matches(&section, term, case_sensitive, whole_word))
             }),
-            ScopeKind::Task(state) => body.lines().any(|line| {
-                task_text(line).is_some_and(|(line_state, text)| {
-                    state.is_none_or(|expected| expected == line_state)
-                        && self.terms.iter().all(|term| {
-                            term_matches(text, term, case_sensitive, whole_word)
-                        })
-                })
-            }),
+            ScopeKind::Task(state) => {
+                task_matches(body, state, &self.terms, case_sensitive, whole_word)
+            }
         }
     }
 }
@@ -214,8 +209,24 @@ fn term_matches(text: &str, term: &ScopedTerm, case_sensitive: bool, whole_word:
 fn markdown_blocks(body: &str) -> impl Iterator<Item = String> + '_ {
     let mut blocks = Vec::new();
     let mut current = Vec::new();
+    let mut fence = None;
     for line in body.lines() {
-        if line.trim().is_empty() {
+        let trimmed = line.trim_start();
+        if let Some(marker) = fence {
+            current.push(line);
+            if fence_closes(trimmed, marker) {
+                fence = None;
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+        } else if let Some(marker) = fence_marker(trimmed) {
+            if !current.is_empty() {
+                blocks.push(current.join("\n"));
+                current.clear();
+            }
+            current.push(line);
+            fence = Some(marker);
+        } else if line.trim().is_empty() {
             if !current.is_empty() {
                 blocks.push(current.join("\n"));
                 current.clear();
@@ -238,18 +249,44 @@ fn markdown_blocks(body: &str) -> impl Iterator<Item = String> + '_ {
 
 fn markdown_sections(body: &str) -> impl Iterator<Item = String> + '_ {
     let lines: Vec<_> = body.lines().collect();
-    let mut sections = Vec::new();
-    for (start, line) in lines.iter().enumerate() {
-        let Some(level) = heading_level(line) else {
-            continue;
-        };
-        let end = lines[start + 1..]
-            .iter()
-            .position(|next| heading_level(next).is_some_and(|next_level| next_level <= level))
-            .map_or(lines.len(), |offset| start + 1 + offset);
-        sections.push(lines[start..end].join("\n"));
+    let mut headings = Vec::new();
+    let mut fence = None;
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if let Some(marker) = fence {
+            if fence_closes(trimmed, marker) {
+                fence = None;
+            }
+        } else if let Some(marker) = fence_marker(trimmed) {
+            fence = Some(marker);
+        } else if let Some(level) = heading_level(line) {
+            headings.push((index, level));
+        }
     }
-    sections.into_iter()
+
+    headings
+        .iter()
+        .enumerate()
+        .map(|(index, &(start, level))| {
+            let end = headings[index + 1..]
+                .iter()
+                .find(|(_, next_level)| *next_level <= level)
+                .map_or(lines.len(), |(next, _)| *next);
+            lines[start..end].join("\n")
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+fn fence_marker(line: &str) -> Option<u8> {
+    let marker = *line.as_bytes().first()?;
+    (marker == b'`' || marker == b'~')
+        .then_some(marker)
+        .filter(|marker| line.bytes().take_while(|byte| byte == marker).count() >= 3)
+}
+
+fn fence_closes(line: &str, marker: u8) -> bool {
+    line.bytes().take_while(|byte| *byte == marker).count() >= 3
 }
 
 fn is_heading(line: &str) -> bool {
@@ -259,10 +296,12 @@ fn is_heading(line: &str) -> bool {
 fn heading_level(line: &str) -> Option<usize> {
     let trimmed = line.trim_start();
     let hashes = trimmed.bytes().take_while(|byte| *byte == b'#').count();
-    (1..=6)
-        .contains(&hashes)
-        .then_some(hashes)
-        .filter(|_| trimmed.as_bytes().get(hashes).is_some_and(u8::is_ascii_whitespace))
+    (1..=6).contains(&hashes).then_some(hashes).filter(|_| {
+        trimmed
+            .as_bytes()
+            .get(hashes)
+            .is_some_and(u8::is_ascii_whitespace)
+    })
 }
 
 fn task_text(line: &str) -> Option<(TaskState, &str)> {
@@ -270,7 +309,14 @@ fn task_text(line: &str) -> Option<(TaskState, &str)> {
     let marker = trimmed
         .strip_prefix("- ")
         .or_else(|| trimmed.strip_prefix("* "))
-        .or_else(|| trimmed.strip_prefix("+ "))?;
+        .or_else(|| trimmed.strip_prefix("+ "))
+        .or_else(|| {
+            let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+            let rest = trimmed.get(digits..)?;
+            (digits > 0)
+                .then(|| rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")))
+                .flatten()
+        })?;
     let checkbox = marker.get(..3)?;
     let state = match checkbox {
         "[ ]" => TaskState::Todo,
@@ -279,6 +325,34 @@ fn task_text(line: &str) -> Option<(TaskState, &str)> {
     };
     let text = marker.get(3..)?.trim_start();
     Some((state, text))
+}
+fn task_matches(
+    body: &str,
+    state: Option<TaskState>,
+    terms: &[ScopedTerm],
+    case_sensitive: bool,
+    whole_word: bool,
+) -> bool {
+    let mut fence = None;
+    body.lines().any(|line| {
+        let trimmed = line.trim_start();
+        if let Some(marker) = fence {
+            if fence_closes(trimmed, marker) {
+                fence = None;
+            }
+            return false;
+        }
+        if let Some(marker) = fence_marker(trimmed) {
+            fence = Some(marker);
+            return false;
+        }
+        task_text(line).is_some_and(|(line_state, text)| {
+            state.is_none_or(|expected| expected == line_state)
+                && terms
+                    .iter()
+                    .all(|term| term_matches(text, term, case_sensitive, whole_word))
+        })
+    })
 }
 
 #[cfg(test)]
@@ -291,15 +365,31 @@ mod tests {
         assert!(parsed.valid);
         assert!(parsed.matches("# Roadmap\n\nalpha beta\nlaunch next", false, false));
         assert!(!parsed.matches("# Roadmap\n\nalpha\nbeta\nlaunch next", false, false));
-        assert!(!parsed.matches("# Other\n\nalpha beta\nlaunch\n\n# Roadmap\n\nnothing", false, false));
+        assert!(!parsed.matches(
+            "# Other\n\nalpha beta\nlaunch\n\n# Roadmap\n\nnothing",
+            false,
+            false
+        ));
     }
 
     #[test]
     fn block_and_task_operators_are_bounded() {
         let parsed = ParsedQuery::parse("block:(alpha beta) task-todo:ship task-done:release");
-        assert!(parsed.matches("alpha beta\n\n- [ ] ship it\n- [x] release it", false, false));
-        assert!(!parsed.matches("alpha\n\nbeta\n\n- [ ] ship it\n- [x] release it", false, false));
-        assert!(!parsed.matches("alpha beta\n\n- [x] ship it\n- [ ] release it", false, false));
+        assert!(parsed.matches(
+            "alpha beta\n\n- [ ] ship it\n- [x] release it",
+            false,
+            false
+        ));
+        assert!(!parsed.matches(
+            "alpha\n\nbeta\n\n- [ ] ship it\n- [x] release it",
+            false,
+            false
+        ));
+        assert!(!parsed.matches(
+            "alpha beta\n\n- [x] ship it\n- [ ] release it",
+            false,
+            false
+        ));
     }
 
     #[test]
@@ -307,5 +397,7 @@ mod tests {
         let parsed = ParsedQuery::parse("task-todo:");
         assert!(parsed.matches("- [ ] open item", false, false));
         assert!(!parsed.matches("- [x] closed item", false, false));
+        assert!(parsed.matches("1. [ ] numbered task", false, false));
+        assert!(!parsed.matches("```md\n- [ ] hidden task\n```", false, false));
     }
 }

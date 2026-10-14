@@ -48,6 +48,24 @@ always current. A background flusher thread (started from boot in src-tauri) dra
 changes. This is deliberate — a Tantivy commit + fsync per autosave would stall
 typing.
 
+### Scoped query syntax
+
+Space-separated terms keep the usual document-wide AND behavior. Parenthesized
+operators constrain every term inside them to one Markdown scope:
+
+| Query | Match requirement |
+| --- | --- |
+| `line:(termA termB)` | Both terms occur on one line. |
+| `block:(termA termB)` | Both terms occur in one block, split by blank lines or headings. |
+| `section:(heading term)` | Both terms occur under the same ATX heading, including its nested headings. |
+| `task-todo:term` | `term` occurs in an open `- [ ]` or numbered task item. |
+| `task-done:term` | `term` occurs in a completed `- [x]` task item. |
+
+`task-todo:` and `task-done:` without a term find any task in that state.
+Task markers and headings inside fenced code blocks are ignored for task and
+section matching. Query terms keep Basalt's prefix matching; `whole_word` and
+`case_sensitive` options also apply to scoped terms.
+
 ## Documentation
 
 - ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/006-native-search-architecture.md)
