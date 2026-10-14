@@ -15,10 +15,8 @@
  */
 import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { themes, type ThemeId } from "@workspace/theme/manifest";
-import {
-  THEME_PICKER_MODAL_ID,
-  useLiveThemePreviewStore,
-} from "./useLiveThemePreview";
+import { THEME_PICKER_MODAL_ID } from "./theme-transition";
+import { useLiveThemePreviewStore } from "./useLiveThemePreview";
 
 export interface ThemeCarouselFixture {
   /** Theme the picker opens on (any id in the manifest). */

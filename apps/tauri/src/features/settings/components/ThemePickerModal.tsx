@@ -4,10 +4,8 @@ import {
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  THEME_PICKER_MODAL_ID,
-  useLiveThemePreviewStore,
-} from "../lib/useLiveThemePreview";
+import { THEME_PICKER_MODAL_ID } from "../lib/theme-transition";
+import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
 
 /**
  * ThemePickerModal — Omarchy-inspired 3D Coverflow Theme Switcher Modal (T5).
