@@ -24,6 +24,13 @@ import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 
+interface PendingMentionLink {
+  line: number;
+  matchText: string;
+  target: string;
+  resolve: (linked: boolean) => void;
+}
+
 // Install the plugin-extension runtime as soon as the (lazy) editor chunk
 // evaluates — shared/useLeafServices reads it synchronously and is the only
 // consumer (constructor + compartment reconfigure).
@@ -67,6 +74,7 @@ export class EditorController {
   >();
   private scrollRef = new Map<string, number>();
   private dirtyRef = new Set<string>();
+  private pendingMentionLinks = new Map<string, PendingMentionLink[]>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private statsTimer: ReturnType<typeof setTimeout> | null = null;
   private selectionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -402,6 +410,9 @@ export class EditorController {
 
   /** Current active tab (normally passed by the component on changes). */
   setCurrentTab(tab: LeafTabInfo | null) {
+    if (this.currentTab?.id !== tab?.id && this.currentTab && this.view) {
+      this.statesRef.set(this.currentTab.id, this.view.state);
+    }
     this.currentTab = tab;
   }
 
@@ -431,6 +442,64 @@ export class EditorController {
   getTabPath(tabId: string): string | null {
     if (this.currentTab?.id === tabId) return this.currentTab.path;
     return this.tabMetaRef.get(tabId)?.path ?? null;
+  }
+
+  linkMention(
+    path: string,
+    line: number,
+    matchText: string,
+    target: string,
+  ): Promise<boolean> {
+    if (this.currentTab?.path === path && this.view) {
+      return Promise.resolve(
+        this.replaceMentionInView(path, line, matchText, target),
+      );
+    }
+    return new Promise((resolve) => {
+      const queued = this.pendingMentionLinks.get(path) ?? [];
+      queued.push({ line, matchText, target, resolve });
+      this.pendingMentionLinks.set(path, queued);
+    });
+  }
+
+  private replaceMentionInView(
+    path: string,
+    line: number,
+    matchText: string,
+    target: string,
+  ): boolean {
+    const view = this.view;
+    if (
+      !view ||
+      this.currentTab?.path !== path ||
+      line < 1 ||
+      line > view.state.doc.lines
+    ) {
+      return false;
+    }
+    const sourceLine = view.state.doc.line(line);
+    const matchAt = sourceLine.text.indexOf(matchText);
+    if (matchAt < 0) return false;
+    const from = sourceLine.from + matchAt;
+    view.dispatch({
+      changes: {
+        from,
+        to: from + matchText.length,
+        insert: `[[${target}|${matchText}]]`,
+      },
+    });
+    return true;
+  }
+
+  private applyPendingMentionLinks(path: string): void {
+    const queued = this.pendingMentionLinks.get(path);
+    if (!queued) return;
+    this.pendingMentionLinks.delete(path);
+    for (const edit of queued) {
+      edit.resolve(
+        this.replaceMentionInView(path, edit.line, edit.matchText, edit.target),
+      );
+    }
   }
 
   reloadTabContent(path: string) {
@@ -501,6 +570,7 @@ export class EditorController {
         this.statesRef.delete(t.id);
         this.statesRef.set(t.id, cached);
         view.setState(cached);
+        this.applyPendingMentionLinks(t.path);
         this.setTabMode(t.viewMode ?? "edit");
         this.queueDocStats(cached.doc.toString());
         this.applySelectionStats(cached);
@@ -537,6 +607,7 @@ export class EditorController {
       noteOpenTrace.mark("EditorState.create done");
       this.statesRef.set(t.id, state);
       view.setState(state);
+      this.applyPendingMentionLinks(t.path);
       noteOpenTrace.mark("view.setState done");
       this.setTabMode(t.viewMode ?? "edit");
       this.queueDocStats(text);
@@ -557,6 +628,9 @@ export class EditorController {
       });
       if (t.line) this.revealLine(t.line);
     } catch (err) {
+      const pending = this.pendingMentionLinks.get(t.path);
+      this.pendingMentionLinks.delete(t.path);
+      pending?.forEach((edit) => edit.resolve(false));
       console.error("[EditorView] open_file failed:", err);
       this.io.setStatus(`Open error: ${String(err)}`);
     }
@@ -696,6 +770,7 @@ export class EditorController {
       });
       this.statesRef.set(t.id, state);
       view.setState(state);
+      this.applyPendingMentionLinks(t.path);
       this.onDocumentReady?.();
       this.dirtyRef.delete(t.id);
       this.services.markTabDirty(t.id, false);
@@ -741,6 +816,10 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
+    for (const queued of this.pendingMentionLinks.values()) {
+      queued.forEach((edit) => edit.resolve(false));
+    }
+    this.pendingMentionLinks.clear();
     this.pluginUnsubscribe?.();
     this.cancelScheduledSave();
     if (this.statsTimer) {

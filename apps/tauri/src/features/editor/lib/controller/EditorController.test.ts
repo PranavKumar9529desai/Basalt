@@ -194,6 +194,40 @@ describe("EditorController", () => {
     expect(() => controller.revealLine(-5)).not.toThrow();
   });
 
+  it("converts a queued mention in a cached note and preserves the cursor", async () => {
+    const sourceText = "First Basalt tail";
+    const { controller } = makeController(tabB, {
+      readFile: vi.fn(async (path: string) =>
+        path === tabB.path ? sourceText : "another note",
+      ),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    view.dispatch({ selection: { anchor: sourceText.indexOf("tail") + 2 } });
+    controller.setCurrentTab(tabA);
+    await controller.showTab(tabA);
+
+    const linked = controller.linkMention(
+      tabB.path,
+      1,
+      "Basalt",
+      "Notes/Target",
+    );
+    controller.setCurrentTab(tabB);
+    await controller.showTab(tabB);
+
+    expect(await linked).toBe(true);
+    const result = "First [[Notes/Target|Basalt]] tail";
+    expect(view.state.doc.toString()).toBe(result);
+    expect(view.state.selection.main.head).toBe(result.indexOf("tail") + 2);
+    controller.destroy();
+    parent.remove();
+  });
+
   it("saveTab on the ACTIVE tab writes the live doc and reports 'saving'", async () => {
     const { controller, io } = makeController(tabA);
     const { view } = makeFakeView();

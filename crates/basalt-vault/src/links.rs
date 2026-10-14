@@ -31,11 +31,14 @@ const EXCERPT_AFTER: usize = 120;
 /// One line in a backlinking note containing a link that resolves to the
 /// active note.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BacklinkMention {
     /// 1-based line number, matching the editor's line convention.
     pub line: u32,
     /// Trimmed excerpt of the line, ellipsized around the match.
     pub excerpt: String,
+    /// Exact unlinked text matched by `unlinked_mentions`; absent for links.
+    pub match_text: Option<String>,
 }
 
 /// A backlinking note plus the concrete mentions of the active note inside it.
@@ -245,6 +248,7 @@ fn mention_lines(content: &str, path: &str, aliases: &[String]) -> Vec<BacklinkM
         out.push(BacklinkMention {
             line: (idx + 1) as u32,
             excerpt: excerpt_around(line, from, to),
+            match_text: None,
         });
         if out.len() >= MENTION_CAP {
             break;
@@ -279,9 +283,13 @@ fn unlinked_mention_lines(content: &str, terms: &[&str]) -> Vec<BacklinkMention>
         }
 
         if let Some((from, to)) = matched {
+            let Some(match_text) = line.get(from..to) else {
+                continue;
+            };
             out.push(BacklinkMention {
                 line: (idx + 1) as u32,
                 excerpt: excerpt_around(line, from, to),
+                match_text: Some(match_text.to_string()),
             });
             if out.len() >= MENTION_CAP {
                 break;
@@ -489,6 +497,14 @@ mod tests {
         let mentioner_path = _dir.join("mentioner.md").to_str().unwrap().to_string();
         let linked_path = _dir.join("already_linked.md").to_str().unwrap().to_string();
 
+        assert_eq!(
+            mentions
+                .iter()
+                .find(|entry| entry.path == mentioner_path)
+                .and_then(|entry| entry.mentions.first())
+                .and_then(|mention| mention.match_text.as_deref()),
+            Some("target"),
+        );
         assert!(mention_paths.contains(&mentioner_path.as_str()));
         assert!(!mention_paths.contains(&linked_path.as_str()));
     }

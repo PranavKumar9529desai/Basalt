@@ -3,13 +3,13 @@
  * Verifies the panel stops following the active note while pinned and
  * resumes live tracking after unpinning.
  */
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
-import type { BacklinkEntry } from "../../features/vault";
+import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { DockTabContextProvider } from "../../features/tabs";
 import type { DockTabContextValue } from "../../features/tabs";
 import { BacklinksView as BacklinksViewComponent } from "./Backlinks";
-import { useAppContext } from "../../shared";
+import { resolveActiveController, useAppContext } from "../../shared";
 
 const { BacklinksView } = vi.hoisted(() => ({
   BacklinksView: vi.fn(() => null),
@@ -17,6 +17,11 @@ const { BacklinksView } = vi.hoisted(() => ({
 
 vi.mock("../../shared", () => ({
   useAppContext: vi.fn(),
+  resolveActiveController: vi.fn(() => null),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock("../../features/vault", () => ({
@@ -44,23 +49,43 @@ describe("Backlinks pin freeze", () => {
     vi.clearAllMocks();
   });
 
-  function mockApp(note: string | null, backlinks: BacklinkEntry[]) {
+  function mockApp(
+    note: string | null,
+    backlinks: BacklinkEntry[],
+    treeNodes: unknown[] = [],
+  ) {
+    const openNote = vi.fn();
     vi.mocked(useAppContext).mockReturnValue({
       activeNote: note ? { path: note } : null,
       activeNoteBacklinks: backlinks,
-      openNote: vi.fn(),
+      openNote,
+      treeNodes,
     } as never);
+    return openNote;
   }
 
-  /** Backlinks prop of the most recent BacklinksView render. */
-  function lastBacklinks(): BacklinkEntry[] {
+  function lastProps(): {
+    backlinks: BacklinkEntry[];
+    unlinkedMentions: BacklinkEntry[];
+    onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
+  } {
     const calls = BacklinksView.mock.calls;
     const args = (calls[calls.length - 1] ?? []) as unknown as [
-      { backlinks: BacklinkEntry[] },
+      {
+        backlinks: BacklinkEntry[];
+        unlinkedMentions: BacklinkEntry[];
+        onLinkMention: (
+          path: string,
+          mention: BacklinkMention,
+        ) => Promise<boolean>;
+      },
     ];
-    return args[0].backlinks;
+    return args[0];
   }
 
+  function lastBacklinks(): BacklinkEntry[] {
+    return lastProps().backlinks;
+  }
   it("tracks the active note live while unpinned", () => {
     mockApp("/vault/A.md", entries(["a1", "a2"]));
     const { rerender } = render(
@@ -136,5 +161,47 @@ describe("Backlinks pin freeze", () => {
     await waitFor(() => {
       expect(lastBacklinks()).toEqual(entries(["z1"]));
     });
+  });
+
+  it("opens the source and converts a mention to the target's vault path", async () => {
+    const mention = {
+      line: 3,
+      excerpt: "Target in context",
+      matchText: "Target",
+    };
+    const linkMention = vi.fn().mockResolvedValue(true);
+    vi.mocked(resolveActiveController).mockReturnValue({
+      activeTab: () => ({ path: "/vault/Target.md" }),
+      linkMention,
+    } as never);
+    const openNote = mockApp(
+      "/vault/Target.md",
+      [],
+      [
+        {
+          kind: "file",
+          path: "/vault/Target.md",
+          relPath: "folder/Target.md",
+        },
+      ],
+    );
+    render(
+      <DockTabContextProvider value={tabContext(false)}>
+        <BacklinksViewComponent />
+      </DockTabContextProvider>,
+    );
+
+    let linked = false;
+    await act(async () => {
+      linked = await lastProps().onLinkMention("/vault/Source.md", mention);
+    });
+    expect(linked).toBe(true);
+    expect(linkMention).toHaveBeenCalledWith(
+      "/vault/Source.md",
+      3,
+      "Target",
+      "folder/Target",
+    );
+    expect(openNote).toHaveBeenCalledWith("/vault/Source.md", 3);
   });
 });

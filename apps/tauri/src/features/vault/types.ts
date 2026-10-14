@@ -81,6 +81,8 @@ export interface BacklinkMention {
   line: number;
   /** Trimmed excerpt of the line, ellipsized around the match. */
   excerpt: string;
+  /** Exact unlinked title or alias; absent for linked mentions. */
+  matchText?: string | null;
 }
 
 /**

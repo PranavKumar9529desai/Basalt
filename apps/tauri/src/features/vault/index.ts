@@ -19,6 +19,7 @@ export { decodeBinaryTree } from "./lib/binaryTree";
 export { findLinkTarget } from "./lib/links";
 export { copyPathsAs } from "./lib/copyActions";
 export type {
+  BacklinkMention,
   BacklinkEntry,
   BootResult,
   DraggedFile,

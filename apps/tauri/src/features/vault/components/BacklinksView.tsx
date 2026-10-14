@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState, type FC } from "react";
-import type { BacklinkEntry } from "../types";
+import type { BacklinkEntry, BacklinkMention } from "../types";
 import { LinkIcon } from "@workspace/ui/components/icons";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -15,8 +15,12 @@ import {
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
   backlinks: BacklinkEntry[];
+  /** Notes with plain-text mentions of the active note. */
+  unlinkedMentions: BacklinkEntry[];
   /** Open a backlinking note, optionally jumping to a mention line. */
   onOpenNote: (path: string, line?: number) => void;
+  /** Convert a plain-text mention into a wikilink in its source note. */
+  onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
 }
 
 /**
@@ -28,10 +32,15 @@ interface BacklinksViewProps {
  */
 export const BacklinksView: FC<BacklinksViewProps> = ({
   backlinks,
+  unlinkedMentions,
   onOpenNote,
+  onLinkMention,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
+  const unlinkedParentRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState("");
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -39,6 +48,27 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       ? backlinks.filter((e) => e.name.toLowerCase().includes(q))
       : backlinks;
   }, [backlinks, filter]);
+
+  const filteredUnlinked = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return q
+      ? unlinkedMentions.filter(
+          (entry) =>
+            entry.name.toLowerCase().includes(q) ||
+            entry.mentions.some((mention) =>
+              mention.excerpt.toLowerCase().includes(q),
+            ),
+        )
+      : unlinkedMentions;
+  }, [unlinkedMentions, filter]);
+
+  const unlinkedRows = useMemo(
+    () =>
+      filteredUnlinked.flatMap((entry) =>
+        entry.mentions.map((mention) => ({ entry, mention })),
+      ),
+    [filteredUnlinked],
+  );
 
   // An entry's height: heading (~28px) + one ~24px row per mention + padding.
   const estimateSize = (index: number) =>
@@ -52,7 +82,31 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
     paddingStart: 4,
     paddingEnd: 4,
   });
+  const unlinkedVirtualizer = useVirtualizer({
+    count: unlinkedRows.length,
+    getScrollElement: () => unlinkedParentRef.current,
+    estimateSize: () => 48,
+    overscan: 6,
+  });
 
+  async function handleLinkMention(
+    path: string,
+    mention: BacklinkMention,
+  ): Promise<void> {
+    setLinkError(null);
+    setLinking(true);
+    try {
+      if (!(await onLinkMention(path, mention))) {
+        setLinkError(
+          "Mention changed or editor unavailable. Reopen and retry.",
+        );
+      }
+    } catch (error) {
+      setLinkError(String(error));
+    } finally {
+      setLinking(false);
+    }
+  }
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Header */}
@@ -66,33 +120,36 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
             Backlinks
           </span>
         </div>
-        {backlinks.length > 0 && (
+        {(backlinks.length > 0 || unlinkedMentions.length > 0) && (
           <Badge
             variant="outline"
             className="px-1.5 text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums border-[var(--sat-layout-border)]"
           >
-            {backlinks.length}
+            {backlinks.length + unlinkedMentions.length}
           </Badge>
         )}
       </div>
 
-      {backlinks.length > 1 && (
+      {(backlinks.length > 1 || unlinkedMentions.length > 1) && (
         <div className="px-2 pb-1.5 shrink-0">
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter backlinks…"
+            placeholder="Filter mentions…"
             aria-label="Filter backlinks"
             className="h-7 w-full rounded bg-[var(--sat-surface-1)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
           />
         </div>
       )}
       <Separator className="bg-[var(--sat-layout-border)]" />
+      <p className="px-3 py-1 text-[11px] font-semibold text-[var(--sat-text-muted)] uppercase tracking-wide shrink-0">
+        Linked Mentions
+      </p>
 
       {/* List */}
       <div
         ref={parentRef}
-        className="flex-1 overflow-auto px-1 py-1"
+        className="min-h-0 flex-1 overflow-auto px-1 py-1"
         data-testid="backlinks-list"
       >
         {backlinks.length === 0 ? (
@@ -187,6 +244,84 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       </ul>
                     )}
                   </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <Separator className="bg-[var(--sat-layout-border)]" />
+      <p className="px-3 py-1 text-[11px] font-semibold text-[var(--sat-text-muted)] uppercase tracking-wide shrink-0">
+        Unlinked Mentions
+      </p>
+      {linkError && (
+        <p
+          role="alert"
+          className="px-3 py-1 text-xs text-[var(--sat-state-error)]"
+        >
+          {linkError}
+        </p>
+      )}
+      <div
+        ref={unlinkedParentRef}
+        className="min-h-0 flex-1 overflow-auto px-1 py-1"
+        data-testid="unlinked-mentions-list"
+      >
+        {unlinkedRows.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-[var(--sat-text-muted)]">
+            No unlinked mentions.
+          </p>
+        ) : (
+          <div
+            style={{
+              height: unlinkedVirtualizer.getTotalSize(),
+              position: "relative",
+            }}
+          >
+            {unlinkedVirtualizer.getVirtualItems().map((vItem) => {
+              const { entry, mention } = unlinkedRows[vItem.index];
+              return (
+                <div
+                  key={`${entry.path}:${mention.line}`}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: vItem.size,
+                    transform: `translateY(${vItem.start}px)`,
+                  }}
+                  className="flex items-center gap-1 px-1.5"
+                >
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => onOpenNote(entry.path, mention.line)}
+                          className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
+                        >
+                          <span className="truncate">{mention.excerpt}</span>
+                        </Button>
+                      }
+                    />
+                    <TooltipContent side="right">
+                      {entry.name} · Line {mention.line}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={!mention.matchText || linking}
+                    aria-label={`Link mention in ${entry.name}`}
+                    onClick={() => void handleLinkMention(entry.path, mention)}
+                    className="h-7 shrink-0 px-2 text-xs text-[var(--sat-accent-primary)]"
+                  >
+                    Link
+                  </Button>
                 </div>
               );
             })}
