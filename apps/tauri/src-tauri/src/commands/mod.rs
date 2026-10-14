@@ -23,6 +23,7 @@ pub mod tasks;
 pub mod templates;
 pub mod vault;
 pub mod vault_registry;
+pub mod fonts;
 pub mod workspace;
 
 pub use bookmarks::{load_bookmarks, save_bookmarks};
@@ -71,3 +72,4 @@ pub use workspace::{
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};
+pub use fonts::get_system_fonts;

@@ -5,7 +5,7 @@ import type { DecorationCollector, DecorationContext } from "./types";
 export const TABLES_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-table": {
     fontFamily:
-      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+      "var(--sat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace)",
     fontSize: "0.9em",
   },
   ".cm-line.cm-live-table-header": {

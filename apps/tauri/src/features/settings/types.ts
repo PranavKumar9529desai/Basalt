@@ -20,7 +20,8 @@ export type SettingControlType =
   | "number" // Number input
   | "dropdown" // Select dropdown
   | "slider" // Range slider
-  | "color"; // Accent color swatch picker
+  | "color" // Accent color swatch picker
+  | "font"; // Installed system font picker
 
 export interface SettingOption {
   label: string;

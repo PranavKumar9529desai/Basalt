@@ -75,10 +75,23 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
   {
     key: "fontFamily",
     name: "Interface font",
-    description: "Customize the font used for the interface and editor.",
-    type: "text",
-    placeholder: "Inter, sans-serif",
-    keywords: ["font", "typography"],
+    description: "Font used for the application interface.",
+    type: "font",
+    keywords: ["font", "interface", "typography"],
+  },
+  {
+    key: "textFontFamily",
+    name: "Text font",
+    description: "Font used for note text and reading views.",
+    type: "font",
+    keywords: ["font", "text", "prose", "typography"],
+  },
+  {
+    key: "monospaceFontFamily",
+    name: "Monospace font",
+    description: "Font used for code and other monospaced text.",
+    type: "font",
+    keywords: ["font", "monospace", "code", "typography"],
   },
   {
     key: "fontSize",

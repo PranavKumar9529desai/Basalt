@@ -169,7 +169,7 @@ export const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
   },
   ".cm-plugin-block-body": {
     margin: 0,
-    fontFamily: "var(--sat-editor-monospace, monospace)",
+    fontFamily: "var(--sat-font-mono, monospace)",
     whiteSpace: "pre-wrap",
   },
 });

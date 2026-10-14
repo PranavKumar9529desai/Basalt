@@ -57,7 +57,7 @@ export function buildPrintStyles(options: ExportOptions): string {
     }
     #export-preview-container {
       visibility: hidden;
-      font-family: var(--sat-font-prose, "Inter", -apple-system, sans-serif);
+      font-family: var(--sat-font-prose, var(--sat-font-sans));
       font-size: ${options.fontSize}px;
       line-height: 1.7;
       color: var(--sat-text-primary, #1a1a1a);

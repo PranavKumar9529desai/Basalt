@@ -20,14 +20,16 @@ Comprehensive reference of all configurable settings in Basalt, organized by cat
 
 ## Appearance
 
-| Key                    | Type     | Default              | Description                                                                     |
-| :--------------------- | :------- | :------------------- | :------------------------------------------------------------------------------ |
-| `theme`                | `string` | `"dark"`             | Active theme name (`dark`, `light`, `nord`, `solarized`, etc.)                  |
-| `themeTransitionShape` | `string` | `"circle"`           | Geometric mask shape during theme switch (`circle`, `diamond`, `hexagon`, etc.) |
-| `accentColor`          | `string` | `""` (theme default) | Custom hex or HSL accent override                                               |
-| `fontFamily`           | `string` | `""` (Inter default) | Interface font family override                                                  |
-| `fontSize`             | `number` | `14`                 | Base interface font size in pixels                                              |
-| `zoomLevel`            | `number` | `100`                | Interface zoom percentage                                                       |
+| Key                    | Type     | Default                            | Description                                                                     |
+| :--------------------- | :------- | :--------------------------------- | :------------------------------------------------------------------------------ |
+| `theme`                | `string` | `"dark"`                           | Active theme name (`dark`, `light`, `nord`, `solarized`, etc.)                  |
+| `themeTransitionShape` | `string` | `"circle"`                         | Geometric mask shape during theme switch (`circle`, `diamond`, `hexagon`, etc.) |
+| `accentColor`          | `string` | `""` (theme default)               | Custom hex or HSL accent override                                               |
+| `fontFamily`           | `string` | `""` (Inter default)               | Interface font family override                                                  |
+| `textFontFamily`       | `string` | `""` (interface font)              | Note prose and reading-view font override                                       |
+| `monospaceFontFamily`  | `string` | `""` (theme monospace stack)       | Code and other monospaced font override                                         |
+| `fontSize`             | `number` | `14`                               | Base interface font size in pixels                                              |
+| `zoomLevel`            | `number` | `100`                              | Interface zoom percentage                                                       |
 
 ---
 

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSettingsStore, writeSetting } from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
 import {
+  SettingFontPicker,
   SettingColor,
   SettingDropdown,
   SettingInput,
@@ -143,6 +144,16 @@ function SettingRow({ spec, query }: { spec: SettingItemSpec; query: string }) {
           onValueChange={(v) => commit(v)}
           options={spec.options ?? []}
           disabled={disabled}
+        />
+      );
+      break;
+    case "font":
+      control = (
+        <SettingFontPicker
+          value={String(value ?? "")}
+          onValueChange={commit}
+          disabled={disabled}
+          label={spec.name}
         />
       );
       break;

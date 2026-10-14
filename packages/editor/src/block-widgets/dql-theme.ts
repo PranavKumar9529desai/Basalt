@@ -19,7 +19,7 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-dql-error": {
     color: "var(--sat-state-error, #ef4444)",
-    fontFamily: "var(--font-mono, monospace)",
+    fontFamily: "var(--sat-font-mono, monospace)",
     fontSize: "0.85em",
     padding: "0.5em",
     backgroundColor: "var(--sat-surface-2, #1e1e2e)",

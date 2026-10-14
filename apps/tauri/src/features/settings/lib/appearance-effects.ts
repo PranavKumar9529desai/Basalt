@@ -29,6 +29,8 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 export function AppearanceEffects() {
   const accentColor = useSetting("accentColor");
   const fontFamily = useSetting("fontFamily");
+  const textFontFamily = useSetting("textFontFamily");
+  const monospaceFontFamily = useSetting("monospaceFontFamily");
   const fontSize = useSetting("fontSize");
   const zoomLevel = useSetting("zoomLevel");
   // useLayoutEffect (not useEffect): these CSS custom-property writes must
@@ -46,15 +48,21 @@ export function AppearanceEffects() {
     }
   }, [accentColor]);
 
-  // Interface font override; empty restores the theme's default.
+  // Empty overrides restore the theme defaults and prose inherits the interface font.
   useLayoutEffect(() => {
     const style = document.documentElement.style;
-    if (fontFamily.trim()) {
-      style.setProperty("--sat-font-sans", fontFamily);
-    } else {
-      style.removeProperty("--sat-font-sans");
+    for (const [property, family] of [
+      ["--sat-font-sans", fontFamily],
+      ["--sat-font-prose", textFontFamily],
+      ["--sat-font-mono", monospaceFontFamily],
+    ] as const) {
+      if (family.trim()) {
+        style.setProperty(property, family);
+      } else {
+        style.removeProperty(property);
+      }
     }
-  }, [fontFamily]);
+  }, [fontFamily, textFontFamily, monospaceFontFamily]);
 
   // Base font size: scale rem-based sizing proportionally around the
   // 14px default (root 16px today ⇔ fontSize 14 — so the default is

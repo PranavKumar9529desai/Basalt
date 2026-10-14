@@ -106,6 +106,10 @@ const DEFAULTS = {
   accentColor: "" as string,
   /** Interface font family override; empty = token default (Appearance). */
   fontFamily: "" as string,
+  /** Note prose font family override; empty = use the interface font. */
+  textFontFamily: "" as string,
+  /** Monospace font family override; empty = token default (Appearance). */
+  monospaceFontFamily: "" as string,
   /** Base interface font size in px (Appearance). */
   fontSize: 14 as number,
   /** Interface zoom percentage (Appearance). */

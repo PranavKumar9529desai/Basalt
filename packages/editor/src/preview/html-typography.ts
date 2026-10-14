@@ -10,7 +10,7 @@
 export const HTML_TYPOGRAPHY_CSS = `
 .sat-html {
   color: var(--sat-text-primary, #e2e8f0);
-  font-family: var(--sat-font-sans, Inter, system-ui, sans-serif);
+  font-family: var(--sat-font-prose, var(--sat-font-sans));
   font-size: 1em;
   line-height: 1.65;
   box-sizing: border-box;

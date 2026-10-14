@@ -31,7 +31,7 @@ const baseTheme = EditorView.theme({
     // Obsidian file-margins: 32px padding with stable scrollbar gutter
     padding: "32px",
     scrollbarGutter: "stable",
-    fontFamily: "var(--sat-font-sans)",
+    fontFamily: "var(--sat-font-prose, var(--sat-font-sans))",
   },
   // Scroller-injected inline title (ADR-016): the scroller is a flex row by
   // default; column direction stacks the title slot above the content so it
