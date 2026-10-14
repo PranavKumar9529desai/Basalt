@@ -16,10 +16,7 @@ import { commandService } from "@workspace/commands";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
-import {
-  useFileRecoveryModalStore,
-  useVaultSwitcherStore,
-} from "../../features/vault";
+import { useVaultModalStore } from "../../features/vault";
 import { resolveActiveTab } from "../activeEditor";
 
 commandService.registerCommand(
@@ -169,10 +166,10 @@ commandService.registerCommand("tags:delete", () => {
 
 commandService.registerCommand("vault:file-recovery", () => {
   const tab = resolveActiveTab();
-  useFileRecoveryModalStore.getState().open(tab?.path ?? null);
+  useVaultModalStore.getState().openRecovery(tab?.path ?? null);
 });
 
 commandService.registerCommand("vault:switch", () => {
-  useVaultSwitcherStore.getState().open();
+  useVaultModalStore.getState().openSwitcher();
 });
 

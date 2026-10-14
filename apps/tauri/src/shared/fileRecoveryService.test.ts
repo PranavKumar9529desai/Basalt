@@ -81,8 +81,8 @@ describe("fileRecoveryService", () => {
     });
 
     const mockController = {
-      activeTab: () => mockTab,
-      isDirty: vi.fn().mockReturnValue(true),
+      getDirtyIds: () => new Set(["tab-1"]),
+      getTabPath: (id: string) => (id === "tab-1" ? "notes/draft.md" : null),
       getTabDocText: vi.fn().mockReturnValue("# Unsaved Work"),
     } as unknown as EditorController;
 

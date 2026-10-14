@@ -1,6 +1,4 @@
 import type { FC } from "react";
-import { useEffect, useState, useMemo } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import {
   IconHistory,
   IconSearch,
@@ -15,127 +13,42 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { basename } from "@workspace/ui";
-import type { FileRecoveryMeta } from "../types";
+import { useFileRecovery } from "../hooks/useFileRecovery";
 
 export interface FileRecoveryModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialPath?: string | null;
+  onRestored?: (path: string) => void;
 }
 
 export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
   open,
   onOpenChange,
   initialPath,
+  onRestored,
 }) => {
-  const [paths, setPaths] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [snapshots, setSnapshots] = useState<FileRecoveryMeta[]>([]);
-  const [selectedSnapshot, setSelectedSnapshot] =
-    useState<FileRecoveryMeta | null>(null);
-  const [previewContent, setPreviewContent] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isRestoring, setIsRestoring] = useState(false);
-
-  // Load all paths on modal open
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    invoke<string[]>("list_all_file_recovery_paths")
-      .then((all) => {
-        if (cancelled) return;
-        setPaths(all);
-        const resolved =
-          initialPath && all.includes(initialPath)
-            ? initialPath
-            : all.length > 0
-              ? all[0]
-              : "";
-        setSelectedPath(resolved);
-      })
-      .catch((err) => {
-        console.error("[FileRecoveryModal] Failed to list paths:", err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, initialPath]);
-
-  // Load snapshots when selected path changes
-  useEffect(() => {
-    if (!open || !selectedPath) {
-      setSnapshots([]);
-      setSelectedSnapshot(null);
-      setPreviewContent(null);
-      return;
-    }
-    let cancelled = false;
-    setIsLoading(true);
-    invoke<FileRecoveryMeta[]>("list_file_recovery_snapshots", {
-      path: selectedPath,
-    })
-      .then((list) => {
-        if (cancelled) return;
-        setSnapshots(list);
-        setSelectedSnapshot(list.length > 0 ? list[0] : null);
-      })
-      .catch((err) => {
-        console.error("[FileRecoveryModal] Failed to load snapshots:", err);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, selectedPath]);
-
-  // Load snapshot preview content
-  useEffect(() => {
-    if (!open || !selectedPath || !selectedSnapshot) {
-      setPreviewContent(null);
-      return;
-    }
-    let cancelled = false;
-    invoke<string | null>("get_file_recovery_snapshot", {
-      path: selectedPath,
-      timestamp: selectedSnapshot.timestamp,
-    })
-      .then((content) => {
-        if (cancelled) return;
-        setPreviewContent(content);
-      })
-      .catch((err) => {
-        console.error(
-          "[FileRecoveryModal] Failed to get snapshot content:",
-          err,
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, selectedPath, selectedSnapshot]);
-
-  const filteredPaths = useMemo(() => {
-    if (!searchQuery) return paths;
-    const q = searchQuery.toLowerCase();
-    return paths.filter((p) => p.toLowerCase().includes(q));
-  }, [paths, searchQuery]);
+  const {
+    filteredPaths,
+    selectedPath,
+    setSelectedPath,
+    searchQuery,
+    setSearchQuery,
+    snapshots,
+    selectedSnapshot,
+    setSelectedSnapshot,
+    previewContent,
+    isLoading,
+    isRestoring,
+    restoreSnapshot,
+  } = useFileRecovery(open, initialPath);
 
   const handleRestore = async () => {
     if (!selectedPath || previewContent === null) return;
-    setIsRestoring(true);
-    try {
-      await invoke("save_note", {
-        path: selectedPath,
-        content: previewContent,
-      });
+    const ok = await restoreSnapshot(selectedPath, previewContent);
+    if (ok) {
+      onRestored?.(selectedPath);
       onOpenChange(false);
-    } catch (err) {
-      console.error("[FileRecoveryModal] Failed to restore note:", err);
-    } finally {
-      setIsRestoring(false);
     }
   };
 
@@ -156,14 +69,17 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
 
   const formatPathDisplay = (fullPath: string) => {
     const name = basename(fullPath);
-    const dir = fullPath.slice(0, Math.max(0, fullPath.length - name.length - 1));
+    const dir = fullPath.slice(
+      0,
+      Math.max(0, fullPath.length - name.length - 1),
+    );
     return { name, dir };
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="bg-black/60 backdrop-blur-xs"
+        overlayClassName="bg-[color-mix(in_srgb,var(--sat-text-inverse)_40%,transparent)]"
         showCloseButton={false}
         aria-label="File Recovery"
         className="flex h-[82vh] w-[88vw] min-h-[520px] min-w-[780px] max-w-[1140px] flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-none"
@@ -179,7 +95,8 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 File Recovery
               </h2>
               <p className="text-xs text-[var(--sat-text-secondary)]">
-                Inspect and restore automated version snapshots for notes in your vault
+                Inspect and restore automated version snapshots for notes in your
+                vault
               </p>
             </div>
           </div>
@@ -236,8 +153,13 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-1.5 w-full">
-                        <IconFileText size={13} className="shrink-0 opacity-70" />
-                        <span className="truncate flex-1 font-medium">{name}</span>
+                        <IconFileText
+                          size={13}
+                          className="shrink-0 opacity-70"
+                        />
+                        <span className="truncate flex-1 font-medium">
+                          {name}
+                        </span>
                       </div>
                       {dir && (
                         <span className="text-[10px] text-[var(--sat-text-muted)] truncate w-full pl-5">
@@ -267,7 +189,8 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
             <ScrollArea className="flex-1 min-h-0">
               <div className="p-2 space-y-1">
                 {snapshots.map((snap) => {
-                  const isSelected = selectedSnapshot?.timestamp === snap.timestamp;
+                  const isSelected =
+                    selectedSnapshot?.timestamp === snap.timestamp;
                   return (
                     <Button
                       key={snap.timestamp}
@@ -293,14 +216,17 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                         </Badge>
                       </div>
                       <span className="text-[10px] text-[var(--sat-text-muted)] pl-4">
-                        {(snap.size_bytes / 1024).toFixed(1)} KB ({snap.size_bytes.toLocaleString()} bytes)
+                        {(snap.size_bytes / 1024).toFixed(1)} KB (
+                        {snap.size_bytes.toLocaleString()} bytes)
                       </span>
                     </Button>
                   );
                 })}
                 {snapshots.length === 0 && (
                   <div className="p-6 text-xs text-[var(--sat-text-muted)] italic text-center">
-                    {isLoading ? "Loading snapshots..." : "No snapshots recorded yet."}
+                    {isLoading
+                      ? "Loading snapshots..."
+                      : "No snapshots recorded yet."}
                   </div>
                 )}
               </div>
@@ -315,14 +241,19 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                   {selectedPath ? basename(selectedPath) : "Preview"}
                 </span>
                 {selectedSnapshot && (
-                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                  <Badge
+                    variant="secondary"
+                    className="text-[10px] px-1.5 py-0"
+                  >
                     {selectedSnapshot.reason}
                   </Badge>
                 )}
               </div>
               {selectedSnapshot && (
                 <span className="text-xs text-[var(--sat-text-muted)] shrink-0 font-mono">
-                  {new Date(selectedSnapshot.timestamp * 1000).toLocaleString()}
+                  {new Date(
+                    selectedSnapshot.timestamp * 1000,
+                  ).toLocaleString()}
                 </span>
               )}
             </div>
@@ -335,7 +266,9 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 <div className="h-full flex flex-col items-center justify-center gap-2 p-8 text-center text-[var(--sat-text-muted)]">
                   <IconFileText size={32} className="opacity-40" />
                   <p className="text-xs italic">
-                    {selectedSnapshot ? "Loading preview..." : "Select a snapshot to preview contents"}
+                    {selectedSnapshot
+                      ? "Loading preview..."
+                      : "Select a snapshot to preview contents"}
                   </p>
                 </div>
               )}
@@ -348,7 +281,10 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
           <div className="text-xs text-[var(--sat-text-muted)] flex items-center gap-2">
             {selectedSnapshot && (
               <span>
-                Snapshot size: <strong className="text-[var(--sat-text-primary)] font-medium">{selectedSnapshot.size_bytes.toLocaleString()} bytes</strong>
+                Snapshot size:{" "}
+                <strong className="text-[var(--sat-text-primary)] font-medium">
+                  {selectedSnapshot.size_bytes.toLocaleString()} bytes
+                </strong>
               </span>
             )}
           </div>
@@ -365,7 +301,9 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
               type="button"
               variant="default"
               size="sm"
-              disabled={!selectedSnapshot || previewContent === null || isRestoring}
+              disabled={
+                !selectedSnapshot || previewContent === null || isRestoring
+              }
               onClick={handleRestore}
               className="gap-1.5"
             >

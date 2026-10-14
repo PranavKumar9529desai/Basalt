@@ -9,7 +9,6 @@ export interface TabEphemeralState {
   scrollLeft?: number;
   cursor?: { line: number; ch: number };
   selection?: { anchor: number; head: number };
-  [key: string]: unknown;
 }
 
 export interface OpenableTabInput {

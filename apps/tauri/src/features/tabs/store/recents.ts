@@ -4,9 +4,10 @@ import {
   DEFAULT_RECENT_QUOTAS,
   type RecentQuotas,
 } from "../lib/recentQuota";
+export { DEFAULT_RECENT_QUOTAS };
 
 /** Bound on the recent-files LRU (ticket T4). */
-export const RECENT_FILES_MAX = 20;
+export const RECENT_FILES_MAX = 55;
 
 const STORAGE_KEY = "basalt.recent-files";
 
@@ -28,7 +29,7 @@ export interface RecentFilesState {
 export function pushRecentPath(
   paths: readonly string[],
   path: string,
-  quotas: RecentQuotas = { ...DEFAULT_RECENT_QUOTAS, md: RECENT_FILES_MAX },
+  quotas: RecentQuotas = DEFAULT_RECENT_QUOTAS,
 ): string[] {
   return collectRecentPath(paths, path, quotas);
 }

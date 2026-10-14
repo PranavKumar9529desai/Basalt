@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  RECENT_FILES_MAX,
+  DEFAULT_RECENT_QUOTAS,
   pruneRecentPaths,
   pushRecentPath,
   useRecentsStore,
@@ -26,13 +26,13 @@ describe("pushRecentPath", () => {
 
   it("bounds the list at the LRU maximum", () => {
     const full = Array.from(
-      { length: RECENT_FILES_MAX },
+      { length: DEFAULT_RECENT_QUOTAS.md },
       (_, i) => `/vault/${i}.md`,
     );
     const next = pushRecentPath(full, "/vault/new.md");
-    expect(next).toHaveLength(RECENT_FILES_MAX);
+    expect(next).toHaveLength(DEFAULT_RECENT_QUOTAS.md);
     expect(next[0]).toBe("/vault/new.md");
-    expect(next).not.toContain(`/vault/${RECENT_FILES_MAX - 1}.md`);
+    expect(next).not.toContain(`/vault/${DEFAULT_RECENT_QUOTAS.md - 1}.md`);
   });
 });
 

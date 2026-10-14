@@ -6,7 +6,6 @@ import { IconFileText } from "@tabler/icons-react";
 export interface DeferredViewProps {
   tabId: string;
   title: string;
-  leafType?: string;
 }
 
 export const DeferredView: FC<DeferredViewProps> = ({ tabId, title }) => {

@@ -14,17 +14,17 @@ import {
 import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
 import { useTaskModalStore } from "../features/tasks";
-import { getPendingPasteAs, subscribePasteAsPicker } from "../features/editor";
+import {
+  editorControllerRegistry,
+  getPendingPasteAs,
+  subscribePasteAsPicker,
+} from "../features/editor";
 import {
   PluginModalDialog,
   PluginNoticeContainer,
   PluginPromptDialog,
 } from "../features/plugins";
-import {
-  IndexingProgressToast,
-  useFileRecoveryModalStore,
-  useVaultSwitcherStore,
-} from "../features/vault";
+import { IndexingProgressToast, useVaultModalStore } from "../features/vault";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
@@ -181,22 +181,18 @@ export function Overlays({
     const type = targetNode.kind === "folder" ? "folder" : "file";
     void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
-  const isFileRecoveryOpen = useFileRecoveryModalStore((s) => s.isOpen);
-  const fileRecoveryPath = useFileRecoveryModalStore((s) => s.initialPath);
-  const closeFileRecovery = useCallback(
-    (open: boolean) => {
-      if (!open) useFileRecoveryModalStore.getState().close();
-    },
-    [],
-  );
-  const isVaultSwitcherOpen = useVaultSwitcherStore((s) => s.isOpen);
-  const closeVaultSwitcher = useCallback(
-    (open: boolean) => {
-      if (!open) useVaultSwitcherStore.getState().close();
-    },
-    [],
-  );
-
+  const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
+  const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
+  const closeFileRecovery = useCallback((open: boolean) => {
+    if (!open) useVaultModalStore.getState().closeRecovery();
+  }, []);
+  const handleRecoveryRestored = useCallback((path: string) => {
+    editorControllerRegistry.syncFileRestored(path);
+  }, []);
+  const isVaultSwitcherOpen = useVaultModalStore((s) => s.isSwitcherOpen);
+  const closeVaultSwitcher = useCallback((open: boolean) => {
+    if (!open) useVaultModalStore.getState().closeSwitcher();
+  }, []);
   return (
     <>
       <FileTreeContextMenu
@@ -267,6 +263,7 @@ export function Overlays({
             open={isFileRecoveryOpen}
             onOpenChange={closeFileRecovery}
             initialPath={fileRecoveryPath}
+            onRestored={handleRecoveryRestored}
           />
         )}
         {isVaultSwitcherOpen && (

@@ -428,6 +428,25 @@ export class EditorController {
     return state ? state.doc.toString() : null;
   }
 
+  getTabPath(tabId: string): string | null {
+    if (this.currentTab?.id === tabId) return this.currentTab.path;
+    return this.tabMetaRef.get(tabId)?.path ?? null;
+  }
+
+  reloadTabContent(path: string) {
+    if (this.currentTab?.path === path) {
+      void this.reloadActiveFromDisk();
+    } else {
+      for (const [id, meta] of this.tabMetaRef.entries()) {
+        if (meta.path === path) {
+          this.discardCachedState(id);
+          this.dirtyRef.delete(id);
+          this.services.markTabDirty(id, false);
+        }
+      }
+    }
+  }
+
   /** Drop a tab's cached editor state so its next open performs a real cold
    *  read. Closures between reps don't prune the fixture tab's cache (the
    *  note-open bench relies on this to force every rep to cold-open). */

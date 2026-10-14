@@ -54,30 +54,29 @@ const lastSnapshots = new Map<string, { timestamp: number; text: string }>();
  */
 export async function tickFileRecoverySnapshots(): Promise<void> {
   editorControllerRegistry.forEach((controller) => {
-    const active = controller.activeTab();
-    if (!active?.id || !active.path) return;
+    const dirtyIds = controller.getDirtyIds();
+    for (const tabId of dirtyIds) {
+      const tabPath = controller.getTabPath(tabId);
+      if (!tabPath) continue;
 
-    const isDirty = controller.isDirty(active.id);
-    if (!isDirty) return;
+      const content = controller.getTabDocText(tabId);
+      if (content === null || content === undefined) continue;
 
-    const content = controller.getTabDocText(active.id);
-    if (!content) return;
+      const previous = lastSnapshots.get(tabPath);
+      if (previous && previous.text === content) continue;
 
-    const tabPath = active.path;
-    const previous = lastSnapshots.get(tabPath);
-    if (previous && previous.text === content) return;
-
-    fileRecoveryService
-      .saveSnapshot(tabPath, content, "autosave")
-      .then((ts) => {
-        lastSnapshots.set(tabPath, { timestamp: ts, text: content });
-      })
-      .catch((err) => {
-        console.error(
-          `[fileRecoveryService] Failed to snapshot ${tabPath}:`,
-          err,
-        );
-      });
+      fileRecoveryService
+        .saveSnapshot(tabPath, content, "autosave")
+        .then((ts) => {
+          lastSnapshots.set(tabPath, { timestamp: ts, text: content });
+        })
+        .catch((err) => {
+          console.error(
+            `[fileRecoveryService] Failed to snapshot ${tabPath}:`,
+            err,
+          );
+        });
+    }
   });
 }
 

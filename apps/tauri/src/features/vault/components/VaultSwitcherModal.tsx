@@ -1,7 +1,4 @@
 import type { FC } from "react";
-import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { useRouter } from "@tanstack/react-router";
 import {
   IconFolder,
   IconFolderPlus,
@@ -13,7 +10,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Badge } from "@workspace/ui/components/ui/badge";
-import type { VaultRegistryEntry } from "../types";
+import { useVaultSwitcher } from "../hooks/useVaultSwitcher";
 
 export interface VaultSwitcherModalProps {
   open: boolean;
@@ -26,65 +23,31 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
   onOpenChange,
   currentVaultPath,
 }) => {
-  const router = useRouter();
-  const [vaults, setVaults] = useState<VaultRegistryEntry[]>([]);
-  const [isSwitching, setIsSwitching] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    invoke<VaultRegistryEntry[]>("list_vaults")
-      .then((list) => {
-        if (!cancelled) setVaults(list);
-      })
-      .catch((err) => {
-        console.error("[VaultSwitcherModal] Failed to list vaults:", err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
+  const {
+    vaults,
+    isSwitching,
+    switchVault,
+    openFolderDialog,
+    removeVault,
+  } = useVaultSwitcher(open);
 
   const handleSwitch = async (path: string) => {
     if (path === currentVaultPath) {
       onOpenChange(false);
       return;
     }
-    setIsSwitching(true);
-    try {
-      await invoke("set_vault", { path });
-      await router.invalidate();
-      onOpenChange(false);
-    } catch (err) {
-      console.error("[VaultSwitcherModal] Failed to switch vault:", err);
-    } finally {
-      setIsSwitching(false);
-    }
+    const ok = await switchVault(path);
+    if (ok) onOpenChange(false);
   };
 
   const handleOpenFolder = async () => {
-    try {
-      const chosen = await invoke<string | null>("open_vault_dialog");
-      if (!chosen) return;
-      setIsSwitching(true);
-      await invoke("set_vault", { path: chosen });
-      await router.invalidate();
-      onOpenChange(false);
-    } catch (err) {
-      console.error("[VaultSwitcherModal] Failed to open folder:", err);
-    } finally {
-      setIsSwitching(false);
-    }
+    const ok = await openFolderDialog();
+    if (ok) onOpenChange(false);
   };
 
   const handleRemove = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    try {
-      await invoke<boolean>("remove_vault", { id });
-      setVaults((prev) => prev.filter((v) => v.id !== id));
-    } catch (err) {
-      console.error("[VaultSwitcherModal] Failed to remove vault:", err);
-    }
+    await removeVault(id);
   };
 
   const formatLastOpened = (ts: number) => {
@@ -105,7 +68,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="bg-black/60 backdrop-blur-xs"
+        overlayClassName="bg-[color-mix(in_srgb,var(--sat-text-inverse)_40%,transparent)]"
         showCloseButton={false}
         aria-label="Manage Vaults"
         className="flex h-[560px] w-[90vw] min-w-[540px] max-w-[680px] flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-none"

@@ -329,7 +329,7 @@ impl WorkspaceDb {
         let record = serde_json::from_slice::<FileRecoverySnapshot>(entry.value())?;
         Ok(Some(record.content))
     }
-    pub fn list_all_file_recovery_paths(&self) -> Result<Vec<String>, WorkspaceDbError> {
+    pub(crate) fn list_all_file_recovery_paths(&self) -> Result<Vec<String>, WorkspaceDbError> {
         let read_txn = self
             .db
             .begin_read()
@@ -351,7 +351,7 @@ impl WorkspaceDb {
         Ok(paths.into_iter().collect())
     }
 
-    pub fn purge_expired_file_recovery_snapshots(
+    pub(crate) fn purge_expired_file_recovery_snapshots(
         &self,
         max_age_secs: u64,
     ) -> Result<usize, WorkspaceDbError> {

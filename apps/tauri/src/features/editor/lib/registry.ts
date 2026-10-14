@@ -38,6 +38,12 @@ class EditorControllerRegistry {
     this.controllers.forEach((controller, paneId) => fn(controller, paneId));
   }
 
+  syncFileRestored(path: string): void {
+    this.controllers.forEach((controller) => {
+      controller.reloadTabContent(path);
+    });
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

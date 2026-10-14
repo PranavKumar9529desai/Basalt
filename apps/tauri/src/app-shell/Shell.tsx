@@ -241,11 +241,7 @@ function Workspace() {
                 }
               >
                 {tab.isDeferred ? (
-                  <DeferredView
-                    tabId={tab.id}
-                    title={tab.title}
-                    leafType={tab.leafType}
-                  />
+                  <DeferredView tabId={tab.id} title={tab.title} />
                 ) : (
                   <LeafComponent tab={tab} paneId={ctx.paneId} />
                 )}
