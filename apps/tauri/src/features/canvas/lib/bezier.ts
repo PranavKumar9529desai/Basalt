@@ -182,24 +182,29 @@ function directBezier(
   };
 }
 
+interface CanvasEdgeAnchor {
+  id: string;
+  point: XYPosition;
+  side: Side;
+}
+
 export function createCanvasBezier(
-  source: XYPosition,
-  sourceSide: Side,
-  target: XYPosition,
-  targetSide: Side,
+  source: CanvasEdgeAnchor,
+  target: CanvasEdgeAnchor,
   obstacles: CanvasNodeObstacle[] = [],
-  sourceId?: string,
-  targetId?: string,
 ) {
   const maxHandleLength = Math.min(
     MAX_HANDLE_LENGTH,
     Math.max(
       MIN_HANDLE_LENGTH,
-      Math.hypot(target.x - source.x, target.y - source.y) / 2,
+      Math.hypot(
+        target.point.x - source.point.x,
+        target.point.y - source.point.y,
+      ) / 2,
     ),
   );
   const relevantObstacles = obstacles.filter(
-    (obstacle) => obstacle.id !== sourceId && obstacle.id !== targetId,
+    (obstacle) => obstacle.id !== source.id && obstacle.id !== target.id,
   );
   const lengths = [maxHandleLength];
   for (let length = maxHandleLength - 10; length > MIN_HANDLE_LENGTH; length -= 10) {
@@ -210,20 +215,25 @@ export function createCanvasBezier(
   }
 
   let fallback = directBezier(
-    source,
-    controlPoint(source, sourceSide, MIN_HANDLE_LENGTH),
-    target,
-    controlPoint(target, targetSide, MIN_HANDLE_LENGTH),
+    source.point,
+    controlPoint(source.point, source.side, MIN_HANDLE_LENGTH),
+    target.point,
+    controlPoint(target.point, target.side, MIN_HANDLE_LENGTH),
   );
   for (const handleLength of lengths) {
-    const sourceControl = controlPoint(source, sourceSide, handleLength);
-    const targetControl = controlPoint(target, targetSide, handleLength);
-    const direct = directBezier(source, sourceControl, target, targetControl);
+    const sourceControl = controlPoint(source.point, source.side, handleLength);
+    const targetControl = controlPoint(target.point, target.side, handleLength);
+    const direct = directBezier(
+      source.point,
+      sourceControl,
+      target.point,
+      targetControl,
+    );
     fallback = direct;
     if (
       !relevantObstacles.some((obstacle) =>
         controlBoundsIntersectObstacle(
-          [source, sourceControl, targetControl, target],
+          [source.point, sourceControl, targetControl, target.point],
           obstacle,
         ),
       )
@@ -233,7 +243,13 @@ export function createCanvasBezier(
 
     const route = findCanvasRoute(sourceControl, targetControl, relevantObstacles);
     if (route) {
-      return routedPath(source, sourceControl, target, targetControl, route);
+      return routedPath(
+        source.point,
+        sourceControl,
+        target.point,
+        targetControl,
+        route,
+      );
     }
   }
 

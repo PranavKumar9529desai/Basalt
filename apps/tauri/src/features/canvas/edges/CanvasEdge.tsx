@@ -19,13 +19,17 @@ function CanvasEdgeInner({
   data,
 }: EdgeProps) {
   const { path: edgePath, labelX, labelY } = createCanvasBezier(
-    { x: sourceX, y: sourceY },
-    sourcePosition,
-    { x: targetX, y: targetY },
-    targetPosition,
+    {
+      id: source,
+      point: { x: sourceX, y: sourceY },
+      side: sourcePosition,
+    },
+    {
+      id: target,
+      point: { x: targetX, y: targetY },
+      side: targetPosition,
+    },
     (data?.canvasObstacles as CanvasNodeObstacle[] | undefined) ?? [],
-    source,
-    target,
   );
 
   const strokeColor =

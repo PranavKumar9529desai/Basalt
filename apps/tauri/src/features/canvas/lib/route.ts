@@ -91,7 +91,7 @@ export function findCanvasRoute(
   end: XYPosition,
   obstacles: CanvasNodeObstacle[],
 ): XYPosition[] | null {
-  // ponytail: compressed-grid A* avoids dense raster allocations; use a spatial index if rectangle scans become hot at larger scales.
+  // Coordinate compression avoids raster-sized allocations; dense layouts can still expand O(n²) grid intersections.
   const rects = obstacles.map((rect) => ({
     ...rect,
     x: rect.x - ROUTE_CLEARANCE,
