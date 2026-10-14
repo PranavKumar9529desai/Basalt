@@ -208,6 +208,46 @@ pub struct AppState {
     /// Persistent, connection-cached VaultDb handle (ADR-038). Avoids re-opening
     /// redb from disk on every autosave.
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
+    /// Persistent workspace database handle for the active vault (ADR-056).
+    /// This is deliberately separate from the disposable VaultDb index cache.
+    pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
+}
+
+impl AppState {
+    /// Open and retain the workspace database for `vault_path`. The caller
+    /// owns the vault switch ordering and should clear this handle first when
+    /// switching away from a vault.
+    pub fn install_workspace_db(&self, vault_path: &str) -> Result<(), String> {
+        let db = crate::workspace::open_workspace_db(vault_path).map_err(|error| error.to_string())?;
+        let mut guard = self
+            .workspace_db
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = Some(db);
+        Ok(())
+    }
+
+    pub fn current_workspace_db(&self) -> Option<crate::workspace::WorkspaceDb> {
+        self.workspace_db
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub fn clear_workspace_db(&self) {
+        let mut guard = self
+            .workspace_db
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *guard = None;
+    }
+    pub fn sync_note_to_db(&self, path_str: &str, abs: &std::path::Path, meta: &basalt_types::FileMetadata) {
+        crate::core::write_choke::WriteState::from_state(self).sync_note_to_db(path_str, abs, meta);
+    }
+
+    pub fn remove_note_from_db(&self, path_str: &str) {
+        crate::core::write_choke::WriteState::from_state(self).remove_note_from_db(path_str);
+    }
 }
 
 impl AppState {
@@ -355,6 +395,7 @@ impl Default for AppState {
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
             vault_db: Arc::new(RwLock::new(None)),
+            workspace_db: Arc::new(RwLock::new(None)),
         }
     }
 }

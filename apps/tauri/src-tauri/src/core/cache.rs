@@ -74,6 +74,7 @@ pub fn update_last_vault(app: &tauri::AppHandle, vault_path: &str) {
     let mut config = load_config(app);
     config.last_vault = Some(vault_path.to_string());
     save_config(app, &config);
+    crate::config::register_vault_entry(app, vault_path);
 }
 /// Returns the directory where the tantivy search index for `vault_path` is stored.
 /// Uses the same djb2 hash as `db_filename` so the index lives alongside the redb cache.

@@ -117,10 +117,16 @@ fn write_note_inner(
         rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }
-    if let Ok(mut vault) = ports.vault.write() {
+    let meta = if let Ok(mut vault) = ports.vault.write() {
         vault.add_note(&key, content);
-    }
+        vault.metadata(&key).cloned()
+    } else {
+        None
+    };
     index_upsert(&ports.search, &key, content);
+    if let Some(m) = meta {
+        ports.sync_note_to_db(&key, &abs, &m);
+    }
     Ok(())
 }
 
@@ -140,6 +146,7 @@ mod tests {
             search: Arc::new(RwLock::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             vault_path: Arc::new(RwLock::new(Some(root.to_string_lossy().into_owned()))),
+            vault_db: Arc::new(RwLock::new(None)),
             plugins: Arc::new(Mutex::new(None)),
             prompt_bridge: Arc::new(PromptBridge::default()),
         })

@@ -107,10 +107,13 @@ pub fn set_vault(
         .vault_path
         .write()
         .map_err(|_| AppError::LockPoisoned("vault path"))? = Some(vault_path.clone());
+    state
+        .install_workspace_db(&vault_path)
+        .map_err(AppError::Other)?;
     if let Ok(mut g) = state.vault_db.write() {
         *g = None;
-    }
 
+    }
     update_last_vault(&app, &vault_path);
 
     // (Re-)start the watcher.
@@ -142,7 +145,10 @@ pub fn set_vault(
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
             let config = load_config(&app);
-            let workspace = crate::workspace::load_workspace(&vault_path);
+            let workspace = state
+                .current_workspace_db()
+                .and_then(|db| db.load_or_recover().ok())
+                .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
 
             let boot_result = BootResult {
             vault_path: Some(vault_path.clone()),
@@ -206,7 +212,10 @@ pub fn set_vault(
         }
 
         let config = load_config(&app);
-        let workspace = crate::workspace::load_workspace(&vault_path);
+        let workspace = state
+            .current_workspace_db()
+            .and_then(|db| db.load_or_recover().ok())
+            .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
 
         let boot_result = BootResult {
             vault_path: Some(vault_path.clone()),

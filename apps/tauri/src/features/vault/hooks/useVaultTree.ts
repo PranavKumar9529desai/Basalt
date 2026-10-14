@@ -52,13 +52,36 @@ export interface UseVaultTreeReturn {
  * entirely Rust's responsibility.  This hook only answers: "given the tree
  * Rust built, which rows should be visible right now?"
  */
-export function useVaultTree(initialTree: FlatTreeNode[]): UseVaultTreeReturn {
+export function useVaultTree(
+  initialTree: FlatTreeNode[],
+  initialOpenFolders?: string[] | Set<string>,
+): UseVaultTreeReturn {
   const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
-  const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
+  const [openFolders, setOpenFolders] = useState<Set<string>>(() => {
+    if (initialOpenFolders instanceof Set) return initialOpenFolders;
+    if (Array.isArray(initialOpenFolders)) return new Set(initialOpenFolders);
+    return new Set();
+  });
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
+  const isInitialMountRef = useRef(true);
 
+  useEffect(() => {
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void invoke("set_workspace_key", {
+        key: "treeExpandedFolders",
+        value: Array.from(openFolders),
+      }).catch((err) => {
+        console.error("[useVaultTree] failed to persist open folders:", err);
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [openFolders]);
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
   // is closed we remove all its descendants from the set.  That means we only

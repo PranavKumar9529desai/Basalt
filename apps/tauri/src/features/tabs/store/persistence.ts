@@ -82,6 +82,7 @@ export const createPersistenceSlice: StateCreator<
       lastAccessedAt: tab.lastAccessedAt,
       history: tab.history,
       historyIndex: tab.historyIndex,
+      linkedGroup: tab.linkedGroup,
     }));
 
     const docks: Partial<Record<"left" | "right", SerializedDockState>> = {};

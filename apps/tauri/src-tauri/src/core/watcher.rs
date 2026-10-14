@@ -48,6 +48,9 @@ pub fn start_watcher(
     let self_writes = Arc::clone(&state.self_writes);
     let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
+    let vault_db_arc = Arc::clone(&state.vault_db);
+    let app_handle_slot = Arc::clone(&state.app_handle);
+    let vault_path_slot = Arc::clone(&state.vault_path);
 
     // One folder-walk at a time: a bulk change flushes a batch every 100 ms,
     // and a walk per batch would accumulate unbounded (the P2 shape again).
@@ -55,7 +58,7 @@ pub fn start_watcher(
     let vault_path_owned = vault_path.to_string();
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
-        vault_arc,
+        vault_arc.clone(),
         move |batch: &[(PathBuf, bool)]| {
             // One pass over the batch: contents are read without the search
             // lock, then applied under a single write guard. Per-file, this
@@ -119,6 +122,29 @@ pub fn start_watcher(
                             let _ = search.remove_document(path);
                         }
                         let _ = search.flush_if_due();
+                    }
+                }
+            }
+            if !upserts.is_empty() || !removals.is_empty() {
+                let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
+                    &vault_db_arc,
+                    &app_handle_slot,
+                    &vault_path_slot,
+                );
+                if let Some(db) = &db_opt {
+                    if !upserts.is_empty() {
+                        if let Ok(v_guard) = vault_arc.read() {
+                            for (p, _, _) in &upserts {
+                                if let Some(meta) = v_guard.metadata(p) {
+                                    let mtime = basalt_types::mtime_secs(Path::new(p)).unwrap_or(0);
+                                    let _ = db.upsert_note(p, mtime, meta);
+                                }
+                            }
+                        }
+                    }
+                    if !removals.is_empty() {
+                        let rem_refs: Vec<&str> = removals.iter().map(|s| s.as_str()).collect();
+                        let _ = db.delete_notes(&rem_refs);
                     }
                 }
             }

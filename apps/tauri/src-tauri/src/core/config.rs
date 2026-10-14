@@ -7,9 +7,19 @@ use tauri::Manager;
 ///   Tier 1 – app_data_dir()/config.json    → global prefs, vault list (NOT portable)
 ///   Tier 2 – app_cache_dir()/<hash>.json   → vault index/metadata cache (regeneratable)
 ///   Tier 3 – vault_path/.basalt/           → per-vault workspace & appearance (portable)
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct VaultRegistryEntry {
+    pub id: String,
+    pub path: String,
+    pub name: String,
+    pub last_opened: u64,
+}
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppConfig {
     pub last_vault: Option<String>,
+    #[serde(default)]
+    pub vaults: Vec<VaultRegistryEntry>,
     /// Modular settings map for scalability (themes, extensions, etc.)
     #[serde(default)]
     pub settings: std::collections::HashMap<String, serde_json::Value>,
@@ -82,4 +92,45 @@ pub fn save_config(app: &tauri::AppHandle, config: &AppConfig) {
     if let Ok(json) = serde_json::to_string_pretty(config) {
         let _ = std::fs::write(path, json);
     }
+}
+pub fn register_vault_entry(app: &tauri::AppHandle, path: &str) {
+    let mut config = load_config(app);
+    let name = std::path::Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(path)
+        .to_string();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    let hash = path.bytes().fold(5381u64, |acc, b| {
+        acc.wrapping_mul(33).wrapping_add(b as u64)
+    });
+    let id = format!("{:016x}", hash);
+    if let Some(entry) = config.vaults.iter_mut().find(|v| v.path == path || v.id == id) {
+        entry.last_opened = ts;
+        entry.name = name;
+    } else {
+        config.vaults.push(VaultRegistryEntry {
+            id,
+            path: path.to_string(),
+            name,
+            last_opened: ts,
+        });
+    }
+    config.vaults.sort_by(|a, b| b.last_opened.cmp(&a.last_opened));
+    save_config(app, &config);
+}
+
+pub fn remove_vault_entry(app: &tauri::AppHandle, id: &str) -> bool {
+    let mut config = load_config(app);
+    let len_before = config.vaults.len();
+    config.vaults.retain(|v| v.id != id);
+    let removed = config.vaults.len() < len_before;
+    if removed {
+        save_config(app, &config);
+    }
+    removed
 }

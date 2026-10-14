@@ -50,12 +50,12 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
 
     // Source of truth for "real files" is the vault cache, not the arena, which
     // may hold unresolved link targets or historical interned paths.
-    let mut paths: Vec<String> = vault
-        .note_paths()
-        .into_iter()
-        .filter(|p| is_searchable_path(Path::new(p)))
-        .collect();
+    let mut paths: Vec<String> = vault.note_paths();
+    for asset in vault.asset_index.all() {
+        paths.push(asset.abs_path);
+    }
     paths.sort_unstable();
+    paths.dedup();
 
     for abs_path in &paths {
         let abs = Path::new(abs_path);
@@ -141,11 +141,15 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         let Some(ft) = entry.file_type() else {
             continue;
         };
-        if ft.is_file() && is_searchable_path(path) {
+        if ft.is_file() {
             let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
             // Fast scan reads no content: classify deterministically by extension
             // (.md -> Markdown, .canvas -> Canvas, .excalidraw/.drawing.md -> Drawing, etc.).
-            let leaf_kind = Some(classify_leaf(path, None));
+            let leaf_kind = if is_searchable_path(path) {
+                Some(classify_leaf(path, None))
+            } else {
+                None
+            };
             insert_path(&mut root, &parts, leaf_kind);
         }
     }
@@ -369,11 +373,15 @@ mod tests {
             "apple/y.md",
             "notes/board.canvas",
         ]);
-        // Asset-only folder (no notes) and an empty folder: both must stay visible.
+        // Asset-only folder (with an asset) and an empty folder: both must stay visible.
         fs::create_dir_all(dir.path().join("assets")).unwrap();
-        fs::write(dir.path().join("assets/logo.png"), b"png").unwrap();
+        let logo_path = dir.path().join("assets/logo.png");
+        fs::write(&logo_path, b"png").unwrap();
+        let mut vault = vault;
+        if let Some(info) = crate::build_asset_info(&logo_path, dir.path()) {
+            vault.asset_index.upsert(info);
+        }
         fs::create_dir_all(dir.path().join("empty_folder")).unwrap();
-
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
 

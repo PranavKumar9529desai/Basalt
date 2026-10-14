@@ -102,33 +102,7 @@ pub fn save_note(
 
         // Incremental atomic row write to VaultDb (<0.2ms, single row write)
         if let Some(meta) = saved_meta {
-            let db_opt = {
-                let cached = state.vault_db.read().ok().and_then(|g| g.clone());
-                if cached.is_some() {
-                    cached
-                } else if let (Some(app_handle), Some(vault_path)) = (
-                    state.app_handle.read().ok().and_then(|g| g.clone()),
-                    state.vault_path.read().ok().and_then(|g| g.clone()),
-                ) {
-                    let redb_file = crate::cache::db_path(&app_handle, &vault_path);
-                    if let Ok(db) = basalt_vault::VaultDb::open_or_create(&redb_file) {
-                        if let Ok(mut g) = state.vault_db.write() {
-                            *g = Some(db.clone());
-                        }
-                        Some(db)
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            };
-            if let Some(db) = db_opt {
-                let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
-                if let Err(e) = db.upsert_note(path_str, mtime, &meta) {
-                    eprintln!("[vault-db] incremental note save failed: {e}");
-                }
-            }
+            state.sync_note_to_db(path_str, &abs, &meta);
         }
     }
 

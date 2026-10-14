@@ -19,8 +19,9 @@ function useWorkspaceState(
   vaultPath: string,
   initialTree: FlatTreeNode[],
   mutations: UseVaultMutationsReturn,
+  initialOpenFolders?: string[],
 ) {
-  const tree = useVaultTree(initialTree);
+  const tree = useVaultTree(initialTree, initialOpenFolders);
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
 
@@ -186,15 +187,17 @@ const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 export function AppProvider({
   vaultPath,
   initialTree,
+  initialOpenFolders,
   mutations,
   children,
 }: {
   vaultPath: string;
   initialTree: FlatTreeNode[];
+  initialOpenFolders?: string[];
   mutations: UseVaultMutationsReturn;
   children: ReactNode;
 }) {
-  const value = useWorkspaceState(vaultPath, initialTree, mutations);
+  const value = useWorkspaceState(vaultPath, initialTree, mutations, initialOpenFolders);
   const actions = useMemo<WorkspaceActions>(
     () => ({
       openNote: value.openNote,

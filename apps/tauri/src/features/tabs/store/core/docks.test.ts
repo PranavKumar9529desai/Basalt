@@ -385,7 +385,7 @@ describe("docks slice", () => {
       ]);
     });
 
-    it("drops tabs whose viewType is no longer registered on hydrate", () => {
+    it("preserves unknown plugin dock tabs on hydrate so lazy registration survives", () => {
       store.getState().dockBuildDefaults("right");
       const snapshot = store
         .getState()
@@ -406,11 +406,8 @@ describe("docks slice", () => {
       const fresh = createTestStore();
       fresh.getState().hydrateFromWorkspaceSnapshot(snapshot);
       const dock = rightDock(fresh)!;
-      expect(dock.tabs["dock-right:ghost"]).toBeUndefined();
-      expect(groupTabs(fresh, "dock-right")).toEqual([
-        "dock-right:backlinks",
-        "dock-right:tags",
-      ]);
+      expect(dock.tabs["dock-right:ghost"]).toBeDefined();
+      expect(groupTabs(fresh, "dock-right")).toContain("dock-right:ghost");
     });
   });
 });

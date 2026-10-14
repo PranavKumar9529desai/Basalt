@@ -28,6 +28,14 @@ pub fn is_content_event(kind: &EventKind) -> bool {
 pub fn needs_tree_refresh(was_indexed: bool, still_exists: bool) -> bool {
     !was_indexed || !still_exists
 }
+#[must_use]
+pub fn is_visible_path(path: &Path) -> bool {
+    !path.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        (s.starts_with('.') && s != "." && s != "..") || s == "node_modules"
+    })
+}
+
 
 pub struct VaultWatcher {
     #[allow(dead_code)]
@@ -103,7 +111,7 @@ impl VaultWatcher {
             return;
         }
         for path in event.paths {
-            if is_searchable_path(&path) {
+            if is_visible_path(&path) {
                 pending.insert(path);
             }
         }
@@ -126,18 +134,23 @@ impl VaultWatcher {
 
             for path in files {
                 let path_str = path.to_string_lossy().to_string();
-                let was_indexed = vault.arena.get_id(&path_str).is_some();
+                let was_indexed = vault.arena.get_id(&path_str).is_some()
+                    || vault.asset_index.get(&path_str).is_some();
 
                 if path.exists() {
                     // Modified or created
-                    if let Ok(content) = std::fs::read_to_string(&path) {
-                        vault.add_note(&path_str, &content);
+                    if is_searchable_path(&path) {
+                        if let Ok(content) = std::fs::read_to_string(&path) {
+                            vault.add_note(&path_str, &content);
+                        }
+                    } else if let Some(info) = crate::build_asset_info(&path, _base_path) {
+                        vault.asset_index.upsert(info);
                     }
                 } else {
                     // Removed
                     vault.remove_note(&path_str);
+                    vault.asset_index.remove(&path_str);
                 }
-
                 let needs_refresh = needs_tree_refresh(was_indexed, path.exists());
                 changed.push((path, needs_refresh));
             }
@@ -193,17 +206,24 @@ mod tests {
     }
 
     #[test]
-    fn handle_event_queues_only_searchable_paths_from_content_events() {
+    fn handle_event_queues_visible_paths_and_ignores_hidden() {
         let mut pending = HashSet::new();
         VaultWatcher::handle_event(
             event(
                 EventKind::Create(CreateKind::File),
-                vec![PathBuf::from("/vault/note.md"), PathBuf::from("/vault/img.png")],
+                vec![
+                    PathBuf::from("/vault/note.md"),
+                    PathBuf::from("/vault/img.png"),
+                    PathBuf::from("/vault/.git/HEAD"),
+                    PathBuf::from("/vault/node_modules/pkg/index.js"),
+                ],
             ),
             &mut pending,
         );
         assert!(pending.contains(&PathBuf::from("/vault/note.md")));
-        assert!(!pending.contains(&PathBuf::from("/vault/img.png")));
+        assert!(pending.contains(&PathBuf::from("/vault/img.png")));
+        assert!(!pending.contains(&PathBuf::from("/vault/.git/HEAD")));
+        assert!(!pending.contains(&PathBuf::from("/vault/node_modules/pkg/index.js")));
 
         let before = pending.len();
         VaultWatcher::handle_event(

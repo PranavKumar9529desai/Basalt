@@ -25,3 +25,5 @@ export {
 } from "./usePeriodicNotes";
 export { startEditorContextSync } from "./activeEditor";
 export { useGestures } from "./gestures";
+export { workspaceService } from "./workspaceService";
+export type { WorkspacePort, WorkspaceLeaf } from "./workspaceService";

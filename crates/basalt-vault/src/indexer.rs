@@ -18,7 +18,7 @@ use crate::leaf::classify_leaf;
 
 /// Build an `AssetInfo` from a filesystem entry without synchronous content hashing.
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
-fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
+pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
     let meta = abs_path.metadata().ok()?;
     let rel_path = abs_path
         .strip_prefix(vault_root)

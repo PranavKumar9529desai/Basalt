@@ -10,6 +10,7 @@ export interface ActivateSlice {
   activateTab: TabsState["activateTab"];
   markTabDirty: TabsState["markTabDirty"];
   setTabTitle: TabsState["setTabTitle"];
+  setLinkedGroup: TabsState["setLinkedGroup"];
   setTabViewMode: TabsState["setTabViewMode"];
 }
 
@@ -72,6 +73,20 @@ export const createActivateSlice: StateCreator<
       };
     });
   },
+  setLinkedGroup: (tabId, group) => {
+    set((state) => {
+      const tab = state.tabs[tabId];
+      if (!tab || tab.linkedGroup === group) return state;
+      return {
+        tabs: {
+          ...state.tabs,
+          [tabId]: { ...tab, linkedGroup: group },
+        },
+        persistVersion: state.persistVersion + 1,
+      };
+    });
+  },
+
 
   setTabViewMode: (tabId, mode) => {
     set((state) => {

@@ -1,4 +1,3 @@
-import { viewRegistry } from "@workspace/views";
 import type {
   DockState,
   DockTabId,
@@ -18,7 +17,6 @@ export function bump<T extends { persistVersion: number }>(addendum: T): T {
 export function sanitizeDockState(state: SerializedDockState): DockState {
   const tabs: Record<DockTabId, DockTabState> = {};
   for (const [id, tab] of Object.entries(state.tabs)) {
-    if (!viewRegistry.get(tab.viewType)) continue;
     tabs[id as DockTabId] = {
       id: id as DockTabId,
       viewType: tab.viewType,

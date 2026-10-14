@@ -137,15 +137,18 @@ fn save_drawing_blocking(
     }
 
     let abs_str = abs.to_string_lossy().to_string();
-    {
+    let meta = {
         let mut vault = st
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         vault.add_note(&abs_str, &content);
-    }
+        vault.metadata(&abs_str).cloned()
+    };
     index_upsert_on(&st.search, &abs_str, &content);
-
+    if let Some(m) = meta {
+        st.sync_note_to_db(&abs_str, &abs, &m);
+    }
     Ok(())
 }
 

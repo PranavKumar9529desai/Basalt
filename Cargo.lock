@@ -6080,6 +6080,7 @@ dependencies = [
  "image",
  "mimalloc",
  "rayon",
+ "redb",
  "regex",
  "rfd",
  "serde",

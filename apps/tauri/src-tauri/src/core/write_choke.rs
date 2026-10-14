@@ -23,6 +23,9 @@ pub(crate) struct WriteState {
     pub(crate) vault: Arc<RwLock<Vault>>,
     pub(crate) search: Arc<RwLock<Option<SearchState>>>,
     pub(crate) self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+    pub(crate) vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
+    pub(crate) app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    pub(crate) vault_path: Arc<RwLock<Option<String>>>,
 }
 
 impl WriteState {
@@ -31,6 +34,72 @@ impl WriteState {
             vault: Arc::clone(&state.vault),
             search: Arc::clone(&state.search),
             self_writes: Arc::clone(&state.self_writes),
+            vault_db: Arc::clone(&state.vault_db),
+            app_handle: Arc::clone(&state.app_handle),
+            vault_path: Arc::clone(&state.vault_path),
+        }
+    }
+
+    pub(crate) fn sync_note_to_db(&self, path_str: &str, abs: &Path, meta: &basalt_types::FileMetadata) {
+        sync_note_to_vault_db(&self.vault_db, &self.app_handle, &self.vault_path, path_str, abs, meta);
+    }
+
+    pub(crate) fn remove_note_from_db(&self, path_str: &str) {
+        remove_note_from_vault_db(&self.vault_db, &self.app_handle, &self.vault_path, path_str);
+    }
+}
+
+pub(crate) fn resolve_or_open_vault_db(
+    vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
+    app_handle: &RwLock<Option<tauri::AppHandle>>,
+    vault_path: &RwLock<Option<String>>,
+) -> Option<basalt_vault::VaultDb> {
+    let cached = vault_db.read().ok().and_then(|g| g.clone());
+    if cached.is_some() {
+        return cached;
+    }
+    let (Some(app), Some(vp)) = (
+        app_handle.read().ok().and_then(|g| g.clone()),
+        vault_path.read().ok().and_then(|g| g.clone()),
+    ) else {
+        return None;
+    };
+    let redb_file = crate::cache::db_path(&app, &vp);
+    if let Ok(db) = basalt_vault::VaultDb::open_or_create(&redb_file) {
+        if let Ok(mut g) = vault_db.write() {
+            *g = Some(db.clone());
+        }
+        Some(db)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn sync_note_to_vault_db(
+    vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
+    app_handle: &RwLock<Option<tauri::AppHandle>>,
+    vault_path: &RwLock<Option<String>>,
+    path_str: &str,
+    abs: &Path,
+    meta: &basalt_types::FileMetadata,
+) {
+    if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
+        let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
+        if let Err(e) = db.upsert_note(path_str, mtime, meta) {
+            eprintln!("[vault-db] incremental note save failed: {e}");
+        }
+    }
+}
+
+pub(crate) fn remove_note_from_vault_db(
+    vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
+    app_handle: &RwLock<Option<tauri::AppHandle>>,
+    vault_path: &RwLock<Option<String>>,
+    path_str: &str,
+) {
+    if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
+        if let Err(e) = db.delete_notes(&[path_str]) {
+            eprintln!("[vault-db] incremental note remove failed: {e}");
         }
     }
 }

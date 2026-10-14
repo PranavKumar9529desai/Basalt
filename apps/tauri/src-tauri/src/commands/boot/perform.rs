@@ -67,6 +67,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 .vault_path
                 .write()
                 .map_err(|_| AppError::LockPoisoned("vault path"))? = None;
+            state.clear_workspace_db();
             // No loader lane exists for a no-vault boot, so the pipeline
             // settles the stage itself (ADR-054): readiness = this result.
             let result = BootResult {
@@ -113,6 +114,12 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         state.publish_ready(generation, Arc::new(result.clone()));
         return Ok(result);
     }
+    let t = Instant::now();
+    if let Err(error) = state.install_workspace_db(&vault_path) {
+        eprintln!("[workspace] database unavailable: {error}");
+    }
+    phase(&mut timings, "rust:workspace_db_open", t);
+
 
     if let Ok(mut g) = state.app_handle.write() {
         if g.is_none() {
@@ -181,7 +188,10 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     if let Some(note_count) = cached_count {
         // ── Mode 1: warm cache hit → background deserialization, instant boot (<100ms) ──
         let t = Instant::now();
-        let workspace = load_workspace(&vault_path);
+        let workspace = state
+            .current_workspace_db()
+            .and_then(|db| db.load_or_recover().ok())
+            .unwrap_or_else(|| load_workspace(&vault_path));
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
@@ -208,7 +218,10 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     } else {
         // ── Mode 2: cold boot (no cache) → background walk + fused indexing ──
         let t = Instant::now();
-        let workspace = load_workspace(&vault_path);
+        let workspace = state
+            .current_workspace_db()
+            .and_then(|db| db.load_or_recover().ok())
+            .unwrap_or_else(|| load_workspace(&vault_path));
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);

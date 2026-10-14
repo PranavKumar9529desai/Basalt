@@ -48,6 +48,7 @@ export interface TabsState {
   activateTab: (tabId: TabId) => void;
   markTabDirty: (tabId: TabId, isDirty: boolean) => void;
   setTabTitle: (tabId: TabId, title: string) => void;
+  setLinkedGroup: (tabId: TabId, group?: string) => void;
   setTabViewMode: (tabId: TabId, mode: import("../types").NoteViewMode) => void;
   pinTab: (tabId: TabId) => void;
   unpinTab: (tabId: TabId) => void;

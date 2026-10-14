@@ -41,6 +41,7 @@ pub struct PluginPorts {
     pub search: Arc<RwLock<Option<SearchState>>>,
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
     pub vault_path: Arc<RwLock<Option<String>>>,
+    pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub plugins: super::HostSlot,
     /// In-flight `ui::prompt` requests (shared with the webview reply command).
     pub prompt_bridge: Arc<super::PromptBridge>,
@@ -78,9 +79,21 @@ impl PluginPorts {
             search: state.search.clone(),
             app_handle: state.app_handle.clone(),
             vault_path: state.vault_path.clone(),
+            vault_db: state.vault_db.clone(),
             plugins: state.plugins.clone(),
             prompt_bridge: state.plugin_prompts.clone(),
         }
+    }
+
+    pub(crate) fn sync_note_to_db(&self, path_str: &str, abs: &std::path::Path, meta: &basalt_types::FileMetadata) {
+        crate::core::write_choke::sync_note_to_vault_db(
+            &self.vault_db,
+            &self.app_handle,
+            &self.vault_path,
+            path_str,
+            abs,
+            meta,
+        );
     }
 
     /// Run `f` with the app handle if a window is available; `None` otherwise.

@@ -56,6 +56,7 @@ import { StatusBar } from "./StatusBar";
 import { WindowControls, isWindowsPlatform } from "./WindowControls";
 import "./registrations";
 import { Overlays } from "./Overlays";
+import { UnavailableView } from "./UnavailableView";
 
 interface ShellProps {
   boot: BootResult;
@@ -89,6 +90,7 @@ export function Shell({ boot }: ShellProps) {
     <AppProvider
       vaultPath={boot.vault_path}
       initialTree={boot.tree}
+      initialOpenFolders={boot.workspace?.treeExpandedFolders as string[] | undefined}
       mutations={mutations}
     >
       <Workspace />
@@ -152,11 +154,13 @@ function Workspace() {
       const tab = ctx.activeTab;
       if (!tab) return null;
 
-      const leaf =
-        leafRegistry.get(tab.leafType || "markdown") ??
-        leafRegistry.get("markdown");
-      if (!leaf) return null;
-      const LeafComponent = leaf.component;
+      const leaf = leafRegistry.get(tab.leafType || "markdown");
+      const isUnknownCustom = !leaf && Boolean(tab.leafType) && tab.leafType !== "markdown";
+      const activeLeaf = leaf ?? leafRegistry.get("markdown");
+      const LeafComponent = isUnknownCustom
+        ? () => <UnavailableView leafType={tab.leafType} />
+        : activeLeaf?.component;
+      if (!LeafComponent) return null;
 
       return (
         <div className="flex h-full min-h-0 flex-col">
@@ -218,8 +222,8 @@ function Workspace() {
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
-            canRename={Boolean(leaf.canRename)}
-            canToggleMode={Boolean(leaf.canToggleMode)}
+            canRename={Boolean(activeLeaf?.canRename)}
+            canToggleMode={Boolean(activeLeaf?.canToggleMode)}
             renameNote={ws.renameNote}
           />
           <div

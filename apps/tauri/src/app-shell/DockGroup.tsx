@@ -151,9 +151,20 @@ export function DockGroup({
       />
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];
-        const view = tab ? viewRegistry.get(tab.viewType) : undefined;
-        if (!tab || !view) return null;
+        if (!tab) return null;
+        const view = viewRegistry.get(tab.viewType);
         const active = id === group.activeTabId;
+        if (!view) {
+          if (!active) return null;
+          return (
+            <div
+              key={id}
+              className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-[var(--sat-text-muted)] select-none"
+            >
+              View loading or unavailable: {tab.viewType}
+            </div>
+          );
+        }
         if (view.keepAlive === false && !active) return null;
         const Content = view.component;
         return (

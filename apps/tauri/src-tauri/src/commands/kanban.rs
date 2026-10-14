@@ -110,15 +110,18 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
     }
 
     let abs_str = abs.to_string_lossy().to_string();
-    {
+    let meta = {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         vault.add_note(&abs_str, &content);
-    }
+        vault.metadata(&abs_str).cloned()
+    };
     index_upsert(&state, &abs_str, &content);
-
+    if let Some(m) = meta {
+        state.sync_note_to_db(&abs_str, &abs, &m);
+    }
     Ok(())
 }
 

@@ -56,6 +56,8 @@ export interface TabModel {
   focusOnOpen?: boolean;
   /** Transient: rename title once on first show. Not persisted. */
   renameOnOpen?: boolean;
+  /** Optional group id for linked views synchronized across panes. */
+  linkedGroup?: string;
 }
 
 export interface LegacyFlatPane {
@@ -107,6 +109,8 @@ export interface SerializedTab {
   lastAccessedAt: number;
   history?: NavigationHistoryEntry[];
   historyIndex?: number;
+  /** Optional group id for linked views synchronized across panes. */
+  linkedGroup?: string;
 }
 
 export interface SerializedLegacyFlatPane {

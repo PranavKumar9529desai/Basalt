@@ -40,6 +40,7 @@ basalt-drawing = { path = "../../../crates/basalt-drawing" }
 basalt-kanban = { path = "../../../crates/basalt-kanban" }
 basalt-calendar = { path = "../../../crates/basalt-calendar" }
 basalt-plugin-host = { path = "../../../plugins/host" }
+redb = "2"
 thiserror = "2"
 # a transitive dep of tauri; promoted to allow direct use.
 http-range = "0.1"

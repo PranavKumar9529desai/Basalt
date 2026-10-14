@@ -118,6 +118,82 @@ impl Vault {
             })
             .collect()
     }
+    /// Collect all forward links from notes whose target does not resolve to any existing note.
+    /// Returns: HashMap<source_abs_path, HashMap<target, count>>
+    pub fn unresolved_links(&self) -> std::collections::HashMap<String, std::collections::HashMap<String, usize>> {
+        let mut unresolved = std::collections::HashMap::new();
+        for (_, src_path, meta) in self.notes() {
+            let mut file_unresolved = std::collections::HashMap::new();
+            for link in &meta.links {
+                if !self.resolves_to_note(link) {
+                    *file_unresolved.entry(link.clone()).or_insert(0) += 1;
+                }
+            }
+            if !file_unresolved.is_empty() {
+                unresolved.insert(src_path.to_string(), file_unresolved);
+            }
+        }
+        unresolved
+    }
+
+    /// Check if a link target resolves to any note in the vault.
+    pub fn resolves_to_note(&self, target: &str) -> bool {
+        let norm = normalize_target(target);
+        for (_, path, meta) in self.notes() {
+            if let Some(stem) = stem_lower(path) {
+                if norm == stem || norm.ends_with(&format!("/{stem}")) {
+                    return true;
+                }
+            }
+            if meta.aliases.iter().any(|a| normalize_target(a) == norm) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Find mentions of `path` (by note stem or alias) outside of wikilinks.
+    pub fn unlinked_mentions(&self, path: &str) -> Vec<BacklinkContext> {
+        let file_stem = Path::new(path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        if file_stem.is_empty() {
+            return Vec::new();
+        }
+        let aliases: Vec<String> = self
+            .metadata(path)
+            .map(|m| m.aliases.clone())
+            .unwrap_or_default();
+
+        let mut terms = vec![file_stem];
+        for a in &aliases {
+            terms.push(a.as_str());
+        }
+
+        let mut results = Vec::new();
+        for (_, src_path, _) in self.notes() {
+            if src_path == path {
+                continue;
+            }
+            if let Ok(content) = std::fs::read_to_string(src_path) {
+                let mentions = unlinked_mention_lines(&content, &terms);
+                if !mentions.is_empty() {
+                    let name = Path::new(src_path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(src_path)
+                        .to_string();
+                    results.push(BacklinkContext {
+                        path: src_path.to_string(),
+                        name,
+                        mentions,
+                    });
+                }
+            }
+        }
+        results
+    }
 }
 
 /// True when a raw wikilink target (as written inside `[[...]]`, before any
@@ -172,6 +248,44 @@ fn mention_lines(content: &str, path: &str, aliases: &[String]) -> Vec<BacklinkM
         });
         if out.len() >= MENTION_CAP {
             break;
+        }
+    }
+    out
+}
+fn unlinked_mention_lines(content: &str, terms: &[&str]) -> Vec<BacklinkMention> {
+    let body_start = body_start_line(content);
+    let mut out = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        if idx + 1 < body_start {
+            continue;
+        }
+        let wikilinks: Vec<(usize, usize)> = scan_wikilinks(line)
+            .into_iter()
+            .map(|s| (s.target_from.saturating_sub(2), s.target_to.saturating_add(2).min(line.len())))
+            .collect();
+
+        let lower = line.to_lowercase();
+        let mut matched = None;
+        for term in terms {
+            let term_lower = term.to_lowercase();
+            if let Some(pos) = lower.find(&term_lower) {
+                let end = pos + term.len();
+                let inside_link = wikilinks.iter().any(|&(from, to)| pos >= from && end <= to);
+                if !inside_link {
+                    matched = Some((pos, end));
+                    break;
+                }
+            }
+        }
+
+        if let Some((from, to)) = matched {
+            out.push(BacklinkMention {
+                line: (idx + 1) as u32,
+                excerpt: excerpt_around(line, from, to),
+            });
+            if out.len() >= MENTION_CAP {
+                break;
+            }
         }
     }
     out
@@ -347,5 +461,35 @@ mod tests {
         let contexts = vault.backlink_contexts(&target);
         assert_eq!(contexts.len(), 1);
         assert!(contexts[0].mentions.is_empty());
+    }
+    #[test]
+    fn test_unresolved_links_detects_dangling_targets() {
+        let (_dir, vault) = fixture(&[
+            ("a.md", "Links to [[existing]] and [[missing-note]]."),
+            ("existing.md", "Target note."),
+        ]);
+        let unresolved = vault.unresolved_links();
+        let a_path = _dir.join("a.md").to_str().unwrap().to_string();
+        assert!(unresolved.contains_key(&a_path));
+        let targets = &unresolved[&a_path];
+        assert_eq!(targets.get("missing-note"), Some(&1));
+        assert_eq!(targets.get("existing"), None);
+    }
+
+    #[test]
+    fn test_unlinked_mentions_finds_plain_text_occurrences() {
+        let (_dir, vault) = fixture(&[
+            ("target.md", "# Target Note"),
+            ("mentioner.md", "Here we mention target in prose without brackets."),
+            ("already_linked.md", "Here is a [[target]] link."),
+        ]);
+        let target_path = _dir.join("target.md").to_str().unwrap().to_string();
+        let mentions = vault.unlinked_mentions(&target_path);
+        let mention_paths: Vec<&str> = mentions.iter().map(|m| m.path.as_str()).collect();
+        let mentioner_path = _dir.join("mentioner.md").to_str().unwrap().to_string();
+        let linked_path = _dir.join("already_linked.md").to_str().unwrap().to_string();
+
+        assert!(mention_paths.contains(&mentioner_path.as_str()));
+        assert!(!mention_paths.contains(&linked_path.as_str()));
     }
 }

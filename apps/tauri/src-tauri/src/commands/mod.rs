@@ -11,15 +11,19 @@ pub mod event_calendar;
 pub mod files;
 pub mod folders;
 pub mod kanban;
+pub mod links;
 pub mod media;
 pub mod notes;
 pub mod plugins;
 pub mod query;
+pub mod recovery;
 pub mod search;
 pub mod settings;
 pub mod tasks;
 pub mod templates;
 pub mod vault;
+pub mod vault_registry;
+pub mod workspace;
 
 pub use bookmarks::{load_bookmarks, save_bookmarks};
 pub use boot::{boot, create_new_vault, get_default_vault_parent, get_tti_marks};
@@ -53,7 +57,16 @@ pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar}
 pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
 pub use media::media_server_url;
 pub use search::{search_content, search_files};
-pub use settings::{get_workspace, set_setting, set_workspace_key};
+pub use links::{get_unlinked_mentions, get_unresolved_links};
+pub use recovery::{
+    get_file_recovery_snapshot, list_file_recovery_snapshots, save_file_recovery_snapshot,
+};
+pub use settings::set_setting;
+pub use vault_registry::{list_vaults, remove_vault};
+pub use workspace::{
+    delete_named_workspace, get_workspace, list_named_workspaces, load_named_workspace,
+    save_named_workspace, set_workspace_key,
+};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};
