@@ -9,12 +9,12 @@ a test outside `apps/tauri` can never go green on main unseen.
 
 ### 14.1 Placement
 
-| Surface                           | Where tests live                                             | Convention                                                                |
-| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `apps/tauri/` features            | **Colocated** `*.test.ts(x)` next to the module              | covers hooks/stores/components with Tauri/IPC mocks                       |
-| `packages/` (editor, keybindings) | **Centralized** `tests/` dirs with `_helpers/` barrel        | packages with real test infrastructure (CM6 states, collectors, fixtures) |
-| `packages/ui/` pure logic         | Colocated `*.test.ts` next to the module                     | props-in/DOM-out primitives                                               |
-| Rust domain crates                | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout                                                     |
+| Surface                | Where tests live                                             | Convention                                                            |
+| ---------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `apps/tauri/` features | Colocated `*.test.ts(x)` next to the module                  | Prefer pure/domain/state tests; avoid React DOM tests by default      |
+| `packages/editor/`     | Centralized `tests/` dirs with `_helpers/`                   | Retain CodeMirror config, extension, and editor-architecture coverage |
+| `packages/ui/`         | Colocated `*.test.ts` next to the module                     | Prefer pure helper tests; avoid component-render tests by default     |
+| Rust domain crates     | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout                                                 |
 
 ### 14.2 Shared helpers
 
@@ -55,3 +55,13 @@ vitest's reporting and cannot be prefixed with `not`/`resolves`.
 - Frontend: root `bun run test` (all projects).
 - Rust: `cargo test --workspace` + clippy (`-D warnings`).
 - Never weaken CI to ship a failing suite — fix the test, not the gate.
+
+### 14.6 React UI test scope
+
+React/Vite DOM tests are not the default correctness check for presentation code. Their setup and flake cost outweighs assertions about static markup, classes, styling, prop forwarding, or mock-hook wiring. Verify visual changes by running the actual surface.
+
+Keep automated tests for the custom editor core: CodeMirror configuration, extensions, transactions, and editor-controller behavior such as preserving the selection through edits. Keep domain/state behavior tests as well; a test is not a UI test merely because it uses `renderHook`. Prefer moving logic to pure modules or stores when React is only test scaffolding.
+
+Add a non-editor React DOM test only for a reproduced, user-visible behavior that cannot be covered at a domain/editor seam and is explicitly required. Assert the behavior, not component structure or callback wiring.
+
+For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions.
