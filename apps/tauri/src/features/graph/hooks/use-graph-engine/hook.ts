@@ -76,6 +76,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     ctx.setLoaded(false);
     ctx.setReloadNonce((value) => value + 1);
   }, []);
+  const syncCamera = useCallback(() => ctx.syncCameraRef.current(), []);
   const closeMenu = useCallback(() => ctx.setMenu(null), []);
 
   return {
@@ -96,6 +97,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     centerOn,
     refit,
     retry,
+    syncCamera,
     closeMenu,
   };
   /* eslint-enable react-hooks/exhaustive-deps */

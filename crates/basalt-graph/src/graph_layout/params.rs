@@ -25,9 +25,9 @@ pub struct GraphParams {
 impl Default for GraphParams {
     fn default() -> Self {
         Self {
-            repulsion: 160.0,
-            spring_length: 50.0,
-            spring_strength: 0.04,
+            repulsion: 1000.0,
+            spring_length: 250.0,
+            spring_strength: 1.0,
             gravity: 0.005,
             damping: 0.88,
             theta: 1.2,

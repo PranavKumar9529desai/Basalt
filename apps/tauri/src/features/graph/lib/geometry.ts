@@ -5,8 +5,8 @@ import type { ViewTransform } from "../types";
 
 // Node radius in screen px — matches the renderer's constant-size glyph.
 export const NODE_R = 2.6;
-const MIN_SCALE = 0.02;
-const MAX_SCALE = 12;
+export const MIN_SCALE = 1 / 128;
+export const MAX_SCALE = 8;
 export const LABEL_SCALE = 1.4; // show node labels once zoomed past this
 export const LABEL_CAP = 1500; // skip labels above this many visible nodes
 const CENTER_SCALE = 2.2; // zoom level used when flying to a node
@@ -117,16 +117,3 @@ export function centerView(
   view.oy = height / 2 - y * s;
 }
 
-/** Wheel zoom about the cursor point (deltaY < 0 zooms in), clamped. */
-export function zoomAt(
-  view: ViewTransform,
-  mx: number,
-  my: number,
-  deltaY: number,
-): void {
-  const factor = deltaY < 0 ? 1.1 : 1 / 1.1;
-  const ns = Math.max(MIN_SCALE, Math.min(MAX_SCALE, view.scale * factor));
-  view.ox = mx - (mx - view.ox) * (ns / view.scale);
-  view.oy = my - (my - view.oy) * (ns / view.scale);
-  view.scale = ns;
-}

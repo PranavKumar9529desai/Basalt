@@ -10,8 +10,18 @@
 import type { EngineContext } from "./context";
 import { drawOverlayLabels } from "../../lib/labels";
 import { emitGraphFrame } from "../../lib/benchState";
-import { ARROW_EDGE_CAP, buildArrows } from "../../lib/geometry";
-import { project } from "./camera";
+import { ARROW_EDGE_CAP, LABEL_CAP, buildArrows } from "../../lib/geometry";
+import { advanceCamera, project } from "./camera";
+
+export function shouldSyncLivePositions(
+  scale: number,
+  textFadeMult: number | undefined,
+  hovered: boolean,
+  dragging: boolean,
+): boolean {
+  if (hovered || dragging) return true;
+  return Math.log2(Math.max(scale, Number.MIN_VALUE)) + 1 - (textFadeMult ?? 0) > 0.02;
+}
 
 export interface DrawLoop {
   destroy: () => void;
@@ -27,8 +37,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   // Cache of the positions array last uploaded to the GPU, so camera-only
   // frames skip the O(E) endpoint gather + upload entirely.
   let lastUploadedP: Float32Array | null = null;
-  // CPU-mirror readback is throttled: labels/grid only need fresh positions
-  // ~6×/s while the sim is live, plus once at settle.
+  // CPU-mirror readback stays throttled while labels are hidden, then becomes
+  // frame-synchronous while labels or drag interaction need live positions.
   let lastCpuReadAt = 0;
   let lastReadSettled = false;
 
@@ -91,16 +101,35 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
 
   /** Upload changed positions, rebuild arrows, render, paint labels. */
   const repaint = () => {
-    const f = ctx.frameRef.current;
     const map = ctx.activeMapRef.current;
     const count = map.length;
     // Only redraw when something changed: a new sim frame, camera move,
     // hover, resize, or rebuild.
-    if (!f || count === 0 || !ctx.dirtyRef.current) return;
+    if (count === 0 || !ctx.dirtyRef.current) return;
 
-    const p = f.positions;
     if (!ctx.viewRef.current.fitted) ctx.fitRef.current();
     const v = ctx.viewRef.current;
+    const sim = ctx.simRef.current;
+    const hovered = ctx.hoverRef.current >= 0;
+    const labelsActive =
+      (hovered || count < LABEL_CAP) &&
+      shouldSyncLivePositions(
+        v.scale,
+        ctx.controls.current.textFadeMult,
+        hovered,
+        ctx.dragRef.current !== null,
+      );
+    if (sim?.ready && !sim.settled && labelsActive) {
+      const positions = sim.readPositions();
+      ctx.frameRef.current = {
+        positions,
+        nodeCount: count,
+        alpha: sim.alphaValue,
+      };
+    }
+    const f = ctx.frameRef.current;
+    if (!f) return;
+    const p = f.positions;
     const renderer = ctx.rendererRef.current;
     if (renderer) {
       const positionsChanged = p !== lastUploadedP;
@@ -173,6 +202,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   const draw = () => {
     pumpSim();
     collectSettledFrame();
+    if (advanceCamera(ctx)) ctx.dirtyRef.current = true;
     // New build/reheat pushes alpha back up — re-arm the settle read.
     if (ctx.simRef.current && ctx.simRef.current.alphaValue > 0.5) {
       lastReadSettled = false;

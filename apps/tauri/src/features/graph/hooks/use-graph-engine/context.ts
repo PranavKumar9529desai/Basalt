@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { GraphColorGroup, GraphColorMode } from "../../types";
-import type { HoverState, MenuState, Ref } from "../../lib/interactions";
+import type {
+  CameraMotion,
+  HoverState,
+  MenuState,
+  Ref,
+} from "../../lib/interactions";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
 import type { GraphFrame } from "../../types";
@@ -13,6 +18,7 @@ export interface GraphEngineControls {
   query: string;
   local: boolean;
   showOrphans: boolean;
+  showTags: boolean;
   showFolders: boolean;
   showAttach: boolean;
   activeNotePath: string | null;
@@ -27,6 +33,8 @@ export interface GraphEngineControls {
   lineSizeMult?: number;
   textFadeMult?: number;
 }
+
+
 
 export interface GraphEngineOptions {
   openNoteRef: Ref<(path: string) => void>;
@@ -52,6 +60,7 @@ export interface GraphEngine {
   centerOn: (full: number) => void;
   refit: () => void;
   retry: () => void;
+  syncCamera: () => void;
   closeMenu: () => void;
 }
 
@@ -95,6 +104,7 @@ export interface EngineContext {
 
   frameRef: Ref<GraphFrame | null>;
   viewRef: Ref<ViewTransform & { fitted: boolean }>;
+  cameraMotionRef: Ref<CameraMotion | null>;
   dragRef: Ref<{ index: number; moved: boolean } | null>;
   panRef: Ref<{ x: number; y: number } | null>;
   downRef: Ref<{ x: number; y: number } | null>;
@@ -103,6 +113,7 @@ export interface EngineContext {
   recolorRef: Ref<() => void>;
   centerOnRef: Ref<(full: number) => void>;
   fitRef: Ref<() => void>;
+  syncCameraRef: Ref<() => void>;
   flagsRef: Ref<Float32Array>;
   flagsDirtyRef: Ref<boolean>;
   edgeFlagsRef: Ref<Float32Array>;
@@ -177,6 +188,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const spatialGridRef = useRef<SpatialGrid>(new SpatialGrid());
 
   const frameRef = useRef<GraphFrame | null>(null);
+  const cameraMotionRef = useRef<CameraMotion | null>(null);
   const viewRef = useRef<ViewTransform & { fitted: boolean }>({
     scale: 1,
     ox: 0,
@@ -191,6 +203,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const recolorRef = useRef<() => void>(() => {});
   const centerOnRef = useRef<(full: number) => void>(() => {});
   const fitRef = useRef<() => void>(() => {});
+  const syncCameraRef = useRef<() => void>(() => {});
   // Per-subset hover flag buffer for the renderer (uploaded when dirty).
   const flagsRef = useRef<Float32Array>(new Float32Array(0));
   const flagsDirtyRef = useRef(false);
@@ -247,6 +260,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     spatialGridRef,
     frameRef,
     viewRef,
+    cameraMotionRef,
     dragRef,
     panRef,
     downRef,
@@ -255,6 +269,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     recolorRef,
     centerOnRef,
     fitRef,
+    syncCameraRef,
     flagsRef,
     flagsDirtyRef,
     edgeFlagsRef,

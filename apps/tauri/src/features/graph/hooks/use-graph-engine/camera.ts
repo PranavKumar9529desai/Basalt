@@ -2,7 +2,13 @@
 //! projection used by interactions, the draw loop, and overlay labels.
 
 import type { EngineContext } from "./context";
-import { centerView, fitView, toScreen } from "../../lib/geometry";
+import {
+  MAX_SCALE,
+  MIN_SCALE,
+  centerView,
+  fitView,
+  toScreen,
+} from "../../lib/geometry";
 
 /** World → screen projection under the current view transform. */
 export function project(
@@ -11,6 +17,40 @@ export function project(
   wy: number,
 ): [number, number] {
   return toScreen(wx, wy, ctx.viewRef.current);
+}
+
+export function syncCameraMotion(ctx: EngineContext): void {
+  const v = ctx.viewRef.current;
+  ctx.cameraMotionRef.current = {
+    targetScale: v.scale,
+    targetOx: v.ox,
+    targetOy: v.oy,
+  };
+}
+
+/** Advance the camera toward its target without overshoot. */
+export function advanceCamera(ctx: EngineContext): boolean {
+  const motion = ctx.cameraMotionRef.current;
+  if (!motion) {
+    syncCameraMotion(ctx);
+    return false;
+  }
+  const v = ctx.viewRef.current;
+  const ease = 0.85;
+  v.scale += (motion.targetScale - v.scale) * ease;
+  v.ox += (motion.targetOx - v.ox) * ease;
+  v.oy += (motion.targetOy - v.oy) * ease;
+  v.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, v.scale));
+  const settled =
+    Math.abs(motion.targetScale - v.scale) < 0.001 &&
+    Math.abs(motion.targetOx - v.ox) < 0.05 &&
+    Math.abs(motion.targetOy - v.oy) < 0.05;
+  if (settled) {
+    v.scale = motion.targetScale;
+    v.ox = motion.targetOx;
+    v.oy = motion.targetOy;
+  }
+  return !settled;
 }
 
 /** Auto-fit the visible subset into the canvas (initial graph + Fit action). */
@@ -27,6 +67,7 @@ export function fit(ctx: EngineContext): void {
     canvas?.clientHeight || 600,
   );
   ctx.viewRef.current.fitted = true;
+  syncCameraMotion(ctx);
   ctx.dirtyRef.current = true;
 }
 
@@ -43,6 +84,7 @@ export function centerOn(ctx: EngineContext, full: number): void {
     canvas?.clientWidth || 800,
     canvas?.clientHeight || 600,
   );
+  syncCameraMotion(ctx);
   ctx.dirtyRef.current = true;
 }
 
@@ -50,4 +92,5 @@ export function centerOn(ctx: EngineContext, full: number): void {
 export function initCamera(ctx: EngineContext): void {
   ctx.fitRef.current = () => fit(ctx);
   ctx.centerOnRef.current = (full: number) => centerOn(ctx, full);
+  ctx.syncCameraRef.current = () => syncCameraMotion(ctx);
 }

@@ -26,6 +26,7 @@ export function initRebuild(ctx: EngineContext): void {
       adj: ctx.adjRef.current,
       attach: ctx.attachRef.current,
       showOrphans: c.showOrphans,
+      showTags: c.showTags,
       showFolders: c.showFolders,
       showAttach: c.showAttach,
     });

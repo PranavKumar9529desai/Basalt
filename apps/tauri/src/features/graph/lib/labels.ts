@@ -48,37 +48,111 @@ export function drawOverlayLabels(
   } = opts;
 
   ctx.clearRect(0, 0, canvasW, canvasH);
-  const neighborSet = neighbors ? new Set(neighbors) : null;
   const hoverMode = hoverIndex >= 0;
   const fadeOffset = opts.textFadeMult ?? 0;
   const octaveAlpha = Math.max(
     0,
     Math.min(1, Math.log2(scale) + 1.0 - fadeOffset),
   );
-  if (count >= LABEL_CAP || (octaveAlpha <= 0.02 && !hoverMode)) return;
+  if (octaveAlpha <= 0.02 && !hoverMode) return;
+  if (count === 0) return;
 
   ctx.font = "10px system-ui, sans-serif";
   ctx.fillStyle = labelColor;
-  for (let i = 0; i < count; i++) {
-    if (i * 2 + 1 >= positions.length) break;
+  const candidates: Array<{
+    x: number;
+    y: number;
+    text: string;
+  }> = [];
+  const addCandidate = (i: number) => {
+    if (i < 0 || i >= count || i * 2 + 1 >= positions.length) return;
     const full = map[i];
     const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
     if (
       px < -LABEL_CULL_MARGIN_X ||
-      px > canvasW + LABEL_CULL_MARGIN_Y ||
+      px > canvasW + LABEL_CULL_MARGIN_X ||
       py < -LABEL_CULL_MARGIN_Y ||
       py > canvasH + LABEL_CULL_MARGIN_Y
     ) {
+      return;
+    }
+    candidates.push({
+      x: px + NODE_R + 2,
+      y: py + 3,
+      text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
+    });
+  };
+  if (hoverMode) {
+    addCandidate(hoverIndex);
+    for (const neighbor of neighbors ?? []) {
+      if (candidates.length >= LABEL_CAP) break;
+      addCandidate(neighbor);
+    }
+  } else {
+    if (count >= LABEL_CAP) return;
+    for (let i = 0; i < count; i++) addCandidate(i);
+  }
+
+  // Prioritize the hovered node, then keep a sparse, stable set of labels.
+  // Obsidian does not paint every filename into a dense graph.
+  const cellSize = 64;
+  const occupied = new Map<string, Array<[number, number, number, number]>>();
+  const overlaps = (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ): boolean => {
+    const minCellX = Math.floor(left / cellSize);
+    const maxCellX = Math.floor(right / cellSize);
+    const minCellY = Math.floor(top / cellSize);
+    const maxCellY = Math.floor(bottom / cellSize);
+    for (let cy = minCellY; cy <= maxCellY; cy++) {
+      for (let cx = minCellX; cx <= maxCellX; cx++) {
+        const cell = occupied.get(`${cx}:${cy}`);
+        if (!cell) continue;
+        for (const [l, t, r, b] of cell) {
+          if (left < r && right > l && top < b && bottom > t) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const reserve = (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+  ) => {
+    const minCellX = Math.floor(left / cellSize);
+    const maxCellX = Math.floor(right / cellSize);
+    const minCellY = Math.floor(top / cellSize);
+    const maxCellY = Math.floor(bottom / cellSize);
+    for (let cy = minCellY; cy <= maxCellY; cy++) {
+      for (let cx = minCellX; cx <= maxCellX; cx++) {
+        const key = `${cx}:${cy}`;
+        const cell = occupied.get(key);
+        if (cell) cell.push([left, top, right, bottom]);
+        else occupied.set(key, [[left, top, right, bottom]]);
+      }
+    }
+  };
+
+  let drawn = 0;
+  for (const candidate of candidates) {
+    const width = ctx.measureText(candidate.text).width;
+    const left = candidate.x;
+    const top = candidate.y - 9;
+    const right = left + width;
+    const bottom = candidate.y + 3;
+    if (overlaps(left - 3, top - 2, right + 3, bottom + 2)) {
       continue;
     }
-    const related =
-      hoverMode && (i === hoverIndex || (neighborSet && neighborSet.has(i)));
-    if (hoverMode && !related) continue;
-    ctx.globalAlpha = hoverMode ? (related ? 1.0 : 0.15) : octaveAlpha;
-    const lbl = isTag[full]
-      ? `#${paths[full] ?? ""}`
-      : basename(paths[full] ?? "");
-    ctx.fillText(lbl, px + NODE_R + 2, py + 3);
+    reserve(left - 3, top - 2, right + 3, bottom + 2);
+    ctx.globalAlpha = hoverMode ? 1 : octaveAlpha;
+    ctx.fillText(candidate.text, candidate.x, candidate.y);
+    drawn++;
   }
+  if (drawn === 0) ctx.globalAlpha = 1;
   ctx.globalAlpha = 1;
 }

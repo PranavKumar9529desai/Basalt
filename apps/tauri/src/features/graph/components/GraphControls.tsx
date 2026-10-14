@@ -134,6 +134,8 @@ interface GraphControlsProps {
   onFit: () => void;
   showOrphans: boolean;
   onToggleOrphans: () => void;
+  showTags: boolean;
+  onToggleTags: () => void;
   showFolders: boolean;
   onToggleFolders: () => void;
   showAttach: boolean;
@@ -170,6 +172,8 @@ export const GraphControls: FC<GraphControlsProps> = ({
   onFit,
   showOrphans,
   onToggleOrphans,
+  showTags,
+  onToggleTags,
   showFolders,
   onToggleFolders,
   showAttach,
@@ -224,6 +228,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
               className="mb-2 h-7 text-xs"
             />
             <ToggleRow label="Show orphans" checked={showOrphans} onChange={onToggleOrphans} />
+            <ToggleRow label="Show tags" checked={showTags} onChange={onToggleTags} />
             <ToggleRow label="Show folders" checked={showFolders} onChange={onToggleFolders} />
             <ToggleRow label="Show attachments" checked={showAttach} onChange={onToggleAttach} />
           </AccordionPanel>

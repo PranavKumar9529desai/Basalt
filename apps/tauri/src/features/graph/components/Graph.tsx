@@ -43,8 +43,9 @@ export function Graph({ tab }: LeafProps) {
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState(false);
   const [showOrphans, setShowOrphans] = useState(true);
-  const [showFolders, setShowFolders] = useState(true);
-  const [showAttach, setShowAttach] = useState(true);
+  const [showTags, setShowTags] = useState(false);
+  const [showFolders, setShowFolders] = useState(false);
+  const [showAttach, setShowAttach] = useState(false);
   const [localDepth, setLocalDepth] = useState(2);
   const [localRoot, setLocalRoot] = useState<string | null>(null);
   const [colorMode, setColorMode] = useState<GraphColorMode>("single");
@@ -62,8 +63,9 @@ export function Graph({ tab }: LeafProps) {
     query: "",
     local: false,
     showOrphans: true,
-    showFolders: true,
-    showAttach: true,
+    showTags: false,
+    showFolders: false,
+    showAttach: false,
     activeNotePath: null,
     localDepth: 2,
     localRoot: null,
@@ -80,6 +82,7 @@ export function Graph({ tab }: LeafProps) {
     query,
     local,
     showOrphans,
+    showTags,
     showFolders,
     showAttach,
     activeNotePath: activeNotePath ?? null,
@@ -113,6 +116,7 @@ export function Graph({ tab }: LeafProps) {
     centerOn,
     refit,
     retry,
+    syncCamera,
     closeMenu,
   } = useGraphEngine({ openNoteRef, setQuery, controls: controlsRef });
 
@@ -124,6 +128,7 @@ export function Graph({ tab }: LeafProps) {
       localDepth,
       localRoot,
       showOrphans,
+      showTags,
       showFolders,
       showAttach,
       colorMode,
@@ -143,8 +148,9 @@ export function Graph({ tab }: LeafProps) {
       setLocalDepth(Math.max(1, Math.min(5, saved.localDepth ?? 2)));
       setLocalRoot(null);
       setShowOrphans(saved.showOrphans ?? true);
-      setShowFolders(saved.showFolders ?? true);
-      setShowAttach(saved.showAttach ?? true);
+      setShowTags(saved.showTags ?? false);
+      setShowFolders(saved.showFolders ?? false);
+      setShowAttach(saved.showAttach ?? false);
       setColorMode(saved.colorMode ?? "single");
       setControlsOpen(saved.controlsOpen ?? true);
       setColorGroups(saved.colorGroups ?? []);
@@ -154,7 +160,10 @@ export function Graph({ tab }: LeafProps) {
       setNodeSizeMult(saved.nodeSizeMult ?? 1);
       setLineSizeMult(saved.lineSizeMult ?? 1);
       setTextFadeMult(saved.textFadeMult ?? 0);
-      if (saved.camera) viewRef.current = { ...saved.camera, fitted: true };
+      if (saved.camera) {
+        viewRef.current = { ...saved.camera, fitted: true };
+        syncCamera();
+      }
     },
   );
 
@@ -175,6 +184,7 @@ export function Graph({ tab }: LeafProps) {
   }, [
     query,
     showOrphans,
+    showTags,
     showFolders,
     showAttach,
     local,
@@ -259,6 +269,8 @@ export function Graph({ tab }: LeafProps) {
           onFit={refit}
           showOrphans={showOrphans}
           onToggleOrphans={() => setShowOrphans((o) => !o)}
+          showTags={showTags}
+          onToggleTags={() => setShowTags((t) => !t)}
           showFolders={showFolders}
           onToggleFolders={() => setShowFolders((f) => !f)}
           showAttach={showAttach}

@@ -18,6 +18,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
   const handlers = createInteractions({
     canvas: glCanvas,
     view: ctx.viewRef,
+    cameraMotion: ctx.cameraMotionRef,
     frame: ctx.frameRef,
     drag: ctx.dragRef,
     pan: ctx.panRef,

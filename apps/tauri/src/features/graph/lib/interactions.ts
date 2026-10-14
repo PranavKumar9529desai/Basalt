@@ -4,7 +4,7 @@
 // once per mount via `createInteractions`.
 import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
-import { zoomAt } from "./geometry";
+import { MAX_SCALE, MIN_SCALE } from "./geometry";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
@@ -12,6 +12,11 @@ import type { SpatialGrid } from "./spatialGrid";
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
 export interface Ref<T> {
   current: T;
+}
+export interface CameraMotion {
+  targetScale: number;
+  targetOx: number;
+  targetOy: number;
 }
 
 export interface HoverState {
@@ -41,6 +46,7 @@ type ViewTransformLike = {
 export interface InteractionsContext {
   canvas: HTMLCanvasElement;
   view: Ref<ViewTransformLike>;
+  cameraMotion: Ref<CameraMotion | null>;
   frame: Ref<GraphFrame | null>;
   drag: Ref<{ index: number; moved: boolean } | null>;
   pan: Ref<{ x: number; y: number } | null>;
@@ -88,6 +94,27 @@ export interface GraphHandlers {
 }
 
 export function createInteractions(ctx: InteractionsContext): GraphHandlers {
+  const zoomAt = (mx: number, my: number, deltaY: number) => {
+    const v = ctx.view.current;
+    const motion =
+      ctx.cameraMotion.current ??
+      (ctx.cameraMotion.current = {
+        targetScale: v.scale,
+        targetOx: v.ox,
+        targetOy: v.oy,
+      });
+    const factor = Math.pow(1.5, -deltaY / 120);
+    const nextScale = Math.max(
+      MIN_SCALE,
+      Math.min(MAX_SCALE, motion.targetScale * factor),
+    );
+    motion.targetOx =
+      mx - (mx - motion.targetOx) * (nextScale / motion.targetScale);
+    motion.targetOy =
+      my - (my - motion.targetOy) * (nextScale / motion.targetScale);
+    motion.targetScale = nextScale;
+  };
+
   // Hover gate: mousemove bursts coalesce to one pick + sweep per frame.
   // A pan gesture fires hundreds of moves/sec; each currently costs a GPU
   // pick (full pick-FBO redraw + readPixels) plus O(n + E) flag sweeps.
@@ -278,7 +305,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     const [mx, my] = canvasCoords(e);
     if (e.ctrlKey) {
       // Pinch-to-zoom on trackpad (or Ctrl + mouse wheel)
-      zoomAt(ctx.view.current, mx, my, e.deltaY);
+      zoomAt(mx, my, e.deltaY);
     } else if (Math.abs(e.deltaX) > 0 || e.shiftKey) {
       // Two-finger trackpad pan or Shift + wheel horizontal scroll
       const dx = e.shiftKey ? e.deltaY : e.deltaX;
@@ -286,9 +313,14 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       const v = ctx.view.current;
       v.ox -= dx;
       v.oy -= dy;
+      const motion = ctx.cameraMotion.current;
+      if (motion) {
+        motion.targetOx -= dx;
+        motion.targetOy -= dy;
+      }
     } else {
       // Standard mouse wheel notch -> Zoom at pointer
-      zoomAt(ctx.view.current, mx, my, e.deltaY);
+      zoomAt(mx, my, e.deltaY);
     }
     ctx.lastWheel.current = performance.now();
     ctx.dirty.current = true;
@@ -340,6 +372,11 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       const v = ctx.view.current;
       v.ox += dx;
       v.oy += dy;
+      const motion = ctx.cameraMotion.current;
+      if (motion) {
+        motion.targetOx += dx;
+        motion.targetOy += dy;
+      }
       ctx.dirty.current = true;
       ctx.pan.current = { x: mx, y: my };
       return;

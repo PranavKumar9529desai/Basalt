@@ -80,6 +80,7 @@ export interface PersistedGraphState {
   localBacklinks?: boolean;
   localInterlinks?: boolean;
   showOrphans: boolean;
+  showTags?: boolean;
   showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
@@ -101,6 +102,7 @@ export interface PersistenceValues {
   localBacklinks?: boolean;
   localInterlinks?: boolean;
   showOrphans: boolean;
+  showTags?: boolean;
   showFolders: boolean;
   showAttach: boolean;
   colorMode: GraphColorMode;
