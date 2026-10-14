@@ -10,7 +10,7 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{canonical_md_path, index_upsert};
+use super::common::{canonical_md_path, index_upsert, register_self_writes};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Resolve a vault-relative path to its canonical absolute form (the
@@ -75,7 +75,15 @@ pub(crate) fn write_note(
         }
         let vault_root = super::common::canonical_vault_path(state)?;
         super::common::ensure_inside_vault(&abs, &vault_root)?;
-        create_restore_parent(&abs, &vault_root)?;
+        let created_parents = missing_restore_parents(&abs, &vault_root)?;
+        if !created_parents.is_empty() {
+            register_self_writes(state, &created_parents);
+            for parent in &created_parents {
+                std::fs::create_dir_all(parent).map_err(|error| {
+                    AppError::Io(format!("failed to create recovery folder: {error}"))
+                })?;
+            }
+        }
         abs
     } else {
         canonical_md_path(path)?
@@ -142,7 +150,7 @@ pub(crate) fn write_note(
 
     Ok(written.into_owned())
 }
-fn create_restore_parent(file: &Path, vault_root: &Path) -> AppResult<()> {
+fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<std::path::PathBuf>> {
     let parent = file
         .parent()
         .ok_or_else(|| AppError::Validation("restored note has no parent directory".to_string()))?;
@@ -155,8 +163,17 @@ fn create_restore_parent(file: &Path, vault_root: &Path) -> AppResult<()> {
     let existing =
         basalt_types::path_utils::canonicalize(existing).map_err(AppError::InvalidVaultPath)?;
     super::common::ensure_inside_vault(&existing, vault_root)?;
-    std::fs::create_dir_all(parent)
-        .map_err(|error| AppError::Io(format!("failed to create recovery folder: {error}")))
+
+    let mut to_create = Vec::new();
+    let mut curr = parent;
+    while curr != existing {
+        to_create.push(curr.to_path_buf());
+        curr = curr.parent().ok_or_else(|| {
+            AppError::Validation("restored note parent is outside the vault".to_string())
+        })?;
+    }
+    to_create.reverse();
+    Ok(to_create)
 }
 
 #[cfg(test)]
@@ -164,12 +181,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn restore_creates_missing_parent_directories_inside_the_vault() {
+    fn missing_restore_parents_identifies_uncreated_folders_inside_the_vault() {
         let vault = tempfile::tempdir().expect("tempdir");
         let file = vault.path().join("nested/folder/note.md");
 
-        create_restore_parent(&file, vault.path()).expect("create parent directories");
+        let missing = missing_restore_parents(&file, vault.path()).expect("find missing parents");
 
-        assert!(file.parent().unwrap().is_dir());
+        assert_eq!(
+            missing,
+            vec![
+                vault.path().join("nested"),
+                vault.path().join("nested/folder")
+            ]
+        );
     }
 }
