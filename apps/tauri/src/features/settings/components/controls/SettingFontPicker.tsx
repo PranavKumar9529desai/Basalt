@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { invoke } from "@tauri-apps/api/core";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -8,13 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
-
-let systemFontsRequest: Promise<string[]> | undefined;
-
-function loadSystemFonts(): Promise<string[]> {
-  systemFontsRequest ??= invoke<string[]>("get_system_fonts");
-  return systemFontsRequest;
-}
+import { useSystemFonts } from "../../hooks/useSystemFonts";
 
 export interface SettingFontPickerProps {
   value: string;
@@ -31,26 +24,11 @@ export function SettingFontPicker({
 }: SettingFontPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [fonts, setFonts] = useState<string[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const { fonts, loadError } = useSystemFonts();
   const [activeIndex, setActiveIndex] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLFieldSetElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    loadSystemFonts().then(
-      (result) => {
-        if (active) setFonts(result);
-      },
-      () => {
-        if (active) setLoadError(true);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (open) searchRef.current?.focus();
