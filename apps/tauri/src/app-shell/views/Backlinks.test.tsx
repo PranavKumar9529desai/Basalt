@@ -3,25 +3,22 @@
  * Verifies the panel stops following the active note while pinned and
  * resumes live tracking after unpinning.
  */
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { DockTabContextProvider } from "../../features/tabs";
 import type { DockTabContextValue } from "../../features/tabs";
 import { BacklinksView as BacklinksViewComponent } from "./Backlinks";
-import { resolveActiveController, useAppContext } from "../../shared";
+import { useAppContext, useBacklinkMentions } from "../../shared";
 
-const { BacklinksView } = vi.hoisted(() => ({
+const { BacklinksView, useBacklinkMentionsMock } = vi.hoisted(() => ({
   BacklinksView: vi.fn(() => null),
+  useBacklinkMentionsMock: vi.fn(),
 }));
 
 vi.mock("../../shared", () => ({
   useAppContext: vi.fn(),
-  resolveActiveController: vi.fn(() => null),
-}));
-
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(() => Promise.resolve([])),
+  useBacklinkMentions: useBacklinkMentionsMock,
 }));
 
 vi.mock("../../features/vault", () => ({
@@ -61,7 +58,10 @@ describe("Backlinks pin freeze", () => {
       openNote,
       treeNodes,
     } as never);
-    return openNote;
+    vi.mocked(useBacklinkMentions).mockReturnValue({
+      unlinkedMentions: [],
+      onLinkMention: vi.fn().mockResolvedValue(false),
+    });
   }
 
   function lastProps(): {
@@ -163,45 +163,34 @@ describe("Backlinks pin freeze", () => {
     });
   });
 
-  it("opens the source and converts a mention to the target's vault path", async () => {
-    const mention = {
-      line: 3,
-      excerpt: "Target in context",
-      matchText: "Target",
-    };
-    const linkMention = vi.fn().mockResolvedValue(true);
-    vi.mocked(resolveActiveController).mockReturnValue({
-      activeTab: () => ({ path: "/vault/Target.md" }),
-      linkMention,
-    } as never);
-    const openNote = mockApp(
-      "/vault/Target.md",
-      [],
-      [
-        {
-          kind: "file",
-          path: "/vault/Target.md",
-          relPath: "folder/Target.md",
-        },
-      ],
-    );
-    render(
+  it("uses the pinned note for unlinked mention lookup", async () => {
+    mockApp("/vault/A.md", entries(["a1"]));
+    const { rerender } = render(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
-    let linked = false;
-    await act(async () => {
-      linked = await lastProps().onLinkMention("/vault/Source.md", mention);
-    });
-    expect(linked).toBe(true);
-    expect(linkMention).toHaveBeenCalledWith(
-      "/vault/Source.md",
-      3,
-      "Target",
-      "folder/Target",
+    mockApp("/vault/B.md", entries(["b1"]));
+    rerender(
+      <DockTabContextProvider value={tabContext(true)}>
+        <BacklinksViewComponent />
+      </DockTabContextProvider>,
     );
-    expect(openNote).toHaveBeenCalledWith("/vault/Source.md", 3);
+    await waitFor(() => {
+      expect(useBacklinkMentions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ targetPath: "/vault/B.md" }),
+      );
+    });
+
+    mockApp("/vault/D.md", entries(["d1"]));
+    rerender(
+      <DockTabContextProvider value={tabContext(true)}>
+        <BacklinksViewComponent />
+      </DockTabContextProvider>,
+    );
+    expect(useBacklinkMentions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targetPath: "/vault/B.md" }),
+    );
   });
 });

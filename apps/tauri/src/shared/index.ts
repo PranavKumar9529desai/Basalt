@@ -22,9 +22,9 @@ export { useCalendar } from "./useCalendar";
 export { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 export {
   resolveActiveController,
-  resolveActiveTab,
   startEditorContextSync,
 } from "./activeEditor";
+export { useBacklinkMentions } from "./useBacklinkMentions";
 export { useGestures } from "./gestures";
 export { workspaceService } from "./workspaceService";
 export type { WorkspacePort, WorkspaceLeaf } from "./workspaceService";

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState, type FC } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type FC } from "react";
 import type { BacklinkEntry, BacklinkMention } from "../types";
 import { LinkIcon } from "@workspace/ui/components/icons";
 import { Badge } from "@workspace/ui/components/ui/badge";
@@ -11,6 +11,13 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
+
+const SECTION_TITLE_STYLE: CSSProperties = {
+  fontSize: "11px",
+  fontWeight: 600,
+  letterSpacing: "0.05em",
+  textTransform: "uppercase",
+};
 
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
@@ -142,7 +149,10 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         </div>
       )}
       <Separator className="bg-[var(--sat-layout-border)]" />
-      <p className="px-3 py-1 text-[11px] font-semibold text-[var(--sat-text-muted)] uppercase tracking-wide shrink-0">
+      <p
+        className="px-3 py-1 shrink-0 text-[var(--sat-text-muted)]"
+        style={SECTION_TITLE_STYLE}
+      >
         Linked Mentions
       </p>
 
@@ -251,7 +261,10 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         )}
       </div>
       <Separator className="bg-[var(--sat-layout-border)]" />
-      <p className="px-3 py-1 text-[11px] font-semibold text-[var(--sat-text-muted)] uppercase tracking-wide shrink-0">
+      <p
+        className="px-3 py-1 shrink-0 text-[var(--sat-text-muted)]"
+        style={SECTION_TITLE_STYLE}
+      >
         Unlinked Mentions
       </p>
       {linkError && (

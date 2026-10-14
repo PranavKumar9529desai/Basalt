@@ -1,9 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
-import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
+import type { BacklinkEntry } from "../../features/vault";
 import { useDockTabContext } from "../../features/tabs";
-import { resolveActiveController, useAppContext } from "../../shared";
+import { useAppContext, useBacklinkMentions } from "../../shared";
 
 /**
  * Backlinks view — the right dock's registered view.
@@ -48,71 +47,18 @@ export function BacklinksView() {
   );
   const backlinks = frozen?.backlinks ?? activeNoteBacklinks;
   const targetPath = frozen ? frozen.path : (activeNote?.path ?? null);
-  const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
-
-  useEffect(() => {
-    if (!targetPath) {
-      setUnlinkedMentions([]);
-      return;
-    }
-    let current = true;
-    invoke<BacklinkEntry[]>("get_unlinked_mentions", { path: targetPath })
-      .then((mentions) => {
-        if (current) setUnlinkedMentions(mentions);
-      })
-      .catch((error) => {
-        console.error("[BacklinksView] get_unlinked_mentions failed:", error);
-        if (current) setUnlinkedMentions([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [targetPath]);
-
-  async function linkMention(
-    path: string,
-    mention: BacklinkMention,
-  ): Promise<boolean> {
-    if (!targetPath || !mention.matchText) return false;
-    const controller = resolveActiveController();
-    if (!controller) return false;
-    const target = treeNodes.find(
-      (node) => node.kind === "file" && node.path === targetPath,
-    );
-    if (!target) return false;
-
-    const linked = controller.linkMention(
-      path,
-      mention.line,
-      mention.matchText,
-      target.relPath.replace(/\.md$/i, ""),
-    );
-    if (controller.activeTab()?.path !== path) openNote(path, mention.line);
-    if (!(await linked)) return false;
-
-    setUnlinkedMentions((entries) =>
-      entries
-        .map((entry) =>
-          entry.path === path
-            ? {
-                ...entry,
-                mentions: entry.mentions.filter(
-                  (candidate) => candidate.line !== mention.line,
-                ),
-              }
-            : entry,
-        )
-        .filter((entry) => entry.mentions.length > 0),
-    );
-    return true;
-  }
+  const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
+    targetPath,
+    treeNodes,
+    openNote,
+  });
 
   return (
     <BacklinksList
       backlinks={backlinks}
       unlinkedMentions={unlinkedMentions}
       onOpenNote={(path, line) => openNote(path, line)}
-      onLinkMention={linkMention}
+      onLinkMention={onLinkMention}
     />
   );
 }
