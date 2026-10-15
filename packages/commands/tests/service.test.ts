@@ -1,15 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CommandService } from "../src/service";
-import { getPinnedCommands, togglePinnedCommand } from "../src/pinned";
+import { clearPinnedCommands, togglePinnedCommand } from "../src/pinned";
 import { clearRecentCommands, recordRecentCommand } from "../src/recents";
 
 const ids = ["test:pin-first", "test:pin-second", "test:recent", "test:alpha", "test:disabled"];
 
 afterEach(() => {
   clearRecentCommands();
-  for (const id of ids) {
-    if (getPinnedCommands().includes(id)) togglePinnedCommand(id);
-  }
+  clearPinnedCommands();
 });
 
 describe("CommandService ranking", () => {

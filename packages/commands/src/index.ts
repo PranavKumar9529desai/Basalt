@@ -3,4 +3,12 @@ export type { Command, CommandMetadata, CommandPaletteOption, CommandPaletteStep
 export { resolveIcon } from "./icons";
 export { fuzzyMatch, type FuzzyMatchResult } from "./fuzzy";
 export { clearRecentCommands, getRecentCommands, recordRecentCommand } from "./recents";
-export { getPinnedCommands, isPinnedCommand, togglePinnedCommand } from "./pinned";
+export {
+  clearPinnedCommands,
+  getPinnedCommands,
+  isPinnedCommand,
+  setPinnedCommands,
+  setPinnedStorageAdapter,
+  togglePinnedCommand,
+  type PinnedStorageAdapter,
+} from "./pinned";

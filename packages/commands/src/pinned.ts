@@ -1,16 +1,39 @@
-import { readStoredIds, writeStoredIds } from "./idStorage";
+export interface PinnedStorageAdapter {
+  getPinned: () => string[];
+  setPinned: (ids: string[]) => void;
+}
 
-const STORAGE_KEY = "basalt:pinned-commands";
+let activeAdapter: PinnedStorageAdapter | null = null;
+let fallbackMemoryPinned: string[] = [];
+
+export function setPinnedStorageAdapter(adapter: PinnedStorageAdapter | null): void {
+  activeAdapter = adapter;
+}
 
 export function getPinnedCommands(): string[] {
-  return readStoredIds(STORAGE_KEY);
+  if (activeAdapter) return activeAdapter.getPinned();
+  return fallbackMemoryPinned;
+}
+
+export function setPinnedCommands(ids: string[]): void {
+  fallbackMemoryPinned = [...new Set(ids)];
+  if (activeAdapter) {
+    activeAdapter.setPinned(fallbackMemoryPinned);
+  }
 }
 
 export function togglePinnedCommand(id: string): void {
-  const pinned = getPinnedCommands();
-  writeStoredIds(STORAGE_KEY, pinned.includes(id) ? pinned.filter((pinnedId) => pinnedId !== id) : [...pinned, id]);
+  const current = getPinnedCommands();
+  const next = current.includes(id)
+    ? current.filter((pinnedId) => pinnedId !== id)
+    : [...current, id];
+  setPinnedCommands(next);
 }
 
 export function isPinnedCommand(id: string): boolean {
   return getPinnedCommands().includes(id);
+}
+
+export function clearPinnedCommands(): void {
+  setPinnedCommands([]);
 }

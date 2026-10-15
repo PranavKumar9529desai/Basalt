@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl } from "../shared";
 import { ttiMark } from "../app-shell/tti";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
+import { initWorkspacePins } from "../features/editor";
 import { initSettings } from "../features/settings";
 import { restoreTabWorkspace } from "../features/tabs";
 import { decodeBinaryTree } from "../features/vault";
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/")({
     // window of the TTI tail. Hydrating here makes the first commit final.
     initSettings(boot.settings);
     restoreTabWorkspace({ workspace: boot.workspace });
+    initWorkspacePins(boot.workspace?.pinnedCommands);
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();
     }

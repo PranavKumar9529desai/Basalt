@@ -104,6 +104,12 @@ The primary performance goal is correctness and removal of full-document read-mo
 
 After migration, `workspace.redb` is authoritative. The implementation MUST NOT write both JSON and redb on every update. JSON remains an explicit migration/export format only; maintaining two live copies would create divergence and conflict semantics that no caller can reason about.
 
+### 2.8 Prohibition on Webview `localStorage`
+
+Basalt is a desktop application with native transactional storage engines (`WorkspaceDb` and `VaultDb`). Webview `localStorage` is prohibited for persisting workspace state, user preferences, pinned commands, or layout settings.
+
+`localStorage` in CEF/Chromium runtimes is subject to origin isolation boundaries, partition flushes, and cache evictions; it does not travel with the vault folder and does not participate in ACID transactions. All vault-scoped customization (such as pinned commands, tab layouts, and dock configurations) MUST persist natively into `workspace.redb` via `set_workspace_key` / `WorkspaceDb`.
+
 ## 3. Consequences
 
 ### Positive
