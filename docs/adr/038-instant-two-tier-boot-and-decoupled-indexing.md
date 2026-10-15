@@ -2,10 +2,12 @@
 
 **Decision (TL;DR):** Boot branches on cache state once, cheaply. Warm (redb present): a header probe that also returns the note count, everything else on a background thread. Cold: the probe misses, and the background loader owns the walk + fused indexing. Nothing heavy is serialized against the `boot` invoke — and since 359a3429 nothing on it even touches the filesystem: the sidebar is served from redb, not walked.
 
-5.**Status:** Accepted (2026-09-09), revised 2026-10-09 (boot-stage reordering; ADR-052 background hydration; sidebar served from redb — 359a3429). The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event, `tree_published` flag, 2 s timer) was **superseded by ADR-054 on 2026-10-10** — `BootStage` in `AppState`, `vault::stage`, generation-keyed tree bytes. §2/§5 stay as the historical record; ADR-054 §3 is the as-built handshake.
+**Status:** Accepted (2026-09-09), revised 2026-10-09 — **Implemented & Architecture Unified (2026-10)**.
+The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event, `tree_published` flag, 2 s timer) was **superseded by ADR-054 on 2026-10-10** (`BootStage` in `AppState`, `vault::stage`, generation-keyed tree bytes). Workspace state moved to `WorkspaceDb` over `redb` (ADR-056).
 **Date:** 2026-09-09
-**Extends:** ADR-013 (Desktop-Tier Performance), ADR-044 (Leaf-Kind Resolution), ADR-052 (Incremental ACID Vault Cache)
-**Layer:** `apps/tauri/src-tauri/src/commands/boot.rs`, `core/cache.rs`, `core/indexing.rs`, `lib.rs`
+**Extends:** [ADR-013](013-desktop-tier-performance.md) (Desktop-Tier Performance), [ADR-044](044-leaf-kind-resolution.md) (Leaf-Kind Resolution), [ADR-052](052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache)
+**Extended by:** [ADR-054](054-boot-stage-readiness.md) (Boot-Stage Readiness), [ADR-056](056-workspace-database-redb.md) (Transactional Workspace Persistence with `redb`)
+**Layer:** `apps/tauri/src-tauri/src/commands/boot/mod.rs`, `core/cache.rs`, `core/indexing.rs`, `apps/tauri/src/routes/index.tsx`, `apps/tauri/src/app-shell/Boot.tsx`
 
 ---
 
@@ -25,43 +27,47 @@ What changed since 2026-09-09 is *where each stage runs*: the cache became redb 
 
 ## 2. The pipeline as it stands
 
-28:The handshake, as it actually runs. Native lands first, the webview lane is the long pole, and the boot lane's only synchronous work is one redb probe: everything that can move off the invoke has moved, and the sidebar is served from the cache rather than walked. (The five readiness devices this pipeline used — PREBOOT slot, one-shot `cached_tree`, `cache-ready` event, `tree_published` flag, 2 s timer — were replaced by one generation-stamped state, ADR-054, on 2026-10-10; this section remains the historical record.)
+The landed boot pipeline coordinates Native, the Rust preboot/cache-loader lanes, and the TanStack Router route loader:
 
 ```mermaid
 sequenceDiagram
     participant N as Native (lib.rs)
-    participant P as preboot thread
-    participant CL as cache-loader
-    participant W as Webview (React)
+    participant P as preboot lane
+    participant CL as cache-loader lane
+    participant W as Webview (routes/index.tsx)
     participant BG as Background
 
-    N->>N: platform::init() + Cef builder (TEMP: sandbox off)
-    N->>N: setup() — build main window (visible) + spawn preboot
-    N->>W: page load → bundle eval → React mount (~1.5 s)
-    N->>P: run_preboot — holds PREBOOT mutex, not cancellable
+    N->>N: platform::init() + CEF builder
+    N->>N: setup() — claim BootStage::Booting{gen} + spawn preboot lane
+    N->>W: window mapped at js_entry → route loader starts
+    N->>P: run_preboot — generation-checked lane (no PREBOOT mutex)
 
-    P->>BG: dispatch_boot(plugins) + 'watcher' thread + redb probe
+    P->>BG: dispatch_boot(plugins) + watcher thread + redb probe
     P->>P: cached_note_count → rust:cache_header_check
+    P->>P: load workspace from WorkspaceDb (.basalt/workspace.redb)
     P->>CL: spawn_background_cache_load (both modes)
-    W->>P: invoke(boot) — blocks on the PREBOOT mutex
-    P-->>W: BootResult — tree stripped by slim(), tree_published stamped
-    W->>W: mount effect: tree_published → get_vault_tree now (cd70f26f)
-    W->>W: else arm the 2 s fallback timer (listener may still miss)
 
     CL->>CL: redb populate_vault → SearchState::open_fast
     CL->>BG: start_background_mtime_sync (warm only)
     CL->>CL: build_flat_tree (warm) / fast_scan_flat_tree (cold)
-    CL-->>W: publish cached_tree bytes + emit vault://cache-ready
-    W->>W: get_vault_tree → hydrate
+    CL->>CL: publish generation-keyed cached_tree bytes (BTRE)
+    CL->>N: transition to BootStage::Ready{gen, Arc<BootResult>}
+
+    W->>P: invoke(boot) + invoke(get_vault_tree) in parallel
+    P-->>W: boot waits boundedly on BootStage::Ready → returns slim BootResult
+    CL-->>W: get_vault_tree returns pre-encoded binary tree (decodeBinaryTree)
+    W->>W: Route loader seeds initSettings + restoreTabWorkspace + prefetchEditorChunk
+    W->>W: First React commit in <Boot> carries complete tree and tabs — final state
 ```
 
-Three properties of that ordering are load-bearing, and one is not:
+### Core pipeline invariants
 
-- **The preboot thread holds the `PREBOOT` mutex for the whole computation** — a `boot` arriving mid-compute waits on the mutex instead of duplicating the work (the alternative, computing twice, is strictly worse, and the invoke can only arrive after the page loads). What the mutex does *not* do is bail: a preboot that lands after a vault switch re-runs its `state.search` / `state.vault_path` writes. Cancelling it on `indexing_generation` is the open gap.
-- **Warm derives the tree, cold walks it** — both on the `cache-loader` thread, both ending in `state.cached_tree` (`publish_cached_tree`). The boot path never touches the filesystem: its only probe is `cached_note_count`, one `redb` open plus a table `len()`.
-62:- **The sidebar's arrival is a handshake the app completes** (since `cd70f26f`) — `boot` stamps `tree_published` from `state.cached_tree` at serve time (`stamp_tree_published`), so the mount effect hydrates the moment the bytes are there and arms the 2 s fallback timer only when they are not. `vault://cache-ready` remains the late path (cold vault, post-consume refresh) and still carries the missed-event hazard the timer covers. *Superseded 2026-10-10 by ADR-054: one generation-stamped `BootStage` in `AppState`, read by every command, with the `vault::stage` event as a wake-up — the missed-event class is gone, not patched again.*
-
-The `boot` command itself does almost nothing when preboot won the race: it waits on the mutex (`invoke_wait_on_preboot_us`), takes the `BootResult`, stamps UI marks, and calls `slim()` — which strips the flat tree out of the IPC payload (a 25k-row tree is ~5 MB of JSON; serialise + IPC + JS parse measured ~198 ms). The sidebar then hydrates through `get_vault_tree`, which serves the pre-encoded BTRE blob from `state.cached_tree` — for its first caller only. That cache is consumed destructively and never republished, so the blob is a one-shot handoff rather than a warm cache (§6).
+1. **Generation-stamped `BootStage` (ADR-054)** — The preboot lane claims `BootStage::Booting { generation }` in `setup()`. The `boot` invoke waits (bounded, 1 ms poll / 10 s cap) for `Ready` of its entry generation. A superseded pipeline never writes `Ready` and never overwrites state.
+2. **Parallel IPC in route loader** — `routes/index.tsx` fires `invoke("boot")` and `invoke("get_vault_tree")` concurrently. The tree bytes (BTRE format) never bloat the `boot` invoke payload (`slim()` strips them).
+3. **Pre-render store hydration** — `initSettings(boot.settings)` and `restoreTabWorkspace({ workspace: boot.workspace })` execute in the route loader *before the first render*. The first React commit is the final layout, eliminating the second full-render pass inside the first-paint window.
+4. **Speculative editor prefetch** — If `shouldPrefetchEditor(boot)` detects markdown tabs, `prefetchEditorChunk()` fires immediately on `boot_resolved` so editor chunk eval overlaps React's workspace mount.
+5. **Authoritative `WorkspaceDb` (ADR-056)** — Workspace state (tabs, split tree, side docks) is loaded and transactionally persisted via `WorkspaceDb` (`.basalt/workspace.redb`), eliminating un-atomic JSON write risks.
+6. **Synchronous window reveal** — `currentWindow.show()` fires at `js_entry` in `main.tsx`, mapping the window immediately with static inline HTML splash to avoid Chromium frame throttling on hidden windows.
 
 ### Timing marks emitted
 

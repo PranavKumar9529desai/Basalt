@@ -58,7 +58,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [051](051-core-calendar-markdown-notes.md)                 | Core calendar: marker Markdown notes (`.md` + fenced `ics`), Rust core `basalt-calendar` — not the `.ics` plugin      |
 | [052](052-vault-indexing-and-acid-cache.md)            | Vault indexing + ACID cache: `prepare_note_batch` Rayon kernel, deferred asset hashing, `SmallVec` edges, and `redb` single-row saves |
 | [053](053-tauri3-alpha-cef-migration.md)                | WebKitGTK → Tauri 3-alpha + CEF: one engine/version/GPU path; why not Electron/WebKitGTK |
-| [054](054-boot-stage-readiness.md)                       | Boot-stage readiness: one generation-stamped state replaces the five boot readiness devices (implementation pending) |
+| [054](054-boot-stage-readiness.md)                       | Boot-stage readiness: one generation-stamped state replaces the five boot readiness devices                           |
 | [055](055-single-instance-focus-relay.md)                | Single instance: a relaunch focuses the running window — a pre-builder loopback relay, not the single-instance plugin |
 | [056](056-workspace-database-redb.md)                 | Transactional workspace persistence: dedicated per-vault `WorkspaceDb` over redb; `VaultDb` remains disposable cache |
 

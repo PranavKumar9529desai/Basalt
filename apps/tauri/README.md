@@ -117,16 +117,17 @@ src/
 process spawn
   src-tauri/src/lib.rs::run()
     PROCESS_START anchor
-    setup(): spawns "preboot" thread (full boot pipeline NOW, ADR-013)
+    setup(): claims BootStage::Booting{gen=0} and spawns preboot lane (ADR-054)
 
 webview start
-  main.tsx              ttiMark("js_entry")
-  routes/index.tsx      loader: invoke<BootResult>("boot")
-                          └─ the "boot" command BLOCKS on the preboot mutex
-                             until run_preboot finished (never double work)
-  Boot                  initSettings(boot.settings)  → seeds settings store
-                        useTabPersistence()           → hydrates tabs from boot.workspace
-                        → <Shell boot/>
+  main.tsx              ttiMark("js_entry") → window mapped immediately
+  routes/index.tsx      loader: parallel invoke("boot") + invoke("get_vault_tree")
+                          ├─ "boot" waits boundedly on BootStage::Ready (ADR-054)
+                          ├─ "get_vault_tree" serves pre-encoded binary tree (BTRE)
+                          ├─ initSettings(boot.settings) & restoreTabWorkspace(...) BEFORE render
+                          └─ prefetchEditorChunk() if active tabs include markdown
+  Boot                  useTabPersistence() (debounced save-back; restore already ran in loader)
+                        → <Shell boot/> (first React commit already final, no second render)
   Shell                 shared/AppProvider → useWorkspace
                         gates on vault present; else VaultSplash (pickAndSetVault)
 ```
@@ -182,14 +183,14 @@ lib.rs        PROCESS_START anchor + run() (builder, preboot, invoke_handler —
 core/
   app_state.rs  AppState: vault, vault_path, watcher, search, self_writes (Arc-wrapped)
   config.rs     Three-tier storage: config.json (global) / app_cache_dir()/<vault-hash>.json
-                (index cache) / vault/.basalt/workspace.json (portable workspace)
+                (index cache) / vault/.basalt/workspace.redb (WorkspaceDb, ADR-056)
   watcher.rs    vault://file-changed emitter + search flusher
   indexing.rs   fused boot indexing + background mtime sync (ADR-038)
   search_indexer.rs  Tantivy commit/flush ownership
   plugins/      App*Port adapters (vault, storage, net, metadata, search, prompt, registry)
-  workspace.rs  workspace.json read/write
+  workspace.rs  WorkspaceDb transactional persistence (ADR-056) + workspace.json fallback
 commands/
-  boot.rs         PREBOOT OnceLock; phased, timed boot; set_vault (full index)
+  boot/         BootStage lane, wait_for_ready (ADR-054), perform, cache_loader, set_vault
   common.rs       Shared IPC helpers (serde payloads, path handling)
   files.rs        THE WRITE CONTRACT + open/save/create/delete/move/rename
   notes/          rename + attach-rename; create_note, resolve_note_kind, …
