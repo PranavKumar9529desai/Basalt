@@ -20,10 +20,7 @@ describe("HighlightedText", () => {
     const hits = [...container.querySelectorAll("span span")];
     expect(hits).toHaveLength(1);
     expect(hits[0].textContent).toBe("note");
-    // The CommandPalette hit styling contract: color via text-foreground,
-    // weight/underline emphasis.
-    expect(hits[0].className).toContain("text-foreground");
-    expect(hits[0].className).toContain("underline");
+    expect(hits[0].className).toContain("font-semibold");
   });
 
   it("highlights non-contiguous fuzzy matches per run", () => {

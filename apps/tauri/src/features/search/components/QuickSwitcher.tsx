@@ -54,10 +54,10 @@ const ResultRow = memo(function ResultRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "w-full justify-start gap-2.5 px-3 py-2 h-auto rounded-md group transition-colors",
+        "w-full justify-start items-center gap-2.5 px-3 py-1.5 h-auto rounded-md group transition-colors",
         isSelected
-          ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
-          : "hover:bg-accent/40",
+          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] *:[svg]:text-[var(--sat-text-primary)]"
+          : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={(e) => {
         const isSplit = e.metaKey || e.ctrlKey;
@@ -70,39 +70,31 @@ const ResultRow = memo(function ResultRow({
         className={[
           "size-4 shrink-0 transition-colors",
           isSelected
-            ? "text-accent-foreground"
-            : "text-[var(--sat-text-muted)] group-hover:text-foreground",
+            ? "text-[var(--sat-text-primary)]"
+            : "text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)]",
         ].join(" ")}
       />
-      <span className="text-sm font-medium text-foreground truncate">
-        <HighlightedText
-          text={displayName}
-          query={query}
-          indices={
-            result.indices && result.indices.length > 0
-              ? result.indices
-              : undefined
-          }
-        />
-      </span>
-      {dir && (
-        <span
-          className="text-xs text-muted-foreground/80 truncate ml-auto shrink-0 max-w-[38%]"
-          title={dir}
-        >
-          {dir}
+      <div className="flex flex-col min-w-0 flex-1 items-start text-left leading-tight">
+        <span className="text-sm font-medium text-[var(--sat-text-primary)] truncate w-full">
+          <HighlightedText
+            text={displayName}
+            query={query}
+            indices={
+              result.indices && result.indices.length > 0
+                ? result.indices
+                : undefined
+            }
+          />
         </span>
-      )}
-      {isSelected && (
-        <span className="flex items-center gap-1.5 ml-2 text-[10px] text-muted-foreground shrink-0 font-medium select-none">
-          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
-            ↵
+        {dir && (
+          <span
+            className="text-xs text-[var(--sat-text-muted)] truncate w-full"
+            title={dir}
+          >
+            {dir}
           </span>
-          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
-            ⌘↵
-          </span>
-        </span>
-      )}
+        )}
+      </div>
     </Button>
   );
 });
@@ -261,7 +253,7 @@ export function QuickSwitcher({
   const rowVirtualizer = useVirtualizer({
     count: displayResults.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 40,
+    estimateSize: (index) => (displayResults[index]?.path.includes("/") ? 46 : 38),
     overscan: 10,
     paddingStart: 4,
     paddingEnd: 4,

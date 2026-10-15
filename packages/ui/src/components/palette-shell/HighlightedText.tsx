@@ -94,7 +94,7 @@ export function HighlightedText({
       parts.push(
         <span
           key={parts.length}
-          className="text-foreground font-bold underline underline-offset-2"
+          className="text-[var(--sat-accent-primary)] font-semibold bg-[var(--sat-accent-primary)]/15 rounded-xs px-0.5"
         >
           {run}
         </span>,
