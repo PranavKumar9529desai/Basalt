@@ -29,6 +29,10 @@ export interface ViewServices {
   getTabInfo: (tabId: string) => { path: string; title: string } | null;
   /** Fires after structural tab mutations (open/close/pin/rename). */
   onTabStructureChanged: (cb: () => void) => () => void;
+  /** Persist one graph tab's view state in the workspace snapshot. */
+  persistGraphState: (tabPath: string, state: unknown | null) => void;
+  /** Read one graph tab's state from the boot-hydrated workspace snapshot. */
+  getGraphState: (tabPath: string) => unknown;
   /** Active note {path,name} (or null) — graph's local-graph root. */
   activeNote: { path: string; name: string } | null;
   /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */

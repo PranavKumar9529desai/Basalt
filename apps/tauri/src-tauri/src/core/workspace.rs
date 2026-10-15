@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use basalt_types::{PersistedGraphState, TabsWorkspaceSnapshot, WorkspaceSnapshot};
 use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
@@ -10,13 +11,16 @@ const WORKSPACE_DB_VERSION: u64 = 1;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
+const SNAPSHOT_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_snapshot");
+const SNAPSHOT_RECOVERY_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("workspace_snapshot_recovery");
 mod named;
 mod paths;
 mod persistence;
 mod recovery;
 
 pub use named::NAMED_WORKSPACES_TABLE;
-pub use paths::normalize_workspace_paths;
+pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
 
@@ -86,6 +90,12 @@ impl WorkspaceDb {
             .open_table(NAMED_WORKSPACES_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
+            .open_table(SNAPSHOT_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(SNAPSHOT_RECOVERY_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
             .commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(())
@@ -145,6 +155,126 @@ impl WorkspaceDb {
                 eprintln!("[workspace] values table error, attempting recovery: {load_err}");
                 if let Ok(Some(recovered)) = self.load_recovery() {
                     return Ok(recovered);
+                }
+                Err(load_err)
+            }
+        }
+    }
+    pub fn load_snapshot(&self) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let table = read_txn
+            .open_table(SNAPSHOT_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let Some(entry) = table
+            .get("live")
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+        else {
+            return Ok(None);
+        };
+        let decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
+        Ok(Some(decoded))
+    }
+
+    pub fn load_snapshot_recovery(&self) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let table = read_txn
+            .open_table(SNAPSHOT_RECOVERY_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let Some(entry) = table
+            .get("last_known_good")
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+        else {
+            return Ok(None);
+        };
+        let decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
+        Ok(Some(decoded))
+    }
+
+    pub fn save_snapshot(&self, snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceDbError> {
+        let encoded = serde_json::to_vec(snapshot)?;
+        let write_txn = self
+            .db
+            .begin_write()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        {
+            let mut table = write_txn
+                .open_table(SNAPSHOT_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            table
+                .insert("live", encoded.as_slice())
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+
+            let mut recovery = write_txn
+                .open_table(SNAPSHOT_RECOVERY_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            recovery
+                .insert("last_known_good", encoded.as_slice())
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        }
+        write_txn
+            .commit()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        Ok(())
+    }
+
+    pub fn migrate_legacy_values(&self, map: &HashMap<String, Value>) -> WorkspaceSnapshot {
+        let mut snapshot = WorkspaceSnapshot::default();
+        if let Some(tabs) = map.get("tabsWorkspace") {
+            snapshot.tabs = serde_json::from_value::<TabsWorkspaceSnapshot>(tabs.clone()).ok();
+        }
+        if let Some(Value::Array(arr)) = map.get("pinnedCommands") {
+            snapshot.pinned_commands = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+        }
+        if let Some(Value::Array(arr)) = map.get("treeExpandedFolders") {
+            snapshot.tree_expanded_folders = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
+        }
+        for (key, value) in map {
+            if let Some(tab_path) = key.strip_prefix("graphState:") {
+                if let Ok(state) = serde_json::from_value::<PersistedGraphState>(value.clone()) {
+                    snapshot.graph_states.insert(tab_path.to_string(), state);
+                }
+            }
+        }
+        snapshot
+    }
+
+    pub fn load_snapshot_or_recover(&self) -> Result<WorkspaceSnapshot, WorkspaceDbError> {
+        match self.load_snapshot() {
+            Ok(Some(snapshot)) => Ok(snapshot),
+            Ok(None) => {
+                if let Ok(Some(recovered)) = self.load_snapshot_recovery() {
+                    return Ok(recovered);
+                }
+                if let Ok(legacy_map) = self.load() {
+                    if !legacy_map.is_empty() {
+                        let migrated = self.migrate_legacy_values(&legacy_map);
+                        let _ = self.save_snapshot(&migrated);
+                        return Ok(migrated);
+                    }
+                }
+                Ok(WorkspaceSnapshot::default())
+            }
+            Err(load_err) => {
+                eprintln!("[workspace] snapshot table error, attempting recovery: {load_err}");
+                if let Ok(Some(recovered)) = self.load_snapshot_recovery() {
+                    return Ok(recovered);
+                }
+                if let Ok(legacy_map) = self.load() {
+                    if !legacy_map.is_empty() {
+                        return Ok(self.migrate_legacy_values(&legacy_map));
+                    }
                 }
                 Err(load_err)
             }
@@ -240,6 +370,22 @@ impl WorkspaceDb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_graph_state() -> PersistedGraphState {
+        serde_json::from_value(serde_json::json!({
+            "query": "tag:notes",
+            "local": false,
+            "localDepth": 2,
+            "localRoot": null,
+            "showOrphans": true,
+            "showFolders": false,
+            "showAttach": false,
+            "colorMode": "single",
+            "controlsOpen": true,
+            "camera": { "scale": 1.5, "ox": 0.0, "oy": 0.0 }
+        }))
+        .expect("graph state")
+    }
 
     #[test]
     fn workspace_values_survive_reopen() {
@@ -344,5 +490,77 @@ mod tests {
         assert!(loaded.contains_key("tabsWorkspace"));
         let val = &loaded["tabsWorkspace"]["thread"];
         assert!(val.is_number());
+    }
+
+    #[test]
+    fn snapshot_atomic_save_load_roundtrip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+
+        let mut graph_states = HashMap::new();
+        graph_states.insert("note.md".to_string(), test_graph_state());
+
+        let snapshot = WorkspaceSnapshot {
+            version: 1,
+            tabs: Some(
+                serde_json::from_value(
+                    serde_json::json!({"version": 2, "tabs": [], "activePaneId": "p2"}),
+                )
+                .expect("tabs"),
+            ),
+            pinned_commands: vec!["pin-1".to_string()],
+            tree_expanded_folders: vec!["folderA".to_string()],
+            graph_states,
+        };
+
+        db.save_snapshot(&snapshot).expect("save snapshot");
+
+        let loaded = db.load_snapshot_or_recover().expect("load snapshot");
+        assert_eq!(loaded, snapshot);
+
+        assert!(db.load().expect("legacy values").is_empty());
+    }
+
+    #[test]
+    fn migration_from_legacy_values_table() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+
+        // Write old-style keys directly to VALUES_TABLE
+        db.set(
+            "tabsWorkspace",
+            &serde_json::json!({"version": 2, "tabs": [], "activePaneId": "old"}),
+        )
+        .expect("set tabs");
+        db.set("pinnedCommands", &serde_json::json!(["cmd1", "cmd2"]))
+            .expect("set pins");
+        db.set("treeExpandedFolders", &serde_json::json!(["dir1"]))
+            .expect("set folders");
+        db.set(
+            "graphState:daily.md",
+            &serde_json::to_value(test_graph_state()).unwrap(),
+        )
+        .expect("set graph");
+
+        // load_snapshot() should be None initially because SNAPSHOT_TABLE hasn't been written
+        assert_eq!(db.load_snapshot().expect("direct"), None);
+
+        // load_snapshot_or_recover() automatically migrates legacy values into a typed snapshot
+        let migrated = db.load_snapshot_or_recover().expect("migrate");
+        assert_eq!(
+            migrated.tabs.as_ref().unwrap().active_pane_id.as_deref(),
+            Some("old")
+        );
+        assert_eq!(migrated.pinned_commands, vec!["cmd1", "cmd2"]);
+        assert_eq!(migrated.tree_expanded_folders, vec!["dir1"]);
+        assert_eq!(
+            migrated.graph_states.get("daily.md"),
+            Some(&test_graph_state())
+        );
+
+        // After migration, SNAPSHOT_TABLE is now populated
+        assert!(db.load_snapshot().expect("direct").is_some());
     }
 }

@@ -16,6 +16,8 @@ import { clipboardService } from "./clipboardService";
 import { pluginEventBus } from "./pluginEventBus";
 import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlForMemo } from "./mediaServer";
+import { getWorkspaceGraphState } from "./workspacePersistence";
+import { setWorkspaceGraphState } from "./workspacePersistence";
 import type { AppContextValue } from "./AppProvider";
 
 function stemMatch(
@@ -137,6 +139,8 @@ export function useViewServices(ws: AppContextValue): ViewServices {
       getOpenTabPaths,
       getTabInfo,
       onTabStructureChanged,
+      getGraphState: getWorkspaceGraphState,
+      persistGraphState: setWorkspaceGraphState,
       openPinned,
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);

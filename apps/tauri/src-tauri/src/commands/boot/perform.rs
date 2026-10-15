@@ -17,7 +17,6 @@ use crate::app_state::AppState;
 use crate::config::load_config;
 use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
-use crate::workspace::load_workspace;
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
 /// preboot thread (ADR-020).
@@ -188,8 +187,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         let t = Instant::now();
         let workspace = state
             .current_workspace_db()
-            .and_then(|db| db.load_or_recover().ok())
-            .unwrap_or_else(|| load_workspace(&vault_path));
+            .and_then(|db| db.load_snapshot_or_recover().ok())
+            .unwrap_or_default();
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);
@@ -218,8 +217,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         let t = Instant::now();
         let workspace = state
             .current_workspace_db()
-            .and_then(|db| db.load_or_recover().ok())
-            .unwrap_or_else(|| load_workspace(&vault_path));
+            .and_then(|db| db.load_snapshot_or_recover().ok())
+            .unwrap_or_default();
         phase(&mut timings, "rust:load_workspace", t);
 
         phase(&mut timings, "rust:boot_total", boot_start);

@@ -1,8 +1,5 @@
-// Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split):
-// read + debounced write of the filter/local/display controls and the camera
-// (zoom + offset) under `graphState:<tab path>` in the workspace store.
+// Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split).
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import type {
   PersistedGraphState,
   PersistenceValues,
@@ -48,6 +45,8 @@ export function usePersistedGraphState(
   values: PersistenceValues,
   viewRef: Ref<ViewTransform & { fitted: boolean }>,
   onRestore: (saved: PersistedGraphState) => void,
+  onSave: (tabPath: string, state: unknown | null) => void,
+  onRead: (tabPath: string) => unknown,
 ): void {
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
@@ -80,21 +79,12 @@ export function usePersistedGraphState(
 
   // Read the stored snapshot once per tab path, then surface the controls.
   useEffect(() => {
-    let cancelled = false;
-    void invoke<Record<string, unknown>>("get_workspace")
-      .then((workspace) => {
-        if (cancelled) return;
-        const saved = workspace[`graphState:${tabPath}`] as
-          | PersistedGraphState
-          | undefined;
-        if (saved) onRestoreRef.current(saved);
-        setStateReady(true);
-      })
-      .catch(() => setStateReady(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [tabPath]);
+    const saved = onRead(tabPath);
+    if (saved && typeof saved === "object") {
+      onRestoreRef.current(saved as PersistedGraphState);
+    }
+    setStateReady(true);
+  }, [tabPath, onRead]);
 
   // Debounced snapshot write whenever a control or the camera changes.
   useEffect(() => {
@@ -127,13 +117,7 @@ export function usePersistedGraphState(
       },
       viewRef.current,
     );
-    const timer = window.setTimeout(() => {
-      void invoke("set_workspace_key", {
-        key: `graphState:${tabPath}`,
-        value: state,
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
+    onSave(tabPath, state);
   }, [
     stateReady,
     tabPath,
@@ -161,5 +145,6 @@ export function usePersistedGraphState(
     linkStrength,
     centerStrength,
     viewRef,
+    onSave,
   ]);
 }

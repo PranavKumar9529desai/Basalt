@@ -77,6 +77,8 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
+    persistGraphState: () => {},
+    getGraphState: () => undefined,
     activeNote: null,
     openPinned: () => "",
     resolveLeafType: async () => "markdown",

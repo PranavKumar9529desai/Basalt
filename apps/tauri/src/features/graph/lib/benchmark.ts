@@ -18,6 +18,7 @@
  * (two worker boots). Run the VITE_BENCH=1 prod bin for representative
  * cold-open numbers.
  */
+import type { WorkspaceSnapshot } from "../../vault/types";
 import { invoke } from "@tauri-apps/api/core";
 import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import type { GraphRenderStats } from "@workspace/graph";
@@ -167,11 +168,11 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
 
   unmount: async () => {
     resetGraphBenchState();
-    // Camera/controls persist under graphState:view://graph — reset so the
-    // next open measures a default-fitted camera, not a panned one.
-    await invoke("set_workspace_key", {
-      key: "graphState:view://graph",
-      value: null,
+    const snapshot = await invoke<WorkspaceSnapshot>("get_workspace_snapshot");
+    const graphStates = { ...snapshot.graphStates };
+    delete graphStates["view://graph"];
+    await invoke("save_workspace_snapshot", {
+      snapshot: { ...snapshot, graphStates },
     });
   },
 

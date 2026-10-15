@@ -10,16 +10,19 @@ pub use frontmatter::{
 };
 pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
-pub use search::{ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions};
+pub use search::{
+    ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,
+};
 pub use task::{
-    is_task_marker_start, is_valid_task_marker,
-    TaskData, TaskPriority, TaskStatus, DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE,
-    DATE_SCHEDULED, DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST,
-    PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
+    is_task_marker_start, is_valid_task_marker, TaskData, TaskPriority, TaskStatus, DATE_CANCELLED,
+    DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON, ON_COMPLETION,
+    PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE,
+    SIGNIFIER_EMOJIS, TASK_ID,
 };
 pub mod path_utils;
 pub mod value;
 pub mod wikilink;
+pub mod workspace;
 
 pub use path_utils::{
     is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, is_note_path,
@@ -31,3 +34,7 @@ pub use value::{
     yaml_to_typed_pairs, TypedValue,
 };
 pub use wikilink::{wikilink_target, wikilink_target_owned};
+pub use workspace::{
+    GraphCamera, GraphColorGroup, GraphColorMode, PersistedGraphState, TabsWorkspaceSnapshot,
+    WorkspaceSnapshot,
+};

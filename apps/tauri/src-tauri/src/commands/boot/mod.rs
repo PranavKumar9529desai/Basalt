@@ -101,8 +101,8 @@ pub struct BootResult {
     pub tree: Vec<basalt_vault::FlatTreeNode>,
     /// Persisted settings from config.json (Tier 1: global)
     pub settings: std::collections::HashMap<String, serde_json::Value>,
-    /// Per-vault workspace state from .basalt/workspace.json (Tier 3: vault-local)
-    pub workspace: std::collections::HashMap<String, serde_json::Value>,
+    /// Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local)
+    pub workspace: basalt_types::WorkspaceSnapshot,
     /// Boot phase durations in µs (TTI instrumentation, ADR-017). Frontend
     /// merges these with its own performance marks into the TTI report.
     pub timings: HashMap<String, u64>,
