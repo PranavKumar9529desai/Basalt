@@ -14,7 +14,7 @@ export interface CommandItemRowProps {
 
 export function CommandItemRow({ command, isSelected, optionId, onSelect, onTogglePin }: CommandItemRowProps) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="group flex items-center gap-1 w-full">
       <Button
         id={optionId}
         type="button"
@@ -39,21 +39,30 @@ export function CommandItemRow({ command, isSelected, optionId, onSelect, onTogg
           {isSelected && <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">↵</kbd>}
         </span>
       </Button>
-      {onTogglePin && (command.isPinned || isSelected) && (
+      {onTogglePin && (
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
+          title={command.isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
           aria-label={command.isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
           aria-pressed={command.isPinned}
           className={cn(
-            "transition-colors",
+            "transition-all duration-150 shrink-0",
             command.isPinned
-              ? "text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)]/80"
-              : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+              ? "opacity-100 text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)]/80"
+              : isSelected
+                ? "opacity-60 hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                : "opacity-0 group-hover:opacity-60 hover:!opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
           )}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onTogglePin}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onTogglePin();
+          }}
         >
           {command.isPinned ? (
             <IconPinFilled size={14} aria-hidden="true" />
