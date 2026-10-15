@@ -11,6 +11,8 @@ let saveTimer: number | null = null;
 let inFlightSave: Promise<void> = Promise.resolve();
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
+  clearTimeout(saveTimer as number);
+  saveTimer = null;
   currentTreeExpandedFolders = [...(snapshot?.treeExpandedFolders ?? [])];
   currentGraphStates = { ...snapshot?.graphStates };
 }

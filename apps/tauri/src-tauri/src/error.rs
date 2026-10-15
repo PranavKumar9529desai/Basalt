@@ -37,6 +37,9 @@ pub enum AppError {
     /// A filesystem operation failed.
     #[error("{0}")]
     Io(String),
+    /// A workspace database operation failed.
+    #[error("workspace database error: {0}")]
+    Workspace(String),
     /// Any other operational failure carrying a human-readable message.
     #[error("{0}")]
     Other(String),
@@ -57,6 +60,12 @@ impl From<&str> for AppError {
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError::Io(e.to_string())
+    }
+}
+
+impl From<crate::core::workspace::WorkspaceDbError> for AppError {
+    fn from(e: crate::core::workspace::WorkspaceDbError) -> Self {
+        AppError::Workspace(e.to_string())
     }
 }
 

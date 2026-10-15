@@ -196,7 +196,7 @@ export function Graph({ tab }: ViewProps) {
       }
     },
     services.persistGraphState,
-    (path: string) => services.getGraphState(path),
+    services.getGraphState,
   );
 
   // Live force constants update

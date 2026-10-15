@@ -5,7 +5,7 @@ fn default_version() -> u32 {
     1
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedGraphState {
     pub query: String,
@@ -49,7 +49,7 @@ pub struct PersistedGraphState {
     pub camera: Option<GraphCamera>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphColorGroup {
     pub id: String,
@@ -57,7 +57,7 @@ pub struct GraphColorGroup {
     pub color: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphCamera {
     pub scale: f64,
@@ -65,9 +65,10 @@ pub struct GraphCamera {
     pub oy: f64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum GraphColorMode {
+    #[default]
     Single,
     Tag,
     Folder,

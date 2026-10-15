@@ -17,10 +17,9 @@ pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<Workspace
 
     let db = match state.current_workspace_db() {
         Some(db) => db,
-        None => open_workspace_db(&vault_path).map_err(|e| AppError::Other(e.to_string()))?,
+        None => open_workspace_db(&vault_path)?,
     };
-    db.load_snapshot_or_recover()
-        .map_err(|e| AppError::Other(e.to_string()))
+    Ok(db.load_snapshot_or_recover()?)
 }
 
 #[tauri::command]
@@ -67,8 +66,8 @@ pub fn save_workspace_snapshot(
                 .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
         }
     };
-    db.save_snapshot(&snapshot)
-        .map_err(|e| AppError::Other(e.to_string()))
+    db.save_snapshot(&snapshot)?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -160,16 +160,20 @@ impl WorkspaceDb {
             }
         }
     }
-    pub fn load_snapshot(&self) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
+    fn read_snapshot_entry(
+        &self,
+        table_def: TableDefinition<&str, &[u8]>,
+        key: &str,
+    ) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
         let read_txn = self
             .db
             .begin_read()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         let table = read_txn
-            .open_table(SNAPSHOT_TABLE)
+            .open_table(table_def)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         let Some(entry) = table
-            .get("live")
+            .get(key)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
         else {
             return Ok(None);
@@ -178,22 +182,12 @@ impl WorkspaceDb {
         Ok(Some(decoded))
     }
 
+    pub fn load_snapshot(&self) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
+        self.read_snapshot_entry(SNAPSHOT_TABLE, "live")
+    }
+
     pub fn load_snapshot_recovery(&self) -> Result<Option<WorkspaceSnapshot>, WorkspaceDbError> {
-        let read_txn = self
-            .db
-            .begin_read()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let table = read_txn
-            .open_table(SNAPSHOT_RECOVERY_TABLE)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let Some(entry) = table
-            .get("last_known_good")
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
-        else {
-            return Ok(None);
-        };
-        let decoded: WorkspaceSnapshot = serde_json::from_slice(entry.value())?;
-        Ok(Some(decoded))
+        self.read_snapshot_entry(SNAPSHOT_RECOVERY_TABLE, "last_known_good")
     }
 
     pub fn save_snapshot(&self, snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceDbError> {
@@ -206,15 +200,22 @@ impl WorkspaceDb {
             let mut table = write_txn
                 .open_table(SNAPSHOT_TABLE)
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+
+            // Preserve the prior live snapshot in recovery before overwriting it
+            if let Some(prev) = table
+                .get("live")
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            {
+                let mut recovery = write_txn
+                    .open_table(SNAPSHOT_RECOVERY_TABLE)
+                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+                recovery
+                    .insert("last_known_good", prev.value())
+                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            }
+
             table
                 .insert("live", encoded.as_slice())
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-
-            let mut recovery = write_txn
-                .open_table(SNAPSHOT_RECOVERY_TABLE)
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-            recovery
-                .insert("last_known_good", encoded.as_slice())
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         }
         write_txn
@@ -562,5 +563,49 @@ mod tests {
 
         // After migration, SNAPSHOT_TABLE is now populated
         assert!(db.load_snapshot().expect("direct").is_some());
+    }
+
+    #[test]
+    fn snapshot_corrupt_live_recovers_from_prior_last_known_good() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+
+        let first = WorkspaceSnapshot {
+            version: 1,
+            tabs: None,
+            pinned_commands: vec!["pin-first".to_string()],
+            tree_expanded_folders: vec!["folder1".to_string()],
+            graph_states: HashMap::new(),
+        };
+        db.save_snapshot(&first).expect("save first");
+
+        let second = WorkspaceSnapshot {
+            version: 1,
+            tabs: None,
+            pinned_commands: vec!["pin-second".to_string()],
+            tree_expanded_folders: vec!["folder2".to_string()],
+            graph_states: HashMap::new(),
+        };
+        db.save_snapshot(&second).expect("save second");
+
+        // Recovery table now holds `first` (the prior working snapshot)
+        let recovery_loaded = db.load_snapshot_recovery().expect("load recovery");
+        assert_eq!(recovery_loaded, Some(first.clone()));
+
+        // Corrupt SNAPSHOT_TABLE with non-JSON bytes
+        let write_txn = db.db.begin_write().expect("begin write");
+        {
+            let mut table = write_txn.open_table(SNAPSHOT_TABLE).expect("open table");
+            table.insert("live", b"not valid json".as_slice()).expect("corrupt");
+        }
+        write_txn.commit().expect("commit corruption");
+
+        // Direct load_snapshot() fails
+        assert!(db.load_snapshot().is_err());
+
+        // load_snapshot_or_recover() recovers `first`
+        let recovered = db.load_snapshot_or_recover().expect("recover");
+        assert_eq!(recovered, first);
     }
 }
