@@ -14,6 +14,8 @@ export interface GraphBenchHandle {
   frame(): GraphFrame | null;
   renderStats?(): GraphRenderStats | null;
   pickNode?(sx: number, sy: number): number;
+  refit?(): void;
+  isSettled?(): boolean;
 }
 
 let handle: GraphBenchHandle | null = null;
@@ -36,13 +38,26 @@ const errorListeners = new Set<ErrorListener>();
  *  latched so listeners that subscribe AFTER the failure still reject
  *  instead of hanging the 30s frame timeout. */
 let lastError: string | null = null;
+let lastFrame: GraphFrame | null = null;
+let frameSeq = 0;
+
+export function getGraphFrameSeq(): number {
+  return frameSeq;
+}
+
+export function resetGraphBenchState(): void {
+  lastError = null;
+  listeners.clear();
+  errorListeners.clear();
+}
 
 /** Called by the engine's worker onmessage for every sim frame post. */
 export function emitGraphFrame(f: GraphFrame): void {
   lastError = null; // a live frame means the engine recovered
+  lastFrame = f;
+  frameSeq++;
   for (const l of listeners) l(f);
 }
-
 /** Called when the engine fails (worker error action or snapshot load). */
 export function emitGraphError(msg: string): void {
   lastError = msg;
@@ -50,11 +65,19 @@ export function emitGraphError(msg: string): void {
 }
 
 /** Resolve with the NEXT posted sim frame (worker boot, pin, reheat), or
- *  reject immediately with the engine's error message if one latched. */
-export function nextGraphFrame(timeoutMs = 30_000): Promise<GraphFrame> {
+ *  immediately with the latest frame if afterSeq is provided and a frame
+ *  already arrived. Rejects immediately if an engine error is latched. */
+export function nextGraphFrame(
+  timeoutMs = 30_000,
+  afterSeq?: number,
+): Promise<GraphFrame> {
   const { promise, resolve, reject } = Promise.withResolvers<GraphFrame>();
   if (lastError !== null) {
     reject(new Error(lastError));
+    return promise;
+  }
+  if (afterSeq !== undefined && frameSeq > afterSeq && lastFrame !== null) {
+    resolve(lastFrame);
     return promise;
   }
   let timer = 0;

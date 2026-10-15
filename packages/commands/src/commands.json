@@ -246,6 +246,12 @@
     "icon": "IconPalette"
   },
   {
+    "id": "dev:bench:tti",
+    "name": "Run Boot / TTI Benchmark",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:bench:all",
     "name": "Run All Surface Benchmarks",
     "category": "App",

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-
+import type { DirectSpec, StatRow } from "@workspace/benchmarks";
 /**
  * TTI instrumentation (ADR-010 counterpart on the boot path).
  *
@@ -27,13 +27,33 @@ declare global {
 const marks: Record<string, number> = {};
 /** One report per session — StrictMode double-mounts must not double-write. */
 let reported = false;
+let lastMeta: TtiBootMeta | null = null;
+
+interface BootLongTask {
+  startTime: number;
+  duration: number;
+  name: string;
+}
+const bootLongTasks: BootLongTask[] = [];
+
+if (typeof PerformanceObserver !== "undefined") {
+  try {
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        bootLongTasks.push({
+          startTime: entry.startTime,
+          duration: entry.duration,
+          name: entry.name,
+        });
+      }
+    });
+    observer.observe({ entryTypes: ["longtask"] });
+  } catch {
+    // longtask observation not supported in this runtime
+  }
+}
 
 // Aux mark: when every font used by the first paint has finished loading.
-// Prompted at module scope so the clock starts at entry eval, not at report
-// time; ttiMark stamps the RESOLUTION instant (first-write-wins).
-if (typeof document !== "undefined" && document.fonts?.ready) {
-  void document.fonts.ready.then(() => ttiMark("fonts_ready"));
-}
 
 export function ttiMark(name: string): void {
   if (marks[name] === undefined) marks[name] = performance.now();
@@ -54,9 +74,9 @@ export interface TtiBootMeta {
   timings?: Record<string, number>;
 }
 
-export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
-  if (reported) return;
-  reported = true;
+export async function buildTtiReportData(
+  meta: TtiBootMeta,
+): Promise<{ rows: { phase: string; ms: number }[]; md: string }> {
 
   // Paint marks are already captured (first-write-wins); stall only until the
   // aux marks (fonts, editor chunk/commit) settle so the snapshot splits the
@@ -311,18 +331,41 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     );
   }
 
-  // Which scripts cost the most (dev: unbundled modules; prod: chunks).
+  // Resources loaded during boot (scripts, wasm, styles, fonts).
   const resources = performance.getEntriesByType(
     "resource",
   ) as PerformanceResourceTiming[];
-  const scripts = resources
+  const bootResources = resources
     .filter(
       (r) =>
         r.initiatorType === "script" ||
-        /\.(js|mjs|ts|tsx|jsx|wasm)(\?|$)/.test(r.name),
+        r.initiatorType === "link" ||
+        /\.(js|mjs|ts|tsx|jsx|wasm|css|woff2?)(\?|$)/.test(r.name),
     )
-    .sort((a, b) => b.transferSize - a.transferSize)
-    .slice(0, 8);
+    .sort((a, b) => (b.transferSize || b.duration) - (a.transferSize || a.duration))
+    .slice(0, 16);
+
+  // Chromium memory snapshot if available
+  const memory = (
+    performance as unknown as {
+      memory?: {
+        usedJSHeapSize: number;
+        totalJSHeapSize: number;
+        jsHeapSizeLimit: number;
+      };
+    }
+  ).memory;
+
+  // Identify top bottleneck phases (excluding aggregate totals)
+  const nonAggregateRows = rows.filter(
+    (r) =>
+      !r.phase.startsWith("TTI") &&
+      !r.phase.startsWith("loader total visible") &&
+      !r.phase.includes("inter-arrival"),
+  );
+  const bottlenecks = [...nonAggregateRows]
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 3);
 
   const lines = [
     "# Boot / TTI report",
@@ -331,8 +374,38 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     `- ua: ${navigator.userAgent}`,
     `- vault status: ${meta.status} (${meta.note_count} notes)`,
     "- target: <800ms TTI (AGENTS.md)",
+    ...(memory
+      ? [
+          `- js heap: ${(memory.usedJSHeapSize / 1024 / 1024).toFixed(1)} MiB used / ${(memory.totalJSHeapSize / 1024 / 1024).toFixed(1)} MiB allocated (limit: ${(memory.jsHeapSizeLimit / 1024 / 1024).toFixed(0)} MiB)`,
+        ]
+      : []),
     "",
-    "## End-to-end",
+    "## Critical Path & Actionable Bottlenecks",
+    "",
+    "| Critical Phase | Duration (ms) | Status | Guidance |",
+    "|---|---|---|---|",
+    ...bottlenecks.map((b) => {
+      let status = "OK";
+      let guidance = "Within acceptable target";
+      if (b.ms > 200) {
+        status = "⚠ HIGH BOTTLENECK";
+        if (b.phase.includes("bundle fetch+eval")) {
+          guidance = "Inspect entry chunk size and deferred feature imports";
+        } else if (b.phase.includes("Shell committed → first painted")) {
+          guidance = "Large DOM tree / CSS layout cost on first frame";
+        } else if (b.phase.includes("invoke(boot)")) {
+          guidance = "Backend index or flat tree binary serialization cost";
+        } else {
+          guidance = "Review CPU overhead in this critical window";
+        }
+      } else if (b.ms > 50) {
+        status = "WATCH";
+        guidance = "Monitor under larger vaults or cold cache";
+      }
+      return `| ${b.phase} | ${b.ms.toFixed(1)} | ${status} | ${guidance} |`;
+    }),
+    "",
+    "## End-to-end breakdown",
     "",
     "| phase | ms |",
     "|---|---|",
@@ -368,7 +441,20 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
         ]
       : []),
     "",
-    "## Navigation & top scripts",
+    "## Main-Thread Long Tasks during Boot (>50ms)",
+    "",
+    ...(bootLongTasks.length > 0
+      ? [
+          "| task # | start offset (ms) | duration (ms) | attribution |",
+          "|---|---|---|---|",
+          ...bootLongTasks.map(
+            (t, i) =>
+              `| task ${i + 1} | +${t.startTime.toFixed(1)} | ${t.duration.toFixed(1)} | ${t.name || "main-thread task"} |`,
+          ),
+        ]
+      : ["Zero main-thread long tasks (>50ms) observed during boot."]),
+    "",
+    "## Navigation & top resources",
     "",
     `- domContentLoadedEventEnd: ${nav?.domContentLoadedEventEnd?.toFixed(0) ?? "n/a"} ms`,
     `- loadEventEnd: ${nav?.loadEventEnd?.toFixed(0) ?? "n/a"} ms`,
@@ -378,19 +464,34 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
         : ""
     }`,
     "",
-    "| script | KiB | fetch ms |",
-    "|---|---|---|",
-    ...(scripts.length
-      ? scripts.map(
-          (r) =>
-            `| ${decodeURIComponent(r.name.split("?")[0].split("/").pop() ?? r.name)} | ${(r.transferSize / 1024).toFixed(0)} | ${r.duration.toFixed(1)} |`,
-        )
-      : ["| _none_ | | |"]),
+    "| resource | type | KiB | duration ms |",
+    "|---|---|---|---|",
+    ...(bootResources.length
+      ? bootResources.map((r) => {
+          const name = decodeURIComponent(
+            r.name.split("?")[0].split("/").pop() ?? r.name,
+          );
+          const type = r.initiatorType || "resource";
+          const size =
+            r.transferSize > 0
+              ? `${(r.transferSize / 1024).toFixed(0)} KiB`
+              : "cached / 0";
+          return `| ${name} | ${type} | ${size} | ${r.duration.toFixed(1)} |`;
+        })
+      : ["| _none_ | | | |"]),
     "",
   ];
   const md = lines.join("\n");
+  return { rows, md };
+}
+
+export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
+  lastMeta = meta;
+  if (reported) return;
+  reported = true;
 
   try {
+    const { md } = await buildTtiReportData(meta);
     const path = await invoke<string>("write_dev_report", {
       fileName: "tti-report.md",
       contents: md,
@@ -400,3 +501,37 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
     console.error("[tti] report write failed:", err);
   }
 }
+
+export const ttiBenchSpec: DirectSpec = {
+  run: async () => {
+    const meta = lastMeta ?? {
+      status: "boot-cached",
+      note_count: 0,
+      timings: {},
+    };
+    const notes: string[] = [];
+    const { rows: ttiRows, md } = await buildTtiReportData(meta);
+    try {
+      const path = await invoke<string>("write_dev_report", {
+        fileName: "tti-report.md",
+        contents: md,
+      });
+      notes.push(`report written to ${path}`);
+    } catch (err) {
+      notes.push(
+        `write_dev_report: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    const statRows: StatRow[] = ttiRows.map((r) => ({
+      tier: "boot",
+      phase: r.phase,
+      n: 1,
+      meanMs: r.ms,
+      p50Ms: r.ms,
+      p95Ms: r.ms,
+      maxMs: r.ms,
+      kind: "mount",
+    }));
+    return { rows: statRows, notes };
+  },
+};

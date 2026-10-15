@@ -45,6 +45,15 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       frame: () => ctx.frameRef.current,
       renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
       pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
+      refit: () => {
+        ctx.viewRef.current.fitted = false;
+        ctx.fitRef.current();
+        ctx.dirtyRef.current = true;
+      },
+      isSettled: () =>
+        ctx.simRef.current
+          ? ctx.simRef.current.settled
+          : (ctx.frameRef.current?.alpha ?? 1) <= 0.03,
     });
     initRebuild(ctx);
     initCamera(ctx);

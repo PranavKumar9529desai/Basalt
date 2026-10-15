@@ -23,8 +23,10 @@ import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import type { GraphRenderStats } from "@workspace/graph";
 import { toScreen } from "./geometry";
 import {
+  getGraphFrameSeq,
   graphBenchHandle,
   nextGraphFrame,
+  resetGraphBenchState,
   type GraphBenchHandle,
 } from "./benchState";
 import { graphTrace } from "./trace";
@@ -76,6 +78,7 @@ async function waitForAlpha(
 ): Promise<void> {
   const deadline = performance.now() + timeoutMs;
   for (;;) {
+    if (leaf.isSettled?.()) return;
     const f = leaf.frame();
     if (f && f.alpha <= target) return;
     if (performance.now() >= deadline) {
@@ -92,12 +95,18 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
    * first tick), then the handle, then one paint.
    */
   mount: async (h) => {
+    resetGraphBenchState();
+    mountRepCounter = 0;
+    panRepCounter = 0;
+    zoomRepCounter = 0;
+    dragRepCounter = 0;
     graphTrace.enable();
     graphTrace.reset();
     graphTrace.mark("mount-start");
+    const seq = getGraphFrameSeq();
     await h.openViewTab("graph", "Graph");
     graphTrace.mark("openViewTab done");
-    await nextGraphFrame(30_000);
+    await nextGraphFrame(30_000, seq);
     graphTrace.mark("first sim frame rx");
     const handle = graphBenchHandle();
     if (!handle) {
@@ -118,6 +127,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
   },
 
   unmount: async () => {
+    resetGraphBenchState();
     // Camera/controls persist under graphState:view://graph — reset so the
     // next open measures a default-fitted camera, not a panned one.
     await invoke("set_workspace_key", {
@@ -146,6 +156,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // misses the graph), dragging toward center. Main-thread only.
     {
       id: "pan",
+      reset: (ctx) => {
+        ctx.leaf?.refit?.();
+      },
       run: (ctx) => {
         const leaf = ctx.leaf!;
         const rect = leaf.canvas.getBoundingClientRect();
@@ -172,6 +185,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // Wheel zoom about the canvas center. Main-thread only.
     {
       id: "zoom",
+      reset: (ctx) => {
+        ctx.leaf?.refit?.();
+      },
       run: (ctx) => {
         const leaf = ctx.leaf!;
         const rect = leaf.canvas.getBoundingClientRect();
@@ -200,23 +216,27 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
       note: "wheel zoom + 25k re-raster",
     },
 
-    // Node drag: GPU-pick node 0 at its projected position, move +60px
+    // Node drag: GPU-pick node at its projected position, move +60px
     // (worker pin → alpha restart), release. Async: settles on the next
     // sim frame (worker round-trip included).
     {
       id: "drag",
+      reset: (ctx) => {
+        ctx.leaf?.refit?.();
+      },
       run: async (ctx) => {
         const leaf = ctx.leaf!;
         const f = leaf.frame();
         if (!f || f.nodeCount === 0) return;
         const v = leaf.view();
-        const W = leaf.canvas.clientWidth;
-        const H = leaf.canvas.clientHeight;
+        const W = leaf.canvas.clientWidth || 800;
+        const H = leaf.canvas.clientHeight || 600;
 
         // Pick a node that is verified to be within the viewport bounds
         let targetSx = W / 2;
         let targetSy = H / 2;
         let bestDist = Infinity;
+        let targetNodeIdx = -1;
         for (let i = 0; i < f.nodeCount; i++) {
           const [sx, sy] = toScreen(
             f.positions[i * 2],
@@ -229,6 +249,25 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
               bestDist = dist;
               targetSx = sx;
               targetSy = sy;
+              targetNodeIdx = i;
+            }
+          }
+        }
+
+        // Fallback: if no node in the 40px margin, pick the closest node to screen center
+        if (targetNodeIdx === -1) {
+          for (let i = 0; i < f.nodeCount; i++) {
+            const [sx, sy] = toScreen(
+              f.positions[i * 2],
+              f.positions[i * 2 + 1],
+              v,
+            );
+            const dist = Math.hypot(sx - W / 2, sy - H / 2);
+            if (dist < bestDist) {
+              bestDist = dist;
+              targetSx = sx;
+              targetSy = sy;
+              targetNodeIdx = i;
             }
           }
         }
@@ -241,6 +280,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const picked = leaf.pickNode?.(targetSx, targetSy) ?? -1;
         const pickMs = (performance.now() - pickT0).toFixed(2);
 
+        const seq = getGraphFrameSeq();
         const dispatchT0 = performance.now();
         dispatchMouse(leaf.canvas, "mousedown", cx, cy);
         dispatchMouse(leaf.canvas, "mousemove", cx + 60, cy + 10);
@@ -248,12 +288,12 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const pinDispatchMs = (performance.now() - dispatchT0).toFixed(2);
 
         const rxT0 = performance.now();
-        await nextGraphFrame(30_000);
+        await nextGraphFrame(30_000, seq);
         const roundTripMs = (performance.now() - rxT0).toFixed(2);
         const totalMs = (performance.now() - pickT0).toFixed(2);
 
         graphTrace.recordDrag(
-          `| rep ${dragRepCounter++} | ${pickMs}ms | node ${picked} | ${pinDispatchMs}ms | ${roundTripMs}ms | ${totalMs}ms |`,
+          `| rep ${dragRepCounter++} | ${pickMs}ms | node ${picked >= 0 ? picked : targetNodeIdx} | ${pinDispatchMs}ms | ${roundTripMs}ms | ${totalMs}ms |`,
         );
       },
       note: "GPU pick + worker pin round-trip",
