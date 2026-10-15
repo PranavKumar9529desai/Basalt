@@ -190,7 +190,6 @@ export class FloatingToolbarPlugin implements PluginValue {
       btn.type = "button";
       btn.className = "cm-floating-toolbar-btn";
       btn.dataset.action = action.id;
-      btn.title = action.label;
       btn.setAttribute("aria-label", action.label);
       btn.innerHTML = action.iconHtml;
 

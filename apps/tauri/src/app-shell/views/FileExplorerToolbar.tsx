@@ -48,7 +48,7 @@ function ToolbarIconButton({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             aria-label={label}
             onClick={onClick}
             className={cn(
@@ -133,7 +133,7 @@ export function FileExplorerToolbar() {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon-sm"
                     aria-label="Change sort order"
                     className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                   />
