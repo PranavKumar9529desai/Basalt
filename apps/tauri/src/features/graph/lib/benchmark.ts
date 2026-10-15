@@ -78,7 +78,7 @@ async function waitForAlpha(
 ): Promise<void> {
   const deadline = performance.now() + timeoutMs;
   for (;;) {
-    if (leaf.isSettled?.()) return;
+    if (leaf.isSettled?.(target)) return;
     const f = leaf.frame();
     if (f && f.alpha <= target) return;
     if (performance.now() >= deadline) {
@@ -86,6 +86,45 @@ async function waitForAlpha(
     }
     await new Promise<void>((resolve) => setTimeout(resolve, 100));
   }
+}
+
+function findTargetNode(
+  positions: Float32Array,
+  nodeCount: number,
+  v: Parameters<typeof toScreen>[2],
+  W: number,
+  H: number,
+): { targetSx: number; targetSy: number; targetNodeIdx: number } {
+  let targetSx = W / 2;
+  let targetSy = H / 2;
+  let bestDist = Infinity;
+  let targetNodeIdx = -1;
+
+  for (let i = 0; i < nodeCount; i++) {
+    const [sx, sy] = toScreen(positions[i * 2], positions[i * 2 + 1], v);
+    if (sx >= 40 && sx <= W - 40 && sy >= 40 && sy <= H - 40) {
+      const dist = Math.hypot(sx - W / 2, sy - H / 2);
+      if (dist < bestDist) {
+        bestDist = dist;
+        targetSx = sx;
+        targetSy = sy;
+        targetNodeIdx = i;
+      }
+    }
+  }
+  if (targetNodeIdx !== -1) return { targetSx, targetSy, targetNodeIdx };
+
+  for (let i = 0; i < nodeCount; i++) {
+    const [sx, sy] = toScreen(positions[i * 2], positions[i * 2 + 1], v);
+    const dist = Math.hypot(sx - W / 2, sy - H / 2);
+    if (dist < bestDist) {
+      bestDist = dist;
+      targetSx = sx;
+      targetSy = sy;
+      targetNodeIdx = i;
+    }
+  }
+  return { targetSx, targetSy, targetNodeIdx };
 }
 
 export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
@@ -232,46 +271,13 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const W = leaf.canvas.clientWidth || 800;
         const H = leaf.canvas.clientHeight || 600;
 
-        // Pick a node that is verified to be within the viewport bounds
-        let targetSx = W / 2;
-        let targetSy = H / 2;
-        let bestDist = Infinity;
-        let targetNodeIdx = -1;
-        for (let i = 0; i < f.nodeCount; i++) {
-          const [sx, sy] = toScreen(
-            f.positions[i * 2],
-            f.positions[i * 2 + 1],
-            v,
-          );
-          if (sx >= 40 && sx <= W - 40 && sy >= 40 && sy <= H - 40) {
-            const dist = Math.hypot(sx - W / 2, sy - H / 2);
-            if (dist < bestDist) {
-              bestDist = dist;
-              targetSx = sx;
-              targetSy = sy;
-              targetNodeIdx = i;
-            }
-          }
-        }
-
-        // Fallback: if no node in the 40px margin, pick the closest node to screen center
-        if (targetNodeIdx === -1) {
-          for (let i = 0; i < f.nodeCount; i++) {
-            const [sx, sy] = toScreen(
-              f.positions[i * 2],
-              f.positions[i * 2 + 1],
-              v,
-            );
-            const dist = Math.hypot(sx - W / 2, sy - H / 2);
-            if (dist < bestDist) {
-              bestDist = dist;
-              targetSx = sx;
-              targetSy = sy;
-              targetNodeIdx = i;
-            }
-          }
-        }
-
+        const { targetSx, targetSy, targetNodeIdx } = findTargetNode(
+          f.positions,
+          f.nodeCount,
+          v,
+          W,
+          H,
+        );
         const rect = leaf.canvas.getBoundingClientRect();
         const cx = rect.left + targetSx;
         const cy = rect.top + targetSy;
@@ -303,6 +309,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // graph takes to stop "boiling" at 25k.
     {
       id: "layout-settle",
+      reps: 1,
       run: async (ctx) => {
         await waitForAlpha(ctx.leaf!, SETTLE_ALPHA, 60_000);
       },

@@ -50,10 +50,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
         ctx.fitRef.current();
         ctx.dirtyRef.current = true;
       },
-      isSettled: () =>
+      isSettled: (target = 0.03) =>
         ctx.simRef.current
-          ? ctx.simRef.current.settled
-          : (ctx.frameRef.current?.alpha ?? 1) <= 0.03,
+          ? ctx.simRef.current.settled || ctx.simRef.current.alphaValue <= target
+          : (ctx.frameRef.current?.alpha ?? 1) <= target,
     });
     initRebuild(ctx);
     initCamera(ctx);

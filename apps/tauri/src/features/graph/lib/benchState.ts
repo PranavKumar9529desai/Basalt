@@ -15,7 +15,7 @@ export interface GraphBenchHandle {
   renderStats?(): GraphRenderStats | null;
   pickNode?(sx: number, sy: number): number;
   refit?(): void;
-  isSettled?(): boolean;
+  isSettled?(target?: number): boolean;
 }
 
 let handle: GraphBenchHandle | null = null;
@@ -33,6 +33,7 @@ const listeners = new Set<FrameListener>();
 
 type ErrorListener = (msg: string) => void;
 const errorListeners = new Set<ErrorListener>();
+const pendingTimers = new Set<number>();
 
 /** The latest engine error (worker error post or snapshot load failure),
  *  latched so listeners that subscribe AFTER the failure still reject
@@ -49,6 +50,8 @@ export function resetGraphBenchState(): void {
   lastError = null;
   listeners.clear();
   errorListeners.clear();
+  for (const t of pendingTimers) clearTimeout(t);
+  pendingTimers.clear();
 }
 
 /** Called by the engine's worker onmessage for every sim frame post. */
@@ -83,12 +86,14 @@ export function nextGraphFrame(
   let timer = 0;
   const onFrame: FrameListener = (f) => {
     clearTimeout(timer);
+    pendingTimers.delete(timer);
     listeners.delete(onFrame);
     errorListeners.delete(onError);
     resolve(f);
   };
   const onError: ErrorListener = (msg) => {
     clearTimeout(timer);
+    pendingTimers.delete(timer);
     listeners.delete(onFrame);
     errorListeners.delete(onError);
     reject(new Error(msg));
@@ -96,9 +101,11 @@ export function nextGraphFrame(
   listeners.add(onFrame);
   errorListeners.add(onError);
   timer = window.setTimeout(() => {
+    pendingTimers.delete(timer);
     listeners.delete(onFrame);
     errorListeners.delete(onError);
     reject(new Error(`graph frame timeout after ${timeoutMs}ms`));
   }, timeoutMs);
+  pendingTimers.add(timer);
   return promise;
 }

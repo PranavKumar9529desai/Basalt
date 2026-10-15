@@ -85,7 +85,7 @@ registerBenchmark({
   name: "Boot & TTI",
   // Dynamic import: spec evaluation deferred until benchmark runs.
   load: async () => {
-    const { ttiBenchSpec } = await import("../../app-shell/tti");
+    const { ttiBenchSpec } = await import("./tti");
     return ttiBenchSpec;
   },
 });
