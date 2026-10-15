@@ -54,11 +54,21 @@ impl Guest for Metrics {
     }
 }
 
-fn on_vault_modify(path: &str) {
-    let path = path.trim();
-    if path.is_empty() {
+fn on_vault_modify(payload: &str) {
+    let payload = payload.trim();
+    if payload.is_empty() {
         return;
     }
+    let path = if payload.starts_with('{') {
+        payload
+            .split("\"path\":")
+            .nth(1)
+            .and_then(|p| p.trim().strip_prefix('"'))
+            .and_then(|p| p.split('"').next())
+            .unwrap_or(payload)
+    } else {
+        payload
+    };
     match vault::read_note(path) {
         Ok(text) => {
             let words = word_count(&text);
