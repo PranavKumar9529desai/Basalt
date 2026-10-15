@@ -80,9 +80,9 @@ pub fn build_graph_snapshot(
     paths.sort();
 
     let root = vault_path;
-    // dense: document NodeId -> dense index. resolver: normalized wikilink text
-    // -> dense index, because `metadata.links` stores the raw wikilink target
-    // (see `extract_metadata`), which is never the actual `.md` document path.
+    // dense: document NodeId -> dense index. resolver: normalized link target
+    // -> dense index, because `metadata.links` stores raw targets rather than
+    // the actual `.md` document path (see `extract_metadata`).
     let mut dense: HashMap<NodeId, u32> = HashMap::with_capacity(paths.len());
     let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(paths.len());
     let mut resolver: HashMap<String, u32> = HashMap::with_capacity(paths.len() * 2);
@@ -98,7 +98,7 @@ pub fn build_graph_snapshot(
             .map(|s| s.trim_start_matches('/').to_string())
             .unwrap_or_else(|| p.clone());
         // Register normalized forms so `[[Note]]` (basename) and `[[Folder/Note]]`
-        // (path) wikilinks both resolve to this note.
+        // (path) links both resolve to this note.
         resolver.insert(rel.to_lowercase(), i as u32);
         let rel_noext = rel.trim_end_matches(".md").to_lowercase();
         resolver.insert(rel_noext, i as u32);

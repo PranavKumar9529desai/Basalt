@@ -14,7 +14,7 @@ use redb::{
 };
 use thiserror::Error;
 
-pub const DB_VERSION: u32 = 1;
+pub const DB_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalGraph {
@@ -480,6 +480,28 @@ mod tests {
     use super::*;
     use basalt_types::LeafKind;
     use tempfile::NamedTempFile;
+
+    #[test]
+    fn old_version_cache_is_recreated() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut source = FileMetadata::new();
+        source.links.push("Target.md".into());
+        db.upsert_note("Source.md", 1, &source).unwrap();
+        drop(db);
+
+        let old_db = Database::open(tmp.path()).unwrap();
+        let write_txn = old_db.begin_write().unwrap();
+        {
+            let mut versions = write_txn.open_table(META_VERSION_TABLE).unwrap();
+            versions.insert("version", DB_VERSION - 1).unwrap();
+        }
+        write_txn.commit().unwrap();
+        drop(old_db);
+
+        let rebuilt = VaultDb::open_or_create(tmp.path()).unwrap();
+        assert!(rebuilt.get_backlinks("Target.md").unwrap().is_empty());
+    }
 
     #[test]
     fn test_vault_db_basic_crud() {

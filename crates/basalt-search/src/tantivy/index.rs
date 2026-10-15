@@ -206,6 +206,56 @@ impl TantivyIndex {
     pub fn doc_count(&self) -> u64 {
         self.reader.searcher().num_docs()
     }
+    /// Find candidate document paths containing all words in any of the
+    /// query terms, using Tantivy's indexed text fields.
+    pub fn candidate_paths_for_terms(&self, terms: &[String]) -> Result<Vec<String>> {
+        use std::collections::HashSet;
+        use tantivy::collector::DocSetCollector;
+        use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query};
+        use tantivy::schema::Value;
+        use tantivy::{TantivyDocument, Term};
+
+        let searcher = self.reader.searcher();
+        let mut candidates = HashSet::new();
+
+        for term in terms {
+            let words: Vec<&str> = term
+                .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+                .filter(|w| !w.is_empty())
+                .collect();
+            if words.is_empty() {
+                continue;
+            }
+
+            let mut word_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+            for word in words {
+                let lowered = word.to_lowercase();
+                let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+                for &field in &[self.title_field, self.body_field, self.tags_field] {
+                    let term_obj = Term::from_field_text(field, &lowered);
+                    field_clauses.push((
+                        Occur::Should,
+                        Box::new(FuzzyTermQuery::new_prefix(term_obj, 0, true)),
+                    ));
+                }
+                word_clauses.push((Occur::Must, Box::new(BooleanQuery::new(field_clauses))));
+            }
+
+            let query = BooleanQuery::new(word_clauses);
+            let doc_set = searcher.search(&query, &DocSetCollector)?;
+            for doc_address in doc_set {
+                let doc: TantivyDocument = searcher.doc(doc_address)?;
+                if let Some(path_val) = doc.get_first(self.path_field).and_then(|v| v.as_str()) {
+                    candidates.insert(path_val.to_string());
+                }
+            }
+        }
+
+        let mut list: Vec<String> = candidates.into_iter().collect();
+        list.sort_unstable();
+        Ok(list)
+    }
+
 
 }
 

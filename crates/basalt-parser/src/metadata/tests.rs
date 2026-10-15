@@ -112,3 +112,23 @@ fn test_deduplication_in_place() {
     assert_eq!(meta.link_locations[1].0, "Note2");
     assert_eq!(meta.link_locations[2].0, "Note1");
 }
+
+#[test]
+fn markdown_note_links_are_metadata_links_with_utf16_spans() {
+    let input = "😀 [Target](Target.md#heading) and [web](https://example.com/Target.md)";
+    let meta = extract_metadata(input);
+
+    assert_eq!(meta.links, vec!["Target.md"]);
+    let start = input.find("[Target]").unwrap();
+    let end = start + "[Target](Target.md#heading)".len();
+    assert_eq!(
+        meta.link_locations[0],
+        (
+            "Target.md".to_string(),
+            Span {
+                start: input[..start].encode_utf16().count(),
+                end: input[..end].encode_utf16().count(),
+            },
+        )
+    );
+}

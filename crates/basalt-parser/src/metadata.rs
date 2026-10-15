@@ -11,9 +11,10 @@
 //! token on the hot path.
 
 use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
+use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use crate::task_scan::{is_task_checkbox, scan_task_line, scan_task_line_unicode};
 use crate::utf16::SpanCursor;
-use basalt_types::FileMetadata;
+use basalt_types::{FileMetadata, Span};
 
 mod block_ids;
 mod headings_tags;
@@ -96,6 +97,23 @@ fn scan_body_tokens_ascii(input: &str, start: usize, meta: &mut FileMetadata) {
                         continue;
                     }
                 }
+                if let Some(spec) = scan_markdown_link(input, i) {
+                    if let Some(target) =
+                        markdown_note_target(&input[spec.target_from..spec.target_to]) {
+                        meta.links.push(target.to_string());
+                        meta.link_locations.push((
+                            target.to_string(),
+                            Span {
+                                start: spec.link_from,
+                                end: spec.link_to,
+                            },
+                        ));
+                        line_no +=
+                            memchr::memchr_iter(b'\n', &bytes[i..spec.link_to]).count() as u32;
+                        i = spec.link_to;
+                        continue;
+                    }
+                }
                 if let Some(next_i) = scan_wikilink_or_embed_ascii(input, bytes, i, meta) {
                     line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                     i = next_i;
@@ -148,6 +166,26 @@ fn scan_body_tokens_unicode(input: &str, start: usize, meta: &mut FileMetadata) 
                     {
                         line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                         i = next_i;
+                        continue;
+                    }
+                }
+                if let Some(spec) = scan_markdown_link(input, i) {
+                    if let Some(target) =
+                        markdown_note_target(&input[spec.target_from..spec.target_to]) {
+                        meta.links.push(target.to_string());
+                        cursor.advance_to(spec.link_from, input);
+                        let start = cursor.utf16_idx;
+                        cursor.advance_to(spec.link_to, input);
+                        meta.link_locations.push((
+                            target.to_string(),
+                            Span {
+                                start,
+                                end: cursor.utf16_idx,
+                            },
+                        ));
+                        line_no +=
+                            memchr::memchr_iter(b'\n', &bytes[i..spec.link_to]).count() as u32;
+                        i = spec.link_to;
                         continue;
                     }
                 }

@@ -333,6 +333,13 @@ impl SearchState {
         self.mark_pending();
         Ok(())
     }
+    /// Find candidate note paths containing any of `terms`, using Tantivy's
+    /// full-text index. Used by backlink detection to avoid reading every note.
+    pub fn unlinked_candidate_paths(&mut self, terms: &[String]) -> Result<Vec<String>> {
+        self.flush_best_effort();
+        self.tantivy.candidate_paths_for_terms(terms)
+    }
+
 }
 
 #[cfg(test)]
@@ -367,6 +374,36 @@ mod tests {
         assert!(!results.files[0].matches.is_empty());
         assert_eq!(results.files[0].matches[0].line_number, 1);
     }
+    #[test]
+    fn test_unlinked_candidate_paths_finds_only_relevant_documents() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::new();
+        let mut state = SearchState::open_or_create(dir.path(), &vault, &HashMap::new()).unwrap();
+
+        let matching_path = dir.path().join("match.md");
+        let other_path = dir.path().join("other.md");
+        state
+            .update_document(
+                matching_path.to_str().unwrap(),
+                "Here we mention Target in prose without brackets.",
+                "match",
+            )
+            .unwrap();
+        state
+            .update_document(
+                other_path.to_str().unwrap(),
+                "Unrelated content about compilers.",
+                "other",
+            )
+            .unwrap();
+        state.commit().unwrap();
+
+        let candidates = state
+            .unlinked_candidate_paths(&["Target".to_string()])
+            .unwrap();
+        assert_eq!(candidates, vec![matching_path.to_str().unwrap().to_string()]);
+    }
+
 
     /// The ghost-doc invariant the fused indexer relies on: a cold boot (lost
     /// redb cache) has no mtime map, so it asks the index which paths it holds

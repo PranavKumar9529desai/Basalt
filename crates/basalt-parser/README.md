@@ -20,7 +20,7 @@ commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
 
 | Module         | Provides                                                                                                    |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links, embeds, tags, headings, block IDs, and tasks, in ASCII/Unicode tiers |
+| `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links (including local inline Markdown `.md` destinations), embeds, tags, headings, block IDs, and tasks, in ASCII/Unicode tiers |
 | `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter with diagnostics + UTF-16 spans (ADR-015); internal `walk::collect_frontmatter_refs` promotes frontmatter links/tags/aliases to graph refs |
 | `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks`, `normalize_target` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-016) |
 | `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-040 Phase 1). The module is `pub`, its functions are `pub(crate)` |
@@ -43,6 +43,7 @@ commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
 - `scan_wikilinks` / `normalize_target` — the crate's single wikilink grammar,
   reused by the frontmatter walker and matching the graph resolver's
   normalized link forms
+- `scan_markdown_link` / `markdown_note_target` — inline Markdown note destination scanning used by linked mentions
 - `TextDocument`, `SpanCursor` — byte↔UTF-16 offset conversion (span
   correctness for CodeMirror)
 

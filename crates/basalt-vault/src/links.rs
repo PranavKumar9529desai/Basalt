@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use basalt_graph::NodeId;
-use basalt_parser::{normalize_target, scan_wikilinks};
+use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::stem_lower;
 use serde::Serialize;
 
@@ -35,6 +35,9 @@ const EXCERPT_AFTER: usize = 120;
 pub struct BacklinkMention {
     /// 1-based line number, matching the editor's line convention.
     pub line: u32,
+    /// UTF-16 column range within `line`, matching CodeMirror positions.
+    pub start_column: usize,
+    pub end_column: usize,
     /// Trimmed excerpt of the line, ellipsized around the match.
     pub excerpt: String,
     /// Exact unlinked text matched by `unlinked_mentions`; absent for links.
@@ -155,28 +158,39 @@ impl Vault {
         false
     }
 
-    /// Find mentions of `path` (by note stem or alias) outside of wikilinks.
-    pub fn unlinked_mentions(&self, path: &str) -> Vec<BacklinkContext> {
-        let file_stem = Path::new(path)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        if file_stem.is_empty() {
+    /// Search terms for the active note's filename stem and aliases.
+    pub fn unlinked_mention_terms(&self, path: &str) -> Vec<String> {
+        let Some(stem) = Path::new(path).file_stem().and_then(|s| s.to_str()) else {
+            return Vec::new();
+        };
+        if stem.is_empty() {
             return Vec::new();
         }
-        let aliases: Vec<String> = self
-            .metadata(path)
-            .map(|m| m.aliases.clone())
-            .unwrap_or_default();
 
-        let mut terms = vec![file_stem];
-        for a in &aliases {
-            terms.push(a.as_str());
+        let mut terms = vec![stem.to_string()];
+        if let Some(meta) = self.metadata(path) {
+            terms.extend(meta.aliases.iter().cloned());
+        }
+        terms.retain(|term| !term.is_empty());
+        terms.sort_unstable();
+        terms.dedup();
+        terms
+    }
+
+    /// Search only indexed candidate files, then verify the actual source text.
+    pub fn unlinked_mentions(
+        &self,
+        path: &str,
+        candidate_paths: &[String],
+    ) -> Vec<BacklinkContext> {
+        let terms = self.unlinked_mention_terms(path);
+        if terms.is_empty() {
+            return Vec::new();
         }
 
         let mut results = Vec::new();
-        for (_, src_path, _) in self.notes() {
-            if src_path == path {
+        for src_path in candidate_paths {
+            if src_path == path || self.metadata(src_path).is_none() {
                 continue;
             }
             if let Ok(content) = std::fs::read_to_string(src_path) {
@@ -188,13 +202,14 @@ impl Vault {
                         .unwrap_or(src_path)
                         .to_string();
                     results.push(BacklinkContext {
-                        path: src_path.to_string(),
+                        path: src_path.clone(),
                         name,
                         mentions,
                     });
                 }
             }
         }
+        results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         results
     }
 }
@@ -238,15 +253,27 @@ fn mention_lines(content: &str, path: &str, aliases: &[String]) -> Vec<BacklinkM
         if idx + 1 < body_start {
             continue;
         }
-        let Some((from, to)) = scan_wikilinks(line)
-            .into_iter()
-            .map(|s| (s.target_from, s.target_to))
-            .find(|&(from, to)| target_resolves_to(&line[from..to], path, aliases))
+        let wiki_mentions = scan_wikilinks(line).into_iter().filter_map(|spec| {
+            target_resolves_to(&line[spec.target_from..spec.target_to], path, aliases).then_some((
+                spec.target_from.saturating_sub(2),
+                spec.target_to.saturating_add(2).min(line.len()),
+            ))
+        });
+        let markdown_mentions = line.match_indices('[').filter_map(|(start, _)| {
+            let spec = scan_markdown_link(line, start)?;
+            let target = markdown_note_target(&line[spec.target_from..spec.target_to])?;
+            target_resolves_to(target, path, aliases).then_some((spec.link_from, spec.link_to))
+        });
+        let Some((from, to)) = wiki_mentions
+            .chain(markdown_mentions)
+            .min_by_key(|(from, _)| *from)
         else {
             continue;
         };
         out.push(BacklinkMention {
             line: (idx + 1) as u32,
+            start_column: line[..from].encode_utf16().count(),
+            end_column: line[..to].encode_utf16().count(),
             excerpt: excerpt_around(line, from, to),
             match_text: None,
         });
@@ -256,38 +283,120 @@ fn mention_lines(content: &str, path: &str, aliases: &[String]) -> Vec<BacklinkM
     }
     out
 }
-fn unlinked_mention_lines(content: &str, terms: &[&str]) -> Vec<BacklinkMention> {
+#[derive(Clone, Copy)]
+struct LowerCharSpan {
+    lower_start: usize,
+    lower_end: usize,
+    source_start: usize,
+    source_end: usize,
+    column_start: usize,
+    column_end: usize,
+}
+
+fn lowercase_with_spans(line: &str) -> (String, Vec<LowerCharSpan>) {
+    let mut lowercase = String::with_capacity(line.len());
+    let mut spans = Vec::with_capacity(line.chars().count());
+    let mut column = 0;
+    for (source_start, ch) in line.char_indices() {
+        let source_end = source_start + ch.len_utf8();
+        let column_end = column + ch.len_utf16();
+        for lower_ch in ch.to_lowercase() {
+            let lower_start = lowercase.len();
+            lowercase.push(lower_ch);
+            spans.push(LowerCharSpan {
+                lower_start,
+                lower_end: lowercase.len(),
+                source_start,
+                source_end,
+                column_start: column,
+                column_end,
+            });
+        }
+        column = column_end;
+    }
+    (lowercase, spans)
+}
+
+fn source_span_for_lower_range(
+    spans: &[LowerCharSpan],
+    lower_from: usize,
+    lower_to: usize,
+) -> Option<(usize, usize, usize, usize)> {
+    if lower_from >= lower_to {
+        return None;
+    }
+    let first = spans.get(spans.partition_point(|span| span.lower_end <= lower_from))?;
+    let last_index = spans
+        .partition_point(|span| span.lower_start < lower_to)
+        .checked_sub(1)?;
+    let last = spans.get(last_index)?;
+    Some((
+        first.source_start,
+        last.source_end,
+        first.column_start,
+        last.column_end,
+    ))
+}
+
+fn unlinked_mention_lines(content: &str, terms: &[String]) -> Vec<BacklinkMention> {
     let body_start = body_start_line(content);
     let mut out = Vec::new();
     for (idx, line) in content.lines().enumerate() {
         if idx + 1 < body_start {
             continue;
         }
-        let wikilinks: Vec<(usize, usize)> = scan_wikilinks(line)
+        let linked_ranges: Vec<(usize, usize)> = scan_wikilinks(line)
             .into_iter()
-            .map(|s| (s.target_from.saturating_sub(2), s.target_to.saturating_add(2).min(line.len())))
+            .map(|s| {
+                (
+                    s.target_from.saturating_sub(2),
+                    s.target_to.saturating_add(2).min(line.len()),
+                )
+            })
+            .chain(line.match_indices('[').filter_map(|(start, _)| {
+                scan_markdown_link(line, start).map(|spec| (spec.link_from, spec.link_to))
+            }))
             .collect();
 
-        let lower = line.to_lowercase();
-        let mut matched = None;
+        let (lowercase, spans) = lowercase_with_spans(line);
+        let mut matched: Option<(usize, usize, usize, usize)> = None;
         for term in terms {
             let term_lower = term.to_lowercase();
-            if let Some(pos) = lower.find(&term_lower) {
-                let end = pos + term.len();
-                let inside_link = wikilinks.iter().any(|&(from, to)| pos >= from && end <= to);
-                if !inside_link {
-                    matched = Some((pos, end));
+            if term_lower.is_empty() {
+                continue;
+            }
+            let mut search_from = 0;
+            while search_from < lowercase.len() {
+                let Some(relative) = lowercase[search_from..].find(&term_lower) else {
                     break;
+                };
+                let lower_from = search_from + relative;
+                let lower_to = lower_from + term_lower.len();
+                if let Some((from, to, start_column, end_column)) =
+                    source_span_for_lower_range(&spans, lower_from, lower_to)
+                {
+                    let overlaps_link = linked_ranges
+                        .iter()
+                        .any(|&(link_from, link_to)| from < link_to && to > link_from);
+                    if !overlaps_link {
+                        if matched.is_none_or(|current| from < current.0) {
+                            matched = Some((from, to, start_column, end_column));
+                        }
+                        break;
+                    }
                 }
+                search_from = lower_to;
             }
         }
 
-        if let Some((from, to)) = matched {
+        if let Some((from, to, start_column, end_column)) = matched {
             let Some(match_text) = line.get(from..to) else {
                 continue;
             };
             out.push(BacklinkMention {
                 line: (idx + 1) as u32,
+                start_column,
+                end_column,
                 excerpt: excerpt_around(line, from, to),
                 match_text: Some(match_text.to_string()),
             });
@@ -492,7 +601,8 @@ mod tests {
             ("already_linked.md", "Here is a [[target]] link."),
         ]);
         let target_path = _dir.join("target.md").to_str().unwrap().to_string();
-        let mentions = vault.unlinked_mentions(&target_path);
+        let candidates = vault.note_paths();
+        let mentions = vault.unlinked_mentions(&target_path, &candidates);
         let mention_paths: Vec<&str> = mentions.iter().map(|m| m.path.as_str()).collect();
         let mentioner_path = _dir.join("mentioner.md").to_str().unwrap().to_string();
         let linked_path = _dir.join("already_linked.md").to_str().unwrap().to_string();
@@ -507,5 +617,48 @@ mod tests {
         );
         assert!(mention_paths.contains(&mentioner_path.as_str()));
         assert!(!mention_paths.contains(&linked_path.as_str()));
+    }
+
+    #[test]
+    fn linked_first_match_does_not_hide_later_unlinked_mention() {
+        let (_dir, vault) = fixture(&[
+            ("target.md", "Target"),
+            ("source.md", "[[Target]] and Target"),
+        ]);
+        let target = _dir.join("target.md").to_str().unwrap().to_string();
+        let source = _dir.join("source.md").to_str().unwrap().to_string();
+
+        let mention = vault
+            .unlinked_mentions(&target, &vault.note_paths())
+            .into_iter()
+            .find(|entry| entry.path == source)
+            .and_then(|entry| entry.mentions.into_iter().next());
+
+        assert_eq!(mention.and_then(|item| item.match_text), Some("Target".into()));
+    }
+
+    #[test]
+    fn markdown_note_links_are_linked_mentions_not_unlinked_mentions() {
+        let (_dir, vault) = fixture(&[
+            ("target.md", "Target note"),
+            (
+                "source.md",
+                "See [target](target.md#heading) and [display](target.md).",
+            ),
+        ]);
+        let target = _dir.join("target.md").to_str().unwrap().to_string();
+        let source = _dir.join("source.md").to_str().unwrap().to_string();
+
+        assert_eq!(vault.backlink_sources(&target), vec![source.clone()]);
+        let contexts = vault.backlink_contexts(&target);
+        assert_eq!(contexts.len(), 1);
+        assert_eq!(contexts[0].mentions[0].line, 1);
+        assert!(contexts[0].mentions[0]
+            .excerpt
+            .contains("[target](target.md#heading)"));
+        assert!(vault
+            .unlinked_mentions(&target, &vault.note_paths())
+            .iter()
+            .all(|entry| entry.path != source));
     }
 }

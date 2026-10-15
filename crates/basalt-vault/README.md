@@ -30,7 +30,7 @@ crate.
 | `watcher`      | `VaultWatcher::watch(...)` — notify-based, debounced on 100ms of silence   |
 | `tree`         | `build_flat_tree`, `fast_scan_flat_tree`, `FlatTreeNode`, `NodeKind`       |
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
-| `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries              |
+| `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries for wikilinks and Markdown note links |
 | `leaf`         | `classify_leaf` — single leaf-kind classification authority (ADR-044)      |
 | `asset_index`  | `AssetIndex`, `AssetInfo`, `AssetAuditReport`, `FileType` — asset tracking |
 
@@ -54,6 +54,7 @@ crate.
   `batch_upsert_notes`, `delete_notes`, `get_forward_links` / `get_backlinks` /
   `get_notes_with_tag` / `get_all_edges`, `get_mtime` / `get_all_mtimes`, and
   `get_local_graph` (1-hop / 2-hop neighborhood in <0.05 ms) (ADR-052).
+  Incompatible cache versions are discarded and rebuilt from vault files; note content is untouched.
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after
   100ms of silence, then `on_change` fires with the changed path.
