@@ -7,14 +7,8 @@ use crate::error::{AppError, AppResult};
 use crate::workspace::load_workspace;
 
 #[tauri::command]
-pub fn get_workspace(
-    state: State<'_, AppState>,
-) -> HashMap<String, serde_json::Value> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .ok()
-        .and_then(|guard| guard.clone());
+pub fn get_workspace(state: State<'_, AppState>) -> HashMap<String, serde_json::Value> {
+    let vault_path = state.vault_path.read().ok().and_then(|guard| guard.clone());
     let Some(vault_path) = vault_path else {
         return HashMap::new();
     };
@@ -48,7 +42,8 @@ pub fn set_workspace_key(
                 .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
         }
     };
-    db.set(&key, &value).map_err(|e| AppError::Other(e.to_string()))
+    db.set(&key, &value)
+        .map_err(|e| AppError::Other(e.to_string()))
 }
 
 #[tauri::command]
@@ -84,9 +79,7 @@ pub fn load_named_workspace(
 }
 
 #[tauri::command]
-pub fn list_named_workspaces(
-    state: State<'_, AppState>,
-) -> AppResult<Vec<String>> {
+pub fn list_named_workspaces(state: State<'_, AppState>) -> AppResult<Vec<String>> {
     let db = state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
@@ -95,10 +88,7 @@ pub fn list_named_workspaces(
 }
 
 #[tauri::command]
-pub fn delete_named_workspace(
-    name: String,
-    state: State<'_, AppState>,
-) -> AppResult<bool> {
+pub fn delete_named_workspace(name: String, state: State<'_, AppState>) -> AppResult<bool> {
     let db = state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;

@@ -218,7 +218,8 @@ impl AppState {
     /// owns the vault switch ordering and should clear this handle first when
     /// switching away from a vault.
     pub fn install_workspace_db(&self, vault_path: &str) -> Result<(), String> {
-        let db = crate::workspace::open_workspace_db(vault_path).map_err(|error| error.to_string())?;
+        let db =
+            crate::workspace::open_workspace_db(vault_path).map_err(|error| error.to_string())?;
         let mut guard = self
             .workspace_db
             .write()
@@ -241,7 +242,12 @@ impl AppState {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         *guard = None;
     }
-    pub fn sync_note_to_db(&self, path_str: &str, abs: &std::path::Path, meta: &basalt_types::FileMetadata) {
+    pub fn sync_note_to_db(
+        &self,
+        path_str: &str,
+        abs: &std::path::Path,
+        meta: &basalt_types::FileMetadata,
+    ) {
         crate::core::write_choke::WriteState::from_state(self).sync_note_to_db(path_str, abs, meta);
     }
 
@@ -399,4 +405,3 @@ impl Default for AppState {
         }
     }
 }
-

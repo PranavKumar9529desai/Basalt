@@ -239,9 +239,6 @@ pub fn get_tti_marks() -> HashMap<String, u64> {
     collect_ui_marks().into_iter().collect()
 }
 
-
-
-
 /// Returns the default parent directory for a new vault (e.g. ~/Documents or ~).
 #[tauri::command]
 pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {

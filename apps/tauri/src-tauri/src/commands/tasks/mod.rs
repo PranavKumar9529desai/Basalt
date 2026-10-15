@@ -6,19 +6,19 @@
 //! maps) lives in `basalt-task`; the query engine lives in `basalt-tables`
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
-use std::path::Path;
+use crate::core::write_choke::WriteState;
 use basalt_tables::QueryResult;
 use basalt_tables::{
     collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
 };
-use crate::core::write_choke::WriteState;
-use basalt_types::TaskStatus;
 use basalt_task::{
     build_task_line, next_in_cycle, next_recurrence_due, parse_task_line, priority_from_name,
-    status_from_name, status_symbol, TaskLineParts, TaskOverrides,
-    OwnedSignifiers, DEFAULT_STATUS_CYCLE,
+    status_from_name, status_symbol, OwnedSignifiers, TaskLineParts, TaskOverrides,
+    DEFAULT_STATUS_CYCLE,
 };
+use basalt_types::TaskStatus;
 use serde::Deserialize;
+use std::path::Path;
 use tauri::State;
 
 use crate::app_state::AppState;
@@ -256,8 +256,8 @@ fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()>
     // (created/done/cancelled, id, dependencies, on-completion, tags);
     // the overrides below carry only the fields the modal can change,
     // where an empty string means "clear".
-    let tags: Vec<&str> = stripped_tags(input.tags.as_deref())
-        .unwrap_or_else(|| parsed.signifiers.tags.clone());
+    let tags: Vec<&str> =
+        stripped_tags(input.tags.as_deref()).unwrap_or_else(|| parsed.signifiers.tags.clone());
     let new_line = build_task_line(&TaskLineParts::from_parsed(
         &parsed,
         TaskOverrides {
@@ -271,7 +271,8 @@ fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()>
             done: None,
             cancelled: None,
             tags: Some(&tags),
-        },));
+        },
+    ));
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 

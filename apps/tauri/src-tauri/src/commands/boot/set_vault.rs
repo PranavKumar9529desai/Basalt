@@ -85,8 +85,8 @@ pub fn set_vault(
     app: tauri::AppHandle,
 ) -> AppResult<BootResult> {
     let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
-    let root = basalt_types::path_utils::canonicalize(&clean_path)
-        .map_err(AppError::InvalidVaultPath)?;
+    let root =
+        basalt_types::path_utils::canonicalize(&clean_path).map_err(AppError::InvalidVaultPath)?;
 
     if !root.is_dir() {
         return Err(AppError::Validation("path is not a directory".to_string()));
@@ -112,7 +112,6 @@ pub fn set_vault(
         .map_err(AppError::Other)?;
     if let Ok(mut g) = state.vault_db.write() {
         *g = None;
-
     }
     update_last_vault(&app, &vault_path);
 
@@ -151,31 +150,31 @@ pub fn set_vault(
                 .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
 
             let boot_result = BootResult {
-            vault_path: Some(vault_path.clone()),
-            note_count,
-            status: "loaded_cache".into(),
-            tree,
-            settings: config.settings,
-            workspace,
-            timings: HashMap::new(),
-            indexing: false,
-        };
-        let boot_result = slim(boot_result);
+                vault_path: Some(vault_path.clone()),
+                note_count,
+                status: "loaded_cache".into(),
+                tree,
+                settings: config.settings,
+                workspace,
+                timings: HashMap::new(),
+                indexing: false,
+            };
+            let boot_result = slim(boot_result);
 
-        // The switch settles the stage synchronously — the redb-derived tree
-        // bytes are published by `warm_switch_from_cache`, so `Ready` is
-        // truthful the moment it lands.
-        state.publish_ready(generation, Arc::new(boot_result.clone()));
+            // The switch settles the stage synchronously — the redb-derived tree
+            // bytes are published by `warm_switch_from_cache`, so `Ready` is
+            // truthful the moment it lands.
+            state.publish_ready(generation, Arc::new(boot_result.clone()));
 
-        // Reconcile files changed while the app was closed. The cache loader
-        // lane used to own this on the warm path; the switch runs the same
-        // tail directly now that it no longer spawns that lane.
-        crate::core::indexing::start_background_mtime_sync(
-            &state,
-            &app,
-            vault_path,
-            known_mtimes,
-        );
+            // Reconcile files changed while the app was closed. The cache loader
+            // lane used to own this on the warm path; the switch runs the same
+            // tail directly now that it no longer spawns that lane.
+            crate::core::indexing::start_background_mtime_sync(
+                &state,
+                &app,
+                vault_path,
+                known_mtimes,
+            );
             Ok(boot_result)
         }
         // ── Mode 2: cold boot (no cache, or the cache failed to load) ──
@@ -187,54 +186,59 @@ pub fn set_vault(
             // the one path that walks on a vault switch.
             let tree = fast_scan_flat_tree(Path::new(&vault_path));
 
-        state.publish_tree_bytes(
-            generation,
-            &vault_path,
-            basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
-        );
-        crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
+            state.publish_tree_bytes(
+                generation,
+                &vault_path,
+                basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+            );
+            crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 
-        let paths: Vec<String> = tree
-            .iter()
-            .filter(|n| n.kind == basalt_vault::NodeKind::File)
-            .map(|n| n.path.clone())
-            .collect();
+            let paths: Vec<String> = tree
+                .iter()
+                .filter(|n| n.kind == basalt_vault::NodeKind::File)
+                .map(|n| n.path.clone())
+                .collect();
 
-        let note_count = paths.len();
+            let note_count = paths.len();
 
-        // Release the previous vault's tantivy writer lockfile before the new
-        // indexer opens the new vault's index. The install itself belongs to
-        // start_fused_indexing (single owner) — opening here as well raced it
-        // for the lockfile and, on failure, left the slot None with the fused
-        // feed silently no-op'ing into it.
-        if let Ok(mut search_guard) = state.search.write() {
-            *search_guard = None;
-        }
+            // Release the previous vault's tantivy writer lockfile before the new
+            // indexer opens the new vault's index. The install itself belongs to
+            // start_fused_indexing (single owner) — opening here as well raced it
+            // for the lockfile and, on failure, left the slot None with the fused
+            // feed silently no-op'ing into it.
+            if let Ok(mut search_guard) = state.search.write() {
+                *search_guard = None;
+            }
 
-        let config = load_config(&app);
-        let workspace = state
-            .current_workspace_db()
-            .and_then(|db| db.load_or_recover().ok())
-            .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
+            let config = load_config(&app);
+            let workspace = state
+                .current_workspace_db()
+                .and_then(|db| db.load_or_recover().ok())
+                .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
 
-        let boot_result = BootResult {
-            vault_path: Some(vault_path.clone()),
-            note_count,
-            status: "cold_boot".into(),
-            tree,
-            settings: config.settings,
-            workspace,
-            timings: HashMap::new(),
-            indexing: true,
-        };
-        let boot_result = slim(boot_result);
+            let boot_result = BootResult {
+                vault_path: Some(vault_path.clone()),
+                note_count,
+                status: "cold_boot".into(),
+                tree,
+                settings: config.settings,
+                workspace,
+                timings: HashMap::new(),
+                indexing: true,
+            };
+            let boot_result = slim(boot_result);
 
-        if !paths.is_empty() {
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path.clone(), paths);
-        }
+            if !paths.is_empty() {
+                crate::core::indexing::start_fused_indexing(
+                    &state,
+                    &app,
+                    vault_path.clone(),
+                    paths,
+                );
+            }
 
-        state.publish_ready(generation, Arc::new(boot_result.clone()));
-        Ok(boot_result)
+            state.publish_ready(generation, Arc::new(boot_result.clone()));
+            Ok(boot_result)
         }
     }
 }

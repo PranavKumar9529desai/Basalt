@@ -85,7 +85,12 @@ impl PluginPorts {
         }
     }
 
-    pub(crate) fn sync_note_to_db(&self, path_str: &str, abs: &std::path::Path, meta: &basalt_types::FileMetadata) {
+    pub(crate) fn sync_note_to_db(
+        &self,
+        path_str: &str,
+        abs: &std::path::Path,
+        meta: &basalt_types::FileMetadata,
+    ) {
         crate::core::write_choke::sync_note_to_vault_db(
             &self.vault_db,
             &self.app_handle,

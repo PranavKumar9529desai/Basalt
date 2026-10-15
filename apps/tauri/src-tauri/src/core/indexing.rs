@@ -70,9 +70,7 @@ pub(crate) fn ensure_search_installed(
 /// batch's parse; the mtime-sync tail passes a no-op.
 pub(crate) fn feed_tantivy<F>(
     paths: &[String],
-    search_slot: &std::sync::Arc<
-        std::sync::RwLock<Option<basalt_search::SearchState>>,
-    >,
+    search_slot: &std::sync::Arc<std::sync::RwLock<Option<basalt_search::SearchState>>>,
     generation: u64,
     generation_arc: &std::sync::Arc<AtomicU64>,
     app_handle: &AppHandle,
@@ -430,12 +428,14 @@ pub fn start_background_mtime_sync(
 
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            WalkBuilder::new(vault_root).build_parallel().visit(&mut MtimeBuilder {
-                shared: Arc::clone(&shared),
-                cancelled: Arc::clone(&cancelled),
-                generation,
-                generation_arc: Arc::clone(&generation_arc),
-            });
+            WalkBuilder::new(vault_root)
+                .build_parallel()
+                .visit(&mut MtimeBuilder {
+                    shared: Arc::clone(&shared),
+                    cancelled: Arc::clone(&cancelled),
+                    generation,
+                    generation_arc: Arc::clone(&generation_arc),
+                });
 
             if cancelled.load(Ordering::Relaxed) {
                 return;
@@ -508,7 +508,6 @@ pub fn start_background_mtime_sync(
                 prepared_for_sync = prepared;
             }
 
-
             // Handle deleted files in search
             if has_deletions {
                 if let Ok(mut search_guard) = search_arc.write() {
@@ -567,7 +566,12 @@ pub fn start_background_mtime_sync(
                     }
                 };
                 if let Some(db) = db_opt {
-                    if let Err(e) = sync_incremental_updates_to_db(&db, &prepared_for_sync, &disk_mtimes, &cached_mtimes) {
+                    if let Err(e) = sync_incremental_updates_to_db(
+                        &db,
+                        &prepared_for_sync,
+                        &disk_mtimes,
+                        &cached_mtimes,
+                    ) {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
                     }
                 }

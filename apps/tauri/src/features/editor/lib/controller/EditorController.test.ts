@@ -227,6 +227,36 @@ describe("EditorController", () => {
     controller.destroy();
     parent.remove();
   });
+  it("replaces exact column range when multiple identical mentions exist on the same line", async () => {
+    const lineText = "First Target and Second Target tail";
+    const { controller } = makeController(tabA, {
+      readFile: vi.fn(async () => lineText),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    const secondTargetStart = lineText.lastIndexOf("Target");
+    const secondTargetEnd = secondTargetStart + "Target".length;
+    const linked = await controller.linkMention(
+      tabA.path,
+      1,
+      "Target",
+      "Notes/Target",
+      secondTargetStart,
+      secondTargetEnd,
+    );
+
+    expect(linked).toBe(true);
+    expect(view.state.doc.toString()).toBe(
+      "First Target and Second [[Notes/Target|Target]] tail",
+    );
+    controller.destroy();
+    parent.remove();
+  });
+
 
   it("saveTab on the ACTIVE tab writes the live doc and reports 'saving'", async () => {
     const { controller, io } = makeController(tabA);

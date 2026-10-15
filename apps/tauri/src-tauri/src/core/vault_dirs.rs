@@ -37,7 +37,10 @@ pub fn validate_vault_name(name: &str) -> Result<(), &'static str> {
     // Windows/FAT/NTFS forbidden: : * ? " < > |
     // Control characters (0..=31)
     for c in trimmed.chars() {
-        if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'..='\x1f') {
+        if matches!(
+            c,
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0'..='\x1f'
+        ) {
             return Err("Vault name contains invalid characters (/, \\, :, *, ?, \", <, >, |)");
         }
     }
@@ -49,14 +52,19 @@ pub fn validate_vault_name(name: &str) -> Result<(), &'static str> {
         return Err("Vault name cannot end with a dot or space");
     }
     // Windows reserved device names (CON, PRN, AUX, NUL, COM1..9, LPT1..9)
-    let stem = trimmed.split('.').next().unwrap_or(trimmed).to_ascii_uppercase();
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or(trimmed)
+        .to_ascii_uppercase();
     const RESERVED_NAMES: &[&str] = &[
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
     if RESERVED_NAMES.contains(&stem.as_str()) {
-        return Err("Vault name cannot use a reserved system device name (e.g. CON, PRN, AUX, NUL)");
+        return Err(
+            "Vault name cannot use a reserved system device name (e.g. CON, PRN, AUX, NUL)",
+        );
     }
     Ok(())
 }
@@ -67,7 +75,9 @@ pub fn validate_vault_name(name: &str) -> Result<(), &'static str> {
 pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf, AppError> {
     let trimmed = parent_path.trim();
     if trimmed.is_empty() {
-        return Err(AppError::Validation("Parent location cannot be empty".to_string()));
+        return Err(AppError::Validation(
+            "Parent location cannot be empty".to_string(),
+        ));
     }
 
     // Expand ~ / ~/ on Unix and Windows if entered by user
@@ -75,7 +85,10 @@ pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf
         app.path()
             .home_dir()
             .map_err(|e| AppError::Io(format!("Failed to resolve home directory: {e}")))?
-    } else if let Some(sub) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+    } else if let Some(sub) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
         let home = app
             .path()
             .home_dir()
@@ -90,7 +103,9 @@ pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf
         .map_err(|e| AppError::Validation(format!("Invalid parent location '{trimmed}': {e}")))?;
 
     if !canonical.is_dir() {
-        return Err(AppError::Validation("Selected parent location is not a directory".to_string()));
+        return Err(AppError::Validation(
+            "Selected parent location is not a directory".to_string(),
+        ));
     }
 
     Ok(canonical)
@@ -114,9 +129,8 @@ pub fn create_vault_folder(
         )));
     }
 
-    std::fs::create_dir_all(&vault_dir).map_err(|e| {
-        AppError::Io(format!("Failed to create vault folder '{clean_name}': {e}"))
-    })?;
+    std::fs::create_dir_all(&vault_dir)
+        .map_err(|e| AppError::Io(format!("Failed to create vault folder '{clean_name}': {e}")))?;
 
     // Create an initial starter note so the vault is ready to use immediately
     let welcome_path = vault_dir.join("Welcome.md");

@@ -1,5 +1,5 @@
-use std::path::Path;
 use serde_json::Value;
+use std::path::Path;
 
 /// Recursively normalizes string paths inside workspace JSON to be vault-relative
 /// with forward slashes if they are absolute paths within `vault_path`.

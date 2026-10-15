@@ -53,8 +53,7 @@ pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     } else {
         match std::env::var_os("XDG_DATA_HOME") {
             Some(xdg) if !xdg.is_empty() => Some(std::path::PathBuf::from(xdg)),
-            _ => std::env::var_os("HOME")
-                .map(|h| std::path::Path::new(&h).join(".local/share")),
+            _ => std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share")),
         }
     }?;
     Some(base.join(APP_IDENTIFIER))
@@ -109,7 +108,11 @@ pub fn register_vault_entry(app: &tauri::AppHandle, path: &str) {
         acc.wrapping_mul(33).wrapping_add(b as u64)
     });
     let id = format!("{:016x}", hash);
-    if let Some(entry) = config.vaults.iter_mut().find(|v| v.path == path || v.id == id) {
+    if let Some(entry) = config
+        .vaults
+        .iter_mut()
+        .find(|v| v.path == path || v.id == id)
+    {
         entry.last_opened = ts;
         entry.name = name;
     } else {
@@ -120,7 +123,9 @@ pub fn register_vault_entry(app: &tauri::AppHandle, path: &str) {
             last_opened: ts,
         });
     }
-    config.vaults.sort_by_key(|a| std::cmp::Reverse(a.last_opened));
+    config
+        .vaults
+        .sort_by_key(|a| std::cmp::Reverse(a.last_opened));
     save_config(app, &config);
 }
 

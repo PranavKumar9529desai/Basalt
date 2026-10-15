@@ -9,8 +9,7 @@ use thiserror::Error;
 const WORKSPACE_DB_VERSION: u64 = 1;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
-const RECOVERY_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("workspace_recovery");
+const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
 mod named;
 mod paths;
 mod persistence;
@@ -191,10 +190,7 @@ impl WorkspaceDb {
         Ok(())
     }
 
-    pub fn replace(
-        &self,
-        workspace: &HashMap<String, Value>,
-    ) -> Result<(), WorkspaceDbError> {
+    pub fn replace(&self, workspace: &HashMap<String, Value>) -> Result<(), WorkspaceDbError> {
         let encoded: Vec<(String, Vec<u8>)> = workspace
             .iter()
             .map(|(key, value)| Ok((key.clone(), serde_json::to_vec(value)?)))
@@ -239,7 +235,6 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(())
     }
-
 }
 
 #[cfg(test)]
@@ -275,7 +270,10 @@ mod tests {
         {
             let mut table = write_txn.open_table(VALUES_TABLE).expect("open table");
             table
-                .insert("tabsWorkspace", b"{\"activePaneId\":\"corrupted\"}".as_slice())
+                .insert(
+                    "tabsWorkspace",
+                    b"{\"activePaneId\":\"corrupted\"}".as_slice(),
+                )
                 .expect("insert");
         }
         drop(write_txn); // Abort/rollback without commit
@@ -292,8 +290,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("workspace.redb");
         let db = WorkspaceDb::open_or_create(&path).expect("open");
-        db.set("tabsWorkspace", &serde_json::json!({"activePaneId": "good_state"}))
-            .expect("set");
+        db.set(
+            "tabsWorkspace",
+            &serde_json::json!({"activePaneId": "good_state"}),
+        )
+        .expect("set");
 
         // Corrupt VALUES_TABLE with non-JSON bytes
         let write_txn = db.db.begin_write().expect("begin write");
@@ -344,5 +345,4 @@ mod tests {
         let val = &loaded["tabsWorkspace"]["thread"];
         assert!(val.is_number());
     }
-
 }

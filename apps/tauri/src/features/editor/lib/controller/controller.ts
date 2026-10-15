@@ -26,6 +26,8 @@ import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 
 interface PendingMentionLink {
   line: number;
+  startColumn?: number;
+  endColumn?: number;
   matchText: string;
   target: string;
   resolve: (linked: boolean) => void;
@@ -449,17 +451,33 @@ export class EditorController {
     line: number,
     matchText: string,
     target: string,
+    startColumn?: number,
+    endColumn?: number,
   ): Promise<boolean> {
     if (this.currentTab?.path === path && this.view) {
       return Promise.resolve(
-        this.replaceMentionInView(path, line, matchText, target),
+        this.replaceMentionInView(
+          path,
+          line,
+          matchText,
+          target,
+          startColumn,
+          endColumn,
+        ),
       );
     }
-    return new Promise((resolve) => {
-      const queued = this.pendingMentionLinks.get(path) ?? [];
-      queued.push({ line, matchText, target, resolve });
-      this.pendingMentionLinks.set(path, queued);
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const queued = this.pendingMentionLinks.get(path) ?? [];
+    queued.push({
+      line,
+      startColumn,
+      endColumn,
+      matchText,
+      target,
+      resolve,
     });
+    this.pendingMentionLinks.set(path, queued);
+    return promise;
   }
 
   private replaceMentionInView(
@@ -467,6 +485,8 @@ export class EditorController {
     line: number,
     matchText: string,
     target: string,
+    startColumn?: number,
+    endColumn?: number,
   ): boolean {
     const view = this.view;
     if (
@@ -478,13 +498,26 @@ export class EditorController {
       return false;
     }
     const sourceLine = view.state.doc.line(line);
-    const matchAt = sourceLine.text.indexOf(matchText);
-    if (matchAt < 0) return false;
-    const from = sourceLine.from + matchAt;
+    let from: number;
+    let to: number;
+    if (
+      typeof startColumn === "number" &&
+      typeof endColumn === "number" &&
+      startColumn <= endColumn &&
+      endColumn <= sourceLine.length
+    ) {
+      from = sourceLine.from + startColumn;
+      to = sourceLine.from + endColumn;
+    } else {
+      const matchAt = sourceLine.text.indexOf(matchText);
+      if (matchAt < 0) return false;
+      from = sourceLine.from + matchAt;
+      to = from + matchText.length;
+    }
     view.dispatch({
       changes: {
         from,
-        to: from + matchText.length,
+        to,
         insert: `[[${target}|${matchText}]]`,
       },
     });
@@ -497,7 +530,14 @@ export class EditorController {
     this.pendingMentionLinks.delete(path);
     for (const edit of queued) {
       edit.resolve(
-        this.replaceMentionInView(path, edit.line, edit.matchText, edit.target),
+        this.replaceMentionInView(
+          path,
+          edit.line,
+          edit.matchText,
+          edit.target,
+          edit.startColumn,
+          edit.endColumn,
+        ),
       );
     }
   }

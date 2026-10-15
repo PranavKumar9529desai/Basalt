@@ -57,6 +57,8 @@ export function useBacklinkMentions({
       mention.line,
       mention.matchText,
       pathWithoutExt(target.relPath),
+      mention.startColumn,
+      mention.endColumn,
     );
     if (controller.activeTab()?.path !== path) openNote(path, mention.line);
     if (!(await linked)) return false;

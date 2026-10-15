@@ -11,8 +11,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Manager};
 
 use super::{
-    cache_loader::spawn_background_cache_load, phase, phase_duration, superseded_boot,
-    BootResult,
+    cache_loader::spawn_background_cache_load, phase, phase_duration, superseded_boot, BootResult,
 };
 use crate::app_state::AppState;
 use crate::config::load_config;
@@ -119,7 +118,6 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         eprintln!("[workspace] database unavailable: {error}");
     }
     phase(&mut timings, "rust:workspace_db_open", t);
-
 
     if let Ok(mut g) = state.app_handle.write() {
         if g.is_none() {

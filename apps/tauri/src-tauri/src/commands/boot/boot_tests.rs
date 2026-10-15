@@ -68,7 +68,9 @@ fn empty_stage_falls_through_to_inline_compute() {
 fn superseded_lane_never_publishes_and_newer_lane_can() {
     let state = AppState::default();
     state.claim_booting(0);
-    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state
+        .indexing_generation
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
     assert!(
         !state.publish_ready(0, ready_result("boot_superseded")),
@@ -89,7 +91,9 @@ fn superseded_lane_never_publishes_and_newer_lane_can() {
 fn vault_switch_under_load_serves_the_newer_generation() {
     let state = AppState::default();
     state.publish_ready(0, ready_result("old_vault"));
-    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state
+        .indexing_generation
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     state.claim_booting(1);
     state.publish_ready(1, ready_result("new_vault"));
 
@@ -152,7 +156,9 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
 fn stale_generation_tree_bytes_are_not_served() {
     let state = AppState::default();
     state.publish_tree_bytes(0, "/vault", vec![9]);
-    state.indexing_generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state
+        .indexing_generation
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
     assert_eq!(
         state.cached_tree_bytes("/vault"),

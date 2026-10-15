@@ -19,7 +19,9 @@ pub fn load_bookmarks(state: State<AppState>) -> AppResult<serde_json::Value> {
         None => return Ok(serde_json::json!({ "items": [] })),
     };
 
-    let obsidian_file = Path::new(&vault_path).join(".obsidian").join("bookmarks.json");
+    let obsidian_file = Path::new(&vault_path)
+        .join(".obsidian")
+        .join("bookmarks.json");
     if obsidian_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&obsidian_file) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
@@ -28,7 +30,9 @@ pub fn load_bookmarks(state: State<AppState>) -> AppResult<serde_json::Value> {
         }
     }
 
-    let basalt_file = Path::new(&vault_path).join(".basalt").join("bookmarks.json");
+    let basalt_file = Path::new(&vault_path)
+        .join(".basalt")
+        .join("bookmarks.json");
     if basalt_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&basalt_file) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {

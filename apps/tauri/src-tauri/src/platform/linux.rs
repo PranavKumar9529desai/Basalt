@@ -101,10 +101,7 @@ fn find_mesa_egl_config() -> Option<&'static str> {
 pub fn compositor_scale() -> Option<f32> {
     // `hyprctl` needs its subcommand — bare `hyprctl` prints usage text with
     // no `scale:` line, which silently falls through to `GDK_SCALE`.
-    for (cmd, args) in [
-        ("hyprctl", &["monitors"][..]),
-        ("wlr-randr", &[]),
-    ] {
+    for (cmd, args) in [("hyprctl", &["monitors"][..]), ("wlr-randr", &[])] {
         if let Ok(out) = std::process::Command::new(cmd).args(args).output() {
             let text = String::from_utf8_lossy(&out.stdout);
             for line in text.lines() {

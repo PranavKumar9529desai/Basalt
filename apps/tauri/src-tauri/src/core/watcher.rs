@@ -105,7 +105,11 @@ pub fn start_watcher(
                     },
                 );
 
-                let event_name = if exists { "vault:modify" } else { "vault:delete" };
+                let event_name = if exists {
+                    "vault:modify"
+                } else {
+                    "vault:delete"
+                };
                 plugin_events.push((
                     event_name.to_string(),
                     serde_json::json!({ "path": path_str }).to_string(),

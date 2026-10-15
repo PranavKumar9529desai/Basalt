@@ -89,9 +89,7 @@ pub fn acquire() -> Acquired {
     let path = endpoint_path();
     if let Some(running) = read_endpoint(&path) {
         if focus_running(&running) {
-            eprintln!(
-                "[single-instance] another Basalt instance is already running; focusing it"
-            );
+            eprintln!("[single-instance] another Basalt instance is already running; focusing it");
             return Acquired::FocusedRunning;
         }
     }

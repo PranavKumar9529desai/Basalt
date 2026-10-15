@@ -53,8 +53,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             // feeding the walk, or the reindex re-persists them into redb.
             // The search index purges its own ghosts — see start_fused_indexing.
             if let Ok(mut vault_guard) = state.vault.write() {
-                let on_disk: std::collections::HashSet<String> =
-                    paths.iter().cloned().collect();
+                let on_disk: std::collections::HashSet<String> = paths.iter().cloned().collect();
                 let stale: Vec<String> = vault_guard
                     .note_paths()
                     .into_iter()
@@ -125,7 +124,6 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
     state.publish_tree_bytes(generation, &vault_path, bytes.clone());
     Ok(tauri::ipc::Response::new(bytes))
 }
-
 
 /// Open the native folder-picker dialog and return the chosen path (or null).
 #[tauri::command]

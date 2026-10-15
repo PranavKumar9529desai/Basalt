@@ -39,7 +39,14 @@ fn rename_updates_inline_and_frontmatter() {
         "---\ntags:\n  - new\n---\n#new\nsee #new/child and #other\n"
     );
     let a_str = root.join("a.md").to_string_lossy().to_string();
-    let tags = state.vault.read().unwrap().metadata(&a_str).unwrap().tags.clone();
+    let tags = state
+        .vault
+        .read()
+        .unwrap()
+        .metadata(&a_str)
+        .unwrap()
+        .tags
+        .clone();
     assert!(tags.contains(&"new".to_string()));
     assert!(tags.contains(&"other".to_string()));
 }
@@ -59,7 +66,10 @@ fn nested_child_tags_follow_parent_rename() {
 fn deleting_tag_removes_it_everywhere() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let state = state_with_notes(root, &[("a.md", "---\ntags:\n  - old\n---\n#old\n#other\n")]);
+    let state = state_with_notes(
+        root,
+        &[("a.md", "---\ntags:\n  - old\n---\n#old\n#other\n")],
+    );
 
     let n = tag_delete_impl("old", &state).unwrap();
     assert_eq!(n, 1);

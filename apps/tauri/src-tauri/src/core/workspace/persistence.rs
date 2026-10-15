@@ -135,8 +135,11 @@ mod tests {
         std::fs::write(&db_path, b"garbage data not a redb file").expect("write garbage db");
 
         let legacy_path = vault.join(".basalt/workspace.json");
-        std::fs::write(&legacy_path, r#"{"tabsWorkspace":{"activePaneId":"fallback"}}"#)
-            .expect("write legacy");
+        std::fs::write(
+            &legacy_path,
+            r#"{"tabsWorkspace":{"activePaneId":"fallback"}}"#,
+        )
+        .expect("write legacy");
 
         let loaded = load_workspace(vault_str);
         assert_eq!(

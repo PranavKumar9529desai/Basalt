@@ -6,11 +6,7 @@ pub const NAMED_WORKSPACES_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("named_workspaces");
 
 impl WorkspaceDb {
-    pub fn save_named_workspace(
-        &self,
-        name: &str,
-        value: &Value,
-    ) -> Result<(), WorkspaceDbError> {
+    pub fn save_named_workspace(&self, name: &str, value: &Value) -> Result<(), WorkspaceDbError> {
         let encoded = serde_json::to_vec(value)?;
         let write_txn = self
             .db
@@ -30,10 +26,7 @@ impl WorkspaceDb {
         Ok(())
     }
 
-    pub fn load_named_workspace(
-        &self,
-        name: &str,
-    ) -> Result<Option<Value>, WorkspaceDbError> {
+    pub fn load_named_workspace(&self, name: &str) -> Result<Option<Value>, WorkspaceDbError> {
         let read_txn = self
             .db
             .begin_read()
@@ -64,8 +57,7 @@ impl WorkspaceDb {
             .iter()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         for entry in entries {
-            let (key, _) =
-                entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            let (key, _) = entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
             list.push(key.value().to_string());
         }
         list.sort();
@@ -108,17 +100,25 @@ mod tests {
             "root": {"id": "p1", "type": "leaf"},
             "activePaneId": "p1"
         });
-        db.save_named_workspace("writing", &layout).expect("save named");
-        db.save_named_workspace("coding", &layout).expect("save named");
+        db.save_named_workspace("writing", &layout)
+            .expect("save named");
+        db.save_named_workspace("coding", &layout)
+            .expect("save named");
 
         let names = db.list_named_workspaces().expect("list named");
         assert_eq!(names, vec!["coding", "writing"]);
 
-        let loaded = db.load_named_workspace("writing").expect("load").expect("exists");
+        let loaded = db
+            .load_named_workspace("writing")
+            .expect("load")
+            .expect("exists");
         assert_eq!(loaded, layout);
 
         assert!(db.delete_named_workspace("writing").expect("delete"));
-        assert_eq!(db.list_named_workspaces().expect("list named"), vec!["coding"]);
+        assert_eq!(
+            db.list_named_workspaces().expect("list named"),
+            vec!["coding"]
+        );
         assert!(!db.delete_named_workspace("writing").expect("delete absent"));
     }
 }

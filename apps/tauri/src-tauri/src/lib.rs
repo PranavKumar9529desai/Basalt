@@ -14,8 +14,8 @@ mod platform;
 pub use core::app_state;
 pub use core::cache;
 pub use core::config;
-pub use core::watcher;
 pub use core::vault_dirs;
+pub use core::watcher;
 pub use core::workspace;
 
 pub use app_state::AppState;
@@ -339,7 +339,8 @@ pub fn run() {
             get_asset_audit,
             cleanup_assets,
             reorganize_assets,
-            get_graph, get_nav_marks,
+            get_graph,
+            get_nav_marks,
             autocomplete_links,
             autocomplete_tags,
             get_tag_counts,
@@ -381,7 +382,8 @@ pub fn run() {
             tag_delete,
             search_content,
             search_files,
-            write_dev_report, dev_console,
+            write_dev_report,
+            dev_console,
             run_query,
             open_canvas,
             save_canvas,
@@ -413,10 +415,11 @@ pub fn run() {
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {
             let reason = match &error {
-                tauri::Error::Runtime(tauri_runtime::Error::WebviewRuntimeNotInstalled) =>
+                tauri::Error::Runtime(tauri_runtime::Error::WebviewRuntimeNotInstalled) => {
                     "the CEF runtime could not start (another Basalt instance is running, \
                      or the Chromium profile is stale)"
-                        .to_owned(),
+                        .to_owned()
+                }
                 _ => error.to_string(),
             };
             #[cfg(target_os = "windows")]

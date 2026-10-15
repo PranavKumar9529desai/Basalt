@@ -40,8 +40,20 @@ impl WriteState {
         }
     }
 
-    pub(crate) fn sync_note_to_db(&self, path_str: &str, abs: &Path, meta: &basalt_types::FileMetadata) {
-        sync_note_to_vault_db(&self.vault_db, &self.app_handle, &self.vault_path, path_str, abs, meta);
+    pub(crate) fn sync_note_to_db(
+        &self,
+        path_str: &str,
+        abs: &Path,
+        meta: &basalt_types::FileMetadata,
+    ) {
+        sync_note_to_vault_db(
+            &self.vault_db,
+            &self.app_handle,
+            &self.vault_path,
+            path_str,
+            abs,
+            meta,
+        );
     }
 
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
@@ -110,7 +122,10 @@ pub(crate) fn register_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
     }
 }
 
-pub(crate) fn register_self_writes_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>, paths: &[PathBuf]) {
+pub(crate) fn register_self_writes_on(
+    self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
+    paths: &[PathBuf],
+) {
     if let Ok(mut guard) = self_writes.lock() {
         for p in paths {
             guard.insert(p.clone());
@@ -124,7 +139,11 @@ pub(crate) fn rollback_self_write_on(self_writes: &Arc<Mutex<HashSet<PathBuf>>>,
     }
 }
 
-pub(crate) fn index_upsert_on(search: &Arc<RwLock<Option<SearchState>>>, path: &str, content: &str) {
+pub(crate) fn index_upsert_on(
+    search: &Arc<RwLock<Option<SearchState>>>,
+    path: &str,
+    content: &str,
+) {
     if let Ok(mut guard) = search.write() {
         if let Some(search) = &mut *guard {
             // Same authority as indexing: extract_metadata merges declared

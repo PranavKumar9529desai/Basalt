@@ -10,6 +10,7 @@ pub mod drawing;
 pub mod event_calendar;
 pub mod files;
 pub mod folders;
+pub mod fonts;
 pub mod kanban;
 pub mod links;
 pub mod media;
@@ -23,12 +24,11 @@ pub mod tasks;
 pub mod templates;
 pub mod vault;
 pub mod vault_registry;
-pub mod fonts;
 pub mod workspace;
 
 pub use bookmarks::{load_bookmarks, save_bookmarks};
-pub use boot::{boot, create_new_vault, get_default_vault_parent, get_tti_marks};
 pub use boot::set_vault::set_vault;
+pub use boot::{boot, create_new_vault, get_default_vault_parent, get_tti_marks};
 pub use dev::{dev_console, get_nav_marks, write_dev_report};
 pub use query::run_query;
 

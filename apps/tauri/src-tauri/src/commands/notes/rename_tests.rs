@@ -258,13 +258,7 @@ fn rename_kanban_file_preserves_extension() {
         .unwrap()
         .add_note(&kanban_path.to_string_lossy(), content);
 
-    let res = rename_note_impl(
-        &kanban_path.to_string_lossy(),
-        "sprint_42",
-        &state,
-        None,
-    )
-    .unwrap();
+    let res = rename_note_impl(&kanban_path.to_string_lossy(), "sprint_42", &state, None).unwrap();
 
     assert_eq!(res.name, "sprint_42");
     assert!(res.path.ends_with("sprint_42.kanban.md"));
@@ -272,5 +266,8 @@ fn rename_kanban_file_preserves_extension() {
         root.join("sprint_42.kanban.md").exists(),
         "file renamed with .kanban.md preserved"
     );
-    assert!(!root.join("project.kanban.md").exists(), "old kanban removed");
+    assert!(
+        !root.join("project.kanban.md").exists(),
+        "old kanban removed"
+    );
 }

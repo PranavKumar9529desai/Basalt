@@ -5,8 +5,8 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::error::{AppError, AppResult};
 use crate::commands::common::{index_upsert_on, register_self_writes_on};
+use crate::error::{AppError, AppResult};
 
 /// Return all tags in the vault that start with `prefix`.
 #[tauri::command]
@@ -55,9 +55,7 @@ pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
 fn validate_tag_name(raw: &str) -> AppResult<String> {
     let name = raw.trim().to_string();
     if name.is_empty() {
-        return Err(AppError::Validation(
-            "tag name cannot be empty".to_string(),
-        ));
+        return Err(AppError::Validation("tag name cannot be empty".to_string()));
     }
     if name.contains('\0') {
         return Err(AppError::Validation(
@@ -117,10 +115,7 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     }
 
     // 1. Self-write markers BEFORE the disk I/O.
-    let paths: Vec<PathBuf> = changed
-        .iter()
-        .map(|(p, _)| p.clone().into())
-        .collect();
+    let paths: Vec<PathBuf> = changed.iter().map(|(p, _)| p.clone().into()).collect();
     register_self_writes_on(&state.self_writes, &paths);
 
     // 2. Disk writes; roll back markers on any failure.
