@@ -4,7 +4,7 @@ use super::quadtree::QuadTree;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
-const ALPHA_DECAY: f32 = 0.94;
+const ALPHA_DECAY: f32 = 0.990;
 const ALPHA_MIN: f32 = 0.015;
 
 /// Force-directed simulator over a `LayoutGraph`.

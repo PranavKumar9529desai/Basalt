@@ -54,11 +54,10 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  // CSS px diameter (pre-DPR). Point size is true diameter (2 * radius).
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
+  // CSS px diameter (pre-DPR). Matches Obsidian's exact c * sqrt(scale) screen radius.
+  float pscale = sqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
-  vColor = aColor;
   vFlag = aFlag;
   vFolder = aFolder;
   vSize = pradius;
@@ -127,21 +126,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr * uLineSizeMult;
+  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.7;
-  vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
+  if (hovered) wpx *= 1.6;
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-4px screen
-  // length (cosmograph linkVisibilityDistanceRange approach). Edges at overview
-  // zoom fade gracefully instead of spiky starburst.
-  // Global fade on zoom-out: at the 25k overview scale hundreds of edges
-  // overlap per pixel; compose them to a quiet dim network instead of mud.
-  // Full alpha once edges are individually legible (uScale >= ~0.35).
-  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
-  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
+  // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-2px screen length.
+  float edgeAlpha = smoothstep(0.5, 2.0, len);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -200,18 +192,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = clamp(1.0 + 0.35 * aWeight, 1.0, 2.2) * uDpr * uLineSizeMult;
+  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.7;
-  vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
+  if (hovered) wpx *= 1.6;
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  // Global fade on zoom-out: at the 25k overview scale hundreds of edges
-  // overlap per pixel; compose them to a quiet dim network instead of mud.
-  // Full alpha once edges are individually legible (uScale >= ~0.35).
-  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
-  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
+  // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-2px screen length.
+  float edgeAlpha = smoothstep(0.5, 2.0, len);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -245,19 +233,18 @@ uniform vec3 uEdgeColor;
 uniform vec3 uEdgeAccent;
 out vec4 frag;
 void main() {
-  // When a node is hovered, only its connections stay bright; every other
-  // edge recedes so the focused node's neighborhood stands out.
-  float a = clamp(0.14 + 0.07 * vWeight, 0.14, 0.38);
+  // Normal edges remain clearly visible; when a node is hovered, connected
+  // links pop with accent and unrelated links recede to a faint trace.
+  float a = clamp(0.28 + 0.12 * vWeight, 0.28, 0.65);
   vec3 col = uEdgeColor;
   if (uHasHover > 0.5) {
     if (vEdgeFlag > 0.5) {
-      a = clamp(0.3 + 0.15 * vWeight, 0.3, 0.6);
-      col = mix(uEdgeColor, uEdgeAccent, 0.55);
+      a = 0.85;
+      col = mix(uEdgeColor, uEdgeAccent, 0.65);
     } else {
-      a = 0.08;
+      a = 0.06;
     }
   }
-  // Folder hierarchy edges recede (~30%) so note↔note links stay primary;
   // hovered folder edges brighten relative to their own baseline.
   a *= mix(1.0, 0.7, vFolderEdge);
   // Multiply by smooth edge fade from vertex shader.
@@ -312,8 +299,8 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
+  float pscale = sqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
@@ -504,8 +491,8 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
+  float pscale = sqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -525,8 +512,8 @@ uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
+  float pscale = sqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;

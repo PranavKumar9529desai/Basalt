@@ -47,10 +47,9 @@ export function initScene(ctx: EngineContext): Scene | null {
 
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);
-  const sim = renderer.createSim();
-  ctx.simRef.current = sim;
-  if (sim) renderer.setSimSource(sim);
-
+  // Rust WASM Web Worker (crates/basalt-graph + graphWorker.ts) is the authoritative
+  // layout engine with Barnes-Hut quadtrees, Hooke's springs, and Verlet integration.
+  ctx.simRef.current = null;
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
     const cssW = glCanvas.clientWidth || 800;

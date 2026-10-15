@@ -114,28 +114,11 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setHasHover(false);
 
     if (!ctx.syntheticRef.current) {
-      if (ctx.simRef.current) {
-        ctx.simRef.current.build(map.length, Uint32Array.from(subset.edges));
-        ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
-        const freshPositions = ctx.simRef.current.readPositions();
-        ctx.frameRef.current = {
-          positions: freshPositions,
-          nodeCount: map.length,
-          alpha: ctx.simRef.current.alphaValue,
-        };
-        renderer.setPositions(freshPositions);
-        ctx.spatialGridRef.current.build(
-          freshPositions,
-          subset.sizes,
-          map.length,
-        );
-      } else {
-        ctx.workerRef.current?.postMessage({
-          action: "build",
-          nodeCount: map.length,
-          edges: Uint32Array.from(subset.edges),
-        });
-      }
+      ctx.workerRef.current?.postMessage({
+        action: "build",
+        nodeCount: map.length,
+        edges: Uint32Array.from(subset.edges),
+      });
     } else if (map.length === 0) {
       renderer.setPositions(new Float32Array(0));
     }
