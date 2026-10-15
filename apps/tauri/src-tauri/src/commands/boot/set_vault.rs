@@ -146,8 +146,8 @@ pub fn set_vault(
             let config = load_config(&app);
             let workspace = state
                 .current_workspace_db()
-                .and_then(|db| db.load_or_recover().ok())
-                .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
+                .and_then(|db| db.load_snapshot_or_recover().ok())
+                .unwrap_or_default();
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),
@@ -213,8 +213,8 @@ pub fn set_vault(
             let config = load_config(&app);
             let workspace = state
                 .current_workspace_db()
-                .and_then(|db| db.load_or_recover().ok())
-                .unwrap_or_else(|| crate::workspace::load_workspace(&vault_path));
+                .and_then(|db| db.load_snapshot_or_recover().ok())
+                .unwrap_or_default();
 
             let boot_result = BootResult {
                 vault_path: Some(vault_path.clone()),

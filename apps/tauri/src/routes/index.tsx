@@ -3,6 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl } from "../shared";
 import { ttiMark } from "../app-shell/tti";
+import {
+  initWorkspaceSnapshot,
+  triggerWorkspaceSave,
+} from "../shared/workspacePersistence";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
 import { initWorkspacePins } from "../features/editor";
 import { initSettings } from "../features/settings";
@@ -43,16 +47,15 @@ export const Route = createFileRoute("/")({
     const boot = await bootPromise;
     const tree = await treePromise;
     ttiMark("boot_resolved");
-    // Seed stores BEFORE the first render: both hydrations ran in post-commit
-    // effects (Boot's useLayoutEffect / useTabPersistence's useEffect), which
-    // forced a second full render inside the Shell-committed → first-paint
-    // window of the TTI tail. Hydrating here makes the first commit final.
+    // Seed stores BEFORE the first render. Hydrating here makes the first
+    // commit final, avoiding a second pass inside the first-paint window.
     initSettings(boot.settings);
     restoreTabWorkspace({ workspace: boot.workspace, vaultPath: boot.vault_path ?? undefined });
     if (boot.vault_path) {
       useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
     }
-    initWorkspacePins(boot.workspace?.pinnedCommands);
+    initWorkspaceSnapshot(boot.workspace);
+    initWorkspacePins(boot.workspace?.pinnedCommands, () => triggerWorkspaceSave());
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();
     }

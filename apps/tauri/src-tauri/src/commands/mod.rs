@@ -70,6 +70,6 @@ pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};
 pub use vault_registry::{list_vaults, remove_vault};
 pub use workspace::{
-    delete_named_workspace, get_workspace, list_named_workspaces, load_named_workspace,
-    save_named_workspace, set_workspace_key,
+    delete_named_workspace, get_workspace_snapshot, list_named_workspaces, load_named_workspace,
+    save_named_workspace, save_workspace_snapshot,
 };

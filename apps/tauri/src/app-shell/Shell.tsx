@@ -91,7 +91,7 @@ export function Shell({ boot }: ShellProps) {
     <AppProvider
       vaultPath={boot.vault_path}
       initialTree={boot.tree}
-      initialOpenFolders={boot.workspace?.treeExpandedFolders as string[] | undefined}
+      initialOpenFolders={boot.workspace?.treeExpandedFolders}
       mutations={mutations}
     >
       <Workspace />

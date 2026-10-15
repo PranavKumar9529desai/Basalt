@@ -13,6 +13,8 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
+    persistGraphState: () => {},
+    getGraphState: () => undefined,
     activeNote: null,
     openPinned: () => "",
     resolveViewType: async () => "markdown",

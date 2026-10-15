@@ -346,7 +346,7 @@ Basalt is a desktop application with native transactional storage engines (`Work
 
 - 🚫 **NEVER use webview `localStorage` or `sessionStorage`** for persisting workspace state, user preferences, pinned commands, bookmarks, or layout settings.
 - In CEF/Chromium webview environments, `localStorage` can be wiped by cache flushes, partition clears, or user profile resets; it does not travel with the user's vault and does not participate in ACID transactions.
-- **Vault-scoped state**: tabs, panes, docks, tree expansion, and pinned commands belong to the vault and MUST persist transactionally into `WorkspaceDb` (`.basalt/workspace.redb`) via `set_workspace_key` (ADR-056).
+- **Vault-scoped state**: tabs, panes, docks, tree expansion, and pinned commands belong to the vault and MUST persist transactionally into `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_snapshot` (ADR-056).
 - **Global app state**: app-level settings (active theme, known vault list) persist to `app_data_dir()/config.json`.
 - **Vault-interoperable metadata**: user data shared with Obsidian (such as bookmarks) persists via native Tauri IPC (`save_bookmarks`) to `.basalt/bookmarks.json` and `.obsidian/bookmarks.json`.
 

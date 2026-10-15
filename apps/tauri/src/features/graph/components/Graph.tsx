@@ -195,6 +195,8 @@ export function Graph({ tab }: ViewProps) {
         syncCamera();
       }
     },
+    services.persistGraphState,
+    services.getGraphState,
   );
 
   // Live force constants update

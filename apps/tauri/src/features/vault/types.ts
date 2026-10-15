@@ -2,6 +2,20 @@
  * Mirrors Rust structs from basalt_fs::tree and lib.rs. serde(rename_all =
  * "camelCase") is applied on the Rust side — keep both sides in sync.
  */
+import type { TabsWorkspaceSnapshot } from "../tabs/types";
+import type { PersistedGraphState } from "../graph/types";
+
+/**
+ * A consolidated, typed snapshot of the vault's workspace.
+ * Persisted atomically into `.basalt/workspace.redb`.
+ */
+export interface WorkspaceSnapshot {
+  version: number;
+  tabs?: TabsWorkspaceSnapshot;
+  pinnedCommands?: string[];
+  treeExpandedFolders?: string[];
+  graphStates?: Record<string, PersistedGraphState>;
+}
 
 export type NodeKind = "file" | "folder";
 
@@ -124,8 +138,8 @@ export interface BootResult {
   tree: FlatTreeNode[];
   /** Persisted settings from config.json (Tier 1: global) */
   settings: Record<string, unknown>;
-  /** Per-vault workspace state from .basalt/workspace.json (Tier 3: vault-local) */
-  workspace: Record<string, unknown>;
+  /** Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local) */
+  workspace: WorkspaceSnapshot;
   /** Rust boot phase durations in µs (TTI instrumentation, ADR-010). */
   timings: Record<string, number>;
   /** ADR-038: true when Tier 2 background indexing is in progress. */

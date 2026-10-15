@@ -2,7 +2,6 @@ export { TabsBar } from "./components/TabsBar";
 export { PaneRenderer } from "./components/PaneRenderer";
 export type { ViewRenderContext } from "./components/PaneRenderer";
 export { TabDragGhost } from "./components/TabDragGhost";
-export { useTabPersistence } from "./hooks/useTabPersistence";
 export { restoreTabWorkspace } from "./lib/restoreWorkspace";
 export {
   DockTabContextProvider,

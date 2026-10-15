@@ -69,6 +69,7 @@ export function useVaultTree(
   initialTree: FlatTreeNode[],
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
+  onOpenFoldersChange?: (folders: string[]) => void,
 ): UseVaultTreeReturn {
   const [sortOrder, setSortOrder] = useState<FileSortOrder>(initialSortOrder);
 
@@ -94,16 +95,8 @@ export function useVaultTree(
       isInitialMountRef.current = false;
       return;
     }
-    const timer = setTimeout(() => {
-      void invoke("set_workspace_key", {
-        key: "treeExpandedFolders",
-        value: Array.from(openFolders),
-      }).catch((err) => {
-        console.error("[useVaultTree] failed to persist open folders:", err);
-      });
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [openFolders]);
+    onOpenFoldersChange?.(Array.from(openFolders));
+  }, [openFolders, onOpenFoldersChange]);
   // A node is visible when ALL of its ancestor folders are open.
   // We enforce this invariant on the `openFolders` set itself: when a folder
   // is closed we remove all its descendants from the set.  That means we only

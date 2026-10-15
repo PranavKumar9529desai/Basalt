@@ -74,15 +74,10 @@ export function prefetchEditorChunk(): void {
 /** Gate: only prefetch on warm boot with open markdown tabs — cold splash skips. */
 export function shouldPrefetchEditor(boot: BootResult): boolean {
   if (!boot.vault_path) return false;
-  const snap = boot.workspace?.tabsWorkspace as
-    | { tabs?: Record<string, { viewType?: string }> }
-    | undefined;
-  if (snap?.tabs) {
-    const tabs = Object.values(snap.tabs);
-    if (tabs.length === 0) return false;
-    return tabs.some((t) => !t.viewType || t.viewType === "markdown");
-  }
-  return true;
+  const tabs = boot.workspace?.tabs?.tabs;
+  if (!tabs) return true;
+  if (tabs.length === 0) return false;
+  return tabs.some((tab) => !tab.viewType || tab.viewType === "markdown");
 }
 
 const Markdown = lazy(() => {

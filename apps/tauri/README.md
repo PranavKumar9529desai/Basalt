@@ -168,8 +168,7 @@ All IPC goes through `invoke(...)` (Tauri) against `src-tauri/src/lib.rs`
 - **`open_note` / `save_note`** → autosave path: per-tab `saveManager` 2s
   debounce, flush on tab-switch/blur/unmount. Batched `open_files`/`save_files`
   variants exist for future Rust acceleration (ADR-005).
-- **`get_workspace` / `set_workspace_key`** → tab persistence (400ms debounce
-  on `persistVersion`), hydrated once at boot.
+- **`get_workspace_snapshot` / `save_workspace_snapshot`** → typed workspace snapshot persistence (one 400ms debounce, boot-hydrated).
 - **`rename_note` / `rename_path`** → `updateTabPaths` keeps stable tab ids so
   EditorState caches, undo history, and dirty state survive moves/renames.
 - **Write contract (backend):** every app-initiated mutation registers
@@ -198,7 +197,7 @@ commands/
   vault/          reindex_vault, get_vault_tree, open_vault_dialog, get_graph
                   (ADRs 021/044) — get_backlinks lives in notes/
   search.rs       search_content / search_files (Tantivy + Nucleo)
-  settings.rs     get_settings / set_setting / get_workspace / set_workspace_key
+  settings.rs     get_settings / set_setting; workspace.rs get/save_workspace_snapshot
   canvas.rs       open/save/parse canvas; drawing.rs read/save/parse/serialize drawing;
                   kanban.rs read/save/create-untitled kanban;
   event_calendar.rs  read_calendar, save_calendar, create_untitled_calendar,

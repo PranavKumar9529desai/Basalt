@@ -94,6 +94,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
       name: node.name,
       isFolder: node.kind === "folder",
       depth: node.depth,
+
     });
   };
 

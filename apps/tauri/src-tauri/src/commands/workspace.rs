@@ -1,28 +1,30 @@
-use std::collections::HashMap;
+use basalt_types::WorkspaceSnapshot;
 use std::path::Path;
 use tauri::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use crate::workspace::load_workspace;
+use crate::workspace::open_workspace_db;
 
 #[tauri::command]
-pub fn get_workspace(state: State<'_, AppState>) -> HashMap<String, serde_json::Value> {
-    let vault_path = state.vault_path.read().ok().and_then(|guard| guard.clone());
-    let Some(vault_path) = vault_path else {
-        return HashMap::new();
-    };
+pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
+    let vault_path = state
+        .vault_path
+        .read()
+        .map_err(|_| AppError::LockPoisoned("vault path"))?
+        .clone()
+        .ok_or(AppError::NoVault)?;
 
-    if let Some(db) = state.current_workspace_db() {
-        return db.load_or_recover().unwrap_or_default();
-    }
-    load_workspace(&vault_path)
+    let db = match state.current_workspace_db() {
+        Some(db) => db,
+        None => open_workspace_db(&vault_path)?,
+    };
+    Ok(db.load_snapshot_or_recover()?)
 }
 
 #[tauri::command]
-pub fn set_workspace_key(
-    key: String,
-    mut value: serde_json::Value,
+pub fn save_workspace_snapshot(
+    mut snapshot: WorkspaceSnapshot,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     let vault_path = state
@@ -32,7 +34,29 @@ pub fn set_workspace_key(
         .clone()
         .ok_or(AppError::NoVault)?;
 
-    crate::workspace::normalize_workspace_paths(Path::new(&vault_path), &mut value);
+    let vault_p = Path::new(&vault_path);
+    if let Some(tabs) = &mut snapshot.tabs {
+        for tab in &mut tabs.tabs {
+            crate::workspace::normalize_workspace_paths(vault_p, tab);
+        }
+        for value in [&mut tabs.root, &mut tabs.docks].into_iter().flatten() {
+            crate::workspace::normalize_workspace_paths(vault_p, value);
+        }
+        for value in tabs
+            .panes
+            .iter_mut()
+            .flatten()
+            .chain(tabs.groups.iter_mut().flatten())
+        {
+            crate::workspace::normalize_workspace_paths(vault_p, value);
+        }
+    }
+    for graph_state in snapshot.graph_states.values_mut() {
+        if let Some(local_root) = &mut graph_state.local_root {
+            crate::workspace::normalize_workspace_path(vault_p, local_root);
+        }
+    }
+
     let db = match state.current_workspace_db() {
         Some(db) => db,
         None => {
@@ -42,8 +66,8 @@ pub fn set_workspace_key(
                 .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
         }
     };
-    db.set(&key, &value)
-        .map_err(|e| AppError::Other(e.to_string()))
+    db.save_snapshot(&snapshot)?;
+    Ok(())
 }
 
 #[tauri::command]

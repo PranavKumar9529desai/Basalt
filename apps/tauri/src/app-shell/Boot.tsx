@@ -28,7 +28,7 @@
 import { useEffect } from "react";
 
 import type { BootResult } from "../features/vault";
-import { useTabPersistence } from "../features/tabs";
+import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { Shell } from "./Shell";
 
@@ -37,9 +37,8 @@ interface BootProps {
 }
 
 export function Boot({ boot }: BootProps) {
-  // Debounced save-back of the tabs workspace; restore already ran in the
-  // loader before the first render.
-  useTabPersistence();
+  // Debounced save-back of the unified workspace snapshot (tabs, tree, pins, graph).
+  useWorkspacePersistence();
 
   // TTI instrumentation. The native window is visible immediately and the
   // inline HTML splash covers the gap before React mounts, so there is no
