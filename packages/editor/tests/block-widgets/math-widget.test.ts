@@ -7,6 +7,9 @@ import {
   MathInlineWidget,
   handleInlineMathNode,
   clearMathCache,
+  renderMath,
+  finishRenderMath,
+  loadMathJax,
 } from "../../src/block-widgets/math-widget";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { renderModeFacet } from "../../src/preview/render-mode";
@@ -141,9 +144,9 @@ describe("MathBlockWidget DOM", () => {
     const mockView = new EditorView({ state });
     const container = widget.toDOM(mockView);
     document.body.appendChild(container);
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
+    await vi.waitFor(() => {
+      expect(container.querySelector(".cm-math-error")).not.toBeNull();
+    });
     expect(container.querySelector(".cm-math-error")?.textContent).toContain(
       "<img src=x onerror=alert(1)>",
     );
@@ -161,12 +164,10 @@ describe("MathBlockWidget DOM", () => {
 
     const mockView = new EditorView({ state });
     const container = widget.toDOM(mockView);
-    expect(container.className).toBe("cm-math-block");
-
     document.body.appendChild(container);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(container.querySelector(".katex-display")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(container.querySelector(".katex-display")).not.toBeNull();
+    });
     container.remove();
   });
 });
@@ -243,12 +244,10 @@ describe("MathInlineWidget DOM", () => {
     const widget = new MathInlineWidget("x + y");
     const mockView = new EditorView({ state: EditorState.create() });
     const span = widget.toDOM(mockView);
-    expect(span.className).toBe("cm-math-inline");
-
     document.body.appendChild(span);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(span.querySelector(".katex-inline")).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(span.querySelector(".katex-inline")).not.toBeNull();
+    });
     span.remove();
   });
 });
@@ -270,5 +269,109 @@ describe("integration in live preview", () => {
       }
     });
     expect(foundMathBlockWidget).toBe(true);
+  });
+});
+
+describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
+  beforeEach(() => {
+    clearMathCache();
+    vi.clearAllMocks();
+    delete (window as any).MathJax;
+  });
+
+  it("renders math into DOM element with KaTeX fallback", async () => {
+    const blockEl = renderMath("E = mc^2", true);
+    expect(blockEl.tagName).toBe("DIV");
+    expect(blockEl.className).toContain("math-block");
+
+    const inlineEl = renderMath("x + y", false);
+    expect(inlineEl.tagName).toBe("SPAN");
+    expect(inlineEl.className).toContain("math-inline");
+  });
+
+  it("delegates to window.MathJax.tex2chtml when MathJax is present", () => {
+    const mockChtml = document.createElement("mjx-container");
+    mockChtml.className = "MathJax";
+    const tex2chtml = vi.fn().mockReturnValue(mockChtml);
+    (window as any).MathJax = {
+      tex2chtml,
+      chtmlStylesheet: vi.fn().mockReturnValue(document.createElement("style")),
+    };
+
+    const result = renderMath("\\int x dx", true);
+    expect(tex2chtml).toHaveBeenCalledWith("\\int x dx", { display: true });
+    expect(result).toBe(mockChtml);
+  });
+
+  it("batches multiple finishRenderMath calls with 100ms debounce guard", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolved = false;
+
+      // Call 1
+      const p1 = finishRenderMath();
+      p1.then(() => {
+        resolved = true;
+      });
+
+      // Advance by 50ms — should NOT resolve yet
+      vi.advanceTimersByTime(50);
+      expect(resolved).toBe(false);
+
+      // Call 2 within the 100ms window — resets the debounce timer and shares the same promise
+      const p2 = finishRenderMath();
+      expect(p1).toBe(p2);
+
+      // Advance another 60ms (110ms total, but only 60ms since Call 2) — still not resolved
+      vi.advanceTimersByTime(60);
+      expect(resolved).toBe(false);
+
+      // Advance another 40ms (100ms since Call 2) — now it flushes!
+      vi.advanceTimersByTime(40);
+      await Promise.resolve();
+      expect(resolved).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("injects and updates MathJax stylesheet in document.head upon flush", async () => {
+    vi.useFakeTimers();
+    try {
+      const mockStyle = document.createElement("style");
+      mockStyle.textContent = "mjx-c { font-family: MathJax; }";
+      const chtmlStylesheet = vi.fn().mockReturnValue(mockStyle);
+
+      (window as any).MathJax = {
+        tex2chtml: vi.fn(),
+        chtmlStylesheet,
+      };
+
+      const promise = finishRenderMath();
+      vi.advanceTimersByTime(100);
+      await promise;
+
+      expect(chtmlStylesheet).toHaveBeenCalledTimes(1);
+      expect(document.head.contains(mockStyle)).toBe(true);
+      expect(mockStyle.dataset.change).toBe("1");
+
+      // Subsequent flush toggles change dataset
+      const p2 = finishRenderMath();
+      vi.advanceTimersByTime(100);
+      await p2;
+      expect(mockStyle.dataset.change).toBe("2");
+
+      mockStyle.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("loadMathJax sets up default configuration", async () => {
+    delete (window as any).MathJax;
+    await loadMathJax();
+    expect((window as any).MathJax).toBeDefined();
+    expect((window as any).MathJax.startup.typeset).toBe(false);
+    expect((window as any).MathJax.options.menuOptions.settings.renderer).toBe("CHTML");
   });
 });

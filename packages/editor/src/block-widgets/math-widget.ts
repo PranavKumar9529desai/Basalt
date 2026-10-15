@@ -7,11 +7,18 @@ import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
 import { createBoundedCache } from "./cache";
 
+let mathCompletionPromise: {
+  promise: Promise<void>;
+  resolve: () => void;
+  reject: (reason?: unknown) => void;
+} | null = null;
+let mathDebounceTimer: any = null;
+let chtmlStylesheetEl: HTMLElement | null = null;
 let katexCssInjected = false;
 
 /**
  * Inject KaTeX's CSS into document.head once.
- * Must be called before the first katex.renderToString() invocation.
+ * Must be called before or during stylesheet flush.
  * KaTeX renders correctly without its CSS in simple cases, but fonts and
  * spacing are wrong without it.
  */
@@ -28,6 +35,161 @@ function ensureKatexCss(): void {
   document.head.appendChild(link);
 }
 
+/**
+ * Batches MathJax stylesheet recalculation and KaTeX CSS injection with a
+ * 100ms debounce guard (Obsidian finishRenderMath / dW pattern).
+ *
+ * Multiple equations on a document trigger ONE stylesheet injection after
+ * rendering settles, preventing layout thrashing on math-heavy notes.
+ */
+export function finishRenderMath(): Promise<void> {
+  if (!mathCompletionPromise) {
+    mathCompletionPromise = Promise.withResolvers<void>();
+  }
+
+  clearTimeout(mathDebounceTimer);
+
+  mathDebounceTimer = setTimeout(() => {
+    flushMathStylesheet();
+  }, 100);
+
+  return mathCompletionPromise.promise;
+}
+
+function flushMathStylesheet(): void {
+  mathDebounceTimer = null;
+  const current = mathCompletionPromise;
+
+  try {
+    if (typeof document !== "undefined") {
+      // 1. MathJax CHTML stylesheet batching (matching Obsidian's pW)
+      const mathJax =
+        typeof window !== "undefined" ? (window as any).MathJax : null;
+      if (mathJax && typeof mathJax.chtmlStylesheet === "function") {
+        const sheet = mathJax.chtmlStylesheet();
+        if (!chtmlStylesheetEl || sheet !== chtmlStylesheetEl) {
+          if (
+            chtmlStylesheetEl &&
+            typeof (chtmlStylesheetEl as any).detach === "function"
+          ) {
+            (chtmlStylesheetEl as any).detach();
+          } else if (chtmlStylesheetEl?.parentNode) {
+            chtmlStylesheetEl.remove();
+          }
+          chtmlStylesheetEl = sheet;
+          document.head.appendChild(sheet);
+        }
+        if (chtmlStylesheetEl?.dataset) {
+          chtmlStylesheetEl.dataset.change =
+            chtmlStylesheetEl.dataset.change === "1" ? "2" : "1";
+        }
+      }
+
+      // 2. KaTeX CSS injection
+      ensureKatexCss();
+    }
+  } finally {
+    if (current) {
+      current.resolve();
+      if (mathCompletionPromise === current) {
+        mathCompletionPromise = null;
+      }
+    }
+  }
+}
+
+/**
+ * Render LaTeX math using the MathJax engine if available, or KaTeX fallback.
+ * Returns an HTMLElement.
+ *
+ * Batches stylesheet recalculations via `finishRenderMath()` to avoid
+ * layout thrashing on documents with multiple equations.
+ */
+export function renderMath(source: string, display: boolean): HTMLElement {
+  if (typeof window !== "undefined" && (window as any).MathJax?.tex2chtml) {
+    const el = (window as any).MathJax.tex2chtml(source, { display });
+    void finishRenderMath();
+    return el;
+  }
+
+  const container = document.createElement(display ? "div" : "span");
+  container.className = display
+    ? "cm-math-block math-block"
+    : "cm-math-inline math-inline";
+
+  const cached = display
+    ? mathBlockCache.get(source)
+    : mathInlineCache.get(source);
+  if (cached) {
+    container.innerHTML = cached;
+    void finishRenderMath();
+    return container;
+  }
+
+  container.innerHTML = '<span class="cm-math-loading">…</span>';
+  // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
+  import("katex")
+    .then(({ default: katex }) => {
+      try {
+        const html = katex.renderToString(source, {
+          displayMode: display,
+          throwOnError: false,
+          output: "html",
+          strict: "ignore",
+        });
+        if (display) mathBlockCache.set(source, html);
+        else mathInlineCache.set(source, html);
+        container.innerHTML = html;
+      } catch (err) {
+        container.innerHTML = `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
+      }
+      void finishRenderMath();
+    })
+    .catch((err) => {
+      container.innerHTML = `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
+      void finishRenderMath();
+    });
+
+  return container;
+}
+
+/**
+ * Load MathJax configuration and runtime. Returns a promise that resolves
+ * when MathJax is initialized and ready.
+ */
+export async function loadMathJax(): Promise<void> {
+  if (typeof window === "undefined") return;
+  if ((window as any).MathJax?.tex2chtml) return;
+
+  (window as any).MathJax = (window as any).MathJax || {
+    tex: {
+      inlineMath: [],
+      displayMath: [],
+      processEscapes: false,
+      processEnvironments: false,
+      processRefs: false,
+    },
+    startup: {
+      typeset: false,
+    },
+    options: {
+      enableMenu: false,
+      menuOptions: {
+        settings: { renderer: "CHTML" },
+      },
+      renderActions: { assistiveMml: [] },
+      safeOptions: {
+        safeProtocols: {
+          http: true,
+          https: true,
+          file: true,
+          javascript: false,
+          data: false,
+        },
+      },
+    },
+  };
+}
 // ---------------------------------------------------------------------------
 // Module-level caches (content-keyed)
 // ---------------------------------------------------------------------------
@@ -42,6 +204,16 @@ const mathInlineCache = createBoundedCache<string>(256, { contentKeyed: true });
 export function clearMathCache(): void {
   mathBlockCache.clear();
   mathInlineCache.clear();
+  clearTimeout(mathDebounceTimer);
+  mathDebounceTimer = null;
+  if (mathCompletionPromise) {
+    mathCompletionPromise.resolve();
+    mathCompletionPromise = null;
+  }
+  if (chtmlStylesheetEl?.parentNode) {
+    chtmlStylesheetEl.remove();
+  }
+  chtmlStylesheetEl = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +253,7 @@ class MathBlockWidget extends WidgetType {
     const cached = mathBlockCache.get(this.latex);
     if (cached) {
       container.innerHTML = cached;
+      void finishRenderMath();
       return container;
     }
 
@@ -88,9 +261,9 @@ class MathBlockWidget extends WidgetType {
     container.innerHTML = '<span class="cm-math-loading">…</span>';
 
     const latex = this.latex;
+    // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
     import("katex").then(({ default: katex }) => {
       if (!container.isConnected) return;
-      ensureKatexCss();
       try {
         const html = katex.renderToString(latex, {
           displayMode: true, // block / display math
@@ -105,8 +278,8 @@ class MathBlockWidget extends WidgetType {
       } catch (err) {
         container.innerHTML = `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
       }
+      void finishRenderMath();
     });
-
     return container;
   }
 
@@ -210,15 +383,16 @@ export class MathInlineWidget extends WidgetType {
     const cached = mathInlineCache.get(this.latex);
     if (cached) {
       span.innerHTML = cached;
+      void finishRenderMath();
       return span;
     }
 
     // After the first `import('katex')` the module is cached in the JS module
     // registry — subsequent calls resolve synchronously without a network fetch.
     const latex = this.latex;
+    // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
     import("katex").then(({ default: katex }) => {
       if (!span.isConnected) return;
-      ensureKatexCss();
       try {
         const html = katex.renderToString(latex, {
           displayMode: false, // inline math
@@ -232,8 +406,8 @@ export class MathInlineWidget extends WidgetType {
         // Fallback: show raw source in error style
         span.innerHTML = `<span class="cm-math-error">$${escapeHtml(latex)}$</span>`;
       }
+      void finishRenderMath();
     });
-
     return span;
   }
 

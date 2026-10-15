@@ -8,6 +8,67 @@ import { notifyEditorOfSizeChange } from "./utils";
 import { createBoundedCache } from "./cache";
 
 // ---------------------------------------------------------------------------
+// Mermaid Vault Trust Sandbox & Facet (Obsidian mermaid-vault-trust)
+// ---------------------------------------------------------------------------
+
+export const MERMAID_VAULT_TRUST_KEY = "mermaid-vault-trust";
+
+/** Check if Mermaid diagrams are trusted in the current vault.
+ *  Untrusted vaults display an .is-guarded banner blocking rendering to
+ *  prevent SVG script injection / XSS. */
+export function isMermaidVaultTrusted(vaultId?: string): boolean {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    const raw = vaultId
+      ? localStorage.getItem(`${vaultId}-${MERMAID_VAULT_TRUST_KEY}`) ??
+        localStorage.getItem(MERMAID_VAULT_TRUST_KEY)
+      : localStorage.getItem(MERMAID_VAULT_TRUST_KEY);
+    if (!raw) return false;
+    return raw === "true" || JSON.parse(raw) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Set vault trust for Mermaid rendering and refresh all mounted diagrams. */
+export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
+  if (typeof localStorage !== "undefined") {
+    try {
+      const key = vaultId
+        ? `${vaultId}-${MERMAID_VAULT_TRUST_KEY}`
+        : MERMAID_VAULT_TRUST_KEY;
+      if (trusted) {
+        localStorage.setItem(key, "true");
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // LocalStorage quota or access error
+    }
+  }
+  refreshMermaidWidgets();
+}
+
+export const mermaidTrustFacet = Facet.define<boolean, boolean>({
+  combine: (values) => (values.length > 0 ? values[0] : isMermaidVaultTrusted()),
+});
+
+export const defaultMermaidTrust: Extension = mermaidTrustFacet.compute(
+  [],
+  () => isMermaidVaultTrusted(),
+);
+
+/** Live Mermaid widgets mounted in editor surfaces. */
+const liveMermaidWidgets = new Set<MermaidWidget>();
+
+/** Refresh every mounted Mermaid diagram in place (e.g. after trust changes). */
+export function refreshMermaidWidgets(): void {
+  for (const widget of Array.from(liveMermaidWidgets)) {
+    widget.refresh();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Mermaid theme facet — injected so the widget can re-initialize on theme
 // change without a hard-coded theme. Defaults to "dark".
 // ---------------------------------------------------------------------------
@@ -54,16 +115,21 @@ function stableId(text: string): string {
 // Widget
 // ---------------------------------------------------------------------------
 
-class MermaidWidget extends WidgetType {
+export class MermaidWidget extends WidgetType {
   private readonly cacheVersion = svgCache.version;
+  private dom: HTMLElement | null = null;
+  private view: EditorView | null = null;
+  private readonly cacheKey: string;
 
   constructor(
     private readonly diagramText: string,
     public from: number,
     private readonly renderMode: RenderMode,
     private readonly theme: string,
+    public isTrusted: boolean,
   ) {
     super();
+    this.cacheKey = `${this.theme}:${this.diagramText}`;
   }
 
   /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused and
@@ -73,7 +139,8 @@ class MermaidWidget extends WidgetType {
     if (
       this.diagramText !== other.diagramText ||
       this.theme !== other.theme ||
-      this.renderMode !== other.renderMode
+      this.renderMode !== other.renderMode ||
+      this.isTrusted !== other.isTrusted
     ) {
       return false;
     }
@@ -81,9 +148,88 @@ class MermaidWidget extends WidgetType {
     return true;
   }
 
+  destroy(): void {
+    liveMermaidWidgets.delete(this);
+    this.dom = null;
+    this.view = null;
+  }
+
+  refresh(): void {
+    if (!this.dom || !this.dom.isConnected || !this.view) return;
+    const currentTrust = isMermaidVaultTrusted();
+    if (this.isTrusted !== currentTrust) {
+      this.isTrusted = currentTrust;
+      this.renderInto(this.dom, this.view);
+      notifyEditorOfSizeChange(this.dom, this.view);
+    }
+  }
+
   toDOM(view: EditorView): HTMLElement {
     const container = document.createElement("div");
-    container.className = "cm-mermaid-container";
+    this.dom = container;
+    this.view = view;
+    liveMermaidWidgets.add(this);
+
+    this.renderInto(container, view);
+    return container;
+  }
+
+  private renderInto(container: HTMLElement, view: EditorView): void {
+    container.innerHTML = "";
+
+    // --- Untrusted vault: render .is-guarded banner blocking execution ---
+    if (!this.isTrusted) {
+      container.className = "cm-mermaid-container mermaid-wrapper is-guarded";
+
+      const header = document.createElement("div");
+      header.className = "mermaid-guard-header";
+
+      const textDiv = document.createElement("div");
+      textDiv.className = "mermaid-guard-text";
+
+      const title = document.createElement("div");
+      title.className = "mermaid-guard-title";
+      title.textContent = "Display Mermaid diagrams in this vault?";
+
+      const desc = document.createElement("div");
+      desc.className = "mermaid-guard-description";
+      desc.textContent = "Only allow if you trust the contents of this vault.";
+
+      textDiv.appendChild(title);
+      textDiv.appendChild(desc);
+      header.appendChild(textDiv);
+
+      const actions = document.createElement("div");
+      actions.className = "mermaid-guard-actions";
+
+      const trustBtn = document.createElement("button");
+      trustBtn.className = "mermaid-guard-btn";
+      trustBtn.type = "button";
+      trustBtn.textContent = "Trust vault";
+      trustBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        setMermaidVaultTrust(true);
+      });
+      actions.appendChild(trustBtn);
+      header.appendChild(actions);
+      container.appendChild(header);
+
+      const sourceDiv = document.createElement("div");
+      sourceDiv.className = "mermaid-guard-source";
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.className = "language-mermaid";
+      code.textContent = this.diagramText;
+      pre.appendChild(code);
+      sourceDiv.appendChild(pre);
+      container.appendChild(sourceDiv);
+
+      return;
+    }
+
+    // --- Trusted vault: normal diagram rendering path ---
+    container.className = "cm-mermaid-container mermaid-wrapper";
 
     // Code-toggle button (same UX as DQL): click to navigate caret into the
     // raw source block so the user can edit it. Only in live preview mode.
@@ -94,27 +240,24 @@ class MermaidWidget extends WidgetType {
       container.appendChild(codeBtn);
     }
 
-    // --- Synchronous fast path: serve cached SVG ---
-    const cacheKey = `${this.theme}:${this.diagramText}`;
-    const cached = svgCache.get(cacheKey);
+    // Synchronous fast path: serve cached SVG
+    const cached = svgCache.get(this.cacheKey);
     if (cached) {
       const svgWrapper = document.createElement("div");
       svgWrapper.className = "cm-mermaid-svg";
       svgWrapper.innerHTML = cached;
       container.appendChild(svgWrapper);
-      return container;
+      return;
     }
 
-    // --- Async first-render path ---
+    // Async first-render path
     const placeholder = document.createElement("div");
     placeholder.className = "cm-mermaid-loading";
     placeholder.textContent = "Rendering diagram…";
     container.appendChild(placeholder);
 
-    this.renderAsync(container, placeholder, view, cacheKey);
-    return container;
+    this.renderAsync(container, placeholder, view, this.cacheKey);
   }
-
   private async renderAsync(
     container: HTMLElement,
     placeholder: HTMLElement,
@@ -122,6 +265,7 @@ class MermaidWidget extends WidgetType {
     cacheKey: string,
   ): Promise<void> {
     try {
+      // Exception: dynamic import keeps heavy vendor runtime (mermaid ~3MB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
       const { default: mermaid } = await import("mermaid");
 
       if (!mermaidInitialized) {
@@ -201,6 +345,8 @@ interface MermaidModel {
   inCursor: boolean;
   /** Mermaid theme string from the facet. */
   theme: string;
+  /** True when the vault is trusted for Mermaid diagram evaluation. */
+  isTrusted?: boolean;
 }
 
 const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Mermaid";
@@ -229,7 +375,8 @@ const parse = (
     headPos <= node.to;
 
   const theme = state.facet(mermaidThemeFacet);
-  return { diagramText, from: node.from, to: endLine.to, inCursor, theme };
+  const isTrusted = state.facet(mermaidTrustFacet);
+  return { diagramText, from: node.from, to: endLine.to, inCursor, theme, isTrusted };
 };
 
 const span = (model: MermaidModel): { from: number; to: number } | null => {
@@ -244,11 +391,16 @@ const renderWidget = (
   state: EditorState,
 ): MermaidWidget | null => {
   if (model.inCursor) return null;
+  const isTrusted =
+    model.isTrusted !== undefined
+      ? model.isTrusted
+      : state.facet(mermaidTrustFacet);
   return new MermaidWidget(
     model.diagramText,
     model.from,
     state.facet(renderModeFacet),
     model.theme,
+    isTrusted,
   );
 };
 

@@ -4,6 +4,11 @@ import {
   mermaidBlockSpec,
   clearMermaidCache,
   defaultMermaidTheme,
+  isMermaidVaultTrusted,
+  setMermaidVaultTrust,
+  mermaidTrustFacet,
+  refreshMermaidWidgets,
+  MERMAID_VAULT_TRUST_KEY,
 } from "../../src/block-widgets/mermaid-widget";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { renderModeFacet } from "../../src/preview/render-mode";
@@ -34,6 +39,13 @@ describe("mermaidBlockSpec", () => {
   beforeEach(() => {
     clearMermaidCache();
     vi.clearAllMocks();
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => void store.clear(),
+    });
   });
 
   describe("matches", () => {
@@ -200,8 +212,8 @@ describe("mermaidBlockSpec", () => {
         to: 30,
         inCursor: false,
         theme: "dark",
+        isTrusted: true,
       };
-
       const widget = mermaidBlockSpec.render!(model, state)!;
       const container = widget.toDOM({
         dispatch: vi.fn(),
@@ -214,12 +226,163 @@ describe("mermaidBlockSpec", () => {
       // Attach container to DOM so async render completes
       document.body.appendChild(container);
 
-      // Wait for microtask / async import
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
+      // Await until async import and render settle
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
+      });
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
 
+      container.remove();
+    });
+
+    it("renders .is-guarded banner when vault is untrusted", () => {
+      const state = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [renderModeFacet.of("live")],
+      });
+      const model = {
+        diagramText: "graph TD\n  A-->B",
+        from: 0,
+        to: 30,
+        inCursor: false,
+        theme: "dark",
+        isTrusted: false,
+      };
+
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as any);
+
+      expect(container.classList.contains("mermaid-wrapper")).toBe(true);
+      expect(container.classList.contains("is-guarded")).toBe(true);
+      expect(container.querySelector(".mermaid-guard-title")?.textContent).toBe(
+        "Display Mermaid diagrams in this vault?",
+      );
+      expect(container.querySelector(".mermaid-guard-description")?.textContent).toBe(
+        "Only allow if you trust the contents of this vault.",
+      );
+      expect(container.querySelector(".mermaid-guard-btn")?.textContent).toBe(
+        "Trust vault",
+      );
+      expect(container.querySelector(".mermaid-guard-source code")?.textContent).toBe(
+        "graph TD\n  A-->B",
+      );
+      // Must NOT render SVG or show loading placeholder in untrusted mode
+      expect(container.querySelector(".cm-mermaid-svg")).toBeNull();
+      expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
+    });
+
+    it("allows user to trust vault via Trust vault button and re-renders diagram", async () => {
+      // Start untrusted
+      expect(isMermaidVaultTrusted()).toBe(false);
+
+      const state = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [renderModeFacet.of("live")],
+      });
+      const model = {
+        diagramText: "graph TD\n  A-->B",
+        from: 0,
+        to: 30,
+        inCursor: false,
+        theme: "dark",
+      };
+
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as any);
+      document.body.appendChild(container);
+
+      expect(container.classList.contains("is-guarded")).toBe(true);
+
+      // Click "Trust vault" button
+      const btn = container.querySelector<HTMLButtonElement>(".mermaid-guard-btn")!;
+      btn.click();
+
+      expect(isMermaidVaultTrusted()).toBe(true);
+      expect(localStorage.getItem(MERMAID_VAULT_TRUST_KEY)).toBe("true");
+
+      // Await until refresh and async render settle
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
+      });
+      expect(container.classList.contains("is-guarded")).toBe(false);
+
+      // Revoke trust
+      setMermaidVaultTrust(false);
+      expect(isMermaidVaultTrusted()).toBe(false);
+      expect(container.classList.contains("is-guarded")).toBe(true);
+
+      container.remove();
+    });
+
+    it("respects mermaidTrustFacet override", () => {
+      const trustedState = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [mermaidTrustFacet.of(true)],
+      });
+      const untrustedState = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [mermaidTrustFacet.of(false)],
+      });
+
+      const model = {
+        diagramText: "graph TD\n  A-->B",
+        from: 0,
+        to: 30,
+        inCursor: false,
+        theme: "dark",
+      };
+
+      const trustedWidget = mermaidBlockSpec.render!(model, trustedState)!;
+      expect(trustedWidget.isTrusted).toBe(true);
+
+      const untrustedWidget = mermaidBlockSpec.render!(model, untrustedState)!;
+      expect(untrustedWidget.isTrusted).toBe(false);
+    });
+
+    it("supports per-vault trust checks", () => {
+      localStorage.setItem("vault-123-mermaid-vault-trust", "true");
+      expect(isMermaidVaultTrusted("vault-123")).toBe(true);
+      expect(isMermaidVaultTrusted("vault-456")).toBe(false);
+    });
+
+    it("refreshMermaidWidgets updates mounted widgets", async () => {
+      const state = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [renderModeFacet.of("live")],
+      });
+      const model = {
+        diagramText: "graph TD\n  A-->B",
+        from: 0,
+        to: 30,
+        inCursor: false,
+        theme: "dark",
+      };
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as any);
+      document.body.appendChild(container);
+
+      expect(container.classList.contains("is-guarded")).toBe(true);
+
+      // Manually set trust and call refreshMermaidWidgets directly
+      localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
+      refreshMermaidWidgets();
+
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
+      });
+      expect(container.classList.contains("is-guarded")).toBe(false);
       container.remove();
     });
   });

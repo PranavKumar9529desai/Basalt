@@ -85,6 +85,7 @@ import {
 import {
   mermaidBlockSpec,
   defaultMermaidTheme,
+  defaultMermaidTrust,
 } from "./block-widgets/mermaid-widget";
 import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
 import { mathBlockSpec } from "./block-widgets/math-widget";
@@ -157,11 +158,11 @@ export function commonBlockWidgetExtensions(config?: {
     tableRawModeField,
     embedRawModeField,
     CODE_TOGGLE_BUTTON_THEME,
-    // Mermaid diagram block widget + theme + default dark theme facet
+    // Mermaid diagram block widget + theme + default dark theme facet + default trust facet
     blockWidgetSpecsFacet.of(mermaidBlockSpec as BlockWidgetSpec),
     MERMAID_WIDGET_THEME,
     defaultMermaidTheme,
-    // Math (KaTeX) block widget + theme
+    defaultMermaidTrust,
     blockWidgetSpecsFacet.of(mathBlockSpec as BlockWidgetSpec),
     MATH_WIDGET_THEME,
     // Drawing embeds (`![[drawing]]` → rendered SVG) + theme
