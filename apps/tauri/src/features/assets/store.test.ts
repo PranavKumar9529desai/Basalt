@@ -4,16 +4,15 @@ import { filterAssets, useAssetsStore, useFilteredAssets } from "./store";
 import type { AssetInfo } from "./types";
 
 function sampleAsset(
-  relPath: string,
+  path: string,
   contentHash: string,
   fileType: AssetInfo["file_type"] = "image",
   embedsBy: string[] = [],
   linkedBy: string[] = [],
 ): AssetInfo {
   return {
-    rel_path: relPath,
-    abs_path: `/vault/${relPath}`,
-    file_name: relPath.split("/").pop() ?? relPath,
+    path,
+    file_name: path.split("/").pop() ?? path,
     file_type: fileType,
     mime_type: "image/png",
     size_bytes: 1024,
@@ -26,8 +25,8 @@ function sampleAsset(
 }
 
 const assets: AssetInfo[] = [
-  sampleAsset("_attachments/a.png", "hash-a", "image", ["/vault/note.md"]),
-  sampleAsset("_attachments/dup1.png", "hash-b", "image", ["/vault/note.md"]),
+  sampleAsset("_attachments/a.png", "hash-a", "image", ["note.md"]),
+  sampleAsset("_attachments/dup1.png", "hash-b", "image", ["note.md"]),
   sampleAsset("_attachments/dup2.png", "hash-b", "image", []),
   sampleAsset("_attachments/clip.mp3", "hash-c", "audio", []),
 ];

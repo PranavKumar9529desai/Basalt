@@ -5,8 +5,9 @@ use serde::Serialize;
 use tauri::State;
 
 use super::common::{
-    ensure_inside_vault, first_available_untitled_name, index_upsert, index_upsert_on,
-    register_self_writes, register_self_writes_on, resolve_vault_path,
+    canonical_vault_path, first_available_untitled_name, index_upsert, index_upsert_on,
+    register_self_writes, register_self_writes_on, relative_vault_path, resolve_parent_dir,
+    resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -35,6 +36,7 @@ fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
 
 #[derive(Serialize)]
 pub struct CreateDrawingResult {
+    /// Vault-relative path of the newly created file.
     pub path: String,
     pub name: String,
 }
@@ -94,9 +96,10 @@ pub async fn save_drawing(
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
+    let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
     let st = WriteState::from_state(&state);
     tauri::async_runtime::spawn_blocking(move || {
-        save_drawing_blocking(abs, data_json, raw_markdown, st)
+        save_drawing_blocking(abs, relative_path, data_json, raw_markdown, st)
     })
     .await
     .map_err(|e| AppError::Io(format!("drawing save task failed: {e}")))?
@@ -104,6 +107,7 @@ pub async fn save_drawing(
 
 fn save_drawing_blocking(
     abs: PathBuf,
+    relative_path: String,
     data_json: String,
     raw_markdown: Option<String>,
     st: WriteState,
@@ -136,57 +140,28 @@ fn save_drawing_blocking(
         return Err(AppError::Io(format!("failed to write drawing file: {e}")));
     }
 
-    let abs_str = abs.to_string_lossy().to_string();
     let meta = {
         let mut vault = st
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_str, &content);
-        vault.metadata(&abs_str).cloned()
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
     };
-    index_upsert_on(&st.search, &abs_str, &content);
+    index_upsert_on(&st.search, &relative_path, &content);
     if let Some(m) = meta {
-        st.sync_note_to_db(&abs_str, &abs, &m);
+        st.sync_note_to_db(&relative_path, &abs, &m);
     }
     Ok(())
 }
-
 /// Create a new untitled `.excalidraw.md` file under the given parent directory.
 #[tauri::command]
 pub fn create_untitled_drawing(
     parent: Option<String>,
     state: State<AppState>,
 ) -> AppResult<CreateDrawingResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
-
-    let parent_dir = match parent.as_deref() {
-        Some(rel) if !rel.is_empty() => {
-            let candidate = vault_root.join(rel);
-            if candidate.exists() {
-                let canonical = basalt_types::path_utils::canonicalize(&candidate)
-                    .map_err(|e| AppError::Io(format!("invalid parent path: {e}")))?;
-                ensure_inside_vault(&canonical, &vault_root)?;
-                canonical
-            } else {
-                if rel.split('/').any(|c| c == "..") {
-                    return Err(AppError::Validation(
-                        "parent path must not contain '..'".to_string(),
-                    ));
-                }
-                candidate
-            }
-        }
-        _ => vault_root.clone(),
-    };
+    let vault_root = canonical_vault_path(&state)?;
+    let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
     let name = first_available_untitled_name(&parent_dir, |dir, name| {
         Ok(dir.join(format!("{name}.excalidraw.md")).exists())
@@ -210,21 +185,20 @@ pub fn create_untitled_drawing(
     }
 
     let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-        .to_string_lossy()
-        .to_string();
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
     {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_path, &content);
+        vault.add_note(&relative_path, &content);
     }
-    index_upsert(&state, &abs_path, &content);
+    index_upsert(&state, &relative_path, &content);
 
     Ok(CreateDrawingResult {
-        path: abs_path,
+        path: relative_path,
         name,
     })
 }
@@ -242,11 +216,18 @@ mod tests {
 
         save_drawing_blocking(
             abs.clone(),
+            "sketch.excalidraw.md".to_string(),
             scene.to_string(),
             None,
             WriteState::from_state(&state),
         )
         .expect("blocking save failed");
+        assert!(state
+            .vault
+            .read()
+            .ok()
+            .and_then(|vault| vault.metadata("sketch.excalidraw.md").cloned())
+            .is_some());
 
         let content = std::fs::read_to_string(&abs).expect("saved file missing");
         assert!(is_drawing_content(&content));
@@ -261,6 +242,7 @@ mod tests {
         let abs = root.join("a.md");
         let err = save_drawing_blocking(
             abs,
+            "a.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
             WriteState::from_state(&state),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   basename,
   extensionOf,
-  getVaultRelativePath,
+  migrateLegacyVaultPath,
   isCalendarPath,
   isCanvasPath,
   isDrawingPath,
@@ -169,43 +169,34 @@ describe("segmentsOf", () => {
   });
 });
 
-describe("getVaultRelativePath", () => {
-  it("strips unix vault path correctly", () => {
-    expect(getVaultRelativePath("/vault", "/vault/notes/meeting.md")).toBe(
+describe("migrateLegacyVaultPath", () => {
+  it("converts only paths inside the active vault", () => {
+    expect(migrateLegacyVaultPath("/vault", "/vault/notes/meeting.md")).toBe(
       "notes/meeting.md",
     );
-  });
-
-  it("strips windows vault path with matching backslashes", () => {
-    expect(
-      getVaultRelativePath(
-        "C:\\Users\\user\\vault",
-        "C:\\Users\\user\\vault\\notes\\meeting.md",
-      ),
-    ).toBe("notes/meeting.md");
-  });
-
-  it("strips windows vault path with mixed slashes", () => {
-    expect(
-      getVaultRelativePath(
-        "C:\\Users\\user\\vault",
-        "C:/Users/user/vault/notes/meeting.md",
-      ),
-    ).toBe("notes/meeting.md");
-    expect(
-      getVaultRelativePath(
-        "C:/Users/user/vault",
-        "C:\\Users\\user\\vault\\notes\\meeting.md",
-      ),
-    ).toBe("notes/meeting.md");
-  });
-
-  it("returns full path when not inside vault", () => {
-    expect(getVaultRelativePath("/vault", "/other/notes/meeting.md")).toBe(
-      "/other/notes/meeting.md",
+    expect(migrateLegacyVaultPath("/vault", "/other/notes/meeting.md")).toBe(
+      null,
     );
-    expect(getVaultRelativePath(null, "/vault/notes.md")).toBe(
-      "/vault/notes.md",
+  });
+
+  it("normalizes existing relative and mixed-separator Windows paths", () => {
+    expect(migrateLegacyVaultPath("/vault", "notes\\meeting.md")).toBe(
+      "notes/meeting.md",
+    );
+    expect(
+      migrateLegacyVaultPath(
+        "C:\\Users\\user\\vault",
+        "c:/users/user/vault/notes/meeting.md",
+      ),
+    ).toBe("notes/meeting.md");
+  });
+
+  it("preserves view IDs and rejects paths escaping the active vault", () => {
+    expect(migrateLegacyVaultPath("/vault", "view://graph")).toBe(
+      "view://graph",
+    );
+    expect(migrateLegacyVaultPath("/vault", "/vault/../outside.md")).toBe(
+      null,
     );
   });
 });

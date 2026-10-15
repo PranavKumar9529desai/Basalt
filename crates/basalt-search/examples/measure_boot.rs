@@ -46,7 +46,7 @@ fn main() {
     let index_dir = std::env::temp_dir().join("basalt-measure-search-index");
     let _ = std::fs::remove_dir_all(&index_dir);
     let t = Instant::now();
-    let _fast_search = SearchState::open_fast(&index_dir, paths.clone()).expect("search fast open");
+    let _fast_search = SearchState::open_fast(&index_dir, p, paths.clone()).expect("search fast open");
     let search_time = t.elapsed();
     println!(
         "  2. search open_fast:      {:>6.2} ms  ({} note paths)",
@@ -102,7 +102,7 @@ fn main() {
     );
 
     let t = Instant::now();
-    let _ = SearchState::open_fast(&index_dir, paths.clone()).expect("search fast open");
+    let _ = SearchState::open_fast(&index_dir, p, paths.clone()).expect("search fast open");
     let search_time_warm = t.elapsed();
     println!(
         "  3. search open_fast:      {:>6.2} ms",

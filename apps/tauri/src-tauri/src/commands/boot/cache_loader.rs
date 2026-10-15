@@ -48,7 +48,7 @@ pub(super) fn spawn_background_cache_load(
                             Vec::new()
                         }
                     };
-                    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, paths) {
+                    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, Path::new(&vault_path), paths) {
                         if let Ok(mut search_guard) = state.search.write() {
                             *search_guard = Some(search_state);
                         }
@@ -73,7 +73,7 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_tree_bytes(
                         generation,
                         &vault_path,
-                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                        basalt_vault::encode_flat_tree_binary(&tree),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     state.publish_ready(generation, boot);
@@ -91,7 +91,7 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_tree_bytes(
                         generation,
                         &vault_path,
-                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                        basalt_vault::encode_flat_tree_binary(&tree),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     // Settle the stage BEFORE the indexer bumps the generation:

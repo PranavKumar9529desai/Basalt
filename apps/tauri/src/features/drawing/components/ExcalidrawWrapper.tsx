@@ -176,7 +176,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       const transclusion = parseTransclusionRef(link);
       if (transclusion) {
         const found = findLinkTarget(transclusion.notePath);
-        if (found?.type === "folder") revealFolder(found.relPath);
+        if (found?.type === "folder") revealFolder(found.path);
         else openNote(found?.path ?? transclusion.notePath);
         return;
       }
@@ -185,7 +185,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       }
       const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
       const found = findLinkTarget(target);
-      if (found?.type === "folder") revealFolder(found.relPath);
+      if (found?.type === "folder") revealFolder(found.path);
       else openNote(found?.path ?? target);
     },
     [findLinkTarget, openNote, revealFolder],

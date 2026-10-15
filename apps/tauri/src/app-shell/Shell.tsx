@@ -223,7 +223,6 @@ function Workspace() {
           </div>
           <LeafHeader
             tab={tab}
-            vaultPath={ws.vaultPath}
             canRename={Boolean(activeView?.canRename)}
             canToggleMode={Boolean(activeView?.canToggleMode)}
             renameNote={ws.renameNote}
@@ -254,7 +253,6 @@ function Workspace() {
     },
     [
       viewServices,
-      ws.vaultPath,
       ws.renameNote,
       handleTabSelect,
       handleTabClose,

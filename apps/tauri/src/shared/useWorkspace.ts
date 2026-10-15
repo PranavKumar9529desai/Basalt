@@ -25,7 +25,7 @@ import { useTabsStore } from "../features/tabs";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
-import { getVaultRelativePath, isMarkdownPath, label } from "@workspace/ui";
+import { isMarkdownPath, label } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
 interface NoteSelection {
@@ -53,8 +53,7 @@ interface EditorInterface {
   closeTab: (tabId: string, opts: { force: boolean }) => void;
 }
 
-/** Backend `rename_note` / `rename_path` result. `moved` only exists on
- *  folder renames (every relocated .md document, old → new absolute pair). */
+/** Backend rename result; moved paths are vault-relative old/new pairs. */
 interface RenameNodeResult {
   path: string;
   name: string;
@@ -167,26 +166,24 @@ export function useWorkspace({
   // and title change, so leaf EditorState caches (keyed by id) — including
   // unsaved edits in dirty tabs — survive the move.
   const handlePathsMoved = useCallback(
-    (sourcePaths: string[], destinationRelPath: string) => {
-      if (!vaultPath) return;
-      const destAbs = destinationRelPath
-        ? `${vaultPath}/${destinationRelPath}`
-        : vaultPath;
+    (sourcePaths: string[], destinationPath: string) => {
       const state = useTabsStore.getState();
       const moves: Array<{ from: string; to: string }> = [];
       for (const tab of Object.values(state.tabs)) {
         const source = sourcePaths.find(
-          (s) => tab.path === s || tab.path.startsWith(`${s}/`),
+          (path) => tab.path === path || tab.path.startsWith(`${path}/`),
         );
         if (!source) continue;
+        const suffix =
+          tab.path.slice(source.length) || `/${source.split("/").pop()}`;
         moves.push({
           from: tab.path,
-          to: `${destAbs}${tab.path.slice(source.length)}`,
+          to: `${destinationPath}${suffix}`.replace(/^\/+/, ""),
         });
       }
       if (moves.length > 0) state.updateTabPaths(moves);
     },
-    [vaultPath],
+    [],
   );
 
   // Shared rename-and-repoint: invoke the backend rename, refresh the tree,
@@ -243,13 +240,10 @@ export function useWorkspace({
                 newName,
               }),
       );
-      if (result.ok && target.isFolder && vaultPath) {
-        const rel = getVaultRelativePath(vaultPath, result.path);
-        if (rel && rel !== result.path) openFolder(rel);
-      }
+      if (result.ok && target.isFolder) openFolder(result.path);
       return result;
     },
-    [renameAndRepoint, vaultPath, openFolder],
+    [renameAndRepoint, openFolder],
   );
 
   const controller = useVaultController({
@@ -286,7 +280,7 @@ export function useWorkspace({
   // Inline-title rename: invoke the Rust rename (rewrites wikilinks in other
   // notes), refresh the tree so the new name appears, and repoint the tab's
   // path in place (id stays stable → leaf editor caches and dirty state
-  // survive). The new absolute path comes from the backend result.
+  // survive). Rename results and tabs carry only vault-relative paths.
   const renameNote = useCallback(
     async (
       tab: { id: string; path: string },

@@ -32,7 +32,7 @@ pub use boot::{boot, create_new_vault, get_default_vault_parent, get_tti_marks};
 pub use dev::{dev_console, get_nav_marks, write_dev_report};
 pub use query::run_query;
 
-pub use files::{open_note, resolve_path, save_note};
+pub use files::{open_note, save_note};
 pub use notes::{
     autocomplete_links, autocomplete_tags, create_note, create_untitled_note, get_backlinks,
     get_tag_counts, rename_note, tag_delete, tag_rename,

@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use basalt_types::is_searchable_path;
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 use crate::app_state::AppState;
+use basalt_types::{is_searchable_path, VaultPath};
 
 #[derive(Serialize, Clone)]
 pub struct FileChangeEvent {
@@ -60,38 +60,34 @@ pub fn start_watcher(
         Path::new(vault_path),
         vault_arc.clone(),
         move |batch: &[(PathBuf, bool)]| {
-            // One pass over the batch: contents are read without the search
-            // lock, then applied under a single write guard. Per-file, this
-            // used to mean N spawn_blocking tasks (each locking the plugin
-            // host in turn) plus N events emitted under the vault write lock.
             let mut upserts: Vec<(String, String, String)> = Vec::new();
             let mut removals: Vec<String> = Vec::new();
             let mut plugin_events: Vec<(String, String)> = Vec::new();
+            let vault_root = Path::new(&vault_path_owned);
 
             for (changed_path, needs_tree_refresh) in batch {
-                // App-initiated writes (save_note) register themselves BEFORE
-                // writing. Consume the marker and skip: the save path already
-                // updated the cache and the search index, and the frontend
-                // knows about its own writes. vault://file-changed means
-                // "changed by something OTHER than this app session".
+                let Ok(path_id) = VaultPath::new(&changed_path.to_string_lossy()) else {
+                    continue;
+                };
+                let path_str = path_id.as_str();
+                let abs_path = path_id.to_fs_path(vault_root);
+
+                // App-initiated writes register absolute paths before touching disk.
                 if let Ok(mut set) = self_writes.lock() {
-                    if set.remove(changed_path) {
+                    if set.remove(&abs_path) {
                         continue;
                     }
                 }
 
-                let path_str = changed_path.to_string_lossy().to_string();
-                let exists = changed_path.exists();
-
-                if is_searchable_path(changed_path) {
+                let exists = abs_path.exists();
+                if is_searchable_path(Path::new(path_str)) {
                     if exists {
-                        for prepared in
-                            basalt_vault::prepare_note_batch(std::slice::from_ref(&path_str))
-                        {
-                            upserts.push((prepared.path, prepared.content, prepared.tags));
+                        let path_string = path_str.to_string();
+                        for prepared in basalt_vault::prepare_note_batch(std::slice::from_ref(&path_string), Path::new(&vault_path_owned)) {
+                            upserts.push((path_str.to_string(), prepared.content, prepared.tags));
                         }
                     } else {
-                        removals.push(path_str.clone());
+                        removals.push(path_str.to_string());
                     }
                 }
 
@@ -99,17 +95,12 @@ pub fn start_watcher(
                 let _ = app_handle.emit(
                     "vault://file-changed",
                     FileChangeEvent {
-                        path: path_str.clone(),
+                        path: path_str.to_string(),
                         kind: kind.to_string(),
                         needs_tree_refresh: *needs_tree_refresh,
                     },
                 );
-
-                let event_name = if exists {
-                    "vault:modify"
-                } else {
-                    "vault:delete"
-                };
+                let event_name = if exists { "vault:modify" } else { "vault:delete" };
                 plugin_events.push((
                     event_name.to_string(),
                     serde_json::json!({ "path": path_str }).to_string(),
@@ -118,7 +109,7 @@ pub fn start_watcher(
 
             if !upserts.is_empty() || !removals.is_empty() {
                 if let Ok(mut guard) = search_arc.write() {
-                    if let Some(ref mut search) = *guard {
+                    if let Some(search) = &mut *guard {
                         for (path, content, tags) in &upserts {
                             let _ = search.update_document(path, content, tags);
                         }
@@ -138,28 +129,24 @@ pub fn start_watcher(
                 if let Some(db) = &db_opt {
                     if !upserts.is_empty() {
                         if let Ok(v_guard) = vault_arc.read() {
-                            for (p, _, _) in &upserts {
-                                if let Some(meta) = v_guard.metadata(p) {
-                                    let mtime = basalt_types::mtime_secs(Path::new(p)).unwrap_or(0);
-                                    let _ = db.upsert_note(p, mtime, meta);
+                            for (path, _, _) in &upserts {
+                                if let Some(meta) = v_guard.metadata(path) {
+                                    let abs = vault_root.join(path);
+                                    let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
+                                    let _ = db.upsert_note(path, mtime, meta);
                                 }
                             }
                         }
                     }
                     if !removals.is_empty() {
-                        let rem_refs: Vec<&str> = removals.iter().map(|s| s.as_str()).collect();
-                        let _ = db.delete_notes(&rem_refs);
+                        let refs: Vec<&str> = removals.iter().map(String::as_str).collect();
+                        let _ = db.delete_notes(&refs);
                     }
                 }
             }
 
-            // T1 / T10: dispatch core events to the plugin bus — one task per
-            // batch, not per file.
             crate::core::plugins::dispatch_events_async(plugins_slot.clone(), plugin_events);
 
-            // The tree cache and folder suggestions are projections of the
-            // vault index: refresh them off this thread (a 25k walk must never
-            // sit between the event above and the next batch).
             if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
                 && !folder_refresh_active.swap(true, std::sync::atomic::Ordering::SeqCst)
             {

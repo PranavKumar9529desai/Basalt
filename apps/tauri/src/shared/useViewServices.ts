@@ -1,5 +1,5 @@
 import type { PastedImageData, ViewServices } from "@workspace/views";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import { pluginRuntime, type ExtensionSpec } from "../features/editor";
@@ -15,7 +15,7 @@ import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { pluginEventBus } from "./pluginEventBus";
 import type { FlatTreeNode } from "../features/vault";
-import { isLinux, mediaUrlForMemo } from "./mediaServer";
+import { mediaUrlForMemo } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
 
 function stemMatch(
@@ -38,14 +38,18 @@ function stemMatch(
 
 function resolveEmbedTarget(
   target: string,
-  vaultPath: string,
   treeNodes: FlatTreeNode[] | undefined,
 ): string | null {
-  const isAbs = target.startsWith("/") || /^[a-zA-Z]:[/\\]/.test(target);
-  const direct = isAbs ? target : `${vaultPath.replace(/\\/g, "/")}/${target}`;
-  const byStem = stemMatch(treeNodes, target);
-  if (byStem) return byStem.path;
-  return direct;
+  const path = target.replace(/\\/g, "/");
+  if (
+    !path ||
+    path.startsWith("/") ||
+    /^[a-zA-Z]:\//.test(path) ||
+    path.split("/").some((part) => part === "." || part === "..")
+  ) {
+    return null;
+  }
+  return stemMatch(treeNodes, path)?.path ?? path;
 }
 
 export function useViewServices(ws: AppContextValue): ViewServices {
@@ -149,17 +153,12 @@ export function useViewServices(ws: AppContextValue): ViewServices {
       resolveViewType,
       resolveAsset: ws.vaultPath
         ? (target: string) => {
-            const absPath = resolveEmbedTarget(
-              target,
-              ws.vaultPath,
-              ws.treeNodes,
-            );
-            if (!absPath) return null;
-            if (classifyMediaExtension(extensionOf(absPath)) === "other") {
+            const path = resolveEmbedTarget(target, ws.treeNodes);
+            if (!path) return null;
+            if (classifyMediaExtension(extensionOf(path)) === "other") {
               return null;
             }
-            if (isLinux()) return mediaUrlForMemo(absPath);
-            return convertFileSrc(absPath);
+            return mediaUrlForMemo(path);
           }
         : undefined,
       getDrawingSvg: async (path: string): Promise<string | null> => {

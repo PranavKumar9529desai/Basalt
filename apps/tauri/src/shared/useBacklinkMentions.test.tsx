@@ -14,11 +14,11 @@ const mention: BacklinkEntry["mentions"][number] = {
   matchText: "Target",
 };
 const source = {
-  path: "/vault/Source.md",
+  path: "Source.md",
   name: "Source.md",
   mentions: [mention],
 };
-const targetPath = "/vault/Target.md";
+const targetPath = "folder/Target.md";
 
 describe("useBacklinkMentions", () => {
   afterEach(() => {
@@ -41,7 +41,6 @@ describe("useBacklinkMentions", () => {
           {
             kind: "file",
             path: targetPath,
-            relPath: "folder/Target.md",
           },
         ] as never,
         openNote,

@@ -8,7 +8,7 @@ mod lifecycle {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/hello.md",
+            "hello.md",
             "hello",
             "Hello World",
             "",
@@ -18,7 +18,7 @@ mod lifecycle {
         idx.commit().unwrap();
         let (results, _) = idx.search_with_options("hello", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(!results.is_empty(), "expected at least one result");
-        assert_eq!(results[0].path, "/vault/hello.md");
+        assert_eq!(results[0].path, "hello.md");
     }
     /// The contract the ghost reconciliation depends on: every indexed path is
     /// reported (a false negative would silently keep a ghost), and removal
@@ -30,7 +30,7 @@ mod lifecycle {
     fn test_indexed_paths_reports_every_indexed_path() {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
-        for path in ["/vault/a.md", "/vault/b.md"] {
+        for path in ["a.md", "b.md"] {
             idx.update_document(
                 path,
                 "title",
@@ -46,21 +46,21 @@ mod lifecycle {
         reported.sort();
         assert_eq!(
             reported,
-            vec!["/vault/a.md".to_string(), "/vault/b.md".to_string()],
+            vec!["a.md".to_string(), "b.md".to_string()],
             "every indexed path must be reported"
         );
 
-        idx.remove_document("/vault/a.md").unwrap();
+        idx.remove_document("a.md").unwrap();
         idx.commit().unwrap();
         assert!(
             idx.indexed_paths()
                 .unwrap()
-                .contains(&"/vault/b.md".to_string()),
+                .contains(&"b.md".to_string()),
             "the live doc must still be reported"
         );
         let (results, _) = idx.search_with_options("body", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
-            results.iter().all(|r| r.path != "/vault/a.md"),
+            results.iter().all(|r| r.path != "a.md"),
             "the removed doc must not answer a query"
         );
     }
@@ -69,7 +69,7 @@ mod lifecycle {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/a.md",
+            "a.md",
             "alpha",
             "Alpha note body",
             "",
@@ -77,7 +77,7 @@ mod lifecycle {
         )
         .unwrap();
         idx.commit().unwrap();
-        idx.remove_document("/vault/a.md").unwrap();
+        idx.remove_document("a.md").unwrap();
         idx.commit().unwrap();
         let (results, _) = idx.search_with_options("alpha", 10, basalt_types::SearchOptions::default()).unwrap();
         assert!(
@@ -91,7 +91,7 @@ mod lifecycle {
         {
             let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
             idx.update_document(
-                "/vault/initial.md",
+                "initial.md",
                 "initial",
                 "Initial text",
                 "",
@@ -115,7 +115,7 @@ mod lifecycle {
         // Verify index is fully functional after recovery.
         recovered_idx
             .update_document(
-                "/vault/new.md",
+                "new.md",
                 "new",
                 "Fresh content after recovery",
                 "",
@@ -126,7 +126,7 @@ mod lifecycle {
 
         let (results, total) = recovered_idx.search_with_options("fresh", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(total, 1);
-        assert_eq!(results[0].path, "/vault/new.md");
+        assert_eq!(results[0].path, "new.md");
     }
     #[test]
     fn test_stale_lockfile_auto_recovery() {
@@ -134,7 +134,7 @@ mod lifecycle {
         {
             let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
             idx.update_document(
-                "/vault/test.md",
+                "test.md",
                 "test",
                 "hello world",
                 "",

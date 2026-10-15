@@ -58,7 +58,7 @@ fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
 ///   2. Within each group, entries are sorted case-insensitively (A-Z).
 ///
 /// The returned `Vec` is ready for the frontend to render directly — the only
-/// state the frontend needs to maintain is a `Set<rel_path>` of open folders.
+/// state the frontend needs to maintain is a `Set<path>` of open folders.
 pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     let root_name = vault_root
         .file_name()
@@ -71,7 +71,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     // may hold unresolved link targets or historical interned paths.
     let mut paths: Vec<String> = vault.note_paths();
     for asset in vault.asset_index.all() {
-        paths.push(asset.abs_path);
+        paths.push(asset.path);
     }
     paths.sort_unstable();
     paths.dedup();
@@ -91,7 +91,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
             continue;
         }
 
-        let (mtime, ctime) = path_timestamps(abs);
+        let (mtime, ctime) = path_timestamps(&vault_root.join(&rel_str));
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
         insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
@@ -102,7 +102,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     }
 
     let mut out = Vec::new();
-    flatten_children(&root, "", vault_root, 0, &mut out);
+    flatten_children(&root, "", 0, &mut out);
     out
 }
 
@@ -181,7 +181,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     }
 
     let mut out = Vec::new();
-    flatten_children(&root, "", vault_root, 0, &mut out);
+    flatten_children(&root, "", 0, &mut out);
     out
 }
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
@@ -271,7 +271,6 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
 fn flatten_children(
     node: &DirEntry,
     parent_rel: &str,
-    vault_root: &Path,
     depth: u32,
     out: &mut Vec<FlatTreeNode>,
 ) {
@@ -284,12 +283,9 @@ fn flatten_children(
         } else {
             format!("{}/{}", parent_rel, folder.name)
         };
-        let abs_path = vault_root.join(Path::new(&rel_path)).to_string_lossy().to_string();
-
         out.push(FlatTreeNode {
             name: folder.name.clone(),
-            path: abs_path,
-            rel_path: rel_path.clone(),
+            path: rel_path.clone(),
             kind: NodeKind::Folder,
             depth,
             child_count: folder.children.len() as u32,
@@ -297,7 +293,7 @@ fn flatten_children(
             mtime: folder.mtime,
             ctime: folder.ctime,
         });
-        flatten_children(folder, &rel_path, vault_root, depth + 1, out);
+        flatten_children(folder, &rel_path, depth + 1, out);
     }
 
     for file in files {
@@ -306,12 +302,9 @@ fn flatten_children(
         } else {
             format!("{}/{}", parent_rel, file.name)
         };
-        let abs_path = vault_root.join(Path::new(&rel_path)).to_string_lossy().to_string();
-
         out.push(FlatTreeNode {
             name: file.name.clone(),
-            path: abs_path,
-            rel_path,
+            path: rel_path,
             kind: NodeKind::File,
             depth,
             child_count: 0,
@@ -384,15 +377,15 @@ mod tests {
     }
 
     #[test]
-    fn rel_path_has_no_leading_slash() {
+    fn path_has_no_leading_slash() {
         let (dir, vault) = make_vault(&["docs/intro.md"]);
         let tree = build_flat_tree(&vault, dir.path());
 
         for node in &tree {
             assert!(
-                !node.rel_path.starts_with('/'),
-                "rel_path should not start with '/': {}",
-                node.rel_path
+                !node.path.starts_with('/'),
+                "path should not start with '/': {}",
+                node.path
             );
         }
     }

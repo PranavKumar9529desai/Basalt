@@ -36,7 +36,7 @@ export function Graph({ tab }: ViewProps) {
   const openNoteRef = useRef<(path: string) => void>(() => {});
   openNoteRef.current = (path) => {
     const target = services.findLinkTarget(path);
-    if (target?.type === "folder") services.revealFolder(target.relPath);
+    if (target?.type === "folder") services.revealFolder(target.path);
     else services.openNote(target?.path ?? path);
   };
 

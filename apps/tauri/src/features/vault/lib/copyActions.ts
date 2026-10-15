@@ -4,10 +4,10 @@ import type { CopyAsFormat } from "@workspace/ui/components/file-tree";
 
 export type { CopyAsFormat };
 
-/** A tree node as Copy As sees it — vault-relative path + display name. */
+/** A tree node as Copy As sees it — canonical path + display name. */
 export interface CopyNode {
   /** Vault-relative path including extension, e.g. `notes/My note.md`. */
-  relPath: string;
+  path: string;
   /** Display name (stem), e.g. `My note`. */
   name: string;
 }
@@ -23,14 +23,14 @@ export function buildCopyAsText(
 ): string {
   switch (format) {
     case "wikilink":
-      return `[[${pathWithoutExt(node.relPath)}]]`;
+      return `[[${pathWithoutExt(node.path)}]]`;
     case "markdown":
-      return `[${node.name}](${encodeURI(node.relPath)})`;
+      return `[${node.name}](${encodeURI(node.path)})`;
     case "path":
-      return node.relPath;
+      return node.path;
     case "url": {
       const vault = vaultPath ? encodeURIComponent(basename(vaultPath)) : "";
-      const file = encodeURIComponent(pathWithoutExt(node.relPath));
+      const file = encodeURIComponent(pathWithoutExt(node.path));
       return `obsidian://open?vault=${vault}&file=${file}`;
     }
   }

@@ -32,7 +32,7 @@ export function FileExplorerView() {
       e.preventDefault();
       void copyPathsAs(
         "path",
-        selectedNodes.map((n) => ({ relPath: n.relPath, name: n.name })),
+        selectedNodes.map((n) => ({ path: n.path, name: n.name })),
         vaultPath,
       );
     },

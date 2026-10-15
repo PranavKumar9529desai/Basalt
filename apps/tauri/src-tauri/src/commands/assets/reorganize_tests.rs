@@ -7,20 +7,18 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
-    let b_str = root.join("b.md").to_string_lossy().to_string();
+    let b_str = "b.md".to_string();
 
     // Asset lives flat alongside the note root: _attachments/logo.png
     let attach_dir = root.join("_attachments");
     std::fs::create_dir_all(&attach_dir).unwrap();
     let png_path = attach_dir.join("logo.png");
     std::fs::write(&png_path, [0x89u8, 0x50, 0x4E, 0x47]).unwrap(); // PNG magic
-    let abs = png_path.to_string_lossy().to_string();
     let rel = "_attachments/logo.png".to_string();
     let old_target = "_attachments/logo".to_string();
 
     state.vault.write().unwrap().asset_index.upsert(AssetInfo {
-        rel_path: rel.clone(),
-        abs_path: abs.clone(),
+        path: rel.clone(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
         mime_type: "image/png".into(),
@@ -91,11 +89,10 @@ fn reorganize_noop_when_already_correct() {
     std::fs::create_dir_all(&attach_dir).unwrap();
     let png_path = attach_dir.join("logo.png");
     std::fs::write(&png_path, [0x89u8]).unwrap();
-    let abs = png_path.to_string_lossy().to_string();
+    let _abs = png_path.to_string_lossy().to_string();
 
     state.vault.write().unwrap().asset_index.upsert(AssetInfo {
-        rel_path: "_attachments/logo.png".into(),
-        abs_path: abs.clone(),
+        path: "_attachments/logo.png".into(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
         mime_type: "image/png".into(),
@@ -153,16 +150,14 @@ fn reorganize_note_name_counter_parity() {
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
-    let b_str = root.join("b.md").to_string_lossy().to_string();
+    let b_str = "b.md".to_string();
 
     let attach_dir = root.join("_attachments");
     std::fs::create_dir_all(&attach_dir).unwrap();
     for name in ["logo.png", "logo2.png"] {
-        let abs = attach_dir.join(name).to_string_lossy().to_string();
         std::fs::write(attach_dir.join(name), [0x89u8]).unwrap();
         state.vault.write().unwrap().asset_index.upsert(AssetInfo {
-            rel_path: format!("_attachments/{name}"),
-            abs_path: abs,
+            path: format!("_attachments/{name}"),
             file_name: name.into(),
             file_type: basalt_vault::asset_index::FileType::Image,
             mime_type: "image/png".into(),

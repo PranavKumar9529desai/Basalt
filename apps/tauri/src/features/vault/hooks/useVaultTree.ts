@@ -118,18 +118,17 @@ export function useVaultTree(
       // Root-level nodes (depth 0) are always visible.
       if (node.depth === 0) return true;
 
-      // Derive the immediate parent's rel_path by dropping the last segment.
-      const lastSlash = Math.max(node.relPath.lastIndexOf("/"), node.relPath.lastIndexOf("\\"));
+      // Derive the immediate parent's path by dropping the last segment.
+      const lastSlash = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"));
       const parentRel =
-        lastSlash === -1 ? "" : node.relPath.slice(0, lastSlash);
-
+        lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
       return openFolders.has(parentRel);
     });
   }, [sortedTreeNodes, openFolders]);
 
   const expandAll = useCallback(() => {
     const all = new Set(
-      treeNodes.filter((n) => n.kind === "folder").map((n) => n.relPath),
+      treeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
     );
     setOpenFolders(all);
   }, [treeNodes]);

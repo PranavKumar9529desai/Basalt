@@ -8,8 +8,7 @@ fn sample_asset(rel: &str) -> AssetInfo {
         .unwrap_or("")
         .to_string();
     AssetInfo {
-        rel_path: rel.to_string(),
-        abs_path: format!("/vault/{rel}"),
+        path: rel.to_string(),
         file_name,
         file_type: infer_file_type(rel),
         mime_type: infer_mime_type(rel).to_string(),
@@ -62,7 +61,7 @@ fn test_asset_index_upsert_and_get() {
     idx.upsert(a.clone());
     assert_eq!(idx.len(), 1);
     assert_eq!(
-        idx.get("/vault/img/photo.png").unwrap().rel_path,
+        idx.get("img/photo.png").unwrap().path,
         "img/photo.png"
     );
 }
@@ -71,7 +70,7 @@ fn test_asset_index_upsert_and_get() {
 fn test_asset_index_remove() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    assert!(idx.remove("/vault/a.png").is_some());
+    assert!(idx.remove("a.png").is_some());
     assert!(idx.is_empty());
 }
 
@@ -80,10 +79,10 @@ fn test_register_embeds_by_basename() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("assets/image.png"));
 
-    idx.register_embeds("/vault/note.md", &["image.png".to_string()]);
+    idx.register_embeds("note.md", &["image.png".to_string()]);
 
-    let a = idx.get("/vault/assets/image.png").unwrap();
-    assert_eq!(a.embeds_by, vec!["/vault/note.md"]);
+    let a = idx.get("assets/image.png").unwrap();
+    assert_eq!(a.embeds_by, vec!["note.md"]);
 }
 
 #[test]
@@ -91,10 +90,10 @@ fn test_register_links_by_rel_path() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("docs/diagram.pdf"));
 
-    idx.register_links("/vault/note.md", &["docs/diagram.pdf".to_string()]);
+    idx.register_links("note.md", &["docs/diagram.pdf".to_string()]);
 
-    let a = idx.get("/vault/docs/diagram.pdf").unwrap();
-    assert_eq!(a.linked_by, vec!["/vault/note.md"]);
+    let a = idx.get("docs/diagram.pdf").unwrap();
+    assert_eq!(a.linked_by, vec!["note.md"]);
 }
 
 #[test]
@@ -103,11 +102,11 @@ fn test_no_duplicate_references() {
     idx.upsert(sample_asset("a.png"));
 
     idx.register_embeds(
-        "/vault/note.md",
+        "note.md",
         &["a.png".to_string(), "a.png".to_string()],
     );
 
-    let a = idx.get("/vault/a.png").unwrap();
+    let a = idx.get("a.png").unwrap();
     assert_eq!(a.embeds_by.len(), 1);
 }
 
@@ -115,10 +114,10 @@ fn test_no_duplicate_references() {
 fn test_clear_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.register_embeds("/vault/note.md", &["a.png".to_string()]);
+    idx.register_embeds("note.md", &["a.png".to_string()]);
 
     idx.clear_references();
-    let a = idx.get("/vault/a.png").unwrap();
+    let a = idx.get("a.png").unwrap();
     assert!(a.embeds_by.is_empty());
     assert!(a.linked_by.is_empty());
 }
@@ -128,30 +127,30 @@ fn test_remove_note_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("b.png"));
-    idx.register_embeds("/vault/note1.md", &["a.png".to_string()]);
+    idx.register_embeds("note1.md", &["a.png".to_string()]);
     idx.register_embeds(
-        "/vault/note2.md",
+        "note2.md",
         &["a.png".to_string(), "b.png".to_string()],
     );
 
-    idx.remove_note_references("/vault/note1.md");
+    idx.remove_note_references("note1.md");
 
-    let a = idx.get("/vault/a.png").unwrap();
-    assert_eq!(a.embeds_by, vec!["/vault/note2.md"]);
-    let b = idx.get("/vault/b.png").unwrap();
-    assert_eq!(b.embeds_by, vec!["/vault/note2.md"]);
+    let a = idx.get("a.png").unwrap();
+    assert_eq!(a.embeds_by, vec!["note2.md"]);
+    let b = idx.get("b.png").unwrap();
+    assert_eq!(b.embeds_by, vec!["note2.md"]);
 }
 
 #[test]
 fn test_rename_note_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.register_embeds("/vault/old.md", &["a.png".to_string()]);
+    idx.register_embeds("old.md", &["a.png".to_string()]);
 
-    idx.rename_note_references("/vault/old.md", "/vault/new.md");
+    idx.rename_note_references("old.md", "new.md");
 
-    let a = idx.get("/vault/a.png").unwrap();
-    assert_eq!(a.embeds_by, vec!["/vault/new.md"]);
+    let a = idx.get("a.png").unwrap();
+    assert_eq!(a.embeds_by, vec!["new.md"]);
 }
 
 #[test]
@@ -171,7 +170,7 @@ fn test_audit_report() {
     // Not an orphan (has embeds)
     idx.upsert({
         let mut a = sample_asset("linked.png");
-        a.embeds_by = vec!["/vault/note.md".into()];
+        a.embeds_by = vec!["note.md".into()];
         a
     });
 
@@ -211,7 +210,7 @@ fn test_resolve_asset_stem_deterministic_tiebreak() {
     idx.upsert(sample_asset("a/image.png"));
 
     let resolved = idx.resolve_asset("image").unwrap();
-    assert_eq!(resolved.rel_path, "a/image.png");
+    assert_eq!(resolved.path, "a/image.png");
 }
 
 #[test]
@@ -220,7 +219,7 @@ fn test_all_sorted_by_rel_path() {
     idx.upsert(sample_asset("z.png"));
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("m.png"));
-    let paths: Vec<String> = idx.all().into_iter().map(|a| a.rel_path).collect();
+    let paths: Vec<String> = idx.all().into_iter().map(|a| a.path).collect();
     assert_eq!(
         paths,
         vec![
@@ -240,5 +239,5 @@ fn test_resolve_asset_stem_prefers_file_name_when_possible() {
     // Pass 2 (exact file_name) fires before pass 3 (stem) — file_name
     // "photo.png" == target "photo.png" matches the first asset directly.
     let resolved = idx.resolve_asset("photo.png").unwrap();
-    assert_eq!(resolved.rel_path, "_attachments/photo.png");
+    assert_eq!(resolved.path, "_attachments/photo.png");
 }

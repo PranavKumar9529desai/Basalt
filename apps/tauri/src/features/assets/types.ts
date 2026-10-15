@@ -3,8 +3,7 @@ export type AssetType = "image" | "video" | "audio" | "document" | "other";
 
 /** Mirror of the Rust AssetInfo struct. */
 export interface AssetInfo {
-  rel_path: string;
-  abs_path: string;
+  path: string;
   file_name: string;
   file_type: AssetType;
   mime_type: string;

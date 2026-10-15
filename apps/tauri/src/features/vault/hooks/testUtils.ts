@@ -28,7 +28,7 @@ export function node(
   depth = 0,
   name = path.split("/").pop() ?? path,
 ): FlatTreeNode {
-  return { path, name, relPath: path, kind, depth, childCount: 0 };
+  return { path, name, kind, depth, childCount: 0 };
 }
 
 export function makeMutations(

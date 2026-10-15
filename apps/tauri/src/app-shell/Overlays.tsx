@@ -174,10 +174,10 @@ export function Overlays({
 
   const targetNode = contextMenu.menuState.target?.node;
   const isTargetBookmarked = useBookmarksStore((s) =>
-    targetNode?.path ? s.isPathBookmarked(targetNode.path) : false,
+    targetNode ? s.isPathBookmarked(targetNode.path) : false,
   );
   const handleBookmarkTarget = useCallback(() => {
-    if (!targetNode?.path) return;
+    if (!targetNode) return;
     const type = targetNode.kind === "folder" ? "folder" : "file";
     void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);

@@ -124,7 +124,7 @@ export function useVaultController(
   const deriveParentContext = useCallback(
     (target?: FlatTreeNode) => {
       const node = target ?? focusedNode ?? selectedNode;
-      if (!node) return { parentRelPath: "", depth: 0 };
+      if (!node) return { parentPath: "", depth: 0 };
       return parentContextFor(node);
     },
     [focusedNode, selectedNode],
@@ -133,7 +133,7 @@ export function useVaultController(
   const deriveParentContextFromMenuTarget = useCallback(() => {
     const target = contextMenu.menuState.target;
     if (!target || target.kind === "root" || !target.node)
-      return { parentRelPath: "", depth: 0 };
+      return { parentPath: "", depth: 0 };
     return deriveParentContext(target.node);
   }, [contextMenu.menuState.target, deriveParentContext]);
 
@@ -164,7 +164,7 @@ export function useVaultController(
   const selectOne = selection.selectOne;
   const selectNode = useCallback(
     (relPath: string) => {
-      const target = treeNodes.find((node) => node.relPath === relPath);
+      const target = treeNodes.find((node) => node.path === relPath);
       if (!target) return;
       openFolder(relPath);
       selectOne(target.path);
@@ -202,7 +202,6 @@ export function useVaultController(
         mutations,
         parseInlineName,
         resolveRenameName,
-        vaultPath,
         openFolder,
         refreshTree,
         editor,
@@ -211,7 +210,6 @@ export function useVaultController(
       }),
     [
       mutations,
-      vaultPath,
       openFolder,
       refreshTree,
       editor,

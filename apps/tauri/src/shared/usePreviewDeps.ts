@@ -42,7 +42,7 @@ export function usePreviewDeps(
       onOpenLink: (name: string) => {
         const target = findLinkTarget(name);
         if (!target) return;
-        if (target.type === "folder") revealFolder(target.relPath);
+        if (target.type === "folder") revealFolder(target.path);
         else openNote(target.path);
       },
       openExternalLink: (url: string) => {

@@ -76,14 +76,14 @@ describe("Backlinks pin freeze", () => {
     return lastProps().backlinks;
   }
   it("tracks the active note live while unpinned", () => {
-    mockApp("/vault/A.md", entries(["a1", "a2"]));
+    mockApp("A.md", entries(["a1", "a2"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
-    mockApp("/vault/B.md", entries(["b1"]));
+    mockApp("B.md", entries(["b1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />
@@ -94,14 +94,14 @@ describe("Backlinks pin freeze", () => {
   });
 
   it("freezes on the note active at pin time and stops following", async () => {
-    mockApp("/vault/A.md", entries(["a1"]));
+    mockApp("A.md", entries(["a1"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />
       </DockTabContextProvider>,
     );
 
-    mockApp("/vault/B.md", entries(["b1"]));
+    mockApp("B.md", entries(["b1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />
@@ -119,7 +119,7 @@ describe("Backlinks pin freeze", () => {
     });
 
     // Active note moves again — panel still shows B's backlinks.
-    mockApp("/vault/D.md", entries(["d1"]));
+    mockApp("D.md", entries(["d1"]));
     rerender(
       <DockTabContextProvider value={tabContext(true)}>
         <BacklinksViewComponent />
@@ -131,7 +131,7 @@ describe("Backlinks pin freeze", () => {
   });
 
   it("resumes live tracking after unpinning", async () => {
-    mockApp("/vault/A.md", entries(["a1"]));
+    mockApp("A.md", entries(["a1"]));
     const { rerender } = render(
       <DockTabContextProvider value={tabContext(true)}>
         <BacklinksViewComponent />
@@ -141,7 +141,7 @@ describe("Backlinks pin freeze", () => {
       expect(lastBacklinks()).toEqual(entries(["a1"]));
     });
 
-    mockApp("/vault/Z.md", entries(["z1"]));
+    mockApp("Z.md", entries(["z1"]));
     rerender(
       <DockTabContextProvider value={tabContext(false)}>
         <BacklinksViewComponent />

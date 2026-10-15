@@ -43,18 +43,19 @@ pub fn open_or_create_note_impl(
     let clean_name = file_name.trim_end_matches(".md").to_string();
     if file_path.exists() {
         let abs = basalt_types::path_utils::canonicalize(&file_path)
-            .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-            .to_string_lossy()
-            .to_string();
+            .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+        let rel = basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
+            .map_err(|e| AppError::Validation(e.to_string()))?
+            .into_inner();
         return Ok(CreateNoteResult {
-            path: abs,
+            path: rel,
             name: clean_name,
         });
     }
 
-    let (abs_path, created_name) = write_markdown_note(state, &parent_dir, &name, &content)?;
+    let (rel_path, created_name) = write_markdown_note(state, &parent_dir, &name, &content)?;
     Ok(CreateNoteResult {
-        path: abs_path.to_string_lossy().to_string(),
+        path: rel_path,
         name: created_name,
     })
 }
@@ -89,12 +90,6 @@ mod tests {
         (root, state)
     }
 
-    fn abs_of(root: &std::path::Path, rel: &str) -> String {
-        basalt_types::path_utils::canonicalize(root.join(rel))
-            .unwrap()
-            .to_string_lossy()
-            .to_string()
-    }
 
     #[test]
     fn creates_daily_note_with_content_when_missing() {
@@ -108,7 +103,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(res.name, "2026-09-07");
-        assert_eq!(res.path, abs_of(&root, "Daily/2026-09-07.md"));
+        assert_eq!(res.path, "Daily/2026-09-07.md");
         assert_eq!(
             std::fs::read_to_string(root.join("Daily/2026-09-07.md")).unwrap(),
             "# 2026-09-07\n\n## Focus\n"
@@ -152,7 +147,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(res.name, "2026-Mar-08");
-        assert_eq!(res.path, abs_of(&root, "Daily/2026/March/2026-Mar-08.md"));
+        assert_eq!(res.path, "Daily/2026/March/2026-Mar-08.md");
         assert!(root.join("Daily/2026/March/2026-Mar-08.md").is_file());
     }
 

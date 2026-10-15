@@ -97,7 +97,18 @@ pub(crate) fn sync_note_to_vault_db(
 ) {
     if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
         let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
-        if let Err(e) = db.upsert_note(path_str, mtime, meta) {
+        let key = if let Ok(guard) = vault_path.read() {
+            if let Some(vp) = guard.as_ref() {
+                basalt_types::VaultPath::from_fs_path(Path::new(vp), abs)
+                    .map(|v| v.into_inner())
+                    .unwrap_or_else(|_| path_str.to_string())
+            } else {
+                path_str.to_string()
+            }
+        } else {
+            path_str.to_string()
+        };
+        if let Err(e) = db.upsert_note(&key, mtime, meta) {
             eprintln!("[vault-db] incremental note save failed: {e}");
         }
     }
@@ -110,7 +121,18 @@ pub(crate) fn remove_note_from_vault_db(
     path_str: &str,
 ) {
     if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
-        if let Err(e) = db.delete_notes(&[path_str]) {
+        let key = if let Ok(guard) = vault_path.read() {
+            if let Some(vp) = guard.as_ref() {
+                basalt_types::VaultPath::from_fs_path(Path::new(vp), Path::new(path_str))
+                    .map(|v| v.into_inner())
+                    .unwrap_or_else(|_| path_str.to_string())
+            } else {
+                path_str.to_string()
+            }
+        } else {
+            path_str.to_string()
+        };
+        if let Err(e) = db.delete_notes(&[&key]) {
             eprintln!("[vault-db] incremental note remove failed: {e}");
         }
     }

@@ -41,8 +41,8 @@ impl TantivyIndex {
     /// only — `tag:proj` finds notes tagged `project` without matching body
     /// text. Tag words AND with each other and with any plain words.
     ///
-    /// Returns the top `limit` documents with line-level matches built from the
-    /// stored `body` field (a cheap in-process mmap read — no filesystem access)
+    /// Returns the top `limit` documents with canonical vault-relative paths and line-level
+    /// matches built from the stored `body` field (a cheap in-process mmap read — no filesystem access)
     /// plus the total number of matching documents via tantivy's `Count` collector.
     /// Per-query cost is therefore O(limit), independent of how many files match.
     ///

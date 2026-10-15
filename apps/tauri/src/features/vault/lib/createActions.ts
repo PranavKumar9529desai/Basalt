@@ -2,10 +2,10 @@ import type { UseVaultMutationsReturn } from "../hooks/useVaultMutations";
 import type { VaultNoteController } from "./types";
 
 export interface CreateActionsDeps {
-  deriveParentContext: () => { parentRelPath: string; depth: number };
+  deriveParentContext: () => { parentPath: string; depth: number };
   editor: VaultNoteController;
   mutations: UseVaultMutationsReturn;
-  openFolder: (relPath: string) => void;
+  openFolder: (path: string) => void;
   refreshTree: () => Promise<void>;
 }
 
@@ -27,9 +27,9 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const createNoteInstant = async () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     const result = await mutations.createUntitledNote(
-      ctx.parentRelPath || undefined,
+      ctx.parentPath || undefined,
     );
     if (!result) return;
     void editor.loadNote({
@@ -42,9 +42,9 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const createCanvasInstant = async () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     const result = await mutations.createUntitledCanvas(
-      ctx.parentRelPath || undefined,
+      ctx.parentPath || undefined,
     );
     if (!result) return;
     void editor.loadNote({
@@ -58,9 +58,9 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const createDrawingInstant = async () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     const result = await mutations.createUntitledDrawing(
-      ctx.parentRelPath || undefined,
+      ctx.parentPath || undefined,
     );
     if (!result) return;
     void editor.loadNote({
@@ -74,9 +74,9 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const createKanbanInstant = async () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     const result = await mutations.createUntitledKanban(
-      ctx.parentRelPath || undefined,
+      ctx.parentPath || undefined,
     );
     if (!result) return;
     void editor.loadNote({
@@ -90,9 +90,9 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const createCalendarInstant = async () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     const result = await mutations.createUntitledCalendar(
-      ctx.parentRelPath || undefined,
+      ctx.parentPath || undefined,
     );
     if (!result) return;
     void editor.loadNote({
@@ -106,7 +106,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
 
   const startFolderInline = () => {
     const ctx = deriveParentContext();
-    if (ctx.parentRelPath) openFolder(ctx.parentRelPath);
+    if (ctx.parentPath) openFolder(ctx.parentPath);
     mutations.createFolderInline(ctx);
   };
 

@@ -8,17 +8,15 @@ import type { BootResult, CreateNoteResult } from "../types";
 const GHOST_ID = "__ghost__";
 
 type GhostNode = FileNode & {
-  parentRelPath?: string;
-  path?: string;
-  relPath?: string;
+  parentPath?: string;
 };
 
 export interface UseVaultMutationsReturn {
   // Ghost / inline creation
   ghostNode: GhostNode | null;
-  createNoteInline: (opts?: { parentRelPath?: string; depth?: number }) => void;
+  createNoteInline: (opts?: { parentPath?: string; depth?: number }) => void;
   createFolderInline: (opts?: {
-    parentRelPath?: string;
+    parentPath?: string;
     depth?: number;
   }) => void;
   clearGhost: () => void;
@@ -43,7 +41,7 @@ export interface UseVaultMutationsReturn {
   createFolder: (name: string, parent?: string) => Promise<string | null>;
   movePaths: (
     sourcePaths: string[],
-    destinationRelPath?: string,
+    destinationPath?: string,
   ) => Promise<boolean>;
   // Delete
   isDeleteConfirmOpen: boolean;
@@ -178,13 +176,13 @@ export function useVaultMutations(): UseVaultMutationsReturn {
   );
 
   const createNoteInline = useCallback(
-    (opts?: { parentRelPath?: string; depth?: number }) => {
+    (opts?: { parentPath?: string; depth?: number }) => {
       setGhostNode({
         id: GHOST_ID,
         name: "",
         isFolder: false,
         depth: opts?.depth ?? 0,
-        parentRelPath: opts?.parentRelPath,
+        parentPath: opts?.parentPath,
         isEditing: true,
       });
       setError(null);
@@ -193,13 +191,13 @@ export function useVaultMutations(): UseVaultMutationsReturn {
   );
 
   const createFolderInline = useCallback(
-    (opts?: { parentRelPath?: string; depth?: number }) => {
+    (opts?: { parentPath?: string; depth?: number }) => {
       setGhostNode({
         id: GHOST_ID,
         name: "",
         isFolder: true,
         depth: opts?.depth ?? 0,
-        parentRelPath: opts?.parentRelPath,
+        parentPath: opts?.parentPath,
         isEditing: true,
       });
       setError(null);
@@ -282,14 +280,14 @@ export function useVaultMutations(): UseVaultMutationsReturn {
   );
 
   const movePaths = useCallback(
-    async (sourcePaths: string[], destinationRelPath?: string) => {
+    async (sourcePaths: string[], destinationPath?: string) => {
       if (sourcePaths.length === 0) return false;
       setIsLoading(true);
       setError(null);
       try {
         await invoke("move_paths", {
           sourcePaths,
-          destinationRelPath: destinationRelPath ?? "",
+          destinationPath: destinationPath ?? "",
         });
         return true;
       } catch (err) {

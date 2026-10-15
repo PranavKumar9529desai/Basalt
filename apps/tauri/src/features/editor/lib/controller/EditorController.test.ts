@@ -322,7 +322,6 @@ describe("EditorController", () => {
           type: "folder",
           path: "Projects/Active",
           name: "Active",
-          relPath: "Projects/Active",
         }),
         openNote,
         revealFolder,

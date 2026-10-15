@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { invoke } from "@tauri-apps/api/core";
 import { IconTag, IconCopy } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -47,9 +47,9 @@ export function AssetsBrowser() {
     overscan: 10,
   });
 
-  const handleOpen = async (absPath: string) => {
+  const handleOpen = async (path: string) => {
     try {
-      await openPath(absPath);
+      await invoke("open_vault_path", { path });
     } catch (err) {
       console.error("[assets] open failed:", err);
     }
@@ -205,7 +205,7 @@ export function AssetsBrowser() {
               const asset = filteredAssets[virtualRow.index];
               return (
                 <div
-                  key={asset.abs_path}
+                  key={asset.path}
                   className="absolute w-full"
                   style={{
                     top: virtualRow.start,

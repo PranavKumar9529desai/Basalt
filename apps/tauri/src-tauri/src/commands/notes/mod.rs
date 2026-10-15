@@ -71,11 +71,14 @@ fn folder_suggestions(
     cache
         .get_or_fill(root)
         .iter()
-        .filter(|(folder, _)| {
+        .filter(|folder| {
             let name = folder.rsplit('/').next().unwrap_or(folder);
             folder.to_lowercase().starts_with(&prefix) || name.to_lowercase().starts_with(&prefix)
         })
-        .cloned()
+        .map(|folder| {
+            let name = folder.rsplit('/').next().unwrap_or(folder);
+            (folder.clone(), name.to_string())
+        })
         .collect()
 }
 
@@ -153,10 +156,10 @@ pub fn create_note(
         .map_err(AppError::InvalidVaultPath)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
-    let (abs_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
+    let (rel_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
 
     Ok(CreateNoteResult {
-        path: abs_path.to_string_lossy().to_string(),
+        path: rel_path,
         name: clean_name,
     })
 }
@@ -182,9 +185,9 @@ pub fn create_untitled_note(
         Ok(resolve_creation_path(dir, None, name, false)?.1.exists())
     })?;
 
-    let (abs_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
+    let (rel_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
     Ok(CreateNoteResult {
-        path: abs_path.to_string_lossy().to_string(),
+        path: rel_path,
         name: clean_name,
     })
 }
@@ -248,13 +251,7 @@ mod tests {
 
         assert_eq!(
             folder_suggestions(dir.path(), "Projects/Act", &mut cache),
-            vec![(
-                "Projects/Active".to_string(),
-                dir.path()
-                    .join("Projects/Active")
-                    .to_string_lossy()
-                    .to_string()
-            )]
+            vec![("Projects/Active".to_string(), "Active".to_string())]
         );
         assert_eq!(
             folder_suggestions(dir.path(), "active", &mut cache).len(),

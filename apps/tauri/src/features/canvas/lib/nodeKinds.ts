@@ -195,9 +195,9 @@ const AUDIO_EXT_RE = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i;
 
 /** Broad media classification for node sizing — FileNode renders audio and
  *  images at content-appropriate dimensions. */
-export function classifyFileType(relPath: string): "image" | "audio" | "file" {
-  if (IMAGE_EXT_RE.test(relPath)) return "image";
-  if (AUDIO_EXT_RE.test(relPath)) return "audio";
+export function classifyFileType(path: string): "image" | "audio" | "file" {
+  if (IMAGE_EXT_RE.test(path)) return "image";
+  if (AUDIO_EXT_RE.test(path)) return "audio";
   return "file";
 }
 
@@ -306,26 +306,22 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
     content.kind === "path",
   createFromPayload: async (content, ctx) => {
     if (content.kind === "image") {
-      const relPath = await saveImage(
+      const path = await saveImage(
         content.name,
         content.bytes,
         ctx.tab.path,
       );
-      if (!relPath) return [];
-      return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), relPath, "image")];
+      if (!path) return [];
+      return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
     }
     if (content.kind === "uri") {
       const nodes: CanvasXYNode[] = [];
       for (const uri of content.uris) {
         const res = await copyUri(uri, ctx.tab.path);
-        if (res?.rel_path) {
-          const fileType = classifyFileType(res.rel_path);
+        if (res?.path) {
+          const fileType = classifyFileType(res.path);
           nodes.push(
-            makeFileNode(
-              centeredAt(ctx, FILE_SIZE[fileType]),
-              res.rel_path,
-              fileType,
-            ),
+            makeFileNode(centeredAt(ctx, FILE_SIZE[fileType]), res.path, fileType),
           );
         }
       }
@@ -440,7 +436,7 @@ async function saveImage(
       data: Array.from(bytes),
       notePath,
     });
-    return res?.rel_path ?? null;
+    return res?.path ?? null;
   } catch (err) {
     console.error("Canvas paste: failed to save image", err);
     return null;
@@ -469,7 +465,6 @@ export function fileUriToPath(uri: string): string {
 }
 
 interface SaveAttachmentResult {
-  rel_path: string;
-  abs_path: string;
+  path: string;
   name: string;
 }

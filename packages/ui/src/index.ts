@@ -8,7 +8,7 @@ export { cn } from "./lib/utils";
 export {
   basename,
   extensionOf,
-  getVaultRelativePath,
+  migrateLegacyVaultPath,
   LEAF_EXTENSIONS,
   type ExtensionLeafKind,
   isCalendarPath,

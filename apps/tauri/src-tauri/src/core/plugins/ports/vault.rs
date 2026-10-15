@@ -43,7 +43,7 @@ impl VaultPort for AppVaultPort {
             return Vec::new();
         };
         match dir {
-            Some(d) if !d.is_empty() => vault.paths_under(&self.ports.abs_key(d)),
+            Some(d) if !d.is_empty() => vault.paths_under(d),
             _ => vault.note_paths(),
         }
     }
@@ -72,32 +72,29 @@ impl VaultPort for AppVaultPort {
 
     fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
         let abs = self.abs(path);
-        let key = self.ports.abs_key(path);
         register_self_write(&self.ports.self_writes, &abs);
         std::fs::remove_file(&abs).map_err(|e| format!("failed to delete note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(&key);
+            vault.remove_note(path);
         }
-        index_remove(&self.ports.search, &key);
+        index_remove(&self.ports.search, path);
         Ok(())
     }
 
     fn rename_note(&self, from_path: &str, to_path: &str) -> std::result::Result<(), String> {
         let from = self.abs(from_path);
         let to = self.abs(to_path);
-        let from_key = self.ports.abs_key(from_path);
-        let to_key = self.ports.abs_key(to_path);
         register_self_write(&self.ports.self_writes, &from);
         register_self_write(&self.ports.self_writes, &to);
         std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
         let content = std::fs::read_to_string(&to)
             .map_err(|e| format!("failed to read renamed note: {e}"))?;
         if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(&from_key);
-            vault.add_note(&to_key, &content);
+            vault.remove_note(from_path);
+            vault.add_note(to_path, &content);
         }
-        index_remove(&self.ports.search, &from_key);
-        index_upsert(&self.ports.search, &to_key, &content);
+        index_remove(&self.ports.search, from_path);
+        index_upsert(&self.ports.search, to_path, &content);
         Ok(())
     }
 }
@@ -111,21 +108,20 @@ fn write_note_inner(
     content: &str,
 ) -> std::result::Result<(), String> {
     let abs = ports.abs_in_vault(path);
-    let key = ports.abs_key(path);
     register_self_write(&ports.self_writes, &abs);
     if let Err(e) = std::fs::write(&abs, content) {
         rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }
     let meta = if let Ok(mut vault) = ports.vault.write() {
-        vault.add_note(&key, content);
-        vault.metadata(&key).cloned()
+        vault.add_note(path, content);
+        vault.metadata(path).cloned()
     } else {
         None
     };
-    index_upsert(&ports.search, &key, content);
+    index_upsert(&ports.search, path, content);
     if let Some(m) = meta {
-        ports.sync_note_to_db(&key, &abs, &m);
+        ports.sync_note_to_db(path, &abs, &m);
     }
     Ok(())
 }
@@ -152,29 +148,20 @@ mod tests {
         })
     }
 
-    /// The vault cache and the search index are keyed by ABSOLUTE path
-    /// (what `core::indexing` and every `commands/` writer intern). The
-    /// guest-facing port receives vault-relative paths, so every cache
-    /// touchpoint must join through `PluginPorts::abs_key` — a relative
-    /// key silently misses every lookup the app performs.
+    /// Plugin cache, search index, and list output use vault-relative keys.
     #[test]
-    fn vault_port_interns_absolute_cache_keys() {
+    fn vault_port_uses_relative_keys_and_list_paths() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let port = port(root);
-        let abs_a = root.join("notes/a.md").to_string_lossy().into_owned();
-        let abs_b = root.join("notes/b.md").to_string_lossy().into_owned();
+        let port = port(dir.path());
 
         port.create_note("notes/a.md", "# a\n").unwrap();
-        assert_eq!(port.list_notes(None), vec![abs_a.clone()]);
-        assert_eq!(port.list_notes(Some("notes")), vec![abs_a.clone()]);
-        // A relative directory filter must not match absolute keys, and
-        // must not leak notes from other folders.
+        assert_eq!(port.list_notes(None), vec!["notes/a.md"]);
+        assert_eq!(port.list_notes(Some("notes")), vec!["notes/a.md"]);
         assert!(port.list_notes(Some("other")).is_empty());
 
         port.rename_note("notes/a.md", "notes/b.md").unwrap();
-        assert_eq!(port.list_notes(None), vec![abs_b.clone()]);
-        assert_eq!(port.list_notes(Some("notes")), vec![abs_b.clone()]);
+        assert_eq!(port.list_notes(None), vec!["notes/b.md"]);
+        assert_eq!(port.list_notes(Some("notes")), vec!["notes/b.md"]);
 
         port.delete_note("notes/b.md").unwrap();
         assert!(port.list_notes(None).is_empty());

@@ -1,3 +1,4 @@
+import { migrateLegacyVaultPath } from "@workspace/ui";
 import { create } from "zustand";
 import {
   collectRecentPath,
@@ -22,6 +23,7 @@ export interface RecentFilesState {
   paths: string[];
   pushRecent: (path: string) => void;
   pruneRecents: (existingPaths: readonly string[]) => void;
+  normalizePathsForVault: (vaultPath: string) => void;
   clearRecents: () => void;
 }
 
@@ -66,6 +68,21 @@ function persist(paths: readonly string[]): void {
 }
 
 export const useRecentsStore = create<RecentFilesState>()((set) => ({
+  normalizePathsForVault: (vaultPath) =>
+    set((state) => {
+      const paths = state.paths.flatMap((path) => {
+        const migrated = migrateLegacyVaultPath(vaultPath, path);
+        return migrated === null || migrated === "" ? [] : [migrated];
+      });
+      if (
+        paths.length === state.paths.length &&
+        paths.every((path, index) => path === state.paths[index])
+      ) {
+        return state;
+      }
+      persist(paths);
+      return { paths };
+    }),
   paths: loadPaths(),
   pushRecent: (path) =>
     set((s) => {

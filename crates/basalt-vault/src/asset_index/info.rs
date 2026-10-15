@@ -5,10 +5,8 @@ use super::file_type::FileType;
 /// Metadata for a single non-markdown file in the vault.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AssetInfo {
-    /// Vault-relative path, e.g. `"assets/image.png"`.
-    pub rel_path: String,
-    /// Absolute path on disk.
-    pub abs_path: String,
+    /// Canonical vault-relative path, e.g. `"assets/image.png"`.
+    pub path: String,
     /// Filename component, e.g. `"image.png"`.
     pub file_name: String,
     /// Classification by extension.
@@ -23,9 +21,9 @@ pub struct AssetInfo {
     pub width: Option<u32>,
     /// Image/video height in pixels (None until lazily computed).
     pub height: Option<u32>,
-    /// Absolute paths of notes that `![[...]]` this asset.
+    /// Vault-relative paths of notes that `![[...]]` this asset.
     pub embeds_by: Vec<String>,
-    /// Absolute paths of notes that `[[...]]` this asset (via wikilink, not embed).
+    /// Vault-relative paths of notes that `[[...]]` this asset (via wikilink, not embed).
     pub linked_by: Vec<String>,
 }
 

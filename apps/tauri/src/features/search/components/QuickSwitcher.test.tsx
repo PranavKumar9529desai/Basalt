@@ -101,7 +101,7 @@ describe("QuickSwitcher create row", () => {
         vi.advanceTimersByTime(200);
       });
       const hit = screen.getByText("borrow");
-      expect(hit.className).toContain("font-bold");
+      expect(hit.className).toContain("font-semibold");
     } finally {
       vi.useRealTimers();
     }
@@ -152,5 +152,35 @@ describe("QuickSwitcher create row", () => {
     );
     const buttons = screen.getAllByRole("option");
     expect(buttons[0]).toHaveTextContent("beta");
+  });
+
+  it("renders no subtitle for root notes and only relative directory for nested notes", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "root-note.md",
+          title: "root-note",
+          score: 0,
+          indices: [],
+        },
+        {
+          path: "projects/nested-note.md",
+          title: "nested-note",
+          score: 0,
+          indices: [],
+        },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("home")).not.toBeInTheDocument();
+    expect(screen.getByText("projects")).toBeInTheDocument();
   });
 });

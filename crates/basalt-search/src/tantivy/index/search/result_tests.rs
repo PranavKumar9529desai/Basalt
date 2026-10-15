@@ -10,7 +10,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/drawing.excalidraw",
+            "drawing.excalidraw",
             "drawing",
             "Architecture diagram with camera node",
             "",
@@ -18,7 +18,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/board.canvas",
+            "board.canvas",
             "board",
             "Canvas board with cards and ideas",
             "",
@@ -26,7 +26,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/tasks.md",
+            "tasks.md",
             "tasks",
             "---\nkanban-plugin: board\n---\n\n## In Progress\n- [ ] Fix auth bug",
             "",
@@ -34,7 +34,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/standard.md",
+            "standard.md",
             "standard",
             "Plain markdown note with camera review",
             "",
@@ -77,7 +77,7 @@ mod result {
         // Body is the text-element extraction: no frontmatter, nothing that
         // `classify_leaf` would read as a drawing.
         idx.update_document(
-            "/vault/diagram.excalidraw.md",
+            "diagram.excalidraw.md",
             "diagram",
             "Architecture diagram with camera node",
             "",
@@ -95,7 +95,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/pack.md",
+            "pack.md",
             "pack",
             "Pack the bags.",
             "",
@@ -103,7 +103,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/package.md",
+            "package.md",
             "package",
             "The package arrived.",
             "",
@@ -118,7 +118,7 @@ mod result {
         };
         let (results, _) = idx.search_with_options("pack", 10, opts).unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/pack.md");
+        assert_eq!(results[0].path, "pack.md");
 
         // Default mode still prefix-matches both.
         let (results, _) = idx.search_with_options("pack", 10, basalt_types::SearchOptions::default()).unwrap();
@@ -130,7 +130,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/borrow.md",
+            "borrow.md",
             "borrow",
             "The borrow checker enforces rules.",
             "",
@@ -138,7 +138,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/other.md",
+            "other.md",
             "other",
             "Nothing relevant here.",
             "",
@@ -156,7 +156,7 @@ mod result {
         let (results, total) = idx.search_with_options("bor+ow", 10, opts).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/borrow.md");
+        assert_eq!(results[0].path, "borrow.md");
         // Snippets are highlighted by the regex on the stored body.
         assert!(results[0]
             .matches
@@ -174,7 +174,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/upper.md",
+            "upper.md",
             "upper",
             "Rust is great.",
             "",
@@ -182,7 +182,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/lower.md",
+            "lower.md",
             "lower",
             "rust is great.",
             "",
@@ -202,11 +202,11 @@ mod result {
         };
         let (results, _) = idx.search_with_options("Rust", 10, opts).unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/upper.md");
+        assert_eq!(results[0].path, "upper.md");
 
         let (results, _) = idx.search_with_options("rust", 10, opts).unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/lower.md");
+        assert_eq!(results[0].path, "lower.md");
     }
 
     #[test]
@@ -216,7 +216,7 @@ mod result {
         // "packs" stems to "pack", so the whole-word index term matches it —
         // the snippet bound must keep the file out of the results.
         idx.update_document(
-            "/vault/packs.md",
+            "packs.md",
             "packs",
             "Packs of bags.",
             "",
@@ -224,7 +224,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/pack.md",
+            "pack.md",
             "pack",
             "Pack the bags.",
             "",
@@ -239,7 +239,7 @@ mod result {
         };
         let (results, _) = idx.search_with_options("pack", 10, opts).unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/pack.md");
+        assert_eq!(results[0].path, "pack.md");
 
         // The surviving highlight is the whole word, not a substring.
         let line = &results[0].matches[0];
@@ -253,7 +253,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/lower.md",
+            "lower.md",
             "lower",
             "the rust belt",
             "",
@@ -261,7 +261,7 @@ mod result {
         )
         .unwrap();
         idx.update_document(
-            "/vault/upper.md",
+            "upper.md",
             "upper",
             "the Rust belt",
             "",
@@ -271,7 +271,7 @@ mod result {
         // "Rusty belt" on its own line, plus a bounded "rust" — the whole-word
         // filter must drop the substring highlight but keep the line.
         idx.update_document(
-            "/vault/rusty.md",
+            "rusty.md",
             "rusty",
             "a Rusty belt\nplain rust here",
             "",
@@ -298,7 +298,7 @@ mod result {
         let (results, _) = idx.search_with_options("Rust", 10, opts).unwrap();
         let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         paths.sort_unstable();
-        assert_eq!(paths, vec!["/vault/rusty.md", "/vault/upper.md"]);
+        assert_eq!(paths, vec!["rusty.md", "upper.md"]);
 
         // Whole-word on: only the substring highlight inside "Rusty" is
         // dropped — the bounded line survives, so all three files remain
@@ -311,7 +311,7 @@ mod result {
         let (results, _) = idx.search_with_options("rust", 10, opts).unwrap();
         let rusty = results
             .iter()
-            .find(|r| r.path == "/vault/rusty.md")
+            .find(|r| r.path == "rusty.md")
             .expect("rusty.md survives via its bounded line");
         assert_eq!(rusty.matches.len(), 1);
         assert_eq!(rusty.matches[0].line_number, 2);
@@ -322,7 +322,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/note1.md",
+            "note1.md",
             "Implement Trie (Prefix Tree)",
             "A **prefix tree** (also known as a trie) is a tree data structure.",
             "dsa/trie",
@@ -342,14 +342,14 @@ mod result {
             .unwrap();
         assert_eq!(count_tree, 1);
         assert_eq!(results_tree.len(), 1);
-        assert_eq!(results_tree[0].path, "/vault/note1.md");
+        assert_eq!(results_tree[0].path, "note1.md");
 
         let (results_pr, count_pr) = idx
             .search_with_options("*pr*", 10, opts_regex)
             .unwrap();
         assert_eq!(count_pr, 1);
         assert_eq!(results_pr.len(), 1);
-        assert_eq!(results_pr[0].path, "/vault/note1.md");
+        assert_eq!(results_pr[0].path, "note1.md");
         // 2. Pure wildcards (*, .*, .+) are guarded and return 0 hits without freezing
         let (results_star, count_star) = idx
             .search_with_options("*", 10, opts_regex)

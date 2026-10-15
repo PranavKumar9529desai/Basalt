@@ -61,8 +61,9 @@ the full ADR only for rationale, alternatives, and consequences.
 | [054](054-boot-stage-readiness.md)                       | Boot-stage readiness: one generation-stamped state replaces the five boot readiness devices                           |
 | [055](055-single-instance-focus-relay.md)                | Single instance: a relaunch focuses the running window — a pre-builder loopback relay, not the single-instance plugin |
 | [056](056-workspace-database-redb.md)                 | Transactional workspace persistence: dedicated per-vault `WorkspaceDb` over redb; `VaultDb` remains disposable cache |
+| [057](057-vault-relative-path-identity.md)                 | Vault-relative `VaultPath` is the sole file identity; absolute paths stay at the Rust filesystem seam |
 
-**Note:** the sequence is contiguous `001`–`056`. It was renumbered on
+**Note:** the sequence is contiguous `001`–`057`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were
 closed, and ADR-042 (Vault Parallel Indexing) was folded into ADR-052 (Vault
 Indexing & ACID Cache) when its persistence half was replaced by redb — so any

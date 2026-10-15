@@ -45,14 +45,14 @@ describe("useVaultMutations", () => {
     it("createNoteInline seeds an editing, non-folder ghost node", () => {
       const { result } = setup();
       act(() =>
-        result.current.createNoteInline({ parentRelPath: "dir", depth: 2 }),
+        result.current.createNoteInline({ parentPath: "dir", depth: 2 }),
       );
       expect(result.current.ghostNode).toMatchObject({
         id: "__ghost__",
         name: "",
         isFolder: false,
         isEditing: true,
-        parentRelPath: "dir",
+        parentPath: "dir",
         depth: 2,
       });
     });
@@ -236,7 +236,7 @@ describe("useVaultMutations", () => {
       expect(ok).toBe(true);
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("move_paths", {
         sourcePaths: ["a.md", "b.md"],
-        destinationRelPath: "dest",
+        destinationPath: "dest",
       });
     });
 
@@ -246,7 +246,7 @@ describe("useVaultMutations", () => {
       await act(async () => result.current.movePaths(["a.md"]));
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("move_paths", {
         sourcePaths: ["a.md"],
-        destinationRelPath: "",
+        destinationPath: "",
       });
     });
   });

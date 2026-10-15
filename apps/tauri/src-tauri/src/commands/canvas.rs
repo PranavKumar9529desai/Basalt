@@ -4,7 +4,8 @@ use serde::Serialize;
 use tauri::State;
 
 use super::common::{
-    ensure_inside_vault, first_available_untitled_name, index_upsert, register_self_writes,
+    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -12,43 +13,23 @@ use basalt_canvas::CanvasDocument;
 
 #[derive(Serialize)]
 pub struct CreateCanvasResult {
+    /// Vault-relative path of the newly created file.
     pub path: String,
     pub name: String,
 }
 
 fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
-    if p.extension().and_then(|e| e.to_str()) != Some("canvas") {
+    if Path::new(path).is_absolute() {
+        return Err(AppError::Validation(
+            "path must be vault-relative".to_string(),
+        ));
+    }
+    if Path::new(path).extension().and_then(|e| e.to_str()) != Some("canvas") {
         return Err(AppError::Validation(
             "only .canvas files are supported".to_string(),
         ));
     }
-    if p.is_absolute() && p.exists() {
-        return basalt_types::path_utils::canonicalize(&p)
-            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-    }
-
-    if let Ok(guard) = state.vault_path.read() {
-        if let Some(vault_path_str) = guard.as_ref() {
-            let vault_root_p = basalt_types::path_utils::sanitize_path_for_fs(vault_path_str);
-            if let Ok(vault_root) = basalt_types::path_utils::canonicalize(&vault_root_p) {
-                let candidate = vault_root.join(&p);
-                if candidate.exists() {
-                    let canonical = basalt_types::path_utils::canonicalize(&candidate)
-                        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
-                    ensure_inside_vault(&canonical, &vault_root)?;
-                    return Ok(canonical);
-                }
-                if !p.is_absolute() {
-                    ensure_inside_vault(&candidate, &vault_root)?;
-                    return Ok(candidate);
-                }
-            }
-        }
-    }
-
-    basalt_types::path_utils::canonicalize(&p)
-        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
+    resolve_vault_path(path, state)
 }
 
 /// Read a .canvas file from disk.
@@ -82,35 +63,8 @@ pub fn create_untitled_canvas(
     parent: Option<String>,
     state: State<AppState>,
 ) -> AppResult<CreateCanvasResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
-
-    let parent_dir = match parent.as_deref() {
-        Some(rel) if !rel.is_empty() => {
-            let candidate = vault_root.join(rel);
-            if candidate.exists() {
-                let canonical = basalt_types::path_utils::canonicalize(&candidate)
-                    .map_err(|e| AppError::Io(format!("invalid parent path: {e}")))?;
-                ensure_inside_vault(&canonical, &vault_root)?;
-                canonical
-            } else {
-                if rel.split('/').any(|c| c == "..") {
-                    return Err(AppError::Validation(
-                        "parent path must not contain '..'".to_string(),
-                    ));
-                }
-                candidate
-            }
-        }
-        _ => vault_root.clone(),
-    };
+    let vault_root = canonical_vault_path(&state)?;
+    let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
     let name = first_available_untitled_name(&parent_dir, |dir, name| {
         Ok(dir.join(format!("{name}.canvas")).exists())
@@ -134,21 +88,41 @@ pub fn create_untitled_canvas(
     }
 
     let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-        .to_string_lossy()
-        .to_string();
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
     {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_path, &content);
+        vault.add_note(&relative_path, &content);
     }
-    index_upsert(&state, &abs_path, &content);
+    index_upsert(&state, &relative_path, &content);
 
     Ok(CreateCanvasResult {
-        path: abs_path,
+        path: relative_path,
         name,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::common::tests::temp_vault;
+    use super::*;
+
+    #[test]
+    fn canvas_paths_must_be_vault_relative() {
+        let (root, state) = temp_vault();
+        assert_eq!(
+            resolve_canvas_path("Boards/page.canvas", &state).unwrap(),
+            root.join("Boards/page.canvas")
+        );
+        assert!(resolve_canvas_path("../outside.canvas", &state).is_err());
+        assert!(resolve_canvas_path(
+            &root.join("outside.canvas").to_string_lossy(),
+            &state
+        )
+        .is_err());
+    }
 }

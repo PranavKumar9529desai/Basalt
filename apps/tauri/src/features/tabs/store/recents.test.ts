@@ -9,30 +9,24 @@ import {
 
 describe("pushRecentPath", () => {
   it("pushes opened notes newest-first", () => {
-    expect(pushRecentPath(["/vault/a.md"], "/vault/b.md")).toEqual([
-      "/vault/b.md",
-      "/vault/a.md",
-    ]);
+    expect(pushRecentPath(["a.md"], "b.md")).toEqual(["b.md", "a.md"]);
   });
 
   it("moves a re-opened duplicate to the front", () => {
     expect(
-      pushRecentPath(
-        ["/vault/a.md", "/vault/b.md", "/vault/c.md"],
-        "/vault/b.md",
-      ),
-    ).toEqual(["/vault/b.md", "/vault/a.md", "/vault/c.md"]);
+      pushRecentPath(["a.md", "b.md", "c.md"], "b.md"),
+    ).toEqual(["b.md", "a.md", "c.md"]);
   });
 
   it("bounds the list at the LRU maximum", () => {
     const full = Array.from(
       { length: DEFAULT_RECENT_QUOTAS.md },
-      (_, i) => `/vault/${i}.md`,
+      (_, i) => `${i}.md`,
     );
-    const next = pushRecentPath(full, "/vault/new.md");
+    const next = pushRecentPath(full, "new.md");
     expect(next).toHaveLength(DEFAULT_RECENT_QUOTAS.md);
-    expect(next[0]).toBe("/vault/new.md");
-    expect(next).not.toContain(`/vault/${DEFAULT_RECENT_QUOTAS.md - 1}.md`);
+    expect(next[0]).toBe("new.md");
+    expect(next).not.toContain(`${DEFAULT_RECENT_QUOTAS.md - 1}.md`);
   });
 });
 
@@ -40,14 +34,14 @@ describe("pruneRecentPaths", () => {
   it("drops notes that no longer exist", () => {
     expect(
       pruneRecentPaths(
-        ["/vault/a.md", "/vault/gone.md", "/vault/b.md"],
-        ["/vault/a.md", "/vault/b.md"],
+        ["a.md", "gone.md", "b.md"],
+        ["a.md", "b.md"],
       ),
-    ).toEqual(["/vault/a.md", "/vault/b.md"]);
+    ).toEqual(["a.md", "b.md"]);
   });
 
   it("keeps every entry when all files still exist", () => {
-    const paths = ["/vault/a.md", "/vault/b.md"];
+    const paths = ["a.md", "b.md"];
     expect(pruneRecentPaths(paths, paths)).toEqual(paths);
   });
 });
@@ -56,15 +50,22 @@ describe("useRecentsStore", () => {
   it("records opens newest-first and clears the list", () => {
     useRecentsStore.setState({ paths: [] });
 
-    useRecentsStore.getState().pushRecent("/vault/a.md");
-    useRecentsStore.getState().pushRecent("/vault/b.md");
+    useRecentsStore.getState().pushRecent("a.md");
+    useRecentsStore.getState().pushRecent("b.md");
 
     expect(useRecentsStore.getState().paths).toEqual([
-      "/vault/b.md",
-      "/vault/a.md",
+      "b.md",
+      "a.md",
     ]);
 
     useRecentsStore.getState().clearRecents();
     expect(useRecentsStore.getState().paths).toEqual([]);
+  });
+  it("migrates persisted paths within the active vault root", () => {
+    useRecentsStore.setState({
+      paths: ["/vault/a.md", "/other/b.md", "notes\\c.md"],
+    });
+    useRecentsStore.getState().normalizePathsForVault("/vault");
+    expect(useRecentsStore.getState().paths).toEqual(["a.md", "notes/c.md"]);
   });
 });

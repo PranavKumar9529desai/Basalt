@@ -30,9 +30,9 @@ export function useCanvasModals({ scene }: UseCanvasModalsOptions) {
   );
 
   const handleSelectAsset = useCallback(
-    (asset: { rel_path: string; abs_path: string; file_type: string }) => {
+    (asset: { path: string; file_type: string }) => {
       addFileNode(
-        asset.rel_path || asset.abs_path,
+        asset.path,
         asset.file_type === "image"
           ? "image"
           : asset.file_type === "audio"

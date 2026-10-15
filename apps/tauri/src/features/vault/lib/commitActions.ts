@@ -1,5 +1,4 @@
 import type { FileNode } from "@workspace/ui/components/file-tree";
-import { getVaultRelativePath } from "@workspace/ui";
 import type { FlatTreeNode } from "../types";
 import type { UseVaultMutationsReturn } from "../hooks/useVaultMutations";
 import type { RenameTarget, VaultNoteController } from "./types";
@@ -11,7 +10,7 @@ export interface CommitActionsDeps {
     baseParent: string | undefined,
   ) => {
     leaf: string;
-    parentRelPath: string;
+    parentPath: string;
     isFolder: boolean;
   } | null;
   resolveRenameName: (
@@ -19,8 +18,7 @@ export interface CommitActionsDeps {
     targetName: string,
     isFolder: boolean,
   ) => string;
-  vaultPath: string | null;
-  openFolder: (relPath: string) => void;
+  openFolder: (path: string) => void;
   refreshTree: () => Promise<void>;
   editor: VaultNoteController;
   treeNodes: FlatTreeNode[];
@@ -29,12 +27,12 @@ export interface CommitActionsDeps {
 
 export interface CommitActions {
   handleCommitEdit: (
-    node: FileNode & { parentRelPath?: string },
+    node: FileNode & { parentPath?: string },
     newName: string,
   ) => Promise<void>;
   handleCancelEdit: () => void;
   handleCommitRename: (
-    node: FileNode & { parentRelPath?: string },
+    node: FileNode & { parentPath?: string },
     newName: string,
   ) => Promise<void>;
   handleCancelRename: () => void;
@@ -50,7 +48,6 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
     mutations,
     parseInlineName,
     resolveRenameName,
-    vaultPath,
     openFolder,
     refreshTree,
     editor,
@@ -59,29 +56,26 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
   } = deps;
 
   const handleCommitEdit = async (
-    node: FileNode & { parentRelPath?: string },
+    node: FileNode & { parentPath?: string },
     newName: string,
   ) => {
     mutations.clearGhost();
-    const parsed = parseInlineName(newName, node.parentRelPath);
+    const parsed = parseInlineName(newName, node.parentPath);
     if (!parsed) return;
-    const { leaf, parentRelPath, isFolder } = parsed;
+    const { leaf, parentPath, isFolder } = parsed;
 
     if (isFolder || node.isFolder) {
-      const folderPath = await mutations.createFolder(leaf, parentRelPath);
-      if (folderPath && vaultPath) {
-        const relPath = getVaultRelativePath(vaultPath, folderPath);
-        if (relPath && relPath !== folderPath) openFolder(relPath);
-      }
+      const folderPath = await mutations.createFolder(leaf, parentPath);
+      if (folderPath) openFolder(folderPath);
       await refreshTree();
     } else {
       const result = await mutations.createNote(
         leaf,
-        parentRelPath || undefined,
+        parentPath || undefined,
       );
       if (result)
         void editor.loadNote({ name: result.name, path: result.path });
-      if (parentRelPath) openFolder(parentRelPath);
+      if (parentPath) openFolder(parentPath);
       await refreshTree();
     }
   };
@@ -95,7 +89,7 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
   // same-parent rename routed to the caller's orchestrator (which decides
   // rename_note vs rename_path and repoints open tabs).
   const handleCommitRename = async (
-    node: FileNode & { parentRelPath?: string },
+    node: FileNode & { parentPath?: string },
     newName: string,
   ) => {
     const trimmed = newName.trim();

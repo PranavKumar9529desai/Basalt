@@ -9,14 +9,14 @@ use basalt_types::{stem_of, FileResult};
 /// Operates entirely in RAM on the paths already held in the vault arena.
 pub struct NucleoScorer {
     matcher: Matcher,
-    /// Each item is (absolute_path, title) — title is the filename stem.
+    /// Each item is (vault-relative path, title) — title is the filename stem.
     items: Vec<(String, String)>,
-    /// O(1) membership check for deduplication.
+    /// O(1) membership check for canonical vault-relative paths.
     path_set: HashSet<String>,
 }
 
 impl NucleoScorer {
-    /// Create a scorer from a list of absolute paths.
+    /// Create a scorer from canonical vault-relative paths.
     /// Titles are derived automatically as the filename stem.
     pub fn new(paths: Vec<String>) -> Self {
         let items = paths
@@ -34,10 +34,9 @@ impl NucleoScorer {
         }
     }
 
-    /// Score all items against `query` and return top `limit` results.
-    /// Scores against the title (filename stem) for best UX.
-    /// If `query` is empty, returns the first `limit` items with score 0.
-    /// Score all items against `query` and return top `limit` results.
+    /// Score all items against `query` and return top `limit` results with their
+    /// canonical vault-relative paths. Scores use the title (filename stem).
+    /// An empty query returns the first `limit` items with score 0.
     ///
     /// Implements ADR-035 Two-Stage Scoring:
     /// - Stage 1 (Score Only): Evaluates candidates with `pattern.score`,
@@ -143,8 +142,8 @@ impl NucleoScorer {
         results
     }
 
-    /// Add a new path with provided title (falls back to stem if title is empty).
-    /// No-op if path already present.
+    /// Add a canonical vault-relative path with a title (falls back to its stem if empty).
+    /// No-op if the path is already present.
     pub fn add_item(&mut self, path: String, title: String) {
         if self.path_set.contains(&path) {
             return;
@@ -158,7 +157,7 @@ impl NucleoScorer {
         self.items.push((path, resolved));
     }
 
-    /// Remove a path. No-op if not present.
+    /// Remove a canonical vault-relative path. No-op if it is not present.
     pub fn remove_item(&mut self, path: &str) {
         if self.path_set.remove(path) {
             self.items.retain(|(p, _)| p != path);
@@ -173,9 +172,9 @@ mod tests {
     #[test]
     fn test_fuzzy_match_finds_best() {
         let paths = vec![
-            "/vault/rust-notes/borrow-checker.md".to_string(),
-            "/vault/daily/2026-04-01.md".to_string(),
-            "/vault/projects/basalt.md".to_string(),
+            "rust-notes/borrow-checker.md".to_string(),
+            "daily/2026-04-01.md".to_string(),
+            "projects/basalt.md".to_string(),
         ];
         let mut scorer = NucleoScorer::new(paths);
         let results = scorer.search("borrow", 5);
@@ -185,7 +184,7 @@ mod tests {
 
     #[test]
     fn test_empty_query_returns_top_items() {
-        let paths = vec!["/a.md".to_string(), "/b.md".to_string()];
+        let paths = vec!["a.md".to_string(), "b.md".to_string()];
         let mut scorer = NucleoScorer::new(paths);
         let results = scorer.search("", 5);
         assert_eq!(results.len(), 2);
@@ -194,29 +193,29 @@ mod tests {
 
     #[test]
     fn test_add_and_remove_item() {
-        let mut scorer = NucleoScorer::new(vec!["/a.md".to_string()]);
-        scorer.add_item("/b.md".to_string(), "b".to_string());
+        let mut scorer = NucleoScorer::new(vec!["a.md".to_string()]);
+        scorer.add_item("b.md".to_string(), "b".to_string());
         let results = scorer.search("b", 5);
-        assert!(results.iter().any(|r| r.path == "/b.md"));
+        assert!(results.iter().any(|r| r.path == "b.md"));
 
-        scorer.remove_item("/b.md");
+        scorer.remove_item("b.md");
         let results = scorer.search("b", 5);
-        assert!(!results.iter().any(|r| r.path == "/b.md"));
+        assert!(!results.iter().any(|r| r.path == "b.md"));
     }
 
     #[test]
     fn test_add_item_uses_provided_title() {
         let mut scorer = NucleoScorer::new(vec![]);
-        scorer.add_item("/vault/my-note.md".to_string(), "Custom Title".to_string());
+        scorer.add_item("my-note.md".to_string(), "Custom Title".to_string());
         let results = scorer.search("custom", 5);
         assert!(results.iter().any(|r| r.title == "Custom Title"));
     }
     #[test]
     fn test_indices_reconstruct_query_chars() {
         let paths = vec![
-            "/vault/rust-notes/borrow-checker.md".to_string(),
-            "/vault/daily/2026-04-01.md".to_string(),
-            "/vault/projects/basalt.md".to_string(),
+            "rust-notes/borrow-checker.md".to_string(),
+            "daily/2026-04-01.md".to_string(),
+            "projects/basalt.md".to_string(),
         ];
         let mut scorer = NucleoScorer::new(paths);
 
@@ -247,7 +246,7 @@ mod tests {
 
     #[test]
     fn test_zero_limit_returns_empty() {
-        let paths = vec!["/vault/note.md".to_string()];
+        let paths = vec!["note.md".to_string()];
         let mut scorer = NucleoScorer::new(paths);
         assert!(scorer.search("note", 0).is_empty());
         assert!(scorer.search("", 0).is_empty());
@@ -255,7 +254,7 @@ mod tests {
 
     #[test]
     fn test_bounded_top_k_selection() {
-        let paths: Vec<String> = (0..100).map(|i| format!("/vault/item_{i:03}.md")).collect();
+        let paths: Vec<String> = (0..100).map(|i| format!("item_{i:03}.md")).collect();
         let mut scorer = NucleoScorer::new(paths);
         let results = scorer.search("item_05", 5);
         assert!(!results.is_empty());
@@ -270,8 +269,8 @@ mod tests {
     #[test]
     fn test_non_ascii_indices_correctness() {
         let paths = vec![
-            "/vault/café-notes.md".to_string(),
-            "/vault/resume.md".to_string(),
+            "café-notes.md".to_string(),
+            "resume.md".to_string(),
         ];
         let mut scorer = NucleoScorer::new(paths);
         let results = scorer.search("notes", 5);

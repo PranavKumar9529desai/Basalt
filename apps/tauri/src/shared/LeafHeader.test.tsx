@@ -5,8 +5,8 @@ import { LeafHeader } from "./LeafHeader";
 import { createLeaf, useTabsStore } from "../features/tabs";
 
 const tab: ViewTabInfo = {
-  id: "tab:/vault/Notes/DSA/Binary Search.md",
-  path: "/vault/Notes/DSA/Binary Search.md",
+  id: "tab:Notes/DSA/Binary Search.md",
+  path: "Notes/DSA/Binary Search.md",
   title: "Binary Search.md",
 };
 
@@ -22,7 +22,7 @@ describe("LeafHeader", () => {
   });
 
   it("renders the header controls and centered title", () => {
-    render(<LeafHeader tab={tab} vaultPath="/vault" canRename />);
+    render(<LeafHeader tab={tab} canRename />);
 
     expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Forward" })).toBeInTheDocument();
@@ -38,11 +38,11 @@ describe("LeafHeader", () => {
 
   it("hides the drawing extension in the title (.excalidraw.md → base name)", () => {
     const drawTab: ViewTabInfo = {
-      id: "tab:/vault/Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
-      path: "/vault/Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
+      id: "tab:Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
+      path: "Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
       title: "Drawing 2026-09-06 18.21.42.excalidraw.md",
     };
-    render(<LeafHeader tab={drawTab} vaultPath="/vault" canRename />);
+    render(<LeafHeader tab={drawTab} canRename />);
 
     expect(
       screen.getByText("Excalidraw / Drawing 2026-09-06 18.21.42"),
@@ -52,18 +52,17 @@ describe("LeafHeader", () => {
   it("enters title edit mode on click and commits a rename on Enter", async () => {
     const renameNote = vi.fn().mockResolvedValue({
       ok: true as const,
-      path: "/vault/Board/Renamed.canvas",
+      path: "Board/Renamed.canvas",
     });
     const canvasTab: ViewTabInfo = {
-      id: "tab:/vault/Board/Whiteboard.canvas",
-      path: "/vault/Board/Whiteboard.canvas",
+      id: "tab:Board/Whiteboard.canvas",
+      path: "Board/Whiteboard.canvas",
       title: "Whiteboard.canvas",
       viewType: "canvas",
     };
     render(
       <LeafHeader
         tab={canvasTab}
-        vaultPath="/vault"
         canRename
         renameNote={renameNote}
       />,
@@ -79,15 +78,15 @@ describe("LeafHeader", () => {
     await screen.findByText("Board / Whiteboard");
     expect(renameNote).toHaveBeenCalledWith(
       {
-        id: "tab:/vault/Board/Whiteboard.canvas",
-        path: "/vault/Board/Whiteboard.canvas",
+        id: "tab:Board/Whiteboard.canvas",
+        path: "Board/Whiteboard.canvas",
       },
       "Renamed",
     );
   });
 
   it("stays display-only without canRename (Shell gates markdown/graph)", () => {
-    render(<LeafHeader tab={tab} vaultPath="/vault" canRename={false} />);
+    render(<LeafHeader tab={tab} canRename={false} />);
     expect(
       screen.queryByRole("button", { name: "Rename DSA / Binary Search" }),
     ).not.toBeInTheDocument();
@@ -96,16 +95,16 @@ describe("LeafHeader", () => {
 
   it("handles back and forward navigation clicks when history is present", () => {
     const tabWithHistory: ViewTabInfo = {
-      id: "tab:/vault/Notes/B.md",
-      path: "/vault/Notes/B.md",
+      id: "tab:Notes/B.md",
+      path: "Notes/B.md",
       title: "B.md",
     };
 
     useTabsStore.setState({
       tabs: {
-        "tab:/vault/Notes/B.md": {
-          id: "tab:/vault/Notes/B.md",
-          path: "/vault/Notes/B.md",
+        "tab:Notes/B.md": {
+          id: "tab:Notes/B.md",
+          path: "Notes/B.md",
           title: "B.md",
           viewType: "markdown",
           isPinned: true,
@@ -115,13 +114,13 @@ describe("LeafHeader", () => {
           lastAccessedAt: 100,
           history: [
             {
-              path: "/vault/Notes/A.md",
+              path: "Notes/A.md",
               title: "A.md",
               viewType: "markdown",
               timestamp: 100,
             },
             {
-              path: "/vault/Notes/B.md",
+              path: "Notes/B.md",
               title: "B.md",
               viewType: "markdown",
               timestamp: 101,
@@ -132,14 +131,14 @@ describe("LeafHeader", () => {
       },
     });
 
-    render(<LeafHeader tab={tabWithHistory} vaultPath="/vault" canRename />);
+    render(<LeafHeader tab={tabWithHistory} canRename />);
 
     const backBtn = screen.getByRole("button", { name: "Back" });
     expect(backBtn).not.toBeDisabled();
     backBtn.click();
 
-    const updatedTab = useTabsStore.getState().tabs["tab:/vault/Notes/B.md"];
+    const updatedTab = useTabsStore.getState().tabs["tab:Notes/B.md"];
     expect(updatedTab.historyIndex).toBe(0);
-    expect(updatedTab.path).toBe("/vault/Notes/A.md");
+    expect(updatedTab.path).toBe("Notes/A.md");
   });
 });

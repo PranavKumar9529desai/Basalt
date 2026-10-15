@@ -9,7 +9,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
-import { getVaultRelativePath, segmentsOf, stemOf } from "@workspace/ui";
+import { segmentsOf, stemOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -51,13 +51,11 @@ import { collectLeaves, findLeafByTab, useTabsStore } from "../features/tabs";
  */
 export function LeafHeader({
   tab,
-  vaultPath,
   canRename,
   canToggleMode = true,
   renameNote,
 }: {
   tab: ViewTabInfo;
-  vaultPath: string | null;
   canRename: boolean;
   canToggleMode?: boolean;
   renameNote?: (
@@ -103,8 +101,7 @@ export function LeafHeader({
       const reg = viewRegistry.get(viewType);
       return [reg?.name ?? tab.title ?? viewType];
     }
-    const relative = getVaultRelativePath(vaultPath, tab.path);
-    return segmentsOf(relative);
+    return segmentsOf(tab.path);
   })();
   const lastPart = titleParts[titleParts.length - 1] ?? "";
   const nameStem = stemOf(lastPart) || lastPart;
@@ -112,7 +109,6 @@ export function LeafHeader({
     titleParts.length >= 2
       ? `${titleParts[titleParts.length - 2]} / ${nameStem}`
       : nameStem;
-  const relativePath = getVaultRelativePath(vaultPath, tab.path);
 
   const close = () => setOpen(false);
 
@@ -198,7 +194,7 @@ export function LeafHeader({
                     {entry.title}
                   </span>
                   <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
-                    {getVaultRelativePath(vaultPath, entry.path)}
+                    {entry.path}
                   </span>
                 </ContextMenuItem>
               ))}
@@ -263,7 +259,7 @@ export function LeafHeader({
                     {entry.title}
                   </span>
                   <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
-                    {getVaultRelativePath(vaultPath, entry.path)}
+                    {entry.path}
                   </span>
                 </ContextMenuItem>
               ))}
@@ -374,7 +370,7 @@ export function LeafHeader({
                   </ContextMenuItem>
                   <ContextMenuItem
                     onClick={() =>
-                      copyText(`[${displayTitle}](${relativePath})`)
+                      copyText(`[${displayTitle}](${tab.path})`)
                     }
                   >
                     <span className="inline-flex min-w-4 items-center justify-center">

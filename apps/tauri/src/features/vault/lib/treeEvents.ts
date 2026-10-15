@@ -87,7 +87,7 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
       },
       visibleNodes,
     );
-    toggleFolder(node.relPath);
+    toggleFolder(node.path);
   };
 
   const onTreeContextMenu = (node: FlatTreeNode, e: ReactMouseEvent) => {

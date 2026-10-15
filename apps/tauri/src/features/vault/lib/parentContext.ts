@@ -4,16 +4,16 @@ import type { FlatTreeNode } from "../types";
  * (folders create inside themselves, files inside their parent) and the new
  * node's depth. Pure core of the controller's `deriveParentContext`. */
 export function parentContextFor(node: FlatTreeNode): {
-  parentRelPath: string;
+  parentPath: string;
   depth: number;
 } {
   const isFolder = node.kind === "folder";
-  const parentRelPath = isFolder
-    ? node.relPath
+  const parentPath = isFolder
+    ? node.path
     : (() => {
-        const lastSlash = node.relPath.lastIndexOf("/");
-        return lastSlash === -1 ? "" : node.relPath.slice(0, lastSlash);
+        const lastSlash = node.path.lastIndexOf("/");
+        return lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
       })();
   const parentDepth = isFolder ? node.depth : Math.max(0, node.depth - 1);
-  return { parentRelPath, depth: parentDepth + 1 };
+  return { parentPath, depth: parentDepth + 1 };
 }

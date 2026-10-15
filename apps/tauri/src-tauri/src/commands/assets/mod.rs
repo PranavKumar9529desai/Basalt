@@ -1,6 +1,6 @@
 //! Asset management: list, audit, cleanup, reorganize, and save attachments.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use serde::Serialize;
 use tauri::State;
@@ -29,10 +29,8 @@ pub struct ReorganizeResult {
 #[derive(Serialize)]
 /// Result of saving a binary attachment to the vault.
 pub struct SaveAttachmentResult {
-    /// Vault-relative path, e.g. `"_attachments/image.png"`.
-    pub rel_path: String,
-    /// Absolute path on disk.
-    pub abs_path: String,
+    /// Canonical vault-relative path, e.g. `"_attachments/image.png"`.
+    pub path: String,
     /// Filename written (may differ from input due to collision handling).
     pub name: String,
 }
@@ -69,9 +67,8 @@ pub struct CleanupResult {
 /// Safety contract — cleanup NEVER breaks a note's references:
 /// - Only assets with zero `embeds_by`/`linked_by` references are deleted;
 ///   a referenced asset is never removed, even as a byte-identical duplicate.
-/// - Within a same-`content_hash` group where no copy is referenced, exactly
-///   one copy (shortest `rel_path`) is kept so cleanup never destroys the
-///   last remaining copy of an asset.
+/// - Within a same-content-hash group where no copy is referenced, exactly
+///   one copy (shortest path) is kept so cleanup never destroys the last copy.
 ///
 /// Front-end must refresh the asset list after calling this.
 #[tauri::command]
@@ -81,12 +78,13 @@ pub fn cleanup_assets(state: State<AppState>) -> AppResult<CleanupResult> {
 
 /// Testable core of `cleanup_assets` (no `tauri::State`).
 fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
-    let _vault_path = state
+    let vault_root_str = state
         .vault_path
         .read()
         .map_err(|_| AppError::LockPoisoned("vault path"))?
         .clone()
         .ok_or(AppError::NoVault)?;
+    let vault_root = Path::new(&vault_root_str);
 
     let mut orphans_deleted: u32 = 0;
     let mut duplicates_deleted: u32 = 0;
@@ -112,34 +110,32 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
             }
         }
 
-        // One keeper per unreferenced duplicate group (shortest rel_path).
+        // One keeper per unreferenced duplicate group (shortest path).
         let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new();
         for group in hash_groups.values().filter(|g| g.len() > 1) {
             let referenced = group
                 .iter()
                 .any(|a| !a.embeds_by.is_empty() || !a.linked_by.is_empty());
             if referenced {
-                // Content survives in the referenced copy(ies); every
-                // unreferenced member is a spare copy and safe to delete.
                 continue;
             }
             let keeper = group
                 .iter()
-                .min_by(|a, b| a.rel_path.cmp(&b.rel_path))
+                .min_by(|a, b| a.path.cmp(&b.path))
                 .expect("group is non-empty");
-            keep.insert(keeper.abs_path.clone());
+            keep.insert(keeper.path.clone());
         }
 
         let mut out: Vec<(String, bool)> = Vec::new();
         for asset in &all_assets {
             let referenced = !asset.embeds_by.is_empty() || !asset.linked_by.is_empty();
-            if referenced || keep.contains(&asset.abs_path) {
+            if referenced || keep.contains(&asset.path) {
                 continue;
             }
             let is_duplicate = hash_groups
                 .get(&asset.content_hash)
                 .is_some_and(|g| g.len() > 1);
-            out.push((asset.abs_path.clone(), !is_duplicate));
+            out.push((asset.path.clone(), !is_duplicate));
         }
         out
     };
@@ -150,7 +146,7 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
             state,
             &to_delete
                 .iter()
-                .map(|(p, _)| PathBuf::from(p))
+                .map(|(path, _)| vault_root.join(path))
                 .collect::<Vec<_>>(),
         );
 
@@ -159,9 +155,9 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
 
-        for (abs_path, is_orphan) in &to_delete {
-            if std::fs::remove_file(abs_path).is_ok() {
-                vault.asset_index.remove(abs_path);
+        for (path, is_orphan) in &to_delete {
+            if std::fs::remove_file(vault_root.join(path)).is_ok() {
+                vault.asset_index.remove(path);
                 if *is_orphan {
                     orphans_deleted += 1;
                 } else {
@@ -190,14 +186,12 @@ mod tests {
         use basalt_vault::asset_index::AssetInfo;
 
         let (root, state) = temp_vault();
-        let b_str = root.join("b.md").to_string_lossy().to_string();
+        let b_str = "b.md".to_string();
 
         let add_asset = |name: &str, hash: &str, embeds_by: Vec<String>| {
-            let abs = root.join(name).to_string_lossy().to_string();
             std::fs::write(root.join(name), [0x89u8]).unwrap();
             state.vault.write().unwrap().asset_index.upsert(AssetInfo {
-                rel_path: name.into(),
-                abs_path: abs,
+                path: name.into(),
                 file_name: name.into(),
                 file_type: basalt_vault::asset_index::FileType::Image,
                 mime_type: "image/png".into(),

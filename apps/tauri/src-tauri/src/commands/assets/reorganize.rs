@@ -66,7 +66,7 @@ fn reorganize_assets_impl(
     };
 
     // Helper: extract the embedding note stem from asset.embeds_by.
-    // Returns (note_stem, note_abs_path) or None.
+    // Returns (note_stem, note_path) or None.
     let note_from_embeds = |embeds: &[String]| -> Option<(String, String)> {
         if embeds.is_empty() {
             return None;
@@ -114,7 +114,7 @@ fn reorganize_assets_impl(
             }
             "by_type" => base_dir.join(type_dir_for(&ext_of(&asset.file_name))),
             "by_date" => {
-                let (y, m, _d) = file_mtime_date(std::path::Path::new(&asset.abs_path));
+                let (y, m, _d) = file_mtime_date(&vault_root.join(&asset.path));
                 base_dir.join(format!("{y:04}-{m:02}"))
             }
             _ => base_dir.clone(), // "flat"
@@ -144,7 +144,7 @@ fn reorganize_assets_impl(
                 note_stem
             }
             "{date}-{original_name}" => {
-                let (y, m, d) = file_mtime_date(std::path::Path::new(&asset.abs_path));
+                let (y, m, d) = file_mtime_date(&vault_root.join(&asset.path));
                 let original_stem = Path::new(&asset.file_name)
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -162,12 +162,11 @@ fn reorganize_assets_impl(
         }
     };
 
-    // Phase 1: Plan moves — compute (old_abs, target_dir, target_stem, ext)
-    // for assets whose current location differs from the target.
+    // Phase 1: Plan moves using absolute paths only for filesystem operations.
     struct PlannedMove {
-        old_abs: String,
-        new_abs: String,
-        new_rel: String,
+        old_path: String,
+        new_path: String,
+        new_abs: PathBuf,
     }
 
     let all_assets: Vec<AssetInfo> = {
@@ -179,7 +178,7 @@ fn reorganize_assets_impl(
     };
 
     let mut planned: Vec<PlannedMove> = Vec::new();
-    let mut claimed: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut claimed: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
     for asset in &all_assets {
         let ext = ext_of(&asset.file_name);
         let target_dir = compute_target_dir(asset);
@@ -191,11 +190,10 @@ fn reorganize_assets_impl(
         let mut final_path = target_dir.join(&final_name);
         let mut counter = 1u32;
         loop {
-            let p_str = final_path.to_string_lossy().to_string();
-            if !final_path.exists() && !claimed.contains(&p_str) {
+            if !final_path.exists() && !claimed.contains(&final_path) {
                 break; // Free slot.
             }
-            if p_str == asset.abs_path {
+            if final_path == vault_root.join(&asset.path) {
                 break; // Already at the target — will be skipped below.
             }
             final_name = format!("{target_stem}-{counter}.{ext}");
@@ -203,24 +201,21 @@ fn reorganize_assets_impl(
             counter += 1;
         }
 
-        let new_abs = final_path.to_string_lossy().to_string();
-        let new_rel = final_path
-            .strip_prefix(&vault_root)
-            .unwrap_or(&final_path)
-            .to_string_lossy()
-            .to_string();
-
         // Skip if already in the correct location.
-        if new_abs == asset.abs_path {
+        if final_path == vault_root.join(&asset.path) {
             continue;
         }
 
-        claimed.insert(new_abs.clone());
+        claimed.insert(final_path.clone());
 
         planned.push(PlannedMove {
-            old_abs: asset.abs_path.clone(),
-            new_abs,
-            new_rel,
+            old_path: asset.path.clone(),
+            new_path: final_path
+                .strip_prefix(&vault_root)
+                .unwrap_or(&final_path)
+                .to_string_lossy()
+                .replace('\\', "/"),
+            new_abs: final_path,
         });
     }
     if planned.is_empty() {
@@ -232,7 +227,7 @@ fn reorganize_assets_impl(
 
     // Phase 2: Execute moves, update asset index.
     let mut files_moved: u32 = 0;
-    let mut moved_pairs: Vec<(String, String)> = Vec::new(); // (old_abs, new_abs)
+    let mut moved_pairs: Vec<(String, String)> = Vec::new(); // (old_path, new_path)
 
     {
         let mut vault = state
@@ -242,25 +237,24 @@ fn reorganize_assets_impl(
 
         for mv in &planned {
             // Ensure target directory exists.
-            let target_dir = Path::new(&mv.new_abs).parent().unwrap_or(&vault_root);
+            let target_dir = mv.new_abs.parent().unwrap_or(&vault_root);
             let _ = std::fs::create_dir_all(target_dir);
 
-            register_self_writes(state, &[PathBuf::from(&mv.old_abs)]);
+            let old_abs = vault_root.join(&mv.old_path);
+            register_self_writes(state, std::slice::from_ref(&old_abs));
 
-            if std::fs::rename(&mv.old_abs, &mv.new_abs).is_err() {
-                // Remove the self-write entry on failure.
+            if std::fs::rename(&old_abs, &mv.new_abs).is_err() {
                 if let Ok(mut guard) = state.self_writes.lock() {
-                    guard.remove(std::path::Path::new(&mv.old_abs));
+                    guard.remove(&old_abs);
                 }
                 continue;
             }
 
             // Update index: remove old entry, insert updated.
-            if let Some(old_info) = vault.asset_index.remove(&mv.old_abs) {
+            if let Some(old_info) = vault.asset_index.remove(&mv.old_path) {
                 let mut updated = old_info;
-                updated.abs_path = mv.new_abs.clone();
-                updated.rel_path = mv.new_rel.clone();
-                updated.file_name = Path::new(&mv.new_abs)
+                updated.path = mv.new_path.clone();
+                updated.file_name = mv.new_abs
                     .file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or(&updated.file_name)
@@ -272,7 +266,7 @@ fn reorganize_assets_impl(
             }
 
             files_moved += 1;
-            moved_pairs.push((mv.old_abs.clone(), mv.new_abs.clone()));
+            moved_pairs.push((mv.old_path.clone(), mv.new_path.clone()));
         }
     }
 
@@ -287,15 +281,9 @@ fn reorganize_assets_impl(
             vault.note_paths()
         };
 
-        for (old_abs, new_abs) in &moved_pairs {
-            let old_path_obj = Path::new(old_abs)
-                .strip_prefix(&vault_root)
-                .unwrap_or(Path::new(old_abs));
-            let new_path_obj = Path::new(new_abs)
-                .strip_prefix(&vault_root)
-                .unwrap_or(Path::new(new_abs));
-            let old_target = strip_asset_ext(old_path_obj);
-            let new_target = strip_asset_ext(new_path_obj);
+        for (old_path, new_path) in &moved_pairs {
+            let old_target = strip_asset_ext(Path::new(old_path));
+            let new_target = strip_asset_ext(Path::new(new_path));
 
             for note_path in &candidates {
                 let Ok(content) = std::fs::read_to_string(note_path) else {

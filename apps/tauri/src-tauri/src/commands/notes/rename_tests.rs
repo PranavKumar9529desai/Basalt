@@ -121,21 +121,17 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
 
     let (root, state) = temp_vault();
     let b_str = root.join("b.md").to_string_lossy().to_string();
-    let old_abs = root.join("b.md");
 
     // Create _attachments/b/logo.png (simulating by_note org).
     let attach_dir = root.join("_attachments").join("b");
     std::fs::create_dir_all(&attach_dir).unwrap();
     let png_path = attach_dir.join("logo.png");
     std::fs::write(&png_path, [0x89u8, 0x50, 0x4E, 0x47]).unwrap(); // PNG magic bytes
-    let attach_abs = png_path.to_string_lossy().to_string();
     let attach_rel = "_attachments/b/logo.png".to_string();
     let embed_target = "_attachments/b/logo".to_string();
 
-    // Register the asset in the index with embeds_by referencing note B.
     state.vault.write().unwrap().asset_index.upsert(AssetInfo {
-        rel_path: attach_rel.clone(),
-        abs_path: attach_abs.clone(),
+        path: attach_rel.clone(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
         mime_type: "image/png".into(),
@@ -143,7 +139,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         content_hash: "test123".into(),
         width: None,
         height: None,
-        embeds_by: vec![old_abs.to_string_lossy().to_string()],
+        embeds_by: vec!["b.md".into()],
         linked_by: vec![],
     });
 

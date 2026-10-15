@@ -6,7 +6,7 @@ import { ttiMark } from "../app-shell/tti";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
 import { initWorkspacePins } from "../features/editor";
 import { initSettings } from "../features/settings";
-import { restoreTabWorkspace } from "../features/tabs";
+import { restoreTabWorkspace, useRecentsStore } from "../features/tabs";
 import { decodeBinaryTree } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/")({
     const bootPromise = invoke<BootResult>("boot");
     const treePromise = loadTreeSeed();
     // Fire the loopback media-server fetch in parallel — off the TTI path.
-    // Linux embeds need the URL before first paint; other platforms no-op.
+    // Vault embeds use relative paths resolved by the active root on Rust.
     void ensureMediaServerUrl();
     const boot = await bootPromise;
     const tree = await treePromise;
@@ -48,7 +48,10 @@ export const Route = createFileRoute("/")({
     // forced a second full render inside the Shell-committed → first-paint
     // window of the TTI tail. Hydrating here makes the first commit final.
     initSettings(boot.settings);
-    restoreTabWorkspace({ workspace: boot.workspace });
+    restoreTabWorkspace({ workspace: boot.workspace, vaultPath: boot.vault_path ?? undefined });
+    if (boot.vault_path) {
+      useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
+    }
     initWorkspacePins(boot.workspace?.pinnedCommands);
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();

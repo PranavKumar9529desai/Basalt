@@ -22,8 +22,7 @@ function seedTree(): FlatTreeNode[] {
   return [
     {
       name: "note.md",
-      path: "/vault/note.md",
-      relPath: "note.md",
+      path: "note.md",
       kind: "file" as FlatTreeNode["kind"],
       depth: 0,
       childCount: 0,

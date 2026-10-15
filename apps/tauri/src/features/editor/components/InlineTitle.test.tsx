@@ -18,14 +18,14 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     resolveViewType: async () => "markdown",
     renameNote: vi
       .fn()
-      .mockResolvedValue({ ok: true as const, path: "/vault/note.md" }),
+      .mockResolvedValue({ ok: true as const, path: "note.md" }),
     ...overrides,
   };
 }
 
 const tab: ViewTabInfo = {
-  id: "tab:/vault/Note.md",
-  path: "/vault/Note.md",
+  id: "tab:Note.md",
+  path: "Note.md",
   title: "Note",
 };
 
@@ -36,7 +36,7 @@ describe("InlineTitle", () => {
 
   it("renders the live note title (prefers getTabInfo after a rename)", () => {
     const services = makeServices({
-      getTabInfo: () => ({ path: "/vault/Renamed.md", title: "Renamed" }),
+      getTabInfo: () => ({ path: "Renamed.md", title: "Renamed" }),
     });
     render(<InlineTitle tab={tab} services={services} />);
     expect(screen.getByRole("button").textContent).toBe("Renamed");
@@ -71,11 +71,11 @@ describe("InlineTitle", () => {
   it("commits a rename on Enter and returns to display mode", async () => {
     const renameNote = vi
       .fn()
-      .mockResolvedValue({ ok: true as const, path: "/vault/Renamed.md" });
+      .mockResolvedValue({ ok: true as const, path: "Renamed.md" });
     let liveTitle = "Note";
     const services = makeServices({
       renameNote,
-      getTabInfo: () => ({ path: "/vault/Renamed.md", title: liveTitle }),
+      getTabInfo: () => ({ path: "Renamed.md", title: liveTitle }),
     });
     render(<InlineTitle tab={tab} services={services} />);
     fireEvent.click(screen.getByRole("button"));
@@ -113,7 +113,7 @@ describe("InlineTitle", () => {
         ok: false as const,
         error: "a note named 'Renamed' already exists",
       })
-      .mockResolvedValueOnce({ ok: true as const, path: "/vault/Renamed.md" });
+      .mockResolvedValueOnce({ ok: true as const, path: "Renamed.md" });
     let liveTitle = "Note";
     const services = makeServices({
       renameNote,
@@ -177,7 +177,7 @@ describe("InlineTitle", () => {
   it("commits an in-progress rename when the title unmounts (tab switch)", () => {
     const renameNote = vi
       .fn()
-      .mockResolvedValue({ ok: true as const, path: "/vault/Renamed.md" });
+      .mockResolvedValue({ ok: true as const, path: "Renamed.md" });
     const services = makeServices({
       renameNote,
       getTabInfo: () => ({ path: tab.path, title: "Note" }),
@@ -192,7 +192,7 @@ describe("InlineTitle", () => {
     rerender(
       <InlineTitle
         key="tab2"
-        tab={{ id: "tab2", path: "/vault/Other.md", title: "Other" }}
+        tab={{ id: "tab2", path: "Other.md", title: "Other" }}
         services={services}
       />,
     );

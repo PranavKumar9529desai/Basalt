@@ -13,7 +13,7 @@ describe("<StatusBar />", () => {
   it("renders live word count and character count for active note", () => {
     useActiveNoteStore
       .getState()
-      .setActiveNote({ path: "/vault/test.md", name: "test.md" });
+      .setActiveNote({ path: "test.md", name: "test.md" });
     useActiveNoteStore
       .getState()
       .setDocStats({ words: 1250, characters: 8400 });
@@ -26,7 +26,7 @@ describe("<StatusBar />", () => {
   it("shows document totals when the selection is empty", () => {
     useActiveNoteStore
       .getState()
-      .setActiveNote({ path: "/vault/test.md", name: "test.md" });
+      .setActiveNote({ path: "test.md", name: "test.md" });
     useActiveNoteStore.getState().setDocStats({ words: 1250, characters: 8400 });
     useActiveNoteStore.getState().setSelectionStats(null);
 

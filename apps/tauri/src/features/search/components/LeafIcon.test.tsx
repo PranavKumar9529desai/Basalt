@@ -32,29 +32,29 @@ describe("LeafIcon", () => {
   });
 
   it("renders a markdown document icon for markdown paths", () => {
-    const { container } = render(<LeafIcon path="/vault/notes/daily.md" />);
+    const { container } = render(<LeafIcon path="notes/daily.md" />);
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
   });
 
   it("resolves canvas icon for .canvas paths", () => {
-    const { container } = render(<LeafIcon path="/vault/whiteboard.canvas" />);
+    const { container } = render(<LeafIcon path="whiteboard.canvas" />);
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
-    expect(viewRegistry.viewTypeForPath("/vault/whiteboard.canvas")).toBe(
+    expect(viewRegistry.viewTypeForPath("whiteboard.canvas")).toBe(
       "canvas",
     );
   });
 
   it("resolves drawing icon for .excalidraw and .excalidraw.md paths", () => {
-    expect(viewRegistry.viewTypeForPath("/vault/diagram.excalidraw")).toBe(
+    expect(viewRegistry.viewTypeForPath("diagram.excalidraw")).toBe(
       "drawing",
     );
-    expect(viewRegistry.viewTypeForPath("/vault/diagram.excalidraw.md")).toBe(
+    expect(viewRegistry.viewTypeForPath("diagram.excalidraw.md")).toBe(
       "drawing",
     );
     const { container } = render(
-      <LeafIcon path="/vault/diagram.excalidraw.md" />,
+      <LeafIcon path="diagram.excalidraw.md" />,
     );
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe("LeafIcon", () => {
 
   it("honors explicit leafKind over extension", () => {
     const { container } = render(
-      <LeafIcon path="/vault/board.md" leafKind="kanban" />,
+      <LeafIcon path="board.md" leafKind="kanban" />,
     );
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
@@ -70,19 +70,19 @@ describe("LeafIcon", () => {
 
   it("falls back to specialized extension when leafKind is default markdown", () => {
     const { container } = render(
-      <LeafIcon path="/vault/diagram.excalidraw.md" leafKind="markdown" />,
+      <LeafIcon path="diagram.excalidraw.md" leafKind="markdown" />,
     );
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
   });
 
   it("resolves PDF and DOC badges for indexed non-markdown documents", () => {
-    expect(getDocumentBadge("/vault/paper.pdf")).toBe("PDF");
-    expect(getDocumentBadge("/vault/PAPER.PDF")).toBe("PDF");
-    expect(getDocumentBadge("/vault/spec.docx")).toBe("DOC");
-    expect(getDocumentBadge("/vault/deck.pptx")).toBe("DOC");
-    expect(getDocumentBadge("/vault/sheet.xlsx")).toBe("DOC");
-    expect(getDocumentBadge("/vault/notes.odt")).toBe("DOC");
-    expect(getDocumentBadge("/vault/note.md")).toBeNull();
+    expect(getDocumentBadge("paper.pdf")).toBe("PDF");
+    expect(getDocumentBadge("PAPER.PDF")).toBe("PDF");
+    expect(getDocumentBadge("spec.docx")).toBe("DOC");
+    expect(getDocumentBadge("deck.pptx")).toBe("DOC");
+    expect(getDocumentBadge("sheet.xlsx")).toBe("DOC");
+    expect(getDocumentBadge("notes.odt")).toBe("DOC");
+    expect(getDocumentBadge("note.md")).toBeNull();
   });
 });

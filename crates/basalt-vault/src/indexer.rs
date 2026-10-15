@@ -6,8 +6,8 @@ use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_note_path, is_office_doc_path, is_pdf_path,
-    is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind,
+    is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path, is_pdf_path, is_searchable_path,
+    mtime_secs, stem_of, FileMetadata, LeafKind,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -20,16 +20,15 @@ use crate::leaf::classify_leaf;
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
 pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
     let meta = abs_path.metadata().ok()?;
-    let rel_path = abs_path
+    let path = abs_path
         .strip_prefix(vault_root)
-        .ok()
-        .and_then(|s| s.to_str())?
-        .to_string();
+        .ok()?
+        .to_string_lossy()
+        .replace('\\', "/");
     let file_name = abs_path.file_name().and_then(|n| n.to_str())?.to_string();
 
     Some(AssetInfo {
-        rel_path,
-        abs_path: abs_path.to_string_lossy().to_string(),
+        path,
         file_name,
         file_type: infer_file_type(&abs_path.to_string_lossy()),
         mime_type: infer_mime_type(&abs_path.to_string_lossy()).to_string(),
@@ -66,18 +65,19 @@ impl PreparedNote {
         meta
     }
 }
-/// Parallel disk-read + metadata/tag extraction for a batch of note paths
-/// (markdown, canvas, drawing, and PDF). The shared kernel for full indexing,
-/// [`index_directory`], [`incremental_reindex`], and the app's fused boot
-/// indexing and mtime-sync re-indexing. Unreadable paths are skipped.
-pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
+/// Parallel disk-read + metadata/tag extraction for relative note paths
+/// (markdown, canvas, drawing, and PDF). Paths are joined to `vault_root` only
+/// for filesystem access and retained as canonical forward-slash identities.
+/// Unreadable paths are skipped.
+pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNote> {
     paths
         .par_iter()
         .filter_map(|path| {
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-            let path_ref = Path::new(path);
+            let abs_path = vault_root.join(path);
+            let path_ref = abs_path.as_path();
             if is_canvas_path(path_ref) {
-                let content = std::fs::read_to_string(path).ok()?;
+                let content = std::fs::read_to_string(&abs_path).ok()?;
                 let extracted = extract_text_from_json(&content);
                 let content = extracted.join("\n");
                 Some(PreparedNote {
@@ -91,7 +91,7 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
             } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
                 // Standalone `.excalidraw` — tracked as a note (tree/graph),
                 // extension-truth kind, no markdown parsing.
-                let content = std::fs::read_to_string(path).ok().unwrap_or_default();
+                let content = std::fs::read_to_string(&abs_path).ok().unwrap_or_default();
                 let payload = parse_drawing_content(&content);
                 let content = payload.text_elements.join("\n");
                 Some(PreparedNote {
@@ -104,11 +104,11 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                 })
             } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
                 // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
-                let within_cap = std::fs::metadata(path)
+                let within_cap = std::fs::metadata(&abs_path)
                     .map(|m| m.len() <= basalt_doc_text::MAX_DOC_BYTES as u64)
                     .unwrap_or(false);
                 let content = if within_cap {
-                    std::fs::read(path)
+                    std::fs::read(&abs_path)
                         .ok()
                         .and_then(|bytes| basalt_doc_text::extract_text(path_ref, &bytes))
                         .unwrap_or_default()
@@ -124,7 +124,7 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
                     leaf_kind: LeafKind::Markdown,
                 })
             } else {
-                let content = std::fs::read_to_string(path).ok()?;
+                let content = std::fs::read_to_string(&abs_path).ok()?;
                 let mut meta = extract_metadata(&content);
                 // Single source: the content classification rides both fields,
                 // so the reducers' `meta.leaf_kind = Some(note.leaf_kind)`
@@ -156,6 +156,17 @@ pub fn prepare_note_batch(paths: &[String]) -> Vec<PreparedNote> {
         })
         .collect()
 }
+/// Convert a walked filesystem path into its canonical vault-relative identity.
+fn relative_path(path: &Path, vault_root: &Path) -> Option<String> {
+    Some(
+        path.strip_prefix(vault_root)
+            .ok()?
+            .to_string_lossy()
+            .replace('\\', "/"),
+    )
+}
+
+/// Build a vault whose note and asset identities are relative to `path`.
 pub fn index_directory(path: &Path) -> Vault {
     let mut vault = Vault::new();
 
@@ -165,9 +176,9 @@ pub fn index_directory(path: &Path) -> Vault {
     for entry in walker.flatten() {
         if entry.file_type().is_some_and(|ft| ft.is_file()) {
             let entry_path = entry.path();
-            if let Some(path_str) = entry_path.to_str() {
+            if let Some(path_str) = relative_path(entry_path, path) {
                 if is_searchable_path(entry_path) {
-                    note_files.push(path_str.to_string());
+                    note_files.push(path_str);
                 } else if let Some(info) = build_asset_info(entry_path, path) {
                     // Every other file: register in the asset index.
                     vault.asset_index.upsert(info);
@@ -176,9 +187,9 @@ pub fn index_directory(path: &Path) -> Vault {
         }
     }
 
-    // Phase 1: Parallel map (Rayon) across pre-sorted note paths.
+    // Phase 1: Parallel map (Rayon) across pre-sorted relative note paths.
     note_files.sort_unstable();
-    let prepared = prepare_note_batch(&note_files);
+    let prepared = prepare_note_batch(&note_files, path);
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
@@ -191,8 +202,8 @@ pub fn index_directory(path: &Path) -> Vault {
 }
 
 /// Walk `vault_path`, re-parsing only files whose mtime is newer than the
-/// recorded value in `cached_mtimes`.  Also removes documents that no longer
-/// exist on disk.  Returns the updated mtime map.
+/// recorded value in `cached_mtimes`. Paths in the cache and returned mtime
+/// map are canonical vault-relative identities. Also removes vanished files.
 pub fn incremental_reindex(
     vault_path: &Path,
     vault: &mut Vault,
@@ -206,23 +217,22 @@ pub fn incremental_reindex(
         if !entry.file_type().is_some_and(|ft| ft.is_file()) {
             continue;
         }
-        let path = entry.path();
-        let path_str = match path.to_str() {
-            Some(s) => s.to_string(),
-            None => continue,
+        let abs_path = entry.path();
+        let Some(path_str) = relative_path(abs_path, vault_path) else {
+            continue;
         };
 
-        let current_mtime = mtime_secs(path).unwrap_or(0);
+        let current_mtime = mtime_secs(abs_path).unwrap_or(0);
         let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
         new_mtimes.insert(path_str.clone(), current_mtime);
 
-        if is_searchable_path(path) {
+        if is_searchable_path(abs_path) {
             if current_mtime > cached_mtime {
                 notes_to_reindex.push(path_str);
             }
         } else if current_mtime > cached_mtime {
             // Non-note: register/update in asset index if modified.
-            if let Some(info) = build_asset_info(path, vault_path) {
+            if let Some(info) = build_asset_info(abs_path, vault_path) {
                 vault.asset_index.upsert(info);
             }
         }
@@ -230,14 +240,14 @@ pub fn incremental_reindex(
 
     // Phase 1: Parallel map for modified notes (md, canvas, drawing).
     notes_to_reindex.sort_unstable();
-    let prepared = prepare_note_batch(&notes_to_reindex);
+    let prepared = prepare_note_batch(&notes_to_reindex, vault_path);
 
     apply_incremental_updates(vault, &prepared, &new_mtimes, cached_mtimes);
 
     new_mtimes
 }
 
-/// Apply prepared updates and deletions to the in-memory vault.
+/// Apply prepared updates and deletions using canonical vault-relative paths.
 /// Pure in-memory mutations (<1ms), does not perform any disk I/O.
 pub fn apply_incremental_updates(
     vault: &mut Vault,
@@ -253,22 +263,17 @@ pub fn apply_incremental_updates(
 
     // Remove documents that have been deleted since the cache was written.
     for cached_path in cached_mtimes.keys() {
-        if !new_mtimes.contains_key(cached_path) {
-            let p = Path::new(cached_path);
-            if is_note_path(p) {
-                vault.remove_note(cached_path);
-            } else {
-                vault.asset_index.remove(cached_path);
-            }
+        if !new_mtimes.contains_key(cached_path) && is_searchable_path(Path::new(cached_path)) {
+            vault.remove_note(cached_path);
         }
     }
 
-    // Defensive cleanup: if graph/arena contains any document path not present
+    // Defensive cleanup: if graph/arena contains any searchable path not present
     // on disk, remove it even when it's missing from cached_mtimes.
     let stale_paths: Vec<String> = vault
         .arena
         .all_strings()
-        .filter(|p| is_note_path(Path::new(p)))
+        .filter(|p| is_searchable_path(Path::new(p)))
         .filter(|p| !new_mtimes.contains_key(*p))
         .cloned()
         .collect();
@@ -276,19 +281,19 @@ pub fn apply_incremental_updates(
         vault.remove_note(&path);
     }
 
-    // Defensive cleanup: asset index entries not present on disk
+    // Defensive cleanup: assets not present on disk.
     let stale_assets: Vec<String> = vault
         .asset_index
         .iter()
-        .filter(|a| !new_mtimes.contains_key(&a.abs_path))
-        .map(|a| a.abs_path.clone())
+        .filter(|asset| !new_mtimes.contains_key(&asset.path))
+        .map(|asset| asset.path.clone())
         .collect();
-    for abs_path in stale_assets {
-        vault.asset_index.remove(&abs_path);
+    for asset_path in stale_assets {
+        vault.asset_index.remove(&asset_path);
     }
 }
 
-/// Sync incremental note changes and deletions directly to `VaultDb`.
+/// Sync incremental note changes and deletions, keyed by canonical relative paths.
 /// Atomically updates only the modified and deleted rows in <0.5ms.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
@@ -353,13 +358,17 @@ mod tests {
         fs::write(sub_dir.join("c.md"), "No links here").unwrap();
 
         let vault = index_directory(&temp_dir);
-        let id_a = vault.arena.get_id(temp_dir.join("a.md").to_str().unwrap());
-        let id_b = vault.arena.get_id(temp_dir.join("b.md").to_str().unwrap());
-        let id_c = vault.arena.get_id(sub_dir.join("c.md").to_str().unwrap());
+        let id_a = vault.arena.get_id("a.md");
+        let id_b = vault.arena.get_id("b.md");
+        let id_c = vault.arena.get_id("sub/c.md");
 
         assert!(id_a.is_some(), "a.md should be in arena");
         assert!(id_b.is_some(), "b.md should be in arena");
         assert!(id_c.is_some(), "c.md should be in arena");
+        assert!(vault
+            .arena
+            .get_id(temp_dir.join("a.md").to_str().unwrap())
+            .is_none());
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -377,20 +386,14 @@ mod tests {
         let vault = index_directory(&temp_dir);
 
         // note.md should be indexed as a note
-        assert!(vault
-            .arena
-            .get_id(temp_dir.join("note.md").to_str().unwrap())
-            .is_some());
+        assert!(vault.arena.get_id("note.md").is_some());
 
-        // doc.pdf is now searchable (is_searchable_path), so it's in arena, not asset index
-        assert!(vault
-            .arena
-            .get_id(temp_dir.join("doc.pdf").to_str().unwrap())
-            .is_some());
+        // doc.pdf is searchable and therefore stored under its relative identity.
+        assert!(vault.arena.get_id("doc.pdf").is_some());
 
         // image.png should still be in asset index (not searchable)
         let assets: Vec<_> = vault.asset_index.iter().collect();
-        assert!(assets.iter().any(|a| a.abs_path.ends_with("image.png")));
+        assert!(assets.iter().any(|asset| asset.path == "image.png"));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -405,7 +408,7 @@ mod tests {
         let vault = index_directory(&temp_dir);
         let mut mtimes = HashMap::new();
         for path in vault.arena.all_strings() {
-            if let Some(mtime) = mtime_secs(Path::new(path)) {
+            if let Some(mtime) = mtime_secs(&temp_dir.join(path)) {
                 mtimes.insert(path.to_string(), mtime);
             }
         }
@@ -417,9 +420,9 @@ mod tests {
         let mut vault_clone = vault.clone();
         let new_mtimes = incremental_reindex(&temp_dir, &mut vault_clone, &mtimes);
 
-        // new_mtimes should have the key for a.md (full path)
-        let a_md_path = temp_dir.join("a.md").to_str().unwrap().to_string();
-        assert!(new_mtimes.contains_key(&a_md_path));
+        // The mtime cache retains the vault-relative identity.
+        assert!(new_mtimes.contains_key("a.md"));
+        assert!(!new_mtimes.contains_key(temp_dir.join("a.md").to_str().unwrap()));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -434,9 +437,10 @@ mod tests {
             r#"{"nodes":[{"id":"1","type":"text","text":"Hello Canvas","x":0,"y":0}]}"#;
         fs::write(temp_dir.join("board.canvas"), canvas_json).unwrap();
 
-        let paths = vec![temp_dir.join("board.canvas").to_str().unwrap().to_string()];
-        let prepared = prepare_note_batch(&paths);
+        let paths = vec!["board.canvas".to_string()];
+        let prepared = prepare_note_batch(&paths, &temp_dir);
 
+        assert_eq!(prepared[0].path, "board.canvas");
         assert_eq!(prepared.len(), 1);
         assert_eq!(prepared[0].leaf_kind, LeafKind::Canvas);
         assert!(prepared[0].content.contains("Hello Canvas"));
@@ -454,12 +458,9 @@ mod tests {
         let drawing_json = r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"Hello Drawing","isDeleted":false}],"appState":{},"files":{}}"#;
         fs::write(temp_dir.join("sketch.excalidraw"), drawing_json).unwrap();
 
-        let paths = vec![temp_dir
-            .join("sketch.excalidraw")
-            .to_str()
-            .unwrap()
-            .to_string()];
-        let prepared = prepare_note_batch(&paths);
+        let paths = vec!["sketch.excalidraw".to_string()];
+        let prepared = prepare_note_batch(&paths, &temp_dir);
+        assert_eq!(prepared[0].path, "sketch.excalidraw");
         assert_eq!(prepared.len(), 1);
         assert_eq!(prepared[0].leaf_kind, LeafKind::Drawing);
         assert!(prepared[0].content.contains("Hello Drawing"));
@@ -468,12 +469,9 @@ mod tests {
         // Also test .excalidraw.md hybrid format
         let md_drawing = "---\nexcalidraw-plugin: parsed\ntags:\n  - sketch\n---\n\n# Excalidraw Data\n\n## Text Elements\nHello Excalidraw MD ^t1\n\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"Hello Excalidraw MD\"}]}\n```\n";
         fs::write(temp_dir.join("diagram.excalidraw.md"), md_drawing).unwrap();
-        let paths_md = vec![temp_dir
-            .join("diagram.excalidraw.md")
-            .to_str()
-            .unwrap()
-            .to_string()];
-        let prepared_md = prepare_note_batch(&paths_md);
+        let paths_md = vec!["diagram.excalidraw.md".to_string()];
+        let prepared_md = prepare_note_batch(&paths_md, &temp_dir);
+        assert_eq!(prepared_md[0].path, "diagram.excalidraw.md");
         assert_eq!(prepared_md.len(), 1);
         assert_eq!(prepared_md[0].leaf_kind, LeafKind::Drawing);
         assert!(prepared_md[0].content.contains("Hello Excalidraw MD"));
@@ -490,8 +488,8 @@ mod tests {
         fs::create_dir_all(&temp_dir).unwrap();
         let md = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\nDTSTART:20260926T100000\nSUMMARY:Team sync\nDESCRIPTION:Discuss roadmap\nEND:VEVENT\nEND:VCALENDAR\n```\n";
         fs::write(temp_dir.join("team.md"), md).unwrap();
-        let paths = vec![temp_dir.join("team.md").to_str().unwrap().to_string()];
-        let prepared = prepare_note_batch(&paths);
+        let paths = vec!["team.md".to_string()];
+        let prepared = prepare_note_batch(&paths, &temp_dir);
         assert_eq!(prepared.len(), 1);
         assert_eq!(prepared[0].leaf_kind, LeafKind::Calendar);
         assert!(prepared[0].content.contains("Team sync"));

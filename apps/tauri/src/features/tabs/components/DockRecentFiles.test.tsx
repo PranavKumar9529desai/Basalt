@@ -7,7 +7,7 @@ import { useRecentsStore } from "../store/recents";
 describe("<DockRecentFiles />", () => {
   it("lists recent notes newest-first and opens the clicked note", () => {
     useRecentsStore.setState({
-      paths: ["/vault/notes/new.md", "/vault/old.md"],
+      paths: ["notes/new.md", "old.md"],
     });
     const onOpenNote = vi.fn();
 
@@ -19,11 +19,11 @@ describe("<DockRecentFiles />", () => {
     expect(rows[1]).toHaveTextContent("old");
 
     fireEvent.click(within(rows[0]).getByRole("button"));
-    expect(onOpenNote).toHaveBeenCalledWith("/vault/notes/new.md");
+    expect(onOpenNote).toHaveBeenCalledWith("notes/new.md");
   });
 
   it("clears the list from the header action", () => {
-    useRecentsStore.setState({ paths: ["/vault/a.md"] });
+    useRecentsStore.setState({ paths: ["a.md"] });
 
     render(<DockRecentFiles onOpenNote={vi.fn()} />);
 

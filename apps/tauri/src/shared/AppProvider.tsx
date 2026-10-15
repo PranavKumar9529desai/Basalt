@@ -100,16 +100,19 @@ function useWorkspaceState(
       if (split) {
         splitActivePane("vertical");
       }
-      const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-      resolveViewType(path, node?.leafKind).then((viewType) => {
+      const node = treeNodes.find(
+        (n) => n.kind === "file" && n.path === path,
+      );
+      const targetPath = node?.path ?? path;
+      resolveViewType(targetPath, node?.leafKind).then((viewType) => {
         const tabId = openInPreview({
-          path,
-          title: label(path),
+          path: targetPath,
+          title: label(targetPath),
           line,
           focusOnOpen: true,
           viewType,
         });
-        setTabTitle(tabId, label(path));
+        setTabTitle(tabId, label(targetPath));
       });
     },
     [splitActivePane, treeNodes, openInPreview, setTabTitle],

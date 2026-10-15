@@ -1,11 +1,8 @@
 /**
- * Media server URL helper (ADR-027 part A).
+ * Loopback media-server URLs for vault assets.
  *
- * On Linux, WebKitGTK's media pipeline (GStreamer) has no handler for Tauri's
- * `asset://` scheme, so `<video>`/`<audio>` never play there. The Rust backend
- * starts a loopback HTTP server on a random port; this module fetches its base
- * URL once at boot and builds media URLs from it. `convertFileSrc` (`asset://`)
- * stays in use on macOS/Windows where it works.
+ * Rust resolves each canonical VaultPath against the active vault root; the
+ * frontend never constructs an absolute filesystem path for an embed.
  */
 
 import { invoke } from "@tauri-apps/api/core";
@@ -21,7 +18,6 @@ export function ensureMediaServerUrl(): Promise<void> {
       cachedUrl = url;
     })
     .catch((err) => {
-      // Non-fatal: embeds fall back to the chip. macOS/Windows never call this.
       console.error("[mediaServer] media_server_url failed:", err);
       cachedUrl = null;
     });
@@ -33,32 +29,27 @@ function getMediaServerUrl(): string | null {
   return cachedUrl;
 }
 
-/** True on Linux — the only platform where the loopback server is used. */
+/** True on Linux for app-managed UI assets that still need `convertFileSrc`. */
 export function isLinux(): boolean {
   return /Linux/i.test(navigator.userAgent);
 }
 
-/** Build the media URL for an absolute file path (`/media?path=<abs>`). */
-export function mediaUrlFor(absPath: string): string | null {
+/** Build a media URL for a vault-relative `path`. */
+export function mediaUrlFor(path: string): string | null {
   const base = getMediaServerUrl();
   if (!base) return null;
-  return `${base}/media?path=${encodeURIComponent(absPath)}`;
+  return `${base}/media?path=${encodeURIComponent(path)}`;
 }
 
-/**
- * Memoized media URLs — the live-preview decoration pass rebuilds every embed
- * on each edit, and `encodeURIComponent` on a long vault path is not free.
- *
- * Keyed by absolute path, so a vault switch yields different keys and cannot
- * serve a stale URL; the server port is fixed for the process lifetime.
- */
+
+/** Memoized media URLs keyed by canonical vault-relative path. */
 const mediaUrlCache = new Map<string, string>();
 
-/** Memoized version of `mediaUrlFor` for hot paths (embed rendering). */
-export function mediaUrlForMemo(absPath: string): string | null {
-  const cached = mediaUrlCache.get(absPath);
+/** Memoized version of `mediaUrlFor` for hot paths. */
+export function mediaUrlForMemo(path: string): string | null {
+  const cached = mediaUrlCache.get(path);
   if (cached !== undefined) return cached;
-  const url = mediaUrlFor(absPath);
-  if (url) mediaUrlCache.set(absPath, url);
+  const url = mediaUrlFor(path);
+  if (url) mediaUrlCache.set(path, url);
   return url;
 }

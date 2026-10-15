@@ -110,8 +110,7 @@ async function removeStaleFixture(name: string): Promise<void> {
   }
   for (const onDisk of candidates) {
     try {
-      const abs = await invoke<string>("resolve_path", { path: onDisk });
-      await invoke("delete_paths", { paths: [abs] });
+      await invoke("delete_paths", { paths: [onDisk] });
     } catch {
       // not present (or not a note) — nothing to clean
     }

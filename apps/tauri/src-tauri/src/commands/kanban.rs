@@ -1,7 +1,7 @@
 //! Kanban board commands (ADR-042 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use tauri::State;
@@ -11,8 +11,8 @@ use basalt_kanban::{
 };
 
 use super::common::{
-    first_available_untitled_name, index_upsert, register_self_writes, resolve_parent_dir,
-    resolve_vault_path,
+    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -37,6 +37,7 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
 
 #[derive(Serialize)]
 pub struct CreateKanbanResult {
+    /// Vault-relative path of the newly created file.
     pub path: String,
     /// Display name (filename without extension).
     pub name: String,
@@ -52,10 +53,17 @@ pub fn resolve_note_kind(path: String, state: State<AppState>) -> String {
     let Ok(abs) = resolve_vault_path(&path, &state) else {
         return "markdown".to_string();
     };
-    let indexed = state.vault.read().ok().and_then(|v| {
-        v.metadata(abs.to_str().unwrap_or_default())
-            .and_then(|m| m.leaf_kind.clone())
-    });
+    let Ok(vault_root) = canonical_vault_path(&state) else {
+        return "markdown".to_string();
+    };
+    let Ok(relative_path) = relative_vault_path(&abs, &vault_root) else {
+        return "markdown".to_string();
+    };
+    let indexed = state
+        .vault
+        .read()
+        .ok()
+        .and_then(|v| v.metadata(&relative_path).and_then(|m| m.leaf_kind.clone()));
     if let Some(kind) = indexed {
         return kind.as_str().to_string();
     }
@@ -90,6 +98,7 @@ pub fn read_kanban(path: String, state: State<AppState>) -> AppResult<KanbanBoar
 #[tauri::command]
 pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
+    let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
 
     let existing = std::fs::read_to_string(&abs).ok();
     let allowed = existing.as_deref().map(is_kanban_content).unwrap_or(true);
@@ -109,18 +118,17 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
         return Err(AppError::Io(format!("failed to write kanban board: {e}")));
     }
 
-    let abs_str = abs.to_string_lossy().to_string();
     let meta = {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_str, &content);
-        vault.metadata(&abs_str).cloned()
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
     };
-    index_upsert(&state, &abs_str, &content);
+    index_upsert(&state, &relative_path, &content);
     if let Some(m) = meta {
-        state.sync_note_to_db(&abs_str, &abs, &m);
+        state.sync_note_to_db(&relative_path, &abs, &m);
     }
     Ok(())
 }
@@ -133,15 +141,7 @@ pub fn create_untitled_kanban(
     parent: Option<String>,
     state: State<AppState>,
 ) -> AppResult<CreateKanbanResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(PathBuf::from(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
+    let vault_root = canonical_vault_path(&state)?;
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
@@ -167,21 +167,20 @@ pub fn create_untitled_kanban(
     }
 
     let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-        .to_string_lossy()
-        .to_string();
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
     {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_path, &content);
+        vault.add_note(&relative_path, &content);
     }
-    index_upsert(&state, &abs_path, &content);
+    index_upsert(&state, &relative_path, &content);
 
     Ok(CreateKanbanResult {
-        path: abs_path,
+        path: relative_path,
         name,
     })
 }

@@ -10,16 +10,12 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{index_upsert, register_self_writes, resolve_md_path};
+use super::common::{
+    canonical_vault_path, index_upsert, register_self_writes, relative_vault_path,
+    resolve_md_path,
+};
 use basalt_vault::linter::{lint_note, LintOptions};
 
-/// Resolve a vault-relative path to its canonical absolute form (the
-/// frontend can't — it only holds the vault root inside React context).
-#[tauri::command]
-pub fn resolve_path(path: String, state: State<AppState>) -> AppResult<String> {
-    let abs = super::common::resolve_vault_path(&path, &state)?;
-    Ok(abs.to_string_lossy().into_owned())
-}
 /// Read a markdown file from disk synchronously. Fast-path: canonicalizing and
 /// reading a markdown file takes <40µs on disk, so avoiding Tokio's spawn_blocking
 /// eliminates threadpool queueing and context-switch latency under background load.
@@ -87,6 +83,7 @@ pub(crate) fn write_note(
     } else {
         resolve_md_path(path, state)?
     };
+    let relative_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
 
     if let Ok(mut guard) = state.self_writes.lock() {
         guard.insert(abs.clone());
@@ -131,19 +128,13 @@ pub(crate) fn write_note(
         .vault
         .write()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
-    let saved_meta = if let Some(path_str) = abs.to_str() {
-        vault.add_note(path_str, &written);
-        vault.metadata(path_str).cloned()
-    } else {
-        None
-    };
+    vault.add_note(&relative_path, &written);
+    let saved_meta = vault.metadata(&relative_path).cloned();
     drop(vault);
 
-    if let Some(path_str) = abs.to_str() {
-        index_upsert(state, path_str, &written);
-        if let Some(meta) = saved_meta {
-            state.sync_note_to_db(path_str, &abs, &meta);
-        }
+    index_upsert(state, &relative_path, &written);
+    if let Some(meta) = saved_meta {
+        state.sync_note_to_db(&relative_path, &abs, &meta);
     }
 
     Ok(written.into_owned())

@@ -73,7 +73,7 @@ export function AssetPickerModal({
       if (!q) return true;
       return (
         asset.file_name.toLowerCase().includes(q) ||
-        asset.rel_path.toLowerCase().includes(q)
+        asset.path.toLowerCase().includes(q)
       );
     });
   }, [assets, query, filterType]);
@@ -179,7 +179,7 @@ export function AssetPickerModal({
               const isSelected = idx === selectedIndex;
               return (
                 <Button
-                  key={asset.abs_path}
+                  key={asset.path}
                   type="button"
                   variant="ghost"
                   onClick={() => {
@@ -216,7 +216,7 @@ export function AssetPickerModal({
                             : "text-[var(--sat-text-muted)]"
                         }`}
                       >
-                        {asset.rel_path}
+                        {asset.path}
                       </span>
                     </div>
                   </div>

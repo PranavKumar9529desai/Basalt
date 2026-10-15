@@ -22,6 +22,10 @@ Rust only — uses the filesystem, no wasm.
 - `SearchError` — thiserror enum (Io/Tantivy variants) wrapping index errors (ADR-023)
 
 ### `SearchState`
+All note identities passed to search APIs and returned in results are canonical
+vault-relative strings with forward slashes. The vault root is joined only for
+filesystem operations; Tantivy and Nucleo keys never contain absolute paths.
+
 
 | Method              | Purpose                                                       |
 | ------------------- | ------------------------------------------------------------- |

@@ -172,19 +172,32 @@ export function pathWithoutExt(path: string): string {
   return normalized.slice(0, dotIndex);
 }
 
-/**
- * Strips the vault path prefix from an absolute path, returning the relative path.
- * Normalizes backslashes and forward slashes so Windows and Unix paths match consistently.
- */
-export function getVaultRelativePath(
-  vaultPath: string | null | undefined,
-  fullPath: string,
-): string {
-  if (!vaultPath || !fullPath) return fullPath;
-  const normVault = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
-  const normPath = fullPath.replace(/\\/g, "/");
-  if (normPath.startsWith(`${normVault}/`)) {
-    return normPath.slice(normVault.length + 1);
+/** Migrate persisted legacy paths into the active vault's canonical identity. */
+export function migrateLegacyVaultPath(
+  vaultPath: string,
+  path: string,
+): string | null {
+  if (path.startsWith("view://")) return path;
+
+  const root = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+  const candidate = path.replace(/\\/g, "/");
+  const isAbsolute = candidate.startsWith("/") || /^[a-z]:\//i.test(candidate);
+
+  if (!isAbsolute) {
+    return candidate.split("/").some((part) => part === "." || part === "..")
+      ? null
+      : candidate;
   }
-  return fullPath;
+
+  const isWindows = /^[a-z]:\//i.test(root) || root.startsWith("//");
+  const comparableRoot = isWindows ? root.toLowerCase() : root;
+  const comparablePath = isWindows ? candidate.toLowerCase() : candidate;
+  const prefix = `${comparableRoot.replace(/\/+$/, "")}/`;
+  if (comparablePath === comparableRoot) return "";
+  if (!comparablePath.startsWith(prefix)) return null;
+
+  const relative = candidate.slice(prefix.length);
+  return relative.split("/").some((part) => part === "." || part === "..")
+    ? null
+    : relative;
 }

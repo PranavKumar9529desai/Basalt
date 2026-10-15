@@ -24,7 +24,7 @@ const QUERIES: &[&str] = &[
 fn generate_doc(index: usize, total: usize) -> (String, String, String, String) {
     let t1 = TAGS[index % TAGS.len()];
     let t2 = TAGS[(index * 3) % TAGS.len()];
-    let path = format!("/vault/note-{:04}.md", index);
+    let path = format!("note-{:04}.md", index);
     let title = format!("Note {index}");
     let body = format!(
         "This is the content of note {index}. It contains #{t1} and #{t2} tags.\n\

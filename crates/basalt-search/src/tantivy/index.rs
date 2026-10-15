@@ -119,7 +119,7 @@ impl TantivyIndex {
         })
     }
 
-    /// Add or replace a document. Call after any file save.
+    /// Add or replace a document using its canonical vault-relative path. Call after any file save.
     /// `title` is the filename stem. `tags` is space-separated tag tokens.
     ///
     /// `leaf_kind` is the classification of the file ON DISK, produced by
@@ -149,14 +149,14 @@ impl TantivyIndex {
         Ok(())
     }
 
-    /// Remove a document by path. Call when a file is deleted.
+    /// Remove a document by its canonical vault-relative path. Call when a file is deleted.
     pub fn remove_document(&mut self, path: &str) -> Result<()> {
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         self.writer.delete_term(path_term);
         Ok(())
     }
 
-    /// Every distinct path that has a term in the index's `path` field.
+    /// Every distinct canonical vault-relative path that has a term in the index's `path` field.
     ///
     /// Lets a caller that knows the complete set of live paths reconcile the
     /// index against it: paths this returns that are not in the live set are
@@ -206,8 +206,8 @@ impl TantivyIndex {
     pub fn doc_count(&self) -> u64 {
         self.reader.searcher().num_docs()
     }
-    /// Find candidate document paths containing all words in any of the
-    /// query terms, using Tantivy's indexed text fields.
+    /// Find candidate canonical vault-relative document paths containing all words in any of
+    /// the query terms, using Tantivy's indexed text fields.
     pub fn candidate_paths_for_terms(&self, terms: &[String]) -> Result<Vec<String>> {
         use std::collections::HashSet;
         use tantivy::collector::DocSetCollector;

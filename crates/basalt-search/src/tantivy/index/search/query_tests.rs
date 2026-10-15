@@ -8,7 +8,7 @@ mod query {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/package.md",
+            "package.md",
             "package manager",
             "Install packages with cargo",
             "",
@@ -33,7 +33,7 @@ mod query {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/project.md",
+            "project.md",
             "project plan",
             "Build the plan",
             "project",
@@ -41,7 +41,7 @@ mod query {
         )
         .unwrap();
         idx.update_document(
-            "/vault/ideas.md",
+            "ideas.md",
             "ideas",
             "project ideas here",
             "project ideas",
@@ -49,7 +49,7 @@ mod query {
         )
         .unwrap();
         idx.update_document(
-            "/vault/other.md",
+            "other.md",
             "other",
             "unrelated note",
             "misc",
@@ -69,7 +69,7 @@ mod query {
         let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         // BM25 order is score-based, not insertion — compare as sets.
         paths.sort_unstable();
-        assert_eq!(paths, vec!["/vault/ideas.md", "/vault/project.md"]);
+        assert_eq!(paths, vec!["ideas.md", "project.md"]);
         let _ = dir;
     }
 
@@ -80,7 +80,7 @@ mod query {
         // `ideas` TAG. Looking up tag:ideas must NOT return other.md.
         let (results, _) = idx.search_with_options("tag:ideas", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
-        assert_eq!(paths, vec!["/vault/ideas.md"]);
+        assert_eq!(paths, vec!["ideas.md"]);
         let _ = dir;
     }
 
@@ -89,7 +89,7 @@ mod query {
         let (dir, idx) = indexed_tag_fixture();
         let (results, _) = idx.search_with_options("tag:project plan", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
-        assert_eq!(paths, vec!["/vault/project.md"]);
+        assert_eq!(paths, vec!["project.md"]);
         let _ = dir;
     }
 
@@ -98,7 +98,7 @@ mod query {
         let (dir, idx) = indexed_tag_fixture();
         let (results, _) = idx.search_with_options("tag:project tag:ideas", 10, basalt_types::SearchOptions::default()).unwrap();
         let paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
-        assert_eq!(paths, vec!["/vault/ideas.md"]);
+        assert_eq!(paths, vec!["ideas.md"]);
         let _ = dir;
     }
 
@@ -108,7 +108,7 @@ mod query {
         let (results, _) = idx.search_with_options("TAG:Proj", 10, basalt_types::SearchOptions::default()).unwrap();
         let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
         paths.sort_unstable();
-        assert_eq!(paths, vec!["/vault/ideas.md", "/vault/project.md"]);
+        assert_eq!(paths, vec!["ideas.md", "project.md"]);
         let _ = dir;
     }
     #[test]
@@ -116,7 +116,7 @@ mod query {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/note1.md",
+            "note1.md",
             "note1",
             "A fast runner and an apple.",
             "a",
@@ -124,7 +124,7 @@ mod query {
         )
         .unwrap();
         idx.update_document(
-            "/vault/note2.md",
+            "note2.md",
             "note2",
             "Another person entirely.",
             "b",
@@ -136,14 +136,14 @@ mod query {
         // Single-character word query "a" should match exact "a", not prefix-expand to "another", "apple", "and".
         let (results, _) = idx.search_with_options("a", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/note1.md");
+        assert_eq!(results[0].path, "note1.md");
     }
     #[test]
     fn test_typo_tolerance_dist_one() {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
-            "/vault/borrow.md",
+            "borrow.md",
             "borrow",
             "The borrow checker enforces ownership rules.",
             "",
@@ -156,29 +156,29 @@ mod query {
         let (results, total) = idx.search_with_options("borow", 10, basalt_types::SearchOptions::default()).unwrap();
         assert_eq!(total, 1);
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/borrow.md");
+        assert_eq!(results[0].path, "borrow.md");
     }
     #[test]
     fn test_scoped_and_task_search_queries() {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         for (path, title, body) in [
-            ("/vault/same-line.md", "same line", "alpha beta"),
-            ("/vault/different-lines.md", "different lines", "alpha\nbeta"),
-            ("/vault/title-only.md", "alpha beta", "no body match"),
+            ("same-line.md", "same line", "alpha beta"),
+            ("different-lines.md", "different lines", "alpha\nbeta"),
+            ("title-only.md", "alpha beta", "no body match"),
             (
-                "/vault/roadmap.md",
+                "roadmap.md",
                 "roadmap",
                 "# Roadmap\n\nLaunch checklist",
             ),
             (
-                "/vault/separate-section.md",
+                "separate-section.md",
                 "separate section",
                 "# Roadmap\n\nnothing\n\n# Archive\nlaunch",
             ),
-            ("/vault/open-task.md", "open", "- [ ] release build"),
-            ("/vault/done-task.md", "done", "- [x] release build"),
-            ("/vault/plain.md", "plain", "release build without checkbox"),
+            ("open-task.md", "open", "- [ ] release build"),
+            ("done-task.md", "done", "- [x] release build"),
+            ("plain.md", "plain", "release build without checkbox"),
         ] {
             idx.update_document(
                 path,
@@ -196,22 +196,22 @@ mod query {
             .unwrap();
         assert_eq!(total, 1);
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "/vault/same-line.md");
+        assert_eq!(results[0].path, "same-line.md");
 
         let (results, total) = idx
             .search_with_options("block:(alpha beta)", 10, Default::default())
             .unwrap();
         assert_eq!(total, 2);
-        assert!(results.iter().any(|file| file.path == "/vault/different-lines.md"));
+        assert!(results.iter().any(|file| file.path == "different-lines.md"));
         let (results, total) = idx
             .search_with_options("section:(Roadmap launch)", 10, Default::default())
             .unwrap();
         assert_eq!(total, 1);
-        assert_eq!(results[0].path, "/vault/roadmap.md");
+        assert_eq!(results[0].path, "roadmap.md");
 
         for (query, expected) in [
-            ("task-todo:release", "/vault/open-task.md"),
-            ("task-done:release", "/vault/done-task.md"),
+            ("task-todo:release", "open-task.md"),
+            ("task-done:release", "done-task.md"),
         ] {
             let (results, total) = idx
                 .search_with_options(query, 10, Default::default())
@@ -224,7 +224,7 @@ mod query {
             .search_with_options("task-todo:", 10, Default::default())
             .unwrap();
         assert_eq!(total, 1);
-        assert_eq!(results[0].path, "/vault/open-task.md");
+        assert_eq!(results[0].path, "open-task.md");
         let opts = basalt_types::SearchOptions {
             whole_word: true,
             case_sensitive: true,
@@ -232,6 +232,6 @@ mod query {
         };
         let (results, total) = idx.search_with_options("task-todo:", 10, opts).unwrap();
         assert_eq!(total, 1);
-        assert_eq!(results[0].path, "/vault/open-task.md");
+        assert_eq!(results[0].path, "open-task.md");
     }
 }

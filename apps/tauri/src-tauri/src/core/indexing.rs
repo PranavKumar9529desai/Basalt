@@ -41,11 +41,12 @@ pub(crate) fn index_batch_size() -> usize {
 pub(crate) fn ensure_search_installed(
     slot: &std::sync::RwLock<Option<basalt_search::SearchState>>,
     index_dir: &Path,
+    vault_root: &Path,
     paths: &[String],
 ) -> bool {
     if let Ok(mut guard) = slot.write() {
         if guard.is_none() {
-            match basalt_search::SearchState::open_fast(index_dir, paths.to_vec()) {
+            match basalt_search::SearchState::open_fast(index_dir, vault_root, paths.to_vec()) {
                 Ok(state) => *guard = Some(state),
                 Err(e) => {
                     eprintln!("[search] install failed ({}): {e}", index_dir.display());
@@ -74,6 +75,7 @@ pub(crate) fn feed_tantivy<F>(
     generation: u64,
     generation_arc: &std::sync::Arc<AtomicU64>,
     app_handle: &AppHandle,
+    vault_root: &Path,
     mut on_batch: F,
 ) where
     F: FnMut(&[PreparedNote]) + Send,
@@ -84,7 +86,8 @@ pub(crate) fn feed_tantivy<F>(
     let mut last_emit = Instant::now();
 
     let mut chunks = paths.chunks(index_batch_size());
-    let mut pending: Option<Vec<PreparedNote>> = chunks.next().map(prepare_note_batch);
+    let mut pending: Option<Vec<PreparedNote>> =
+        chunks.next().map(|c| prepare_note_batch(c, vault_root));
 
     while let Some(prepared_batch) = pending.take() {
         // Checked before the batch's work (not before its parse — a cancelled
@@ -99,7 +102,7 @@ pub(crate) fn feed_tantivy<F>(
         let next_parsed = rayon::join(
             // Phase 1 (next batch): parallel disk read + zero-AST metadata
             // extraction, no locks held.
-            || next_chunk.map(prepare_note_batch),
+            || next_chunk.map(|c| prepare_note_batch(c, vault_root)),
             // Phases 2+3 (current batch): side work (no locks held), then the
             // serial tantivy upserts under a short write lock, overlapping the
             // next batch's parse on the pool.
@@ -227,7 +230,7 @@ pub fn start_fused_indexing(
             // vault's writer) used to leave the slot None with no recovery
             // path — search dead for the whole session — so stop loudly.
             let index_dir = search_index_dir(&app_handle, &vault_path);
-            if !ensure_search_installed(&search_arc, &index_dir, &paths) {
+            if !ensure_search_installed(&search_arc, &index_dir, Path::new(&vault_path), &paths) {
                 return;
             }
 
@@ -277,6 +280,7 @@ pub fn start_fused_indexing(
                 generation,
                 &generation_arc,
                 &app_handle,
+                Path::new(&vault_path),
                 |batch| {
                     if let Ok(mut vault_guard) = vault_arc.write() {
                         for note in batch {
@@ -463,7 +467,7 @@ pub fn start_background_mtime_sync(
             // Install now; the decision below then sees the real doc count.
             let index_dir = search_index_dir(&app_handle, &vault_path);
             let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
-            let search_installed = ensure_search_installed(&search_arc, &index_dir, &all_paths);
+            let search_installed = ensure_search_installed(&search_arc, &index_dir, Path::new(&vault_path), &all_paths);
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {
@@ -491,7 +495,7 @@ pub fn start_background_mtime_sync(
                 let prepared = if !stale_paths.is_empty() {
                     let mut to_prep = stale_paths.clone();
                     to_prep.sort_unstable();
-                    basalt_vault::prepare_note_batch(&to_prep)
+                    basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path))
                 } else {
                     Vec::new()
                 };
@@ -543,6 +547,7 @@ pub fn start_background_mtime_sync(
                     generation,
                     &generation_arc,
                     &app_handle,
+                    Path::new(&vault_path),
                     |_batch| {},
                 );
             }

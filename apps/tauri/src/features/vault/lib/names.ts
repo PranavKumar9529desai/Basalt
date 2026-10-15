@@ -6,7 +6,7 @@ import { isMarkdownPath, segmentsOf, stemOf } from "@workspace/ui";
 export function parseInlineName(
   raw: string,
   baseParent: string | undefined,
-): { leaf: string; parentRelPath: string; isFolder: boolean } | null {
+): { leaf: string; parentPath: string; isFolder: boolean } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const isFolder = trimmed.endsWith("/");
@@ -19,7 +19,7 @@ export function parseInlineName(
   if (baseParent) parentSegments.unshift(...segmentsOf(baseParent));
   return {
     leaf,
-    parentRelPath: parentSegments.join("/"),
+    parentPath: parentSegments.join("/"),
     isFolder,
   };
 }

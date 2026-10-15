@@ -163,8 +163,7 @@ pub(crate) fn save_attachment_impl(
             if existing.content_hash == content_hash && !existing.content_hash.is_empty() {
                 // Found a duplicate — return the existing file's path.
                 return Ok(SaveAttachmentResult {
-                    rel_path: existing.rel_path.clone(),
-                    abs_path: existing.abs_path.clone(),
+                    path: existing.path.clone(),
                     name: existing.file_name.clone(),
                 });
             }
@@ -181,8 +180,6 @@ pub(crate) fn save_attachment_impl(
         counter += 1;
     }
 
-    // Register self-write BEFORE writing so the watcher stays silent.
-    let abs_path = final_path.to_string_lossy().to_string();
     register_self_writes(state, &[final_path.clone()]);
 
     std::fs::write(&final_path, data).map_err(|e| {
@@ -192,18 +189,17 @@ pub(crate) fn save_attachment_impl(
         AppError::Io(format!("failed to write attachment: {e}"))
     })?;
 
-    // Rel path is relative to vault root.
-    let rel_path = final_path
+    // Canonical slash-separated path relative to the vault root.
+    let path = final_path
         .strip_prefix(vault_root)
         .unwrap_or(&final_path)
         .to_string_lossy()
-        .to_string();
+        .replace('\\', "/");
 
     // Update the asset index.
     if let Ok(mut vault) = state.vault.write() {
         vault.asset_index.upsert(AssetInfo {
-            rel_path: rel_path.clone(),
-            abs_path: abs_path.clone(),
+            path: path.clone(),
             file_name: final_name.clone(),
             file_type: infer_file_type(&final_name),
             mime_type: infer_mime_type(&final_name).to_string(),
@@ -215,19 +211,16 @@ pub(crate) fn save_attachment_impl(
             linked_by: Vec::new(),
         });
 
-        // Register note→asset embed if caller provided a source note. Use the
-        // full `rel_path` (with extension) — it resolves via exact match, and
-        // the pasted note writes `![[rel_path]]` verbatim.
+        // Register the canonical embed path when a source note is provided.
         if let Some(note) = note_path {
             vault
                 .asset_index
-                .register_embeds(note, std::slice::from_ref(&rel_path));
+                .register_embeds(note, std::slice::from_ref(&path));
         }
     }
 
     Ok(SaveAttachmentResult {
-        rel_path,
-        abs_path,
+        path,
         name: final_name,
     })
 }

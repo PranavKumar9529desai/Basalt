@@ -60,7 +60,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(first.rel_path, "_attachments/pic.png");
+        assert_eq!(first.path, "_attachments/pic.png");
         assert!(root.join("_attachments/pic.png").exists());
 
         // Same content → dedup returns the existing path rather than pic-1.png.
@@ -75,7 +75,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(second.rel_path, "_attachments/pic.png");
+        assert_eq!(second.path, "_attachments/pic.png");
         assert!(!root.join("_attachments/pic-1.png").exists());
 
         // Different bytes → collision counter kicks in.
@@ -90,7 +90,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(third.rel_path, "_attachments/pic-1.png");
+        assert_eq!(third.path, "_attachments/pic-1.png");
     }
 
     #[test]
@@ -108,7 +108,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(res.rel_path, "_attachments/report/scan.pdf");
+        assert_eq!(res.path, "_attachments/report/scan.pdf");
         assert!(root.join("_attachments/report/scan.pdf").exists());
     }
 
@@ -127,7 +127,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(res.rel_path, "notes/report.png");
+        assert_eq!(res.path, "notes/report.png");
         assert!(root.join("notes/report.png").exists());
     }
 
@@ -146,7 +146,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(res.rel_path, "projects/_attachments/report.png");
+        assert_eq!(res.path, "projects/_attachments/report.png");
         assert!(root.join("projects/_attachments/report.png").exists());
 
         // A note at the vault root has no folder to host the subfolder beside,
@@ -162,7 +162,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(root_note.rel_path, "_attachments/cover.png");
+        assert_eq!(root_note.path, "_attachments/cover.png");
     }
 
     #[test]
@@ -180,7 +180,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(res.rel_path, "photo.png");
+        assert_eq!(res.path, "photo.png");
         assert!(root.join("photo.png").exists());
     }
 
@@ -232,7 +232,7 @@ mod tests {
         )
         .unwrap();
 
-        let written = std::fs::read(root.join(&res.rel_path)).unwrap();
+        let written = std::fs::read(root.join(&res.path)).unwrap();
         assert!(
             written.starts_with(b"\x89PNG\r\n\x1a\n"),
             "saved rgba-paste file must be a real PNG (regression: raw RGBA was written before)"
@@ -257,7 +257,7 @@ mod tests {
             &state,
         )
         .unwrap();
-        assert_eq!(res.rel_path, "_attachments/mislabeled.jpg");
+        assert_eq!(res.path, "_attachments/mislabeled.jpg");
         assert!(root.join("_attachments/mislabeled.jpg").exists());
         assert!(!root.join("_attachments/mislabeled.png").exists());
     }

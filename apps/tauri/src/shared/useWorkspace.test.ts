@@ -73,7 +73,7 @@ interface CapturedControllerOpts {
     closeNote: () => void;
   };
   onFileOpen: (node: FlatTreeNode, mode: "preview" | "pinned") => void;
-  onPathsMoved: (sourcePaths: string[], destinationRelPath: string) => void;
+  onPathsMoved: (sourcePaths: string[], destinationPath: string) => void;
 }
 
 function makeEditor(
@@ -212,20 +212,20 @@ describe("useWorkspace", () => {
     it("refreshes the tree and repoints the tab on success, returning the new path", async () => {
       const { result, refreshTree, updateTabPaths } = setup();
       vi.mocked(invoke).mockResolvedValue({
-        path: "/vault/renamed.md",
+        path: "renamed.md",
         name: "renamed",
-        updated_files: ["/vault/other.md"],
+        updated_files: ["other.md"],
       });
 
       const out = await result.current.renameNote(
-        { id: "t1", path: "/vault/old.md" },
+        { id: "t1", path: "old.md" },
         "renamed",
       );
 
-      expect(out).toEqual({ ok: true, path: "/vault/renamed.md" });
+      expect(out).toEqual({ ok: true, path: "renamed.md" });
       expect(refreshTree).toHaveBeenCalledTimes(1);
       expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "/vault/old.md", to: "/vault/renamed.md" },
+        { from: "old.md", to: "renamed.md" },
       ]);
     });
 
@@ -236,7 +236,7 @@ describe("useWorkspace", () => {
       );
 
       const out = await result.current.renameNote(
-        { id: "t1", path: "/vault/old.md" },
+        { id: "t1", path: "old.md" },
         "renamed",
       );
 
@@ -325,8 +325,8 @@ describe("useWorkspace", () => {
       const { controllerOpts, updateTabPaths } = setup({ tabs });
       controllerOpts.onPathsMoved(["src"], "moved");
       expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src/a.md", to: "/vault/moved/a.md" },
-        { from: "src/b/c.md", to: "/vault/moved/b/c.md" },
+        { from: "src/a.md", to: "moved/a.md" },
+        { from: "src/b/c.md", to: "moved/b/c.md" },
       ]);
       // t3 has no source match, and updateTabPaths carries only from/to (ids survive)
       expect(updateTabPaths.mock.calls[0][0]).toHaveLength(2);
@@ -336,8 +336,8 @@ describe("useWorkspace", () => {
       const { controllerOpts, updateTabPaths } = setup({ tabs });
       controllerOpts.onPathsMoved(["src"], "");
       expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src/a.md", to: "/vault/a.md" },
-        { from: "src/b/c.md", to: "/vault/b/c.md" },
+        { from: "src/a.md", to: "a.md" },
+        { from: "src/b/c.md", to: "b/c.md" },
       ]);
     });
 
@@ -347,17 +347,20 @@ describe("useWorkspace", () => {
       });
       controllerOpts.onPathsMoved(["src"], "moved");
       expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src", to: "/vault/moved" },
+        { from: "src", to: "moved/src" },
       ]);
     });
 
-    it("no-ops when vaultPath is null", () => {
+    it("repoints relative tab paths without a vault-root join", () => {
       const { controllerOpts, updateTabPaths } = setup({
         vaultPath: null,
         tabs,
       });
       controllerOpts.onPathsMoved(["src"], "moved");
-      expect(updateTabPaths).not.toHaveBeenCalled();
+      expect(updateTabPaths).toHaveBeenCalledWith([
+        { from: "src/a.md", to: "moved/a.md" },
+        { from: "src/b/c.md", to: "moved/b/c.md" },
+      ]);
     });
 
     it("does not call updateTabPaths when no tab matches a source", () => {

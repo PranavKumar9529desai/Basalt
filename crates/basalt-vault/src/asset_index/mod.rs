@@ -18,7 +18,7 @@ use std::path::Path;
 /// `embeds_by` / `linked_by` relationships.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct AssetIndex {
-    /// Keyed by absolute path.
+    /// Keyed by canonical vault-relative path.
     assets: HashMap<String, AssetInfo>,
 }
 
@@ -32,17 +32,17 @@ impl AssetIndex {
     /// Insert or update an asset entry.  Returns a mutable reference so the
     /// caller can attach embed/link relationships.
     pub fn upsert(&mut self, info: AssetInfo) {
-        self.assets.insert(info.abs_path.clone(), info);
+        self.assets.insert(info.path.clone(), info);
     }
 
-    /// Remove an asset by its absolute path.
-    pub fn remove(&mut self, abs_path: &str) -> Option<AssetInfo> {
-        self.assets.remove(abs_path)
+    /// Remove an asset by its vault-relative path.
+    pub fn remove(&mut self, path: &str) -> Option<AssetInfo> {
+        self.assets.remove(path)
     }
 
-    /// Look up an asset by its absolute path.
-    pub fn get(&self, abs_path: &str) -> Option<&AssetInfo> {
-        self.assets.get(abs_path)
+    /// Look up an asset by its vault-relative path.
+    pub fn get(&self, path: &str) -> Option<&AssetInfo> {
+        self.assets.get(path)
     }
 
     /// Iterate over all assets.
@@ -50,11 +50,10 @@ impl AssetIndex {
         self.assets.values()
     }
 
-    /// Return all assets as a `Vec`, sorted by `rel_path` for a stable,
-    /// deterministic UI order (the backing `HashMap` is unordered).
+    /// Return all assets sorted by canonical path for stable UI order.
     pub fn all(&self) -> Vec<AssetInfo> {
         let mut v: Vec<AssetInfo> = self.assets.values().cloned().collect();
-        v.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+        v.sort_by(|a, b| a.path.cmp(&b.path));
         v
     }
 
@@ -68,7 +67,7 @@ impl AssetIndex {
         self.assets.is_empty()
     }
 
-    fn register_relationship<F>(&mut self, note_abs_path: &str, targets: &[String], field: F)
+    fn register_relationship<F>(&mut self, note_path: &str, targets: &[String], field: F)
     where
         F: Fn(&mut AssetInfo) -> &mut Vec<String>,
     {
@@ -77,11 +76,11 @@ impl AssetIndex {
         }
         for target in targets {
             if let Some(asset) = self.resolve_asset(target) {
-                let asset_path = asset.abs_path.clone();
+                let asset_path = asset.path.clone();
                 if let Some(a) = self.assets.get_mut(&asset_path) {
                     let list = field(a);
-                    if !list.contains(&note_abs_path.to_string()) {
-                        list.push(note_abs_path.to_string());
+                    if !list.contains(&note_path.to_string()) {
+                        list.push(note_path.to_string());
                     }
                 }
             }
@@ -89,15 +88,14 @@ impl AssetIndex {
     }
 
     /// Register a note's embed targets.  Each `target` string is resolved
-    /// against the asset index by basename and rel_path.
-    pub fn register_embeds(&mut self, note_abs_path: &str, targets: &[String]) {
-        self.register_relationship(note_abs_path, targets, |a| &mut a.embeds_by);
+    /// against the asset index by basename and canonical path.
+    pub fn register_embeds(&mut self, note_path: &str, targets: &[String]) {
+        self.register_relationship(note_path, targets, |a| &mut a.embeds_by);
     }
 
-    /// Register a note's wikilink targets (non-embed).  Same resolution
-    /// logic as embeds but populates `linked_by`.
-    pub fn register_links(&mut self, note_abs_path: &str, targets: &[String]) {
-        self.register_relationship(note_abs_path, targets, |a| &mut a.linked_by);
+    /// Register a note's wikilink targets (non-embed).
+    pub fn register_links(&mut self, note_path: &str, targets: &[String]) {
+        self.register_relationship(note_path, targets, |a| &mut a.linked_by);
     }
 
     /// Clear all embed/link relationships (call before a full re-index).
@@ -110,10 +108,10 @@ impl AssetIndex {
 
     /// Remove a note from all `embeds_by` / `linked_by` lists (e.g. on
     /// document deletion).
-    pub fn remove_note_references(&mut self, note_abs_path: &str) {
+    pub fn remove_note_references(&mut self, note_path: &str) {
         for asset in self.assets.values_mut() {
-            asset.embeds_by.retain(|p| p != note_abs_path);
-            asset.linked_by.retain(|p| p != note_abs_path);
+            asset.embeds_by.retain(|p| p != note_path);
+            asset.linked_by.retain(|p| p != note_path);
         }
     }
 
@@ -148,7 +146,7 @@ impl AssetIndex {
                 hash_groups
                     .entry(asset.content_hash.as_str())
                     .or_default()
-                    .push(&asset.abs_path);
+                    .push(&asset.path);
             }
         }
 
@@ -169,10 +167,9 @@ impl AssetIndex {
     /// Resolve a wikilink/embed target string to an asset in the index.
     ///
     /// Tries, in order:
-    /// 1. Exact match on `rel_path` (case-insensitive)
+    /// 1. Exact match on `path` (case-insensitive)
     /// 2. Bare filename match (basename only, case-insensitive)
-    /// 3. Stem match (extension-less target like `![[image]]` → `image.png`),
-    ///    preferring the shortest `rel_path` when several files share a stem.
+    /// 3. Stem match, preferring the shortest path when several files share a stem.
     ///
     /// Stem matching is what lets extension-less embeds be counted as
     /// referenced — without it every `![[image]]` looks orphaned.
@@ -182,9 +179,9 @@ impl AssetIndex {
             return None;
         }
 
-        // 1. Exact rel_path match (case-insensitive)
+        // 1. Exact path match (case-insensitive)
         for asset in self.assets.values() {
-            if asset.rel_path.eq_ignore_ascii_case(target) {
+            if asset.path.eq_ignore_ascii_case(target) {
                 return Some(asset);
             }
         }
@@ -209,9 +206,9 @@ impl AssetIndex {
                         let better = match best {
                             None => true,
                             Some(cur) => {
-                                asset.rel_path.len() < cur.rel_path.len()
-                                    || (asset.rel_path.len() == cur.rel_path.len()
-                                        && asset.rel_path < cur.rel_path)
+                                asset.path.len() < cur.path.len()
+                                    || (asset.path.len() == cur.path.len()
+                                        && asset.path < cur.path)
                             }
                         };
                         if better {

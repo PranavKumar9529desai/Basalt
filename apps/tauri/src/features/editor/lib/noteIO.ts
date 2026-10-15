@@ -84,7 +84,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
     },
 
     runQuery: (dql: string) =>
-      invoke<QueryResult>("run_query", { dql, path: "" }),
+      invoke<QueryResult>("run_query", { dql }),
 
     runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query),
 
@@ -96,8 +96,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       try {
         const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
         const result = await invoke<{
-          rel_path: string;
-          abs_path: string;
+          path: string;
           name: string;
         }>("save_attachment", {
           name: filename,
@@ -105,7 +104,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
           notePath,
           rgba,
         });
-        return result.rel_path;
+        return result.path;
       } catch (err) {
         console.error("[noteIO] save_attachment failed:", err);
         return null;
@@ -121,15 +120,14 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       try {
         const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
         const result = await invoke<{
-          rel_path: string;
-          abs_path: string;
+          path: string;
           name: string;
         }>("copy_attachment_from_path", {
           sourcePath: uri,
           notePath,
         });
         // The paste pipeline inserts this string verbatim — emit the embed.
-        return `![[${result.rel_path}]]`;
+        return `![[${result.path}]]`;
       } catch (err) {
         console.error("[noteIO] copy_attachment_from_path failed:", err);
         return null;
