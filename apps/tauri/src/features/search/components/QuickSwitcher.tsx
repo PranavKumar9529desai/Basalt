@@ -54,9 +54,9 @@ const ResultRow = memo(function ResultRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "w-full justify-start items-center gap-2.5 px-3 py-1.5 h-auto rounded-md group transition-colors",
+        "suggestion-item w-full justify-start items-center gap-2.5 px-3 py-2 h-auto rounded-md group transition-colors",
         isSelected
-          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] *:[svg]:text-[var(--sat-text-primary)]"
+          ? "is-selected bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] *:[svg]:text-[var(--sat-text-primary)]"
           : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={(e) => {
@@ -74,8 +74,8 @@ const ResultRow = memo(function ResultRow({
             : "text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)]",
         ].join(" ")}
       />
-      <div className="flex flex-col min-w-0 flex-1 items-start text-left leading-tight">
-        <span className="text-sm font-medium text-[var(--sat-text-primary)] truncate w-full">
+      <div className="suggestion-content flex flex-col min-w-0 flex-1 items-start text-left leading-tight">
+        <span className="suggestion-title text-sm font-medium text-[var(--sat-text-primary)] truncate w-full">
           <HighlightedText
             text={displayName}
             query={query}
@@ -88,7 +88,7 @@ const ResultRow = memo(function ResultRow({
         </span>
         {dir && (
           <span
-            className="text-xs text-[var(--sat-text-muted)] truncate w-full"
+            className="suggestion-note text-xs text-[var(--sat-text-muted)] truncate w-full"
             title={dir}
           >
             {dir}
@@ -253,7 +253,10 @@ export function QuickSwitcher({
   const rowVirtualizer = useVirtualizer({
     count: displayResults.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: (index) => (displayResults[index]?.path.includes("/") ? 46 : 38),
+    estimateSize: (index) => {
+      const p = displayResults[index]?.path;
+      return p && segmentsOf(p).length > 1 ? 48 : 36;
+    },
     overscan: 10,
     paddingStart: 4,
     paddingEnd: 4,
