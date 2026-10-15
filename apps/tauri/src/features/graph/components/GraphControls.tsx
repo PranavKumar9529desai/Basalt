@@ -341,7 +341,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
           </AccordionPanel>
         </AccordionItem>
 
-        {/* ── Forces ── */}
+        {/* Forces */}
         <AccordionItem value="forces">
           <AccordionHeader>
             <AccordionTrigger>Forces</AccordionTrigger>

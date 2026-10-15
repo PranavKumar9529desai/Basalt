@@ -128,8 +128,8 @@
   --sat-graph-node: var(--sat-accent-primary);
   --sat-graph-tag: var(--sat-accent-primary);
   --sat-graph-attachment: var(--sat-text-muted);
+  --sat-graph-unresolved: var(--sat-text-muted);
   --sat-graph-edge: var(--sat-text-muted);
-  --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
   --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-hover-edge: var(--sat-accent-primary);

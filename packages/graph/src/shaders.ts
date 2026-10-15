@@ -56,7 +56,7 @@ void main() {
   }
   // CSS px diameter (pre-DPR). Point size is true diameter (2 * radius).
   float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 4.0, 48.0);
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -89,9 +89,8 @@ void main() {
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
-      // Unrelated nodes recede cleanly as discrete background stars
-      a *= 0.15;
-    } else if (vFlag < 1.5) {
+      // Unrelated nodes recede smoothly to Obsidian's e=0.2 fade floor
+      a *= 0.20;
       // Hovered node: accent fill + bright ring hugging node edge
       a = mix(a, disc, vFolder);
       col = r > 0.82 ? uRing : uAccent;
@@ -314,7 +313,7 @@ void main() {
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
   float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 4.0, 48.0);
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
@@ -506,7 +505,7 @@ out float vSize;
 void main() {
   ${NODE_TO_CLIP}
   float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 4.0, 48.0);
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -527,7 +526,7 @@ out float vId;
 void main() {
   ${NODE_TO_CLIP}
   float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 4.0, 48.0);
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 8.0, 30.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;

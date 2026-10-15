@@ -451,9 +451,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
     if (
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLTextAreaElement
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target?.isContentEditable ||
+      target?.closest?.(".cm-editor") ||
+      target?.closest?.("[contenteditable='true']")
     ) {
       return;
     }

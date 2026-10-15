@@ -86,7 +86,8 @@ export function drawOverlayLabels(
     const baseRadius = opts.sizes ? opts.sizes[i] ?? 8 : 8;
     const screenRadius = Math.min(30, Math.max(8, baseRadius * pscale * mult));
     const hoverDrop = isHovered ? 15 : 0;
-    const fontSize = Math.round(Math.min(16, Math.max(11, 11 + baseRadius / 4)));
+    const hoverFontScale = isHovered && scale < 1 ? Math.min(2.5, 1 / scale) : 1;
+    const fontSize = Math.round(Math.min(16, Math.max(11, 11 + baseRadius / 4)) * hoverFontScale);
     candidates.push({
       x: px,
       y: py + screenRadius + 5 + hoverDrop,
