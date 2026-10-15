@@ -104,17 +104,17 @@ export function disposeBenchPane(): void {
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
  *  existing names, so a stale `bench-*` would block the next run. */
 async function removeStaleFixture(name: string): Promise<void> {
-  const onDisk =
-    name.endsWith(".md") ||
-    name.endsWith(".canvas") ||
-    name.endsWith(".excalidraw")
-      ? name
-      : `${name}.md`;
-  try {
-    const abs = await invoke<string>("resolve_path", { path: onDisk });
-    await invoke("delete_paths", { paths: [abs] });
-  } catch {
-    // not present (or not a note) — nothing to clean
+  const candidates = [name];
+  if (!name.endsWith(".md")) {
+    candidates.push(`${name}.md`);
+  }
+  for (const onDisk of candidates) {
+    try {
+      const abs = await invoke<string>("resolve_path", { path: onDisk });
+      await invoke("delete_paths", { paths: [abs] });
+    } catch {
+      // not present (or not a note) — nothing to clean
+    }
   }
 }
 export const benchServices: BenchServices = {

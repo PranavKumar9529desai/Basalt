@@ -82,7 +82,7 @@ export function makeDrawingScene(size: number): string {
 export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
   mount: async (h, fixture) => {
     await h.openFixtureTab(
-      `bench-drawing-${fixture.size}.excalidraw`,
+      `bench-drawing-${fixture.size}.excalidraw.md`,
       makeDrawingScene(fixture.size),
     );
     // Excalidraw cold-mount is the heaviest mount in the suite — keep the
