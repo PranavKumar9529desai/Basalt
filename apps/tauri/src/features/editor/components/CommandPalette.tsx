@@ -1,27 +1,38 @@
 import {
   commandService,
+  getPinnedCommands,
   recordRecentCommand,
   togglePinnedCommand,
 } from "@workspace/commands";
 import { useKeybindingService } from "@workspace/keybindings";
 import { CommandPalette as BaseCommandPalette } from "@workspace/ui/components/command-palette";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCommandPaletteSteps } from "../hooks/useCommandPaletteSteps";
-
 export function CommandPalette() {
   const keybindingService = useKeybindingService();
   const [open, setOpen] = useState(false);
-  const [pinRevision, setPinRevision] = useState(0);
+  const [pinnedSet, setPinnedSet] = useState<Set<string>>(() => new Set(getPinnedCommands()));
 
   useEffect(() => {
     keybindingService.registerAction("openCommandPalette", () => setOpen(true));
     return () => keybindingService.unregisterAction("openCommandPalette");
   }, [keybindingService]);
 
+  useEffect(() => {
+    if (open) {
+      setPinnedSet(new Set(getPinnedCommands()));
+    }
+  }, [open]);
+
+  const baseCommands = useMemo(() => {
+    if (!open) return [];
+    return commandService.getRankedCommands("");
+  }, [open]);
+
   const getRootItems = useCallback((query: string): CommandItemProps[] => {
-    void pinRevision;
-    return commandService.getRankedCommands(query).map(({ command, indices, isPinned, isRecent }) => ({
+    const list = query.trim() ? commandService.getRankedCommands(query) : baseCommands;
+    return list.map(({ command, indices, isRecent }) => ({
       id: command.id,
       name: command.name,
       icon: command.icon,
@@ -29,10 +40,10 @@ export function CommandPalette() {
       category: undefined,
       canPin: true,
       indices,
-      isPinned,
+      isPinned: pinnedSet.has(command.id),
       isRecent,
     }));
-  }, [keybindingService, pinRevision]);
+  }, [baseCommands, keybindingService, pinnedSet]);
 
   const onRootSelect = useCallback((item: CommandItemProps) => {
     const step = commandService.getPaletteStep(item.id);
@@ -49,7 +60,15 @@ export function CommandPalette() {
 
   const onTogglePin = useCallback((item: CommandItemProps) => {
     togglePinnedCommand(item.id);
-    setPinRevision((revision) => revision + 1);
+    setPinnedSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) {
+        next.delete(item.id);
+      } else {
+        next.add(item.id);
+      }
+      return next;
+    });
   }, []);
 
   const steps = useCommandPaletteSteps(open, getRootItems, onRootSelect, onComplete, () => setOpen(false));
