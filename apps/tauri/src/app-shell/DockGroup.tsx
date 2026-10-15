@@ -6,8 +6,7 @@
  * Observes the whole dock slice for group state; per-tab keep-alive stability
  * is delegated to DockTab so sibling updates don't rerender expensive views.
  */
-import { leafRegistry, viewRegistry } from "@workspace/views";
-import type { ViewSide } from "@workspace/views";
+import { viewRegistry, type ViewSide } from "@workspace/views";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import type {
   DockGroupTabItem,
@@ -59,7 +58,7 @@ export function DockGroup({
         onSelect: () => dockActivateTab(side, tab.id),
       },
     ];
-    if (leafRegistry.get(tab.viewType)) {
+    if (view && view.placement !== "dock") {
       entries.push({
         id: "open-in-pane",
         label: "Open in main editor",
@@ -111,7 +110,7 @@ export function DockGroup({
     return {
       id,
       label: view?.name ?? tab?.viewType ?? id,
-      icon: view ? <view.icon size={14} stroke={1.5} /> : null,
+      icon: view?.icon ? <view.icon size={14} stroke={1.5} /> : null,
       active: id === group.activeTabId,
       pinned: tab?.pinned ?? false,
       menuItems: tab ? buildMenu(tab) : undefined,

@@ -6,7 +6,7 @@ import { useTabDnD, resetTabDnDStateForTests } from "./useTabDnD";
 import { dragEvent } from "../lib/dnd/testUtils";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 describe("useTabDnD", () => {

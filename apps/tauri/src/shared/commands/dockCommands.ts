@@ -41,13 +41,14 @@ export function registerDockCommands(): void {
   });
 
   for (const view of viewRegistry.getAll()) {
+    if (!view.side) continue;
     commandService.register({
       id: `dock:open-${view.type}`,
       name: `Open ${view.name}`,
       category: "Dock",
-      icon: createElement(view.icon, { size: 16 }),
+      icon: view.icon ? createElement(view.icon, { size: 16 }) : undefined,
       callback: () => {
-        store().dockOpenView(view.side, view.type, { expand: true });
+        store().dockOpenView(view.side!, view.type, { expand: true });
       },
     });
   }

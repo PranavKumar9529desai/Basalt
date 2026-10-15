@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { ViewServices, ViewTabInfo } from "@workspace/views";
 
 /**
  * Inline note title rendered inside the scroller slot (ADR-016): the note's
@@ -25,8 +25,8 @@ export function InlineTitle({
   renameEpoch,
   onSubmit,
 }: {
-  tab: LeafTabInfo;
-  services: LeafServices;
+  tab: ViewTabInfo;
+  services: ViewServices;
   /** Enter edit mode with the name selected on mount (note creation). */
   autoEdit?: boolean;
   /**

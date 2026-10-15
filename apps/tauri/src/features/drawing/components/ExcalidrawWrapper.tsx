@@ -24,7 +24,7 @@ import type {
 import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
 import { loadDefaultLibraries } from "../lib/defaultLibraries";
-import { useLeafServices } from "@workspace/views";
+import { useViewServices } from "@workspace/views";
 import { handleDrawingPaste } from "../lib/pasteImage";
 import { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE } from "../constants";
 
@@ -134,7 +134,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
 }: ExcalidrawWrapperProps) {
   const [theme, setTheme] = useState<"light" | "dark">(detectTheme);
   const { readPasteImage, openNote, findLinkTarget, revealFolder } =
-    useLeafServices();
+    useViewServices();
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const decoratingRef = useRef(false);
   const [frames, setFrames] = useState<readonly TransclusionFrame[]>(() =>

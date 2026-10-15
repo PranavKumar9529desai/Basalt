@@ -18,12 +18,8 @@ export interface OpenableTabInput {
   line?: number;
   /** Transient: focus the note body once when the tab opens. */
   focusOnOpen?: boolean;
-  /**
-   * Optional explicit leaf type. Callers that already resolved the
-   * marker-authoritative type (see `shared/leafType.ts`) pass it here;
-   * defaults to registry extension matching.
-   */
-  leafType?: string;
+  /** Optional explicit view type. Defaults to registry extension matching. */
+  viewType?: string;
   /**
    * Transient: enter the leaf's "rename on open" flow once (select-all title
    * editing) on first show. Mirrors `line` — never persisted.
@@ -34,7 +30,7 @@ export interface OpenableTabInput {
 export interface NavigationHistoryEntry {
   path: string;
   title: string;
-  leafType: string;
+  viewType: string;
   viewMode?: NoteViewMode;
   line?: number;
   timestamp: number;
@@ -44,8 +40,8 @@ export interface TabModel {
   id: TabId;
   path: string;
   title: string;
-  /** Registered leaf type that renders this tab's content. */
-  leafType: string;
+  /** Registered view type that renders this tab's content. */
+  viewType: string;
   /** Presentation mode for Markdown leaves; ignored by non-Markdown leaves. */
   viewMode?: NoteViewMode;
   isPinned: boolean;
@@ -107,8 +103,8 @@ export interface SerializedTab {
   id: TabId;
   path: string;
   title: string;
-  /** Registered leaf type needed to restore non-markdown tabs. */
-  leafType: string;
+  /** Registered view type needed to restore tabs. */
+  viewType: string;
   /** Persisted presentation mode for Markdown leaves. */
   viewMode?: NoteViewMode;
   isPinned: boolean;

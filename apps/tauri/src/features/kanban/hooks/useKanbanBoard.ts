@@ -9,14 +9,14 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import { useDocumentModel } from "@workspace/views";
 import type { KanbanBoard } from "../types";
 
 const SAVE_DEBOUNCE_MS = 450;
 
 export interface UseKanbanBoardOptions {
-  tab: LeafProps["tab"];
+  tab: ViewProps["tab"];
 }
 
 export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {

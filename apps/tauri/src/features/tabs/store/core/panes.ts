@@ -202,7 +202,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
             id: cloneId,
             path: sourceTab.path,
             title: sourceTab.title,
-            leafType: sourceTab.leafType,
+            viewType: sourceTab.viewType,
             viewMode: sourceTab.viewMode ?? "edit",
             isPinned: false,
             isPreview: false,

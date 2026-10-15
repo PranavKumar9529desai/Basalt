@@ -42,12 +42,12 @@ interface EditorInterface {
     path: string;
     title: string;
     renameOnOpen?: boolean;
-    leafType?: string;
+    viewType?: string;
   }) => string;
   openPinned: (opts: {
     path: string;
     title: string;
-    leafType?: string;
+    viewType?: string;
   }) => string;
   setTabTitle: (tabId: string, title: string) => void;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
@@ -108,14 +108,14 @@ export function useWorkspace({
       path: string;
       name: string;
       renameOnOpen?: boolean;
-      leafType?: string;
+      viewType?: string;
     }) => {
       const title = label(note.path);
       const tabId = openInPreview({
         path: note.path,
         title,
         renameOnOpen: note.renameOnOpen,
-        leafType: note.leafType,
+        viewType: note.viewType,
       });
       setTabTitle(tabId, title);
     },
@@ -134,11 +134,11 @@ export function useWorkspace({
     (node: FlatTreeNode, mode: "preview" | "pinned") => {
       const effectiveMode =
         tabClickOpenBehavior === "vscode" ? mode : tabClickOpenBehavior;
-      return resolveLeafType(node.path, node.leafKind).then((leafType) => {
+      return resolveLeafType(node.path, node.leafKind).then((viewType) => {
         // Tab label = base name without the storage extension
         // (`.md` / `.excalidraw.md` / `.excalidraw` / `.canvas`).
         const displayName = label(node.path);
-        const input = { path: node.path, title: displayName, leafType };
+        const input = { path: node.path, title: displayName, viewType };
         const tabId =
           effectiveMode === "pinned" ? openPinned(input) : openInPreview(input);
         setTabTitle(tabId, displayName);

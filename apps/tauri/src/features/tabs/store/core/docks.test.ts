@@ -42,7 +42,6 @@ const { viewMap } = vi.hoisted(() => ({
 }));
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { get: () => undefined },
   viewRegistry: {
     register: (view: {
       type: string;

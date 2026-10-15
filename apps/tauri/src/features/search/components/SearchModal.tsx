@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
-import { leafRegistry, previewRegistry } from "@workspace/views";
+import { previewRegistry, viewRegistry } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
@@ -88,14 +88,14 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const selectedMatch =
     selectedItem?.type === "match" ? selectedItem : undefined;
 
-  const selectedLeafType = selectedMatch
+  const selectedViewType = selectedMatch
     ? selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
       ? selectedMatch.file.leafKind
-      : (leafRegistry.leafTypeForPath(selectedMatch.file.path) ??
+      : (viewRegistry.viewTypeForPath(selectedMatch.file.path) ??
         selectedMatch.file.leafKind ??
         "markdown")
     : "markdown";
-  const customPreview = previewRegistry.get(selectedLeafType);
+  const customPreview = previewRegistry.get(selectedViewType);
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,

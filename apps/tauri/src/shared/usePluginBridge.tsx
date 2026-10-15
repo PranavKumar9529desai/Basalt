@@ -1,7 +1,7 @@
 import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
 import { commandService, resolveIcon } from "@workspace/commands";
-import { leafRegistry, viewRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import { createElement, useCallback, useEffect, useRef } from "react";
 
 import {
@@ -112,9 +112,10 @@ export function usePluginBridge(): void {
       if (registeredLeaves.current.has(registration.leafType)) return;
       registeredLeaves.current.add(registration.leafType);
       const { pluginId, leafType, name, extensions, uiDir } = registration;
-      leafRegistry.register({
+      viewRegistry.register({
         type: leafType,
         name,
+        placement: "pane",
         extensions,
         pluginId,
         component: (props) =>
@@ -229,7 +230,7 @@ export function usePluginBridge(): void {
       } else {
         for (const leafType of leavesMap.keys()) {
           if (registeredLeaves.current.has(leafType)) {
-            leafRegistry.unregister(leafType);
+            viewRegistry.unregister(leafType);
             registeredLeaves.current.delete(leafType);
           }
         }
@@ -342,12 +343,12 @@ export function usePluginBridge(): void {
     track(
       listen<PluginOpenLeafPayload>("plugin://ui/open-leaf", (event) => {
         const leafType = event.payload.leafType;
-        if (!leafRegistry.get(leafType)) {
+        if (!viewRegistry.get(leafType)) {
           console.warn(`[plugins] open-leaf for unregistered leaf ${leafType}`);
           return;
         }
         openView(leafType, {
-          title: leafRegistry.get(leafType)?.name ?? leafType,
+          title: viewRegistry.get(leafType)?.name ?? leafType,
         });
       }),
     );
@@ -385,7 +386,7 @@ export function usePluginBridge(): void {
         viewRegistry.unregister(viewId);
       }
       for (const leafType of leaves) {
-        leafRegistry.unregister(leafType);
+        viewRegistry.unregister(leafType);
       }
     };
   }, [

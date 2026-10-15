@@ -6,11 +6,10 @@ export interface NoteSelection {
   /** Transient: enter the note's title-rename flow once on open (note creation). */
   renameOnOpen?: boolean;
   /**
-   * Explicit leaf type. Instant-creators pass what they just created
-   * (`"kanban"` / `"canvas"` / `"drawing"`); the tab store otherwise falls
-   * back to registry extension matching, which a fresh `.md` board loses.
+   * Explicit view type. Instant-creators pass what they just created
+   * ("kanban" / "canvas" / "drawing" / "calendar").
    */
-  leafType?: string;
+  viewType?: string;
 }
 
 /** A tree item chosen for renaming — cross-feature rename is delegated to the

@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useRef } from "react";
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
@@ -18,7 +18,7 @@ const ExcalidrawWrapper = lazy(() =>
   import("./ExcalidrawWrapper").then((m) => ({ default: m.ExcalidrawWrapper })),
 );
 
-export const DrawingView = memo(function DrawingView({ tab }: LeafProps) {
+export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   const {
     isLoaded,
     viewMode,

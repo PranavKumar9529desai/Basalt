@@ -53,11 +53,11 @@ async function ensureBenchPane(): Promise<void> {
       { name: "bench-seed.md", parent: null },
     );
     await invoke("save_note", { path: created.path, content: "" });
-    const leafType = await resolveLeafType(created.path);
+    const viewType = await resolveLeafType(created.path);
     const tabId = useTabsStore.getState().openPinned({
       path: created.path,
       title: "bench-seed",
-      leafType,
+      viewType,
     });
     scratchSeed = { tabId, path: created.path };
   }
@@ -131,11 +131,11 @@ export const benchServices: BenchServices = {
         { parent: null },
       );
       await invoke("save_canvas", { path: created.path, content });
-      const leafType = await resolveLeafType(created.path);
+      const viewType = await resolveLeafType(created.path);
       useTabsStore.getState().openPinned({
         path: created.path,
         title: name, // fixture name in the tab strip, not "Untitled-N"
-        leafType,
+        viewType,
       });
       return created.path;
     }
@@ -146,11 +146,11 @@ export const benchServices: BenchServices = {
       { name, parent: null },
     );
     await invoke("save_note", { path: created.path, content });
-    const leafType = await resolveLeafType(created.path);
+    const viewType = await resolveLeafType(created.path);
     useTabsStore.getState().openPinned({
       path: created.path,
       title: name,
-      leafType,
+      viewType,
     });
     return created.path;
   },
@@ -176,20 +176,20 @@ export const benchServices: BenchServices = {
     await invoke<boolean>("delete_paths", { paths: [path] });
   },
 
-  async openViewTab(leafType, title) {
+  async openViewTab(viewType, title) {
     await ensureBenchPane();
-    return useTabsStore.getState().openView(leafType, { title });
+    return useTabsStore.getState().openView(viewType, { title });
   },
 
   /** Open an EXISTING vault file as a tab — no instant-create, no write, so
    *  editor file-open benches can time only read→parse→mount→paint. */
   async openStored(path, opts) {
     await ensureBenchPane();
-    const leafType = opts?.leafType ?? (await resolveLeafType(path));
+    const viewType = opts?.viewType ?? (await resolveLeafType(path));
     return useTabsStore.getState().openPinned({
       path,
       title: opts?.title,
-      leafType,
+      viewType,
     });
   },
 

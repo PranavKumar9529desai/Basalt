@@ -1,21 +1,21 @@
 import { type ReactNode } from "react";
-import type { LeafTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/views";
 import type { LayoutNode, LeafNode, PaneId } from "../types";
 import { useTabsStore } from "../store";
 import { useTabDnD } from "../hooks/useTabDnD";
 import { SplitPane } from "./SplitPane";
 import { EdgeDropZones } from "./EdgeDropZones";
 
-export interface LeafRenderContext {
+export interface ViewRenderContext {
   paneId: PaneId;
   activeTabId: string | null;
-  activeTab: LeafTabInfo | null;
+  activeTab: ViewTabInfo | null;
   markTabDirty: (tabId: string, dirty: boolean) => void;
 }
 
 export interface PaneRendererProps {
   node: LayoutNode;
-  renderLeaf: (context: LeafRenderContext) => ReactNode;
+  renderView: (context: ViewRenderContext) => ReactNode;
 }
 
 /**
@@ -28,12 +28,12 @@ export interface PaneRendererProps {
  * shared by every leaf (source pane, drop panes, edge-drop zones), so a single
  * instance arms the whole tree. Drag starts in `TabsBar`, drops elsewhere.
  */
-export function PaneRenderer({ node, renderLeaf }: PaneRendererProps) {
+export function PaneRenderer({ node, renderView }: PaneRendererProps) {
   const resizeSplit = useTabsStore((state) => state.resizeSplit);
   const tabDnD = useTabDnD();
 
   if (node.type === "leaf") {
-    return <LeafPane node={node} renderLeaf={renderLeaf} tabDnD={tabDnD} />;
+    return <LeafPane node={node} renderView={renderView} tabDnD={tabDnD} />;
   }
 
   return (
@@ -43,7 +43,7 @@ export function PaneRenderer({ node, renderLeaf }: PaneRendererProps) {
       onResize={(sizes) => resizeSplit(node.id, sizes)}
     >
       {node.children.map((child) => (
-        <PaneRenderer key={child.id} node={child} renderLeaf={renderLeaf} />
+        <PaneRenderer key={child.id} node={child} renderView={renderView} />
       ))}
     </SplitPane>
   );
@@ -51,11 +51,11 @@ export function PaneRenderer({ node, renderLeaf }: PaneRendererProps) {
 
 function LeafPane({
   node,
-  renderLeaf,
+  renderView,
   tabDnD,
 }: {
   node: LeafNode;
-  renderLeaf: (ctx: LeafRenderContext) => ReactNode;
+  renderView: (ctx: ViewRenderContext) => ReactNode;
   tabDnD: ReturnType<typeof useTabDnD>;
 }) {
   const markTabDirty = useTabsStore((state) => state.markTabDirty);
@@ -69,7 +69,7 @@ function LeafPane({
   // truth in ADR-025), so each pane renders ITS active tab — never another
   // pane's. Rerenders arrive through the tree subscription in the shell and
   // the reactive activeTab subscription for tab state changes (e.g. viewMode).
-  const ctx: LeafRenderContext = {
+  const ctx: ViewRenderContext = {
     paneId: node.id,
     activeTabId,
     activeTab,
@@ -96,7 +96,7 @@ function LeafPane({
       }}
       onDrop={(e) => tabDnD.handlePaneBodyDrop(node.id, e)}
     >
-      {renderLeaf(ctx)}
+      {renderView(ctx)}
       <EdgeDropZones paneId={node.id} tabDnD={tabDnD} />
     </section>
   );

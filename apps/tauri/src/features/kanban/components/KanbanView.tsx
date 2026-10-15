@@ -6,7 +6,7 @@
  */
 
 import { memo, useState } from "react";
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,
@@ -27,7 +27,7 @@ import { KanbanArchive } from "./KanbanArchive";
 import { Board } from "./Board";
 import { KanbanSettings } from "./KanbanSettings";
 
-export const KanbanView = memo(function KanbanView({ tab }: LeafProps) {
+export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
   const { laneWidth, newCardPosition, hideDates, hideTags } =
     useBoardPrefsStore();

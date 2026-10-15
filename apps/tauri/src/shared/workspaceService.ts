@@ -12,7 +12,7 @@ export interface WorkspaceLeaf {
   id: string;
   path: string;
   title: string;
-  leafType: string;
+  viewType: string;
   isPinned: boolean;
   linkedGroup?: string;
 }
@@ -26,7 +26,7 @@ export interface WorkspacePort {
   ): string;
   splitLeaf(direction: "horizontal" | "vertical"): void;
   closeLeaf(tabId: string): void;
-  findLeavesByType(leafType: string): WorkspaceLeaf[];
+  findLeavesByType(viewType: string): WorkspaceLeaf[];
   setLinkedGroup(tabId: string, group?: string): void;
   requestSaveLayout(): void;
 }
@@ -42,7 +42,7 @@ export const workspaceService: WorkspacePort = {
       id: tab.id,
       path: tab.path,
       title: tab.title,
-      leafType: tab.leafType,
+      viewType: tab.viewType,
       isPinned: tab.isPinned,
       linkedGroup: tab.linkedGroup,
     };
@@ -54,7 +54,7 @@ export const workspaceService: WorkspacePort = {
       id: tab.id,
       path: tab.path,
       title: tab.title,
-      leafType: tab.leafType,
+      viewType: tab.viewType,
       isPinned: tab.isPinned,
       linkedGroup: tab.linkedGroup,
     }));
@@ -87,15 +87,15 @@ export const workspaceService: WorkspacePort = {
     useTabsStore.getState().closeTab(tabId as TabId);
   },
 
-  findLeavesByType(leafType: string): WorkspaceLeaf[] {
+  findLeavesByType(viewType: string): WorkspaceLeaf[] {
     const { tabs } = useTabsStore.getState();
     return Object.values(tabs)
-      .filter((tab) => tab.leafType === leafType)
+      .filter((tab) => tab.viewType === viewType)
       .map((tab) => ({
         id: tab.id,
         path: tab.path,
         title: tab.title,
-        leafType: tab.leafType,
+        viewType: tab.viewType,
         isPinned: tab.isPinned,
         linkedGroup: tab.linkedGroup,
       }));

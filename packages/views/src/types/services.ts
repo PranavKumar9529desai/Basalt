@@ -1,0 +1,69 @@
+import type { TaskRowActionFn } from "@workspace/editor";
+import type { PastedImageData, RenameResult } from "./view-props";
+
+export interface ViewLinkTarget {
+  type: "note" | "folder";
+  path: string;
+  name: string;
+  relPath: string;
+}
+
+/**
+ * Services a view may need from the workbench. Provided by the shell
+ * (ViewServicesProvider) around view content.
+ */
+export interface ViewServices {
+  /** Open a note by path (preview tab) — wikilinks, backlinks, search. */
+  openNote: (path: string) => void;
+  /** Flip a tab's dirty flag in the tabs store. */
+  markTabDirty: (tabId: string, dirty: boolean) => void;
+  /** Resolve a link target (note or folder) by name. Folders take precedence. */
+  findLinkTarget: (name: string) => ViewLinkTarget | undefined;
+  /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */
+  revealFolder: (relPath: string) => void;
+  /** Snapshot of every open tab id, across all panes. */
+  getOpenTabIds: () => Set<string>;
+  /** Snapshot of every open tab's note path. */
+  getOpenTabPaths: () => Set<string>;
+  /** Live {path, title} for an open tab id, read from the tabs store. */
+  getTabInfo: (tabId: string) => { path: string; title: string } | null;
+  /** Fires after structural tab mutations (open/close/pin/rename). */
+  onTabStructureChanged: (cb: () => void) => () => void;
+  /** Active note {path,name} (or null) — graph's local-graph root. */
+  activeNote: { path: string; name: string } | null;
+  /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */
+  openPinned: (
+    note: { path: string; title?: string; viewType?: string },
+    options?: { activate?: boolean },
+  ) => string;
+  /** Rename the open note behind a tab (inline-title commit). */
+  renameNote: (
+    tab: { id: string; path: string },
+    newName: string,
+  ) => Promise<RenameResult>;
+  /** Resolve an embed target (![[target]]) to a loadable asset URL. */
+  resolveAsset?: (target: string) => string | null;
+  /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */
+  getDrawingSvg?: (path: string) => Promise<string | null>;
+  /** Open search with a pre-filled query (tag pills, future operators). */
+  openSearch?: (query: string) => void;
+  /** View type for a path. */
+  resolveViewType: (path: string, leafKind?: string | null) => Promise<string>;
+  /** Paste policy read at paste time. */
+  getPastePolicy?: () => {
+    defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
+    pastedUrlMode: "smart" | "always" | "never";
+  };
+  /** Toggle a ```tasks``` row's checkbox at (path, line). */
+  onToggleTask?: TaskRowActionFn;
+  /** Open the task-edit modal for a ```tasks``` row at (path, line). */
+  onEditTask?: TaskRowActionFn;
+  /** Read an image from the OS clipboard. */
+  readPasteImage?: () => Promise<PastedImageData | null>;
+  /** Reconstruct current active plugin CM6 extensions. */
+  getPluginExtensions?: () => unknown[];
+  /** Subscribe to changes in active plugin CM6 extensions. */
+  subscribePluginExtensions?: (callback: () => void) => () => void;
+  /** Dispatch an editor/workspace lifecycle event to the plugin event bus. */
+  emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
+}

@@ -109,7 +109,7 @@ export function SideDock({ side, className }: SideDockProps) {
 
 function ViewIcon({ viewType }: { viewType: string }) {
   const view = viewRegistry.get(viewType);
-  if (!view) return null;
+  if (!view || !view.icon) return null;
   const Icon = view.icon;
   return <Icon size={14} stroke={1.5} />;
 }

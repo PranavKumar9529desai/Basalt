@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
-import { type LeafTabInfo, type RenameResult } from "@workspace/views";
+import { type ViewTabInfo, type RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../features/editor";
 
 interface LeafHeaderTitleProps {
-  tab: LeafTabInfo;
+  tab: ViewTabInfo;
   nameStem: string;
   displayTitle: string;
   /** Shell gates rename off for graph + markdown (markdown owns its own InlineTitle). */

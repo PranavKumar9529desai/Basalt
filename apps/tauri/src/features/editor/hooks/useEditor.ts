@@ -7,7 +7,7 @@ import {
   requestPreviewRebuild,
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
-import { type LeafProps, useLeafServices } from "@workspace/views";
+import { type ViewProps, useViewServices } from "@workspace/views";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileChangeEvent } from "../../vault/types";
 import { useLatestRef } from "./useLatestRef";
@@ -30,8 +30,8 @@ import { useActiveNoteStore, useTableCursorStore } from "../store";
  * update listener and all per-tab caches; this hook only observes tab-level
  * events (switch, close, blur, unmount, external file change).
  */
-export function useEditor(tab: LeafProps["tab"], paneId: LeafProps["paneId"]) {
-  const services = useLeafServices();
+export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
+  const services = useViewServices();
   const io = useNoteIO();
   const keybindingService = useKeybindingService();
 

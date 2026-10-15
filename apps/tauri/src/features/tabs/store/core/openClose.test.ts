@@ -5,7 +5,7 @@ import { collectLeaves, findLeaf, findLeafByTab } from "../../lib/layoutTree";
 import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 describe("openClose slice", () => {
@@ -52,8 +52,7 @@ describe("openClose slice", () => {
       id: "tab:view://graph",
       path: "view://graph",
       title: "Graph",
-      leafType: "graph",
-      isPinned: true,
+      viewType: "graph",
       isPreview: false,
     });
 
@@ -114,7 +113,7 @@ describe("openClose slice", () => {
           id: "tab:view://graph",
           path: "view://graph",
           title: "Graph",
-          leafType: "graph",
+          viewType: "graph",
           viewMode: "edit",
           isPinned: true,
           isPreview: false,
@@ -142,7 +141,7 @@ describe("openClose slice", () => {
           id: "tab:orphan.md",
           path: "orphan.md",
           title: "orphan",
-          leafType: "markdown",
+          viewType: "markdown",
           viewMode: "edit",
           isPinned: false,
           isPreview: true,
@@ -170,7 +169,7 @@ describe("openClose slice", () => {
           id: "tab:orphan.md",
           path: "orphan.md",
           title: "orphan",
-          leafType: "markdown",
+          viewType: "markdown",
           viewMode: "edit",
           isPinned: true,
           isPreview: false,

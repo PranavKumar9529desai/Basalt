@@ -4,7 +4,7 @@ import {
   IconHash,
   IconSearch,
 } from "@tabler/icons-react";
-import { leafRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import type { BookmarkItem } from "../types";
 
 export function BookmarkIcon({
@@ -23,7 +23,7 @@ export function BookmarkIcon({
   if (item.type === "heading") {
     return <IconHash className={className} size={14} stroke={1.5} />;
   }
-  const leafType = leafRegistry.leafTypeForPath(item.path) ?? "markdown";
-  const Icon = leafRegistry.get(leafType)?.icon ?? IconFileText;
+  const viewType = viewRegistry.viewTypeForPath(item.path) ?? "markdown";
+  const Icon = viewRegistry.get(viewType)?.icon ?? IconFileText;
   return <Icon className={className} size={14} stroke={1.5} />;
 }

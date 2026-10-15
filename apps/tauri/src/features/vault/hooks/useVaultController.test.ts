@@ -294,7 +294,7 @@ describe("useVaultController", () => {
         name: "Untitled",
         path: "dir/Untitled.md",
         renameOnOpen: true,
-        leafType: "kanban",
+        viewType: "kanban",
       });
       expect(refreshTree).toHaveBeenCalled();
     });

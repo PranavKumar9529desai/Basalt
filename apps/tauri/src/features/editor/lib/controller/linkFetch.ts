@@ -1,9 +1,9 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { LeafServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/views";
 
 export function openLinkedNote(
   linkName: string,
-  services: Pick<LeafServices, "findLinkTarget" | "openNote" | "revealFolder">,
+  services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
   setStatus: (status: string | null) => void,
 ): void {
   const target = services.findLinkTarget(linkName);

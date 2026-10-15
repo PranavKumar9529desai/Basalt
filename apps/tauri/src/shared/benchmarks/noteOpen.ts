@@ -117,7 +117,7 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     // (RenderProbe siblings in Shell) and suffixed to the rep's trace row.
     renderMeasure.begin();
     const tabId = await h.openStored(fixture.path, {
-      leafType: "markdown",
+      viewType: "markdown",
       title: fixture.name,
     });
     prevTabId = tabId;

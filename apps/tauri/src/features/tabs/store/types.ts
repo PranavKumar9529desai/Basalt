@@ -13,6 +13,7 @@ import type {
   DockState,
 } from "../types";
 import type { ViewSide } from "@workspace/views";
+import type { LayoutPresetId } from "../lib/presets";
 
 export type { LegacyFlatPaneId };
 export type { PaneId };
@@ -50,7 +51,7 @@ export interface TabsState {
   openInPreview: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
   openPinned: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
   openView: (
-    leafType: string,
+    viewType: string,
     options?: { title?: string; path?: string; activate?: boolean },
   ) => TabId;
   activateTab: (tabId: TabId) => void;
@@ -162,6 +163,7 @@ export interface TabsState {
   /** Open the tab's view as a root-pane tab when a matching leaf type is
    * registered (e.g. graph); dock-only views (backlinks, tags, …) no-op. */
   dockOpenInPane: (tabId: DockTabId) => void;
+  applyLayoutPreset: (presetId: LayoutPresetId) => void;
 
   toWorkspaceSnapshot: () => TabsWorkspaceSnapshot;
   hydrateFromWorkspaceSnapshot: (snapshot: TabsWorkspaceSnapshot) => void;

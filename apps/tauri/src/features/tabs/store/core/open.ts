@@ -1,4 +1,4 @@
-import { leafRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import type { StateCreator } from "zustand";
 import type { PaneId, LayoutNode, TabId, TabModel, OpenableTabInput } from "../../types";
 import type { TabsState } from "../types";
@@ -92,8 +92,8 @@ function reconcileIncoming(
     if (note.renameOnOpen && !existing.renameOnOpen) {
       updated = { ...updated, renameOnOpen: true };
     }
-    if (note.leafType && note.leafType !== existing.leafType) {
-      updated = { ...updated, leafType: note.leafType };
+    if (note.viewType && note.viewType !== existing.viewType) {
+      updated = { ...updated, viewType: note.viewType };
     }
     if (updated === existing) return s;
     return {
@@ -183,13 +183,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         };
       });
 
-      const leafType =
-        note.leafType ?? leafRegistry.leafTypeForPath(note.path) ?? "markdown";
+      const viewType =
+        note.viewType ?? viewRegistry.viewTypeForPath(note.path) ?? "markdown";
       const title = note.title ?? label(note.path);
       const newEntry = {
         path: note.path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit" as const,
         line: note.line,
         timestamp,
@@ -203,7 +203,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         id: incomingTabId,
         path: note.path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit",
         isPinned: false,
         isPreview: true,
@@ -247,13 +247,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();
-      const leafType =
-        note.leafType ?? leafRegistry.leafTypeForPath(note.path) ?? "markdown";
+      const viewType =
+        note.viewType ?? viewRegistry.viewTypeForPath(note.path) ?? "markdown";
       const title = note.title ?? label(note.path);
       const initialEntry = {
         path: note.path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit" as const,
         line: note.line,
         timestamp,
@@ -263,7 +263,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         id: incomingTabId,
         path: note.path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit",
         isPinned: true,
         isPreview: false,
@@ -300,13 +300,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     return incomingTabId;
   },
 
-  openView: (leafType, options) => {
+  openView: (viewType, options) => {
     const activate = options?.activate ?? true;
-    const path = options?.path ?? `view://${leafType}`;
+    const path = options?.path ?? `view://${viewType}`;
     const incomingTabId = newTabId(path);
     const existing = findExistingTab(get().tabs, incomingTabId, path);
     if (existing) {
-      if (dropOrphanTab(get, set, existing, `openView:${leafType}`)) {
+      if (dropOrphanTab(get, set, existing, `openView:${viewType}`)) {
         // Orphan dropped; fall through to create fresh tab
       } else if (activate) {
         get().activateTab(existing.id);
@@ -319,11 +319,11 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();
-      const title = options?.title ?? leafType;
+      const title = options?.title ?? viewType;
       const initialEntry = {
         path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit" as const,
         timestamp,
       };
@@ -332,7 +332,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         id: incomingTabId,
         path,
         title,
-        leafType,
+        viewType,
         viewMode: "edit",
         isPinned: true,
         isPreview: false,

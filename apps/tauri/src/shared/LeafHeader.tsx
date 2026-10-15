@@ -25,8 +25,8 @@ import {
 } from "@workspace/ui/components/ui/context-menu";
 import { cn } from "@workspace/ui/lib/utils";
 import {
-  leafRegistry,
-  type LeafTabInfo,
+  viewRegistry,
+  type ViewTabInfo,
   type RenameResult,
 } from "@workspace/views";
 import { LeafHeaderTitle } from "./LeafHeaderTitle";
@@ -56,7 +56,7 @@ export function LeafHeader({
   canToggleMode = true,
   renameNote,
 }: {
-  tab: LeafTabInfo;
+  tab: ViewTabInfo;
   vaultPath: string | null;
   canRename: boolean;
   canToggleMode?: boolean;
@@ -99,9 +99,9 @@ export function LeafHeader({
   const titleParts = (() => {
     if (tab.path === "view://graph") return ["Graph view"];
     if (tab.path.startsWith("view://")) {
-      const leafType = tab.path.slice("view://".length);
-      const reg = leafRegistry.get(leafType);
-      return [reg?.name ?? tab.title ?? leafType];
+      const viewType = tab.path.slice("view://".length);
+      const reg = viewRegistry.get(viewType);
+      return [reg?.name ?? tab.title ?? viewType];
     }
     const relative = getVaultRelativePath(vaultPath, tab.path);
     return segmentsOf(relative);

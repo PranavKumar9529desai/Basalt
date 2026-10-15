@@ -8,7 +8,7 @@ import { createPersistenceSlice } from "../persistence";
 import { createLeaf } from "../../lib/layoutTree";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 type TestStore = UseBoundStore<StoreApi<TabsState>>;
@@ -99,12 +99,12 @@ describe("tabs navigation slice", () => {
     store.getState().pushTabHistory(tabId, {
       path: "notes/B.md",
       title: "Note B",
-      leafType: "markdown",
+      viewType: "markdown",
     });
     store.getState().pushTabHistory(tabId, {
       path: "notes/C.md",
       title: "Note C",
-      leafType: "markdown",
+      viewType: "markdown",
     });
 
     expect(store.getState().tabs[tabId].history).toHaveLength(3);
@@ -126,12 +126,12 @@ describe("tabs navigation slice", () => {
     store.getState().pushTabHistory(tabId, {
       path: "notes/B.md",
       title: "Note B",
-      leafType: "markdown",
+      viewType: "markdown",
     });
     store.getState().pushTabHistory(tabId, {
       path: "notes/C.md",
       title: "Note C",
-      leafType: "markdown",
+      viewType: "markdown",
     });
 
     // Go back to A (index 0)
@@ -142,7 +142,7 @@ describe("tabs navigation slice", () => {
     store.getState().pushTabHistory(tabId, {
       path: "notes/D.md",
       title: "Note D",
-      leafType: "markdown",
+      viewType: "markdown",
     });
 
     const tab = store.getState().tabs[tabId];

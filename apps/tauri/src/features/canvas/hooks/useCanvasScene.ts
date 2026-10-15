@@ -18,7 +18,7 @@ import {
   type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
-import type { LeafTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/views";
 import { invoke } from "@tauri-apps/api/core";
 import { isCanvasPath } from "@workspace/ui";
 import { useDebouncedDocument } from "@workspace/views";
@@ -40,7 +40,7 @@ import type { CanvasScene, SaveMode, SceneCore } from "../lib/scene";
 import { registerCanvasFileDrop } from "../lib/canvasDrop";
 
 export interface UseCanvasSceneOptions {
-  tab: LeafTabInfo;
+  tab: ViewTabInfo;
   paneId: string;
   reactFlowInstance: ReactFlowInstance;
   debounceMs?: number;

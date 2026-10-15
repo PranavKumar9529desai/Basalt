@@ -11,7 +11,7 @@ describe("DeferredView", () => {
           id: "tab-1",
           path: "notes/delayed.md",
           title: "Delayed Note",
-          leafType: "markdown",
+          viewType: "markdown",
           isPinned: false,
           isPreview: false,
           isDirty: false,

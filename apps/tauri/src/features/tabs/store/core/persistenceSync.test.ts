@@ -5,8 +5,8 @@ import { collectLeaves } from "../../lib/layoutTree";
 import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
   viewRegistry: {
+    viewTypeForPath: () => "markdown",
     getBySide: () => [],
     get: () => undefined,
     getAll: () => [],
@@ -30,7 +30,7 @@ describe("persistenceSync slice", () => {
       id: "tab:a.md",
       path: "a.md",
       title: "a",
-      leafType: "markdown",
+      viewType: "markdown",
       viewMode: "edit",
       isPinned: true,
       isPreview: false,
@@ -42,7 +42,7 @@ describe("persistenceSync slice", () => {
       id: "tab:view://graph",
       path: "view://graph",
       title: "Graph",
-      leafType: "graph",
+      viewType: "graph",
       viewMode: "edit",
       isPinned: true,
       isPreview: false,

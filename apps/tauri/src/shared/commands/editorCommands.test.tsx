@@ -89,7 +89,7 @@ describe("editor:find / editor:replace", () => {
           id: "tab-1",
           path: "notes/a.md",
           title: "A",
-          leafType: "markdown",
+          viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
           isPreview: false,

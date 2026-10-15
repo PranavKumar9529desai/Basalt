@@ -8,7 +8,7 @@ function tab(id: string, path: string, over: Partial<TabModel> = {}): TabModel {
     id: id as TabId,
     path,
     title: path,
-    leafType: "markdown",
+    viewType: "markdown",
     isPinned: false,
     isPreview: false,
     isDirty: false,

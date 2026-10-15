@@ -5,7 +5,7 @@ import { collectLeaves } from "../../lib/layoutTree";
 import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 describe("panes slice", () => {

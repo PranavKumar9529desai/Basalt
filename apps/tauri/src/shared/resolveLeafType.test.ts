@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { LEAF_EXTENSIONS, type ExtensionLeafKind } from "@workspace/ui";
-import { leafRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import { resolveLeafType } from "./resolveLeafType";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -26,7 +26,7 @@ describe("resolveLeafType", () => {
       "calendar",
     ];
     for (const type of kinds) {
-      leafRegistry.register({
+      viewRegistry.register({
         type,
         name: type,
         extensions: [...LEAF_EXTENSIONS[type]],

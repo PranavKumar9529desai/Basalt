@@ -9,6 +9,7 @@ import {
 } from "./core/persistenceSync";
 import { createDocksSlice, type DocksSlice } from "./core/docks";
 import { createNavigationSlice, type NavigationSlice } from "./core/navigation";
+import { createPresetsSlice, type PresetsSlice } from "./core/presets";
 
 /**
  * Core slice — all tab state mutations across one store, composed from the
@@ -25,6 +26,7 @@ export interface CoreSlice
     PinSlice,
     NavigationSlice,
     DocksSlice,
+    PresetsSlice,
     PersistenceSyncSlice {}
 
 export const createCoreSlice: StateCreator<TabsState, [], [], CoreSlice> = (
@@ -38,4 +40,5 @@ export const createCoreSlice: StateCreator<TabsState, [], [], CoreSlice> = (
   ...createNavigationSlice(set, get, api),
   ...createDocksSlice(set, get, api),
   ...createPersistenceSyncSlice(set, get, api),
+  ...createPresetsSlice(set, get, api),
 });

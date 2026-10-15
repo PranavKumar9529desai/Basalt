@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useDebouncedDocument, type LeafTabInfo } from "@workspace/views";
+import { useDebouncedDocument, type ViewTabInfo } from "@workspace/views";
 import type {
   DrawingPayload,
   DrawingViewMode,
@@ -16,7 +16,7 @@ import {
 } from "../lib/scene";
 
 export interface UseDrawingStateOptions {
-  tab: LeafTabInfo;
+  tab: ViewTabInfo;
 }
 
 const EMPTY_SCENE: SceneSnapshot = {

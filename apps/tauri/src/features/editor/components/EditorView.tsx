@@ -1,6 +1,6 @@
 import { commandService } from "@workspace/commands";
 import { attachScrollHeader } from "@workspace/editor";
-import { type LeafProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef } from "react";
 import { InlineTitle } from "./InlineTitle";
@@ -24,7 +24,7 @@ import { useRenameSignalStore } from "../store";
  * handled by reconfiguring a Compartment in the controller — scroll position
  * and undo history survive the transition natively.
  */
-export function EditorView({ tab, paneId }: LeafProps) {
+export function EditorView({ tab, paneId }: ViewProps) {
   const {
     controller,
     io,

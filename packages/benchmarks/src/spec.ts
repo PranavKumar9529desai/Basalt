@@ -16,7 +16,7 @@ export interface MountHook {
   /** Vault instant-create + write content + open the tab. Returns the path. */
   openFixtureTab(name: string, content: string): Promise<string>;
   /** Open a workbench view tab (openView). Returns the tab id. */
-  openViewTab(leafType: string, title: string): Promise<string>;
+  openViewTab(viewType: string, title: string): Promise<string>;
   /** Open an EXISTING fixture file as a tab — no write. Creation is the
    *  caller's job, timed OUT of the measured window (editor file-open
    *  benches: the fixture must exist before the timed rep starts, so the
@@ -25,7 +25,7 @@ export interface MountHook {
    *  underlying file is the caller's to create/free. */
   openStored(
     path: string,
-    opts?: { leafType?: string; title?: string },
+    opts?: { viewType?: string; title?: string },
   ): Promise<string>;
   /** Close a tab by id (force). */
   closeTab(tabId: string): Promise<void>;

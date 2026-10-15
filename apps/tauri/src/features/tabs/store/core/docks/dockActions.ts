@@ -1,4 +1,4 @@
-import { leafRegistry, viewRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import type { DocksSlice, GetState, SetState } from "./types";
 import { bump } from "./sanitize";
 
@@ -42,7 +42,7 @@ export function createDockActions(
         const tab = state.docks[side]?.tabs[tabId];
         if (!tab) continue;
         const view = viewRegistry.get(tab.viewType);
-        if (!view || !leafRegistry.get(tab.viewType)) return;
+        if (!view || view.placement === "dock") return;
         state.openView(tab.viewType, { title: view.name, activate: true });
         return;
       }

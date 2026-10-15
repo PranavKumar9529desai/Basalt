@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
 import {
-  LeafServicesProvider,
+  ViewServicesProvider,
   useDebouncedDocument,
-  type LeafServices,
+  type ViewServices,
 } from "@workspace/views";
 
 /**
@@ -14,9 +14,9 @@ import {
  * flush invariants. The tests assert the policy, never internals.
  */
 
-const makeServices = (): LeafServices => {
+const makeServices = (): ViewServices => {
   const markTabDirty = vi.fn();
-  const services: LeafServices = {
+  const services: ViewServices = {
     markTabDirty,
     openNote: vi.fn(),
     findLinkTarget: () => undefined,
@@ -28,15 +28,15 @@ const makeServices = (): LeafServices => {
     activeNote: null,
     openPinned: () => "",
     renameNote: async () => ({ ok: true, path: "n.md" }),
-    resolveLeafType: async () => "markdown",
+    resolveViewType: async () => "markdown",
   };
   return services;
 };
 
 const wrapper =
-  (services: LeafServices) =>
+  (services: ViewServices) =>
   ({ children }: { children: ReactNode }) => (
-    <LeafServicesProvider services={services}>{children}</LeafServicesProvider>
+    <ViewServicesProvider services={services}>{children}</ViewServicesProvider>
   );
 
 const TAB = { id: "tab-1", path: "notes/n.md", title: "n" };

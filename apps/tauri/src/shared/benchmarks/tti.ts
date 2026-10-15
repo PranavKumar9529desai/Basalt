@@ -135,6 +135,8 @@ export async function buildTtiReportData(
   const nav = performance.getEntriesByType("navigation")[0] as
     | PerformanceNavigationTiming
     | undefined;
+  const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+  const bootResources = [...resources].sort((a, b) => b.duration - a.duration).slice(0, 10);
   const rows: { phase: string; ms: number }[] = [];
   const push = (phase: string, ms: number | undefined) => {
     if (ms !== undefined && Number.isFinite(ms)) rows.push({ phase, ms });

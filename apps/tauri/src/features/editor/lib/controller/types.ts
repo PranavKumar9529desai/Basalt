@@ -5,7 +5,7 @@ import {
   type TaskQuery,
 } from "@workspace/editor";
 import type { useKeybindingService } from "@workspace/keybindings";
-import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 
 /**
@@ -36,9 +36,9 @@ export interface NoteIO {
 
 export interface EditorControllerOptions {
   io: NoteIO;
-  services: LeafServices;
+  services: ViewServices;
   keybindingService: ReturnType<typeof useKeybindingService>;
-  currentTab: LeafTabInfo | null;
+  currentTab: ViewTabInfo | null;
   setContextMenuState: (state: ContextMenuState | null) => void;
   onStatus: (status: string | null) => void;
   /** Notifies the leaf when a tab document has been loaded or reloaded. */

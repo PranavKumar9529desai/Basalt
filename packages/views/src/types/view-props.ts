@@ -1,0 +1,52 @@
+/**
+ * Minimal tab info passed to view components. Structural — the tabs
+ * feature's TabModel is assignable to this.
+ */
+export interface ViewTabInfo {
+  id: string;
+  path: string;
+  title: string;
+  viewType?: string;
+  /** Presentation mode for Markdown views. */
+  viewMode?: "edit" | "reading";
+  /** Transient: line to reveal once on open (search jump-to-line). Not persisted. */
+  line?: number;
+  /**
+   * Position in the tab's navigation history (Obsidian parity).
+   */
+  historyIndex?: number;
+  /** Transient: focus the note body once after opening. Not persisted. */
+  focusOnOpen?: boolean;
+  /**
+   * Transient: enter the view's title-rename flow once on first show.
+   * Set by note creation; cleared by the view after entering. Not persisted.
+   */
+  renameOnOpen?: boolean;
+  /** Whether this tab view is currently deferred until focused. */
+  isDeferred?: boolean;
+}
+
+export interface ViewProps {
+  tab: ViewTabInfo;
+  /**
+   * Id of the view's pane — lets views register per-pane singletons
+   * against this pane's lifecycle.
+   */
+  paneId: string;
+}
+
+/** Result of a view-initiated note rename (inline title commit). */
+export type RenameResult =
+  | { ok: true; path: string }
+  | { ok: false; error: string };
+
+/** An image read from the OS clipboard for view paste fallbacks. */
+export type PastedImageData =
+  | { kind: "encoded"; mime: string; data: Uint8Array }
+  | {
+      kind: "rgba";
+      mime: string;
+      data: Uint8Array;
+      width: number;
+      height: number;
+    };

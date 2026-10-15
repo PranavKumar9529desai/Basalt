@@ -13,7 +13,7 @@
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // (camera/zoom/controls snapshots) is usePersistedGraphState.
 import { useEffect, useRef, useState } from "react";
-import { useLeafServices, type LeafProps } from "@workspace/views";
+import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
 import type { GraphColorGroup, GraphColorMode } from "../types";
@@ -25,8 +25,8 @@ import {
 import { usePersistedGraphState } from "../lib/persistedState";
 import { label } from "@workspace/ui";
 
-export function Graph({ tab }: LeafProps) {
-  const services = useLeafServices();
+export function Graph({ tab }: ViewProps) {
+  const services = useViewServices();
   const activeNotePath = services.activeNote?.path ?? null;
 
   // The leaf-services bag identity changes whenever activeNote/activeTab
@@ -212,9 +212,9 @@ export function Graph({ tab }: LeafProps) {
     const path = pathsRef.current[full];
     if (!path) return;
     services
-      .resolveLeafType(path, leafKindsRef.current[full])
-      .then((leafType) =>
-        services.openPinned({ path, title: label(path), leafType }),
+      .resolveViewType(path, leafKindsRef.current[full])
+      .then((viewType) =>
+        services.openPinned({ path, title: label(path), viewType }),
       );
   };
   const handleMenuOpen = (full: number) => {

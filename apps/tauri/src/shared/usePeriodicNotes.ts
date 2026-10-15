@@ -171,7 +171,7 @@ export async function navigatePeriodicNote(
   treeNodes?: FlatTreeNode[],
 ): Promise<boolean> {
   const activeTab = resolveActiveTab();
-  if (!activeTab || activeTab.leafType !== "markdown") {
+  if (!activeTab || activeTab.viewType !== "markdown") {
     return false;
   }
 

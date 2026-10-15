@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
@@ -67,7 +67,7 @@ function makeFakeView(doc = ""): {
   return { view: fake as unknown as EditorView, lastState, scrollTop };
 }
 
-function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
+function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
@@ -83,13 +83,13 @@ function makeStubServices(overrides: Partial<LeafServices> = {}): LeafServices {
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,
-  } as LeafServices;
+  } as ViewServices;
 }
 
 function makeController(
-  currentTab: LeafTabInfo | null,
+  currentTab: ViewTabInfo | null,
   ioOverrides: Partial<NoteIO> = {},
-  serviceOverrides: Partial<LeafServices> = {},
+  serviceOverrides: Partial<ViewServices> = {},
 ) {
   const io: NoteIO = {
     readFile: vi.fn().mockResolvedValue("disk content"),
@@ -124,14 +124,14 @@ function makeController(
   return { controller, io, services };
 }
 
-const tabA: LeafTabInfo = {
+const tabA: ViewTabInfo = {
   id: "tab-a",
   path: "/v/a.md",
   title: "a",
   line: 2,
   historyIndex: 0,
 };
-const tabB: LeafTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
+const tabB: ViewTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
 

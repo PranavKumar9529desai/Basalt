@@ -38,7 +38,7 @@ interface EditorInterface {
   openInPreview: (opts: {
     path: string;
     title: string;
-    leafType?: string;
+    viewType?: string;
     renameOnOpen?: boolean;
   }) => string;
   openPinned: (opts: { path: string; title: string }) => string;
@@ -53,7 +53,7 @@ type MockEditor = Omit<
     (opts: {
       path: string;
       title: string;
-      leafType?: string;
+      viewType?: string;
       renameOnOpen?: boolean;
     }) => string
   >;
@@ -68,7 +68,7 @@ interface CapturedControllerOpts {
       path: string;
       name: string;
       renameOnOpen?: boolean;
-      leafType?: string;
+      viewType?: string;
     }) => void;
     closeNote: () => void;
   };
@@ -190,20 +190,20 @@ describe("useWorkspace", () => {
         renameOnOpen: true,
       });
     });
-    it("forwards an explicit leafType to openInPreview (instant-create routing)", () => {
+    it("forwards an explicit viewType to openInPreview (instant-create routing)", () => {
       const { editor, controllerOpts } = setup();
       editor.openInPreview.mockReturnValue("tab-1");
       controllerOpts.editor.loadNote({
         path: "Untitled.md",
         name: "Untitled",
         renameOnOpen: true,
-        leafType: "kanban",
+        viewType: "kanban",
       });
       expect(editor.openInPreview).toHaveBeenCalledWith({
         path: "Untitled.md",
         title: "Untitled",
         renameOnOpen: true,
-        leafType: "kanban",
+        viewType: "kanban",
       });
     });
   });
@@ -256,7 +256,7 @@ describe("useWorkspace", () => {
       expect(editor.openPinned).toHaveBeenCalledWith({
         path: "x.md",
         title: "x",
-        leafType: "markdown",
+        viewType: "markdown",
       });
       expect(editor.setTabTitle).toHaveBeenCalledWith("pinned:x.md", "x");
     });
@@ -267,7 +267,7 @@ describe("useWorkspace", () => {
       expect(editor.openInPreview).toHaveBeenCalledWith({
         path: "x.md",
         title: "x",
-        leafType: "markdown",
+        viewType: "markdown",
       });
     });
 
@@ -277,7 +277,7 @@ describe("useWorkspace", () => {
       expect(editor.openInPreview).toHaveBeenCalledWith({
         path: "x.md",
         title: "x",
-        leafType: "markdown",
+        viewType: "markdown",
       });
       expect(editor.openPinned).not.toHaveBeenCalled();
     });
@@ -288,7 +288,7 @@ describe("useWorkspace", () => {
       expect(editor.openPinned).toHaveBeenCalledWith({
         path: "x.md",
         title: "x",
-        leafType: "markdown",
+        viewType: "markdown",
       });
       expect(editor.openInPreview).not.toHaveBeenCalled();
     });

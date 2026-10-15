@@ -8,7 +8,7 @@ import { createPersistenceSlice } from "./persistence";
 import { createLeaf, findLeaf } from "../lib/layoutTree";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 type TestStore = UseBoundStore<StoreApi<TabsState>>;
@@ -50,8 +50,7 @@ describe("tabs core slice", () => {
         id,
         path: "docs/intro.md",
         title: "intro",
-        leafType: "markdown",
-        isPinned: false,
+        viewType: "markdown",
         isPreview: true,
         isDirty: false,
       });
@@ -109,27 +108,27 @@ describe("tabs core slice", () => {
       expect(Object.keys(store.getState().tabs)).toHaveLength(1);
     });
 
-    it("reconciles a stale leafType when the index lands after first open", () => {
+    it("reconciles a stale viewType when the index lands after first open", () => {
       const id = store
         .getState()
-        .openInPreview({ path: "scene.excalidraw.md", leafType: "markdown" });
-      expect(store.getState().tabs[id].leafType).toBe("markdown");
+        .openInPreview({ path: "scene.excalidraw.md", viewType: "markdown" });
+      expect(store.getState().tabs[id].viewType).toBe("markdown");
       const id2 = store
         .getState()
-        .openInPreview({ path: "scene.excalidraw.md", leafType: "drawing" });
+        .openInPreview({ path: "scene.excalidraw.md", viewType: "drawing" });
       expect(id2).toBe(id);
-      expect(store.getState().tabs[id].leafType).toBe("drawing");
+      expect(store.getState().tabs[id].viewType).toBe("drawing");
     });
 
-    it("reconciles a stale leafType on pinned reopen", () => {
+    it("reconciles a stale viewType on pinned reopen", () => {
       const id = store
         .getState()
-        .openPinned({ path: "board.canvas", leafType: "markdown" });
+        .openPinned({ path: "board.canvas", viewType: "markdown" });
       const id2 = store
         .getState()
-        .openPinned({ path: "board.canvas", leafType: "canvas" });
+        .openPinned({ path: "board.canvas", viewType: "canvas" });
       expect(id2).toBe(id);
-      expect(store.getState().tabs[id].leafType).toBe("canvas");
+      expect(store.getState().tabs[id].viewType).toBe("canvas");
     });
 
     it("re-finds a moved tab by path and keeps its original id (stranding guard)", () => {
@@ -354,6 +353,32 @@ describe("tabs core slice", () => {
       expect(activeGroup(store)?.tabIds).toEqual([]);
       store.getState().moveTabWithinPane(0, 99);
       expect(activeGroup(store)?.previewTabId).toBe(null);
+    });
+  });
+
+  describe("applyLayoutPreset", () => {
+    it("applies split layout and reorganizes the tree into 2 panes", () => {
+      store.getState().openPinned({ path: "a.md" });
+      store.getState().openPinned({ path: "b.md" });
+      expect(store.getState().root.type).toBe("leaf");
+
+      store.getState().applyLayoutPreset("split");
+
+      expect(store.getState().root.type).toBe("split");
+      expect(store.getState().tabs["tab:a.md"]).toBeDefined();
+      expect(store.getState().tabs["tab:b.md"]).toBeDefined();
+    });
+
+    it("applies writing layout, collapsing docks and keeping 1 central pane", () => {
+      store.getState().openPinned({ path: "a.md" });
+      store.getState().openPinned({ path: "b.md" });
+      store.getState().splitActivePane("vertical");
+
+      store.getState().applyLayoutPreset("writing");
+
+      expect(store.getState().root.type).toBe("leaf");
+      expect(store.getState().tabs["tab:a.md"]).toBeDefined();
+      expect(store.getState().tabs["tab:b.md"]).toBeDefined();
     });
   });
 });

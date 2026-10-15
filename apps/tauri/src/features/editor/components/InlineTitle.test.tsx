@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { InlineTitle } from "./InlineTitle";
 
-function makeServices(overrides: Partial<LeafServices> = {}): LeafServices {
+function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
     openNote: vi.fn(),
     markTabDirty: vi.fn(),
@@ -15,7 +15,7 @@ function makeServices(overrides: Partial<LeafServices> = {}): LeafServices {
     onTabStructureChanged: () => () => {},
     activeNote: null,
     openPinned: () => "",
-    resolveLeafType: async () => "markdown",
+    resolveViewType: async () => "markdown",
     renameNote: vi
       .fn()
       .mockResolvedValue({ ok: true as const, path: "/vault/note.md" }),
@@ -23,7 +23,7 @@ function makeServices(overrides: Partial<LeafServices> = {}): LeafServices {
   };
 }
 
-const tab: LeafTabInfo = {
+const tab: ViewTabInfo = {
   id: "tab:/vault/Note.md",
   path: "/vault/Note.md",
   title: "Note",

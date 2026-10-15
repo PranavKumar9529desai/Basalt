@@ -71,13 +71,13 @@ commandService.registerCommand(
   "editor:toggle-view-mode",
   () => {
     const tab = resolveActiveTab();
-    if (!tab || tab.leafType !== "markdown") {
+    if (!tab || tab.viewType !== "markdown") {
       return;
     }
     const nextMode = tab.viewMode === "reading" ? "edit" : "reading";
     useTabsStore.getState().setTabViewMode(tab.id, nextMode);
   },
-  () => resolveActiveTab()?.leafType === "markdown",
+  () => resolveActiveTab()?.viewType === "markdown",
 );
 
 commandService.registerCommand("pane:split-right", () => {
@@ -127,17 +127,17 @@ commandService.registerCommand(
   "kanban:open-as-markdown",
   () => {
     const tab = resolveActiveTab();
-    if (!tab || tab.leafType !== "kanban") return;
+    if (!tab || tab.viewType !== "kanban") return;
     // Reopen the same path with an explicit markdown leaf type, bypassing
     // `resolve_note_kind` marker routing (ADR-042 §2.2) so the board is
     // editable as a plain note.
     useTabsStore.getState().openInPreview({
       path: tab.path,
       title: `${tab.title} (markdown)`,
-      leafType: "markdown",
+      viewType: "markdown",
     });
   },
-  () => resolveActiveTab()?.leafType === "kanban",
+  () => resolveActiveTab()?.viewType === "kanban",
 );
 
 commandService.registerCommand(
@@ -171,5 +171,41 @@ commandService.registerCommand("vault:file-recovery", () => {
 
 commandService.registerCommand("vault:switch", () => {
   useVaultModalStore.getState().openSwitcher();
+});
+
+commandService.register({
+  id: "workspace:preset-default",
+  name: "Workspace: Default layout",
+  category: "Workspace",
+  callback: () => {
+    useTabsStore.getState().applyLayoutPreset("default");
+  },
+});
+
+commandService.register({
+  id: "workspace:preset-writing",
+  name: "Workspace: Writing layout (distraction-free)",
+  category: "Workspace",
+  callback: () => {
+    useTabsStore.getState().applyLayoutPreset("writing");
+  },
+});
+
+commandService.register({
+  id: "workspace:preset-review",
+  name: "Workspace: Review layout (split + backlinks)",
+  category: "Workspace",
+  callback: () => {
+    useTabsStore.getState().applyLayoutPreset("review");
+  },
+});
+
+commandService.register({
+  id: "workspace:preset-split",
+  name: "Workspace: Split layout (side-by-side panes)",
+  category: "Workspace",
+  callback: () => {
+    useTabsStore.getState().applyLayoutPreset("split");
+  },
 });
 

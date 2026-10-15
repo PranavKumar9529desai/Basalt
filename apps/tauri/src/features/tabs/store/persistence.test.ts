@@ -12,8 +12,8 @@ import { createLeaf, findLeaf } from "../lib/layoutTree";
 type TestStore = UseBoundStore<StoreApi<TabsState>>;
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
   viewRegistry: {
+    viewTypeForPath: () => "markdown",
     getBySide: () => [],
     get: () => undefined,
     getAll: () => [],
@@ -76,8 +76,8 @@ describe("tabs persistence", () => {
     const serialized = snap.tabs[0];
     expect(serialized).not.toHaveProperty("line");
     expect(serialized).not.toHaveProperty("renameOnOpen");
-    // leafType IS persisted (graph tabs must survive restart).
-    expect(serialized).toHaveProperty("leafType", "markdown");
+    // viewType IS persisted (graph tabs must survive restart).
+    expect(serialized).toHaveProperty("viewType", "markdown");
   });
 
   it("round-trips: snapshot -> reset -> hydrate restores state", () => {
@@ -146,7 +146,7 @@ describe("tabs persistence", () => {
     expect(activeGroup(store)?.activeTabId).toBe("tab:x.md");
   });
 
-  it("maps legacy `viewType` to `leafType`, defaulting to markdown", () => {
+  it("restores `viewType`, defaulting to markdown", () => {
     const snapshot = {
       version: 1,
       panes: [
@@ -172,10 +172,10 @@ describe("tabs persistence", () => {
       ],
     } as never;
     store.getState().hydrateFromWorkspaceSnapshot(snapshot);
-    expect(store.getState().tabs["tab:x.md"]?.leafType).toBe("canvas");
+    expect(store.getState().tabs["tab:x.md"]?.viewType).toBe("canvas");
   });
 
-  it("keeps leafType when present on a current-format tab", () => {
+  it("keeps viewType when present on a current-format tab", () => {
     const snapshot = {
       version: 1,
       panes: [
@@ -196,12 +196,12 @@ describe("tabs persistence", () => {
           isDirty: false,
           createdAt: 0,
           lastAccessedAt: 0,
-          leafType: "markdown",
+          viewType: "markdown",
         },
       ],
     } as never;
     store.getState().hydrateFromWorkspaceSnapshot(snapshot);
-    expect(store.getState().tabs["tab:x.md"]?.leafType).toBe("markdown");
+    expect(store.getState().tabs["tab:x.md"]?.viewType).toBe("markdown");
   });
 
   it("drops tabIds that reference missing tabs and restores to a surviving tab", () => {

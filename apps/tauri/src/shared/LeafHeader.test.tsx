@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LeafTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/views";
 import { LeafHeader } from "./LeafHeader";
 import { createLeaf, useTabsStore } from "../features/tabs";
 
-const tab: LeafTabInfo = {
+const tab: ViewTabInfo = {
   id: "tab:/vault/Notes/DSA/Binary Search.md",
   path: "/vault/Notes/DSA/Binary Search.md",
   title: "Binary Search.md",
@@ -37,7 +37,7 @@ describe("LeafHeader", () => {
   });
 
   it("hides the drawing extension in the title (.excalidraw.md → base name)", () => {
-    const drawTab: LeafTabInfo = {
+    const drawTab: ViewTabInfo = {
       id: "tab:/vault/Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
       path: "/vault/Excalidraw/Drawing 2026-09-06 18.21.42.excalidraw.md",
       title: "Drawing 2026-09-06 18.21.42.excalidraw.md",
@@ -54,11 +54,11 @@ describe("LeafHeader", () => {
       ok: true as const,
       path: "/vault/Board/Renamed.canvas",
     });
-    const canvasTab: LeafTabInfo = {
+    const canvasTab: ViewTabInfo = {
       id: "tab:/vault/Board/Whiteboard.canvas",
       path: "/vault/Board/Whiteboard.canvas",
       title: "Whiteboard.canvas",
-      leafType: "canvas",
+      viewType: "canvas",
     };
     render(
       <LeafHeader
@@ -95,7 +95,7 @@ describe("LeafHeader", () => {
   });
 
   it("handles back and forward navigation clicks when history is present", () => {
-    const tabWithHistory: LeafTabInfo = {
+    const tabWithHistory: ViewTabInfo = {
       id: "tab:/vault/Notes/B.md",
       path: "/vault/Notes/B.md",
       title: "B.md",
@@ -107,7 +107,7 @@ describe("LeafHeader", () => {
           id: "tab:/vault/Notes/B.md",
           path: "/vault/Notes/B.md",
           title: "B.md",
-          leafType: "markdown",
+          viewType: "markdown",
           isPinned: true,
           isPreview: false,
           isDirty: false,
@@ -117,13 +117,13 @@ describe("LeafHeader", () => {
             {
               path: "/vault/Notes/A.md",
               title: "A.md",
-              leafType: "markdown",
+              viewType: "markdown",
               timestamp: 100,
             },
             {
               path: "/vault/Notes/B.md",
               title: "B.md",
-              leafType: "markdown",
+              viewType: "markdown",
               timestamp: 101,
             },
           ],

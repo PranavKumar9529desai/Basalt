@@ -48,7 +48,7 @@ export const createNavigationSlice: StateCreator<
             ...tab,
             path: targetEntry.path,
             title: targetEntry.title,
-            leafType: targetEntry.leafType,
+            viewType: targetEntry.viewType,
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: nextIndex,
@@ -83,7 +83,7 @@ export const createNavigationSlice: StateCreator<
             ...tab,
             path: targetEntry.path,
             title: targetEntry.title,
-            leafType: targetEntry.leafType,
+            viewType: targetEntry.viewType,
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: nextIndex,
@@ -112,7 +112,7 @@ export const createNavigationSlice: StateCreator<
             ...tab,
             path: targetEntry.path,
             title: targetEntry.title,
-            leafType: targetEntry.leafType,
+            viewType: targetEntry.viewType,
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: index,
@@ -136,7 +136,7 @@ export const createNavigationSlice: StateCreator<
       if (
         current &&
         current.path === entry.path &&
-        current.leafType === entry.leafType &&
+        current.viewType === entry.viewType &&
         current.line === entry.line &&
         current.viewMode === entry.viewMode
       ) {
@@ -159,7 +159,7 @@ export const createNavigationSlice: StateCreator<
             ...tab,
             path: entry.path,
             title: entry.title,
-            leafType: entry.leafType,
+            viewType: entry.viewType,
             viewMode: entry.viewMode ?? tab.viewMode,
             line: entry.line,
             history: truncated,

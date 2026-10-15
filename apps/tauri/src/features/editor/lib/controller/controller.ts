@@ -11,7 +11,7 @@ import {
 } from "@workspace/editor";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
-import type { LeafServices, LeafTabInfo } from "@workspace/views";
+import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { pruneClosedTabCaches, evictLruStates } from "../../lib/pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../../lib/frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
@@ -61,14 +61,14 @@ installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
 export class EditorController {
   /** Empty-doc state for Host's one-time mount. */
   readonly initialState: EditorState;
-  readonly services: LeafServices;
+  readonly services: ViewServices;
   readonly io: NoteIO;
   readonly keybindingService: ReturnType<typeof useKeybindingService>;
   readonly onTabChanged?: () => void;
   onDocumentReady?: () => void;
 
   private view: EditorView | null = null;
-  private currentTab: LeafTabInfo | null;
+  private currentTab: ViewTabInfo | null;
   private statesRef: Map<string, EditorState> = new Map();
   private tabMetaRef = new Map<
     string,
@@ -411,14 +411,14 @@ export class EditorController {
   };
 
   /** Current active tab (normally passed by the component on changes). */
-  setCurrentTab(tab: LeafTabInfo | null) {
+  setCurrentTab(tab: ViewTabInfo | null) {
     if (this.currentTab?.id !== tab?.id && this.currentTab && this.view) {
       this.statesRef.set(this.currentTab.id, this.view.state);
     }
     this.currentTab = tab;
   }
 
-  activeTab(): LeafTabInfo | null {
+  activeTab(): ViewTabInfo | null {
     return this.currentTab;
   }
 
@@ -577,7 +577,7 @@ export class EditorController {
    * The `historyIndex` delta discriminates: content comparison would misfire
    * on a dirty rename (disk != in-memory doc yet it IS the same document).
    */
-  async showTab(t: LeafTabInfo) {
+  async showTab(t: ViewTabInfo) {
     noteOpenTrace.mark("showTab-start");
     const view = this.view;
     if (!view) return;

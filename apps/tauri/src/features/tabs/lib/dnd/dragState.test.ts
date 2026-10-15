@@ -16,7 +16,7 @@ import {
 } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
-  leafRegistry: { leafTypeForPath: () => "markdown" },
+  viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 
 describe("dragState", () => {

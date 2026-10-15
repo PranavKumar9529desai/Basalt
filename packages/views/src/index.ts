@@ -1,28 +1,42 @@
 /**
- * @workspace/views — public API barrel (ADR-011). External consumers should
- * only import from here:
- *   import { viewRegistry } from "@workspace/views"
+ * @workspace/views — public API barrel.
  */
 
-export { LeafRegistry, leafRegistry } from "./leaf-registry";
-export { LeafServicesProvider, useLeafServices } from "./leaf-services";
-export { useDebouncedDocument, useDocumentModel } from "./useDebouncedDocument";
-export { useCachedPreview } from "./useCachedPreview";
-export type { UseDebouncedDocumentOptions } from "./useDebouncedDocument";
-export type { LeafLinkTarget, LeafServices } from "./leaf-services";
 export type {
-  LeafDescriptor,
-  LeafProps,
-  LeafTabInfo,
   PastedImageData,
+  PreviewDescriptor,
+  PreviewRenderProps,
   RenameResult,
-} from "./leaf-types";
-export { ViewRegistry, viewRegistry } from "./registry";
-export { previewRegistry } from "./preview-registry";
-export type { PreviewDescriptor, PreviewRenderProps } from "./preview-registry";
-export type {
   ViewDescriptor,
   ViewHeaderActionsType,
   ViewIconType,
+  ViewLinkTarget,
+  ViewPlacement,
+  ViewProps,
+  ViewServices,
   ViewSide,
-} from "./types";
+  ViewTabInfo,
+} from "./types/index";
+
+export {
+  PreviewRegistry,
+  previewRegistry,
+  ViewRegistry,
+  viewRegistry,
+} from "./registry/index";
+
+export {
+  ViewServicesContext,
+  ViewServicesProvider,
+  useViewServices,
+} from "./services/index";
+
+export {
+  useCachedPreview,
+  useDebouncedDocument,
+  useDocumentModel,
+  type CachedPreviewOptions,
+  type CachedPreviewResult,
+  type UseDebouncedDocumentOptions,
+  type UseDocumentModelOptions,
+} from "./hooks/index";

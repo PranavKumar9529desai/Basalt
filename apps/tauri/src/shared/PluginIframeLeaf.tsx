@@ -1,4 +1,4 @@
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import { normalizePath } from "@workspace/ui";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -8,7 +8,7 @@ import { useTabsStore } from "../features/tabs";
 import { ensureMediaServerUrl, isLinux, mediaUrlForMemo } from "./mediaServer";
 import { pluginEventBus } from "./pluginEventBus";
 
-export interface PluginIframeLeafProps extends LeafProps {
+export interface PluginIframeLeafProps extends ViewProps {
   leafType: string;
   pluginId: string;
   /** Absolute dir of the plugin's bundled `ui/` renderer. */

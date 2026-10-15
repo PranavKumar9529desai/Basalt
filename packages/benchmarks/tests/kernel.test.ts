@@ -144,7 +144,7 @@ describe("runSurface — restoration staircase", () => {
       mount: vi.fn(async (h: MountHook) => {
         await h.writeFixtureFile("stored.md", "content");
         await h.openStored("stored.md", {
-          leafType: "markdown",
+          viewType: "markdown",
           title: "stored",
         });
         await frame();

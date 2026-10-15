@@ -1,4 +1,4 @@
-import type { LeafServices, PastedImageData } from "@workspace/views";
+import type { PastedImageData, ViewServices } from "@workspace/views";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
@@ -6,7 +6,7 @@ import { pluginRuntime, type ExtensionSpec } from "../features/editor";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
-import { resolveLeafType } from "./resolveLeafType";
+import { resolveViewType } from "./resolveLeafType";
 import { usePluginsStore } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
@@ -18,11 +18,6 @@ import type { FlatTreeNode } from "../features/vault";
 import { isLinux, mediaUrlForMemo } from "./mediaServer";
 import type { AppContextValue } from "./AppProvider";
 
-/**
- * Part E stem resolution: when the target is extension-less (e.g. `asset-png`)
- * Obsidian resolves it by filename across the vault. Returns the unique file
- * whose stem matches, or null when zero/ambiguous.
- */
 function stemMatch(
   treeNodes: FlatTreeNode[] | undefined,
   stem: string,
@@ -35,19 +30,12 @@ function stemMatch(
     const dot = node.name.lastIndexOf(".");
     const nodeStem = dot > 0 ? node.name.slice(0, dot) : node.name;
     if (nodeStem.toLowerCase() !== wanted) continue;
-    if (match) return null; // ambiguous — Obsidian shows a picker
+    if (match) return null;
     match = node;
   }
   return match;
 }
 
-/**
- * Resolve an embed target to an absolute file path:
- *  - direct `vaultPath/target` join first;
- *  - if that file doesn't exist, fall back to stem lookup (Obsidian behavior:
- *    embeds resolve by filename anywhere in the vault, not just _attachments).
- * Returns null when the target cannot resolve to a real file.
- */
 function resolveEmbedTarget(
   target: string,
   vaultPath: string,
@@ -55,20 +43,12 @@ function resolveEmbedTarget(
 ): string | null {
   const isAbs = target.startsWith("/") || /^[a-zA-Z]:[/\\]/.test(target);
   const direct = isAbs ? target : `${vaultPath.replace(/\\/g, "/")}/${target}`;
-  // Always try stem match first for ALL targets — Obsidian resolves embeds
-  // by filename anywhere in the vault, not just _attachments.
   const byStem = stemMatch(treeNodes, target);
   if (byStem) return byStem.path;
-  // Fallback to direct (for absolute paths or when stem match is ambiguous/missing)
   return direct;
 }
 
-/**
- * Builds and memoizes the stable `LeafServices` bag the shell passes to
- * every leaf via `LeafServicesProvider`. Identity is stable across renders
- * so leaves never re-render on keystrokes.
- */
-export function useLeafServices(ws: AppContextValue): LeafServices {
+export function useViewServices(ws: AppContextValue): ViewServices {
   const markTabDirty = useTabsStore((s) => s.markTabDirty);
   const openPinned = useTabsStore((s) => s.openPinned);
 
@@ -109,11 +89,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
         : ["in_progress", "done"];
     const next = await toggleTaskRow(path, line, statusSequence);
     if (next) {
-      // Task writes are self-write suppressed at the vault event boundary.
-      // Reconcile task widgets explicitly so the next render cannot reuse a
-      // pre-toggle query result. Lazy import: @workspace/editor's static
-      // graph (CodeMirror vendor) is off the boot path — this path only
-      // runs from inside an open editor, where the chunk is already loaded.
       const { clearTaskQueryCache, refreshTaskQueryWidgets } =
         await import("@workspace/editor");
       clearTaskQueryCache();
@@ -123,8 +98,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
   }, []);
 
   const getPluginExtensions = useCallback(() => {
-    // Null only before the lazy editor chunk has evaluated — and the sole
-    // caller (EditorController) lives in that chunk, so this is exact.
     const rt = pluginRuntime();
     if (!rt) return [];
     const raw = usePluginsStore.getState().editorExtensions;
@@ -168,14 +141,12 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
       },
-      // Read at call time (not memoized) so paste settings apply to the very
-      // next paste after a change without a leaf remount.
       getPastePolicy: () => ({
         defaultPasteMode: getSetting("defaultPasteMode"),
         pastedUrlMode: getSetting("pastedUrlMode"),
       }),
       renameNote: ws.renameNote,
-      resolveLeafType,
+      resolveViewType,
       resolveAsset: ws.vaultPath
         ? (target: string) => {
             const absPath = resolveEmbedTarget(
@@ -183,12 +154,12 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
               ws.vaultPath,
               ws.treeNodes,
             );
-            if (!absPath) return null; // no broken <img> for unresolvable targets
+            if (!absPath) return null;
             if (classifyMediaExtension(extensionOf(absPath)) === "other") {
-              return null; // .txt etc → fallback chip (ADR-027), never a broken <img>
+              return null;
             }
-            if (isLinux()) return mediaUrlForMemo(absPath); // http://127.0.0.1:PORT/media?path=…
-            return convertFileSrc(absPath); // asset:// works on macOS/Windows
+            if (isLinux()) return mediaUrlForMemo(absPath);
+            return convertFileSrc(absPath);
           }
         : undefined,
       getDrawingSvg: async (path: string): Promise<string | null> => {
@@ -206,7 +177,6 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
       emitLifecycleEvent,
       findLinkTarget: ws.findLinkTarget,
       revealFolder: ws.revealFolder,
-      // Read at call time (not memoized) so the drawing canvas's paste
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
         if (!read) return null;
@@ -242,3 +212,5 @@ export function useLeafServices(ws: AppContextValue): LeafServices {
     ],
   );
 }
+
+export const useLeafServices = useViewServices;

@@ -1,10 +1,10 @@
 import { Badge } from "@workspace/ui/components/ui/badge";
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { PluginEventMessage } from "../features/plugins/types";
 
-export interface PluginLeafHostProps extends LeafProps {
+export interface PluginLeafHostProps extends ViewProps {
   leafType: string;
   pluginId: string;
 }

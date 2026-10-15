@@ -12,7 +12,7 @@
  * first-run splash.
  */
 
-import { leafRegistry, LeafServicesProvider } from "@workspace/views";
+import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
 
 import {
@@ -32,7 +32,7 @@ import {
   TabsBar,
   PaneRenderer,
   TabDragGhost,
-  type LeafRenderContext,
+  type ViewRenderContext,
 } from "../features/tabs";
 
 import { useVaultMutations, VaultSplash } from "../features/vault";
@@ -40,7 +40,7 @@ import type { BootResult } from "../features/vault";
 import {
   AppProvider,
   useAppContext,
-  useLeafServices,
+  useViewServices,
   useShellCommands,
   useGestures,
   LeafHeader,
@@ -123,7 +123,7 @@ function Workspace() {
 
   useShellCommands(ws);
   useGestures();
-  const leafServices = useLeafServices(ws);
+  const viewServices = useViewServices(ws);
 
   // Derive keybinding contexts (editorFocused) from the active-editor
   // authority — single owner, so pane churn can't leave stale flags.
@@ -148,20 +148,20 @@ function Workspace() {
   useEffect(() => {
     setTaskContext({ getActivePath: () => activePath });
   }, [activePath]);
-  const previewDeps = usePreviewDeps(ws, leafServices);
+  const previewDeps = usePreviewDeps(ws, viewServices);
 
-  const renderLeaf = useCallback(
-    (ctx: LeafRenderContext) => {
+  const renderView = useCallback(
+    (ctx: ViewRenderContext) => {
       const tab = ctx.activeTab;
       if (!tab) return null;
 
-      const leaf = leafRegistry.get(tab.leafType || "markdown");
-      const isUnknownCustom = !leaf && Boolean(tab.leafType) && tab.leafType !== "markdown";
-      const activeLeaf = leaf ?? leafRegistry.get("markdown");
-      const LeafComponent = isUnknownCustom
-        ? () => <UnavailableView leafType={tab.leafType} />
-        : activeLeaf?.component;
-      if (!LeafComponent) return null;
+      const view = viewRegistry.get(tab.viewType || "markdown");
+      const isUnknownCustom = !view && Boolean(tab.viewType) && tab.viewType !== "markdown";
+      const activeView = view ?? viewRegistry.get("markdown");
+      const ViewComponent = isUnknownCustom
+        ? () => <UnavailableView viewType={tab.viewType} />
+        : activeView?.component;
+      if (!ViewComponent) return null;
 
       return (
         <div className="flex h-full min-h-0 flex-col">
@@ -223,8 +223,8 @@ function Workspace() {
           <LeafHeader
             tab={tab}
             vaultPath={ws.vaultPath}
-            canRename={Boolean(activeLeaf?.canRename)}
-            canToggleMode={Boolean(activeLeaf?.canToggleMode)}
+            canRename={Boolean(activeView?.canRename)}
+            canToggleMode={Boolean(activeView?.canToggleMode)}
             renameNote={ws.renameNote}
           />
           <div
@@ -232,7 +232,7 @@ function Workspace() {
             data-basalt-pane-body=""
             data-pane-id={ctx.paneId}
           >
-            <LeafServicesProvider services={leafServices}>
+            <ViewServicesProvider services={viewServices}>
               <Suspense
                 fallback={
                   <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
@@ -243,16 +243,16 @@ function Workspace() {
                 {tab.isDeferred ? (
                   <DeferredView tabId={tab.id} title={tab.title} />
                 ) : (
-                  <LeafComponent tab={tab} paneId={ctx.paneId} />
+                  <ViewComponent tab={tab} paneId={ctx.paneId} />
                 )}
               </Suspense>
-            </LeafServicesProvider>
+            </ViewServicesProvider>
           </div>
         </div>
       );
     },
     [
-      leafServices,
+      viewServices,
       ws.vaultPath,
       ws.renameNote,
       handleTabSelect,
@@ -291,7 +291,7 @@ function Workspace() {
 
         <RenderProbe id="panes">
           <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
-            <PaneRenderer node={root} renderLeaf={renderLeaf} />
+            <PaneRenderer node={root} renderView={renderView} />
           </div>
         </RenderProbe>
 

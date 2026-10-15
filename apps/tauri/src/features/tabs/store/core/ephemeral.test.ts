@@ -9,7 +9,7 @@ describe("TabsStore ephemeral state", () => {
           id: "tab-1",
           path: "notes/a.md",
           title: "A",
-          leafType: "markdown",
+          viewType: "markdown",
           isPinned: false,
           isPreview: false,
           isDirty: false,

@@ -1,29 +1,29 @@
 import { render } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
-import { leafRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 import { getDocumentBadge, LeafIcon } from "./LeafIcon";
 
 describe("LeafIcon", () => {
   beforeAll(() => {
-    leafRegistry.register({
+    viewRegistry.register({
       type: "markdown",
       name: "Markdown",
       extensions: [".md", ".markdown"],
       component: () => null,
     });
-    leafRegistry.register({
+    viewRegistry.register({
       type: "canvas",
       name: "Canvas",
       extensions: [".canvas"],
       component: () => null,
     });
-    leafRegistry.register({
+    viewRegistry.register({
       type: "drawing",
       name: "Drawing",
       extensions: [".excalidraw.md", ".excalidraw"],
       component: () => null,
     });
-    leafRegistry.register({
+    viewRegistry.register({
       type: "kanban",
       name: "Kanban",
       extensions: [],
@@ -41,16 +41,16 @@ describe("LeafIcon", () => {
     const { container } = render(<LeafIcon path="/vault/whiteboard.canvas" />);
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
-    expect(leafRegistry.leafTypeForPath("/vault/whiteboard.canvas")).toBe(
+    expect(viewRegistry.viewTypeForPath("/vault/whiteboard.canvas")).toBe(
       "canvas",
     );
   });
 
   it("resolves drawing icon for .excalidraw and .excalidraw.md paths", () => {
-    expect(leafRegistry.leafTypeForPath("/vault/diagram.excalidraw")).toBe(
+    expect(viewRegistry.viewTypeForPath("/vault/diagram.excalidraw")).toBe(
       "drawing",
     );
-    expect(leafRegistry.leafTypeForPath("/vault/diagram.excalidraw.md")).toBe(
+    expect(viewRegistry.viewTypeForPath("/vault/diagram.excalidraw.md")).toBe(
       "drawing",
     );
     const { container } = render(

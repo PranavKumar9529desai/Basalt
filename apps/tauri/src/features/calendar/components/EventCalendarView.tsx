@@ -23,7 +23,7 @@ import type {
 } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import type { LeafProps } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
@@ -85,7 +85,7 @@ const toLocalDateTime = (d: Date): string =>
 
 export const EventCalendarView = memo(function EventCalendarView({
   tab,
-}: LeafProps) {
+}: ViewProps) {
   const { model, isLoaded, applyMutation } = useEventCalendar({ tab });
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);

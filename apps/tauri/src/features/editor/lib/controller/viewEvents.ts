@@ -1,7 +1,7 @@
 import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
-import type { LeafTabInfo } from "@workspace/views";
+import type { ViewTabInfo } from "@workspace/views";
 
 /**
  * Subscribes the controller to CM document-update events and funnels them to
@@ -10,7 +10,7 @@ import type { LeafTabInfo } from "@workspace/views";
  * reaches `onEdit(tabId, state)` exactly once.
  */
 export function createDocChangedListener(config: {
-  getCurrentTab: () => LeafTabInfo | null;
+  getCurrentTab: () => ViewTabInfo | null;
   onEdit: (tabId: string, state: EditorState) => void;
   onSelectionChange?: (state: EditorState) => void;
 }): Extension {

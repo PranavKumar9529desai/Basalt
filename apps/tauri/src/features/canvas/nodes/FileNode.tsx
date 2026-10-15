@@ -2,7 +2,7 @@ import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { invoke } from "@tauri-apps/api/core";
 
-import { useLeafServices } from "@workspace/views";
+import { useViewServices, type ViewServices } from "@workspace/views";
 
 import type { CanvasXYNode } from "../lib/mapper";
 import { resolveCanvasColor } from "../lib/colors";
@@ -19,11 +19,11 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const color = data.color as string | undefined;
   const borderColor = resolveCanvasColor(color, "var(--sat-layout-border)");
 
-  let services: ReturnType<typeof useLeafServices> | null = null;
+  let services: ViewServices | null = null;
   try {
-    services = useLeafServices();
+    services = useViewServices();
   } catch {
-    // Leaf services may be omitted in isolated render tests
+    // View services may be omitted in isolated render tests
   }
 
   const ext = extensionOf(filePath);

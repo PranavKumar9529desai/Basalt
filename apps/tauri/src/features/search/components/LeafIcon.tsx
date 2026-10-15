@@ -1,6 +1,6 @@
 import { IconFileText } from "@tabler/icons-react";
 import { memo } from "react";
-import { leafRegistry } from "@workspace/views";
+import { viewRegistry } from "@workspace/views";
 
 export interface LeafIconProps {
   path: string;
@@ -30,12 +30,12 @@ export const LeafIcon = memo(function LeafIcon({
   size = 16,
   stroke = 1.5,
 }: LeafIconProps) {
-  const leafType =
+  const viewType =
     (leafKind && leafKind !== "markdown" ? leafKind : null) ??
-    leafRegistry.leafTypeForPath(path) ??
+    viewRegistry.viewTypeForPath(path) ??
     leafKind ??
     "markdown";
-  const descriptor = leafRegistry.get(leafType);
+  const descriptor = viewRegistry.get(viewType);
   const Icon = descriptor?.icon ?? IconFileText;
 
   return (

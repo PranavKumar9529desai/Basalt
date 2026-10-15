@@ -16,13 +16,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMemo } from "react";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
-import type { LeafServices } from "@workspace/views";
+import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../features/editor";
 import type { PreviewDeps } from "../features/search";
 import type { AppContextValue } from "./AppProvider";
 export function usePreviewDeps(
   ws: AppContextValue,
-  leafServices: LeafServices,
+  viewServices: ViewServices,
 ): PreviewDeps {
   const { findLinkTarget, openNote, revealFolder } = ws;
   return useMemo<PreviewDeps>(
@@ -37,8 +37,8 @@ export function usePreviewDeps(
         invoke<QueryResult>("get_tasks", {
           query,
         }),
-      resolveAsset: leafServices.resolveAsset ?? (() => null),
-      getDrawingSvg: leafServices.getDrawingSvg,
+      resolveAsset: viewServices.resolveAsset ?? (() => null),
+      getDrawingSvg: viewServices.getDrawingSvg,
       onOpenLink: (name: string) => {
         const target = findLinkTarget(name);
         if (!target) return;
@@ -50,8 +50,8 @@ export function usePreviewDeps(
       },
     }),
     [
-      leafServices.resolveAsset,
-      leafServices.getDrawingSvg,
+      viewServices.resolveAsset,
+      viewServices.getDrawingSvg,
       findLinkTarget,
       revealFolder,
       openNote,

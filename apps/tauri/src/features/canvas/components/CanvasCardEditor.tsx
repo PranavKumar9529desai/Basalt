@@ -10,7 +10,7 @@ import {
 } from "@workspace/editor";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useLeafServices } from "@workspace/views";
+import { useViewServices, type ViewServices } from "@workspace/views";
 
 export interface CanvasCardEditorProps {
   text: string;
@@ -66,9 +66,9 @@ export function CanvasCardEditor({
   onCancelRef.current = onCancel;
   latestTextRef.current = text;
 
-  let services: ReturnType<typeof useLeafServices> | null = null;
+  let services: ViewServices | null = null;
   try {
-    services = useLeafServices();
+    services = useViewServices();
   } catch {
     // Leaf services may be omitted in isolated unit tests
   }

@@ -108,7 +108,7 @@ export const createActivateSlice: StateCreator<
   setTabViewMode: (tabId, mode) => {
     set((state) => {
       const tab = state.tabs[tabId];
-      if (!tab || tab.leafType !== "markdown" || tab.viewMode === mode) {
+      if (!tab || tab.viewType !== "markdown" || tab.viewMode === mode) {
         return state;
       }
       return {

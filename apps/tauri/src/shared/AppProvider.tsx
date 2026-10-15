@@ -101,13 +101,13 @@ function useWorkspaceState(
         splitActivePane("vertical");
       }
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-      resolveLeafType(path, node?.leafKind).then((leafType) => {
+      resolveLeafType(path, node?.leafKind).then((viewType) => {
         const tabId = openInPreview({
           path,
           title: label(path),
           line,
           focusOnOpen: true,
-          leafType,
+          viewType,
         });
         setTabTitle(tabId, label(path));
       });

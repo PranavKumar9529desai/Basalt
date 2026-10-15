@@ -17,7 +17,7 @@ export function NoteProperties() {
       ) : (
         <div className="flex flex-col gap-1.5 text-xs">
           <PropertyRow label="Title" value={activeNote.name} />
-          <PropertyRow label="Type" value={activeNoteTab?.leafType ?? "note"} />
+          <PropertyRow label="Type" value={activeNoteTab?.viewType ?? "note"} />
           <PropertyRow
             label="Status"
             value={activeNoteTab?.isDirty ? "Unsaved changes" : "Saved"}

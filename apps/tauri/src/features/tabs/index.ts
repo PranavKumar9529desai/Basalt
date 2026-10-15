@@ -1,6 +1,6 @@
 export { TabsBar } from "./components/TabsBar";
 export { PaneRenderer } from "./components/PaneRenderer";
-export type { LeafRenderContext } from "./components/PaneRenderer";
+export type { ViewRenderContext } from "./components/PaneRenderer";
 export { TabDragGhost } from "./components/TabDragGhost";
 export { useTabPersistence } from "./hooks/useTabPersistence";
 export { restoreTabWorkspace } from "./lib/restoreWorkspace";
@@ -29,3 +29,4 @@ export {
   findLeafByTab,
   collectLeaves,
 } from "./lib/layoutTree";
+export { computeLayoutPreset, type LayoutPresetId } from "./lib/presets";

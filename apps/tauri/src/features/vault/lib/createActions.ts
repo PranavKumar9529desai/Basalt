@@ -51,7 +51,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
-      leafType: "canvas",
+      viewType: "canvas",
     });
     await refreshTree();
   };
@@ -67,7 +67,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
-      leafType: "drawing",
+      viewType: "drawing",
     });
     await refreshTree();
   };
@@ -83,7 +83,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
-      leafType: "kanban",
+      viewType: "kanban",
     });
     await refreshTree();
   };
@@ -99,7 +99,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
-      leafType: "calendar",
+      viewType: "calendar",
     });
     await refreshTree();
   };

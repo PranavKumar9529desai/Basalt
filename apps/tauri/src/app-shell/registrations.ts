@@ -7,7 +7,6 @@ import {
   IconTag,
   IconPaperclip,
   IconPencil,
-  IconCalendar,
   IconCalendarMonth,
   IconLayoutKanban,
   IconArtboard,
@@ -15,10 +14,9 @@ import {
 } from "@tabler/icons-react";
 import { LEAF_EXTENSIONS } from "@workspace/ui";
 import {
-  leafRegistry,
   previewRegistry,
   viewRegistry,
-  type LeafProps,
+  type ViewProps,
 } from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
@@ -55,7 +53,7 @@ const AssetsView = lazy(() =>
 import type { BootResult } from "../features/vault";
 
 let editorPrefetchPromise: Promise<{
-  default: React.ComponentType<LeafProps>;
+  default: React.ComponentType<ViewProps>;
 }> | null = null;
 
 /**
@@ -77,12 +75,12 @@ export function prefetchEditorChunk(): void {
 export function shouldPrefetchEditor(boot: BootResult): boolean {
   if (!boot.vault_path) return false;
   const snap = boot.workspace?.tabsWorkspace as
-    | { tabs?: Record<string, { leafType?: string }> }
+    | { tabs?: Record<string, { viewType?: string }> }
     | undefined;
   if (snap?.tabs) {
     const tabs = Object.values(snap.tabs);
     if (tabs.length === 0) return false;
-    return tabs.some((t) => !t.leafType || t.leafType === "markdown");
+    return tabs.some((t) => !t.viewType || t.viewType === "markdown");
   }
   return true;
 }
@@ -95,11 +93,18 @@ const Markdown = lazy(() => {
   });
 });
 /** Shell-level wrapper — captures editor DOM commit for the mount profiler. */
-function MarkdownLeaf(props: LeafProps) {
+function MarkdownLeaf(props: ViewProps) {
   useLayoutEffect(() => {
     ttiMark("editor_committed");
   });
   return createElement(Markdown, props);
+}
+
+function CalendarUnified(props?: ViewProps) {
+  if (props?.tab?.path) {
+    return createElement(EventCalendar, props);
+  }
+  return createElement(CalendarView);
 }
 
 // Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
@@ -162,6 +167,7 @@ viewRegistry.register({
   type: "file-explorer",
   name: "Files",
   icon: IconFolder,
+  placement: "both",
   side: "left",
   component: FileExplorerView,
 });
@@ -170,6 +176,7 @@ viewRegistry.register({
   type: "search",
   name: "Search",
   icon: IconSearch,
+  placement: "both",
   side: "left",
   component: SearchView,
 });
@@ -178,6 +185,7 @@ viewRegistry.register({
   type: "bookmarks",
   name: "Bookmarks",
   icon: IconBookmark,
+  placement: "both",
   side: "left",
   component: BookmarksView,
 });
@@ -186,6 +194,7 @@ viewRegistry.register({
   type: "recent-files",
   name: "Recent files",
   icon: IconClock,
+  placement: "both",
   side: "left",
   component: RecentFilesView,
 });
@@ -194,80 +203,88 @@ viewRegistry.register({
   type: "backlinks",
   name: "Backlinks",
   icon: IconLink,
+  placement: "both",
   side: "right",
   component: Backlinks,
 });
+
 viewRegistry.register({
   type: "tags",
   name: "Tags",
   icon: IconTag,
+  placement: "both",
   side: "right",
   component: Tags,
-});
-
-viewRegistry.register({
-  type: "calendar",
-  name: "Calendar",
-  icon: IconCalendarMonth,
-  side: "right",
-  component: CalendarView,
 });
 
 viewRegistry.register({
   type: "assets",
   name: "Assets",
   icon: IconPaperclip,
+  placement: "both",
   side: "right",
   component: AssetsView,
 });
 
-leafRegistry.register({
+viewRegistry.register({
   type: "markdown",
   name: "Markdown",
   icon: IconFileText,
+  placement: "both",
   extensions: [...LEAF_EXTENSIONS.markdown],
   component: MarkdownLeaf,
+  canRename: true,
   canToggleMode: true,
 });
-leafRegistry.register({
+
+viewRegistry.register({
   type: "graph",
   name: "Graph",
   icon: IconNetwork,
+  placement: "both",
   extensions: [],
   component: Graph,
 });
-leafRegistry.register({
+
+viewRegistry.register({
   type: "canvas",
   name: "Canvas",
   icon: IconArtboard,
+  placement: "both",
   extensions: [...LEAF_EXTENSIONS.canvas],
   component: Canvas,
   canRename: true,
 });
-leafRegistry.register({
+
+viewRegistry.register({
   type: "drawing",
   name: "Drawing",
   icon: IconPencil,
+  placement: "both",
   extensions: [...LEAF_EXTENSIONS.drawing],
   component: Drawing,
   canRename: true,
 });
-leafRegistry.register({
+
+viewRegistry.register({
   type: "kanban",
   name: "Kanban",
   icon: IconLayoutKanban,
+  placement: "both",
   extensions: [...LEAF_EXTENSIONS.kanban],
   component: Kanban,
   canRename: true,
 });
-leafRegistry.register({
+
+viewRegistry.register({
   type: "calendar",
   name: "Calendar",
-  icon: IconCalendar,
+  icon: IconCalendarMonth,
+  placement: "both",
+  side: "right",
   extensions: [...LEAF_EXTENSIONS.calendar],
-  component: EventCalendar,
+  component: CalendarUnified,
 });
-
 // Rich previews for the search modal. Calendar notes are deliberately absent:
 // no CalendarPreview component exists yet, so they fall back to the markdown
 // PreviewView. That is a known gap, not an oversight — add a `calendar`

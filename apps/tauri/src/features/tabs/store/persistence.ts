@@ -73,7 +73,7 @@ export const createPersistenceSlice: StateCreator<
       id: tab.id,
       path: tab.path,
       title: tab.title,
-      leafType: tab.leafType,
+      viewType: tab.viewType,
       viewMode: tab.viewMode,
       isPinned: tab.isPinned,
       isPreview: tab.isPreview,
@@ -125,17 +125,18 @@ export const createPersistenceSlice: StateCreator<
     );
     const tabs = Object.fromEntries(
       snapshot.tabs.map((tab) => {
-        const leafType =
-          (tab as { leafType?: string }).leafType ??
-          (tab as { viewType?: string }).viewType ??
-          "markdown";
+        const viewType =
+          tab.viewType ??
+          ("leafType" in tab && typeof tab.leafType === "string"
+            ? tab.leafType
+            : "markdown");
         const viewMode =
           tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
         const history = tab.history ?? [
           {
             path: tab.path,
             title: tab.title,
-            leafType,
+            viewType,
             viewMode,
             timestamp: tab.lastAccessedAt ?? tab.createdAt ?? Date.now(),
           },
@@ -149,7 +150,7 @@ export const createPersistenceSlice: StateCreator<
           tab.id,
           {
             ...tab,
-            leafType,
+            viewType,
             viewMode,
             history,
             historyIndex,
