@@ -26,7 +26,7 @@ export function CommandPalette() {
       name: command.name,
       icon: command.icon,
       shortcut: keybindingService.bindingForCommand(command.id)?.key,
-      category: command.category,
+      category: undefined,
       canPin: true,
       indices,
       isPinned,

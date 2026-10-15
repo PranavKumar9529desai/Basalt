@@ -27,4 +27,13 @@ describe("CommandService ranking", () => {
 
     expect(service.getRankedCommands("").map(({ command }) => command.id)).toEqual(ids.slice(0, 4));
   });
+  it("boosts pinned commands when matching a query", () => {
+    const service = new CommandService();
+    service.register({ id: "cmd:1", name: "Toggle Theme", callback: () => {} });
+    service.register({ id: "cmd:2", name: "Theme Settings", callback: () => {} });
+    togglePinnedCommand("cmd:2");
+
+    expect(service.getRankedCommands("Theme")[0]?.command.id).toBe("cmd:2");
+    togglePinnedCommand("cmd:2");
+  });
 });

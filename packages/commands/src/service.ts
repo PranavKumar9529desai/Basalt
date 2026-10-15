@@ -93,13 +93,13 @@ export class CommandService {
     const recent = new Map(getRecentCommands().map((id, index) => [id, index]));
     const commands = ranked.map(({ item, score, indices }) => ({
       command: item,
-      score,
+      score: score + (pinned.has(item.id) ? 20_000 : 0),
       indices,
       isPinned: pinned.has(item.id),
       isRecent: recent.has(item.id),
     }));
 
-    if (query.trim()) return commands;
+    if (query.trim()) return commands.sort((a, b) => b.score - a.score);
     return commands.sort((a, b) => {
       const aPinned = pinned.get(a.command.id);
       const bPinned = pinned.get(b.command.id);
@@ -111,7 +111,7 @@ export class CommandService {
       if (aRecent !== undefined || bRecent !== undefined) {
         return (aRecent ?? Number.MAX_SAFE_INTEGER) - (bRecent ?? Number.MAX_SAFE_INTEGER);
       }
-      return (a.command.category ?? "").localeCompare(b.command.category ?? "") || a.command.name.localeCompare(b.command.name);
+      return a.command.name.localeCompare(b.command.name);
     });
   }
 

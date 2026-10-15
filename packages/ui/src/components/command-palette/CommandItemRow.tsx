@@ -1,4 +1,4 @@
-import { IconClock, IconPin } from "@tabler/icons-react";
+import { IconPin, IconPinFilled } from "@tabler/icons-react";
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "../ui/button";
 import { HighlightedText } from "../palette-shell/HighlightedText";
@@ -29,29 +29,37 @@ export function CommandItemRow({ command, isSelected, optionId, onSelect, onTogg
         onClick={onSelect}
       >
         <span className="flex min-w-0 items-center gap-3">
-          {command.category && <span className="text-xs text-[var(--sat-text-muted)]">{command.category}</span>}
           {command.icon && <span className="flex h-4 w-4 shrink-0 items-center opacity-70">{command.icon}</span>}
           <span className="truncate text-[var(--sat-text-primary)]">
             <HighlightedText text={command.name} indices={command.indices} indexUnit="utf16" />
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          {command.isRecent && <IconClock size={14} aria-label="Recent" />}
           {command.shortcut && <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">{command.shortcut}</kbd>}
           {isSelected && <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">↵</kbd>}
         </span>
       </Button>
-      {onTogglePin && (
+      {onTogglePin && (command.isPinned || isSelected) && (
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           aria-label={command.isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
           aria-pressed={command.isPinned}
+          className={cn(
+            "transition-colors",
+            command.isPinned
+              ? "text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)]/80"
+              : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+          )}
           onMouseDown={(event) => event.preventDefault()}
           onClick={onTogglePin}
         >
-          <IconPin size={14} aria-hidden="true" />
+          {command.isPinned ? (
+            <IconPinFilled size={14} aria-hidden="true" />
+          ) : (
+            <IconPin size={14} aria-hidden="true" />
+          )}
         </Button>
       )}
     </div>

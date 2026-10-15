@@ -20,7 +20,7 @@ describe("HighlightedText", () => {
     const hits = [...container.querySelectorAll("span span")];
     expect(hits).toHaveLength(1);
     expect(hits[0].textContent).toBe("note");
-    expect(hits[0].className).toContain("font-bold");
+    expect(hits[0].className).toContain("font-semibold");
   });
 
   it("highlights non-contiguous fuzzy matches per run", () => {
