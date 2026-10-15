@@ -13,7 +13,7 @@
 import { createElement } from "react";
 import COMMANDS from "./commands.json";
 import { resolveIcon } from "./icons";
-import type { Command, CommandMetadata } from "./types";
+import type { Command, CommandMetadata, CommandPaletteStep, RankedCommand } from "./types";
 
 import { fuzzyMatch } from "./fuzzy";
 import { getPinnedCommands } from "./pinned";
@@ -28,6 +28,7 @@ export class CommandService {
     id: string,
     callback: () => void | Promise<void>,
     checkCallback?: () => boolean,
+    getPaletteStep?: () => CommandPaletteStep,
   ): void {
     const meta = this.metadataById.get(id);
     if (!meta) {
@@ -38,7 +39,7 @@ export class CommandService {
     const icon = IconComponent
       ? createElement(IconComponent, { size: meta.iconSize ?? 16 })
       : undefined;
-    this.register({ ...meta, icon, callback, checkCallback });
+    this.register({ ...meta, icon, callback, checkCallback, getPaletteStep });
   }
 
   register(cmd: Command): void {
@@ -67,6 +68,10 @@ export class CommandService {
       void Promise.resolve(result).then(() => recordRecentCommand(id));
     }
   }
+  getPaletteStep(id: string): CommandPaletteStep | undefined {
+    const cmd = this.commands.get(id);
+    return cmd && (!cmd.checkCallback || cmd.checkCallback()) ? cmd.getPaletteStep?.() : undefined;
+  }
 
   /** O(1) existence check — used by the keybinding hot path. */
   hasCommand(id: string): boolean {
@@ -79,26 +84,34 @@ export class CommandService {
     );
   }
 
-  getRankedCommands(query: string): Command[] {
+  getRankedCommands(query: string): RankedCommand[] {
     const available = this.getCommands();
-    if (query.trim()) {
-      return fuzzyMatch(available, query, (command) => command.name).map(({ item }) => item);
-    }
-
+    const ranked = query.trim()
+      ? fuzzyMatch(available, query, (command) => command.name)
+      : available.map((item) => ({ item, score: 0, indices: [] }));
     const pinned = new Map(getPinnedCommands().map((id, index) => [id, index]));
     const recent = new Map(getRecentCommands().map((id, index) => [id, index]));
-    return [...available].sort((a, b) => {
-      const aPinned = pinned.get(a.id);
-      const bPinned = pinned.get(b.id);
+    const commands = ranked.map(({ item, score, indices }) => ({
+      command: item,
+      score,
+      indices,
+      isPinned: pinned.has(item.id),
+      isRecent: recent.has(item.id),
+    }));
+
+    if (query.trim()) return commands;
+    return commands.sort((a, b) => {
+      const aPinned = pinned.get(a.command.id);
+      const bPinned = pinned.get(b.command.id);
       if (aPinned !== undefined || bPinned !== undefined) {
         return (aPinned ?? Number.MAX_SAFE_INTEGER) - (bPinned ?? Number.MAX_SAFE_INTEGER);
       }
-      const aRecent = recent.get(a.id);
-      const bRecent = recent.get(b.id);
+      const aRecent = recent.get(a.command.id);
+      const bRecent = recent.get(b.command.id);
       if (aRecent !== undefined || bRecent !== undefined) {
         return (aRecent ?? Number.MAX_SAFE_INTEGER) - (bRecent ?? Number.MAX_SAFE_INTEGER);
       }
-      return (a.category ?? "").localeCompare(b.category ?? "") || a.name.localeCompare(b.name);
+      return (a.command.category ?? "").localeCompare(b.command.category ?? "") || a.command.name.localeCompare(b.command.name);
     });
   }
 

@@ -9,6 +9,7 @@ export interface CommandItemProps {
   indices?: readonly number[];
   isPinned?: boolean;
   isRecent?: boolean;
+  canPin?: boolean;
 }
 
 export interface CommandPaletteProps {
@@ -19,6 +20,8 @@ export interface CommandPaletteProps {
   items: CommandItemProps[];
   selectedIndex: number;
   onSelect: (item: CommandItemProps) => void;
+  onTogglePin?: (item: CommandItemProps) => void;
+  isLoading?: boolean;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   breadcrumbs?: string[];
   onBack?: () => void;

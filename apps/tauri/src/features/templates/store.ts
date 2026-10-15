@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { listTemplateNames } from "./lib/templateNames";
 
 interface TemplatePickerStore {
   isOpen: boolean;
@@ -30,7 +30,7 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
       void (async () => {
         set({ isLoading: true, error: null });
         try {
-          const templates = await invoke<string[]>("list_templates");
+          const templates = await listTemplateNames();
           set({ templates, isLoading: false });
         } catch (err) {
           set({ isLoading: false, error: String(err) });

@@ -22,6 +22,7 @@ export interface HighlightedTextProps {
    * subsequence of `query`.
    */
   indices?: readonly number[];
+  indexUnit?: "utf8" | "utf16";
 }
 
 /**
@@ -70,13 +71,14 @@ export function HighlightedText({
   text,
   query,
   indices,
+  indexUnit = "utf8",
 }: HighlightedTextProps) {
   const hits = useMemo(() => {
     if (indices && indices.length > 0) {
-      return byteOffsetsToUnitOffsets(text, indices);
+      return indexUnit === "utf16" ? [...indices] : byteOffsetsToUnitOffsets(text, indices);
     }
     return query ? matchIndices(text, query) : null;
-  }, [text, query, indices]);
+  }, [text, query, indices, indexUnit]);
 
   if (!hits) return <span>{text}</span>;
 

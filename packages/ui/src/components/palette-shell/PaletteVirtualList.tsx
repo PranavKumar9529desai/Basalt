@@ -60,6 +60,7 @@ export function PaletteVirtualList<T>({
 
   return (
     <div
+      ref={parentRef}
       tabIndex={-1}
       id={id}
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role

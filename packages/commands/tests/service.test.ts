@@ -25,6 +25,6 @@ describe("CommandService ranking", () => {
     togglePinnedCommand(ids[1]!);
     recordRecentCommand(ids[2]!);
 
-    expect(service.getRankedCommands("").map((command) => command.id)).toEqual(ids.slice(0, 4));
+    expect(service.getRankedCommands("").map(({ command }) => command.id)).toEqual(ids.slice(0, 4));
   });
 });

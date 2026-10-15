@@ -26,7 +26,7 @@ export function PaletteShell({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "p-0 overflow-hidden border-none shadow-none bg-popover top-[80px] translate-y-0 ring-1 ring-border max-w-[80vw] max-h-[70vh]",
+          "p-0 overflow-hidden bg-[var(--sat-surface-1)] top-[80px] translate-y-0 border border-[var(--sat-layout-border)] shadow-2xl backdrop-blur-md max-w-[80vw] max-h-[70vh]",
           maxWidth,
         )}
         showCloseButton={false}
@@ -60,7 +60,7 @@ export function PaletteShellHeader({
   rightAccessory,
 }: PaletteShellHeaderProps) {
   return (
-    <div className="flex items-center w-full pr-4">
+    <div className="flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]">
       <input
         ref={inputRef}
         value={value}
@@ -108,7 +108,7 @@ export function PaletteShellFooter({
   hints = DEFAULT_HINTS,
 }: PaletteShellFooterProps) {
   return (
-    <div className="flex justify-center items-center gap-6 px-4 py-2.5 bg-muted/5 w-full">
+    <div className="flex justify-center items-center gap-6 px-4 py-2.5 bg-muted/5 w-full border-t border-[var(--sat-layout-border)]">
       {hints.map((h) => (
         <div
           key={h.label}

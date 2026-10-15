@@ -68,4 +68,10 @@ describe("HighlightedText", () => {
     expect(hitSpans(container)).toEqual(["café"]);
     expect(container.textContent).toBe("café-notes");
   });
+  it("uses UTF-16 offsets when requested", () => {
+    const { container } = render(
+      <HighlightedText text="éclair" indices={[1, 2]} indexUnit="utf16" />,
+    );
+    expect(hitSpans(container)).toEqual(["cl"]);
+  });
 });

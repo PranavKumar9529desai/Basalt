@@ -1,8 +1,58 @@
+/* eslint-disable jsx-a11y/prefer-tag-over-role */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaletteVirtualList } from "./PaletteVirtualList";
 
-afterEach(cleanup);
+class ResizeObserverStub {
+  private cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb;
+  }
+  observe(el: Element) {
+    this.cb(
+      [
+        {
+          target: el,
+          contentRect: el.getBoundingClientRect(),
+          borderBoxSize: [],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+        } as unknown as ResizeObserverEntry,
+      ],
+      this as unknown as ResizeObserver,
+    );
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    width: 600,
+    height: 320,
+    top: 0,
+    left: 0,
+    bottom: 320,
+    right: 600,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    value: 320,
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    value: 320,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("PaletteVirtualList", () => {
   it("renders a bounded window for a large item list", () => {
@@ -13,7 +63,7 @@ describe("PaletteVirtualList", () => {
         selectedIndex={0}
         getItemKey={(item) => item}
         renderItem={(item, selected, optionId, select) => (
-          <option id={optionId} selected={selected} onClick={select}>{item}</option>
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
         )}
         onSelect={vi.fn()}
       />,
@@ -31,7 +81,7 @@ describe("PaletteVirtualList", () => {
         selectedIndex={0}
         getItemKey={(item) => item}
         renderItem={(item, selected, optionId, select) => (
-          <option id={optionId} selected={selected} onClick={select}>{item}</option>
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
         )}
         onSelect={onSelect}
       />,

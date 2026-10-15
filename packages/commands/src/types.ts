@@ -8,8 +8,33 @@ export interface CommandMetadata {
   iconSize?: number;
 }
 
+export interface CommandPaletteOption {
+  id: string;
+  name: string;
+  icon?: React.ReactNode;
+  category?: string;
+  onSelect: () => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
+}
+
+export interface CommandPaletteStep {
+  id: string;
+  title: string;
+  placeholder?: string;
+  emptyText?: string;
+  loadItems: () => CommandPaletteOption[] | Promise<CommandPaletteOption[]>;
+}
+
+export interface RankedCommand {
+  command: Command;
+  score: number;
+  indices: number[];
+  isPinned: boolean;
+  isRecent: boolean;
+}
+
 export interface Command extends Omit<CommandMetadata, "icon"> {
   icon?: React.ReactNode;
   callback: () => void | Promise<void>;
   checkCallback?: () => boolean;
+  getPaletteStep?: () => CommandPaletteStep;
 }

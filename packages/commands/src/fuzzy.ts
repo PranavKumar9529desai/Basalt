@@ -4,48 +4,79 @@ export interface FuzzyMatchResult<T> {
   indices: number[];
 }
 
+function foldWithOffsets(text: string): { value: string; offsets: number[] } {
+  let value = "";
+  const offsets: number[] = [];
+  let sourceOffset = 0;
+  for (const character of text) {
+    const folded = character.toLocaleLowerCase();
+    for (let index = 0; index < folded.length; index++) {
+      value += folded[index];
+      offsets.push(sourceOffset);
+    }
+    sourceOffset += character.length;
+  }
+  return { value, offsets };
+}
+
+function uniqueOffsets(offsets: number[]): number[] {
+  return offsets.filter((offset, index) => index === 0 || offset !== offsets[index - 1]);
+}
+
 export function fuzzyMatch<T>(
   items: T[],
   query: string,
   getText: (item: T) => string,
 ): FuzzyMatchResult<T>[] {
-  const needle = query.replace(/\s+/g, "").toLocaleLowerCase();
-  if (!needle) return items.map((item) => ({ item, score: 0, indices: [] }));
-
+  const phrase = foldWithOffsets(query.trim()).value;
+  if (!phrase) return items.map((item) => ({ item, score: 0, indices: [] }));
+  const compact = phrase.replace(/\s+/g, "");
   const results: FuzzyMatchResult<T>[] = [];
+
   for (const item of items) {
     const text = getText(item);
-    const lower = text.toLocaleLowerCase();
-    const exact = lower === needle;
-    const prefix = lower.startsWith(needle);
-    let indices: number[] = [];
-    let score = 0;
+    const folded = foldWithOffsets(text);
+    const exact = folded.value === phrase;
+    const prefix = folded.value.startsWith(phrase);
+    let indices: number[];
+    let score: number;
 
     if (exact || prefix) {
-      indices = Array.from({ length: needle.length }, (_, index) => index);
-      score = exact ? 10_000 + needle.length : 8_000 + needle.length;
+      indices = uniqueOffsets(folded.offsets.slice(0, phrase.length));
+      score = (exact ? 10_000 : 8_000) + phrase.length;
     } else {
-      let queryIndex = 0;
-      let previous = -2;
-      let boundaryMatches = 0;
-      let gaps = 0;
-      for (let i = 0; i < lower.length && queryIndex < needle.length; i++) {
-        if (lower[i] !== needle[queryIndex]) continue;
-        const boundary = i === 0 || /[\s:._/-]/.test(text[i - 1] ?? "") || (text[i] === text[i].toLocaleUpperCase() && text[i] !== text[i].toLocaleLowerCase());
-        indices.push(i);
-        if (boundary) boundaryMatches++;
-        if (previous >= 0) gaps += i - previous - 1;
-        previous = i;
-        queryIndex++;
+      const substringStart = phrase.includes(" ") ? folded.value.indexOf(phrase) : -1;
+      if (substringStart >= 0) {
+        indices = uniqueOffsets(folded.offsets.slice(substringStart, substringStart + phrase.length));
+        score = 7_000 + phrase.length;
+      } else {
+        let queryIndex = 0;
+        let previous = -1;
+        let boundaryMatches = 0;
+        let gaps = 0;
+        indices = [];
+        for (let index = 0; index < folded.value.length && queryIndex < compact.length; index++) {
+          if (folded.value[index] !== compact[queryIndex]) continue;
+          const sourceIndex = folded.offsets[index] ?? 0;
+          const character = text[sourceIndex] ?? "";
+          const previousCharacter = sourceIndex > 0 ? text[sourceIndex - 1] ?? "" : "";
+          const boundary = sourceIndex === 0 || /[\s:._/-]/.test(previousCharacter) ||
+            (character === character.toLocaleUpperCase() && character !== character.toLocaleLowerCase());
+          if (indices[indices.length - 1] !== sourceIndex) indices.push(sourceIndex);
+          if (boundary) boundaryMatches++;
+          if (previous >= 0) gaps += sourceIndex - previous - 1;
+          previous = sourceIndex;
+          queryIndex++;
+        }
+        if (queryIndex !== compact.length) continue;
+        score = boundaryMatches >= 2
+          ? 5_000 + boundaryMatches * 100 - gaps
+          : 1_000 + compact.length * 10 - gaps;
       }
-      if (queryIndex !== needle.length) continue;
-      score = boundaryMatches >= 2
-        ? 5_000 + boundaryMatches * 100 - gaps
-        : 1_000 + needle.length * 10 - gaps;
-      if (lower.includes(needle)) score += 2_000;
     }
 
     results.push({ item, score, indices });
   }
+
   return results.sort((a, b) => b.score - a.score);
 }
