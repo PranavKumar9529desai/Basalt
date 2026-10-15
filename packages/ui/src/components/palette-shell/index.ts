@@ -1,4 +1,5 @@
 export {
+  commandInputClassName,
   PaletteShell,
   PaletteShellFooter,
   type PaletteShellFooterHint,
@@ -12,3 +13,7 @@ export {
   type PaletteCloseButtonProps,
 } from "./PaletteCloseButton";
 export { HighlightedText, type HighlightedTextProps } from "./HighlightedText";
+export {
+  PaletteVirtualList,
+  type PaletteVirtualListProps,
+} from "./PaletteVirtualList";

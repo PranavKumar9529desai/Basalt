@@ -1,0 +1,107 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import React, { useEffect, useRef } from "react";
+
+export interface PaletteVirtualListProps<T> {
+  items: T[];
+  selectedIndex: number;
+  getItemKey: (item: T) => string;
+  renderItem: (item: T, isSelected: boolean, optionId: string, onSelect: () => void) => React.ReactNode,
+  onSelect: (item: T) => void;
+  emptyText?: string;
+  maxHeight?: number;
+  id?: string;
+  ariaLabel?: string;
+  estimateSize?: number;
+}
+
+export function PaletteVirtualList<T>({
+  items,
+  selectedIndex,
+  getItemKey,
+  renderItem,
+  onSelect,
+  emptyText = "No results found",
+  maxHeight = 320,
+  id = "palette-listbox",
+  ariaLabel = "Suggestions",
+  estimateSize = 40,
+}: PaletteVirtualListProps<T>) {
+  const parentRef = useRef<HTMLDivElement>(null);
+
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => estimateSize,
+    overscan: 8,
+    paddingStart: 4,
+    paddingEnd: 4,
+    initialRect: { width: 600, height: maxHeight },
+  });
+
+  useEffect(() => {
+    if (items.length > 0 && selectedIndex >= 0 && selectedIndex < items.length) {
+      virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
+    }
+  }, [selectedIndex, items.length, virtualizer]);
+
+  if (items.length === 0) {
+    return (
+      <div
+        id={id}
+        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+        role="listbox"
+        aria-label={ariaLabel}
+        className="px-4 py-8 text-center text-sm text-[var(--sat-text-muted)]"
+      >
+        <p>{emptyText}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      tabIndex={-1}
+      id={id}
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      role="listbox"
+      aria-label={ariaLabel}
+      aria-activedescendant={
+        selectedIndex >= 0 && selectedIndex < items.length
+          ? `${id}-item-${selectedIndex}`
+          : undefined
+      }
+      className="overflow-y-auto px-2 basalt-slim-scroll"
+      style={{ maxHeight }}
+    >
+      <div
+        style={{
+          height: virtualizer.getTotalSize(),
+          position: "relative",
+          width: "100%",
+        }}
+      >
+        {virtualizer.getVirtualItems().map((vItem) => {
+          const item = items[vItem.index];
+          if (!item) return null;
+          const isSelected = vItem.index === selectedIndex;
+          const optionId = `${id}-item-${vItem.index}`;
+
+          return (
+            <div
+              key={getItemKey(item)}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                transform: `translateY(${vItem.start}px)`,
+              }}
+            >
+              {renderItem(item, isSelected, optionId, () => onSelect(item))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

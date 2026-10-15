@@ -1,10 +1,9 @@
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { PaletteShellFooter } from "@workspace/ui/components/palette-shell";
+import { commandInputClassName, PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
 import { previewRegistry, viewRegistry } from "@workspace/views";
 

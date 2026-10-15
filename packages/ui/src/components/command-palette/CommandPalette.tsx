@@ -1,145 +1,75 @@
+import { IconArrowDown, IconArrowUp, IconCornerDownLeft } from "@tabler/icons-react";
 import {
-  IconArrowDown,
-  IconArrowUp,
-  IconCornerDownLeft,
-} from "@tabler/icons-react";
-import { useCommandState } from "cmdk";
-import React from "react";
-import {
-  HighlightedText as SharedHighlightedText,
   PaletteCloseButton,
   PaletteShell,
   PaletteShellFooter,
+  PaletteShellHeader,
+  PaletteVirtualList,
 } from "../palette-shell";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "../ui/command";
+import { CommandItemRow } from "./CommandItemRow";
+import type { CommandPaletteProps } from "./types";
 
-export interface CommandItemProps {
-  id: string;
-  name: string;
-  icon?: React.ReactNode;
-  shortcut?: string;
-  category?: string;
-}
-
-export interface CommandPaletteProps {
-  commands: CommandItemProps[];
-  onSelect: (id: string) => void;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  placeholder?: string;
-}
-
-function HighlightedText({ text }: { text: string }) {
-  const search = useCommandState((state) => state.search);
-  return <SharedHighlightedText text={text} query={search} />;
-}
+export type { CommandItemProps, CommandPaletteProps } from "./types";
 
 export function CommandPalette({
-  commands,
-  onSelect,
   open,
   onOpenChange,
-  placeholder,
+  query,
+  onQueryChange,
+  items,
+  selectedIndex,
+  onSelect,
+  onKeyDown,
+  breadcrumbs,
+  onBack,
+  placeholder = "Type a command...",
+  emptyText = "No commands found.",
 }: CommandPaletteProps) {
+  const listId = "command-palette-results";
   return (
-    <PaletteShell
-      open={open}
-      onOpenChange={onOpenChange}
-    >
-      <Command
-        className="w-full flex flex-col h-fit bg-transparent border-none p-0"
-        label="Command Palette"
-        loop
-      >
-        <div className="flex items-center w-full pr-4">
-          <CommandInput
-            placeholder={placeholder ?? "Type a command..."}
-            className="flex-1"
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- Intentional: focus palette input on open
-            autoFocus
-          />
-          <PaletteCloseButton onClick={() => onOpenChange(false)} />
+    <PaletteShell open={open} onOpenChange={onOpenChange}>
+      {breadcrumbs && breadcrumbs.length > 0 && (
+        <div className="flex gap-2 px-4 pt-3 text-xs text-[var(--sat-text-muted)]">
+          {breadcrumbs.map((crumb, index) => <span key={`${index}-${crumb}`}>{crumb}</span>)}
         </div>
-
-        <div className="h-px bg-border/20 mx-4" />
-
-        <CommandList className="max-h-[450px] overflow-y-auto px-2 py-2 w-full basalt-slim-scroll">
-          <CommandEmpty className="py-12 text-muted-foreground text-center text-sm">
-            No commands found.
-          </CommandEmpty>
-          <CommandGroup>
-            {commands.map((cmd) => (
-              <CommandItem
-                key={cmd.id}
-                onSelect={() => {
-                  onSelect(cmd.id);
-                  onOpenChange(false);
-                }}
-                value={`${cmd.name} ${cmd.id}`}
-                className="flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  {cmd.icon && (
-                    <span className="h-4 w-4 shrink-0 opacity-70 group-aria-selected/command-item:opacity-100 transition-opacity flex items-center">
-                      {cmd.icon}
-                    </span>
-                  )}
-                  <span className="text-foreground">
-                    <HighlightedText text={cmd.name} />
-                  </span>
-                </div>
-                {cmd.shortcut && (
-                  <div className="flex items-center gap-1 opacity-40 group-aria-selected/command-item:opacity-100 transition-opacity">
-                    {(() => {
-                      const keys = cmd.shortcut.split("+");
-                      return keys.map((key, i) => (
-                        <React.Fragment key={key}>
-                          <kbd className="text-[10px] font-sans uppercase">
-                            {key}
-                          </kbd>
-                          {i < keys.length - 1 && (
-                            <span className="text-[10px]">+</span>
-                          )}
-                        </React.Fragment>
-                      ));
-                    })()}
-                  </div>
-                )}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-
-        <PaletteShellFooter
-          hints={[
-            {
-              icon: (
-                <span className="flex items-center gap-0.5">
-                  <IconArrowUp size={10} />
-                  <IconArrowDown size={10} />
-                </span>
-              ),
-              label: "to navigate",
-            },
-            { icon: <IconCornerDownLeft size={10} />, label: "to use" },
-            {
-              icon: (
-                <span className="px-1.5 py-0.5 rounded text-[9px] uppercase">
-                  esc
-                </span>
-              ),
-              label: "to dismiss",
-            },
-          ]}
-        />
-      </Command>
+      )}
+      <PaletteShellHeader
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder={placeholder}
+        onKeyDown={onKeyDown ?? ((event) => {
+          if (event.key === "Backspace" && query.length === 0) onBack?.();
+        })}
+        inputProps={{
+          role: "combobox",
+          "aria-expanded": open,
+          "aria-controls": listId,
+          "aria-activedescendant": items[selectedIndex] ? `${listId}-item-${selectedIndex}` : undefined,
+          "aria-autocomplete": "list",
+        }}
+        rightAccessory={<PaletteCloseButton onClick={() => onOpenChange(false)} />}
+      />
+      <div className="mx-4 h-px bg-border/20" />
+      <PaletteVirtualList
+        id={listId}
+        ariaLabel="Commands"
+        items={items}
+        selectedIndex={selectedIndex}
+        getItemKey={(item) => item.id}
+        renderItem={(item, isSelected, optionId, select) => (
+          <CommandItemRow command={item} isSelected={isSelected} optionId={optionId} onSelect={select} />
+        )}
+        onSelect={onSelect}
+        emptyText={emptyText}
+        maxHeight={450}
+      />
+      <PaletteShellFooter
+        hints={[
+          { icon: <span className="flex items-center gap-0.5"><IconArrowUp size={10} /><IconArrowDown size={10} /></span>, label: "to navigate" },
+          { icon: <IconCornerDownLeft size={10} />, label: "to use" },
+          { icon: <span className="px-1.5 py-0.5 rounded text-[9px] uppercase">esc</span>, label: "to dismiss" },
+        ]}
+      />
     </PaletteShell>
   );
 }

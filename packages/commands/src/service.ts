@@ -15,6 +15,9 @@ import COMMANDS from "./commands.json";
 import { resolveIcon } from "./icons";
 import type { Command, CommandMetadata } from "./types";
 
+import { fuzzyMatch } from "./fuzzy";
+import { getPinnedCommands } from "./pinned";
+import { getRecentCommands, recordRecentCommand } from "./recents";
 export class CommandService {
   private commands = new Map<string, Command>();
   private metadataById: Map<string, CommandMetadata> = new Map(
@@ -60,7 +63,8 @@ export class CommandService {
     const cmd = this.commands.get(id);
     if (cmd && (!cmd.checkCallback || cmd.checkCallback())) {
       // Commands own their error handling; palette dispatch is fire-and-forget.
-      void cmd.callback();
+      const result = cmd.callback();
+      void Promise.resolve(result).then(() => recordRecentCommand(id));
     }
   }
 
@@ -73,6 +77,29 @@ export class CommandService {
     return Array.from(this.commands.values()).filter(
       (cmd) => !cmd.checkCallback || cmd.checkCallback(),
     );
+  }
+
+  getRankedCommands(query: string): Command[] {
+    const available = this.getCommands();
+    if (query.trim()) {
+      return fuzzyMatch(available, query, (command) => command.name).map(({ item }) => item);
+    }
+
+    const pinned = new Map(getPinnedCommands().map((id, index) => [id, index]));
+    const recent = new Map(getRecentCommands().map((id, index) => [id, index]));
+    return [...available].sort((a, b) => {
+      const aPinned = pinned.get(a.id);
+      const bPinned = pinned.get(b.id);
+      if (aPinned !== undefined || bPinned !== undefined) {
+        return (aPinned ?? Number.MAX_SAFE_INTEGER) - (bPinned ?? Number.MAX_SAFE_INTEGER);
+      }
+      const aRecent = recent.get(a.id);
+      const bRecent = recent.get(b.id);
+      if (aRecent !== undefined || bRecent !== undefined) {
+        return (aRecent ?? Number.MAX_SAFE_INTEGER) - (bRecent ?? Number.MAX_SAFE_INTEGER);
+      }
+      return (a.category ?? "").localeCompare(b.category ?? "") || a.name.localeCompare(b.name);
+    });
   }
 
 

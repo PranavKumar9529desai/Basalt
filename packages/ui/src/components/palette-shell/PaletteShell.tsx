@@ -4,10 +4,10 @@ import {
   IconCornerDownLeft,
 } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { commandInputClassName } from "@workspace/ui/components/ui/command";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
+export const commandInputClassName = "bg-transparent flex-1 w-full text-base outline-hidden border-none focus:ring-0 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50";
 export interface PaletteShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
