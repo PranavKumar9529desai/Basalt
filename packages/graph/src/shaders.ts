@@ -127,8 +127,8 @@ void main() {
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
-  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.6;
+  vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
@@ -193,11 +193,10 @@ void main() {
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
-  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.6;
+  vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
-  clip.y = -clip.y;
   // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-2px screen length.
   float edgeAlpha = smoothstep(0.5, 2.0, len);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
