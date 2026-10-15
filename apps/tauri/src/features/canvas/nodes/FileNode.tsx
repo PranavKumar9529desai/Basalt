@@ -80,7 +80,7 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     e?.stopPropagation();
     if (!services || !filePath) return;
     if (resolvedTarget?.type === "folder") {
-      services.revealFolder(resolvedTarget.relPath);
+      services.revealFolder(resolvedTarget.path);
       return;
     }
     services.openNote(resolvedTarget?.path ?? filePath);

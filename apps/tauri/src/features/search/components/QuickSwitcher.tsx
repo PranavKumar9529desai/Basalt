@@ -43,7 +43,6 @@ const ResultRow = memo(function ResultRow({
   parts.pop();
   const dir = parts.join("/");
   const displayName = stemOf(result.path);
-
   return (
     <Button
       id={optionId}
@@ -155,16 +154,15 @@ const CreateNoteRow = memo(function CreateNoteRow({
 });
 
 export interface QuickSwitcherProps {
-  /** Called when the user confirms a result. Receives the absolute file path and optional split intent. */
+  /** Called when the user confirms a vault-relative path. */
   onOpen: (path: string, options?: QuickSwitcherOpenOptions) => void;
-  /** Called when the user confirms the "Create new note: <query>" row.
-   *  Resolves to whether the note was created; the switcher closes on success. */
+  /** Called when the user confirms the "Create new note: <query>" row. */
   onCreate?: (name: string) => boolean | Promise<boolean>;
-  /** Optional lookup map for cached leafKind per path */
+  /** Optional lookup map for cached leafKind per path. */
   leafKindMap?: Record<string, string | null | undefined>;
-  /** Optional recent paths (MRU) from tabs/history to prioritize on empty query */
+  /** Optional recent paths (MRU) to prioritize on empty query. */
   recentPaths?: string[];
-  /** Optional lazy getter for recent paths (MRU), invoked once on switcher open */
+  /** Optional lazy getter for recent paths, invoked once on switcher open. */
   getRecentPaths?: () => string[];
 }
 
@@ -254,8 +252,8 @@ export function QuickSwitcher({
     count: displayResults.length,
     getScrollElement: () => parentRef.current,
     estimateSize: (index) => {
-      const p = displayResults[index]?.path;
-      return p && segmentsOf(p).length > 1 ? 48 : 36;
+      const path = displayResults[index]?.path;
+      return path && segmentsOf(path).length > 1 ? 48 : 36;
     },
     overscan: 10,
     paddingStart: 4,

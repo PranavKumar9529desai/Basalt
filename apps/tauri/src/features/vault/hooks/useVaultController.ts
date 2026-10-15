@@ -164,7 +164,7 @@ export function useVaultController(
   const selectOne = selection.selectOne;
   const selectNode = useCallback(
     (relPath: string) => {
-      const target = treeNodes.find((node) => node.relPath === relPath);
+      const target = treeNodes.find((node) => node.path === relPath);
       if (!target) return;
       openFolder(relPath);
       selectOne(target.path);

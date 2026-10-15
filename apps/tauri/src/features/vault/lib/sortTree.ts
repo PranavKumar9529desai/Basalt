@@ -27,8 +27,8 @@ export function sortFlatTree(
   // Group nodes by parent relPath
   const byParent = new Map<string, FlatTreeNode[]>();
   for (const node of nodes) {
-    const lastSlash = Math.max(node.relPath.lastIndexOf("/"), node.relPath.lastIndexOf("\\"));
-    const parentRel = lastSlash === -1 ? "" : node.relPath.slice(0, lastSlash);
+    const lastSlash = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"));
+    const parentRel = lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
     let list = byParent.get(parentRel);
     if (!list) {
       list = [];
@@ -96,7 +96,7 @@ export function sortFlatTree(
     for (const child of children) {
       result.push(child);
       if (child.kind === "folder") {
-        traverse(child.relPath);
+        traverse(child.path);
       }
     }
   }

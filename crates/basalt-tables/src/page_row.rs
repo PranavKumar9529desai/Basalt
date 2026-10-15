@@ -140,55 +140,22 @@ pub fn merge_inline_fields(
     }
 }
 
-/// Find the common directory prefix among absolute note paths (e.g. `/vault/path/`).
-pub fn find_vault_root_prefix<'a>(mut paths: impl Iterator<Item = &'a str>) -> Option<String> {
-    let first = paths.next()?;
-    if !first.starts_with('/') {
-        return None;
-    }
-    let slash_idx = first.rfind('/')?;
-    let first_dir = &first[..=slash_idx];
-    let mut common = first_dir;
-    for p in paths {
-        while !p.starts_with(common) {
-            let without_slash = &common[..common.len().saturating_sub(1)];
-            let parent_slash = without_slash.rfind('/')?;
-            common = &common[..=parent_slash];
-        }
-    }
-    if common == "/" {
-        None
-    } else {
-        Some(common.to_string())
-    }
-}
 
-/// Matches a folder against a pattern, handling both relative and absolute paths,
-/// exact matches, subfolders, and path suffixes.
+/// Matches a vault-relative folder against a pattern, including subfolders.
 pub fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
     let pat = pattern.trim_matches('/');
     let cur = cur_folder.trim_matches('/');
     if pat.is_empty() {
         return true;
     }
-    if cur == pat {
+    if cur.eq_ignore_ascii_case(pat) {
         return true;
     }
     // Subtree: cur starts with pat/
-    if cur.starts_with(pat) && cur[pat.len()..].starts_with('/') {
+    if cur.len() > pat.len() && cur[pat.len()..].starts_with('/') && cur[..pat.len()].eq_ignore_ascii_case(pat) {
         return true;
     }
-    // Absolute path ending in pat: e.g. .../obsidian/DSA
-    if cur.ends_with(pat) && (cur.len() == pat.len() || cur[..cur.len() - pat.len()].ends_with('/')) {
-        return true;
-    }
-    // Absolute path containing pat as directory component: e.g. .../obsidian/DSA/sub
-    cur.match_indices(pat).any(|(idx, _)| {
-        let before_is_slash = idx > 0 && cur.as_bytes()[idx - 1] == b'/';
-        let after_idx = idx + pat.len();
-        let after_is_slash = after_idx < cur.len() && cur.as_bytes()[after_idx] == b'/';
-        before_is_slash && after_is_slash
-    })
+    false
 }
 
 /// Build `PageRow`s with predicate push-down and column projection.
@@ -200,14 +167,7 @@ pub fn build_page_rows_projected(
     projected_frontmatter: Option<&HashSet<String>>,
     needs_tags: bool,
     needs_links: bool,
-    vault_root: Option<&str>,
 ) -> Vec<PageRow> {
-    let root_prefix = vault_root
-        .map(|r| {
-            let r_trimmed = r.trim_end_matches('/');
-            format!("{}/", r_trimmed)
-        })
-        .or_else(|| find_vault_root_prefix(vault.notes().map(|(_, p, _)| p)));
 
     let capacity = if source.is_none() {
         vault.note_count()
@@ -216,14 +176,7 @@ pub fn build_page_rows_projected(
     };
     let mut pages = Vec::with_capacity(capacity);
     for (_node_id, path_str, meta) in vault.notes() {
-        let rel_path = if let Some(ref prefix) = root_prefix {
-            path_str
-                .strip_prefix(prefix.as_str())
-                .unwrap_or(path_str)
-                .trim_start_matches('/')
-        } else {
-            path_str
-        };
+        let rel_path = path_str;
         let folder_str = rel_path.rfind('/').map(|i| &rel_path[..i]).unwrap_or("");
 
         // Predicate push-down: evaluate FROM filter before constructing row or parsing frontmatter

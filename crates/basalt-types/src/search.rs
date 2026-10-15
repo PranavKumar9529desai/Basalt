@@ -42,7 +42,7 @@ pub struct LineMatch {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileMatch {
-    /// Absolute path of the note on disk.
+    /// Canonical vault-relative path using forward slashes.
     pub path: String,
     /// Filename stem (e.g. `"borrow-checker"` from `rust/borrow-checker.md`).
     pub title: String,
@@ -86,8 +86,9 @@ pub struct SearchContentResult {
 
 /// One result from `search_files` (nucleo fuzzy file switcher).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileResult {
-    /// Absolute path of the note on disk.
+    /// Canonical vault-relative path using forward slashes.
     pub path: String,
     /// Filename stem (e.g. `"borrow-checker"` from `rust/borrow-checker.md`).
     pub title: String,
@@ -99,7 +100,6 @@ pub struct FileResult {
     #[serde(default)]
     pub indices: Vec<u32>,
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn test_file_match_serializes_camel_case() {
         let match_item = FileMatch {
-            path: "/path/to/diagram.excalidraw".to_string(),
+            path: "notes/diagram.excalidraw".to_string(),
             title: "diagram".to_string(),
             leaf_kind: LeafKind::Drawing,
             score: 1.5,

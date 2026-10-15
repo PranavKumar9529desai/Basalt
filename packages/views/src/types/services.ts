@@ -5,7 +5,6 @@ export interface ViewLinkTarget {
   type: "note" | "folder";
   path: string;
   name: string;
-  relPath: string;
 }
 
 /**

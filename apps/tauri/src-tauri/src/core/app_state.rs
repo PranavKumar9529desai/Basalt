@@ -13,7 +13,7 @@ use crate::commands::boot::BootResult;
 #[derive(Default)]
 pub struct FolderSuggestionCache {
     root: Option<PathBuf>,
-    folders: Vec<(String, String)>,
+    folders: Vec<String>,
 }
 
 impl FolderSuggestionCache {
@@ -26,12 +26,12 @@ impl FolderSuggestionCache {
     /// ponytail: no time-based staleness — the old 2 s re-scan put a 340–450 ms
     /// 25k walk on the autocomplete keystroke path. Ceiling: a folder created
     /// by a process that suppresses inotify stays absent until the next boot.
-    pub fn get_or_fill(&mut self, root: &std::path::Path) -> &[(String, String)] {
+    pub fn get_or_fill(&mut self, root: &std::path::Path) -> &[String] {
         if self.root.as_deref() != Some(root) {
             self.folders = basalt_vault::fast_scan_flat_tree(root)
                 .into_iter()
                 .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-                .map(|node| (node.rel_path, node.path))
+                .map(|node| node.path)
                 .collect();
             self.root = Some(root.to_path_buf());
         }
@@ -49,7 +49,7 @@ impl FolderSuggestionCache {
             self.folders = tree
                 .iter()
                 .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-                .map(|node| (node.rel_path.clone(), node.path.clone()))
+                .map(|node| node.path.clone())
                 .collect();
             self.root = Some(root.to_path_buf());
         }
@@ -71,7 +71,7 @@ impl FolderSuggestionCache {
         self.folders = tree
             .iter()
             .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-            .map(|node| (node.rel_path.clone(), node.path.clone()))
+            .map(|node| node.path.clone())
             .collect();
         self.root = Some(root.to_path_buf());
     }
@@ -126,7 +126,7 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
     state.publish_tree_bytes(
         generation,
         vault_path,
-        basalt_vault::encode_flat_tree_binary(vault_path, &tree),
+        basalt_vault::encode_flat_tree_binary(&tree),
     );
     if let Ok(mut cache) = state.folder_suggestions.write() {
         cache.refresh_from_tree(std::path::Path::new(vault_path), &tree);

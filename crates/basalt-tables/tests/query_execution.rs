@@ -586,41 +586,21 @@ fn group_by_sort_expression_count_rows_desc() {
 }
 
 #[test]
-fn absolute_path_vault_root_and_folder_matching() {
-    use basalt_tables::execute_query_with_root;
-
+fn vault_relative_paths_and_folder_matching() {
     let mut vault = Vault::new();
     vault.add_note(
-        "/home/pranav/Documents/obsidian/DSA/Binary Search.md",
+        "DSA/Binary Search.md",
         "# Binary Search\n\n#leetcode",
     );
-    vault.add_note(
-        "/home/pranav/Documents/obsidian/DSA/Graph BFS.md",
-        "# Graph BFS\n\n#leetcode",
-    );
-    vault.add_note(
-        "/home/pranav/Documents/obsidian/Daily/2026-10-01.md",
-        "# Daily note",
-    );
+    vault.add_note("DSA/Graph BFS.md", "# Graph BFS\n\n#leetcode");
+    vault.add_note("Daily/2026-10-01.md", "# Daily note");
 
-    // 1. FROM "DSA" auto-detects vault root prefix
     let res_from = execute_query(&vault, "TABLE file.name, file.folder FROM \"DSA\"").unwrap();
     assert_eq!(res_from.rows.len(), 2);
     assert_eq!(res_from.rows[0][1], TypedValue::Text { value: "DSA".into() });
 
-    // 2. WHERE file.folder = "DSA" matches correctly because folder is relative to root
     let res_where = execute_query(&vault, "TABLE file.name WHERE file.folder = \"DSA\"").unwrap();
     assert_eq!(res_where.rows.len(), 2);
-
-    // 3. Explicit root passed via execute_query_with_root
-    let res_root = execute_query_with_root(
-        &vault,
-        "TABLE file.name, file.folder WHERE file.folder = \"DSA\"",
-        Some("/home/pranav/Documents/obsidian"),
-    )
-    .unwrap();
-    assert_eq!(res_root.rows.len(), 2);
-    assert_eq!(res_root.rows[0][1], TypedValue::Text { value: "DSA".into() });
 }
 
 #[test]

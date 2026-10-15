@@ -11,7 +11,7 @@ export function openLinkedNote(
     setStatus(`Could not find linked note or folder: "${linkName}"`);
     return;
   }
-  if (target.type === "folder") services.revealFolder(target.relPath);
+  if (target.type === "folder") services.revealFolder(target.path);
   else services.openNote(target.path);
 }
 

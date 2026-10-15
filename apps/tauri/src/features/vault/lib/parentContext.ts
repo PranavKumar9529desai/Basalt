@@ -9,10 +9,10 @@ export function parentContextFor(node: FlatTreeNode): {
 } {
   const isFolder = node.kind === "folder";
   const parentRelPath = isFolder
-    ? node.relPath
+    ? node.path
     : (() => {
-        const lastSlash = node.relPath.lastIndexOf("/");
-        return lastSlash === -1 ? "" : node.relPath.slice(0, lastSlash);
+        const lastSlash = node.path.lastIndexOf("/");
+        return lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
       })();
   const parentDepth = isFolder ? node.depth : Math.max(0, node.depth - 1);
   return { parentRelPath, depth: parentDepth + 1 };

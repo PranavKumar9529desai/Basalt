@@ -39,7 +39,6 @@ export function useFileDrag() {
       }
       const file: DraggedFile = {
         path: node.path,
-        relPath: node.relPath,
         name: node.name,
       };
       setPendingPointer({

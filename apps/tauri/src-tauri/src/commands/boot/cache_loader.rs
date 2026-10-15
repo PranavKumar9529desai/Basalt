@@ -73,7 +73,7 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_tree_bytes(
                         generation,
                         &vault_path,
-                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                        basalt_vault::encode_flat_tree_binary(&tree),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     state.publish_ready(generation, boot);
@@ -91,7 +91,7 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_tree_bytes(
                         generation,
                         &vault_path,
-                        basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                        basalt_vault::encode_flat_tree_binary(&tree),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     // Settle the stage BEFORE the indexer bumps the generation:

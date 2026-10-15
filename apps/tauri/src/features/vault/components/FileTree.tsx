@@ -76,7 +76,7 @@ export function FileTree({
           id: node.path,
           name: node.name,
           isFolder: node.kind === "folder",
-          isOpen: hasOpen && openFolders.has(node.relPath),
+          isOpen: hasOpen && openFolders.has(node.path),
           depth: node.depth,
           childCount: node.childCount,
           isCut: hasCut && cutIds!.has(node.path),
@@ -105,7 +105,7 @@ export function FileTree({
 
       if (parentRel) {
         const parentIndex = visibleNodes.findIndex(
-          (n) => n.relPath === parentRel,
+          (n) => n.path === parentRel,
         );
         if (parentIndex !== -1) {
           const parentPath = visibleNodes[parentIndex].path;

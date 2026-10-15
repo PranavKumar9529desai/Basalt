@@ -171,15 +171,7 @@ fn sort_rows_schwartzian(
 
 /// Execute a DQL query against the vault's indexed metadata.
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
-    execute_query_with_root(vault, dql, None)
-}
 
-/// Execute a DQL query with an explicit vault root path for path normalization.
-pub fn execute_query_with_root(
-    vault: &Vault,
-    dql: &str,
-    vault_root: Option<&str>,
-) -> Result<QueryResult, DqlError> {
     let plan = basalt_parser::parse_query(dql)?;
 
     if plan.query_type == QueryType::Task {
@@ -195,7 +187,6 @@ pub fn execute_query_with_root(
         projected_keys.as_ref(),
         needs_tags,
         needs_links,
-        vault_root,
     )
     .into_iter()
     .map(WorkRow::Page)

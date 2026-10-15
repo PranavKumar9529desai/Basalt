@@ -87,6 +87,7 @@ pub fn build_graph_snapshot(
     let mut dense: HashMap<NodeId, u32> = HashMap::with_capacity(paths.len());
     let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(paths.len());
     let mut resolver: HashMap<String, u32> = HashMap::with_capacity(paths.len() * 2);
+    let mut rel_paths: Vec<String> = Vec::with_capacity(paths.len());
     for (i, p) in paths.iter().enumerate() {
         let id = vault
             .arena
@@ -98,7 +99,7 @@ pub fn build_graph_snapshot(
             .and_then(|s| s.to_str())
             .map(|s| s.trim_start_matches('/').to_string())
             .unwrap_or_else(|| p.clone());
-        // Register normalized forms so `[[Note]]` (basename) and `[[Folder/Note]]`
+        rel_paths.push(rel.clone());
         // (path) links both resolve to this note.
         resolver.insert(rel.to_lowercase(), i as u32);
         let rel_noext = rel.trim_end_matches(".md").to_lowercase();
@@ -128,7 +129,7 @@ pub fn build_graph_snapshot(
     let folder_paths: Vec<String> = flat_tree
         .iter()
         .filter(|node| node.kind == NodeKind::Folder)
-        .map(|node| node.rel_path.clone())
+        .map(|node| node.path.clone())
         .collect();
 
     // Add folder nodes
@@ -252,7 +253,7 @@ pub fn build_graph_snapshot(
         *pair_counts.entry(key).or_insert(0) += 10;
     }
 
-    let note_indices: HashMap<&str, u32> = paths
+    let note_indices: HashMap<&str, u32> = rel_paths
         .iter()
         .enumerate()
         .map(|(index, path)| (path.as_str(), index as u32))
@@ -261,7 +262,7 @@ pub fn build_graph_snapshot(
         let Some(&note_idx) = note_indices.get(node.path.as_str()) else {
             continue;
         };
-        let Some((parent, _)) = node.rel_path.rsplit_once('/') else {
+        let Some((parent, _)) = node.path.rsplit_once('/') else {
             continue;
         };
         let Some(&folder_idx) = folder_dense.get(parent) else {
@@ -341,8 +342,9 @@ pub fn build_graph_snapshot(
             unres_parent.entry(v).or_insert(nodes[u as usize].cluster);
         }
     }
-    for i in real_count..nodes.len() {
-        nodes[i].cluster = unres_parent.get(&(i as u32)).copied().unwrap_or(0);
+    for (offset, node) in nodes[real_count..].iter_mut().enumerate() {
+        let idx = (real_count + offset) as u32;
+        node.cluster = unres_parent.get(&idx).copied().unwrap_or(0);
     }
     Ok(GraphSnapshot {
         node_count: nodes.len() as u32,

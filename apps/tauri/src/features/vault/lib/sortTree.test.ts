@@ -6,8 +6,7 @@ function createTree(): FlatTreeNode[] {
   return [
     {
       name: "zebra.md",
-      path: "/vault/zebra.md",
-      relPath: "zebra.md",
+      path: "zebra.md",
       kind: "file",
       depth: 0,
       childCount: 0,
@@ -16,8 +15,7 @@ function createTree(): FlatTreeNode[] {
     },
     {
       name: "alpha.md",
-      path: "/vault/alpha.md",
-      relPath: "alpha.md",
+      path: "alpha.md",
       kind: "file",
       depth: 0,
       childCount: 0,
@@ -26,8 +24,7 @@ function createTree(): FlatTreeNode[] {
     },
     {
       name: "beta",
-      path: "/vault/beta",
-      relPath: "beta",
+      path: "beta",
       kind: "folder",
       depth: 0,
       childCount: 2,
@@ -36,8 +33,7 @@ function createTree(): FlatTreeNode[] {
     },
     {
       name: "sub_z.md",
-      path: "/vault/beta/sub_z.md",
-      relPath: "beta/sub_z.md",
+      path: "beta/sub_z.md",
       kind: "file",
       depth: 1,
       childCount: 0,
@@ -46,8 +42,7 @@ function createTree(): FlatTreeNode[] {
     },
     {
       name: "sub_a.md",
-      path: "/vault/beta/sub_a.md",
-      relPath: "beta/sub_a.md",
+      path: "beta/sub_a.md",
       kind: "file",
       depth: 1,
       childCount: 0,

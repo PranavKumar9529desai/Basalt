@@ -56,7 +56,7 @@ export function useBacklinkMentions({
       path,
       mention.line,
       mention.matchText,
-      pathWithoutExt(target.relPath),
+      pathWithoutExt(target.path),
       mention.startColumn,
       mention.endColumn,
     );

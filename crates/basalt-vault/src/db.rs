@@ -14,7 +14,7 @@ use redb::{
 };
 use thiserror::Error;
 
-pub const DB_VERSION: u32 = 2;
+pub const DB_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalGraph {
