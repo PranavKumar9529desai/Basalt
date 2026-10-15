@@ -14,8 +14,10 @@ import { create } from "zustand";
  * 3. Write it via `setSetting("yourKey", value)` — persists to Rust automatically.
  */
 
-export type TabClickOpenBehavior = "preview" | "pinned" | "vscode";
+import type { FileSortOrder } from "../../vault/types";
 
+export type { FileSortOrder };
+export type TabClickOpenBehavior = "preview" | "pinned" | "vscode";
 /** Geometric reveal animation shape for theme transitions (Magic UI). */
 export type ThemeTransitionShape =
   | "circle"
@@ -35,7 +37,8 @@ const DEFAULTS = {
   /** Geometric reveal shape when switching themes. */
   themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
-  attachmentFolder: ATTACHMENT_FOLDER_DEFAULT as string,
+  fileSortOrder: "name-asc" as FileSortOrder,
+  autoRevealActiveFile: false as boolean,
   /** How attachments are organized under the attachment folder. */
   attachmentOrganization: "flat" as
     | "flat"

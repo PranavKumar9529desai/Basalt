@@ -17,4 +17,4 @@ export {
   setSetting,
   useSetting,
 } from "./lib/settings-data";
-export type { TabClickOpenBehavior } from "./lib/settings-data";
+export type { TabClickOpenBehavior, FileSortOrder } from "./lib/settings-data";

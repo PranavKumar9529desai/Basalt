@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
+import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { segmentsOf } from "@workspace/ui";
 
 export interface UseVaultTreeReturn {
@@ -37,6 +38,18 @@ export interface UseVaultTreeReturn {
    * Call this after any `vault://file-changed` event or explicit re-index.
    */
   refreshTree: () => Promise<void>;
+
+  /** Expand all folders in the tree. */
+  expandAll: () => void;
+
+  /** Collapse all folders in the tree. */
+  collapseAll: () => void;
+
+  /** Current active sort order. */
+  sortOrder: FileSortOrder;
+
+  /** Change the sort order. */
+  setSortOrder: (order: FileSortOrder) => void;
 }
 
 /**
@@ -55,7 +68,16 @@ export interface UseVaultTreeReturn {
 export function useVaultTree(
   initialTree: FlatTreeNode[],
   initialOpenFolders?: string[] | Set<string>,
+  initialSortOrder: FileSortOrder = "name-asc",
 ): UseVaultTreeReturn {
+  const [sortOrder, setSortOrder] = useState<FileSortOrder>(initialSortOrder);
+
+  useEffect(() => {
+    if (initialSortOrder) {
+      setSortOrder(initialSortOrder);
+    }
+  }, [initialSortOrder]);
+
   const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
   const [openFolders, setOpenFolders] = useState<Set<string>>(() => {
     if (initialOpenFolders instanceof Set) return initialOpenFolders;
@@ -87,19 +109,34 @@ export function useVaultTree(
   // is closed we remove all its descendants from the set.  That means we only
   // need to check the immediate parent here, keeping this O(n).
 
+  const sortedTreeNodes = useMemo(() => {
+    return sortFlatTree(treeNodes, sortOrder);
+  }, [treeNodes, sortOrder]);
+
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
-    return treeNodes.filter((node) => {
+    return sortedTreeNodes.filter((node) => {
       // Root-level nodes (depth 0) are always visible.
       if (node.depth === 0) return true;
 
       // Derive the immediate parent's rel_path by dropping the last segment.
-      const lastSlash = node.relPath.lastIndexOf("/");
+      const lastSlash = Math.max(node.relPath.lastIndexOf("/"), node.relPath.lastIndexOf("\\"));
       const parentRel =
         lastSlash === -1 ? "" : node.relPath.slice(0, lastSlash);
 
       return openFolders.has(parentRel);
     });
-  }, [treeNodes, openFolders]);
+  }, [sortedTreeNodes, openFolders]);
+
+  const expandAll = useCallback(() => {
+    const all = new Set(
+      treeNodes.filter((n) => n.kind === "folder").map((n) => n.relPath),
+    );
+    setOpenFolders(all);
+  }, [treeNodes]);
+
+  const collapseAll = useCallback(() => {
+    setOpenFolders(new Set());
+  }, []);
 
   const toggleFolder = useCallback((relPath: string) => {
     setOpenFolders((prev) => {
@@ -237,11 +274,15 @@ export function useVaultTree(
   }, [refreshTree]);
 
   return {
-    treeNodes,
+    treeNodes: sortedTreeNodes,
     openFolders,
     visibleNodes,
     toggleFolder,
     openFolder,
     refreshTree,
+    expandAll,
+    collapseAll,
+    sortOrder,
+    setSortOrder,
   };
 }

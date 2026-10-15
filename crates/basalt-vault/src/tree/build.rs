@@ -16,18 +16,38 @@ struct DirEntry {
     is_file: bool,
     /// Leaf kind for file nodes (ADR-044); `None` for folders.
     leaf_kind: Option<LeafKind>,
+    mtime: Option<u64>,
+    ctime: Option<u64>,
     children: BTreeMap<String, DirEntry>,
 }
 
 impl DirEntry {
-    fn new_folder(name: impl Into<String>) -> Self {
+    fn new_folder(name: impl Into<String>, mtime: Option<u64>, ctime: Option<u64>) -> Self {
         Self {
             name: name.into(),
             is_file: false,
             leaf_kind: None,
+            mtime,
+            ctime,
             children: BTreeMap::new(),
         }
     }
+}
+
+fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
+    path.metadata().ok().map(|m| {
+        let mtime = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
+        let ctime = m
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
+        (mtime, ctime)
+    }).unwrap_or((None, None))
 }
 
 /// Walk every active document path from `metadata_cache`, build a sorted
@@ -46,8 +66,7 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
         .unwrap_or("")
         .to_string();
 
-    let mut root = DirEntry::new_folder(root_name);
-
+    let mut root = DirEntry::new_folder(root_name, None, None);
     // Source of truth for "real files" is the vault cache, not the arena, which
     // may hold unresolved link targets or historical interned paths.
     let mut paths: Vec<String> = vault.note_paths();
@@ -72,11 +91,11 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
             continue;
         }
 
+        let (mtime, ctime) = path_timestamps(abs);
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
-        insert_path(&mut root, &parts, leaf_kind);
+        insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
     }
-
     // Include on-disk directories too, so empty folders are visible.
     if vault_root.is_dir() {
         insert_disk_dirs(&mut root, vault_root);
@@ -110,8 +129,8 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         .unwrap_or("")
         .to_string();
 
-    let mut root = DirEntry::new_folder(root_name);
-
+    let (root_mtime, root_ctime) = path_timestamps(vault_root);
+    let mut root = DirEntry::new_folder(root_name, root_mtime, root_ctime);
     let walker = WalkBuilder::new(vault_root)
         .follow_links(false)
         .max_depth(Some(MAX_SCAN_DEPTH))
@@ -150,7 +169,8 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
             } else {
                 None
             };
-            insert_path(&mut root, &parts, leaf_kind);
+            let (mtime, ctime) = path_timestamps(path);
+            insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
         }
     }
 
@@ -167,7 +187,13 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
 /// `leaf_kind` lands on the file node this path terminates at (ADR-044);
 /// intermediate folders always stay `None`.
-fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>) {
+fn insert_path(
+    node: &mut DirEntry,
+    parts: &[&str],
+    leaf_kind: Option<LeafKind>,
+    mtime: Option<u64>,
+    ctime: Option<u64>,
+) {
     if parts.is_empty() {
         return;
     }
@@ -182,11 +208,20 @@ fn insert_path(node: &mut DirEntry, parts: &[&str], leaf_kind: Option<LeafKind>)
             name: name.to_string(),
             is_file: is_last,
             leaf_kind: if is_last { leaf_kind.clone() } else { None },
+            mtime: if is_last { mtime } else { None },
+            ctime: if is_last { ctime } else { None },
             children: BTreeMap::new(),
         });
 
-    if !is_last {
-        insert_path(entry, &parts[1..], leaf_kind);
+    if is_last {
+        if entry.mtime.is_none() {
+            entry.mtime = mtime;
+        }
+        if entry.ctime.is_none() {
+            entry.ctime = ctime;
+        }
+    } else {
+        insert_path(entry, &parts[1..], leaf_kind, mtime, ctime);
     }
 }
 
@@ -211,6 +246,7 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
+        let (mtime, ctime) = path_timestamps(&entry.path());
         let child = node
             .children
             .entry(name.clone())
@@ -218,8 +254,16 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
                 name: name.clone(),
                 is_file: false,
                 leaf_kind: None,
+                mtime,
+                ctime,
                 children: BTreeMap::new(),
             });
+        if child.mtime.is_none() {
+            child.mtime = mtime;
+        }
+        if child.ctime.is_none() {
+            child.ctime = ctime;
+        }
         insert_disk_dirs(child, &entry.path());
     }
 }
@@ -250,6 +294,8 @@ fn flatten_children(
             depth,
             child_count: folder.children.len() as u32,
             leaf_kind: None,
+            mtime: folder.mtime,
+            ctime: folder.ctime,
         });
         flatten_children(folder, &rel_path, vault_root, depth + 1, out);
     }
@@ -270,6 +316,8 @@ fn flatten_children(
             depth,
             child_count: 0,
             leaf_kind: file.leaf_kind.clone(),
+            mtime: file.mtime,
+            ctime: file.ctime,
         });
     }
 }

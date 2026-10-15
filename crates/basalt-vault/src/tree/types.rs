@@ -41,4 +41,12 @@ pub struct FlatTreeNode {
     /// reconciled with content markers in the indexed tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaf_kind: Option<LeafKind>,
+
+    /// Seconds since UNIX epoch of last modification time, if available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mtime: Option<u64>,
+
+    /// Seconds since UNIX epoch of creation time, if available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ctime: Option<u64>,
 }

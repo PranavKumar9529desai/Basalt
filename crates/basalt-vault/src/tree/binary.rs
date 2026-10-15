@@ -11,7 +11,7 @@ use super::types::{FlatTreeNode, NodeKind};
 pub fn encode_flat_tree_binary(vault_root: &str, tree: &[FlatTreeNode]) -> Vec<u8> {
     let mut buf = Vec::with_capacity(64 + tree.len() * 32);
     buf.extend_from_slice(b"BTRE");
-    buf.extend_from_slice(&1u32.to_le_bytes());
+    buf.extend_from_slice(&2u32.to_le_bytes());
     buf.extend_from_slice(&(tree.len() as u32).to_le_bytes());
     let clean_vault = vault_root.trim_end_matches(['/', '\\']);
     let vault_bytes = clean_vault.as_bytes();
@@ -33,6 +33,8 @@ pub fn encode_flat_tree_binary(vault_root: &str, tree: &[FlatTreeNode]) -> Vec<u
         buf.push(flags);
         buf.extend_from_slice(&(node.depth as u16).to_le_bytes());
         buf.extend_from_slice(&node.child_count.to_le_bytes());
+        buf.extend_from_slice(&(node.mtime.unwrap_or(0) as u32).to_le_bytes());
+        buf.extend_from_slice(&(node.ctime.unwrap_or(0) as u32).to_le_bytes());
         let rel_bytes = node.rel_path.as_bytes();
         buf.extend_from_slice(&(rel_bytes.len() as u16).to_le_bytes());
         buf.extend_from_slice(rel_bytes);
@@ -50,7 +52,7 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<(String, Vec<FlatTreeNode>)
         return None;
     }
     let version = u32::from_le_bytes(buf[4..8].try_into().ok()?);
-    if version != 1 {
+    if version != 1 && version != 2 {
         return None;
     }
     let count = u32::from_le_bytes(buf[8..12].try_into().ok()?) as usize;
@@ -82,6 +84,21 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<(String, Vec<FlatTreeNode>)
         let child_count = u32::from_le_bytes(buf[offset..offset + 4].try_into().ok()?);
         offset += 4;
 
+        let (mtime, ctime) = if version == 2 {
+            if offset + 8 > buf.len() {
+                return None;
+            }
+            let m = u32::from_le_bytes(buf[offset..offset + 4].try_into().ok()?);
+            offset += 4;
+            let c = u32::from_le_bytes(buf[offset..offset + 4].try_into().ok()?);
+            offset += 4;
+            (
+                if m > 0 { Some(m as u64) } else { None },
+                if c > 0 { Some(c as u64) } else { None },
+            )
+        } else {
+            (None, None)
+        };
         if offset + 2 > buf.len() {
             return None;
         }
@@ -145,6 +162,8 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<(String, Vec<FlatTreeNode>)
             depth,
             child_count,
             leaf_kind,
+            mtime,
+            ctime,
         });
     }
 
@@ -167,6 +186,8 @@ mod tests {
                 depth: 0,
                 child_count: 1,
                 leaf_kind: None,
+                mtime: Some(1700000000),
+                ctime: Some(1690000000),
             },
             FlatTreeNode {
                 name: "sub.md".to_string(),
@@ -176,6 +197,8 @@ mod tests {
                 depth: 1,
                 child_count: 0,
                 leaf_kind: Some(LeafKind::Markdown),
+                mtime: Some(1700000100),
+                ctime: Some(1690000100),
             },
             FlatTreeNode {
                 name: "board.canvas".to_string(),
@@ -185,6 +208,8 @@ mod tests {
                 depth: 0,
                 child_count: 0,
                 leaf_kind: Some(LeafKind::Canvas),
+                mtime: None,
+                ctime: None,
             },
         ];
 
@@ -201,6 +226,8 @@ mod tests {
             assert_eq!(a.depth, b.depth);
             assert_eq!(a.child_count, b.child_count);
             assert_eq!(a.leaf_kind, b.leaf_kind);
+            assert_eq!(a.mtime, b.mtime);
+            assert_eq!(a.ctime, b.ctime);
         }
     }
 }

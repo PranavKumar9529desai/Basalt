@@ -2,6 +2,7 @@ import { useActiveNoteStore } from "../features/editor";
 import { findLeaf, getTabByPath, useTabsStore, useRecentsStore } from "../features/tabs";
 import { findLinkTarget, useVaultTree } from "../features/vault";
 import type { FlatTreeNode } from "../features/vault";
+import { useSetting } from "../features/settings";
 import { useWorkspace } from "./useWorkspace";
 import type { UseVaultMutationsReturn } from "../features/vault";
 import { resolveLeafType } from "./resolveLeafType";
@@ -22,7 +23,8 @@ function useWorkspaceState(
   mutations: UseVaultMutationsReturn,
   initialOpenFolders?: string[],
 ) {
-  const tree = useVaultTree(initialTree, initialOpenFolders);
+  const fileSortOrder = useSetting("fileSortOrder");
+  const tree = useVaultTree(initialTree, initialOpenFolders, fileSortOrder);
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
 

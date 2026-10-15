@@ -144,7 +144,6 @@ export function useDockDnd(
         null) as DockGroupId | null;
       if (!groupId) return;
       pending = { tabId, groupId, x: e.clientX, y: e.clientY };
-      el.setPointerCapture(e.pointerId);
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -174,7 +173,7 @@ export function useDockDnd(
         commit(target);
         // The pointerup that ends a drag also produces a click on the
         // origin button — swallow it so drags never activate tabs.
-        el.addEventListener(
+        window.addEventListener(
           "click",
           (ev) => {
             ev.preventDefault();
@@ -200,15 +199,15 @@ export function useDockDnd(
     };
 
     el.addEventListener("pointerdown", onPointerDown);
-    el.addEventListener("pointermove", onPointerMove);
-    el.addEventListener("pointerup", onPointerUp);
-    el.addEventListener("pointercancel", onPointerCancel);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       el.removeEventListener("pointerdown", onPointerDown);
-      el.removeEventListener("pointermove", onPointerMove);
-      el.removeEventListener("pointerup", onPointerUp);
-      el.removeEventListener("pointercancel", onPointerCancel);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [containerRef, commit, side]);

@@ -33,7 +33,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
   if (m0 !== 0x42 || m1 !== 0x54 || m2 !== 0x52 || m3 !== 0x45) {
     return [];
   }
-
+  const version = view.getUint32(4, true);
   const count = view.getUint32(8, true);
   const vaultLen = view.getUint16(12, true);
   let offset = 14;
@@ -57,6 +57,16 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
     const childCount = view.getUint32(offset, true);
     offset += 4;
 
+    let mtime: number | undefined;
+    let ctime: number | undefined;
+    if (version === 2) {
+      const m = view.getUint32(offset, true);
+      offset += 4;
+      const c = view.getUint32(offset, true);
+      offset += 4;
+      if (m > 0) mtime = m;
+      if (c > 0) ctime = c;
+    }
     const relLen = view.getUint16(offset, true);
     offset += 2;
     const relPath = decoder.decode(u8.subarray(offset, offset + relLen));
@@ -90,6 +100,8 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
       depth,
       childCount,
       ...(leafKind ? { leafKind } : {}),
+      ...(mtime !== undefined ? { mtime } : {}),
+      ...(ctime !== undefined ? { ctime } : {}),
     });
   }
 

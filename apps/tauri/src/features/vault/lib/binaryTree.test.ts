@@ -84,4 +84,46 @@ describe("decodeBinaryTree", () => {
       leafKind: "markdown",
     });
   });
+
+  it("decodes binary BTRE version 2 with mtime and ctime", () => {
+    const encoder = new TextEncoder();
+    const vaultBytes = encoder.encode("/vault");
+    const relBytes = encoder.encode("note.md");
+
+    const parts: number[] = [];
+    // Magic
+    parts.push(0x42, 0x54, 0x52, 0x45);
+    // Version 2
+    parts.push(2, 0, 0, 0);
+    // Count: 1
+    parts.push(1, 0, 0, 0);
+    // Vault len
+    parts.push(vaultBytes.length, 0);
+    parts.push(...vaultBytes);
+
+    // Node: file, leafKind 1
+    parts.push(2); // is_file (0) | (1 << 1)
+    parts.push(0, 0); // depth 0
+    parts.push(0, 0, 0, 0); // childCount 0
+    parts.push(100, 0, 0, 0); // mtime 100
+    parts.push(50, 0, 0, 0); // ctime 50
+    parts.push(relBytes.length, 0); // relLen
+    parts.push(...relBytes);
+
+    const buffer = new Uint8Array(parts).buffer;
+    const decoded = decodeBinaryTree(buffer);
+
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]).toEqual({
+      name: "note.md",
+      path: "/vault/note.md",
+      relPath: "note.md",
+      kind: "file",
+      depth: 0,
+      childCount: 0,
+      leafKind: "markdown",
+      mtime: 100,
+      ctime: 50,
+    });
+  });
 });

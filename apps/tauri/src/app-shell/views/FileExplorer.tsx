@@ -1,11 +1,8 @@
-import { DockHeaderActions } from "@workspace/ui/components/dock";
-import { IconFilePlus, IconFolderPlus } from "@tabler/icons-react";
 import { useCallback } from "react";
-import { FileTree } from "../../features/vault";
-import { copyPathsAs } from "../../features/vault";
+import { FileTree, copyPathsAs } from "../../features/vault";
 import { useAppContext } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
-
+import { FileExplorerToolbar } from "./FileExplorerToolbar";
 /**
  * File explorer view — the left dock's registered view.
  * Self-contained: reads the workspace context instead of receiving
@@ -47,8 +44,8 @@ export function FileExplorerView() {
       onKeyDownCapture={handleTreeKeyDown}
       className="flex h-full min-h-0 flex-col"
     >
-      <div className="flex h-7 shrink-0 items-center justify-end px-2 py-0.5 text-[var(--sat-text-muted)]">
-        <FileExplorerHeaderActions />
+      <div className="flex h-8 shrink-0 items-center justify-center border-b border-[var(--sat-layout-border)]/40 px-2 py-0.5 text-[var(--sat-text-muted)]">
+        <FileExplorerToolbar />
       </div>
       <FileTree
         visibleNodes={visibleNodes}
@@ -72,27 +69,4 @@ export function FileExplorerView() {
   );
 }
 
-/**
- * Header actions for the file explorer, rendered inside the dock's
- * header band while this view is active.
- */
-export function FileExplorerHeaderActions() {
-  const { controller } = useAppContext();
-
-  const actions = [
-    {
-      id: "new-note",
-      icon: <IconFilePlus size={16} stroke={1.5} />,
-      label: "New note",
-      onClick: controller.createNoteInstant,
-    },
-    {
-      id: "new-folder",
-      icon: <IconFolderPlus size={16} stroke={1.5} />,
-      label: "New folder",
-      onClick: controller.startFolderInline,
-    },
-  ];
-
-  return <DockHeaderActions actions={actions} />;
-}
+export { FileExplorerToolbar };

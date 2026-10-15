@@ -5,9 +5,21 @@
 
 export type NodeKind = "file" | "folder";
 
+export type FileSortOrder =
+  | "name-asc"
+  | "name-desc"
+  | "mtime-desc"
+  | "mtime-asc"
+  | "ctime-desc"
+  | "ctime-asc";
+
+export interface SortOption {
+  id: FileSortOrder;
+  label: string;
+}
+
 /**
  * A single row in the pre-order DFS flat tree built by Rust.
- * The frontend never constructs or sorts this — it only filters it
  * based on which folders the user has opened.
  */
 export interface FlatTreeNode {
@@ -39,6 +51,12 @@ export interface FlatTreeNode {
    * scan — those resolve through the backend, never through the extension.
    */
   leafKind?: string | null;
+
+  /** Seconds since UNIX epoch of last modification time, if available. */
+  mtime?: number;
+
+  /** Seconds since UNIX epoch of creation time, if available. */
+  ctime?: number;
 }
 
 /** Payload carried by a file-tree drag (drop into editor/canvas/other). */
@@ -77,8 +95,11 @@ export interface LinkSuggestion {
  * that contains a link resolving to the active note.
  */
 export interface BacklinkMention {
-  /** 1-based line number, matching the editor's line convention. */
   line: number;
+  /** UTF-16 column offset of match start on `line`. */
+  startColumn?: number;
+  /** UTF-16 column offset of match end on `line`. */
+  endColumn?: number;
   /** Trimmed excerpt of the line, ellipsized around the match. */
   excerpt: string;
   /** Exact unlinked title or alias; absent for linked mentions. */
