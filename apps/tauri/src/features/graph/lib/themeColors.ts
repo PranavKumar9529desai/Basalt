@@ -9,6 +9,8 @@ import { segmentsOf } from "@workspace/ui";
 export interface ThemeColors {
   note: [number, number, number];
   attachment: [number, number, number];
+  unresolved: [number, number, number];
+  focused: [number, number, number];
   tag: [number, number, number][];
   tagFill: [number, number, number];
   edge: [number, number, number];
@@ -16,10 +18,11 @@ export interface ThemeColors {
   hoverFill: [number, number, number];
   hoverRing: [number, number, number];
 }
-
 export const FALLBACK_COLORS: ThemeColors = {
   note: [0.54, 0.56, 0.62],
   attachment: [0.88, 0.75, 0.44],
+  unresolved: [0.42, 0.46, 0.53],
+  focused: [0.22, 0.74, 0.97],
   tag: [
     [0.3, 0.76, 1],
     [0.25, 0.73, 0.31],
@@ -34,7 +37,6 @@ export const FALLBACK_COLORS: ThemeColors = {
   hoverFill: [0.3, 0.76, 1],
   hoverRing: [0.9, 0.93, 0.95],
 };
-
 export function readThemeColors(): ThemeColors {
   const tmp = document.createElement("canvas").getContext("2d")!;
   const cs = getComputedStyle(document.documentElement);
@@ -62,6 +64,8 @@ export function readThemeColors(): ThemeColors {
   return {
     note: resolve("--sat-graph-node", "#8a8f9e"),
     attachment: resolve("--sat-graph-attachment", "#f59e0b"),
+    unresolved: resolve("--sat-graph-unresolved", "#64748b"),
+    focused: resolve("--sat-accent-primary", "#38bdf8"),
     tag: [
       resolve("--sat-accent-primary", "#4cc2ff"),
       resolve("--sat-state-success", "#3fb950"),
@@ -83,6 +87,8 @@ export interface ColorContext {
   mode: GraphColorMode;
   isTag: boolean[];
   isFolder: boolean[];
+  isUnresolved?: boolean[];
+  focusedPath?: string | null;
   paths: string[];
   attach: boolean[];
   cluster: Uint32Array;
@@ -90,9 +96,15 @@ export interface ColorContext {
   tags: string[][];
   colorGroups?: GraphColorGroup[];
 }
-
 /** Drawn RGB triple for a full-graph node under the current color mode. */
 function colorFor(full: number, ctx: ColorContext): [number, number, number] {
+  const tc = ctx.colors;
+  if (ctx.focusedPath && ctx.paths[full] === ctx.focusedPath) {
+    return tc.focused;
+  }
+  if (ctx.isUnresolved?.[full]) {
+    return tc.unresolved;
+  }
   // Priority: user-defined color groups evaluated in definition order.
   if (ctx.colorGroups?.length) {
     const match = evaluateColorGroups(
@@ -102,7 +114,6 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     );
     if (match) return match;
   }
-  const tc = ctx.colors;
   const mode = ctx.mode;
   if (ctx.isTag[full]) {
     // Default ("single") view keeps tags one theme-hued fill; the rainbow

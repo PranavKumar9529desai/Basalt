@@ -63,6 +63,7 @@ export interface InteractionsContext {
   hoverEdgeFull: Ref<number>;
   isTag: Ref<boolean[]>;
   isFolder: Ref<boolean[]>;
+  isUnresolved?: Ref<boolean[]>;
   paths: Ref<string[]>;
   renderer: Ref<GraphRenderer | null>;
   spatialGrid?: Ref<SpatialGrid>;
@@ -90,6 +91,7 @@ export interface GraphHandlers {
   onUp: (e: MouseEvent) => void;
   onLeave: () => void;
   onContext: (e: MouseEvent) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
   destroy: () => void;
 }
 
@@ -264,12 +266,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     const full = hitFull;
     const isTag = ctx.isTag.current[full] ?? false;
     const isFolder = ctx.isFolder.current[full] ?? false;
+    const isUnresolved = ctx.isUnresolved?.current[full] ?? false;
     const title = isTag
       ? `#${ctx.paths.current[full] ?? ""}`
       : basename(ctx.paths.current[full] ?? "");
     ctx.setHover({ x: px, y: py, title, full, isTag, isFolder });
 
-    if (isTag || isFolder) {
+    if (isTag || isFolder || isUnresolved) {
       ctx.hoverFull.current = -1;
       ctx.setPreview(null);
     } else if (ctx.hoverFull.current !== full) {
@@ -347,9 +350,18 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   // down/move/up back-to-back and reads stats without awaiting a frame);
   // only the hover pick + sweeps are gated. Gesture start clears a stale
   // tooltip synchronously so it never freezes mid-flight.
+  let panVx = 0;
+  let panVy = 0;
   const onMove = (e: MouseEvent) => {
     const [mx, my] = canvasCoords(e);
     if (ctx.drag.current) {
+      const down = ctx.down.current;
+      if (!ctx.drag.current.moved) {
+        if (down && Math.hypot(mx - down.x, my - down.y) < 5) {
+          return;
+        }
+        ctx.drag.current.moved = true;
+      }
       const [wx, wy] = ctx.toWorld(mx, my);
       if (ctx.sim.current) {
         ctx.sim.current.setPosition(ctx.drag.current.index, wx, wy);
@@ -363,12 +375,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           y: wy,
         });
       }
-      ctx.drag.current.moved = true;
       return;
     }
     if (ctx.pan.current) {
       const dx = mx - ctx.pan.current.x;
       const dy = my - ctx.pan.current.y;
+      panVx = panVx * 0.7 + dx * 0.3;
+      panVy = panVy * 0.7 + dy * 0.3;
       const v = ctx.view.current;
       v.ox += dx;
       v.oy += dy;
@@ -381,7 +394,6 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       ctx.pan.current = { x: mx, y: my };
       return;
     }
-    // Excerpt token bumped on the raw event so a queued A-flush cannot
     // resolve under B's tooltip after a fast sweep.
     ctx.hoverFetch.current++;
     hoverX = mx;
@@ -400,8 +412,8 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     if (ctx.drag.current) {
       const moved = ctx.drag.current.moved;
       const down = ctx.down.current;
-      const wasClick = down && Math.hypot(mx - down.x, my - down.y) < 4;
-      if (!moved && wasClick) {
+      const wasClick = !moved || (down && Math.hypot(mx - down.x, my - down.y) < 5);
+      if (wasClick) {
         const full = ctx.activeMap.current[ctx.drag.current.index];
         const title = ctx.paths.current[full];
         if (ctx.isTag.current[full]) {
@@ -410,16 +422,61 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           ctx.openNote.current(title);
         }
       }
+      if (moved) {
+        if (ctx.sim.current) {
+          ctx.sim.current.reheat();
+        } else {
+          ctx.worker.current?.postMessage({ action: "unpin" });
+        }
+      }
       ctx.drag.current = null;
+    }
+    if (ctx.pan.current && (Math.abs(panVx) > 1 || Math.abs(panVy) > 1)) {
+      const motion =
+        ctx.cameraMotion.current ??
+        (ctx.cameraMotion.current = {
+          targetScale: ctx.view.current.scale,
+          targetOx: ctx.view.current.ox,
+          targetOy: ctx.view.current.oy,
+        });
+      motion.targetOx += panVx * 4;
+      motion.targetOy += panVy * 4;
+      panVx = 0;
+      panVy = 0;
     }
     ctx.pan.current = null;
     ctx.down.current = null;
     ctx.canvas.style.cursor = "grab";
-    // Trailing restore: the draw loop is idle-unless-dirty, so the gesture's
-    // last edgeless frame would persist on a settled graph without this.
     ctx.dirty.current = true;
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement
+    ) {
+      return;
+    }
+    const mult = e.shiftKey ? 3 : 1;
+    const v = ctx.view.current;
+    if (e.key === "ArrowLeft") {
+      v.ox += 40 * mult;
+      ctx.dirty.current = true;
+    } else if (e.key === "ArrowRight") {
+      v.ox -= 40 * mult;
+      ctx.dirty.current = true;
+    } else if (e.key === "ArrowUp") {
+      v.oy += 40 * mult;
+      ctx.dirty.current = true;
+    } else if (e.key === "ArrowDown") {
+      v.oy -= 40 * mult;
+      ctx.dirty.current = true;
+    } else if (e.key === "+" || e.key === "=") {
+      zoomAt(ctx.canvas.clientWidth / 2, ctx.canvas.clientHeight / 2, -120 * mult);
+    } else if (e.key === "-") {
+      zoomAt(ctx.canvas.clientWidth / 2, ctx.canvas.clientHeight / 2, 120 * mult);
+    }
+  };
   const onLeave = () => {
     cachedRect = null;
     cancelHover();
@@ -463,6 +520,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     onUp,
     onLeave,
     onContext,
+    onKeyDown,
     destroy: cancelHover,
   };
 }

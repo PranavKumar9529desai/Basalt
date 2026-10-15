@@ -189,3 +189,28 @@ pub extern "C" fn graph_set_position(index: u32, x: f32, y: f32) {
         }
     });
 }
+
+/// Unpin any active node drag pin and let the graph settle naturally.
+#[no_mangle]
+pub extern "C" fn graph_unpin() {
+    STATE.with(|s| {
+        if let Some(st) = s.borrow_mut().as_mut() {
+            st.graph.unpin();
+        }
+    });
+}
+
+/// Dynamically update physics parameters (repel, spring distance, link strength, gravity).
+#[no_mangle]
+pub extern "C" fn graph_set_params(
+    repulsion: f32,
+    spring_length: f32,
+    spring_strength: f32,
+    gravity: f32,
+) {
+    STATE.with(|s| {
+        if let Some(st) = s.borrow_mut().as_mut() {
+            st.graph.update_params(repulsion, spring_length, spring_strength, gravity);
+        }
+    });
+}

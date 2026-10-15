@@ -29,6 +29,7 @@ export interface GraphNodeMeta {
   is_attachment: boolean;
   is_tag: boolean;
   is_folder: boolean;
+  is_unresolved?: boolean;
   cluster: number;
   /** Indexed leaf kind, snake_case from Rust (ADR-044). */
   leaf_kind?: string | null;
@@ -58,6 +59,7 @@ export interface GraphData {
   attach: boolean[];
   isTag: boolean[];
   isFolder: boolean[];
+  isUnresolved: boolean[];
   /** Indexed leaf kind per node (`null` = unclassified, resolve at open). */
   leafKinds: (string | null)[];
   edges: Uint32Array;
@@ -83,11 +85,17 @@ export interface PersistedGraphState {
   showTags?: boolean;
   showFolders: boolean;
   showAttach: boolean;
+  hideUnresolved?: boolean;
+  showArrows?: boolean;
   colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;
   textFadeMult?: number;
+  repelStrength?: number;
+  linkDistance?: number;
+  linkStrength?: number;
+  centerStrength?: number;
   controlsOpen: boolean;
   camera?: { scale: number; ox: number; oy: number };
 }
@@ -105,10 +113,16 @@ export interface PersistenceValues {
   showTags?: boolean;
   showFolders: boolean;
   showAttach: boolean;
+  hideUnresolved?: boolean;
+  showArrows?: boolean;
   colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;
   textFadeMult?: number;
+  repelStrength?: number;
+  linkDistance?: number;
+  linkStrength?: number;
+  centerStrength?: number;
   controlsOpen: boolean;
 }

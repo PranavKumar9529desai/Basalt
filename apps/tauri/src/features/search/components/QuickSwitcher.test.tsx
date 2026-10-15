@@ -101,7 +101,7 @@ describe("QuickSwitcher create row", () => {
         vi.advanceTimersByTime(200);
       });
       const hit = screen.getByText("borrow");
-      expect(hit.className).toContain("underline");
+      expect(hit.className).toContain("font-bold");
     } finally {
       vi.useRealTimers();
     }

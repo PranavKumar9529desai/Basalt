@@ -21,6 +21,12 @@ export interface GraphEngineControls {
   showTags: boolean;
   showFolders: boolean;
   showAttach: boolean;
+  hideUnresolved?: boolean;
+  showArrows?: boolean;
+  repelStrength?: number;
+  linkDistance?: number;
+  linkStrength?: number;
+  centerStrength?: number;
   activeNotePath: string | null;
   localDepth: number;
   localRoot: string | null;
@@ -62,6 +68,12 @@ export interface GraphEngine {
   retry: () => void;
   syncCamera: () => void;
   closeMenu: () => void;
+  updateForces: (forces: {
+    repelStrength: number;
+    linkDistance: number;
+    linkStrength: number;
+    centerStrength: number;
+  }) => void;
 }
 
 /**
@@ -83,6 +95,7 @@ export interface EngineContext {
   attachRef: Ref<boolean[]>;
   isTagRef: Ref<boolean[]>;
   isFolderRef: Ref<boolean[]>;
+  isUnresolvedRef: Ref<boolean[]>;
   leafKindsRef: Ref<(string | null)[]>;
   edgesRef: Ref<Uint32Array>;
   edgeWeightsRef: Ref<Float32Array>;
@@ -168,6 +181,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const attachRef = useRef<boolean[]>([]);
   const isTagRef = useRef<boolean[]>([]);
   const isFolderRef = useRef<boolean[]>([]);
+  const isUnresolvedRef = useRef<boolean[]>([]);
   const leafKindsRef = useRef<(string | null)[]>([]);
   const edgesRef = useRef<Uint32Array>(new Uint32Array(0));
   const edgeWeightsRef = useRef<Float32Array>(new Float32Array(0));
@@ -272,6 +286,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     syncCameraRef,
     flagsRef,
     flagsDirtyRef,
+    isUnresolvedRef,
     edgeFlagsRef,
     edgeFlagsDirtyRef,
     hoverEdgeFullRef,

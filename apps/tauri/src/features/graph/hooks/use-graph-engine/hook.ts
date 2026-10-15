@@ -87,7 +87,21 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   }, []);
   const syncCamera = useCallback(() => ctx.syncCameraRef.current(), []);
   const closeMenu = useCallback(() => ctx.setMenu(null), []);
-
+  const updateForces = useCallback(
+    (forces: {
+      repelStrength: number;
+      linkDistance: number;
+      linkStrength: number;
+      centerStrength: number;
+    }) => {
+      ctx.workerRef.current?.postMessage({
+        action: "setParams",
+        ...forces,
+      });
+      ctx.dirtyRef.current = true;
+    },
+    [],
+  );
   return {
     glRef: ctx.glRef,
     labelRef: ctx.labelRef,
@@ -108,6 +122,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     retry,
     syncCamera,
     closeMenu,
+    updateForces,
   };
   /* eslint-enable react-hooks/exhaustive-deps */
 }

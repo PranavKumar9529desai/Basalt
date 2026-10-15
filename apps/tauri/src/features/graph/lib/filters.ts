@@ -38,12 +38,14 @@ interface FilterContext {
   tags: string[][];
   isTag: boolean[];
   isFolder: boolean[];
+  isUnresolved?: boolean[];
   adj: number[][];
   attach: boolean[];
   showOrphans: boolean;
   showTags: boolean;
   showFolders: boolean;
   showAttach: boolean;
+  hideUnresolved?: boolean;
 }
 
 /** Test if a node matches query tokens (used by filters and color groups). */
@@ -106,6 +108,7 @@ export function buildVisible(query: string, ctx: FilterContext): number[] {
     if (!ctx.showFolders && ctx.isFolder[i]) continue;
     if (!ctx.showOrphans && ctx.adj[i].length === 0) continue;
     if (!ctx.showAttach && ctx.attach[i]) continue;
+    if (ctx.hideUnresolved && ctx.isUnresolved?.[i]) continue;
     visible.push(i);
   }
   return visible;

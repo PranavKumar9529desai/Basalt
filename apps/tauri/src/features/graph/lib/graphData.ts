@@ -47,6 +47,7 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
   const attach = g.nodes.map((n) => n.is_attachment);
   const isTag = g.nodes.map((n) => n.is_tag);
   const isFolder = g.nodes.map((n) => n.is_folder);
+  const isUnresolved = g.nodes.map((n) => !!n.is_unresolved);
   const leafKinds = g.nodes.map((n) => n.leaf_kind ?? null);
   const edges =
     g.edges instanceof Uint32Array ? g.edges : Uint32Array.from(g.edges);
@@ -72,6 +73,10 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
   // (parent/child) edges don't inflate either.
   const scaleInputs = new Float32Array(g.nodes.length);
   for (let i = 0; i < g.nodes.length; i++) {
+    if (isUnresolved[i]) {
+      scaleInputs[i] = 1;
+      continue;
+    }
     let d = 0;
     for (const j of adj[i]) if (!isTag[j]) d++;
     scaleInputs[i] = d;
@@ -82,6 +87,7 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
     attach,
     isTag,
     isFolder,
+    isUnresolved,
     leafKinds,
     edges,
     edgeWeights,

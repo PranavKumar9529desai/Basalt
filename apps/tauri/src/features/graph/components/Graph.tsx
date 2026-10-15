@@ -46,6 +46,12 @@ export function Graph({ tab }: ViewProps) {
   const [showTags, setShowTags] = useState(true);
   const [showFolders, setShowFolders] = useState(false);
   const [showAttach, setShowAttach] = useState(false);
+  const [hideUnresolved, setHideUnresolved] = useState(true);
+  const [showArrows, setShowArrows] = useState(false);
+  const [repelStrength, setRepelStrength] = useState(10);
+  const [linkDistance, setLinkDistance] = useState(250);
+  const [linkStrength, setLinkStrength] = useState(1);
+  const [centerStrength, setCenterStrength] = useState(0.52);
   const [localDepth, setLocalDepth] = useState(2);
   const [localRoot, setLocalRoot] = useState<string | null>(null);
   const [colorMode, setColorMode] = useState<GraphColorMode>("single");
@@ -57,7 +63,6 @@ export function Graph({ tab }: ViewProps) {
   const [nodeSizeMult, setNodeSizeMult] = useState(1);
   const [lineSizeMult, setLineSizeMult] = useState(1);
   const [textFadeMult, setTextFadeMult] = useState(0);
-
   // Live mirrors of control state so the mount-only engine reads current values.
   const controlsRef = useRef<GraphEngineControls>({
     query: "",
@@ -66,6 +71,12 @@ export function Graph({ tab }: ViewProps) {
     showTags: true,
     showFolders: false,
     showAttach: false,
+    hideUnresolved: true,
+    showArrows: false,
+    repelStrength: 10,
+    linkDistance: 250,
+    linkStrength: 1,
+    centerStrength: 0.52,
     activeNotePath: null,
     localDepth: 2,
     localRoot: null,
@@ -85,6 +96,12 @@ export function Graph({ tab }: ViewProps) {
     showTags,
     showFolders,
     showAttach,
+    hideUnresolved,
+    showArrows,
+    repelStrength,
+    linkDistance,
+    linkStrength,
+    centerStrength,
     activeNotePath: activeNotePath ?? null,
     localDepth,
     localRoot,
@@ -118,6 +135,7 @@ export function Graph({ tab }: ViewProps) {
     retry,
     syncCamera,
     closeMenu,
+    updateForces,
   } = useGraphEngine({ openNoteRef, setQuery, controls: controlsRef });
 
   usePersistedGraphState(
@@ -131,6 +149,12 @@ export function Graph({ tab }: ViewProps) {
       showTags,
       showFolders,
       showAttach,
+      hideUnresolved,
+      showArrows,
+      repelStrength,
+      linkDistance,
+      linkStrength,
+      centerStrength,
       colorMode,
       controlsOpen,
       colorGroups,
@@ -151,6 +175,12 @@ export function Graph({ tab }: ViewProps) {
       setShowTags(saved.showTags ?? true);
       setShowFolders(saved.showFolders ?? false);
       setShowAttach(saved.showAttach ?? false);
+      setHideUnresolved(saved.hideUnresolved ?? true);
+      setShowArrows(saved.showArrows ?? false);
+      setRepelStrength(saved.repelStrength ?? 10);
+      setLinkDistance(saved.linkDistance ?? 250);
+      setLinkStrength(saved.linkStrength ?? 1);
+      setCenterStrength(saved.centerStrength ?? 0.52);
       setColorMode(saved.colorMode ?? "single");
       setControlsOpen(saved.controlsOpen ?? true);
       setColorGroups(saved.colorGroups ?? []);
@@ -166,6 +196,11 @@ export function Graph({ tab }: ViewProps) {
       }
     },
   );
+
+  // Live force constants update
+  useEffect(() => {
+    updateForces({ repelStrength, linkDistance, linkStrength, centerStrength });
+  }, [repelStrength, linkDistance, linkStrength, centerStrength, updateForces]);
 
   // Recolor only — repaints node colors without re-seeding the force sim.
   useEffect(() => {
@@ -275,6 +310,18 @@ export function Graph({ tab }: ViewProps) {
           onToggleFolders={() => setShowFolders((f) => !f)}
           showAttach={showAttach}
           onToggleAttach={() => setShowAttach((a) => !a)}
+          hideUnresolved={hideUnresolved}
+          onToggleHideUnresolved={() => setHideUnresolved((h) => !h)}
+          showArrows={showArrows}
+          onToggleArrows={() => setShowArrows((a) => !a)}
+          repelStrength={repelStrength}
+          onRepelStrengthChange={setRepelStrength}
+          linkDistance={linkDistance}
+          onLinkDistanceChange={setLinkDistance}
+          linkStrength={linkStrength}
+          onLinkStrengthChange={setLinkStrength}
+          centerStrength={centerStrength}
+          onCenterStrengthChange={setCenterStrength}
           onClose={() => setControlsOpen(false)}
           colorGroups={colorGroups}
           onColorGroupsChange={setColorGroups}

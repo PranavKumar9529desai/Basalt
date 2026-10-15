@@ -23,12 +23,14 @@ export function initRebuild(ctx: EngineContext): void {
       tags: ctx.tagsRef.current,
       isTag: ctx.isTagRef.current,
       isFolder: ctx.isFolderRef.current,
+      isUnresolved: ctx.isUnresolvedRef.current,
       adj: ctx.adjRef.current,
       attach: ctx.attachRef.current,
       showOrphans: c.showOrphans,
       showTags: c.showTags,
       showFolders: c.showFolders,
       showAttach: c.showAttach,
+      hideUnresolved: c.hideUnresolved ?? true,
     });
     // Local graph: keep only nodes within BFS depth of the root note.
     if (c.local) {

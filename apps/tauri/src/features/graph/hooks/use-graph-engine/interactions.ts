@@ -35,6 +35,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     hoverEdgeFull: ctx.hoverEdgeFullRef,
     isTag: ctx.isTagRef,
     isFolder: ctx.isFolderRef,
+    isUnresolved: ctx.isUnresolvedRef,
     paths: ctx.pathsRef,
     renderer: ctx.rendererRef,
     spatialGrid: ctx.spatialGridRef,
@@ -61,6 +62,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
   window.addEventListener("mouseup", handlers.onUp);
   glCanvas.addEventListener("mouseleave", handlers.onLeave);
   glCanvas.addEventListener("contextmenu", handlers.onContext);
+  window.addEventListener("keydown", handlers.onKeyDown);
 
   return {
     destroy: () => {
@@ -71,6 +73,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
       window.removeEventListener("mouseup", handlers.onUp);
       glCanvas.removeEventListener("mouseleave", handlers.onLeave);
       glCanvas.removeEventListener("contextmenu", handlers.onContext);
+      window.removeEventListener("keydown", handlers.onKeyDown);
     },
   };
 }

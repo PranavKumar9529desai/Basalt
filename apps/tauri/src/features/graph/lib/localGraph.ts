@@ -119,12 +119,16 @@ export function buildSubset({
     map.push(full);
   });
 
-  // Per-node diameter from sizing importance (link degree; tag nodes use note count).
+  // Per-node radius from sizing importance (local focal note gets max size).
   const sizes = new Float32Array(map.length);
   for (let sub = 0; sub < map.length; sub++) {
-    sizes[sub] = computeNodeSize(scaleInputs[map[sub]]);
+    const full = map[sub];
+    if (localRootIdx !== null && localRootIdx >= 0 && full === localRootIdx) {
+      sizes[sub] = computeNodeSize(99);
+      continue;
+    }
+    sizes[sub] = computeNodeSize(scaleInputs[full]);
   }
-
   const edges: number[] = [];
   const edgeWeights: number[] = [];
   for (let e = 0; e < fullEdges.length; e += 2) {

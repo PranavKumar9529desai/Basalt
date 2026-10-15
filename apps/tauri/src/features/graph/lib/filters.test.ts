@@ -53,4 +53,15 @@ describe("nodeMatchesQuery and buildVisible", () => {
     const visible = buildVisible("", { ...ctx, showTags: true });
     expect(visible).toEqual([0, 1, 2, 3]);
   });
+
+  it("omits unresolved nodes when hideUnresolved is true", () => {
+    const unresolvedCtx = {
+      ...ctx,
+      isUnresolved: [false, false, true, false],
+      hideUnresolved: true,
+    };
+    const visible = buildVisible("", unresolvedCtx);
+    // Index 2 is marked unresolved and hideUnresolved is true
+    expect(visible).toEqual([1, 3]);
+  });
 });

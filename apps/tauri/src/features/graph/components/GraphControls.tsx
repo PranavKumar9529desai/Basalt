@@ -140,6 +140,10 @@ interface GraphControlsProps {
   onToggleFolders: () => void;
   showAttach: boolean;
   onToggleAttach: () => void;
+  hideUnresolved: boolean;
+  onToggleHideUnresolved: () => void;
+  showArrows: boolean;
+  onToggleArrows: () => void;
   colorMode: GraphColorMode;
   onColorModeChange: (m: GraphColorMode) => void;
   colorGroups: GraphColorGroup[];
@@ -156,6 +160,14 @@ interface GraphControlsProps {
   onLineSizeMultChange: (v: number) => void;
   textFadeMult: number;
   onTextFadeMultChange: (v: number) => void;
+  repelStrength: number;
+  onRepelStrengthChange: (v: number) => void;
+  linkDistance: number;
+  onLinkDistanceChange: (v: number) => void;
+  linkStrength: number;
+  onLinkStrengthChange: (v: number) => void;
+  centerStrength: number;
+  onCenterStrengthChange: (v: number) => void;
   onClose: () => void;
 }
 
@@ -178,6 +190,10 @@ export const GraphControls: FC<GraphControlsProps> = ({
   onToggleFolders,
   showAttach,
   onToggleAttach,
+  hideUnresolved,
+  onToggleHideUnresolved,
+  showArrows,
+  onToggleArrows,
   colorMode,
   onColorModeChange,
   colorGroups,
@@ -194,6 +210,14 @@ export const GraphControls: FC<GraphControlsProps> = ({
   onLineSizeMultChange,
   textFadeMult,
   onTextFadeMultChange,
+  repelStrength,
+  onRepelStrengthChange,
+  linkDistance,
+  onLinkDistanceChange,
+  linkStrength,
+  onLinkStrengthChange,
+  centerStrength,
+  onCenterStrengthChange,
   onClose,
 }) => {
   const addGroup = () => {
@@ -231,6 +255,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
             <ToggleRow label="Show tags" checked={showTags} onChange={onToggleTags} />
             <ToggleRow label="Show folders" checked={showFolders} onChange={onToggleFolders} />
             <ToggleRow label="Show attachments" checked={showAttach} onChange={onToggleAttach} />
+            <ToggleRow label="Hide unresolved" checked={hideUnresolved} onChange={onToggleHideUnresolved} />
           </AccordionPanel>
         </AccordionItem>
 
@@ -285,6 +310,7 @@ export const GraphControls: FC<GraphControlsProps> = ({
             <AccordionTrigger>Display</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
+            <ToggleRow label="Show arrows" checked={showArrows} onChange={onToggleArrows} />
             <SliderRow
               label="Node size"
               value={nodeSizeMult}
@@ -311,6 +337,51 @@ export const GraphControls: FC<GraphControlsProps> = ({
               step={0.5}
               onChange={onTextFadeMultChange}
               format={(v) => (v === 0 ? "auto" : v > 0 ? `+${v}` : `${v}`)}
+            />
+          </AccordionPanel>
+        </AccordionItem>
+
+        {/* ── Forces ── */}
+        <AccordionItem value="forces">
+          <AccordionHeader>
+            <AccordionTrigger>Forces</AccordionTrigger>
+          </AccordionHeader>
+          <AccordionPanel>
+            <SliderRow
+              label="Center force"
+              value={centerStrength}
+              min={0}
+              max={1}
+              step={0.01}
+              onChange={onCenterStrengthChange}
+              format={(v) => v.toFixed(2)}
+            />
+            <SliderRow
+              label="Repel force"
+              value={repelStrength}
+              min={0}
+              max={20}
+              step={0.5}
+              onChange={onRepelStrengthChange}
+              format={(v) => v.toFixed(1)}
+            />
+            <SliderRow
+              label="Link force"
+              value={linkStrength}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={onLinkStrengthChange}
+              format={(v) => v.toFixed(2)}
+            />
+            <SliderRow
+              label="Link distance"
+              value={linkDistance}
+              min={30}
+              max={500}
+              step={10}
+              onChange={onLinkDistanceChange}
+              format={(v) => `${Math.round(v)}`}
             />
           </AccordionPanel>
         </AccordionItem>

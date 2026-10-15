@@ -39,10 +39,11 @@ pub struct GraphNodeMeta {
     /// True for folder nodes — rendered as distinct shapes in the graph,
     /// click reveals in File Explorer.
     pub is_folder: bool,
+    /// True for unresolved wikilinks (ghost/redlink notes that do not exist on disk).
+    pub is_unresolved: bool,
     /// Connected-component id (union-find over the snapshot graph); lets the
     /// frontend auto-color clusters without re-deriving topology on the client.
     pub cluster: u32,
-    /// Indexed leaf kind (ADR-044): `"markdown" | "drawing" | "canvas" |
     /// "kanban"`. Absent for tag nodes and unclassified paths — the frontend
     /// resolves those through the backend instead of guessing. Skipped when
     /// `None` so the 25k-node JSON stays compact.
@@ -116,6 +117,7 @@ pub fn build_graph_snapshot(
             is_attachment: !p.ends_with(".md"),
             is_tag: false,
             is_folder: false,
+            is_unresolved: false,
             cluster: 0,
             leaf_kind,
         });
@@ -145,6 +147,7 @@ pub fn build_graph_snapshot(
             is_attachment: false,
             is_tag: false,
             is_folder: true,
+            is_unresolved: false,
             cluster: 0,
             leaf_kind: None,
         });
@@ -163,6 +166,7 @@ pub fn build_graph_snapshot(
                 is_attachment: false,
                 is_tag: true,
                 is_folder: false,
+                is_unresolved: false,
                 cluster: 0,
                 leaf_kind: None,
             });
@@ -171,8 +175,9 @@ pub fn build_graph_snapshot(
 
     // Build edges
     let mut pair_counts: HashMap<u64, u32> = HashMap::new();
+    let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
 
-    // Note-to-note/tag edges (existing logic)
+    // Note-to-note/tag/unresolved edges
     for (src_id, targets) in vault.graph.iter_forward_links() {
         let Some(&u) = dense.get(&src_id) else {
             continue;
@@ -195,6 +200,31 @@ pub fn build_graph_snapshot(
                             .file_stem()
                             .and_then(|s| s.to_str())
                             .and_then(|b| resolver.get(&b.to_lowercase()).copied())
+                    })
+                    .or_else(|| {
+                        // Unresolved wikilink: allocate a ghost node so graph view can render it
+                        let clean = raw.trim_start_matches('#').trim();
+                        if clean.is_empty() {
+                            return None;
+                        }
+                        let key = clean.to_lowercase();
+                        if let Some(&existing) = unresolved_dense.get(&key) {
+                            Some(existing)
+                        } else {
+                            let unres_idx = nodes.len() as u32;
+                            unresolved_dense.insert(key, unres_idx);
+                            nodes.push(GraphNodeMeta {
+                                path: clean.to_string(),
+                                tags: vec![],
+                                is_attachment: false,
+                                is_tag: false,
+                                is_folder: false,
+                                is_unresolved: true,
+                                cluster: 0,
+                                leaf_kind: None,
+                            });
+                            Some(unres_idx)
+                        }
                     })
             } else {
                 None
@@ -288,11 +318,32 @@ pub fn build_graph_snapshot(
         edge_weights.push(w as f32);
     }
     // Connected-component id per node so the frontend can auto-color clusters.
-    let clusters = cc_clusters(nodes.len(), &edges);
-    for (i, node) in nodes.iter_mut().enumerate() {
-        node.cluster = clusters[i];
+    // Crucial: evaluate union-find ONLY over real notes to prevent common stubs (e.g. [[TODO]])
+    // from bridging all disparate clusters into one giant monochrome component.
+    let real_count = nodes.len() - unresolved_dense.len();
+    let mut real_edges: Vec<u32> = Vec::with_capacity(edges.len());
+    for pair in edges.chunks(2) {
+        if (pair[0] as usize) < real_count && (pair[1] as usize) < real_count {
+            real_edges.push(pair[0]);
+            real_edges.push(pair[1]);
+        }
     }
-
+    let clusters = cc_clusters(real_count, &real_edges);
+    for i in 0..real_count {
+        nodes[i].cluster = clusters[i];
+    }
+    // Unresolved nodes inherit the cluster of their primary incoming real note
+    let mut unres_parent: HashMap<u32, u32> = HashMap::new();
+    for pair in edges.chunks(2) {
+        let u = pair[0];
+        let v = pair[1];
+        if (u as usize) < real_count && (v as usize) >= real_count {
+            unres_parent.entry(v).or_insert(nodes[u as usize].cluster);
+        }
+    }
+    for i in real_count..nodes.len() {
+        nodes[i].cluster = unres_parent.get(&(i as u32)).copied().unwrap_or(0);
+    }
     Ok(GraphSnapshot {
         node_count: nodes.len() as u32,
         nodes,
@@ -455,6 +506,7 @@ mod tests {
                     is_attachment: false,
                     is_tag: false,
                     is_folder: false,
+                    is_unresolved: false,
                     cluster: 0,
                     leaf_kind: Some(LeafKind::Markdown),
                 },
@@ -464,6 +516,7 @@ mod tests {
                     is_attachment: false,
                     is_tag: false,
                     is_folder: true,
+                    is_unresolved: false,
                     cluster: 0,
                     leaf_kind: None,
                 },
@@ -486,6 +539,34 @@ mod tests {
         assert_eq!(
             bytes.len(),
             24 + json_len + pad_bytes + snap.edges.len() * 4 + snap.edge_weights.len() * 4
+        );
+    }
+
+    #[test]
+    fn test_unresolved_links_do_not_merge_clusters() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+
+        let a_path = dir.path().join("a.md");
+        let b_path = dir.path().join("b.md");
+        fs::write(&a_path, "Link to [[UnresolvedStub]]").unwrap();
+        fs::write(&b_path, "Also links to [[UnresolvedStub]]").unwrap();
+
+        vault.add_note(a_path.to_str().unwrap(), "Link to [[UnresolvedStub]]");
+        vault.add_note(b_path.to_str().unwrap(), "Also links to [[UnresolvedStub]]");
+
+        let snap = build_graph_snapshot(&vault, dir.path()).unwrap();
+        // 2 real notes + 1 unresolved node = 3 nodes
+        assert_eq!(snap.node_count, 3);
+        let unres = snap.nodes.iter().find(|n| n.is_unresolved).unwrap();
+        assert_eq!(unres.path, "UnresolvedStub");
+
+        // a.md and b.md have no shared real edges, so their clusters MUST be distinct!
+        let a_node = snap.nodes.iter().find(|n| n.path.ends_with("a.md")).unwrap();
+        let b_node = snap.nodes.iter().find(|n| n.path.ends_with("b.md")).unwrap();
+        assert_ne!(
+            a_node.cluster, b_node.cluster,
+            "Unresolved link bridged distinct clusters into a single component!"
         );
     }
 }

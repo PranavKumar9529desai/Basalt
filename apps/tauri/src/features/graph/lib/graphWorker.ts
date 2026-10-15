@@ -29,6 +29,13 @@ type GraphExports = {
   graph_alpha(): number;
   graph_reheat(): void;
   graph_set_position(index: number, x: number, y: number): void;
+  graph_unpin(): void;
+  graph_set_params(
+    repulsion: number,
+    spring_length: number,
+    spring_strength: number,
+    gravity: number,
+  ): void;
   memory: WebAssembly.Memory;
 };
 
@@ -112,6 +119,14 @@ self.onmessage = async (
     | { action: "start"; n?: number; degree?: number }
     | { action: "reheat" }
     | { action: "pin"; index: number; x: number; y: number }
+    | { action: "unpin" }
+    | {
+        action: "setParams";
+        repelStrength: number;
+        linkDistance: number;
+        linkStrength: number;
+        centerStrength: number;
+      }
     | { action: "recycle"; buffer: ArrayBuffer }
   >,
 ) => {
@@ -150,7 +165,15 @@ self.onmessage = async (
     start();
   } else if (data.action === "pin") {
     ex!.graph_set_position(data.index, data.x, data.y);
-    ex!.graph_reheat();
+    start();
+  } else if (data.action === "unpin") {
+    ex!.graph_unpin();
+  } else if (data.action === "setParams") {
+    const repel = 1000 * Math.pow(Math.max(0, data.repelStrength) / 10, 3);
+    const dist = Math.max(10, data.linkDistance);
+    const strength = Math.max(0, data.linkStrength);
+    const gravity = Math.max(0, data.centerStrength) * 0.01;
+    ex!.graph_set_params(repel, dist, strength, gravity);
     start();
   }
 };

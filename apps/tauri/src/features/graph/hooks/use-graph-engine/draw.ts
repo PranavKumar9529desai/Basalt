@@ -171,11 +171,14 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
           ctx.activeEdgesRef.current.length / 2,
           v.scale,
           ctx.arrowOutRef.current,
+          ctx.sizesRef.current,
+          ctx.controls.current.nodeSizeMult ?? 1,
         );
         renderer.setArrows(ctx.arrowOutRef.current);
         ctx.lastArrowFrameRef.current = f;
         ctx.lastArrowScaleRef.current = v.scale;
       }
+      renderer.setShowArrows(!!ctx.controls.current.showArrows);
       renderer.render();
     }
     // Labels on the transparent 2D overlay (only when zoomed past
@@ -198,6 +201,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         labelColor: ctx.themeColorsRef.current.label,
         scale: v.scale,
         textFadeMult: ctx.controls.current.textFadeMult,
+        nodeSizeMult: ctx.controls.current.nodeSizeMult,
+        sizes: ctx.sizesRef.current,
       });
     }
     ctx.dirtyRef.current = false;

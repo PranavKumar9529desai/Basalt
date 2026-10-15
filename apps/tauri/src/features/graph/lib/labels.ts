@@ -1,6 +1,5 @@
 import { basename } from "@workspace/ui";
-import { LABEL_CAP, NODE_R } from "./geometry";
-
+import { LABEL_CAP } from "./geometry";
 const LABEL_CULL_MARGIN_X = 120;
 const LABEL_CULL_MARGIN_Y = 20;
 
@@ -22,6 +21,8 @@ export interface OverlayLabelsOptions {
   labelColor: string;
   scale: number;
   textFadeMult?: number;
+  nodeSizeMult?: number;
+  sizes?: Float32Array;
 }
 
 /** Draw the label overlay onto the transparent 2D canvas above the WebGL
@@ -57,11 +58,16 @@ export function drawOverlayLabels(
   if (octaveAlpha <= 0.02 && !hoverMode) return;
   if (count === 0) return;
 
-  ctx.font = "10px system-ui, sans-serif";
   ctx.fillStyle = labelColor;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const mult = opts.nodeSizeMult ?? 1;
+  const pscale = 1.0 / Math.sqrt(Math.max(scale, 0.0001));
   const candidates: Array<{
     x: number;
     y: number;
+    fontSize: number;
+    isHovered: boolean;
     text: string;
   }> = [];
   const addCandidate = (i: number) => {
@@ -76,9 +82,16 @@ export function drawOverlayLabels(
     ) {
       return;
     }
+    const isHovered = i === hoverIndex;
+    const baseRadius = opts.sizes ? opts.sizes[i] ?? 8 : 8;
+    const screenRadius = Math.min(30, Math.max(8, baseRadius * pscale * mult));
+    const hoverDrop = isHovered ? 15 : 0;
+    const fontSize = Math.round(Math.min(16, Math.max(11, 11 + baseRadius / 4)));
     candidates.push({
-      x: px + NODE_R + 2,
-      y: py + 3,
+      x: px,
+      y: py + screenRadius + 5 + hoverDrop,
+      fontSize,
+      isHovered,
       text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
     });
   };
@@ -92,7 +105,6 @@ export function drawOverlayLabels(
     if (count >= LABEL_CAP) return;
     for (let i = 0; i < count; i++) addCandidate(i);
   }
-
   // Prioritize the hovered node, then keep a sparse, stable set of labels.
   // Obsidian does not paint every filename into a dense graph.
   const cellSize = 64;
@@ -140,19 +152,19 @@ export function drawOverlayLabels(
 
   let drawn = 0;
   for (const candidate of candidates) {
+    ctx.font = `${candidate.fontSize}px ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif`;
     const width = ctx.measureText(candidate.text).width;
-    const left = candidate.x;
-    const top = candidate.y - 9;
-    const right = left + width;
-    const bottom = candidate.y + 3;
-    if (overlaps(left - 3, top - 2, right + 3, bottom + 2)) {
+    const left = candidate.x - width / 2;
+    const top = candidate.y;
+    const right = candidate.x + width / 2;
+    const bottom = candidate.y + candidate.fontSize + 2;
+    if (!candidate.isHovered && overlaps(left - 3, top - 2, right + 3, bottom + 2)) {
       continue;
     }
     reserve(left - 3, top - 2, right + 3, bottom + 2);
-    ctx.globalAlpha = hoverMode ? 1 : octaveAlpha;
+    ctx.globalAlpha = candidate.isHovered ? 1 : octaveAlpha;
     ctx.fillText(candidate.text, candidate.x, candidate.y);
     drawn++;
   }
-  if (drawn === 0) ctx.globalAlpha = 1;
   ctx.globalAlpha = 1;
 }

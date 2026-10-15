@@ -56,5 +56,18 @@ function assertFiniteAndMoving(label, before, after) {
   for (let i = 0; i < 60; i++) e.graph_step();
   assertFiniteAndMoving("build", before, readPositions(N));
 }
+  // --- Mode 3: dynamic params update and unpin ---
+  const N3 = e.graph_node_count();
+  e.graph_set_params(2000, 300, 1.5, 0.01);
+  e.graph_set_position(0, 100, 100);
+  e.graph_step();
+  const p0 = readPositions(N3);
+  if (Math.abs(p0[0] - 100) > 1e-3 || Math.abs(p0[1] - 100) > 1e-3) {
+    throw new Error("pin: node 0 was not held at (100, 100)");
+  }
+  e.graph_unpin();
+  for (let i = 0; i < 30; i++) e.graph_step();
+  const p1 = readPositions(N3);
+  console.log(`  unpin & params: node 0 settled to (${p1[0].toFixed(2)}, ${p1[1].toFixed(2)})`);
 
 console.log("OK: wasm graph produces finite, evolving positions for both seed and build");

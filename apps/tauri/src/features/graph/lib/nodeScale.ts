@@ -8,16 +8,14 @@
 //
 // importance = link degree for note nodes, note count for tag nodes.
 export interface ScaleConfig {
-  min: number; // minimum drawn diameter (CSS px) — keeps singletons visible
-  max: number; // maximum drawn diameter (CSS px) — matches the renderer zoom clamp
-  base: number; // diameter at importance 0
-  gain: number; // sqrt gain: hubs grow, but with diminishing returns vs the tail
+  min: number; // minimum drawn radius (CSS px) — default 8
+  max: number; // maximum drawn radius (CSS px) — default 30
+  gain: number; // sqrt gain — default 3
 }
 
 const DEFAULT_SCALE: ScaleConfig = {
   min: 8,
   max: 30,
-  base: 3,
   gain: 3,
 };
 
@@ -25,6 +23,6 @@ export function computeNodeSize(
   importance: number,
   cfg: ScaleConfig = DEFAULT_SCALE,
 ): number {
-  const d = cfg.base + cfg.gain * Math.sqrt(Math.max(0, importance));
-  return Math.min(cfg.max, Math.max(cfg.min, d));
+  const r = cfg.gain * Math.sqrt(Math.max(0, importance) + 1);
+  return Math.min(cfg.max, Math.max(cfg.min, r));
 }

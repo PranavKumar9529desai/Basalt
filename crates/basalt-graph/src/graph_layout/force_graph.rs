@@ -26,6 +26,8 @@ pub struct ForceGraph {
     params: GraphParams,
     /// Cooling factor: 1.0 at full force, decays toward ALPHA_MIN as it settles.
     alpha: f32,
+    /// Active node drag pin: locked coordinate (x, y) that ignores simulation forces.
+    drag_pin: Option<(usize, f32, f32)>,
 }
 
 impl ForceGraph {
@@ -62,6 +64,7 @@ impl ForceGraph {
             tree: QuadTree::with_capacity(n),
             params,
             alpha: 1.0,
+            drag_pin: None,
         }
     }
     /// Current cooling factor (1.0 = full force, decays toward ALPHA_MIN).
@@ -90,14 +93,26 @@ impl ForceGraph {
         &self.pos
     }
 
-    /// Pin a node (e.g. while dragging) and cancel its velocity so it stays put.
+    /// Pin a node (e.g. while dragging) to lock its position and cancel velocity.
     pub fn set_position(&mut self, i: usize, x: f32, y: f32) {
         if i < self.n {
             self.pos[i * 2] = x;
             self.pos[i * 2 + 1] = y;
             self.vel[i * 2] = 0.0;
             self.vel[i * 2 + 1] = 0.0;
+            self.drag_pin = Some((i, x, y));
         }
+    }
+
+    /// Release any active node pin and let the graph settle naturally.
+    pub fn unpin(&mut self) {
+        self.drag_pin = None;
+    }
+
+    /// Update physical force constants in real time and reheat the simulation.
+    pub fn update_params(&mut self, repulsion: f32, spring_length: f32, spring_strength: f32, gravity: f32) {
+        self.params.update(repulsion, spring_length, spring_strength, gravity);
+        self.alpha = (self.alpha + 0.35).min(1.0);
     }
 
     /// Advance the simulation by one fixed timestep.
@@ -110,11 +125,11 @@ impl ForceGraph {
 
     /// Rebuild the Barnes-Hut quadtree from current positions.
     fn build_tree(&mut self) {
-        self.tree.build(&self.pos, &self.mass);
+        let theta2 = self.params.theta * self.params.theta;
+        self.tree.build(&self.pos, &self.mass, theta2);
     }
 
     fn compute_forces(&mut self) {
-        let theta2 = self.params.theta * self.params.theta;
         let repulsion = self.params.repulsion;
 
         // Repulsion first (Barnes-Hut), written into `acc`.
@@ -123,7 +138,7 @@ impl ForceGraph {
             let iy = i * 2 + 1;
             let (fx, fy) =
                 self.tree
-                    .repulsion_at(i as u32, self.pos[ix], self.pos[iy], theta2, repulsion);
+                    .repulsion_at(i as u32, self.pos[ix], self.pos[iy], repulsion);
             self.acc[ix] = fx;
             self.acc[iy] = fy;
         }
@@ -192,6 +207,37 @@ impl ForceGraph {
             v[1] = vy;
             p[0] += vx * dt;
             p[1] += vy * dt;
+        }
+
+        // Geometric Verlet collision relaxation along edges (prevents overlapping hub collapse)
+        const MIN_SEPARATION: f32 = 18.0;
+        const MIN_SEPARATION2: f32 = MIN_SEPARATION * MIN_SEPARATION;
+        for &(u, v) in &self.edges {
+            let ui = u as usize * 2;
+            let vi = v as usize * 2;
+            let dx = self.pos[ui] - self.pos[vi];
+            let dy = self.pos[ui + 1] - self.pos[vi + 1];
+            let dist2 = dx * dx + dy * dy;
+            if dist2 < MIN_SEPARATION2 && dist2 > 1e-4 {
+                let dist = dist2.sqrt();
+                let delta = (MIN_SEPARATION - dist) * 0.5 / dist;
+                let nx = dx * delta;
+                let ny = dy * delta;
+                self.pos[ui] += nx;
+                self.pos[ui + 1] += ny;
+                self.pos[vi] -= nx;
+                self.pos[vi + 1] -= ny;
+            }
+        }
+
+        // Enforce drag pin: keep pinned node exactly at cursor without cursor fighting
+        if let Some((i, x, y)) = self.drag_pin {
+            if i < self.n {
+                self.pos[i * 2] = x;
+                self.pos[i * 2 + 1] = y;
+                self.vel[i * 2] = 0.0;
+                self.vel[i * 2 + 1] = 0.0;
+            }
         }
     }
 

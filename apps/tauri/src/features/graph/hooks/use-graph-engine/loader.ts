@@ -63,8 +63,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.attachRef.current = d.attach;
       ctx.isTagRef.current = d.isTag;
       ctx.isFolderRef.current = d.isFolder;
+      ctx.isUnresolvedRef.current = d.isUnresolved;
       ctx.leafKindsRef.current = d.leafKinds;
-      ctx.edgesRef.current = d.edges;
       ctx.edgeWeightsRef.current = d.edgeWeights;
       ctx.clusterRef.current = d.cluster;
       ctx.clusterCountRef.current = d.clusterCount;
@@ -82,8 +82,8 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.attachRef.current = [];
       ctx.isTagRef.current = [];
       ctx.isFolderRef.current = [];
+      ctx.isUnresolvedRef.current = [];
       ctx.leafKindsRef.current = [];
-      ctx.edgeWeightsRef.current = new Float32Array(0);
       ctx.adjRef.current = [];
       ctx.forwardAdjRef.current = [];
       ctx.backwardAdjRef.current = [];

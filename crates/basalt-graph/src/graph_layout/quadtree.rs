@@ -7,9 +7,9 @@
 //! cache-thrash bound at 25k nodes; the BFS reorder keeps per-step traversal
 //! cache-friendly at that scale (see the `graph_layout` module docs).
 
-/// A Barnes-Hut quadtree node stored in a flat `Vec` arena.
+/// Temporary quadtree node used during spatial tree construction.
 #[derive(Clone, Copy)]
-struct Quad {
+struct BuildQuad {
     /// Bounding-box center and half-extent (box is `2*half` square).
     cx: f32,
     cy: f32,
@@ -24,48 +24,58 @@ struct Quad {
     children: [i32; 4],
 }
 
+/// Ultra-compact 32-byte Barnes-Hut quad node for hot-loop traversal (2 per 64B cache line).
+/// Precomputes `size2_theta2` so the opening criterion avoids runtime floating-point multiplication.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(super) struct QuadHot {
+    pub com_x: f32,
+    pub com_y: f32,
+    pub mass: f32,
+    pub size2_theta2: f32,
+    pub body: i32,
+    pub first_child: u32,
+    pub child_count: u8,
+    pub _pad: [u8; 7],
+}
+
 const EMPTY: i32 = -1;
 const MAX_DEPTH: u32 = 24;
 /// Sentinel for "not yet placed" in the BFS reorder remap buffer.
 const UNPLACED: usize = usize::MAX;
 
-/// Barnes-Hut quadtree over a body arena, rebuilt and BFS-reordered each step.
-///
-/// Owns the flat `Vec` arena plus the traversal/reorder scratch buffers, so
-/// the force simulation only steers bodies.
+/// Barnes-Hut quadtree over a body arena, rebuilt and BFS-compacted each step.
 pub(super) struct QuadTree {
-    /// Barnes-Hut arena, rebuilt + BFS-reordered each step.
-    quads: Vec<Quad>,
-    /// Reusable traversal stack for repulsion (avoids per-node allocation).
-    stack: Vec<usize>,
-    /// Reusable remap buffer for the BFS reorder (avoids per-step allocation).
+    /// Temporary arena used during spatial insertion.
+    build_quads: Vec<BuildQuad>,
+    /// Compact 32-byte BFS layout traversed during Barnes-Hut force calculation.
+    quads: Vec<QuadHot>,
+    /// Reusable remap buffer for the BFS reorder (old-slot -> new-slot).
     reorder: Vec<usize>,
-    /// Reusable BFS traversal order (old-slot → new-slot), reused each step.
+    /// Reusable BFS traversal order.
     order: Vec<usize>,
-    /// Reusable BFS queue, reused each step.
+    /// Reusable BFS queue.
     queue: std::collections::VecDeque<usize>,
-    /// Reusable output quads for the BFS reorder, reused each step.
-    reordered: Vec<Quad>,
 }
 
 impl QuadTree {
     /// Scratch buffers sized for `n` bodies (the arena itself grows as needed).
     pub(super) fn with_capacity(n: usize) -> Self {
         Self {
+            build_quads: Vec::with_capacity(n * 2),
             quads: Vec::with_capacity(n * 2),
-            stack: Vec::with_capacity(256),
             reorder: Vec::new(),
             order: Vec::new(),
             queue: std::collections::VecDeque::new(),
-            reordered: Vec::new(),
         }
     }
 
     /// Rebuild the tree from the current body positions and masses.
-    pub(super) fn build(&mut self, pos: &[f32], mass: &[f32]) {
-        self.quads.clear();
+    pub(super) fn build(&mut self, pos: &[f32], mass: &[f32], theta2: f32) {
+        self.build_quads.clear();
         let n = pos.len() / 2;
         if n == 0 {
+            self.quads.clear();
             return;
         }
 
@@ -86,7 +96,7 @@ impl QuadTree {
         let cx = (min_x + max_x) * 0.5;
         let cy = (min_y + max_y) * 0.5;
 
-        self.quads.push(Quad {
+        self.build_quads.push(BuildQuad {
             cx,
             cy,
             half,
@@ -101,9 +111,8 @@ impl QuadTree {
             self.insert(pos, mass, 0, i as u32, 0);
         }
 
-        // Reorder into BFS layout so each node's children are contiguous. This
-        // is what keeps per-step traversal cache-friendly at 25k nodes.
-        self.reorder_tree();
+        // Reorder into compact 32-byte BFS layout so each node's children are contiguous.
+        self.reorder_tree(theta2);
     }
 
     fn insert(&mut self, pos: &[f32], mass: &[f32], node: usize, bi: u32, depth: u32) {
@@ -113,8 +122,8 @@ impl QuadTree {
         let m = mass[bi as usize];
 
         // Empty leaf: claim it.
-        if self.quads[node].body == EMPTY && self.quads[node].children == [EMPTY; 4] {
-            let q = &mut self.quads[node];
+        if self.build_quads[node].body == EMPTY && self.build_quads[node].children == [EMPTY; 4] {
+            let q = &mut self.build_quads[node];
             q.body = bi as i32;
             q.mass = m;
             q.com_x = bx;
@@ -124,16 +133,16 @@ impl QuadTree {
 
         // Leaf holding a single body: subdivide, push the old body down, then
         // continue as an internal node for `bi`.
-        if self.quads[node].body >= 0 {
-            let old = self.quads[node].body as u32;
-            self.quads[node].body = EMPTY;
+        if self.build_quads[node].body >= 0 {
+            let old = self.build_quads[node].body as u32;
+            self.build_quads[node].body = EMPTY;
             self.subdivide_and_insert(pos, mass, node, old, depth);
             // falls through to internal handling below
         }
 
         // Internal node: fold `bi` into the running center of mass, then descend.
         {
-            let q = &mut self.quads[node];
+            let q = &mut self.build_quads[node];
             let new_mass = q.mass + m;
             q.com_x = (q.com_x * q.mass + bx * m) / new_mass;
             q.com_y = (q.com_y * q.mass + by * m) / new_mass;
@@ -143,7 +152,7 @@ impl QuadTree {
     }
 
     #[inline]
-    fn quadrant(node: &Quad, x: f32, y: f32) -> usize {
+    fn quadrant(node: &BuildQuad, x: f32, y: f32) -> usize {
         let east = x >= node.cx;
         let south = y >= node.cy;
         ((south as usize) << 1) | (east as usize)
@@ -165,18 +174,18 @@ impl QuadTree {
         let bx = pos[bi as usize * 2];
         let by = pos[bi as usize * 2 + 1];
 
-        let quad = Self::quadrant(&self.quads[node], bx, by);
+        let quad = Self::quadrant(&self.build_quads[node], bx, by);
         let child = self.ensure_child(node, quad);
         self.insert(pos, mass, child, bi, depth + 1);
     }
 
     fn ensure_child(&mut self, node: usize, quad: usize) -> usize {
-        let existing = self.quads[node].children[quad];
+        let existing = self.build_quads[node].children[quad];
         if existing != EMPTY {
             return existing as usize;
         }
         let (cx, cy, half) = {
-            let q = &self.quads[node];
+            let q = &self.build_quads[node];
             (q.cx, q.cy, q.half)
         };
         let child_half = half * 0.5;
@@ -187,8 +196,8 @@ impl QuadTree {
             3 => (child_half, child_half),   // SE
             _ => unreachable!(),
         };
-        let child = self.quads.len();
-        self.quads.push(Quad {
+        let child = self.build_quads.len();
+        self.build_quads.push(BuildQuad {
             cx: cx + dx,
             cy: cy + dy,
             half: child_half,
@@ -198,16 +207,17 @@ impl QuadTree {
             body: EMPTY,
             children: [EMPTY; 4],
         });
-        self.quads[node].children[quad] = child as i32;
+        self.build_quads[node].children[quad] = child as i32;
         child
     }
 
-    /// Reorder the arena into BFS order so that each node's four children
-    /// occupy contiguous slots (roots-first). Traversal then touches mostly
-    /// sequential memory instead of random arena offsets.
-    fn reorder_tree(&mut self) {
-        let count = self.quads.len();
+    /// Reorder the arena into compact 32-byte BFS layout so that each node's active children
+    /// occupy contiguous slots (roots-first). Traversal then touches mostly sequential memory
+    /// and precalculated opening thresholds.
+    fn reorder_tree(&mut self, theta2: f32) {
+        let count = self.build_quads.len();
         if count == 0 {
+            self.quads.clear();
             return;
         }
         self.reorder.clear();
@@ -223,35 +233,53 @@ impl QuadTree {
             let ni = self.order.len();
             self.reorder[old] = ni;
             self.order.push(old);
-            for &c in &self.quads[old].children {
+            for &c in &self.build_quads[old].children {
                 if c != EMPTY {
                     self.queue.push_back(c as usize);
                 }
             }
         }
 
-        self.reordered.clear();
+        self.quads.clear();
+        self.quads.reserve(self.order.len());
         for &old in &self.order {
-            let mut q = self.quads[old];
-            for c in q.children.iter_mut() {
-                if *c != EMPTY {
-                    *c = self.reorder[*c as usize] as i32;
+            let bq = self.build_quads[old];
+            let mut first_child = 0u32;
+            let mut child_count = 0u8;
+            for &c in &bq.children {
+                if c != EMPTY {
+                    let remapped = self.reorder[c as usize];
+                    if child_count == 0 {
+                        first_child = remapped as u32;
+                    }
+                    child_count += 1;
                 }
             }
-            self.reordered.push(q);
+            let size = 2.0 * bq.half;
+            let size2_theta2 = (size * size) / theta2;
+            self.quads.push(QuadHot {
+                com_x: bq.com_x,
+                com_y: bq.com_y,
+                mass: bq.mass,
+                size2_theta2,
+                body: bq.body,
+                first_child,
+                child_count,
+                _pad: [0; 7],
+            });
         }
-        std::mem::swap(&mut self.quads, &mut self.reordered);
     }
 
     /// Barnes-Hut repulsion acceleration on body `bi` at `(xi, yi)`.
     ///
-    /// Uses the reusable traversal stack for the walk (no per-node allocation).
+    /// Takes `&self` and uses an inline stack (64 entries) — zero heap allocation,
+    /// bounds-check free, and completely re-entrant.
+    #[inline]
     pub(super) fn repulsion_at(
-        &mut self,
+        &self,
         bi: u32,
         xi: f32,
         yi: f32,
-        theta2: f32,
         repulsion: f32,
     ) -> (f32, f32) {
         let mut fx = 0.0f32;
@@ -260,9 +288,12 @@ impl QuadTree {
             return (fx, fy);
         }
 
-        self.stack.clear();
-        self.stack.push(0usize);
-        while let Some(node) = self.stack.pop() {
+        let mut stack = [0u32; 64];
+        let mut stack_top = 1usize;
+        stack[0] = 0;
+        while stack_top > 0 {
+            stack_top -= 1;
+            let node = stack[stack_top] as usize;
             let q = self.quads[node];
             if q.mass == 0.0 {
                 continue;
@@ -275,23 +306,35 @@ impl QuadTree {
             let dx = xi - q.com_x;
             let dy = yi - q.com_y;
             let dist2 = dx * dx + dy * dy + 1e-6;
-            let size = 2.0 * q.half;
 
             let is_leaf = q.body >= 0;
-            if is_leaf || size * size < theta2 * dist2 {
+            if is_leaf || q.size2_theta2 < dist2 {
                 // Treat the whole subtree as a single point mass.
                 let dist = dist2.sqrt();
                 let inv_d3 = repulsion * q.mass / (dist2 * dist);
                 fx += inv_d3 * dx;
                 fy += inv_d3 * dy;
             } else {
-                for c in q.children.iter() {
-                    if *c != EMPTY {
-                        self.stack.push(*c as usize);
+                let start = q.first_child;
+                let count = q.child_count as u32;
+                for c in 0..count {
+                    if stack_top < 64 {
+                        stack[stack_top] = start + c;
+                        stack_top += 1;
                     }
                 }
             }
         }
         (fx, fy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_quadhot_size_is_32_bytes() {
+        assert_eq!(std::mem::size_of::<QuadHot>(), 32);
     }
 }
