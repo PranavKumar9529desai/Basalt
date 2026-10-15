@@ -9,10 +9,13 @@ import { EditorView } from "@codemirror/view";
 
 /** The interactive Properties panel; uses `--sat-*` tokens only. */
 export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
+  // Invariant: never use vertical margin on block widgets or line elements.
+  // CM6 HeightMap measures getBoundingClientRect().height (border-box) and ignores
+  // vertical margins, which causes coordinate desync in posAtCoords.
   ".cm-frontmatter-properties": {
     backgroundColor: "transparent",
-    margin: "0 0 1.5rem 0",
-    padding: "var(--sat-editor-property-title-gap, 8px) 0 0",
+    margin: "0",
+    padding: "var(--sat-editor-property-title-gap, 8px) 0 1.5rem 0",
     borderBottom: "none",
     fontFamily: "inherit",
     fontSize: "inherit",
@@ -101,8 +104,6 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     minWidth: "0",
     background: "transparent",
     border: "none",
-    borderBottom:
-      "1px solid var(--sat-layout-divider, var(--sat-layout-border))",
     color: "var(--sat-editor-property-key-color, var(--sat-text-muted))",
     fontFamily: "inherit",
     fontSize: "0.875rem",
@@ -114,15 +115,12 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     background: "transparent",
     outline: "none",
     boxShadow: "none",
-    borderColor: "var(--sat-accent-primary)",
   },
   ".cm-fm-value": {
     flex: "1 1 auto",
     minWidth: "0",
     background: "transparent",
     border: "none",
-    borderBottom:
-      "1px solid var(--sat-layout-divider, var(--sat-layout-border))",
     color: "var(--sat-editor-property-value-color, var(--sat-text-primary))",
     fontFamily: "inherit",
     fontSize: "0.875rem",
@@ -134,7 +132,6 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     background: "transparent",
     outline: "none",
     boxShadow: "none",
-    borderColor: "var(--sat-accent-primary)",
   },
   ".cm-fm-value.cm-fm-empty::placeholder": {
     color: "var(--sat-editor-property-empty-color, var(--sat-text-muted))",

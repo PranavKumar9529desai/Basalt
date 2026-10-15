@@ -12,13 +12,14 @@ import { EditorView } from "@codemirror/view";
  * - Error state uses --sat-state-error (same as DQL error styling).
  */
 export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
+  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-mermaid-container": {
     position: "relative",
     background: "var(--sat-surface-2, rgba(255,255,255,0.03))",
     border: "1px solid var(--sat-layout-border, rgba(255,255,255,0.08))",
     borderRadius: "8px",
     padding: "1rem",
-    margin: "0.5rem 0",
+    margin: "0",
     boxSizing: "border-box",
     overflow: "hidden",
   },

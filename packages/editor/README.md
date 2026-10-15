@@ -379,7 +379,7 @@ The live-preview and input engine incorporates four key performance pillars:
 - **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
-
+- **Zero Vertical Margins on Block Widgets & Lines:** CodeMirror 6 computes line positions and click coordinates (`posAtCoords`) by measuring `getBoundingClientRect().height` on line elements and block widgets (`measureVisibleLineHeights`). `getBoundingClientRect()` measures border-box (`content + padding + border`) and excludes CSS `margin`. Never use `margin-top` or `margin-bottom` on `.cm-line` or root block widget containers (`.cm-frontmatter-properties`, `.cm-math-block`, etc.); always use `padding`. Vertical margins push visual DOM lines downward without CodeMirror's `HeightMap` knowing, causing coordinate desync where users must click above a line to target it.
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
 ADR-033 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.

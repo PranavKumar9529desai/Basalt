@@ -20,10 +20,14 @@ export class HorizontalRuleWidget extends WidgetType {
 export const horizontalRuleWidget = new HorizontalRuleWidget();
 
 export const HR_THEME = EditorView.baseTheme({
+  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-live-hr": {
     border: "none",
     borderTop: "2px solid var(--sat-editor-hr, #1f2937)",
-    margin: "0.5rem 0",
+    margin: "0",
+    padding: "0.5rem 0 0",
     display: "block",
+    boxSizing: "content-box",
+    height: "0",
   },
 });

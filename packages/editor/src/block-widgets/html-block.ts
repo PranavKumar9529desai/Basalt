@@ -128,11 +128,12 @@ export const htmlBlockSpec: BlockWidgetSpec<HtmlBlockModel> = {
 
 /** Theme for the rendered HTML block. */
 export const HTML_BLOCK_THEME = EditorView.baseTheme({
+  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-live-html-block": {
     border: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.1))",
     borderRadius: "6px",
     padding: "0.75rem 1rem",
-    margin: "0.5rem 0",
+    margin: "0",
     background: "var(--sat-surface-2, rgba(255,255,255,0.03))",
     overflowX: "auto",
     boxSizing: "border-box",
