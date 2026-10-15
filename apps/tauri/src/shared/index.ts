@@ -9,7 +9,7 @@ import "./commands/workspaceCommands"; // side-effect: tabs/pane/editor/graph/ka
 
 export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";
 export { CommunityPluginProvider } from "./CommunityPluginProvider";
-export { useViewServices, useLeafServices } from "./useViewServices";
+export { useViewServices } from "./useViewServices";
 export { useShellCommands } from "./useShellCommands";
 export { LeafHeader } from "./LeafHeader";
 export {

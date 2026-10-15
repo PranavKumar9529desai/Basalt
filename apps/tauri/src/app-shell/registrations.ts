@@ -101,7 +101,7 @@ function MarkdownLeaf(props: ViewProps) {
 }
 
 function CalendarUnified(props?: ViewProps) {
-  if (props?.tab?.path) {
+  if (props?.tab?.path && !props.tab.path.startsWith("view://")) {
     return createElement(EventCalendar, props);
   }
   return createElement(CalendarView);

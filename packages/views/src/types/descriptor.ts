@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import type { ViewProps } from "./view-props";
 
 /** Which side dock a view lives in. */
 export type ViewSide = "left" | "right";
@@ -22,6 +23,11 @@ export type ViewIconType = ComponentType<{
  */
 export type ViewHeaderActionsType = ComponentType<Record<string, never>>;
 
+/** Supported view component signatures for docks and panes. */
+export type ViewComponent =
+  | ComponentType<ViewProps>
+  | ComponentType<Record<string, never>>;
+
 /**
  * A registrable workbench view descriptor unifying both dock panels and
  * central tab panes.
@@ -40,7 +46,7 @@ export interface ViewDescriptor {
   /** File extensions this view handles in the editor pane, e.g. [".md", ".canvas"]. */
   extensions?: string[];
   /** The view's component. Supports both dock and pane renderers. */
-  component: ComponentType<any>;
+  component: ViewComponent;
   /** Optional actions rendered in the dock header while active. */
   headerActions?: ViewHeaderActionsType;
   /** Whether the view can be closed. Defaults to true. */

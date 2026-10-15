@@ -556,5 +556,29 @@
     "name": "Manage Vaults…",
     "category": "Vault",
     "icon": "IconFolder"
+  },
+  {
+    "id": "workspace:preset-default",
+    "name": "Workspace: Default layout",
+    "category": "Workspace",
+    "icon": "IconLayout"
+  },
+  {
+    "id": "workspace:preset-writing",
+    "name": "Workspace: Writing layout (distraction-free)",
+    "category": "Workspace",
+    "icon": "IconWriting"
+  },
+  {
+    "id": "workspace:preset-review",
+    "name": "Workspace: Review layout (split + backlinks)",
+    "category": "Workspace",
+    "icon": "IconColumns"
+  },
+  {
+    "id": "workspace:preset-split",
+    "name": "Workspace: Split layout (side-by-side panes)",
+    "category": "Workspace",
+    "icon": "IconLayoutColumns"
   }
 ]

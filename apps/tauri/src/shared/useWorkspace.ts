@@ -18,7 +18,7 @@
  */
 import { useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { resolveLeafType } from "./resolveLeafType";
+import { resolveViewType } from "./resolveViewType";
 import type { RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
@@ -134,7 +134,7 @@ export function useWorkspace({
     (node: FlatTreeNode, mode: "preview" | "pinned") => {
       const effectiveMode =
         tabClickOpenBehavior === "vscode" ? mode : tabClickOpenBehavior;
-      return resolveLeafType(node.path, node.leafKind).then((viewType) => {
+      return resolveViewType(node.path, node.leafKind).then((viewType) => {
         // Tab label = base name without the storage extension
         // (`.md` / `.excalidraw.md` / `.excalidraw` / `.canvas`).
         const displayName = label(node.path);

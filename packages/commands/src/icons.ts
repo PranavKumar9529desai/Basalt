@@ -29,7 +29,10 @@ import {
   IconFolder,
   IconFolderOpen,
   IconGauge,
+  IconColumns,
+  IconLayout,
   IconLayoutBoardSplit,
+  IconLayoutColumns,
   IconLayoutGrid,
   IconLayoutKanban,
   IconH1,
@@ -63,6 +66,7 @@ import {
   IconRowInsertTop,
   IconTableOff,
   IconTrash,
+  IconWriting,
   IconX,
 } from "@tabler/icons-react";
 import type { ComponentType } from "react";
@@ -97,7 +101,10 @@ const ICONS: Record<string, ComponentType<{ size?: number }>> = {
   IconFolder,
   IconFolderOpen,
   IconGauge,
+  IconColumns,
+  IconLayout,
   IconLayoutBoardSplit,
+  IconLayoutColumns,
   IconLayoutGrid,
   IconLayoutKanban,
   IconH1,
@@ -131,6 +138,7 @@ const ICONS: Record<string, ComponentType<{ size?: number }>> = {
   IconRowInsertTop,
   IconTableOff,
   IconTrash,
+  IconWriting,
   IconX,
 };
 

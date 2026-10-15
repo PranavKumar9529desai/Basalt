@@ -1,4 +1,5 @@
 export type {
+  ViewComponent,
   ViewDescriptor,
   ViewHeaderActionsType,
   ViewIconType,

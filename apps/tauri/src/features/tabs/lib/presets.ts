@@ -45,6 +45,19 @@ function activateViewInDock(dock: DockState, viewType: string): DockState {
   };
 }
 
+function cloneTabForSplit(sourceTab: TabModel): TabModel {
+  const cloneId = `tab:${sourceTab.path}#clone-${Date.now()}` as TabId;
+  return {
+    ...sourceTab,
+    id: cloneId,
+    isPinned: false,
+    isPreview: false,
+    isDirty: false,
+    createdAt: Date.now(),
+    lastAccessedAt: Date.now(),
+  };
+}
+
 export function computeLayoutPreset({
   presetId,
   root,
@@ -133,24 +146,17 @@ export function computeLayoutPreset({
         const sourceTabId = activeTabId ?? allTabIds[0];
         const sourceTab = sourceTabId ? tabs[sourceTabId] : null;
         if (sourceTab) {
-          const cloneId = `tab:${sourceTab.path}#clone-${Date.now()}` as TabId;
-          const clonedTab: TabModel = {
-            ...sourceTab,
-            id: cloneId,
-            isPinned: false,
-            isPreview: false,
-            isDirty: false,
-            createdAt: Date.now(),
-            lastAccessedAt: Date.now(),
-          };
-          newTabs[cloneId] = clonedTab;
+          const clonedTab = cloneTabForSplit(sourceTab);
+          newTabs[clonedTab.id] = clonedTab;
 
           leaf1 = createLeaf([sourceTab.id]);
           leaf1.tabGroup.activeTabId = sourceTab.id;
 
-          leaf2 = createLeaf([cloneId]);
-          leaf2.tabGroup.activeTabId = cloneId;
+          leaf2 = createLeaf([clonedTab.id]);
+          leaf2.tabGroup.activeTabId = clonedTab.id;
         } else {
+
+
           leaf1 = createLeaf([]);
           leaf2 = createLeaf([]);
         }
@@ -195,29 +201,22 @@ export function computeLayoutPreset({
       // 2 horizontal columns (side-by-side 50/50 split), left dock open (260px)
       let leaf1: LeafNode;
       let leaf2: LeafNode;
-
+      let activeInPane2 = false;
       if (allTabIds.length <= 1) {
         const sourceTabId = activeTabId ?? allTabIds[0];
         const sourceTab = sourceTabId ? tabs[sourceTabId] : null;
         if (sourceTab) {
-          const cloneId = `tab:${sourceTab.path}#clone-${Date.now()}` as TabId;
-          const clonedTab: TabModel = {
-            ...sourceTab,
-            id: cloneId,
-            isPinned: false,
-            isPreview: false,
-            isDirty: false,
-            createdAt: Date.now(),
-            lastAccessedAt: Date.now(),
-          };
-          newTabs[cloneId] = clonedTab;
+          const clonedTab = cloneTabForSplit(sourceTab);
+          newTabs[clonedTab.id] = clonedTab;
 
           leaf1 = createLeaf([sourceTab.id]);
           leaf1.tabGroup.activeTabId = sourceTab.id;
 
-          leaf2 = createLeaf([cloneId]);
-          leaf2.tabGroup.activeTabId = cloneId;
+          leaf2 = createLeaf([clonedTab.id]);
+          leaf2.tabGroup.activeTabId = clonedTab.id;
         } else {
+
+
           leaf1 = createLeaf([]);
           leaf2 = createLeaf([]);
         }
@@ -225,7 +224,7 @@ export function computeLayoutPreset({
         const mid = Math.max(1, Math.floor(allTabIds.length / 2));
         const p1Tabs = allTabIds.slice(0, mid);
         const p2Tabs = allTabIds.slice(mid);
-
+        activeInPane2 = Boolean(activeTabId && p2Tabs.includes(activeTabId));
         // Ensure activeTabId is in its assigned pane
         leaf1 = createLeaf(p1Tabs);
         leaf1.tabGroup.activeTabId =
@@ -241,7 +240,7 @@ export function computeLayoutPreset({
       }
 
       newRoot = createSplit("horizontal", leaf1, leaf2);
-      newActivePaneId = leaf1.id;
+      newActivePaneId = activeInPane2 ? leaf2.id : leaf1.id;
 
       if (updatedDocks.left) {
         updatedDocks.left = activateViewInDock(

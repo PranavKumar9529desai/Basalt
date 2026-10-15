@@ -4,7 +4,7 @@
  * context object (or rerender its potentially expensive view) on every
  * sibling update.
  */
-import { memo, Suspense, useCallback, useMemo } from "react";
+import { memo, Suspense, useCallback, useMemo, type ComponentType } from "react";
 import type { ViewDescriptor, ViewSide } from "@workspace/views";
 import { DockTabContextProvider } from "../features/tabs";
 import type { DockTabState } from "../features/tabs";
@@ -42,6 +42,8 @@ export const DockTab = memo(function DockTab({
     [side, groupId, tab.id, tab.viewType, tab.pinned, setPinned],
   );
 
+  const DockComponent = Content as ComponentType<Record<string, never>>;
+
   return (
     <DockTabContextProvider value={contextValue}>
       <div
@@ -49,7 +51,7 @@ export const DockTab = memo(function DockTab({
         className={active ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}
       >
         <Suspense fallback={null}>
-          <Content />
+          <DockComponent />
         </Suspense>
       </div>
     </DockTabContextProvider>

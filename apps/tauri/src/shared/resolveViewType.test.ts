@@ -6,12 +6,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { LEAF_EXTENSIONS, type ExtensionLeafKind } from "@workspace/ui";
 import { viewRegistry } from "@workspace/views";
-import { resolveLeafType } from "./resolveLeafType";
+import { resolveViewType } from "./resolveViewType";
 import { invoke } from "@tauri-apps/api/core";
 
 const mockedInvoke = vi.mocked(invoke);
 
-describe("resolveLeafType", () => {
+describe("resolveViewType", () => {
   beforeAll(() => {
     // The app-shell registrations never run under vitest; populate the
     // singleton with the real leaf types so leafTypeForPath works.
@@ -40,46 +40,46 @@ describe("resolveLeafType", () => {
   });
   it("uses the extension fast path without any IPC — non-markdown paths only", async () => {
     // `.excalidraw` / `.canvas` are unambiguous: extension decides.
-    expect(await resolveLeafType("sketch.excalidraw")).toBe("drawing");
-    expect(await resolveLeafType("whiteboard.canvas")).toBe("canvas");
+    expect(await resolveViewType("sketch.excalidraw")).toBe("drawing");
+    expect(await resolveViewType("whiteboard.canvas")).toBe("canvas");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("routes drawing-suffixed md paths to drawing without any IPC", async () => {
-    expect(await resolveLeafType("diagram.excalidraw.md")).toBe("drawing");
-    expect(await resolveLeafType("flowchart.drawing.md")).toBe("drawing");
+    expect(await resolveViewType("diagram.excalidraw.md")).toBe("drawing");
+    expect(await resolveViewType("flowchart.drawing.md")).toBe("drawing");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("routes kanban-suffixed paths to kanban without any IPC", async () => {
-    expect(await resolveLeafType("board.kanban.md")).toBe("kanban");
-    expect(await resolveLeafType("board.kanban")).toBe("kanban");
+    expect(await resolveViewType("board.kanban.md")).toBe("kanban");
+    expect(await resolveViewType("board.kanban")).toBe("kanban");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("routes calendar-suffixed paths to calendar without any IPC", async () => {
-    expect(await resolveLeafType("events.calendar.md")).toBe("calendar");
+    expect(await resolveViewType("events.calendar.md")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("resolves standard md notes to markdown immediately without any IPC", async () => {
-    expect(await resolveLeafType("notes.md")).toBe("markdown");
-    expect(await resolveLeafType("A Architecto Excepteur Voluptas.md")).toBe(
+    expect(await resolveViewType("notes.md")).toBe("markdown");
+    expect(await resolveViewType("A Architecto Excepteur Voluptas.md")).toBe(
       "markdown",
     );
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("consumes the indexed leaf-kind payload without any IPC", async () => {
-    expect(await resolveLeafType("carfleet.md", "drawing")).toBe("drawing");
-    expect(await resolveLeafType("board.md", "kanban")).toBe("kanban");
-    expect(await resolveLeafType("events.md", "calendar")).toBe("calendar");
+    expect(await resolveViewType("carfleet.md", "drawing")).toBe("drawing");
+    expect(await resolveViewType("board.md", "kanban")).toBe("kanban");
+    expect(await resolveViewType("events.md", "calendar")).toBe("calendar");
     expect(mockedInvoke).not.toHaveBeenCalled();
   });
 
   it("queries the backend for non-standard/unrecognized extensions when leafKind is absent", async () => {
     mockedInvoke.mockResolvedValue("custom");
-    expect(await resolveLeafType("data_blob")).toBe("custom");
+    expect(await resolveViewType("data_blob")).toBe("custom");
     expect(mockedInvoke).toHaveBeenCalledWith("resolve_note_kind", {
       path: "data_blob",
     });
@@ -87,6 +87,6 @@ describe("resolveLeafType", () => {
 
   it("falls back to markdown when backend classification errors", async () => {
     mockedInvoke.mockRejectedValue(new Error("io"));
-    expect(await resolveLeafType("unknown_file")).toBe("markdown");
+    expect(await resolveViewType("unknown_file")).toBe("markdown");
   });
 });

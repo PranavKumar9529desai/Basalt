@@ -187,4 +187,31 @@ describe("computeLayoutPreset", () => {
     expect(res.docks.left?.groups[0].activeTabId).toBe("tab:files");
     expect(res.docks.right?.collapsed).toBe(true);
   });
+
+  it("produces valid layout tree and tab references assignable to snapshot structure", () => {
+    const tabs: Record<TabId, TabModel> = {
+      "tab:1": makeTab("tab:1", "note1.md"),
+    };
+    const leaf = createLeaf(["tab:1"]);
+    const docks = makeDocks();
+
+    const res = computeLayoutPreset({
+      presetId: "split",
+      root: leaf,
+      activePaneId: leaf.id,
+      tabs,
+      docks,
+    });
+
+    const allTabs = { ...tabs, ...res.newTabs };
+    expect(res.root.type).toBe("split");
+    if (res.root.type === "split") {
+      const leftLeaf = res.root.children[0];
+      const rightLeaf = res.root.children[1];
+      if (leftLeaf.type === "leaf" && rightLeaf.type === "leaf") {
+        expect(allTabs[leftLeaf.tabGroup.tabIds[0]]).toBeDefined();
+        expect(allTabs[rightLeaf.tabGroup.tabIds[0]]).toBeDefined();
+      }
+    }
+  });
 });

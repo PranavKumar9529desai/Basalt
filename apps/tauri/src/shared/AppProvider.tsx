@@ -5,7 +5,7 @@ import type { FlatTreeNode } from "../features/vault";
 import { useSetting } from "../features/settings";
 import { useWorkspace } from "./useWorkspace";
 import type { UseVaultMutationsReturn } from "../features/vault";
-import { resolveLeafType } from "./resolveLeafType";
+import { resolveViewType } from "./resolveViewType";
 import { isMarkdownPath, label } from "@workspace/ui";
 import {
   type ReactNode,
@@ -101,7 +101,7 @@ function useWorkspaceState(
         splitActivePane("vertical");
       }
       const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-      resolveLeafType(path, node?.leafKind).then((viewType) => {
+      resolveViewType(path, node?.leafKind).then((viewType) => {
         const tabId = openInPreview({
           path,
           title: label(path),

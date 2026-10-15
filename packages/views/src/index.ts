@@ -7,6 +7,7 @@ export type {
   PreviewDescriptor,
   PreviewRenderProps,
   RenameResult,
+  ViewComponent,
   ViewDescriptor,
   ViewHeaderActionsType,
   ViewIconType,

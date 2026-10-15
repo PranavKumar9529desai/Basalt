@@ -6,7 +6,7 @@ import { pluginRuntime, type ExtensionSpec } from "../features/editor";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
-import { resolveViewType } from "./resolveLeafType";
+import { resolveViewType } from "./resolveViewType";
 import { usePluginsStore } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
@@ -212,5 +212,3 @@ export function useViewServices(ws: AppContextValue): ViewServices {
     ],
   );
 }
-
-export const useLeafServices = useViewServices;

@@ -173,39 +173,19 @@ commandService.registerCommand("vault:switch", () => {
   useVaultModalStore.getState().openSwitcher();
 });
 
-commandService.register({
-  id: "workspace:preset-default",
-  name: "Workspace: Default layout",
-  category: "Workspace",
-  callback: () => {
-    useTabsStore.getState().applyLayoutPreset("default");
-  },
+commandService.registerCommand("workspace:preset-default", () => {
+  useTabsStore.getState().applyLayoutPreset("default");
 });
 
-commandService.register({
-  id: "workspace:preset-writing",
-  name: "Workspace: Writing layout (distraction-free)",
-  category: "Workspace",
-  callback: () => {
-    useTabsStore.getState().applyLayoutPreset("writing");
-  },
+commandService.registerCommand("workspace:preset-writing", () => {
+  useTabsStore.getState().applyLayoutPreset("writing");
 });
 
-commandService.register({
-  id: "workspace:preset-review",
-  name: "Workspace: Review layout (split + backlinks)",
-  category: "Workspace",
-  callback: () => {
-    useTabsStore.getState().applyLayoutPreset("review");
-  },
+commandService.registerCommand("workspace:preset-review", () => {
+  useTabsStore.getState().applyLayoutPreset("review");
 });
 
-commandService.register({
-  id: "workspace:preset-split",
-  name: "Workspace: Split layout (side-by-side panes)",
-  category: "Workspace",
-  callback: () => {
-    useTabsStore.getState().applyLayoutPreset("split");
-  },
+commandService.registerCommand("workspace:preset-split", () => {
+  useTabsStore.getState().applyLayoutPreset("split");
 });
 

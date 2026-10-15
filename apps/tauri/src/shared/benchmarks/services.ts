@@ -1,7 +1,7 @@
 /**
  * benchServices — the real `BenchServices` implementation for the desktop
  * app: fixture creation/teardown via vault IPC, tab open/close via
- * useTabsStore, leaf-kind resolution via shared/resolveLeafType.
+ * useTabsStore, view-type resolution via shared/resolveViewType.
  *
  * The ONLY Tauri-touching seam in the benchmark framework; the kernel
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
@@ -10,7 +10,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { BenchServices } from "@workspace/benchmarks";
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
-import { resolveLeafType } from "../resolveLeafType";
+import { resolveViewType } from "../resolveViewType";
 
 // ---- bench pane (Option A driver fix) ------------------------------------
 // Bench leaves need a REAL mounted, active tab (LeafPane renders only the
@@ -53,7 +53,7 @@ async function ensureBenchPane(): Promise<void> {
       { name: "bench-seed.md", parent: null },
     );
     await invoke("save_note", { path: created.path, content: "" });
-    const viewType = await resolveLeafType(created.path);
+    const viewType = await resolveViewType(created.path);
     const tabId = useTabsStore.getState().openPinned({
       path: created.path,
       title: "bench-seed",
@@ -131,7 +131,7 @@ export const benchServices: BenchServices = {
         { parent: null },
       );
       await invoke("save_canvas", { path: created.path, content });
-      const viewType = await resolveLeafType(created.path);
+      const viewType = await resolveViewType(created.path);
       useTabsStore.getState().openPinned({
         path: created.path,
         title: name, // fixture name in the tab strip, not "Untitled-N"
@@ -146,7 +146,7 @@ export const benchServices: BenchServices = {
       { name, parent: null },
     );
     await invoke("save_note", { path: created.path, content });
-    const viewType = await resolveLeafType(created.path);
+    const viewType = await resolveViewType(created.path);
     useTabsStore.getState().openPinned({
       path: created.path,
       title: name,
@@ -185,7 +185,7 @@ export const benchServices: BenchServices = {
    *  editor file-open benches can time only read→parse→mount→paint. */
   async openStored(path, opts) {
     await ensureBenchPane();
-    const viewType = opts?.viewType ?? (await resolveLeafType(path));
+    const viewType = opts?.viewType ?? (await resolveViewType(path));
     return useTabsStore.getState().openPinned({
       path,
       title: opts?.title,

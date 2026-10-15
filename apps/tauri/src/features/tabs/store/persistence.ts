@@ -125,11 +125,7 @@ export const createPersistenceSlice: StateCreator<
     );
     const tabs = Object.fromEntries(
       snapshot.tabs.map((tab) => {
-        const viewType =
-          tab.viewType ??
-          ("leafType" in tab && typeof tab.leafType === "string"
-            ? tab.leafType
-            : "markdown");
+        const viewType = tab.viewType ?? "markdown";
         const viewMode =
           tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
         const history = tab.history ?? [

@@ -43,5 +43,3 @@ export async function resolveViewType(
     return "markdown";
   }
 }
-
-export const resolveLeafType = resolveViewType;

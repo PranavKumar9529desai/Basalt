@@ -12,7 +12,7 @@
  * first-run splash.
  */
 
-import { viewRegistry, ViewServicesProvider } from "@workspace/views";
+import { viewRegistry, ViewServicesProvider, type ViewProps } from "@workspace/views";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
 
 import {
@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
-import { useCallback, useEffect, useLayoutEffect, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, Suspense, type ComponentType } from "react";
 
 import {
   useTabsStore,
@@ -162,6 +162,7 @@ function Workspace() {
         ? () => <UnavailableView viewType={tab.viewType} />
         : activeView?.component;
       if (!ViewComponent) return null;
+      const ViewPaneComponent = ViewComponent as ComponentType<ViewProps>;
 
       return (
         <div className="flex h-full min-h-0 flex-col">
@@ -243,7 +244,7 @@ function Workspace() {
                 {tab.isDeferred ? (
                   <DeferredView tabId={tab.id} title={tab.title} />
                 ) : (
-                  <ViewComponent tab={tab} paneId={ctx.paneId} />
+                  <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
                 )}
               </Suspense>
             </ViewServicesProvider>

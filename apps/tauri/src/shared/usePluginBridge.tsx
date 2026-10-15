@@ -1,7 +1,7 @@
 import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
 import { commandService, resolveIcon } from "@workspace/commands";
-import { viewRegistry } from "@workspace/views";
+import { viewRegistry, type ViewProps } from "@workspace/views";
 import { createElement, useCallback, useEffect, useRef } from "react";
 
 import {
@@ -118,21 +118,25 @@ export function usePluginBridge(): void {
         placement: "pane",
         extensions,
         pluginId,
-        component: (props) =>
-          uiDir ? (
-            <PluginIframeLeaf
-              leafType={leafType}
-              pluginId={pluginId}
-              uiDir={uiDir}
-              {...props}
-            />
-          ) : (
-            <PluginLeafHost
-              leafType={leafType}
-              pluginId={pluginId}
-              {...props}
-            />
-          ),
+        component: ((props: ViewProps) =>
+          props.tab && props.paneId ? (
+            uiDir ? (
+              <PluginIframeLeaf
+                leafType={leafType}
+                pluginId={pluginId}
+                uiDir={uiDir}
+                tab={props.tab}
+                paneId={props.paneId}
+              />
+            ) : (
+              <PluginLeafHost
+                leafType={leafType}
+                pluginId={pluginId}
+                tab={props.tab}
+                paneId={props.paneId}
+              />
+            )
+          ) : null) as never,
       });
     },
     [],

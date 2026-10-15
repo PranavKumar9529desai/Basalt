@@ -49,18 +49,6 @@ export class ViewRegistry {
     }
   }
 
-  unregisterExcept(validTypes: Set<string>): void {
-    let changed = false;
-    for (const type of this.views.keys()) {
-      if (!validTypes.has(type)) {
-        this.views.delete(type);
-        changed = true;
-      }
-    }
-    if (changed) {
-      this.notify();
-    }
-  }
 
   get(type: string): ViewDescriptor | undefined {
     return this.views.get(type);
