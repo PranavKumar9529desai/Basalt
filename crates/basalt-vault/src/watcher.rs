@@ -1,4 +1,3 @@
-use basalt_types::is_searchable_path;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -7,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::Vault;
+use basalt_types::{is_searchable_path, VaultPath};
 
 /// Whether a notify event kind can change vault contents. Everything else
 /// — access reads, attribute churn, metadata-only updates — is noise that
@@ -119,7 +119,7 @@ impl VaultWatcher {
 
     fn process_files<F>(
         files: Vec<PathBuf>,
-        _base_path: &Path,
+        base_path: &Path,
         vault_arc: &Arc<RwLock<Vault>>,
         on_change: &F,
     ) where
@@ -129,38 +129,39 @@ impl VaultWatcher {
         {
             let mut vault = match vault_arc.write() {
                 Ok(v) => v,
-                Err(_) => return, // lock poisoned — bail out
+                Err(_) => return,
             };
 
             for path in files {
-                let path_str = path.to_string_lossy().to_string();
-                let was_indexed = vault.arena.get_id(&path_str).is_some()
-                    || vault.asset_index.get(&path_str).is_some();
+                let Ok(relative) = VaultPath::from_fs_path(base_path, &path) else {
+                    continue;
+                };
+                let key = relative.as_str();
+                let was_indexed = vault.arena.get_id(key).is_some()
+                    || vault.asset_index.get(key).is_some();
 
                 if path.exists() {
-                    // Modified or created
                     if is_searchable_path(&path) {
                         if let Ok(content) = std::fs::read_to_string(&path) {
-                            vault.add_note(&path_str, &content);
+                            vault.add_note(key, &content);
                         }
-                    } else if let Some(info) = crate::build_asset_info(&path, _base_path) {
+                    } else if let Some(info) = crate::build_asset_info(&path, base_path) {
                         vault.asset_index.upsert(info);
                     }
                 } else {
-                    // Removed
-                    vault.remove_note(&path_str);
-                    vault.asset_index.remove(&path_str);
+                    vault.remove_note(key);
+                    vault.asset_index.remove(key);
                 }
                 let needs_refresh = needs_tree_refresh(was_indexed, path.exists());
-                changed.push((path, needs_refresh));
+                changed.push((PathBuf::from(relative.as_str()), needs_refresh));
             }
-        } // vault write guard dropped before the callback: per-file emits and
-          // plugin dispatches used to run while holding it.
+        }
 
         if !changed.is_empty() {
             on_change(&changed);
         }
     }
+
 }
 
 #[cfg(test)]
@@ -247,5 +248,32 @@ mod tests {
         // Anything that is neither indexed nor present (create+delete in one
         // window) still triggers a refresh — the tree may never have shown it.
         assert!(needs_tree_refresh(false, false));
+    }
+
+    #[test]
+    fn process_files_indexes_and_emits_vault_relative_paths() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("notes")).unwrap();
+        std::fs::write(root.path().join("notes/a.md"), "# A").unwrap();
+        let vault = Arc::new(RwLock::new(Vault::new()));
+        let emitted = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let emitted_clone = Arc::clone(&emitted);
+        VaultWatcher::process_files(
+            vec![root.path().join("notes/a.md")],
+            root.path(),
+            &vault,
+            &move |batch| {
+                if let Ok(mut lock) = emitted_clone.lock() {
+                    lock.extend(batch.iter().map(|(path, _)| path.clone()));
+                }
+            },
+        );
+        let indexed = match vault.read() {
+            Ok(vault) => vault.note_paths(),
+            Err(_) => panic!("vault lock poisoned"),
+        };
+        assert_eq!(indexed, vec!["notes/a.md"]);
+        let recorded = emitted.lock().map(|l| l.clone()).unwrap_or_default();
+        assert_eq!(recorded, vec![PathBuf::from("notes/a.md")]);
     }
 }

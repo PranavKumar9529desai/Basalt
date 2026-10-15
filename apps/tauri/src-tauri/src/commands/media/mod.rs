@@ -1,11 +1,8 @@
 //! Loopback media server — serves vault files over `http://127.0.0.1:<port>`.
 //!
-//! ADR-027 part A: WebKitGTK's media pipeline (GStreamer) has no handler for
-//! Tauri's `asset://` scheme, so `<video>`/`<audio>` never load on Linux even
-//! when every system codec is installed (WebKit bug 146351, tauri#3725). The
-//! durable workaround is a tiny loopback HTTP listener with Range/206 support,
-//! which GStreamer plays reliably. macOS/Windows keep `asset://` and never
-//! call this server.
+//! ADR-027 part A: use a tiny loopback HTTP listener with Range/206 support
+//! for vault media on every platform. Requests carry only vault-relative paths;
+//! the server resolves and confines them to the active vault root in Rust.
 
 mod http;
 mod server;

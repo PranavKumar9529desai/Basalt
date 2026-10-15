@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+use basalt_types::VaultPath;
+
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
@@ -58,7 +60,18 @@ pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {
 }
 
 pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<()> {
-    if path.starts_with(vault_root) {
+    let mut ancestor = path;
+    while std::fs::symlink_metadata(ancestor).is_err() {
+        ancestor = ancestor.parent().ok_or_else(|| {
+            AppError::Validation("path is outside the current vault".to_string())
+        })?;
+    }
+    let canonical_ancestor = basalt_types::path_utils::canonicalize(ancestor)
+        .map_err(|e| AppError::Io(format!("failed to validate path: {e}")))?;
+    let suffix = path.strip_prefix(ancestor).map_err(|_| {
+        AppError::Validation("path is outside the current vault".to_string())
+    })?;
+    if canonical_ancestor.join(suffix).starts_with(vault_root) {
         Ok(())
     } else {
         Err(AppError::Validation(
@@ -67,55 +80,36 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
     }
 }
 
-/// Resolve a user-supplied vault-relative or absolute path to a canonical
-/// absolute path. Absolute paths must exist; relative paths resolve against
-/// the vault root (checked inside the vault when the target exists, and for
-/// not-yet-existing relative paths too so writes can't escape).
+pub(super) fn relative_vault_path(path: &Path, vault_root: &Path) -> AppResult<String> {
+    let relative = path.strip_prefix(vault_root).map_err(|_| {
+        AppError::Validation("path is outside the current vault".to_string())
+    })?;
+    let normalized = relative.to_string_lossy().replace('\\', "/");
+    VaultPath::new(&normalized)
+        .map(VaultPath::into_inner)
+        .map_err(|e| AppError::Validation(format!("invalid vault-relative path: {e}")))
+}
+
+/// Resolve a canonical vault-relative path to an absolute path for filesystem I/O.
 pub(super) fn resolve_vault_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
-    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
-    if p.is_absolute() && p.exists() {
-        return basalt_types::path_utils::canonicalize(&p)
-            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-    }
-
-    if let Ok(guard) = state.vault_path.read() {
-        if let Some(vault_path_str) = guard.as_ref() {
-            let vault_root_p = basalt_types::path_utils::sanitize_path_for_fs(vault_path_str);
-            if let Ok(vault_root) = basalt_types::path_utils::canonicalize(&vault_root_p) {
-                let candidate = vault_root.join(&p);
-                if candidate.exists() {
-                    let canonical = basalt_types::path_utils::canonicalize(&candidate)
-                        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
-                    ensure_inside_vault(&canonical, &vault_root)?;
-                    return Ok(canonical);
-                }
-                if candidate.extension().is_none() {
-                    let candidate_md = candidate.with_extension("md");
-                    if candidate_md.exists() {
-                        let canonical = basalt_types::path_utils::canonicalize(&candidate_md)
-                            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
-                        ensure_inside_vault(&canonical, &vault_root)?;
-                        return Ok(canonical);
-                    }
-                }
-                if !p.is_absolute() {
-                    ensure_inside_vault(&candidate, &vault_root)?;
-                    return Ok(candidate);
-                }
-            }
-        }
-    }
-
-    if p.extension().is_none() {
-        let p_md = p.with_extension("md");
-        if p_md.exists() {
-            return basalt_types::path_utils::canonicalize(&p_md)
-                .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")));
-        }
-    }
-
-    basalt_types::path_utils::canonicalize(&p)
-        .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))
+    let vault_root = canonical_vault_path(state)?;
+    let relative = match VaultPath::new(path) {
+        Ok(v) => v,
+        Err(_) => VaultPath::from_fs_path(&vault_root, Path::new(path))
+            .map_err(|e| AppError::Validation(format!("invalid vault-relative path: {e}")))?,
+    };
+    let candidate = relative.to_fs_path(&vault_root);
+    let resolved = if candidate.exists() {
+        basalt_types::path_utils::canonicalize(&candidate)
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?
+    } else if candidate.extension().is_none() && candidate.with_extension("md").exists() {
+        basalt_types::path_utils::canonicalize(candidate.with_extension("md"))
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?
+    } else {
+        candidate
+    };
+    ensure_inside_vault(&resolved, &vault_root)?;
+    Ok(resolved)
 }
 
 pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
@@ -124,7 +118,7 @@ pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
-    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas")) {
+    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw")) {
         return Err(AppError::Validation(
             "only .md, .canvas and .excalidraw files are supported".to_string(),
         ));
@@ -192,19 +186,16 @@ pub(super) fn validate_name(raw: &str) -> AppResult<String> {
 pub(super) fn resolve_parent_dir(vault_root: &Path, parent: Option<&str>) -> AppResult<PathBuf> {
     match parent {
         Some(rel) if !rel.is_empty() => {
-            let clean_rel = basalt_types::path_utils::sanitize_path_for_fs(rel);
-            let candidate = vault_root.join(&clean_rel);
+            let clean_rel = VaultPath::new(rel)
+                .map_err(|e| AppError::Validation(format!("invalid parent path: {e}")))?;
+            let candidate = clean_rel.to_fs_path(vault_root);
             if candidate.exists() {
                 let canonical = basalt_types::path_utils::canonicalize(&candidate)
                     .map_err(|e| AppError::Io(format!("invalid parent path: {e}")))?;
                 ensure_inside_vault(&canonical, vault_root)?;
                 Ok(canonical)
             } else {
-                if rel.split(['/', '\\']).any(|c| c == "..") {
-                    return Err(AppError::Validation(
-                        "parent path must not contain '..'".to_string(),
-                    ));
-                }
+                ensure_inside_vault(&candidate, vault_root)?;
                 Ok(candidate)
             }
         }
@@ -239,13 +230,14 @@ pub(super) fn first_available_untitled_name(
 /// `parent_dir` must already be resolved and inside the vault — use
 /// [`resolve_parent_dir`]. The `name` may contain `/` segments to create
 /// nested folders (e.g. a date format like `2026/March/2026-Mar-08`).
-/// Returns the canonical absolute path and the display name (stem).
+/// Returns the canonical vault-relative path and display name (stem).
 pub(super) fn write_markdown_note(
     state: &AppState,
     parent_dir: &Path,
     name: &str,
     content: &str,
-) -> AppResult<(PathBuf, String)> {
+) -> AppResult<(String, String)> {
+    let vault_root = canonical_vault_path(state)?;
     let (target_dir, file_path, file_name) =
         basalt_types::path_utils::resolve_creation_path(parent_dir, None, name, false)?;
 
@@ -253,13 +245,15 @@ pub(super) fn write_markdown_note(
         return Err(AppError::Validation(format!("'{name}' already exists")));
     }
 
+
+    ensure_inside_vault(&file_path, &vault_root)?;
+
     if !target_dir.exists() {
         std::fs::create_dir_all(&target_dir)
             .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
     }
 
-    // Choke point: marker BEFORE the write. `file_path` is built from the
-    // canonical vault root, so it matches the path the watcher reports.
+    // Choke point: marker BEFORE the write so the watcher stays silent.
     register_self_writes(state, std::slice::from_ref(&file_path));
 
     if let Err(e) = std::fs::write(&file_path, content) {
@@ -270,21 +264,20 @@ pub(super) fn write_markdown_note(
     }
 
     let abs_path = basalt_types::path_utils::canonicalize(&file_path)
-        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?
-        .to_string_lossy()
-        .to_string();
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+    let relative = relative_vault_path(&abs_path, &vault_root)?;
 
     {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_path, content);
+        vault.add_note(&relative, content);
     }
-    index_upsert(state, &abs_path, content);
+    index_upsert(state, &relative, content);
 
     let clean_name = file_name.trim_end_matches(".md").to_string();
-    Ok((PathBuf::from(abs_path), clean_name))
+    Ok((relative, clean_name))
 }
 
 #[cfg(test)]

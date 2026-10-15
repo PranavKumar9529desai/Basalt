@@ -139,14 +139,14 @@ fn create_untitled_calendar_impl(
             continue;
         }
 
-        let (abs_path, clean_name) = write_markdown_note(
+        let (rel_path, clean_name) = write_markdown_note(
             state,
             &parent_dir,
             &name,
             &basalt_calendar::create_untitled_calendar(),
         )?;
         return Ok(CreateCalendarResult {
-            path: abs_path.to_string_lossy().to_string(),
+            path: rel_path,
             name: clean_name,
         });
     }
@@ -197,13 +197,13 @@ mod tests {
     }
     #[test]
     fn untitled_defaults_to_calendars_folder_with_numbering() {
-        let (_root, state) = temp_vault();
+        let (root, state) = temp_vault();
         let first = create_untitled_calendar_impl(None, &state).expect("first create");
-        assert!(first.path.ends_with("Calendars/Untitled.md"));
+        assert_eq!(first.path, "Calendars/Untitled.md");
         assert!(is_calendar_content(
-            &std::fs::read_to_string(&first.path).unwrap()
+            &std::fs::read_to_string(root.join(&first.path)).unwrap()
         ));
         let second = create_untitled_calendar_impl(None, &state).expect("second create");
-        assert!(second.path.ends_with("Calendars/Untitled 1.md"));
+        assert_eq!(second.path, "Calendars/Untitled 1.md");
     }
 }

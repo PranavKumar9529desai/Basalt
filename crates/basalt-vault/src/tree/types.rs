@@ -18,13 +18,8 @@ pub struct FlatTreeNode {
     /// Display name (the last path segment, e.g. `"api.md"` or `"docs"`).
     pub name: String,
 
-    /// Absolute path on disk — used for all file I/O commands.
+    /// Canonical vault-relative path using forward slashes; the stable item ID.
     pub path: String,
-
-    /// Path relative to the vault root — used by the frontend to look up
-    /// parent folders without knowing the vault root at all.
-    /// e.g. `"docs/api/intro.md"`  or  `"docs/api"` for a folder.
-    pub rel_path: String,
 
     /// Whether this node is a file or a directory.
     pub kind: NodeKind,
@@ -32,13 +27,10 @@ pub struct FlatTreeNode {
     /// Indentation level (0 = immediate child of vault root).
     pub depth: u32,
 
-    /// Number of immediate children.  Always 0 for files.
-    /// Lets the frontend render `▶ docs (3)` without extra data.
+    /// Number of immediate children. Always 0 for files.
     pub child_count: u32,
 
-    /// Leaf kind: extension-first deterministic classification from fast scan
-    /// (`LeafKind::Markdown`, `Canvas`, `Drawing`, `Kanban`, `Calendar`),
-    /// reconciled with content markers in the indexed tree.
+    /// Leaf kind: extension-first deterministic classification from fast scan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leaf_kind: Option<LeafKind>,
 

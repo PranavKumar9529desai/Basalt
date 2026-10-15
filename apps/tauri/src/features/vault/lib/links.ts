@@ -12,7 +12,6 @@ export function findLinkTarget(
     if (
       node.kind === "folder" &&
       (node.name.toLowerCase() === wanted ||
-        node.relPath.toLowerCase() === wanted ||
         node.path.toLowerCase() === wanted)
     ) {
       folder = node;
@@ -22,9 +21,8 @@ export function findLinkTarget(
   if (folder) {
     return {
       type: "folder",
-      path: folder.relPath,
+      path: folder.path,
       name: folder.name,
-      relPath: folder.relPath,
     };
   }
 
@@ -33,8 +31,6 @@ export function findLinkTarget(
       node.kind === "file" &&
       (node.name.toLowerCase() === wanted ||
         node.name.toLowerCase() === markdown ||
-        node.relPath.toLowerCase() === wanted ||
-        node.relPath.toLowerCase() === markdown ||
         node.path.toLowerCase() === wanted ||
         node.path.toLowerCase() === markdown),
   );
@@ -43,7 +39,6 @@ export function findLinkTarget(
         type: "note",
         path: note.path,
         name: note.name,
-        relPath: note.relPath,
       }
     : undefined;
 }

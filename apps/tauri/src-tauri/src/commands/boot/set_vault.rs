@@ -48,7 +48,7 @@ fn warm_switch_from_cache(
     state.publish_tree_bytes(
         generation,
         vault_path,
-        basalt_vault::encode_flat_tree_binary(vault_path, &tree),
+        basalt_vault::encode_flat_tree_binary(&tree),
     );
     crate::app_state::prewarm_folder_suggestions(state, vault_path, &tree);
 
@@ -189,7 +189,7 @@ pub fn set_vault(
             state.publish_tree_bytes(
                 generation,
                 &vault_path,
-                basalt_vault::encode_flat_tree_binary(&vault_path, &tree),
+                basalt_vault::encode_flat_tree_binary(&tree),
             );
             crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 

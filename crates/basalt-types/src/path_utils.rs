@@ -169,7 +169,7 @@ pub fn is_searchable_path(path: &Path) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Errors produced while resolving a file/folder creation path.
-#[derive(Debug, thiserror::Error, PartialEq)]
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PathError {
     /// The submitted name was empty or whitespace-only.
     #[error("name cannot be empty")]
@@ -181,7 +181,7 @@ pub enum PathError {
     #[error("name exceeds maximum length of 255 bytes")]
     NameTooLong,
     /// The resolved path would escape the vault root.
-    #[error("path escapes vault root")]
+    #[error("path escapes vault root (contains '..')")]
     EscapesRoot,
     /// The resolved path depth exceeds the maximum of 10.
     #[error("path depth exceeds maximum of 10")]
@@ -189,6 +189,177 @@ pub enum PathError {
     /// The submitted name contained invalid characters.
     #[error("name contains invalid characters: {0}")]
     InvalidChars(String),
+    /// The path is outside the vault root.
+    #[error("path is outside the vault: {0}")]
+    OutsideVault(String),
+}
+
+/// A canonical, vault-relative path using forward slashes.
+///
+/// Guaranteed invariants:
+/// - Forward slashes only (`/`), never backslashes (`\\`).
+/// - No leading slash, trailing slash, empty, `.` or `..` components.
+/// - Each component fits the common 255-byte filesystem limit.
+///
+/// This is the universal internal path currency across Basalt.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[serde(transparent)]
+pub struct VaultPath(String);
+
+impl<'de> serde::Deserialize<'de> for VaultPath {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Self::new(&raw).map_err(serde::de::Error::custom)
+    }
+}
+
+impl VaultPath {
+
+    /// Create and validate a `VaultPath` from a relative path string.
+    pub fn new(raw: &str) -> Result<Self, PathError> {
+        let normalized = raw.replace('\\', "/");
+        if normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':') {
+            return Err(PathError::EscapesRoot);
+        }
+        let mut segments = Vec::new();
+        for segment in normalized.split('/').filter(|part| !part.is_empty()) {
+            if segment == "." || segment == ".." {
+                return Err(PathError::EscapesRoot);
+            }
+            if segment.len() > 255 {
+                return Err(PathError::NameTooLong);
+            }
+            if segment.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')) {
+                return Err(PathError::InvalidChars(segment.to_string()));
+            }
+            segments.push(segment);
+        }
+        if segments.is_empty() {
+            return Err(PathError::EmptyName);
+        }
+        Ok(Self(segments.join("/")))
+    }
+
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    #[inline]
+    pub fn into_inner(self) -> String {
+        self.0
+    }
+
+    /// The parent directory path, or `""` if the path is in the vault root.
+    #[inline]
+    pub fn parent(&self) -> &str {
+        self.0.rfind('/').map(|i| &self.0[..i]).unwrap_or("")
+    }
+
+    /// The filename (last segment), including extension.
+    #[inline]
+    pub fn file_name(&self) -> &str {
+        self.0.rfind('/').map(|i| &self.0[i + 1..]).unwrap_or(&self.0)
+    }
+
+    /// The stem (filename without storage extension).
+    #[inline]
+    pub fn stem(&self) -> Option<&str> {
+        stem_of(&self.0)
+    }
+
+    /// Returns true if the file is directly in the vault root.
+    #[inline]
+    pub fn is_root_level(&self) -> bool {
+        !self.0.contains('/')
+    }
+
+    /// Resolve this `VaultPath` against an absolute vault root for filesystem I/O.
+    pub fn to_fs_path(&self, vault_root: &Path) -> PathBuf {
+        vault_root.join(sanitize_path_for_fs(&self.0))
+    }
+
+    /// Convert an OS filesystem path to a `VaultPath` relative to `vault_root`.
+    /// Supports deleted watcher paths by resolving the nearest existing parent.
+    pub fn from_fs_path(vault_root: &Path, fs_path: &Path) -> Result<Self, PathError> {
+        let root = canonicalize(vault_root).map_err(|e| PathError::OutsideVault(e.to_string()))?;
+        let clean_path = sanitize_path_for_fs(&fs_path.to_string_lossy());
+        let candidate = if clean_path.is_absolute() {
+            clean_path
+        } else {
+            root.join(clean_path)
+        };
+
+        if let Ok(path) = canonicalize(&candidate) {
+            let rel = path
+                .strip_prefix(&root)
+                .map_err(|_| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?;
+            return Self::new(&rel.to_string_lossy());
+        }
+
+        let mut ancestor = candidate.as_path();
+        let mut missing = Vec::new();
+        while !ancestor.exists() {
+            let name = ancestor
+                .file_name()
+                .ok_or_else(|| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?;
+            missing.push(name.to_os_string());
+            ancestor = ancestor
+                .parent()
+                .ok_or_else(|| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?;
+        }
+        let ancestor = canonicalize(ancestor)
+            .map_err(|e| PathError::OutsideVault(e.to_string()))?;
+        let mut rel = ancestor
+            .strip_prefix(&root)
+            .map_err(|_| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?
+            .to_path_buf();
+        for component in missing.iter().rev() {
+            rel.push(component);
+        }
+        Self::new(&rel.to_string_lossy())
+    }
+}
+
+
+impl std::ops::Deref for VaultPath {
+    type Target = str;
+
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<str> for VaultPath {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for VaultPath {
+    #[inline]
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::fmt::Debug for VaultPath {
+    #[inline]
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "VaultPath({:?})", self.0)
+    }
+}
+
+impl std::borrow::Borrow<str> for VaultPath {
+    #[inline]
+    fn borrow(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Resolves a file or folder creation path based on the user's input.
@@ -526,5 +697,67 @@ mod tests {
         assert_eq!(c, Some("2024-01-01".to_string()));
         assert_eq!(u, None);
         assert!(start > 0);
+    }
+
+    #[test]
+    fn vault_path_normalization() {
+        let vp = VaultPath::new("notes//daily.md").unwrap();
+        assert_eq!(vp.as_str(), "notes/daily.md");
+        assert_eq!(vp.parent(), "notes");
+        assert_eq!(vp.file_name(), "daily.md");
+        assert_eq!(vp.stem(), Some("daily"));
+        assert!(!vp.is_root_level());
+
+        let root_vp = VaultPath::new("Reactive Test.md").unwrap();
+        assert_eq!(root_vp.parent(), "");
+        assert!(root_vp.is_root_level());
+
+        let win_vp = VaultPath::new(r"projects\\backend\\api.md").unwrap();
+        assert_eq!(win_vp.as_str(), "projects/backend/api.md");
+    }
+
+    #[test]
+    fn vault_path_rejects_absolute_and_traversal_paths() {
+        assert_eq!(VaultPath::new(""), Err(PathError::EmptyName));
+        assert_eq!(VaultPath::new("/etc/passwd"), Err(PathError::EscapesRoot));
+        assert_eq!(VaultPath::new(r"C:\\vault\\note.md"), Err(PathError::EscapesRoot));
+        assert_eq!(VaultPath::new("notes/../secret.md"), Err(PathError::EscapesRoot));
+        assert!(VaultPath::new("one/two/three/four/five/six/seven/eight/nine/ten/eleven/note.md").is_ok());
+        assert!(serde_json::from_str::<VaultPath>(r#""/etc/passwd""#).is_err());
+        assert_eq!(
+            serde_json::from_str::<VaultPath>(r#""notes/daily.md""#).unwrap().as_str(),
+            "notes/daily.md"
+        );
+    }
+
+    #[test]
+    fn vault_path_fs_roundtrip() {
+        let root = std::env::temp_dir().join(format!(
+            "basalt-vault-path-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/intro.md"), "test").unwrap();
+        let vp = VaultPath::new("docs/intro.md").unwrap();
+        assert_eq!(vp.to_fs_path(&root), root.join("docs/intro.md"));
+        assert_eq!(VaultPath::from_fs_path(&root, &root.join("docs/intro.md")).unwrap(), vp);
+        assert!(VaultPath::from_fs_path(&root, &std::env::temp_dir().join("outside.md")).is_err());
+        #[cfg(unix)]
+        {
+            let outside = root.with_extension("outside");
+            std::fs::write(&outside, "outside").unwrap();
+            std::os::unix::fs::symlink(&outside, root.join("linked.md")).unwrap();
+            assert!(VaultPath::from_fs_path(&root, &root.join("linked.md")).is_err());
+            std::fs::remove_file(outside).unwrap();
+        }
+        assert_eq!(
+            VaultPath::from_fs_path(&root, &root.join("docs/deleted.md")).unwrap().as_str(),
+            "docs/deleted.md"
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

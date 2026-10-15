@@ -117,7 +117,7 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
         }
     };
 
-    let bytes = basalt_vault::encode_flat_tree_binary(&vault_path, &tree);
+    let bytes = basalt_vault::encode_flat_tree_binary(&tree);
     // Republish so the next refresh serves bytes instead of re-deriving rows
     // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
     // not poison the cache with the old vault's bytes.

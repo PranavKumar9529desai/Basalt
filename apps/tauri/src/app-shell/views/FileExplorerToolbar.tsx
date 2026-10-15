@@ -92,13 +92,13 @@ export function FileExplorerToolbar() {
     if (!node) return;
 
     const lastSlash = Math.max(
-      node.relPath.lastIndexOf("/"),
-      node.relPath.lastIndexOf("\\"),
+      node.path.lastIndexOf("/"),
+      node.path.lastIndexOf("\\"),
     );
     if (lastSlash !== -1) {
-      openFolder(node.relPath.slice(0, lastSlash));
+      openFolder(node.path.slice(0, lastSlash));
     }
-    controller.selectNode(node.relPath);
+    controller.selectNode(node.path);
   }, [activeNote?.path, treeNodes, openFolder, controller]);
 
   // Keep tree node revealed when auto-reveal mode is active

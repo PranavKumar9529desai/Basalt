@@ -68,16 +68,14 @@ describe("decodeBinaryTree", () => {
     expect(decoded).toHaveLength(2);
     expect(decoded[0]).toEqual({
       name: "docs",
-      path: "/home/vault/docs",
-      relPath: "docs",
+      path: "docs",
       kind: "folder",
       depth: 0,
       childCount: 1,
     });
     expect(decoded[1]).toEqual({
       name: "intro.md",
-      path: "/home/vault/docs/intro.md",
-      relPath: "docs/intro.md",
+      path: "docs/intro.md",
       kind: "file",
       depth: 1,
       childCount: 0,
@@ -116,8 +114,7 @@ describe("decodeBinaryTree", () => {
     expect(decoded).toHaveLength(1);
     expect(decoded[0]).toEqual({
       name: "note.md",
-      path: "/vault/note.md",
-      relPath: "note.md",
+      path: "note.md",
       kind: "file",
       depth: 0,
       childCount: 0,

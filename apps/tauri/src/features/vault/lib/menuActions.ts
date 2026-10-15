@@ -67,7 +67,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
     if (!node) return;
     await copyNodeAs(
       "path",
-      { relPath: node.relPath, name: node.name },
+      { path: node.path, name: node.name },
       vaultPath,
     );
     contextMenu.closeMenu();
@@ -78,7 +78,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
     if (!node) return;
     await copyNodeAs(
       format,
-      { relPath: node.relPath, name: node.name },
+      { path: node.path, name: node.name },
       vaultPath,
     );
     contextMenu.closeMenu();
@@ -94,7 +94,6 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
       name: node.name,
       isFolder: node.kind === "folder",
       depth: node.depth,
-      relPath: node.relPath,
       path: node.path,
     });
   };
@@ -162,7 +161,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
     const target = contextMenu.menuState.target;
     if (!target || target.kind === "file") return;
     const destinationRelPath =
-      target.kind === "folder" ? (target.node?.relPath ?? "") : "";
+      target.kind === "folder" ? (target.node?.path ?? "") : "";
     const moved = await mutations.movePaths(
       clipboard.clipboard.items.map((item) => item.path),
       destinationRelPath,

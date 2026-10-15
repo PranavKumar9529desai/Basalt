@@ -39,11 +39,8 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
   let offset = 14;
   if (offset + vaultLen > u8.byteLength) return [];
 
-  const rawVaultPath = decoder.decode(u8.subarray(offset, offset + vaultLen));
+  // Skip vault root string in binary payload — item identities are canonical relative paths
   offset += vaultLen;
-  const vaultPath = rawVaultPath.replace(/[/\\]+$/, "");
-  const prefix = vaultPath ? `${vaultPath}/` : "";
-
   const nodes: FlatTreeNode[] = [];
   for (let i = 0; i < count; i++) {
     if (offset >= u8.byteLength) break;
@@ -90,12 +87,11 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
       relPath.lastIndexOf("\\"),
     );
     const name = slashIdx === -1 ? relPath : relPath.slice(slashIdx + 1);
-    const path = `${prefix}${relPath}`;
+    const path = relPath;
 
     nodes.push({
       name,
       path,
-      relPath,
       kind: isFolder ? "folder" : "file",
       depth,
       childCount,

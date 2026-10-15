@@ -59,7 +59,6 @@ export interface FileResult {
   /** Optimal match positions as UTF-8 byte offsets into `title`. */
   indices: number[];
 }
-
 /**
  * Dependencies the read-only search preview needs to render with full
  * reading-mode parity (ADR-022). Same dependency set the editor's reading mode

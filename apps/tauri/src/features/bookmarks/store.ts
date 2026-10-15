@@ -84,9 +84,12 @@ function renameItemInTree(
 
 function checkPathBookmarked(items: BookmarkItem[], path: string): boolean {
   for (const item of items) {
-    if (item.type === "file" && item.path === path) return true;
-    if (item.type === "folder" && item.path === path) return true;
-    if (item.type === "heading" && item.path === path) return true;
+    if (
+      (item.type === "file" || item.type === "folder" || item.type === "heading") &&
+      (item.path === path || item.path.endsWith(`/${path}`) || path.endsWith(`/${item.path}`))
+    ) {
+      return true;
+    }
     if (item.type === "group" && checkPathBookmarked(item.items, path)) return true;
   }
   return false;
@@ -192,7 +195,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
             (i) =>
               !(
                 (i.type === "file" || i.type === "folder" || i.type === "heading") &&
-                i.path === path
+                (i.path === path || i.path.endsWith(`/${path}`) || path.endsWith(`/${i.path}`))
               ),
           )
           .map((i) =>

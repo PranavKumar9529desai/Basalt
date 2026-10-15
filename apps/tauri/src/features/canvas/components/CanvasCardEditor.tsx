@@ -98,7 +98,7 @@ export function CanvasCardEditor({
     (target: string) => {
       if (!services) return;
       const resolved = services.findLinkTarget(target);
-      if (resolved?.type === "folder") services.revealFolder(resolved.relPath);
+      if (resolved?.type === "folder") services.revealFolder(resolved.path);
       else services.openNote(resolved?.path ?? target);
     },
     [services],

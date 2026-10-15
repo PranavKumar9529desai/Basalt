@@ -7,6 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
+use basalt_types::VaultPath;
 use tauri::{Manager, State};
 
 use crate::app_state::AppState;
@@ -67,17 +68,11 @@ pub fn media_server_url(app: tauri::AppHandle, _state: State<AppState>) -> AppRe
     ensure_server(app)
 }
 
-/// Path-traversal guard: canonicalize the requested path and require it to
-/// resolve strictly inside `vault_root`. Also rejects non-files and paths
-/// that don't exist.
+/// Resolve a canonical vault-relative path to a file for streaming.
 fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
     let root = basalt_types::path_utils::canonicalize(vault_root).ok()?;
-    let candidate = PathBuf::from(target);
-    let candidate = if candidate.is_absolute() {
-        candidate
-    } else {
-        root.join(candidate)
-    };
+    let relative = VaultPath::new(target).ok()?;
+    let candidate = relative.to_fs_path(&root);
     let canonical = basalt_types::path_utils::canonicalize(&candidate).ok()?;
     if canonical.starts_with(&root) && canonical.is_file() {
         Some(canonical)
@@ -216,31 +211,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn traversal_guard_blocks_escape_from_vault() {
-        let root = std::env::temp_dir().join("basalt-media-test");
-        std::fs::create_dir_all(&root).unwrap();
-        let ok = root.join("ok.png");
+    fn media_resolver_accepts_only_relative_files_inside_vault() {
+        let root = tempfile::tempdir().unwrap();
+        let ok = root.path().join("ok.png");
         std::fs::write(&ok, [1, 2, 3]).unwrap();
 
-        let inside = resolve_vault_path(&ok.to_string_lossy(), &root);
-        assert_eq!(inside, Some(ok));
-
-        // Absolute path outside the vault root.
-        let outside = std::env::temp_dir().join("basalt-outside.png");
-        std::fs::write(&outside, [1, 2, 3]).unwrap();
-        assert_eq!(resolve_vault_path(&outside.to_string_lossy(), &root), None);
-
-        // Relative `..` escape.
-        assert_eq!(resolve_vault_path("../basalt-outside.png", &root), None);
-
-        // Nonexistent path inside the vault.
-        assert_eq!(
-            resolve_vault_path(&root.join("missing.png").to_string_lossy(), &root),
-            None
-        );
-
-        let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::remove_file(&outside);
+        assert_eq!(resolve_vault_path("ok.png", root.path()), Some(ok.clone()));
+        assert_eq!(resolve_vault_path(&ok.to_string_lossy(), root.path()), None);
+        assert_eq!(resolve_vault_path("../outside.png", root.path()), None);
+        assert_eq!(resolve_vault_path("missing.png", root.path()), None);
     }
 
     /// Wire-level proof for the ADR-027 media server. The regression this

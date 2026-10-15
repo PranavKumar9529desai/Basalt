@@ -1,7 +1,7 @@
 //! Folder lifecycle commands: create, delete, move, and rename (with wikilink
 //! path rewriting).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::Serialize;
 use tauri::State;
@@ -11,7 +11,7 @@ use crate::error::{AppError, AppResult};
 
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, prune_nested_paths,
-    register_self_writes,
+    register_self_writes, relative_vault_path, resolve_parent_dir, resolve_vault_path,
 };
 use basalt_types::path_utils::resolve_creation_path;
 
@@ -27,14 +27,13 @@ pub use rename::rename_path;
 /// a moved note (tabs are keyed by path for this purpose).
 #[derive(Debug, Serialize)]
 pub struct RenamePathResult {
-    /// Absolute path of the renamed file/folder.
+    /// Vault-relative path of the renamed file/folder.
     pub path: String,
     /// New file/folder name (extension preserved for files).
     pub name: String,
-    /// Absolute path pairs (old → new) of every `.md` document the rename
-    /// moved. Empty for attachment (non-`.md`) renames.
+    /// Vault-relative path pairs (old → new) of every moved `.md` document.
     pub moved: Vec<(String, String)>,
-    /// Absolute paths of notes whose wikilinks were rewritten.
+    /// Vault-relative paths of notes whose wikilinks were rewritten.
     pub updated_files: Vec<String>,
 }
 
@@ -44,16 +43,11 @@ pub fn create_folder(
     parent: Option<String>, // relative folder path inside vault
     state: State<AppState>,
 ) -> AppResult<String> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let vault_root = canonical_vault_path(&state)?;
+    let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
+    let (_, folder_path, _) = resolve_creation_path(&parent_dir, None, &name, true)?;
 
-    let vault_path = Path::new(&vault_path_str);
-
-    let (_, folder_path, _) = resolve_creation_path(vault_path, parent.as_deref(), &name, true)?;
+    ensure_inside_vault(&folder_path, &vault_root)?;
 
     if folder_path.exists() {
         let clean_name = name.trim();
@@ -75,7 +69,7 @@ pub fn create_folder(
     std::fs::create_dir_all(&folder_path)
         .map_err(|e| AppError::Io(format!("failed to create folder: {e}")))?;
 
-    Ok(folder_path.to_string_lossy().to_string())
+    relative_vault_path(&folder_path, &vault_root)
 }
 
 #[tauri::command]
@@ -92,9 +86,8 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
     let mut canonical: Vec<PathBuf> = Vec::new();
     for raw in raw_paths {
-        let abs = basalt_types::path_utils::canonicalize(Path::new(&raw))
+        let abs = resolve_vault_path(&raw, &state)
             .map_err(|e| AppError::Io(format!("invalid path '{raw}': {e}")))?;
-        ensure_inside_vault(&abs, &vault_root)?;
         if !abs.exists() {
             return Err(AppError::Validation(format!(
                 "path does not exist: {}",
@@ -121,31 +114,32 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         for abs in &targets {
             self_write_paths.push(abs.clone());
+            let rel = relative_vault_path(abs, &vault_root)?;
             let mut note_paths = if abs.is_dir() {
-                let abs_str = abs.to_string_lossy().to_string();
-                vault.paths_under(&abs_str)
+                vault.paths_under(&rel)
             } else if abs.extension().and_then(|ext| ext.to_str()) == Some("md") {
-                vec![abs.to_string_lossy().to_string()]
+                vec![rel.clone()]
             } else {
                 Vec::new()
             };
+            if abs.is_dir() {
+                let prefix = format!("{rel}/");
+                for asset in vault.asset_index.all() {
+                    if asset.rel_path == rel || asset.rel_path.starts_with(&prefix) {
+                        self_write_paths.push(vault_root.join(&asset.rel_path));
+                    }
+                }
+            }
             for path in &note_paths {
-                self_write_paths.push(PathBuf::from(path));
+                self_write_paths.push(vault_root.join(path));
             }
             note_paths.retain(|path| path.ends_with(".md"));
             for path in note_paths {
-                let relative = Path::new(&path)
-                    .strip_prefix(&vault_root)
-                    .map_err(|_| {
-                        AppError::Validation("deleted note is outside the vault".to_string())
-                    })?
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                let content = std::fs::read_to_string(&path).map_err(|error| {
+                let content = std::fs::read_to_string(vault_root.join(&path)).map_err(|error| {
                     AppError::Io(format!("failed to read note before deletion: {error}"))
                 })?;
-                deleted_md_paths.push(path);
-                deleted_notes.push((relative, content));
+                deleted_md_paths.push(path.clone());
+                deleted_notes.push((path, content));
             }
         }
     }
@@ -177,14 +171,25 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
             .map_err(|_| AppError::LockPoisoned("vault"))?;
 
         for abs in &targets {
+            let rel = relative_vault_path(abs, &vault_root)?;
             if abs.is_dir() {
-                let abs_str = abs.to_string_lossy().to_string();
-                let to_remove: Vec<String> = vault.paths_under(&abs_str);
-                for path in to_remove {
+                for path in vault.paths_under(&rel) {
                     vault.remove_note(&path);
                 }
+                let prefix = format!("{rel}/");
+                let assets: Vec<String> = vault
+                    .asset_index
+                    .all()
+                    .into_iter()
+                    .filter(|asset| asset.rel_path == rel || asset.rel_path.starts_with(&prefix))
+                    .map(|asset| asset.rel_path)
+                    .collect();
+                for path in assets {
+                    vault.asset_index.remove(&path);
+                }
             } else {
-                vault.remove_note(abs.to_str().unwrap_or_default());
+                vault.remove_note(&rel);
+                vault.asset_index.remove(&rel);
             }
         }
     }

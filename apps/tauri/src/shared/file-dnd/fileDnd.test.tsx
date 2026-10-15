@@ -31,8 +31,7 @@ import type { FlatTreeNode } from "../../features/vault";
 
 const NOTE: FlatTreeNode = {
   name: "intro.md",
-  path: "/vault/intro.md",
-  relPath: "intro.md",
+  path: "intro.md",
   kind: "file",
   depth: 0,
   childCount: 0,

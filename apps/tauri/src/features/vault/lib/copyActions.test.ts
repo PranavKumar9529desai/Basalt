@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCopyAsText } from "./copyActions";
 
-const node = { relPath: "notes/My note.md", name: "My note" };
+const node = { path: "notes/My note.md", name: "My note" };
 
 describe("buildCopyAsText", () => {
   it("wikilink uses the stem path, sans extension", () => {

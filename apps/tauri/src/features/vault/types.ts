@@ -26,15 +26,8 @@ export interface FlatTreeNode {
   /** Display name — last path segment, e.g. `"api.md"` or `"docs"`. */
   name: string;
 
-  /** Absolute path on disk — used for all `invoke()` file commands. */
+  /** Canonical vault-relative path using forward slashes; stable item ID. */
   path: string;
-
-  /**
-   * Path relative to the vault root — used to look up parent folders.
-   * e.g. `"docs/api/intro.md"` or `"docs/api"` for a folder.
-   * Never has a leading slash.
-   */
-  relPath: string;
 
   /** Whether this node is a file or a directory. */
   kind: NodeKind;
@@ -45,11 +38,7 @@ export interface FlatTreeNode {
   /** Number of immediate children. Always 0 for files. */
   childCount: number;
 
-  /**
-   * Indexed leaf kind (`"markdown" | "drawing" | "canvas" | "kanban"`,
-   * ADR-044). `null`/undefined on folders and on `.md` files from a fast
-   * scan — those resolve through the backend, never through the extension.
-   */
+  /** Indexed leaf kind, if available. */
   leafKind?: string | null;
 
   /** Seconds since UNIX epoch of last modification time, if available. */
@@ -61,10 +50,8 @@ export interface FlatTreeNode {
 
 /** Payload carried by a file-tree drag (drop into editor/canvas/other). */
 export interface DraggedFile {
-  /** Absolute path on disk. */
+  /** Canonical vault-relative path using forward slashes. */
   path: string;
-  /** Path relative to the vault root (no leading slash). */
-  relPath: string;
   /** Display name — last path segment, e.g. `"intro.md"`. */
   name: string;
 }
@@ -72,15 +59,11 @@ export interface DraggedFile {
 /** Type of a wikilink/embed target — note or folder. */
 export type LinkTargetType = "note" | "folder";
 
-/** Resolved link target with enough info to open or reveal. */
+/** Resolved vault-relative link target with enough info to open or reveal. */
 export interface LinkTarget {
   type: LinkTargetType;
-  /** Canonical target path: absolute for notes, vault-relative for folders. */
   path: string;
-  /** Display name (last path segment). */
   name: string;
-  /** Vault-relative path without a leading slash. */
-  relPath: string;
 }
 
 /** Returned by `autocomplete_links` — used for wikilink completion only. */
