@@ -2,10 +2,10 @@
 
 **Decision (TL;DR):** Split pane layout as serializable tree: VS Code grid + Obsidian flexibility
 
-**Status:** Accepted (2026-09-04) — **Implementation complete (2026-09-05)**
+**Status:** Accepted (2026-09-04) — **Implemented & Architecture Unified (2026-09)**
 **Date:** 2026-09-04
-**Extends:** ADR-011 (registry-driven workbench), ADR-018 (tab lifecycle and persistence)
-
+**Extends:** [ADR-011](011-registry-driven-workbench.md) (registry-driven workbench), [ADR-018](018-tab-lifecycle-and-persistence.md) (tab lifecycle and persistence)
+**Extended by:** [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-style side docks), [ADR-056](056-workspace-database-redb.md) (transactional workspace persistence with `redb`)
 ## Context
 
 Basalt currently uses a **single-pane tab model**: one `TabPane` object holds all open tabs, rendered as a single `<TabsBar>` + `<Tabs>` column in the workspace grid. This was intentional — ADR-011 Phase 3 explicitly deferred "Layout as serializable tree" until the registry and leaf systems were proven.
@@ -33,10 +33,10 @@ Both Obsidian and VS Code have solved this problem, but they took different arch
 
 ### Hybrid architecture: VS Code's grid model + Obsidian's dock flexibility
 
-**Layer 1: Outer shell** (unchanged)
-The workspace grid (`ribbon | left dock | editor area | right dock`) stays as a simple CSS grid. Side docks remain `SideDock` components with their current behavior.
+**Layer 1: Outer shell**
+The workspace grid (`ribbon | left dock | editor area | right dock`) is composed in `Shell.tsx` as a CSS Grid (`grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr]`). Side docks are generic `SideDock` hosts rendering Obsidian-style `DockGroup`s with icon-only tab strips (ADR-043), with their state (`docks`) managed directly in `TabsState` alongside the central editor split tree.
 
-**Layer 2: Editor area split tree** (new)
+**Layer 2: Editor area split tree**
 Inside the editor area (column 3 of the current workspace grid), we introduce a **recursive split tree** using VS Code's grid model principles:
 
 ```
@@ -67,8 +67,8 @@ interface SplitNode {
   type: "split";
   orientation: "horizontal" | "vertical";
   children: LayoutNode[];
-  // Sizes are proportional (sum = 1.0 within parent)
-  // Stored as flex ratios, not pixels
+  /** Child size fraction within the parent split (0–1 fraction; sum = 1.0). */
+  size?: number;
 }
 
 // Leaf node: contains a tab group (the actual content)
@@ -76,6 +76,8 @@ interface LeafNode {
   id: PaneId;
   type: "leaf";
   tabGroup: TabGroup;
+  /** Child size fraction within the parent split (0–1 fraction; sum = 1.0). */
+  size?: number;
 }
 
 // TabGroup: what TabPane becomes (renamed for clarity)
@@ -87,9 +89,8 @@ interface TabGroup {
 }
 
 type LayoutNode = SplitNode | LeafNode;
-```
 
-### Serialization format (workspace.json v2)
+### Serialization format (workspace.json v2 & WorkspaceDb)
 
 ```json
 {
@@ -98,16 +99,26 @@ type LayoutNode = SplitNode | LeafNode;
     "type": "split",
     "orientation": "vertical",
     "children": [
-      { "type": "leaf", "id": "pane-1", "tabGroup": { "tabIds": [...], "activeTabId": "..." } },
+      { "type": "leaf", "id": "pane-1", "tabGroup": { "tabIds": ["tab-1"], "activeTabId": "tab-1", "previewTabId": null } },
       { "type": "split", "orientation": "horizontal", "children": [
-        { "type": "leaf", "id": "pane-2", "tabGroup": { ... } },
-        { "type": "leaf", "id": "pane-3", "tabGroup": { ... } }
+        { "type": "leaf", "id": "pane-2", "tabGroup": { "tabIds": ["tab-2"], "activeTabId": "tab-2", "previewTabId": null } },
+        { "type": "leaf", "id": "pane-3", "tabGroup": { "tabIds": ["tab-3"], "activeTabId": "tab-3", "previewTabId": null } }
       ]}
     ]
   },
-  "tabs": [...]
+  "activePaneId": "pane-1",
+  "tabs": [...],
+  "docks": {
+    "left": { "collapsed": false, "width": 260, "groups": [...], "tabs": { ... } },
+    "right": { "collapsed": true, "width": 280, "groups": [...], "tabs": { ... } }
+  }
 }
 ```
+
+> Under [ADR-056](056-workspace-database-redb.md), workspace persistence is
+> transactionally committed through `WorkspaceDb` (`.basalt/workspace.redb`),
+> eliminating read-modify-write corruption risks while keeping JSON v2 for
+> migration and export.
 
 ### Store changes (extends current Zustand store)
 
@@ -134,30 +145,49 @@ interface TabsState {
 }
 ```
 
-### Rendering: recursive PaneRenderer
+### Rendering: recursive PaneRenderer & Shell composition
 
 ```tsx
-function PaneRenderer({ node, renderLeaf }) {
+export interface ViewRenderContext {
+  paneId: PaneId;
+  activeTabId: string | null;
+  activeTab: ViewTabInfo | null;
+  markTabDirty: (tabId: string, dirty: boolean) => void;
+}
+
+export function PaneRenderer({ node, renderView }: PaneRendererProps) {
+  const resizeSplit = useTabsStore((state) => state.resizeSplit);
+  const tabDnD = useTabDnD();
+
   if (node.type === "leaf") {
-    return renderLeaf(node.tabGroup);
+    return <LeafPane node={node} renderView={renderView} tabDnD={tabDnD} />;
   }
-  // node.type === "split"
-  const Flex =
-    node.orientation === "vertical" ? VerticalSplit : HorizontalSplit;
+
   return (
-    <Flex>
-      {node.children.map((child, i) => (
-        <PaneRenderer key={child.id} node={child} renderLeaf={renderLeaf} />
+    <SplitPane
+      orientation={node.orientation}
+      sizes={node.children.map((c) => c.size)}
+      onResize={(sizes) => resizeSplit(node.id, sizes)}
+    >
+      {node.children.map((child) => (
+        <PaneRenderer key={child.id} node={child} renderView={renderView} />
       ))}
-    </Flex>
+    </SplitPane>
   );
 }
 ```
 
-`VerticalSplit` / `HorizontalSplit` use CSS `flex` + draggable sash dividers (similar to VS Code's sash model but lightweight — no full `SerializableGrid` widget).
+Inside `Shell.tsx`, `renderView` resolves the active tab's view component from
+`viewRegistry.get(tab.viewType || "markdown")` and composes:
+1. `TabsBar` with `paneId`, drag-and-drop support, and right dock toggle;
+2. `HeaderBandRule` hairline divider;
+3. `LeafHeader` with title and descriptor capabilities (`canRename`, `canToggleMode`);
+4. `ViewServicesProvider` providing decoupled workspace services to `ViewPaneComponent` (or `DeferredView`).
+
+Controlled `SplitPane` renders draggable sash dividers (`SASH_SIZE = 4px`) clamped to
+`MIN_SIZE_PERCENT = 0.15` (15%), normalizing sizes to fractions summing to 1.0.
 
 ### What we adopt from each
-
 **From VS Code:**
 
 - Declarative serialized layout: `{ orientation, children: [{size}] }` tree

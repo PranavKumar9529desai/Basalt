@@ -15,7 +15,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [008](008-obsidian-style-note-creation.md)                 | Obsidian-style instant note creation (no modal, no dialog)                                                            |
 | [009](009-prose-typography-system.md)                      | Prose typography system: Inter, heading scale, editor font wiring                                                     |
 | [010](010-benchmark-infrastructure.md)                     | Criterion benchmark infrastructure; gates at 5k and 25k vault scale                                                   |
-| [011](011-registry-driven-workbench.md)                    | Registry-driven workbench: viewRegistry/leafRegistry/commandService; the architectural spine                          |
+| [011](011-registry-driven-workbench.md)                    | Unified viewRegistry + previewRegistry + commandService; the architectural spine                                      |
 | [012](012-editor-decoration-pipeline.md)                   | Editor decorations via single-pass pipeline (collector → deco)                                                        |
 | [013](013-desktop-tier-performance.md)                     | Desktop-tier performance architecture: <16 ms input, <800 ms TTI                                                      |
 | [014](014-graph-view-architecture.md)                      | Graph view: Rust compute + WebGL2 renderer, WASM force sim                                                            |

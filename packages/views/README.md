@@ -1,130 +1,89 @@
-# @workspace/views — View & Leaf Registries (ADR-011)
+# @workspace/views — Unified View Registry (ADR-011)
 
-Registries that let the shell render its workbench from **registrations, not
-hardcoded imports**. Two kinds of contribution live here, plus the "app
-object" seam leaves read through:
+Registries and services that let the shell render its workbench from
+**registrations, not hardcoded imports**.
 
-- **Views** — side-dock panels (`viewRegistry`, ADR-011 Phase 1, ADR-043
-  side docks)
-- **Leaves** — tab-content kinds (`leafRegistry`, ADR-011 Phase 2)
-- **LeafServices** — `LeafServicesProvider` / `useLeafServices`, the
-  cross-feature seam through which leaves read workbench state without
-  importing feature stores (Obsidian's `app` object role)
+The package exports:
+- **viewRegistry** — single authoritative registry for side-dock panels and central editor panes (`placement: "dock" | "pane" | "both"`)
+- **previewRegistry** — registry for search/switcher modal card previews
+- **ViewServices** — `ViewServicesProvider` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
 
-The registries never import from features — registration happens in the
-shell's explicit boot-time list
-(`apps/tauri/src/app-shell/registrations.ts`), so the set of live
-views/leaves is deterministic.
-
-## When to use which
-
-| Concept  | Registry       | Lines up with       | Where it renders       |
-| -------- | -------------- | ------------------- | ---------------------- |
-| **View** | `viewRegistry` | Sidebar / side dock | `SideDock` (app-shell) |
-| **Leaf** | `leafRegistry` | A tab's content     | `Shell` (app-shell)    |
-
-**Lexicon** (anchored to ADR-011 / VS Code): a _view_ is a side-dock panel
-(file explorer, backlinks); a _leaf_ is the kind of content a tab renders
-(markdown, graph, canvas, drawing, kanban). They are distinct concepts.
+Registration happens in the shell's explicit boot-time list
+(`apps/tauri/src/app-shell/registrations.ts`), making the set of live views
+deterministic.
 
 ## Architecture
 
 ```
 packages/views/
-├── registry.ts           # ViewRegistry + viewRegistry singleton
-├── types.ts              # ViewDescriptor, ViewSide, ViewIconType, ...
-├── leaf-registry.ts      # LeafRegistry + leafRegistry singleton
-├── leaf-types.ts         # LeafDescriptor, LeafProps, LeafTabInfo, ...
-├── leaf-services.tsx     # LeafServices interface + Provider + hook
-├── useDebouncedDocument.ts # shared document-leaf persistence policy
-└── index.ts              # public API barrel (import ONLY from here)
+├── registry/
+│   ├── view-registry.ts     # ViewRegistry + viewRegistry singleton
+│   └── preview-registry.ts  # PreviewRegistry + previewRegistry singleton
+├── types/
+│   ├── descriptor.ts        # ViewDescriptor, ViewSide, ViewPlacement, ...
+│   ├── preview.ts           # PreviewDescriptor, PreviewRenderProps, ...
+│   ├── services.ts          # ViewServices, RenameResult, ...
+│   └── view-props.ts        # ViewProps, ViewTabInfo, ...
+├── services/
+│   ├── ViewServicesContext.ts
+│   ├── ViewServicesProvider.tsx
+│   └── useViewServices.ts   # useViewServices() hook
+├── hooks/
+│   ├── useCachedPreview.ts
+│   └── useDebouncedDocument.ts # shared document-leaf persistence policy
+└── index.ts                 # public API barrel (import ONLY from here)
 ```
 
-Both registries follow the `@workspace/commands` pattern: providers
-register by string key; consumers look up by string key.
+## ViewRegistry
 
-## ViewRegistry (side docks)
+All workbench surfaces (docks and central editor panes) register into `viewRegistry`.
 
 ```ts
 import { viewRegistry } from "@workspace/views";
 
+// Dock view registration
 viewRegistry.register({
-  type: "file-explorer", // stable unique id
-  name: "Files", // human-readable, shown in tab switchers/tooltips
-  icon: IconFolder, // Tabler-icon compatible
-  side: "left", // "left" | "right"
-  component: FileExplorer, // self-contained; reads app context
-  // headerActions?: rendered in the dock header while active
-  // closable?: boolean (default true), defaultOpen?: boolean (default true),
-  // dockable?: ViewSide[], canPin?: boolean (default true),
-  // keepAlive?: boolean (default true)
+  type: "file-explorer",
+  name: "Files",
+  icon: IconFolder,
+  placement: "both",
+  side: "left",
+  component: FileExplorerView,
 });
-```
 
-API: `register(view)` (warns + overwrites duplicates), `unregister(type)`,
-`get(type)`, `getBySide(side)` (all views for a side, registration order),
-`getAll()`. `SideDock` renders `viewRegistry.getBySide(side)`; `Shell`'s
-`DockGroup` looks up views by `viewType` and honors `keepAlive === false`
-(unmount hidden tabs).
-
-`ViewDescriptor` fields: required `type`, `name`, `icon`
-(`ViewIconType = ComponentType<{size?, stroke?}>`, Tabler icons match),
-`side` (`"left" | "right"`), `component: ComponentType<Record<string, never>>`;
-optional `headerActions` (`ViewHeaderActionsType`), `closable`,
-`defaultOpen`, `dockable` (`ViewSide[]`, defaults to `[side]`; cross-dock
-drag lands in Phase 3+), `canPin`, `keepAlive` — all five booleans default
-to `true` and are consulted by the dock per ADR-043 (close affordance, boot
-defaults only when no persisted layout exists, pin affordance, keep-mounted
-behind hidden tabs). See [ADR-043](../../../docs/adr/043-obsidian-style-side-dock.md).
-
-## LeafRegistry (tab content)
-
-```ts
-import { leafRegistry } from "@workspace/views";
-
-leafRegistry.register({
+// Central editor pane leaf registration
+viewRegistry.register({
   type: "markdown",
   name: "Markdown",
-  icon: IconFileText, // optional
+  icon: IconFileText,
+  placement: "both",
   extensions: [".md", ".markdown"],
-  component: EditorView, // ComponentType<LeafProps>
+  component: MarkdownLeaf,
+  canRename: true,
+  canToggleMode: true,
 });
 ```
 
-API: `register(leaf)` (warns + overwrites duplicates), `unregister(type)`,
-`get(type)`, `leafTypeForPath(path)` (resolve a path to a leaf type via its
-`extensions`; **longest extension match wins**, case-insensitive; `null`
-when nothing matches), `getAll()`. Tabs carry a `leafType` resolved at
-creation time — app-shell's `useLeafServices` (shared/resolveLeafType.ts,
-ADR-044) consumes the indexed `leafKind` payload when provided (zero IO),
-otherwise `leafTypeForPath` with backend resolution as judge for `.md`
-paths; always resolves, falling back to `"markdown"`.
+### ViewDescriptor fields
 
-`LeafDescriptor` fields: `type`, `name`, optional `icon`, `extensions`,
-`component: ComponentType<LeafProps>` where
-`LeafProps = { tab: LeafTabInfo; paneId: string }`.
+- `type`: unique stable id (e.g. `"file-explorer"`, `"markdown"`, `"canvas"`, `"drawing"`).
+- `name`: human-readable title shown in tab switchers, tooltips, and headers.
+- `icon`: optional `ViewIconType` (`ComponentType<{ size?, stroke?, className? }>`).
+- `placement`: `"dock" | "pane" | "both"` (defaults to `"both"`).
+- `side`: `"left" | "right"` (default side if mounted in a dock).
+- `extensions`: file extensions handled by this view in the editor pane (e.g. `[".md", ".markdown"]`, `[".canvas"]`).
+- `component`: React component accepting `ViewProps` (pane tabs) or empty props (dock views).
+- `canRename`: boolean flag enabling rename affordance in `LeafHeader`.
+- `canToggleMode`: boolean flag enabling edit/reading mode toggle in `LeafHeader`.
+- `canPin`: boolean flag (dock tab pin affordance).
+- `keepAlive`: boolean flag (whether hidden dock tab stays mounted via CSS).
+- `closable`: boolean flag (whether dock tab is closable via right-click).
+- `defaultOpen`: boolean flag (participates in boot-time dock defaults).
 
-`LeafTabInfo` is the minimal structural tab info passed to a leaf (`id`,
-`path`, `title`, optional `leafType`, `viewMode: "edit" | "reading"`, and
-transient `line`/`focusOnOpen`/`renameOnOpen`). The tabs feature's
-`TabModel` is assignable to it.
+## ViewServices — decoupled workbench state
 
-### LeafProps example
-
-```ts
-function EditorView({ tab, paneId }: LeafProps) {
-  const services = useLeafServices();
-  // tab.id / tab.path / tab.title ...
-  // paneId: register per-pane singletons against this pane's lifecycle
-}
-```
-
-## LeafServices — the app object for leaves
-
-Leaves stay decoupled from feature stores by reading only through
-`useLeafServices()`, provided by `<LeafServicesProvider services={...}>`
-(wrapped around leaf content by `Shell`). Its role is Obsidian's `app`
-object.
+Views and editor leaves stay decoupled from feature stores by reading only through
+`useViewServices()`, provided by `<ViewServicesProvider services={...}>`.
 
 Required members:
 
@@ -141,8 +100,7 @@ Required members:
 | `openPinned(note, opts?)`   | Open a note as a pinned (non-preview) tab; returns tab id. `opts.activate?`                                             |
 | `renameNote(tab, newName)`  | Rename the note behind a tab; returns `Promise<RenameResult>` (repoints path/title, refreshes tree, rewrites wikilinks) |
 
-Optional members — leaves MUST tolerate their absence (`resolveLeafType`
-excepted: the shell always provides it; only unit tests may omit services):
+Optional members:
 
 | Member                             | Purpose                                                                                                                                                                                   |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -155,17 +113,17 @@ excepted: the shell always provides it; only unit tests may omit services):
 | `readPasteImage()`                 | Read an image from the OS clipboard (`Promise<PastedImageData \| null>`), drawing-canvas paste fallback (ADR-041)                                                                         |
 
 ```ts
-function useLeafServices(): LeafServices {
-  const services = useContext(LeafServicesContext);
+function useViewServices(): ViewServices {
+  const services = useContext(ViewServicesContext);
   if (!services)
-    throw new Error("useLeafServices must be used within LeafServicesProvider");
+    throw new Error("useViewServices must be used within ViewServicesProvider");
   return services;
 }
 ```
 
-The shell builds the stable `LeafServices` bag in
-`apps/tauri/src/app-shell/features/tabs/hooks/useLeafServices.ts`; identity
-is memoized so leaves never re-render on keystrokes.
+The shell builds the stable `ViewServices` bag in
+`apps/tauri/src/shared/useViewServices.ts`; identity is memoized so views
+never re-render on keystrokes.
 
 ## useDebouncedDocument — shared document-leaf persistence (ADR-028)
 
@@ -195,37 +153,30 @@ const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
 });
 ```
 
-`useLeafServices` is tolerated as absent (isolated unit tests) — the hook
+`useViewServices` is tolerated as absent (isolated unit tests) — the hook
 works without a provider. See
 [ADR-028](../../../docs/adr/028-infinite-canvas.md).
 
 ## Adding a new panel or leaf
 
-1. Implement the component (view: `ComponentType<Record<string, never>>`
-   reading `useAppContext()`/stores; leaf: `ComponentType<LeafProps>`).
+1. Implement the component (view: `ComponentType<ViewProps>` or `ComponentType<Record<string, never>>`).
 2. Register it in `apps/tauri/src/app-shell/registrations.ts`:
-   `viewRegistry.register(...)` or `leafRegistry.register(...)` (lazy-load
-   heavy leaves via `React.lazy`).
-3. Done — no shell surgery. New features and future plugins use the
+   `viewRegistry.register(...)` (lazy-load heavy leaves via `React.lazy`).
+3. Done — no shell surgery. First-party features and future plugins use the
    identical registration path.
 
 ## Barrel exports (`src/index.ts`)
 
-Values: `ViewRegistry`, `viewRegistry`, `LeafRegistry`, `leafRegistry`,
-`LeafServicesProvider`, `useLeafServices`, `useDebouncedDocument`.
+Values: `ViewRegistry`, `viewRegistry`, `PreviewRegistry`, `previewRegistry`,
+`ViewServicesContext`, `ViewServicesProvider`, `useViewServices`, `useCachedPreview`,
+`useDebouncedDocument`, `useDocumentModel`.
 
-Types: `ViewDescriptor`, `ViewSide`, `ViewIconType`, `ViewHeaderActionsType`,
-`LeafDescriptor`, `LeafProps`, `LeafTabInfo`, `LeafServices`,
-`RenameResult`, `PastedImageData`, `UseDebouncedDocumentOptions`.
+Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
+`ViewHeaderActionsType`, `ViewComponent`, `ViewProps`, `ViewTabInfo`,
+`ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
+`PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.
 
-- `RenameResult` = `{ ok: true; path } | { ok: false; error }` — result of
-  a leaf-initiated inline-title rename.
-- `PastedImageData` = `{ kind: "encoded"; mime; data }` (real compressed
-  bytes) or `{ kind: "rgba"; mime; data; width; height }` (planar RGBA to be
-  re-encoded by the caller) — clipboard images whose native paste event
-  carries none (ADR-041).
-- `UseDebouncedDocumentOptions<T>` = `{ tab, debounceMs?, serialize, persist }`.
-- ADRs: [018](../../../docs/adr/011-registry-driven-workbench.md),
-  [051](../../../docs/adr/043-obsidian-style-side-dock.md),
-  [052](../../../docs/adr/044-leaf-kind-resolution.md),
-  [049](../../../docs/adr/041-clipboard-service-architecture.md).
+Related ADRs: [011](../../../docs/adr/011-registry-driven-workbench.md),
+[025](../../../docs/adr/025-split-pane-layout-tree.md),
+[043](../../../docs/adr/043-obsidian-style-side-dock.md),
+[044](../../../docs/adr/044-leaf-kind-resolution.md).
