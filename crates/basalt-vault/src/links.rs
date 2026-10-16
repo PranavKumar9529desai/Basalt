@@ -10,11 +10,11 @@
 //! `[[folder/Note]]`).
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
 use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
-use basalt_types::stem_lower;
+use basalt_types::{stem_lower, VaultPath};
 use serde::Serialize;
 
 use crate::vault::Vault;
@@ -101,6 +101,15 @@ impl Vault {
     /// (line number + excerpt) inside each source note. Reads source files
     /// from disk — the graph keeps metadata, not content.
     pub fn backlink_contexts(&self, path: &str) -> Vec<BacklinkContext> {
+        self.backlink_contexts_with_root(path, None)
+    }
+
+    /// Like [`Vault::backlink_contexts`], but resolves relative paths against `vault_root`.
+    pub fn backlink_contexts_with_root(
+        &self,
+        path: &str,
+        vault_root: Option<&Path>,
+    ) -> Vec<BacklinkContext> {
         let aliases: Vec<String> = self
             .metadata(path)
             .map(|m| m.aliases.clone())
@@ -109,7 +118,13 @@ impl Vault {
         self.backlink_sources(path)
             .into_iter()
             .filter_map(|src| {
-                let content = std::fs::read_to_string(&src).ok()?;
+                let fs_path = match (vault_root, VaultPath::new(&src)) {
+                    (Some(root), Ok(vp)) => vp.to_fs_path(root),
+                    _ => PathBuf::from(&src),
+                };
+                let content = std::fs::read_to_string(&fs_path)
+                    .or_else(|_| std::fs::read_to_string(&src))
+                    .ok()?;
                 let mentions = mention_lines(&content, path, &aliases);
                 let name = Path::new(&src)
                     .file_name()
@@ -126,7 +141,9 @@ impl Vault {
     }
     /// Collect all forward links from notes whose target does not resolve to any existing note.
     /// Returns: HashMap<source_abs_path, HashMap<target, count>>
-    pub fn unresolved_links(&self) -> std::collections::HashMap<String, std::collections::HashMap<String, usize>> {
+    pub fn unresolved_links(
+        &self,
+    ) -> std::collections::HashMap<String, std::collections::HashMap<String, usize>> {
         let mut unresolved = std::collections::HashMap::new();
         for (_, src_path, meta) in self.notes() {
             let mut file_unresolved = std::collections::HashMap::new();
@@ -183,6 +200,16 @@ impl Vault {
         path: &str,
         candidate_paths: &[String],
     ) -> Vec<BacklinkContext> {
+        self.unlinked_mentions_with_root(path, candidate_paths, None)
+    }
+
+    /// Search only indexed candidate files, then verify the actual source text.
+    pub fn unlinked_mentions_with_root(
+        &self,
+        path: &str,
+        candidate_paths: &[String],
+        vault_root: Option<&Path>,
+    ) -> Vec<BacklinkContext> {
         let terms = self.unlinked_mention_terms(path);
         if terms.is_empty() {
             return Vec::new();
@@ -193,7 +220,13 @@ impl Vault {
             if src_path == path || self.metadata(src_path).is_none() {
                 continue;
             }
-            if let Ok(content) = std::fs::read_to_string(src_path) {
+            let fs_path = match (vault_root, VaultPath::new(src_path)) {
+                (Some(root), Ok(vp)) => vp.to_fs_path(root),
+                _ => PathBuf::from(src_path),
+            };
+            let content_res = std::fs::read_to_string(&fs_path)
+                .or_else(|_| std::fs::read_to_string(src_path));
+            if let Ok(content) = content_res {
                 let mentions = unlinked_mention_lines(&content, &terms);
                 if !mentions.is_empty() {
                     let name = Path::new(src_path)
@@ -597,7 +630,10 @@ mod tests {
     fn test_unlinked_mentions_finds_plain_text_occurrences() {
         let (_dir, vault) = fixture(&[
             ("target.md", "# Target Note"),
-            ("mentioner.md", "Here we mention target in prose without brackets."),
+            (
+                "mentioner.md",
+                "Here we mention target in prose without brackets.",
+            ),
             ("already_linked.md", "Here is a [[target]] link."),
         ]);
         let target_path = _dir.join("target.md").to_str().unwrap().to_string();
@@ -634,7 +670,10 @@ mod tests {
             .find(|entry| entry.path == source)
             .and_then(|entry| entry.mentions.into_iter().next());
 
-        assert_eq!(mention.and_then(|item| item.match_text), Some("Target".into()));
+        assert_eq!(
+            mention.and_then(|item| item.match_text),
+            Some("Target".into())
+        );
     }
 
     #[test]

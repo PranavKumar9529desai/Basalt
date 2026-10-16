@@ -42,13 +42,24 @@ pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<Back
         return Ok(Vec::new());
     }
     let abs = resolve_md_path(&path, &state)?;
-    let abs_str = abs.to_str().unwrap_or_default();
+    let vault_root = canonical_vault_path(&state)?;
+    let rel_path = basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| path.clone());
     let vault = state
         .vault
         .read()
         .map_err(|_| AppError::LockPoisoned("vault"))?;
 
-    Ok(vault.backlink_contexts(abs_str))
+    let abs_str = abs.to_str().unwrap_or_default();
+    let contexts = vault.backlink_contexts_with_root(&rel_path, Some(&vault_root));
+    if contexts.is_empty() && rel_path != abs_str {
+        let legacy = vault.backlink_contexts_with_root(abs_str, Some(&vault_root));
+        if !legacy.is_empty() {
+            return Ok(legacy);
+        }
+    }
+    Ok(contexts)
 }
 
 #[derive(Serialize)]

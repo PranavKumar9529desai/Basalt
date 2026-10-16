@@ -267,3 +267,39 @@ fn rename_kanban_file_preserves_extension() {
         "old kanban removed"
     );
 }
+
+#[test]
+fn rename_with_relative_vault_paths_rewrites_wikilinks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let p_a = root.join("notes/a.md");
+    let p_b = root.join("notes/b.md");
+    std::fs::create_dir_all(root.join("notes")).unwrap();
+    std::fs::write(&p_a, "Link to [[b]] here.\n").unwrap();
+    std::fs::write(&p_b, "# Target note\n").unwrap();
+
+    let state = AppState::default();
+    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    state
+        .vault
+        .write()
+        .unwrap()
+        .add_note("notes/a.md", "Link to [[b]] here.\n");
+    state
+        .vault
+        .write()
+        .unwrap()
+        .add_note("notes/b.md", "# Target note\n");
+
+    let res = rename_note_impl("notes/b.md", "renamed_target", &state, None).unwrap();
+    assert_eq!(res.name, "renamed_target");
+    assert_eq!(res.path, "notes/renamed_target.md");
+    assert!(root.join("notes/renamed_target.md").exists());
+    assert!(!root.join("notes/b.md").exists());
+
+    let a_content = std::fs::read_to_string(&p_a).unwrap();
+    assert!(
+        a_content.contains("[[renamed_target]]"),
+        "wikilink in relative note was rewritten"
+    );
+}

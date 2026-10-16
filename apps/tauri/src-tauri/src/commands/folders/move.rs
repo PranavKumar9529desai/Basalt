@@ -1,6 +1,6 @@
 //! Move paths: `move_paths` (with vault cache + search index updates).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use tauri::State;
 
@@ -10,7 +10,7 @@ use crate::error::{AppError, AppResult};
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
 };
-
+use basalt_types::VaultPath;
 #[tauri::command]
 pub fn move_paths(
     source_paths: Vec<String>,
@@ -46,10 +46,13 @@ pub fn move_paths(
 
     let mut source_pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
     for raw_source in &source_paths {
-        let source = basalt_types::path_utils::canonicalize(Path::new(raw_source))
+        let source_candidate = match VaultPath::new(raw_source) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(raw_source),
+        };
+        let source = basalt_types::path_utils::canonicalize(&source_candidate)
             .map_err(|e| AppError::Io(format!("invalid source path '{raw_source}': {e}")))?;
         ensure_inside_vault(&source, &vault_root)?;
-
         if source == destination_path {
             return Err(AppError::Validation(
                 "cannot move an item into itself".to_string(),
@@ -90,14 +93,33 @@ pub fn move_paths(
         self_write_paths.push(source.clone());
         self_write_paths.push(destination_item.clone());
         if source.is_dir() {
-            let prefix = format!("{}/", source.to_string_lossy());
             let vault = state
                 .vault
                 .read()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            for old_path in vault.paths_under(&source.to_string_lossy()) {
-                let suffix = old_path.trim_start_matches(&prefix).to_string();
-                self_write_paths.push(PathBuf::from(&old_path));
+            let old_rel = VaultPath::from_fs_path(&vault_root, source)
+                .map(|v| v.into_inner())
+                .unwrap_or_else(|_| source.to_string_lossy().to_string());
+            let prefix_rel = format!("{old_rel}/");
+            let prefix_abs = format!("{}/", source.to_string_lossy());
+            let found_paths: Vec<String> = vault
+                .paths_under(&old_rel)
+                .into_iter()
+                .chain(vault.paths_under(&source.to_string_lossy()))
+                .collect();
+            drop(vault);
+
+            for old_path in found_paths {
+                let suffix = if old_path.starts_with(&prefix_rel) {
+                    old_path.trim_start_matches(&prefix_rel).to_string()
+                } else {
+                    old_path.trim_start_matches(&prefix_abs).to_string()
+                };
+                let old_fs = match VaultPath::new(&old_path) {
+                    Ok(vp) => vp.to_fs_path(&vault_root),
+                    Err(_) => PathBuf::from(&old_path),
+                };
+                self_write_paths.push(old_fs);
                 self_write_paths.push(destination_item.join(&suffix));
             }
         }
@@ -110,41 +132,41 @@ pub fn move_paths(
     }
 
     // Pre-read all file content outside the vault write lock.
-    let updates: Vec<(String, String)> = source_pairs
-        .iter()
-        .map(|(src, dst)| {
-            (
-                src.to_string_lossy().to_string(),
-                dst.to_string_lossy().to_string(),
-            )
-        })
-        .collect();
-
     let mut file_ops: Vec<(String, String, Option<String>)> = Vec::new();
-    for (source_str, destination_str) in &updates {
-        if source_str.ends_with(".md") {
-            let content = std::fs::read_to_string(destination_str).ok();
-            file_ops.push((source_str.clone(), destination_str.clone(), content));
-        } else {
-            // Read vault under a shared read lock to find folder descendants.
-            let prefix = format!("{source_str}/");
+    for (src, dst) in &source_pairs {
+        let src_rel = VaultPath::from_fs_path(&vault_root, src)
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| src.to_string_lossy().to_string());
+        let dst_rel = VaultPath::from_fs_path(&vault_root, dst)
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| dst.to_string_lossy().to_string());
+
+        if src.is_file() {
+            let content = std::fs::read_to_string(dst).ok();
+            file_ops.push((src_rel, dst_rel, content));
+        } else if src.is_dir() {
+            let prefix_rel = format!("{src_rel}/");
+            let prefix_abs = format!("{}/", src.to_string_lossy());
             let vault = state
                 .vault
                 .read()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            let pairs: Vec<(String, String)> = vault
-                .paths_under(source_str)
+            let found_paths: Vec<String> = vault
+                .paths_under(&src_rel)
                 .into_iter()
-                .map(|old_path| {
-                    let suffix = old_path.trim_start_matches(&prefix).to_string();
-                    let new_path = format!("{destination_str}/{suffix}");
-                    (old_path, new_path)
-                })
+                .chain(vault.paths_under(&src.to_string_lossy()))
                 .collect();
             drop(vault);
 
-            for (old_path, new_path) in pairs {
-                let content = std::fs::read_to_string(&new_path).ok();
+            for old_path in found_paths {
+                let suffix = if old_path.starts_with(&prefix_rel) {
+                    old_path.trim_start_matches(&prefix_rel).to_string()
+                } else {
+                    old_path.trim_start_matches(&prefix_abs).to_string()
+                };
+                let new_path = format!("{dst_rel}/{suffix}");
+                let new_fs = dst.join(&suffix);
+                let content = std::fs::read_to_string(&new_fs).ok();
                 file_ops.push((old_path, new_path, content));
             }
         }

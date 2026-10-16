@@ -10,9 +10,11 @@ use crate::error::{AppError, AppResult};
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    index_remove, index_upsert, register_self_writes, resolve_md_path, validate_name,
+    canonical_vault_path, index_remove, index_upsert, register_self_writes, resolve_md_path,
+    validate_name,
 };
 use basalt_parser::{rewrite_wikilinks, NoteRename};
+use basalt_types::VaultPath;
 
 /// Normalize and validate a user-supplied note name (a stem — no path).
 /// Strips a trailing `.md`/`.markdown`, trims, and rejects directory
@@ -72,7 +74,6 @@ fn rename_note_impl(
     state: &AppState,
     settings: Option<&std::collections::HashMap<String, serde_json::Value>>,
 ) -> AppResult<RenameNoteResult> {
-
     let old_abs = resolve_md_path(path, state)?;
 
     let new_stem = sanitize_name(new_name)?;
@@ -130,16 +131,24 @@ fn rename_note_impl(
     let rename = NoteRename::new(old_stem, &new_stem);
     let old_path_str = old_abs.to_string_lossy().to_string();
     let new_path_str = new_abs.to_string_lossy().to_string();
+    let vault_root = canonical_vault_path(state)?;
+    let old_rel = VaultPath::from_fs_path(&vault_root, &old_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| old_path_str.clone());
+    let new_rel = VaultPath::from_fs_path(&vault_root, &new_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| new_path_str.clone());
 
     // 1. Candidate notes: every cached note whose links resolve to the old
     //    note (mirrors the graph resolver's normalized forms), plus the note
     //    itself so self-links are rewritten too.
     let mut candidates: Vec<String> = Vec::new();
-    {
+    let preferred_key = {
         let vault = state
             .vault
             .read()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let is_relative_in_vault = vault.note_paths().iter().any(|p| p == &old_rel);
         for path_str in vault.note_paths() {
             if !basalt_types::is_note_path(std::path::Path::new(&path_str)) {
                 continue;
@@ -148,16 +157,25 @@ fn rename_note_impl(
                 .metadata(&path_str)
                 .map(|meta| meta.links.iter().any(|t| rename.matches(t)))
                 .unwrap_or(false);
-            if path_str == old_path_str || links_match {
+            if path_str == old_path_str || path_str == old_rel || links_match {
                 candidates.push(path_str);
             }
         }
-    }
+        if is_relative_in_vault {
+            new_rel
+        } else {
+            new_path_str.clone()
+        }
+    };
 
     // 2. Self-writes BEFORE the rename so the watcher observes no transitions.
     let mut self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
     for c in &candidates {
-        self_write_paths.push(PathBuf::from(c));
+        let fs = match VaultPath::new(c) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(c),
+        };
+        self_write_paths.push(fs);
     }
     register_self_writes(state, &self_write_paths);
 
@@ -170,10 +188,15 @@ fn rename_note_impl(
     let mut rewritten: Vec<(String, String)> = Vec::new();
     let mut updated_files: Vec<String> = Vec::new();
     for c in &candidates {
-        let disk = if *c == old_path_str {
-            new_abs.clone()
+        let is_target = *c == old_path_str || *c == old_rel;
+        let (disk, key) = if is_target {
+            (new_abs.clone(), preferred_key.clone())
         } else {
-            PathBuf::from(c)
+            let fs = match VaultPath::new(c) {
+                Ok(vp) => vp.to_fs_path(&vault_root),
+                Err(_) => PathBuf::from(c),
+            };
+            (fs, c.clone())
         };
         let Ok(content) = std::fs::read_to_string(&disk) else {
             continue;
@@ -183,17 +206,12 @@ fn rename_note_impl(
             std::fs::write(&disk, &next)
                 .map_err(|e| AppError::Io(format!("failed to update '{c}': {e}")))?;
         }
-        let key = if *c == old_path_str {
-            new_path_str.clone()
-        } else {
-            c.clone()
-        };
         if next != content {
             updated_files.push(key.clone());
         }
         // Re-index the renamed note even when its text is untouched (new
         // path); only re-index other candidates when they actually changed.
-        if *c == old_path_str || next != content {
+        if is_target || next != content {
             rewritten.push((key, next));
         }
     }
@@ -210,6 +228,7 @@ fn rename_note_impl(
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         vault.remove_note(&old_path_str);
+        vault.remove_note(&old_rel);
         for (p, content) in &rewritten {
             vault.add_note(p, content);
         }
@@ -217,12 +236,13 @@ fn rename_note_impl(
 
     // 7. Search index: remove the old path, upsert every rewritten doc.
     index_remove(state, &old_path_str);
+    index_remove(state, &old_rel);
     for (p, content) in &rewritten {
         index_upsert(state, p, content);
     }
 
     Ok(RenameNoteResult {
-        path: new_path_str,
+        path: preferred_key,
         name: new_stem,
         updated_files,
     })

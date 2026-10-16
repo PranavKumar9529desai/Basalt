@@ -254,7 +254,8 @@ fn reorganize_assets_impl(
             if let Some(old_info) = vault.asset_index.remove(&mv.old_path) {
                 let mut updated = old_info;
                 updated.path = mv.new_path.clone();
-                updated.file_name = mv.new_abs
+                updated.file_name = mv
+                    .new_abs
                     .file_name()
                     .and_then(|s| s.to_str())
                     .unwrap_or(&updated.file_name)
@@ -284,9 +285,12 @@ fn reorganize_assets_impl(
         for (old_path, new_path) in &moved_pairs {
             let old_target = strip_asset_ext(Path::new(old_path));
             let new_target = strip_asset_ext(Path::new(new_path));
-
             for note_path in &candidates {
-                let Ok(content) = std::fs::read_to_string(note_path) else {
+                let note_fs = match basalt_types::VaultPath::new(note_path) {
+                    Ok(vp) => vp.to_fs_path(&vault_root),
+                    Err(_) => PathBuf::from(note_path),
+                };
+                let Ok(content) = std::fs::read_to_string(&note_fs) else {
                     continue;
                 };
                 if !content.contains(old_target.as_ref()) {
@@ -299,8 +303,8 @@ fn reorganize_assets_impl(
                 if next == content {
                     continue;
                 }
-                register_self_writes(state, &[PathBuf::from(note_path)]);
-                if std::fs::write(note_path, &next).is_ok() {
+                register_self_writes(state, std::slice::from_ref(&note_fs));
+                if std::fs::write(&note_fs, &next).is_ok() {
                     embeds_rewritten += 1;
                 }
             }

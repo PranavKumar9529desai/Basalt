@@ -1,7 +1,7 @@
 //! Rename folders and attachments: `rename_path` (with wikilink path
 //! rewriting).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use tauri::State;
 
@@ -14,6 +14,7 @@ use super::common::{
 };
 use super::RenamePathResult;
 use basalt_parser::{rewrite_wikilinks_path, PathRename};
+use basalt_types::VaultPath;
 
 #[path = "move_rename_tests.rs"]
 #[cfg(test)]
@@ -44,7 +45,11 @@ pub fn rename_path(
 fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<RenamePathResult> {
     let vault_root = canonical_vault_path(state)?;
 
-    let old_abs = basalt_types::path_utils::canonicalize(Path::new(path))
+    let old_candidate = match VaultPath::new(path) {
+        Ok(vp) => vp.to_fs_path(&vault_root),
+        Err(_) => PathBuf::from(path),
+    };
+    let old_abs = basalt_types::path_utils::canonicalize(&old_candidate)
         .map_err(|e| AppError::Io(format!("invalid path '{path}': {e}")))?;
     ensure_inside_vault(&old_abs, &vault_root)?;
     if !old_abs.exists() {
@@ -87,18 +92,31 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     let old_str = old_abs.to_string_lossy().to_string();
     let new_str = new_abs.to_string_lossy().to_string();
+    let old_rel = VaultPath::from_fs_path(&vault_root, &old_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| old_str.clone());
+    let new_rel = VaultPath::from_fs_path(&vault_root, &new_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| new_str.clone());
 
-    // Every moved `.md` document (old → new absolute pair).
+    // Every moved `.md` document (old → new pair).
     let mut descendants: Vec<(String, String)> = Vec::new();
     if is_folder {
-        let prefix = format!("{old_str}/");
+        let prefix_abs = format!("{old_str}/");
+        let prefix_rel = format!("{old_rel}/");
         let vault = state
             .vault
             .read()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        for p in vault.paths_under(&old_str) {
-            let suffix = p.trim_start_matches(&prefix).to_string();
-            descendants.push((p, format!("{new_str}/{suffix}")));
+        let found = vault.paths_under(&old_rel).into_iter().chain(vault.paths_under(&old_str));
+        for p in found {
+            if p.starts_with(&prefix_rel) {
+                let suffix = p.trim_start_matches(&prefix_rel).to_string();
+                descendants.push((p, format!("{new_rel}/{suffix}")));
+            } else if p.starts_with(&prefix_abs) {
+                let suffix = p.trim_start_matches(&prefix_abs).to_string();
+                descendants.push((p, format!("{new_str}/{suffix}")));
+            }
         }
     }
 
@@ -106,8 +124,16 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     //    every descendant transition.
     let mut self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
     for (old_d, new_d) in &descendants {
-        self_write_paths.push(PathBuf::from(old_d));
-        self_write_paths.push(PathBuf::from(new_d));
+        let old_fs = match VaultPath::new(old_d) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(old_d),
+        };
+        let new_fs = match VaultPath::new(new_d) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(new_d),
+        };
+        self_write_paths.push(old_fs);
+        self_write_paths.push(new_fs);
     }
     register_self_writes(state, &self_write_paths);
 
@@ -117,7 +143,7 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     if !is_folder {
         return Ok(RenamePathResult {
-            path: new_str,
+            path: new_rel,
             name: target,
             moved: Vec::new(),
             updated_files: Vec::new(),
@@ -159,12 +185,16 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             .find(|(old_d, _)| old_d == c)
             .map(|(_, new_d)| new_d.clone())
             .unwrap_or_else(|| c.clone());
-        let Ok(content) = std::fs::read_to_string(&disk) else {
+        let disk_fs = match VaultPath::new(&disk) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(&disk),
+        };
+        let Ok(content) = std::fs::read_to_string(&disk_fs) else {
             continue;
         };
         let next = rewrite_wikilinks_path(&content, &path_rename);
         if next != content {
-            std::fs::write(&disk, &next)
+            std::fs::write(&disk_fs, &next)
                 .map_err(|e| AppError::Io(format!("failed to update '{disk}': {e}")))?;
             updated_files.push(disk.clone());
             rewritten.push((disk, next));
@@ -179,7 +209,11 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         let content = if let Some((_, next)) = rewritten.iter().find(|(p, _)| p == new_d) {
             next.clone()
         } else {
-            std::fs::read_to_string(new_d).unwrap_or_default()
+            let new_fs = match VaultPath::new(new_d) {
+                Ok(vp) => vp.to_fs_path(&vault_root),
+                Err(_) => PathBuf::from(new_d),
+            };
+            std::fs::read_to_string(&new_fs).unwrap_or_default()
         };
         contents.push((old_d.clone(), new_d.clone(), content));
     }
@@ -203,7 +237,7 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     }
 
     Ok(RenamePathResult {
-        path: new_str,
+        path: new_rel,
         name: target,
         moved: descendants,
         updated_files,

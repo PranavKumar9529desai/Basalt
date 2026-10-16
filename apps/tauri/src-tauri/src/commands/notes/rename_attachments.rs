@@ -135,7 +135,11 @@ pub(super) fn rename_attachments_for_note(
             let replacement = format!("![[{}", new_target);
 
             for note_path in &candidates {
-                let Ok(content) = std::fs::read_to_string(note_path) else {
+                let note_fs = match basalt_types::VaultPath::new(note_path) {
+                    Ok(vp) => vp.to_fs_path(&vault_root),
+                    Err(_) => std::path::PathBuf::from(note_path),
+                };
+                let Ok(content) = std::fs::read_to_string(&note_fs) else {
                     continue;
                 };
                 if !content.contains(&needle) {
@@ -145,8 +149,8 @@ pub(super) fn rename_attachments_for_note(
                 if next == content {
                     continue;
                 }
-                register_self_writes(state, &[std::path::PathBuf::from(note_path)]);
-                std::fs::write(note_path, &next).map_err(|e| {
+                register_self_writes(state, std::slice::from_ref(&note_fs));
+                std::fs::write(&note_fs, &next).map_err(|e| {
                     AppError::Io(format!("failed to update embeds in '{note_path}': {e}"))
                 })?;
             }

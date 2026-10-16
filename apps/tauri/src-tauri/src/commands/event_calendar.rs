@@ -8,8 +8,10 @@ use serde::Serialize;
 use tauri::State;
 
 use super::common::{
-    index_upsert, register_self_writes, resolve_parent_dir, resolve_vault_path, write_markdown_note,
+    canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,
+    resolve_vault_path, write_markdown_note,
 };
+use basalt_types::VaultPath;
 use super::kanban::atomic_write_file;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -83,18 +85,24 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
         return Err(AppError::Io(format!("failed to write calendar: {e}")));
     }
 
-    let abs_str = abs.to_string_lossy().to_string();
+    let vault_root = canonical_vault_path(state)?;
+    let relative_path = match VaultPath::new(path) {
+        Ok(v) => v.into_inner(),
+        Err(_) => VaultPath::from_fs_path(&vault_root, &abs)
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| path.to_string()),
+    };
     let meta = {
         let mut vault = state
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&abs_str, &content);
-        vault.metadata(&abs_str).cloned()
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
     };
-    index_upsert(state, &abs_str, &content);
+    index_upsert(state, &relative_path, &content);
     if let Some(m) = meta {
-        state.sync_note_to_db(&abs_str, &abs, &m);
+        state.sync_note_to_db(&relative_path, &abs, &m);
     }
     Ok(())
 }

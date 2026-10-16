@@ -88,24 +88,30 @@ pub fn tag_rename(old_tag: String, new_tag: String, state: State<AppState>) -> A
 
 /// Testable core of [`tag_rename`] — see the wrapper for the wire contract.
 fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<u64> {
+    let vault_root = crate::commands::common::canonical_vault_path(state)?;
+
     // Scan (read lock): candidate notes from the indexed paths — no disk
     // write happens while the read guard is alive; every mutation below
     // needs a write guard and would self-deadlock on it.
-    let mut changed: Vec<(String, String)> = Vec::new();
+    let mut changed: Vec<(String, PathBuf, String)> = Vec::new();
     {
         let vault = state
             .vault
             .read()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         for path in vault.note_paths() {
-            let Ok(content) = std::fs::read_to_string(&path) else {
+            let fs_path = match basalt_types::VaultPath::new(&path) {
+                Ok(vp) => vp.to_fs_path(&vault_root),
+                Err(_) => PathBuf::from(&path),
+            };
+            let Ok(content) = std::fs::read_to_string(&fs_path) else {
                 // The index outruns disk (renamed-away note not yet pruned):
                 // skip it rather than aborting the whole rename.
                 continue;
             };
             let next = transform_note_content(&content, old_tag, new_tag);
             if next != content {
-                changed.push((path, next));
+                changed.push((path, fs_path, next));
             }
         }
     }
@@ -115,12 +121,15 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     }
 
     // 1. Self-write markers BEFORE the disk I/O.
-    let paths: Vec<PathBuf> = changed.iter().map(|(p, _)| p.clone().into()).collect();
+    let paths: Vec<PathBuf> = changed
+        .iter()
+        .map(|(_, fs_path, _)| fs_path.clone())
+        .collect();
     register_self_writes_on(&state.self_writes, &paths);
 
     // 2. Disk writes; roll back markers on any failure.
-    for (path, content) in &changed {
-        if let Err(e) = std::fs::write(path, content) {
+    for (path, fs_path, content) in &changed {
+        if let Err(e) = std::fs::write(fs_path, content) {
             for p in &paths {
                 crate::core::write_choke::rollback_self_write_on(&state.self_writes, p);
             }
@@ -134,11 +143,11 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
             .vault
             .write()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        for (path, content) in &changed {
+        for (path, _, content) in &changed {
             vault.add_note(path, content);
         }
     }
-    for (path, content) in &changed {
+    for (path, _, content) in &changed {
         index_upsert_on(&state.search, path, content);
     }
 

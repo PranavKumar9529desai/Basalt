@@ -105,3 +105,34 @@ fn no_op_when_tag_absent() {
     let n = tag_rename_impl("old", "new", &state).unwrap();
     assert_eq!(n, 0);
 }
+
+#[test]
+fn rename_with_vault_relative_path_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let p = root.join("notes/daily.md");
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(&p, "# Note\n#old\n").unwrap();
+
+    let state = crate::app_state::AppState::default();
+    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    state
+        .vault
+        .write()
+        .unwrap()
+        .add_note("notes/daily.md", "# Note\n#old\n");
+
+    let n = tag_rename_impl("old", "new", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(&p).unwrap();
+    assert_eq!(written, "# Note\n#new\n");
+    let tags = state
+        .vault
+        .read()
+        .unwrap()
+        .metadata("notes/daily.md")
+        .unwrap()
+        .tags
+        .clone();
+    assert!(tags.contains(&"new".to_string()));
+}
