@@ -21,7 +21,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
     return [];
   }
 
-  if (u8.byteLength < 14) return [];
+  if (u8.byteLength < 12) return [];
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const decoder = new TextDecoder();
 
@@ -35,12 +35,14 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
   }
   const version = view.getUint32(4, true);
   const count = view.getUint32(8, true);
-  const vaultLen = view.getUint16(12, true);
-  let offset = 14;
-  if (offset + vaultLen > u8.byteLength) return [];
 
-  // Skip vault root string in binary payload — item identities are canonical relative paths
-  offset += vaultLen;
+  let offset = 12;
+  if (version === 1 || version === 2) {
+    if (u8.byteLength < 14) return [];
+    const vaultLen = view.getUint16(12, true);
+    offset = 14 + vaultLen;
+    if (offset > u8.byteLength) return [];
+  }
   const nodes: FlatTreeNode[] = [];
   for (let i = 0; i < count; i++) {
     if (offset >= u8.byteLength) break;
@@ -56,7 +58,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
 
     let mtime: number | undefined;
     let ctime: number | undefined;
-    if (version === 2) {
+    if (version === 2 || version === 3) {
       const m = view.getUint32(offset, true);
       offset += 4;
       const c = view.getUint32(offset, true);

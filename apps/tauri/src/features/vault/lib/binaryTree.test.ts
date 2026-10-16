@@ -123,4 +123,41 @@ describe("decodeBinaryTree", () => {
       ctime: 50,
     });
   });
+
+  it("decodes binary BTRE version 3 without vault path prefix", () => {
+    const encoder = new TextEncoder();
+    const pathBytes = encoder.encode("docs/intro.md");
+
+    const parts: number[] = [];
+    // Magic: "BTRE"
+    parts.push(0x42, 0x54, 0x52, 0x45);
+    // Version 3
+    parts.push(3, 0, 0, 0);
+    // Count: 1
+    parts.push(1, 0, 0, 0);
+
+    // Node: file, leafKind 1 (markdown)
+    parts.push(2); // flags: is_file (0) | (1 << 1)
+    parts.push(1, 0); // depth 1
+    parts.push(0, 0, 0, 0); // childCount 0
+    parts.push(120, 0, 0, 0); // mtime 120
+    parts.push(60, 0, 0, 0); // ctime 60
+    parts.push(pathBytes.length, 0); // pathLen
+    parts.push(...pathBytes);
+
+    const buffer = new Uint8Array(parts).buffer;
+    const decoded = decodeBinaryTree(buffer);
+
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]).toEqual({
+      name: "intro.md",
+      path: "docs/intro.md",
+      kind: "file",
+      depth: 1,
+      childCount: 0,
+      leafKind: "markdown",
+      mtime: 120,
+      ctime: 60,
+    });
+  });
 });
