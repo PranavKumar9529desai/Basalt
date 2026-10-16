@@ -58,6 +58,7 @@ describe("workspace snapshot persistence", () => {
           "graph://notes": expect.objectContaining({ query: "tag:notes" }),
         }),
         recentTemplates: expect.any(Array),
+        recentFiles: expect.any(Array),
       }),
     });
   });

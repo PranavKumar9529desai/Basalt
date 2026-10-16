@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
-import { useTabsStore } from "../features/tabs";
+import { useRecentsStore, useTabsStore } from "../features/tabs";
 import { useTemplatePickerStore } from "../features/templates";
 import type { WorkspaceSnapshot } from "../features/vault/types";
 import type { PersistedGraphState } from "../features/graph/types";
@@ -62,6 +62,7 @@ export async function flushWorkspaceSaveNow(): Promise<void> {
     treeExpandedFolders: [...currentTreeExpandedFolders],
     graphStates: { ...currentGraphStates },
     recentTemplates: useTemplatePickerStore.getState().recentTemplates,
+    recentFiles: useRecentsStore.getState().paths,
   };
 
   inFlightSave = inFlightSave

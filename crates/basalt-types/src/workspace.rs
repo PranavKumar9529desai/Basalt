@@ -116,6 +116,8 @@ pub struct WorkspaceSnapshot {
     pub graph_states: HashMap<String, PersistedGraphState>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_templates: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_files: Vec<String>,
 }
 
 impl Default for WorkspaceSnapshot {
@@ -127,6 +129,7 @@ impl Default for WorkspaceSnapshot {
             tree_expanded_folders: Vec::new(),
             graph_states: HashMap::new(),
             recent_templates: Vec::new(),
+            recent_files: Vec::new(),
         }
     }
 }
@@ -178,6 +181,7 @@ mod tests {
             tree_expanded_folders: vec!["notes".to_string()],
             graph_states,
             recent_templates: vec!["meeting.md".to_string()],
+            recent_files: vec!["file-1.md".to_string()],
         };
 
         let json = serde_json::to_string(&snapshot).expect("serialize");
@@ -185,6 +189,7 @@ mod tests {
         assert!(json.contains("\"treeExpandedFolders\""));
         assert!(json.contains("\"graphStates\""));
         assert!(json.contains("\"recentTemplates\""));
+        assert!(json.contains("\"recentFiles\""));
 
         let deserialized: WorkspaceSnapshot = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(snapshot, deserialized);

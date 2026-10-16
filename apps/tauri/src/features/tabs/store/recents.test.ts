@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_RECENT_QUOTAS,
   pruneRecentPaths,
   pushRecentPath,
+  setRecentsPersistHandler,
   useRecentsStore,
 } from "./recents";
 
@@ -67,5 +68,22 @@ describe("useRecentsStore", () => {
     });
     useRecentsStore.getState().normalizePathsForVault("/vault");
     expect(useRecentsStore.getState().paths).toEqual(["a.md", "notes/c.md"]);
+  });
+  it("invokes setRecentsPersistHandler on mutations", () => {
+    const handler = vi.fn();
+    setRecentsPersistHandler(handler);
+    useRecentsStore.setState({ paths: [] });
+
+    useRecentsStore.getState().pushRecent("note-1.md");
+    expect(handler).toHaveBeenCalledWith(["note-1.md"]);
+
+    useRecentsStore.getState().clearRecents();
+    expect(handler).toHaveBeenCalledWith([]);
+
+    setRecentsPersistHandler(null);
+  });
+  it("sets recents directly from snapshot", () => {
+    useRecentsStore.getState().setRecents(["snap-1.md", "snap-2.md"]);
+    expect(useRecentsStore.getState().paths).toEqual(["snap-1.md", "snap-2.md"]);
   });
 });

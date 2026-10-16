@@ -56,6 +56,9 @@ pub fn save_workspace_snapshot(
             crate::workspace::normalize_workspace_path(vault_p, local_root);
         }
     }
+    for path in &mut snapshot.recent_files {
+        crate::workspace::normalize_workspace_path(vault_p, path);
+    }
 
     let db = match state.current_workspace_db() {
         Some(db) => db,

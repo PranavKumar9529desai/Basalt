@@ -10,10 +10,21 @@ export { DEFAULT_RECENT_QUOTAS };
 /** Bound on the recent-files LRU (ticket T4). */
 export const RECENT_FILES_MAX = 55;
 
-const STORAGE_KEY = "basalt.recent-files";
+const LEGACY_STORAGE_KEY = "basalt.recent-files";
+
+let persistHandler: ((paths: string[]) => void) | null = null;
+
+export function setRecentsPersistHandler(handler: ((paths: string[]) => void) | null): void {
+  persistHandler = handler;
+}
+
+function persist(paths: readonly string[]): void {
+  persistHandler?.([...paths]);
+}
 
 /**
- * Recent-files LRU: newest-first, bounded, localStorage-persisted.
+ * Recent-files LRU: newest-first, bounded, in-memory Zustand store.
+ * Persisted atomically into `.basalt/workspace.redb` via workspace snapshot.
  *
  * Fed from `shared/AppProvider` on active-note change (covers opens, tab
  * switches, history navigation, and pane focus) and pruned against the
@@ -25,6 +36,7 @@ export interface RecentFilesState {
   pruneRecents: (existingPaths: readonly string[]) => void;
   normalizePathsForVault: (vaultPath: string) => void;
   clearRecents: () => void;
+  setRecents: (paths: string[]) => void;
 }
 
 /** Quota-balanced LRU step: dedupe + move-to-front with per-type capacity protection. */
@@ -45,29 +57,29 @@ export function pruneRecentPaths(
   return paths.filter((p) => existing.has(p));
 }
 
-function loadPaths(): string[] {
+function loadLegacyLocalStoragePaths(): string[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const paths = parsed
       .filter((p): p is string => typeof p === "string")
       .slice(0, RECENT_FILES_MAX);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    return paths;
   } catch {
     return [];
   }
 }
 
-function persist(paths: readonly string[]): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(paths));
-  } catch {
-    // Storage full or unavailable — recents are best-effort, never fatal.
-  }
-}
-
 export const useRecentsStore = create<RecentFilesState>()((set) => ({
+  paths: loadLegacyLocalStoragePaths(),
+  setRecents: (paths) =>
+    set({
+      paths: paths.slice(0, RECENT_FILES_MAX),
+    }),
   normalizePathsForVault: (vaultPath) =>
     set((state) => {
       const paths = state.paths.flatMap((path) => {
@@ -83,7 +95,6 @@ export const useRecentsStore = create<RecentFilesState>()((set) => ({
       persist(paths);
       return { paths };
     }),
-  paths: loadPaths(),
   pushRecent: (path) =>
     set((s) => {
       const paths = pushRecentPath(s.paths, path);
