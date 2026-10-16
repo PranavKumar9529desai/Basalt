@@ -61,10 +61,10 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
                     type="button"
                     variant="ghost"
                     onClick={() => onOpenNote(path)}
-                    className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left"
+                    className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left font-normal"
                     title={path}
                   >
-                    <span className="text-[13px] font-medium truncate">
+                    <span className="text-[13px] font-normal truncate">
                       {stemOf(path)}
                     </span>
                     {dir.length > 0 && (
