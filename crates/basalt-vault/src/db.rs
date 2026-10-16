@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_types::FileMetadata;
+use basalt_types::{FileMetadata, VaultPath};
 use redb::{
     Database, DatabaseError, MultimapTable, MultimapTableDefinition, ReadableMultimapTable,
     ReadableTable, ReadableTableMetadata, Table, TableDefinition,
@@ -222,17 +222,20 @@ impl VaultDb {
     /// Persist an in-memory `Vault` to the database.
     /// Upserts all active notes with their current disk mtimes and prunes notes
     /// that no longer exist in the vault.
-    pub fn persist_vault(&self, vault: &crate::Vault) -> Result<(), VaultDbError> {
+    pub fn persist_vault(&self, vault: &crate::Vault, vault_root: &Path) -> Result<(), VaultDbError> {
         let existing = self.get_all_mtimes()?;
         let mut active_set = std::collections::HashSet::new();
         let mut batch = Vec::new();
 
         for (_id, path, meta) in vault.notes() {
             active_set.insert(path);
-            let mtime = basalt_types::mtime_secs(Path::new(path)).unwrap_or(0);
+            let fs_path = match VaultPath::new(path) {
+                Ok(vp) => vp.to_fs_path(vault_root),
+                Err(_) => vault_root.join(path),
+            };
+            let mtime = basalt_types::mtime_secs(&fs_path).unwrap_or(0);
             batch.push((path, mtime, meta));
         }
-
         let mut stale_paths = Vec::new();
         for existing_path in existing.keys() {
             if !active_set.contains(existing_path.as_str()) {
@@ -609,20 +612,24 @@ mod tests {
     fn test_vault_db_persist_vault() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("note1.md"), "# Note 1\n#tag1\n[[note2.md]]").unwrap();
+        std::fs::write(dir.path().join("note2.md"), "# Note 2\n#tag2").unwrap();
 
         let mut vault = crate::Vault::new();
         vault.add_note("note1.md", "# Note 1\n#tag1\n[[note2.md]]");
         vault.add_note("note2.md", "# Note 2\n#tag2");
 
-        db.persist_vault(&vault).expect("persist vault");
+        db.persist_vault(&vault, dir.path()).expect("persist vault");
         assert_eq!(db.note_count().unwrap(), 2);
+        assert!(db.get_mtime("note1.md").unwrap().unwrap() > 0);
+        assert!(db.get_mtime("note2.md").unwrap().unwrap() > 0);
         assert_eq!(db.get_forward_links("note1.md").unwrap(), vec!["note2.md"]);
         assert_eq!(db.get_backlinks("note2.md").unwrap(), vec!["note1.md"]);
-
         // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
         // and its links to note2 must be removed.
         vault.remove_note("note1.md");
-        db.persist_vault(&vault).expect("persist updated vault");
+        db.persist_vault(&vault, dir.path()).expect("persist updated vault");
         assert_eq!(db.note_count().unwrap(), 1);
         assert_eq!(db.get_note_metadata("note1.md").unwrap(), None);
         assert_eq!(db.get_forward_links("note1.md").unwrap(), Vec::<String>::new());

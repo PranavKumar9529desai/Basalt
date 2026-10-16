@@ -40,21 +40,38 @@ export function useIndexingProgress(): UseIndexingProgressReturn {
   useEffect(() => {
     let mounted = true;
 
+    const scheduleDismiss = () => {
+      clearTimeout(dismissTimerRef.current ?? undefined);
+      dismissTimerRef.current = setTimeout(() => {
+        if (mounted) {
+          setIsIndexing(false);
+          setIsComplete(false);
+          dismissTimerRef.current = null;
+        }
+      }, 1500);
+    };
+
     const unlistenProgressPromise = listen<IndexingProgressPayload>(
       "vault://indexing-progress",
       (event) => {
         if (!mounted) return;
-        if (dismissTimerRef.current) {
-          clearTimeout(dismissTimerRef.current);
-          dismissTimerRef.current = null;
-        }
         const p = event.payload;
         if (p.total > 0) {
           setIsIndexing(true);
-          setIsComplete(false);
           setTotal(p.total);
           setIndexed(p.indexed);
           setPercentage(p.percentage);
+
+          if (p.indexed >= p.total || p.percentage >= 100) {
+            setIsComplete(true);
+            scheduleDismiss();
+          } else {
+            setIsComplete(false);
+            if (dismissTimerRef.current) {
+              clearTimeout(dismissTimerRef.current);
+              dismissTimerRef.current = null;
+            }
+          }
         }
       },
     );
@@ -66,22 +83,13 @@ export function useIndexingProgress(): UseIndexingProgressReturn {
         setIsComplete(true);
         setPercentage(100);
         setIndexed(event.payload.total);
-
-        // Auto-dismiss after 1.5s once indexing reaches 100%
-        dismissTimerRef.current = setTimeout(() => {
-          if (mounted) {
-            setIsIndexing(false);
-            setIsComplete(false);
-          }
-        }, 1500);
+        scheduleDismiss();
       },
     );
 
     return () => {
       mounted = false;
-      if (dismissTimerRef.current) {
-        clearTimeout(dismissTimerRef.current);
-      }
+      clearTimeout(dismissTimerRef.current ?? undefined);
       unlistenProgressPromise.then((unlisten) => unlisten()).catch(() => {});
       unlistenCompletePromise.then((unlisten) => unlisten()).catch(() => {});
     };

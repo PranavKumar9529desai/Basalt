@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use basalt_types::{is_note_path, mtime_secs};
+use basalt_types::{is_note_path, mtime_secs, VaultPath};
 use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
@@ -328,7 +328,7 @@ pub fn start_fused_indexing(
                     }
                 };
                 if let Some(db) = db_opt {
-                    if let Err(e) = db.persist_vault(&vault) {
+                    if let Err(e) = db.persist_vault(&vault, Path::new(&vault_path)) {
                         eprintln!("[vault-db] fused-index persist failed: {e}");
                     }
                 }
@@ -370,6 +370,12 @@ pub fn start_background_mtime_sync(
             if !vault_root.is_dir() {
                 return;
             }
+            let start_time = Instant::now();
+            let canonical_root = Arc::new(
+                basalt_types::path_utils::canonicalize(vault_root)
+                    .unwrap_or_else(|_| vault_root.to_path_buf()),
+            );
+            let vault_root_arc = Arc::new(vault_root.to_path_buf());
 
             // Parallel mtime check (build_parallel): this walk is the dominant
             // cost of the warm background lane and used to be serial.
@@ -379,6 +385,8 @@ pub fn start_background_mtime_sync(
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 generation: u64,
                 generation_arc: Arc<std::sync::atomic::AtomicU64>,
+                vault_root: Arc<std::path::PathBuf>,
+                canonical_root: Arc<std::path::PathBuf>,
             }
             impl Drop for MtimeCollector {
                 fn drop(&mut self) {
@@ -401,10 +409,17 @@ pub fn start_background_mtime_sync(
                     if let Ok(entry) = entry {
                         if entry.file_type().is_some_and(|ft| ft.is_file()) {
                             let path = entry.path();
-                            if let Some(path_str) = path.to_str() {
-                                if is_note_path(path) {
+                            if is_note_path(path) {
+                                let rel = path
+                                    .strip_prefix(&*self.vault_root)
+                                    .or_else(|_| path.strip_prefix(&*self.canonical_root));
+                                let vault_path = match rel {
+                                    Ok(r) => VaultPath::new(&r.to_string_lossy()).ok(),
+                                    Err(_) => VaultPath::from_fs_path(&self.vault_root, path).ok(),
+                                };
+                                if let Some(vp) = vault_path {
                                     let current_mtime = mtime_secs(path).unwrap_or(0);
-                                    self.local.push((path_str.to_string(), current_mtime));
+                                    self.local.push((vp.into_inner(), current_mtime));
                                 }
                             }
                         }
@@ -417,6 +432,8 @@ pub fn start_background_mtime_sync(
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 generation: u64,
                 generation_arc: Arc<std::sync::atomic::AtomicU64>,
+                vault_root: Arc<std::path::PathBuf>,
+                canonical_root: Arc<std::path::PathBuf>,
             }
             impl<'s> ParallelVisitorBuilder<'s> for MtimeBuilder {
                 fn build(&mut self) -> Box<dyn ParallelVisitor + 's> {
@@ -426,10 +443,11 @@ pub fn start_background_mtime_sync(
                         cancelled: Arc::clone(&self.cancelled),
                         generation: self.generation,
                         generation_arc: Arc::clone(&self.generation_arc),
+                        vault_root: Arc::clone(&self.vault_root),
+                        canonical_root: Arc::clone(&self.canonical_root),
                     })
                 }
             }
-
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
             WalkBuilder::new(vault_root)
@@ -439,6 +457,8 @@ pub fn start_background_mtime_sync(
                     cancelled: Arc::clone(&cancelled),
                     generation,
                     generation_arc: Arc::clone(&generation_arc),
+                    vault_root: Arc::clone(&vault_root_arc),
+                    canonical_root: Arc::clone(&canonical_root),
                 });
 
             if cancelled.load(Ordering::Relaxed) {
@@ -580,6 +600,16 @@ pub fn start_background_mtime_sync(
                         eprintln!("[vault-db] mtime-sync failed: {e}");
                     }
                 }
+            }
+
+            if !tantivy_paths.is_empty() {
+                let _ = app_handle.emit(
+                    "vault://indexing-complete",
+                    IndexingCompletePayload {
+                        total: tantivy_paths.len(),
+                        duration_ms: start_time.elapsed().as_millis() as u64,
+                    },
+                );
             }
         })
         .expect("failed to spawn mtime sync thread");

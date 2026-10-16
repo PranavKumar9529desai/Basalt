@@ -79,7 +79,7 @@ fn main() {
     let _ = std::fs::remove_file(&db_file);
     {
         let db = VaultDb::open_or_create(&db_file).expect("open redb");
-        db.persist_vault(&vault).expect("persist vault");
+        db.persist_vault(&vault, p).expect("persist vault");
     }
 
     let t = Instant::now();
