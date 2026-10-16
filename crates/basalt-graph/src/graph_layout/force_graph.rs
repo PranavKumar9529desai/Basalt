@@ -19,6 +19,8 @@ pub struct ForceGraph {
     vel: Vec<f32>,
     mass: Vec<f32>,
     edges: Vec<(u32, u32)>,
+    edge_bias: Vec<(f32, f32)>,
+    edge_strength: Vec<f32>,
     /// Scratch acceleration buffer (reused each step to avoid realloc).
     acc: Vec<f32>,
     /// Barnes-Hut quadtree, rebuilt + BFS-reordered each step.
@@ -54,12 +56,26 @@ impl ForceGraph {
             .map(|&d| 1.0 + d as f32)
             .collect::<Vec<_>>();
 
+        let mut edge_bias = Vec::with_capacity(layout.edges.len());
+        let mut edge_strength = Vec::with_capacity(layout.edges.len());
+        for &(u, v) in &layout.edges {
+            let du = (layout.degree.get(u as usize).copied().unwrap_or(1)).max(1) as f32;
+            let dv = (layout.degree.get(v as usize).copied().unwrap_or(1)).max(1) as f32;
+            let bias_v = du / (du + dv);
+            let bias_u = dv / (du + dv);
+            let strength = 1.0 / du.min(dv);
+            edge_bias.push((bias_u, bias_v));
+            edge_strength.push(strength);
+        }
+
         Self {
             n,
             pos,
             vel,
             mass,
             edges: layout.edges.clone(),
+            edge_bias,
+            edge_strength,
             acc,
             tree: QuadTree::with_capacity(n),
             params,
@@ -143,27 +159,34 @@ impl ForceGraph {
             self.acc[iy] = fy;
         }
 
-        // Springs: each edge processed once, applied to both endpoints.
+        // Springs: degree-weighted link bias pulls child leaves tightly around their parent hub (e.g. #excalidraw).
         let spring_length = self.params.spring_length;
         let spring_strength = self.params.spring_strength;
-        for &(u, v) in &self.edges {
+        for (idx, &(u, v)) in self.edges.iter().enumerate() {
             let ui = u as usize * 2;
             let vi = v as usize * 2;
             let dx = self.pos[ui] - self.pos[vi];
             let dy = self.pos[ui + 1] - self.pos[vi + 1];
             let dist2 = dx * dx + dy * dy + 1e-6;
             let dist = dist2.sqrt();
-            let f = spring_strength * (dist - spring_length) / dist;
+            let (bias_u, bias_v) = self.edge_bias[idx];
+            let link_s = spring_strength * self.edge_strength[idx];
+            let f = link_s * (dist - spring_length) / dist;
             let sfx = f * dx;
             let sfy = f * dy;
-            self.acc[ui] -= sfx;
-            self.acc[ui + 1] -= sfy;
-            self.acc[vi] += sfx;
-            self.acc[vi + 1] += sfy;
+            let fu = sfx * bias_u * self.mass[u as usize];
+            let fv = sfx * bias_v * self.mass[v as usize];
+            let fuy = sfy * bias_u * self.mass[u as usize];
+            let fvy = sfy * bias_v * self.mass[v as usize];
+            self.acc[ui] -= fu;
+            self.acc[ui + 1] -= fuy;
+            self.acc[vi] += fv;
+            self.acc[vi + 1] += fvy;
         }
 
-        // Soft bounded gravity toward center + divide net force by mass to get acceleration.
-        // Bounding maximum inward pull prevents large 25k graphs from being crushed inward.
+        // Center gravity: linear restoring pull toward (gx, gy) proportional to distance.
+        // Uncapped linear pull balances Barnes-Hut outward repulsion at a constant radial equilibrium,
+        // producing Obsidian's natural circular boundary.
         let (gx, gy) = (self.params.center[0], self.params.center[1]);
         let gravity = self.params.gravity;
         let (acc_chunks, _) = self.acc.as_chunks_mut::<2>();
@@ -172,12 +195,8 @@ impl ForceGraph {
             let inv_m = 1.0 / self.mass[i];
             let dx = gx - p[0];
             let dy = gy - p[1];
-            let dist = (dx * dx + dy * dy + 1e-4).sqrt();
-            let g_mag = (gravity * dist).min(2.5);
-            let pull_x = g_mag * (dx / dist);
-            let pull_y = g_mag * (dy / dist);
-            a[0] = (a[0] + pull_x) * inv_m;
-            a[1] = (a[1] + pull_y) * inv_m;
+            a[0] = a[0] * inv_m + dx * gravity;
+            a[1] = a[1] * inv_m + dy * gravity;
         }
     }
 

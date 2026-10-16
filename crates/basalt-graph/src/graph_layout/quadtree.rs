@@ -314,6 +314,12 @@ impl QuadTree {
                 let inv_d3 = repulsion * q.mass / (dist2 * dist);
                 fx += inv_d3 * dx;
                 fy += inv_d3 * dy;
+                // Elastic collision separation for proximate bodies so siblings fan out into clean radial arcs:
+                if is_leaf && dist < 45.0 {
+                    let overlap = (45.0 - dist) / dist;
+                    fx += dx * overlap * 12.0;
+                    fy += dy * overlap * 12.0;
+                }
             } else {
                 let start = q.first_child;
                 let count = q.child_count as u32;

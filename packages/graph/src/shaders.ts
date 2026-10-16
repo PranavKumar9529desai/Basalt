@@ -54,7 +54,7 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
   gl_PointSize = psize * uDpr;
   vFlag = aFlag;
   vFolder = aFolder;
@@ -298,7 +298,7 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
@@ -447,17 +447,18 @@ void main() {
     int d = int(texelFetch(uNbr, ivec2(k % int(uNbrTW), k / int(uNbrTW)), 0).x);
     ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
     vec2 pv = texelFetch(uState, dt2, 0).xy;
+    float nbrMass = max(texelFetch(uMeta, dt2, 0).r, 1e-3);
     vec2 delta = s.xy - pv;
     float dist = max(length(delta), 1e-4);
-    float f = -uSpringStrength * (dist - uSpringLength) / dist;
+    float bias = nbrMass / (mass + nbrMass);
+    float linkS = uSpringStrength / min(mass, nbrMass);
+    float f = -linkS * bias * mass * (dist - uSpringLength) / dist;
     force += f * delta;
   }
   vec2 fUv = (s.xy - uBBoxMin) / max(uBBoxSize, vec2(1.0));
   vec2 rep = texture(uField, fUv).xy;
   vec2 toC = uCenter - s.xy;
-  float dist = length(toC) + 1e-4;
-  float g = min(uGravity * dist, 2.5);
-  vec2 acc = (force + rep + g * toC / dist) / mass;
+  vec2 acc = (force + rep) / mass + toC * uGravity;
   vec2 v = s.zw * uDamping + acc * (uDt * uAlpha);
   float sp2 = dot(v, v);
   if (sp2 > uMaxV * uMaxV) v *= uMaxV / sqrt(sp2);
@@ -489,7 +490,7 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -509,7 +510,7 @@ uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
