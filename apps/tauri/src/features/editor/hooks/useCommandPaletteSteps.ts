@@ -121,7 +121,6 @@ export function useCommandPaletteSteps(
     query,
     setQuery,
     selectedIndex,
-    breadcrumbs: stepStack.map(({ step }) => step.title),
     onSelect: selectItem,
     onKeyDown,
     isLoading: current !== undefined && loaded.activeStep === current && loaded.isLoading,

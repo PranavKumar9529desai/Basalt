@@ -22,7 +22,6 @@ export function CommandPalette({
   onSelect,
   onTogglePin,
   onKeyDown,
-  breadcrumbs,
   placeholder = "Type a command...",
   emptyText = "No commands found.",
   isLoading = false,
@@ -31,11 +30,6 @@ export function CommandPalette({
   const listId = "command-palette-results";
   return (
     <PaletteShell open={open} onOpenChange={onOpenChange}>
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <div className="flex gap-2 px-4 py-2 text-xs text-[var(--sat-text-muted)] border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
-          {breadcrumbs.map((crumb, index) => <span key={`${index}-${crumb}`}>{crumb}</span>)}
-        </div>
-      )}
       <PaletteShellHeader
         inputRef={inputRef}
         value={query}

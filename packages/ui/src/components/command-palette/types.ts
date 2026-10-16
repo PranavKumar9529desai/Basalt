@@ -23,7 +23,6 @@ export interface CommandPaletteProps {
   onTogglePin?: (item: CommandItemProps) => void;
   isLoading?: boolean;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
-  breadcrumbs?: string[];
   onBack?: () => void;
   placeholder?: string;
   emptyText?: string;

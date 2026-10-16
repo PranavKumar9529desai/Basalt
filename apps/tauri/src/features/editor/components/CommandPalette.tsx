@@ -78,7 +78,6 @@ export function CommandPalette() {
       onSelect={steps.onSelect}
       onTogglePin={onTogglePin}
       onKeyDown={steps.onKeyDown}
-      breadcrumbs={steps.breadcrumbs}
       placeholder={steps.placeholder}
       emptyText={steps.emptyText}
       isLoading={steps.isLoading}
