@@ -127,8 +127,8 @@
   --sat-graph-background: var(--sat-editor-background);
   --sat-graph-node: var(--sat-accent-primary);
   --sat-graph-node-focused: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-state-success, #22c55e);
-  --sat-graph-attachment: var(--sat-state-warning, #f59e0b);
+  --sat-graph-tag: var(--sat-graph-node);
+  --sat-graph-attachment: var(--sat-graph-node);
   --sat-graph-unresolved: var(--sat-text-muted);
   --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-hover-fill: var(--sat-accent-primary);
