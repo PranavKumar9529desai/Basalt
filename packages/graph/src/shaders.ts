@@ -54,12 +54,11 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
-  gl_PointSize = (pradius * 2.0) * uDpr;
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  gl_PointSize = psize * uDpr;
   vFlag = aFlag;
   vFolder = aFolder;
-  vSize = pradius;
+  vSize = psize;
 }`;
 
 export const FRAG_POINTS = `#version 300 es
@@ -126,14 +125,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(1.0 + 0.35 * aWeight, 1.0, 2.4) * uDpr * uLineSizeMult);
+  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.7;
+  if (hovered) wpx *= 1.8;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
+  float edgeAlpha = smoothstep(0.5, 2.0, len);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -192,14 +191,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(1.0 + 0.35 * aWeight, 1.0, 2.4) * uDpr * uLineSizeMult);
+  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.7;
+  if (hovered) wpx *= 1.8;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
+  float edgeAlpha = smoothstep(0.5, 2.0, len);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -235,14 +234,14 @@ out vec4 frag;
 void main() {
   // Normal edges remain clearly visible; when a node is hovered, connected
   // links pop with accent and unrelated links recede to a faint trace.
-  float a = clamp(0.28 + 0.12 * vWeight, 0.28, 0.65);
+  float a = clamp(0.14 + 0.06 * vWeight, 0.14, 0.35);
   vec3 col = uEdgeColor;
   if (uHasHover > 0.5) {
     if (vEdgeFlag > 0.5) {
       a = 0.85;
       col = mix(uEdgeColor, uEdgeAccent, 0.65);
     } else {
-      a = 0.06;
+      a = 0.04;
     }
   }
   // hovered folder edges brighten relative to their own baseline.
@@ -299,9 +298,8 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
-  gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
 
@@ -491,13 +489,12 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
-  gl_PointSize = (pradius * 2.0) * uDpr;
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
   vFolder = aFolder;
-  vSize = pradius;
+  vSize = psize;
 }`;
 
 export const VERT_PICK_TEX = `#version 300 es
@@ -512,8 +509,7 @@ uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = inversesqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
-  gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
+  float psize = clamp(aSize * uScale * uNodeSizeMult, 3.5, 24.0);
+  gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
