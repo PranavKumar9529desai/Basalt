@@ -92,7 +92,7 @@ export class SpatialGrid {
    * Find node index closest to world coordinate (wx, wy) within hit radius.
    * Returns -1 if no node is within hit range.
    */
-  pick(wx: number, wy: number, scale: number): number {
+  pick(wx: number, wy: number, scale: number, nodeSizeMult = 1): number {
     const n = this.nodeCount;
     if (n === 0 || this.cols === 0 || this.rows === 0 || scale <= 0) {
       return -1;
@@ -128,7 +128,10 @@ export class SpatialGrid {
           // Node drawn size clamped in CSS px, plus hit padding (+6px)
           const baseSize = sizes ? sizes[nodeIdx] : 5.2;
           const pxDiameter =
-            Math.min(45, Math.max(2.5, baseSize * Math.sqrt(Math.max(scale, 0.001)))) + 6;
+            Math.min(
+              45,
+              Math.max(2.5, baseSize * Math.sqrt(Math.max(scale, 0.001)) * nodeSizeMult),
+            ) + 6;
           const hitRadiusWorld = (pxDiameter * 0.5) / scale;
           const hitRadiusSq = hitRadiusWorld * hitRadiusWorld;
 

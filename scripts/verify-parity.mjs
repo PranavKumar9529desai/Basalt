@@ -1,16 +1,25 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
 
-const obsidianWasmPath = "/home/pranav/Projects/obsidian-bundle/raw/sim.wasm";
+const obsidianWasmPath =
+  process.env.OBSIDIAN_SIM_WASM ||
+  "/home/pranav/Projects/obsidian-bundle/raw/sim.wasm";
 const rustWasmPath = resolve(root, "apps/tauri/src/features/graph/components/graph_sim.wasm");
 
 console.log("============================================================");
 console.log("   BASALT GRAPH ENGINE — DIFFERENTIAL PARITY TEST HARNESS   ");
 console.log("============================================================");
+
+if (!existsSync(obsidianWasmPath)) {
+  console.warn(
+    `[WARN] External reference sim.wasm not found at "${obsidianWasmPath}".\nSet OBSIDIAN_SIM_WASM=/path/to/sim.wasm to run differential parity test.`,
+  );
+  process.exit(0);
+}
 
 // 1. Load Obsidian sim.wasm
 const obBytes = readFileSync(obsidianWasmPath);

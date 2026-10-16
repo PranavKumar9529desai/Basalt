@@ -140,6 +140,13 @@ export function initRebuild(ctx: EngineContext): void {
           nodeCount: map.length,
           edges: Uint32Array.from(subset.edges),
         });
+        ctx.workerRef.current?.postMessage({
+          action: "setParams",
+          repelStrength: c.repelStrength ?? 10,
+          linkDistance: c.linkDistance ?? 250,
+          linkStrength: c.linkStrength ?? 1,
+          centerStrength: c.centerStrength ?? 0.52,
+        });
       }
     } else if (map.length === 0) {
       renderer.setPositions(new Float32Array(0));

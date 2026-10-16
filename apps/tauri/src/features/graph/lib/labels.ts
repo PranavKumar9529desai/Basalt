@@ -63,7 +63,6 @@ export function drawOverlayLabels(
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const mult = opts.nodeSizeMult ?? 1;
-  const pscale = scale;
   const candidates: Array<{
     x: number;
     y: number;
@@ -86,7 +85,8 @@ export function drawOverlayLabels(
     const isHovered = i === hoverIndex;
     if (isHovered) return;
     const baseRadius = opts.sizes ? opts.sizes[i] ?? 8 : 8;
-    const screenRadius = Math.min(28, Math.max(5.0, baseRadius * pscale * mult));
+    const screenRadius =
+      Math.min(45, Math.max(2.5, baseRadius * Math.sqrt(Math.max(scale, 0.001)) * mult)) * 0.5;
     const fontSize = 11;
     candidates.push({
       x: px,

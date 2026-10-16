@@ -104,7 +104,7 @@ function start() {
       [transferBuf],
     );
 
-    if (ex.graph_alpha() > 0.03) {
+    if (ex.graph_alpha() > 0.002) {
       setTimeout(tick, 1000 / 60);
     } else {
       running = false;
@@ -172,6 +172,8 @@ self.onmessage = async (
     start();
   } else if (data.action === "unpin") {
     ex!.graph_unpin();
+    ex!.graph_reheat();
+    start();
   } else if (data.action === "setParams") {
     const repel = 1000 * Math.pow(Math.max(0, data.repelStrength) / 10, 3);
     const dist = Math.max(10, data.linkDistance);
