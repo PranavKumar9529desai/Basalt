@@ -21,6 +21,9 @@ use basalt_vault::linter::{lint_note, LintOptions};
 /// eliminates threadpool queueing and context-switch latency under background load.
 #[tauri::command]
 pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
+    if path.starts_with("view://") {
+        return Ok(String::new());
+    }
     let abs = resolve_md_path(&path, &state)?;
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }

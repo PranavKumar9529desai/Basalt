@@ -23,6 +23,7 @@ export async function resolveViewType(
   path: string,
   leafKind?: string | null,
 ): Promise<string> {
+  if (path.startsWith("view://")) return path.slice("view://".length);
   if (leafKind) return leafKind;
 
   const registered = viewRegistry.viewTypeForPath(path);

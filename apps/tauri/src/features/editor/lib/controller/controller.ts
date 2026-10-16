@@ -578,6 +578,7 @@ export class EditorController {
    * on a dirty rename (disk != in-memory doc yet it IS the same document).
    */
   async showTab(t: ViewTabInfo) {
+    if (t.path.startsWith("view://")) return;
     noteOpenTrace.mark("showTab-start");
     const view = this.view;
     if (!view) return;

@@ -38,6 +38,9 @@ pub struct RenameNoteResult {
 /// aliases all count.
 #[tauri::command]
 pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<BacklinkContext>> {
+    if path.starts_with("view://") {
+        return Ok(Vec::new());
+    }
     let abs = resolve_md_path(&path, &state)?;
     let abs_str = abs.to_str().unwrap_or_default();
     let vault = state
