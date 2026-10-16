@@ -37,6 +37,9 @@ export function restoreTabWorkspace({
   vaultPath: _vaultPath,
 }: RestoreWorkspaceOptions = {}): void {
   const snapshot = workspace?.tabs;
-  if (!isTabSnapshot(snapshot)) return;
+  if (!isTabSnapshot(snapshot)) {
+    useTabsStore.getState().reset();
+    return;
+  }
   useTabsStore.getState().hydrateFromWorkspaceSnapshot(snapshot);
 }

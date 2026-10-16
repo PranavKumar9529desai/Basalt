@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use basalt_vault::fast_scan_flat_tree;
-use tauri::State;
+use tauri::{Manager, State};
 
 use super::{slim, BootResult};
 use crate::app_state::AppState;
@@ -62,7 +62,9 @@ fn warm_switch_from_cache(
             .map_err(|_| AppError::LockPoisoned("vault"))?;
         vault.note_paths()
     };
-    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, Path::new(vault_path), paths) {
+    if let Ok(search_state) =
+        basalt_search::SearchState::open_fast(&index_dir, Path::new(vault_path), paths)
+    {
         if let Ok(mut guard) = state.search.write() {
             *guard = Some(search_state);
         }
@@ -79,9 +81,9 @@ fn warm_switch_from_cache(
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
 /// watcher in both modes.
 #[tauri::command]
-pub fn set_vault(
+pub async fn set_vault(
     path: String,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<BootResult> {
     let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
@@ -94,12 +96,10 @@ pub fn set_vault(
 
     // Own the generation from here on: cancels any in-flight fused indexer /
     // mtime sync for the previous vault, and arms perform_boot's staleness
-    // guard against a preboot thread still running for the old vault. ADR-054:
-    // the bump also retires every readiness device for the old generation —
-    // its stage entries, tree bytes and pending events are all generation-keyed
-    // and stop being served the moment this value moves.
+    // guard against a preboot thread still running for the old vault.
     state.indexing_generation.fetch_add(1, Ordering::SeqCst);
     let generation = state.indexing_generation.load(Ordering::SeqCst);
+    state.claim_booting(generation);
 
     let vault_path = root.to_string_lossy().to_string();
 
@@ -107,17 +107,37 @@ pub fn set_vault(
         .vault_path
         .write()
         .map_err(|_| AppError::LockPoisoned("vault path"))? = Some(vault_path.clone());
-    state
-        .install_workspace_db(&vault_path)
-        .map_err(AppError::Other)?;
+    *state
+        .vault
+        .write()
+        .map_err(|_| AppError::LockPoisoned("vault"))? = basalt_vault::Vault::new();
     if let Ok(mut g) = state.vault_db.write() {
         *g = None;
     }
+    if let Ok(mut search_guard) = state.search.write() {
+        *search_guard = None;
+    }
+    state
+        .install_workspace_db(&vault_path)
+        .map_err(AppError::Other)?;
     update_last_vault(&app, &vault_path);
 
-    // (Re-)start the watcher.
-    start_watcher(&state, &vault_path, &app)?;
-    start_search_flusher(&state);
+    // (Re-)start the watcher off the command thread so recursive inotify
+    // walk does not block the CEF event loop.
+    {
+        let app = app.clone();
+        let vault_path = vault_path.clone();
+        std::thread::Builder::new()
+            .name("watcher".into())
+            .spawn(move || {
+                let state = app.state::<AppState>();
+                if let Err(e) = start_watcher(&state, &vault_path, &app) {
+                    eprintln!("[watcher] deferred start failed: {e}");
+                }
+                start_search_flusher(&state);
+            })
+            .map_err(|e| AppError::Other(format!("failed to spawn watcher: {e}")))?;
+    }
 
     // Re-boot the plugin host for the newly selected vault.
     crate::core::plugins::dispatch_boot(&state, &vault_path);
@@ -228,6 +248,8 @@ pub fn set_vault(
             };
             let boot_result = slim(boot_result);
 
+            state.publish_ready(generation, Arc::new(boot_result.clone()));
+
             if !paths.is_empty() {
                 crate::core::indexing::start_fused_indexing(
                     &state,
@@ -237,7 +259,6 @@ pub fn set_vault(
                 );
             }
 
-            state.publish_ready(generation, Arc::new(boot_result.clone()));
             Ok(boot_result)
         }
     }

@@ -89,6 +89,7 @@ export function Shell({ boot }: ShellProps) {
 
   return (
     <AppProvider
+      key={boot.vault_path}
       vaultPath={boot.vault_path}
       initialTree={boot.tree}
       initialOpenFolders={boot.workspace?.treeExpandedFolders}

@@ -312,7 +312,7 @@ describe("useVaultController", () => {
       });
       act(() => result.current.startFolderInline());
       expect(mutations.createFolderInline).toHaveBeenCalledWith({
-        parentRelPath: "dir",
+        parentPath: "dir",
         depth: 1,
       });
       expect(openFolder).toHaveBeenCalledWith("dir");
@@ -321,16 +321,16 @@ describe("useVaultController", () => {
 
   describe("handleCommitEdit", () => {
     const fileNode = (
-      parentRelPath: string,
-    ): FileNode & { parentRelPath?: string } =>
+      parentPath: string,
+    ): FileNode & { parentPath?: string } =>
       ({
         id: "x",
         name: "x",
         isFolder: false,
         depth: 0,
-        parentRelPath,
+        parentPath,
       }) as unknown as FileNode & {
-        parentRelPath?: string;
+        parentPath?: string;
       };
 
     it("renames a file via createNote and opens its parent", async () => {
@@ -351,7 +351,7 @@ describe("useVaultController", () => {
         vaultPath: "/vault",
         treeNodes: [node("dir/a.md", "file", 1)],
         mutations: makeMutations({
-          createFolder: vi.fn().mockResolvedValue("/vault/dir/newfolder"),
+          createFolder: vi.fn().mockResolvedValue("dir/newfolder"),
         }),
       });
       await act(async () =>

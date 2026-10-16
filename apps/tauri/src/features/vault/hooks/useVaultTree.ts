@@ -85,6 +85,10 @@ export function useVaultTree(
     if (Array.isArray(initialOpenFolders)) return new Set(initialOpenFolders);
     return new Set();
   });
+  useEffect(() => {
+    setTreeNodes(initialTree);
+  }, [initialTree]);
+
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);

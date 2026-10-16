@@ -166,8 +166,8 @@ Two landed details the original target left open:
    lane owns the generation. PREBOOT / tree_published / cache-ready deleted.
 3. `commands/vault/mod.rs` (`get_vault_tree`): serves the current
    generation's bytes and republishes its derive/walk fallback; `set_vault`
-   publishes gen-keyed bytes, a slimmed result and `Ready` synchronously.
-   `core/watcher.rs`: tree-changing batches republish the bytes and folder
+   claims `claim_booting(generation)`, publishes gen-keyed bytes, a slimmed result
+   and `Ready` synchronously, and shares that generation with `start_fused_indexing`.
    suggestions from the in-memory index (the 25k disk walk survives only
    while the index is empty).
 4. Tests: 13 command-level transition tests in `commands/boot_tests.rs`

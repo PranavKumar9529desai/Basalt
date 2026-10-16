@@ -513,6 +513,7 @@ mod tests {
             pinned_commands: vec!["pin-1".to_string()],
             tree_expanded_folders: vec!["folderA".to_string()],
             graph_states,
+            ..Default::default()
         };
 
         db.save_snapshot(&snapshot).expect("save snapshot");
@@ -576,7 +577,7 @@ mod tests {
             tabs: None,
             pinned_commands: vec!["pin-first".to_string()],
             tree_expanded_folders: vec!["folder1".to_string()],
-            graph_states: HashMap::new(),
+            ..Default::default()
         };
         db.save_snapshot(&first).expect("save first");
 
@@ -585,7 +586,7 @@ mod tests {
             tabs: None,
             pinned_commands: vec!["pin-second".to_string()],
             tree_expanded_folders: vec!["folder2".to_string()],
-            graph_states: HashMap::new(),
+            ..Default::default()
         };
         db.save_snapshot(&second).expect("save second");
 
@@ -597,7 +598,9 @@ mod tests {
         let write_txn = db.db.begin_write().expect("begin write");
         {
             let mut table = write_txn.open_table(SNAPSHOT_TABLE).expect("open table");
-            table.insert("live", b"not valid json".as_slice()).expect("corrupt");
+            table
+                .insert("live", b"not valid json".as_slice())
+                .expect("corrupt");
         }
         write_txn.commit().expect("commit corruption");
 

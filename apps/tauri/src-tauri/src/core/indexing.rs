@@ -212,7 +212,7 @@ pub fn start_fused_indexing(
         return;
     }
 
-    let generation = state.indexing_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let generation = state.indexing_generation.load(Ordering::SeqCst);
     let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&state.vault);
     let search_arc = Arc::clone(&state.search);
@@ -410,13 +410,12 @@ pub fn start_background_mtime_sync(
                         if entry.file_type().is_some_and(|ft| ft.is_file()) {
                             let path = entry.path();
                             if is_note_path(path) {
-                                let rel = path
-                                    .strip_prefix(&*self.vault_root)
-                                    .or_else(|_| path.strip_prefix(&*self.canonical_root));
-                                let vault_path = match rel {
-                                    Ok(r) => VaultPath::new(&r.to_string_lossy()).ok(),
-                                    Err(_) => VaultPath::from_fs_path(&self.vault_root, path).ok(),
-                                };
+                                let vault_path =
+                                    VaultPath::from_fs_path(&self.canonical_root, path)
+                                        .or_else(|_| {
+                                            VaultPath::from_fs_path(&self.vault_root, path)
+                                        })
+                                        .ok();
                                 if let Some(vp) = vault_path {
                                     let current_mtime = mtime_secs(path).unwrap_or(0);
                                     self.local.push((vp.into_inner(), current_mtime));
@@ -487,7 +486,12 @@ pub fn start_background_mtime_sync(
             // Install now; the decision below then sees the real doc count.
             let index_dir = search_index_dir(&app_handle, &vault_path);
             let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
-            let search_installed = ensure_search_installed(&search_arc, &index_dir, Path::new(&vault_path), &all_paths);
+            let search_installed = ensure_search_installed(
+                &search_arc,
+                &index_dir,
+                Path::new(&vault_path),
+                &all_paths,
+            );
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {

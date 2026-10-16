@@ -251,12 +251,12 @@ pub(crate) mod tests;
 
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 #[tauri::command]
-pub fn create_new_vault(
+pub async fn create_new_vault(
     parent_path: String,
     name: String,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     app: AppHandle,
 ) -> AppResult<BootResult> {
     let vault_dir = crate::vault_dirs::create_vault_folder(&parent_path, &name, &app)?;
-    set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state, app)
+    set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state, app).await
 }

@@ -83,7 +83,10 @@ pub fn start_watcher(
                 if is_searchable_path(Path::new(path_str)) {
                     if exists {
                         let path_string = path_str.to_string();
-                        for prepared in basalt_vault::prepare_note_batch(std::slice::from_ref(&path_string), Path::new(&vault_path_owned)) {
+                        for prepared in basalt_vault::prepare_note_batch(
+                            std::slice::from_ref(&path_string),
+                            Path::new(&vault_path_owned),
+                        ) {
                             upserts.push((path_str.to_string(), prepared.content, prepared.tags));
                         }
                     } else {
@@ -100,7 +103,11 @@ pub fn start_watcher(
                         needs_tree_refresh: *needs_tree_refresh,
                     },
                 );
-                let event_name = if exists { "vault:modify" } else { "vault:delete" };
+                let event_name = if exists {
+                    "vault:modify"
+                } else {
+                    "vault:delete"
+                };
                 plugin_events.push((
                     event_name.to_string(),
                     serde_json::json!({ "path": path_str }).to_string(),
