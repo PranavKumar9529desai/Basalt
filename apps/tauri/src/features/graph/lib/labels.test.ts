@@ -55,6 +55,6 @@ describe("drawOverlayLabels", () => {
     });
 
     expect(ctx.fillText).toHaveBeenCalledTimes(1);
-    expect(ctx.fillText).toHaveBeenCalledWith("note-0.md", 20, expect.closeTo(51.31, 1));
+    expect(ctx.fillText).toHaveBeenCalledWith("note-0.md", 20, expect.closeTo(45.66, 1));
   });
 });

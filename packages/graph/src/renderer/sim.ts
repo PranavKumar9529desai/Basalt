@@ -343,6 +343,10 @@ export class GraphSim {
   reheat(): void {
     this.alpha = 1;
   }
+  updateParams(params: Partial<GraphSimParams>): void {
+    Object.assign(this.params, params);
+    this.alpha = Math.min(1.0, this.alpha + 0.35);
+  }
 
   get alphaValue(): number {
     return this.alpha;

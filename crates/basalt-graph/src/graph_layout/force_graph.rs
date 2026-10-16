@@ -4,7 +4,7 @@ use super::quadtree::QuadTree;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
-const ALPHA_DECAY: f32 = 0.990;
+const ALPHA_DECAY: f32 = 0.94;
 const ALPHA_MIN: f32 = 0.015;
 
 /// Force-directed simulator over a `LayoutGraph`.
@@ -209,26 +209,6 @@ impl ForceGraph {
             p[1] += vy * dt;
         }
 
-        // Geometric Verlet collision relaxation along edges (prevents overlapping hub collapse)
-        const MIN_SEPARATION: f32 = 18.0;
-        const MIN_SEPARATION2: f32 = MIN_SEPARATION * MIN_SEPARATION;
-        for &(u, v) in &self.edges {
-            let ui = u as usize * 2;
-            let vi = v as usize * 2;
-            let dx = self.pos[ui] - self.pos[vi];
-            let dy = self.pos[ui + 1] - self.pos[vi + 1];
-            let dist2 = dx * dx + dy * dy;
-            if dist2 < MIN_SEPARATION2 && dist2 > 1e-4 {
-                let dist = dist2.sqrt();
-                let delta = (MIN_SEPARATION - dist) * 0.5 / dist;
-                let nx = dx * delta;
-                let ny = dy * delta;
-                self.pos[ui] += nx;
-                self.pos[ui + 1] += ny;
-                self.pos[vi] -= nx;
-                self.pos[vi + 1] -= ny;
-            }
-        }
 
         // Enforce drag pin: keep pinned node exactly at cursor without cursor fighting
         if let Some((i, x, y)) = self.drag_pin {

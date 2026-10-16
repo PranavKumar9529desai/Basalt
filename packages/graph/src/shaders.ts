@@ -54,9 +54,8 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  // CSS px diameter (pre-DPR). Matches Obsidian's exact c * sqrt(scale) screen radius.
-  float pscale = sqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
   vFlag = aFlag;
   vFolder = aFolder;
@@ -90,6 +89,7 @@ void main() {
     if (vFlag < 0.5) {
       // Unrelated nodes recede smoothly to Obsidian's e=0.2 fade floor
       a *= 0.20;
+    } else if (vFlag < 1.5) {
       // Hovered node: accent fill + bright ring hugging node edge
       a = mix(a, disc, vFolder);
       col = r > 0.82 ? uRing : uAccent;
@@ -126,15 +126,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
+  float wpx = max(1.0, clamp(1.0 + 0.35 * aWeight, 1.0, 2.4) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.6;
+  if (hovered) wpx *= 1.7;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  // Smooth opacity fade for sub-pixel edges: fades 0->1 over 0.5-2px screen length.
-  float edgeAlpha = smoothstep(0.5, 2.0, len);
+  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -193,14 +192,14 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.75) * uDpr * uLineSizeMult);
+  float wpx = max(1.0, clamp(1.0 + 0.35 * aWeight, 1.0, 2.4) * uDpr * uLineSizeMult);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (hovered) wpx *= 1.6;
+  if (hovered) wpx *= 1.7;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 2.0, len);
+  float edgeAlpha = smoothstep(0.5, 4.0, len) * smoothstep(0.03, 0.35, uScale);
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -300,8 +299,8 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float pscale = sqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
@@ -492,8 +491,8 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = sqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = (pradius * 2.0) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -513,8 +512,8 @@ uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  float pscale = sqrt(max(uScale, 0.0001));
-  float pradius = clamp(aSize * pscale * uNodeSizeMult, 1.5, 30.0);
+  float pscale = inversesqrt(max(uScale, 0.0001));
+  float pradius = clamp(aSize * pscale * uNodeSizeMult, 2.5, 32.0);
   gl_PointSize = (pradius * 2.0 + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;

@@ -152,12 +152,16 @@ export class FrameRenderer {
     if (this.progs.uPickNodeSizeMult)
       gl.uniform1f(this.progs.uPickNodeSizeMult, this.nodeSizeMult);
     this.buffers.refreshSimTexture();
-    if (this.progs.pickTexelFetch && this.buffers.simTexture) {
+    const pickPosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
+    const pickPosTexW = this.buffers.simSource
+      ? this.buffers.simTextureW
+      : this.buffers.positionsTexW;
+    if (this.progs.pickTexelFetch && pickPosTex && pickPosTexW > 0) {
       gl.uniform1i(this.progs.uPickSprite, 1);
       gl.uniform1i(this.progs.uPickPositions, 0);
-      gl.uniform1f(this.progs.uPickPositionsW, this.buffers.simTextureW);
+      gl.uniform1f(this.progs.uPickPositionsW, pickPosTexW);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.simTexture);
+      gl.bindTexture(gl.TEXTURE_2D, pickPosTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
       gl.activeTexture(gl.TEXTURE0);
@@ -272,12 +276,16 @@ export class FrameRenderer {
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
     if (this.progs.uSceneNodeSizeMult)
       gl.uniform1f(this.progs.uSceneNodeSizeMult, this.nodeSizeMult);
-    if (this.progs.sceneTexelFetch && this.buffers.simTexture) {
+    const scenePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
+    const scenePosTexW = this.buffers.simSource
+      ? this.buffers.simTextureW
+      : this.buffers.positionsTexW;
+    if (this.progs.sceneTexelFetch && scenePosTex && scenePosTexW > 0) {
       gl.uniform1i(this.progs.uSceneSprite, 1);
       gl.uniform1i(this.progs.uScenePositions, 0);
-      gl.uniform1f(this.progs.uScenePositionsW, this.buffers.simTextureW);
+      gl.uniform1f(this.progs.uScenePositionsW, scenePosTexW);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.simTexture);
+      gl.bindTexture(gl.TEXTURE_2D, scenePosTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
       gl.activeTexture(gl.TEXTURE0);

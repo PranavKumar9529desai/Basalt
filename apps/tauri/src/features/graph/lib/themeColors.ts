@@ -38,6 +38,7 @@ export const FALLBACK_COLORS: ThemeColors = {
   hoverRing: [0.9, 0.93, 0.95],
 };
 export function readThemeColors(): ThemeColors {
+  if (typeof document === "undefined") return FALLBACK_COLORS;
   const tmp = document.createElement("canvas").getContext("2d")!;
   const cs = getComputedStyle(document.documentElement);
   const resolve = (
@@ -45,8 +46,13 @@ export function readThemeColors(): ThemeColors {
     fallback: string,
   ): [number, number, number] => {
     tmp.fillStyle = "#000";
-    tmp.fillStyle = cs.getPropertyValue(name).trim() || fallback;
-    const norm = tmp.fillStyle;
+    const val = cs.getPropertyValue(name).trim();
+    if (val) tmp.fillStyle = val;
+    let norm = tmp.fillStyle;
+    if (norm === "#000000" || norm === "#000" || norm === "rgb(0, 0, 0)") {
+      tmp.fillStyle = fallback;
+      norm = tmp.fillStyle;
+    }
     if (norm.startsWith("#")) {
       const n = parseInt(norm.slice(1), 16);
       return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
@@ -54,7 +60,7 @@ export function readThemeColors(): ThemeColors {
     const m = norm.match(/[\d.]+/g);
     return m
       ? [Number(m[0]) / 255, Number(m[1]) / 255, Number(m[2]) / 255]
-      : [0, 0, 0];
+      : [0.39, 0.45, 0.54];
   };
   const resolveCss = (name: string, fallback: string): string => {
     tmp.fillStyle = "#000";
