@@ -38,6 +38,8 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   useEffect(() => {
     const scene = initScene(ctx);
     if (!scene) return;
+    initRebuild(ctx);
+    initCamera(ctx);
     const loader = initLoader(ctx);
     registerGraphBenchHandle({
       canvas: ctx.glRef.current as HTMLCanvasElement,
@@ -55,8 +57,6 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
           ? ctx.simRef.current.settled || ctx.simRef.current.alphaValue <= target
           : (ctx.frameRef.current?.alpha ?? 1) <= target,
     });
-    initRebuild(ctx);
-    initCamera(ctx);
     const interactions = bindInteractions(ctx);
     const draw = startDrawLoop(ctx);
 

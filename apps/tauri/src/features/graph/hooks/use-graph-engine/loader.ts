@@ -73,8 +73,9 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.forwardAdjRef.current = d.forwardAdj ?? [];
       ctx.backwardAdjRef.current = d.backwardAdj ?? [];
       ctx.scaleInputsRef.current = d.scaleInputs;
-      ctx.syntheticRef.current = false;
       ctx.setError(null);
+      ctx.setLoaded(true);
+      ctx.rebuildRef.current();
     } catch (err) {
       console.error("[graph] get_graph failed:", err);
       ctx.syntheticRef.current = false;
@@ -98,13 +99,12 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.activeAdjRef.current = [];
       ctx.setError(err instanceof Error ? err.message : String(err));
       emitGraphError(err instanceof Error ? err.message : String(err));
+      ctx.setLoaded(true);
     }
-    ctx.setLoaded(true);
   };
 
   const reload = async () => {
     await loadSnapshot();
-    ctx.rebuildRef.current();
   };
 
   let refreshTimer = 0;

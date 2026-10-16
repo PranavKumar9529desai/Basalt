@@ -7,9 +7,17 @@ import type {
 } from "../types";
 import type { Ref } from "./interactions";
 
-function buildPersistedState(
+export function isDefaultCamera(camera: ViewTransform): boolean {
+  return camera.scale === 1 && camera.ox === 0 && camera.oy === 0;
+}
+
+export interface PersistableCamera extends ViewTransform {
+  fitted?: boolean;
+}
+
+export function buildPersistedState(
   values: PersistenceValues,
-  camera: ViewTransform,
+  camera: PersistableCamera,
 ): PersistedGraphState {
   return {
     query: values.query,
@@ -25,7 +33,10 @@ function buildPersistedState(
     colorMode: values.colorMode,
     colorGroups: values.colorGroups,
     controlsOpen: values.controlsOpen,
-    camera: { scale: camera.scale, ox: camera.ox, oy: camera.oy },
+    camera:
+      camera.fitted && !isDefaultCamera(camera)
+        ? { scale: camera.scale, ox: camera.ox, oy: camera.oy }
+        : undefined,
     nodeSizeMult: values.nodeSizeMult,
     lineSizeMult: values.lineSizeMult,
     textFadeMult: values.textFadeMult,

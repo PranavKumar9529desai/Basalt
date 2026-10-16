@@ -22,7 +22,7 @@ import {
   useGraphEngine,
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
-import { usePersistedGraphState } from "../lib/persistedState";
+import { isDefaultCamera, usePersistedGraphState } from "../lib/persistedState";
 import { label } from "@workspace/ui";
 
 export function Graph({ tab }: ViewProps) {
@@ -190,7 +190,7 @@ export function Graph({ tab }: ViewProps) {
       setNodeSizeMult(saved.nodeSizeMult ?? 1);
       setLineSizeMult(saved.lineSizeMult ?? 1);
       setTextFadeMult(saved.textFadeMult ?? 0);
-      if (saved.camera) {
+      if (saved.camera && !isDefaultCamera(saved.camera)) {
         viewRef.current = { ...saved.camera, fitted: true };
         syncCamera();
       }
@@ -224,11 +224,11 @@ export function Graph({ tab }: ViewProps) {
     showTags,
     showFolders,
     showAttach,
+    hideUnresolved,
     local,
     localDepth,
     localRoot,
     rebuildOnActiveNote,
-    loaded,
     rebuild,
     colorGroups,
     localForelinks,
@@ -390,6 +390,24 @@ export function Graph({ tab }: ViewProps) {
               >
                 Retry
               </Button>
+            </div>
+          </div>
+        )}
+        {!loaded && !error && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+              zIndex: 4,
+            }}
+          >
+            <div className="flex items-center gap-2 text-xs text-[var(--sat-text-muted)]">
+              <span className="h-4 w-4 rounded-full border-2 border-[var(--sat-text-muted)]/30 border-t-[var(--sat-accent-primary)] animate-spin" />
+              <span>Loading graph…</span>
             </div>
           </div>
         )}
