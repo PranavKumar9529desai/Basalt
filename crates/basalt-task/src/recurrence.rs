@@ -30,7 +30,10 @@ pub fn parse_recurrence_rule(rule: &str) -> Option<RecurrenceRule> {
 
     // "every <weekday>" — step=1, unit=Week
     if is_weekday(text) {
-        return Some(RecurrenceRule { step: 1, unit: RecurrenceUnit::Week });
+        return Some(RecurrenceRule {
+            step: 1,
+            unit: RecurrenceUnit::Week,
+        });
     }
 
     // "every N <unit>"
@@ -181,7 +184,10 @@ mod tests {
     #[test]
     fn next_day_from_due_date() {
         let base = NaiveDate::from_ymd_opt(2026, 10, 12).unwrap();
-        let rule = RecurrenceRule { step: 1, unit: RecurrenceUnit::Day };
+        let rule = RecurrenceRule {
+            step: 1,
+            unit: RecurrenceUnit::Day,
+        };
         let next = calculate_next_occurrence(base, &rule, false, base).unwrap();
         assert_eq!(next, NaiveDate::from_ymd_opt(2026, 10, 13).unwrap());
     }
@@ -189,7 +195,10 @@ mod tests {
     #[test]
     fn next_month_clamps_jan_31() {
         let base = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
-        let rule = RecurrenceRule { step: 1, unit: RecurrenceUnit::Month };
+        let rule = RecurrenceRule {
+            step: 1,
+            unit: RecurrenceUnit::Month,
+        };
         let next = calculate_next_occurrence(base, &rule, false, base).unwrap();
         assert_eq!(next, NaiveDate::from_ymd_opt(2026, 2, 28).unwrap());
     }
@@ -197,7 +206,10 @@ mod tests {
     #[test]
     fn next_year_clamps_feb_29() {
         let base = NaiveDate::from_ymd_opt(2024, 2, 29).unwrap();
-        let rule = RecurrenceRule { step: 1, unit: RecurrenceUnit::Year };
+        let rule = RecurrenceRule {
+            step: 1,
+            unit: RecurrenceUnit::Year,
+        };
         let next = calculate_next_occurrence(base, &rule, false, base).unwrap();
         assert_eq!(next, NaiveDate::from_ymd_opt(2025, 2, 28).unwrap());
     }
@@ -206,7 +218,10 @@ mod tests {
     fn when_done_anchors_to_today() {
         let due = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         let today = NaiveDate::from_ymd_opt(2026, 10, 12).unwrap();
-        let rule = RecurrenceRule { step: 1, unit: RecurrenceUnit::Day };
+        let rule = RecurrenceRule {
+            step: 1,
+            unit: RecurrenceUnit::Day,
+        };
         let next = calculate_next_occurrence(due, &rule, true, today).unwrap();
         assert_eq!(next, NaiveDate::from_ymd_opt(2026, 10, 13).unwrap());
     }

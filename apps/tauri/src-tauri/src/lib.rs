@@ -93,11 +93,11 @@ use commands::{
     move_paths, open_canvas, open_daily_note, open_note, open_vault_dialog, parse_drawing,
     plugin_ui_prompt_result, purge_expired_deleted_files, read_calendar, read_drawing, read_kanban,
     read_template, reindex_vault, remove_vault, rename_note, rename_path, reorganize_assets,
-    resolve_note_kind, restore_deleted_file, run_plugin_command, run_query,
-    save_attachment, save_bookmarks, save_calendar, save_canvas, save_drawing, save_kanban,
-    save_named_workspace, save_note, save_workspace_snapshot, search_content, search_files,
-    serialize_drawing, set_plugin_enabled, set_setting, set_vault, tag_delete, tag_rename,
-    toggle_task, update_task, write_dev_report,
+    resolve_note_kind, restore_deleted_file, run_plugin_command, run_query, save_attachment,
+    save_bookmarks, save_calendar, save_canvas, save_drawing, save_kanban, save_named_workspace,
+    save_note, save_workspace_snapshot, search_content, search_files, serialize_drawing,
+    set_plugin_enabled, set_setting, set_vault, tag_delete, tag_rename, toggle_task, update_task,
+    write_dev_report,
 };
 
 use commands::copy_attachment_from_path;

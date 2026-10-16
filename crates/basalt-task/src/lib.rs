@@ -12,20 +12,20 @@
 //! cycles.
 
 pub mod line;
+pub mod recurrence;
 pub mod serializer;
 pub mod signifiers;
-pub mod recurrence;
 pub mod urgency;
 
 pub use line::{parse_task_line, TaskLineRef};
+pub use recurrence::{
+    calculate_next_occurrence, next_recurrence_due, parse_recurrence_rule, today, RecurrenceRule,
+    RecurrenceUnit,
+};
 pub use serializer::{build_task_line, TaskLineParts, TaskOverrides};
 pub use signifiers::{
     is_signifier_token, next_in_cycle, parse_signifiers, priority_emoji, priority_from_emoji,
     priority_from_name, status_from_name, status_from_symbol, status_symbol, OwnedSignifiers,
     Signifiers, DEFAULT_STATUS_CYCLE,
-};
-pub use recurrence::{
-    calculate_next_occurrence, next_recurrence_due, parse_recurrence_rule, today,
-    RecurrenceRule, RecurrenceUnit,
 };
 pub use urgency::calculate_urgency;

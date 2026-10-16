@@ -5,4 +5,3 @@ pub mod types;
 pub use binary::{decode_flat_tree_binary, encode_flat_tree_binary};
 pub use build::{build_flat_tree, fast_scan_flat_tree};
 pub use types::{FlatTreeNode, NodeKind};
-

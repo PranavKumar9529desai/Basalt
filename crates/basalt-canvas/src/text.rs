@@ -183,6 +183,9 @@ mod tests {
             "edges": []
         }"##;
         let texts = extract_text_from_json(json);
-        assert_eq!(texts, vec!["Notes/Roadmap.md", "#Q1", "https://example.com/spec"]);
+        assert_eq!(
+            texts,
+            vec!["Notes/Roadmap.md", "#Q1", "https://example.com/spec"]
+        );
     }
 }

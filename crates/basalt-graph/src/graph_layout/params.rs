@@ -40,7 +40,13 @@ impl Default for GraphParams {
 
 impl GraphParams {
     /// Update interactive physics constants in real time without tearing down the simulation.
-    pub fn update(&mut self, repulsion: f32, spring_length: f32, spring_strength: f32, gravity: f32) {
+    pub fn update(
+        &mut self,
+        repulsion: f32,
+        spring_length: f32,
+        spring_strength: f32,
+        gravity: f32,
+    ) {
         self.repulsion = repulsion.max(0.0);
         self.spring_length = spring_length.max(10.0);
         self.spring_strength = spring_strength.max(0.0);

@@ -57,7 +57,10 @@ fn write_events(out: &mut String, events: &[CalendarEvent]) {
         out.push_str("BEGIN:VEVENT\n");
         out.push_str(&format!("UID:{}\n", escape(&e.uid)));
         if e.all_day {
-            out.push_str(&format!("DTSTART;VALUE=DATE:{}\n", from_iso(&e.start, true)));
+            out.push_str(&format!(
+                "DTSTART;VALUE=DATE:{}\n",
+                from_iso(&e.start, true)
+            ));
             let end = e.end.clone().unwrap_or_else(|| e.start.clone());
             out.push_str(&format!("DTEND;VALUE=DATE:{}\n", from_iso(&end, true)));
         } else {

@@ -275,13 +275,7 @@ impl QuadTree {
     /// Takes `&self` and uses an inline stack (64 entries) — zero heap allocation,
     /// bounds-check free, and completely re-entrant.
     #[inline]
-    pub(super) fn repulsion_at(
-        &self,
-        bi: u32,
-        xi: f32,
-        yi: f32,
-        repulsion: f32,
-    ) -> (f32, f32) {
+    pub(super) fn repulsion_at(&self, bi: u32, xi: f32, yi: f32, repulsion: f32) -> (f32, f32) {
         let mut fx = 0.0f32;
         let mut fy = 0.0f32;
         if self.quads.is_empty() {

@@ -94,7 +94,10 @@ fn push_inline_entry(
     {
         return;
     }
-    if let Some((_, existing)) = frontmatter_vals[fm_len..].iter_mut().find(|(k, _)| k == key) {
+    if let Some((_, existing)) = frontmatter_vals[fm_len..]
+        .iter_mut()
+        .find(|(k, _)| k == key)
+    {
         match existing {
             TypedValue::List { items } => items.push(tv),
             other => {
@@ -140,7 +143,6 @@ pub fn merge_inline_fields(
     }
 }
 
-
 /// Matches a vault-relative folder against a pattern, including subfolders.
 pub fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
     let pat = pattern.trim_matches('/');
@@ -152,7 +154,10 @@ pub fn folder_matches(cur_folder: &str, pattern: &str) -> bool {
         return true;
     }
     // Subtree: cur starts with pat/
-    if cur.len() > pat.len() && cur[pat.len()..].starts_with('/') && cur[..pat.len()].eq_ignore_ascii_case(pat) {
+    if cur.len() > pat.len()
+        && cur[pat.len()..].starts_with('/')
+        && cur[..pat.len()].eq_ignore_ascii_case(pat)
+    {
         return true;
     }
     false
@@ -168,7 +173,6 @@ pub fn build_page_rows_projected(
     needs_tags: bool,
     needs_links: bool,
 ) -> Vec<PageRow> {
-
     let capacity = if source.is_none() {
         vault.note_count()
     } else {
@@ -192,7 +196,11 @@ pub fn build_page_rows_projected(
             Vec::new()
         };
         if !meta.inline_fields.is_empty() {
-            merge_inline_fields(&mut frontmatter_vals, &meta.inline_fields, projected_frontmatter);
+            merge_inline_fields(
+                &mut frontmatter_vals,
+                &meta.inline_fields,
+                projected_frontmatter,
+            );
         }
 
         pages.push(PageRow {
@@ -228,9 +236,7 @@ pub fn matches_source_raw(
                 t_clean == p || (t_clean.starts_with(p) && t_clean[p.len()..].starts_with('/'))
             })
         }
-        SourceFilter::Folder(pattern) => {
-            folder_matches(folder, pattern)
-        }
+        SourceFilter::Folder(pattern) => folder_matches(folder, pattern),
         SourceFilter::Link(target) => {
             let clean_target = target.trim_matches(&['[', ']'][..]);
             links

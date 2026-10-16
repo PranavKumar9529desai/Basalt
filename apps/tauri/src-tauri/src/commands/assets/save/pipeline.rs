@@ -190,11 +190,9 @@ pub(crate) fn save_attachment_impl(
     })?;
 
     // Canonical slash-separated path relative to the vault root.
-    let path = final_path
-        .strip_prefix(vault_root)
-        .unwrap_or(&final_path)
-        .to_string_lossy()
-        .replace('\\', "/");
+    let path = basalt_types::VaultPath::from_fs_path(vault_root, &final_path)
+        .map(|v| v.into_inner())
+        .map_err(|e| AppError::Validation(e.to_string()))?;
 
     // Update the asset index.
     if let Ok(mut vault) = state.vault.write() {

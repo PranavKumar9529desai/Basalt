@@ -104,7 +104,12 @@ pub(super) fn quoted_string(input: &str) -> IResult<&str, String> {
     let mut chars = input.char_indices();
     let delim = match chars.next() {
         Some((_, c)) if c == '"' || c == '\'' => c,
-        _ => return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag))),
+        _ => {
+            return Err(nom::Err::Error(nom::error::Error::new(
+                input,
+                nom::error::ErrorKind::Tag,
+            )))
+        }
     };
 
     let mut out = String::new();
@@ -138,7 +143,10 @@ pub(super) fn quoted_string(input: &str) -> IResult<&str, String> {
 
     match end_idx {
         Some(len) => Ok((&input[len..], out)),
-        None => Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag))),
+        None => Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::Tag,
+        ))),
     }
 }
 
@@ -172,7 +180,10 @@ fn in_op(input: &str) -> IResult<&str, CompareOp> {
     let (rest, _) = tag_no_case("in")(input)?;
     if let Some(c) = rest.chars().next() {
         if is_ident_char(c) {
-            return Err(nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Tag)));
+            return Err(nom::Err::Error(nom::error::Error::new(
+                input,
+                nom::error::ErrorKind::Tag,
+            )));
         }
     }
     Ok((rest, CompareOp::In))

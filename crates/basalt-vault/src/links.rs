@@ -224,8 +224,8 @@ impl Vault {
                 (Some(root), Ok(vp)) => vp.to_fs_path(root),
                 _ => PathBuf::from(src_path),
             };
-            let content_res = std::fs::read_to_string(&fs_path)
-                .or_else(|_| std::fs::read_to_string(src_path));
+            let content_res =
+                std::fs::read_to_string(&fs_path).or_else(|_| std::fs::read_to_string(src_path));
             if let Ok(content) = content_res {
                 let mentions = unlinked_mention_lines(&content, &terms);
                 if !mentions.is_empty() {

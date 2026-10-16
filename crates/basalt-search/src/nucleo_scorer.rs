@@ -268,10 +268,7 @@ mod tests {
 
     #[test]
     fn test_non_ascii_indices_correctness() {
-        let paths = vec![
-            "café-notes.md".to_string(),
-            "resume.md".to_string(),
-        ];
+        let paths = vec!["café-notes.md".to_string(), "resume.md".to_string()];
         let mut scorer = NucleoScorer::new(paths);
         let results = scorer.search("notes", 5);
         assert_eq!(results[0].title, "café-notes");

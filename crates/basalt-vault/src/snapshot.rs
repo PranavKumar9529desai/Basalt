@@ -12,7 +12,7 @@ use basalt_graph::NodeId;
 use basalt_types::LeafKind;
 use serde::Serialize;
 
-use crate::{NodeKind, Vault, build_flat_tree};
+use crate::{build_flat_tree, NodeKind, Vault};
 
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
@@ -591,8 +591,16 @@ mod tests {
         assert_eq!(unres.path, "UnresolvedStub");
 
         // a.md and b.md have no shared real edges, so their clusters MUST be distinct!
-        let a_node = snap.nodes.iter().find(|n| n.path.ends_with("a.md")).unwrap();
-        let b_node = snap.nodes.iter().find(|n| n.path.ends_with("b.md")).unwrap();
+        let a_node = snap
+            .nodes
+            .iter()
+            .find(|n| n.path.ends_with("a.md"))
+            .unwrap();
+        let b_node = snap
+            .nodes
+            .iter()
+            .find(|n| n.path.ends_with("b.md"))
+            .unwrap();
         assert_ne!(
             a_node.cluster, b_node.cluster,
             "Unresolved link bridged distinct clusters into a single component!"

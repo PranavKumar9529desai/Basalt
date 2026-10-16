@@ -99,7 +99,8 @@ fn scan_body_tokens_ascii(input: &str, start: usize, meta: &mut FileMetadata) {
                 }
                 if let Some(spec) = scan_markdown_link(input, i) {
                     if let Some(target) =
-                        markdown_note_target(&input[spec.target_from..spec.target_to]) {
+                        markdown_note_target(&input[spec.target_from..spec.target_to])
+                    {
                         meta.links.push(target.to_string());
                         meta.link_locations.push((
                             target.to_string(),
@@ -171,7 +172,8 @@ fn scan_body_tokens_unicode(input: &str, start: usize, meta: &mut FileMetadata) 
                 }
                 if let Some(spec) = scan_markdown_link(input, i) {
                     if let Some(target) =
-                        markdown_note_target(&input[spec.target_from..spec.target_to]) {
+                        markdown_note_target(&input[spec.target_from..spec.target_to])
+                    {
                         meta.links.push(target.to_string());
                         cursor.advance_to(spec.link_from, input);
                         let start = cursor.utf16_idx;

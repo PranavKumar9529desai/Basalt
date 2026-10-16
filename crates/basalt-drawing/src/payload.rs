@@ -18,5 +18,4 @@ pub struct DrawingPayload {
 
 /// Fallback empty Excalidraw scene JSON. The canvas is transparent so the
 /// editor surface colour shows through (see apps/tauri drawing lib/scene.ts).
-pub const EMPTY_DRAWING_JSON: &str =
-    r##"{"type":"excalidraw","version":2,"source":"basalt","elements":[],"appState":{"viewBackgroundColor":"transparent","gridSize":20},"files":{}}"##;
+pub const EMPTY_DRAWING_JSON: &str = r##"{"type":"excalidraw","version":2,"source":"basalt","elements":[],"appState":{"viewBackgroundColor":"transparent","gridSize":20},"files":{}}"##;

@@ -90,32 +90,25 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         )));
     }
 
-    let old_str = old_abs.to_string_lossy().to_string();
-    let new_str = new_abs.to_string_lossy().to_string();
     let old_rel = VaultPath::from_fs_path(&vault_root, &old_abs)
         .map(|v| v.into_inner())
-        .unwrap_or_else(|_| old_str.clone());
+        .map_err(|e| AppError::Validation(e.to_string()))?;
     let new_rel = VaultPath::from_fs_path(&vault_root, &new_abs)
         .map(|v| v.into_inner())
-        .unwrap_or_else(|_| new_str.clone());
+        .map_err(|e| AppError::Validation(e.to_string()))?;
 
     // Every moved `.md` document (old → new pair).
     let mut descendants: Vec<(String, String)> = Vec::new();
     if is_folder {
-        let prefix_abs = format!("{old_str}/");
         let prefix_rel = format!("{old_rel}/");
         let vault = state
             .vault
             .read()
             .map_err(|_| AppError::LockPoisoned("vault"))?;
-        let found = vault.paths_under(&old_rel).into_iter().chain(vault.paths_under(&old_str));
-        for p in found {
-            if p.starts_with(&prefix_rel) {
-                let suffix = p.trim_start_matches(&prefix_rel).to_string();
-                descendants.push((p, format!("{new_rel}/{suffix}")));
-            } else if p.starts_with(&prefix_abs) {
-                let suffix = p.trim_start_matches(&prefix_abs).to_string();
-                descendants.push((p, format!("{new_str}/{suffix}")));
+        for p in vault.paths_under(&old_rel) {
+            if let Some(suffix) = p.strip_prefix(&prefix_rel) {
+                let target = format!("{new_rel}/{suffix}");
+                descendants.push((p, target));
             }
         }
     }

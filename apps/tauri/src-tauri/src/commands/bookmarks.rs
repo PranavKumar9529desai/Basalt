@@ -91,7 +91,9 @@ fn normalize_bookmark_item(
         match basalt_types::VaultPath::new(path) {
             Ok(relative) => *path = relative.into_inner(),
             Err(_error) if allow_legacy_absolute => {
-                let Ok(relative) = basalt_types::VaultPath::from_fs_path(vault_root, Path::new(path)) else {
+                let Ok(relative) =
+                    basalt_types::VaultPath::from_fs_path(vault_root, Path::new(path))
+                else {
                     return Ok(false);
                 };
                 *path = relative.into_inner();

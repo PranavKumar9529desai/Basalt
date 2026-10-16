@@ -65,7 +65,15 @@ fn bench_search_query(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("search", size), |b| {
             b.iter(|| {
                 for q in QUERIES {
-                    black_box(index.search_with_options(black_box(q), 10, basalt_types::SearchOptions::default()).unwrap());
+                    black_box(
+                        index
+                            .search_with_options(
+                                black_box(q),
+                                10,
+                                basalt_types::SearchOptions::default(),
+                            )
+                            .unwrap(),
+                    );
                 }
             })
         });

@@ -171,7 +171,6 @@ fn sort_rows_schwartzian(
 
 /// Execute a DQL query against the vault's indexed metadata.
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
-
     let plan = basalt_parser::parse_query(dql)?;
 
     if plan.query_type == QueryType::Task {

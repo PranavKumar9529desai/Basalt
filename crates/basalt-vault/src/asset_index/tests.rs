@@ -60,10 +60,7 @@ fn test_asset_index_upsert_and_get() {
     let a = sample_asset("img/photo.png");
     idx.upsert(a.clone());
     assert_eq!(idx.len(), 1);
-    assert_eq!(
-        idx.get("img/photo.png").unwrap().path,
-        "img/photo.png"
-    );
+    assert_eq!(idx.get("img/photo.png").unwrap().path, "img/photo.png");
 }
 
 #[test]
@@ -101,10 +98,7 @@ fn test_no_duplicate_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
 
-    idx.register_embeds(
-        "note.md",
-        &["a.png".to_string(), "a.png".to_string()],
-    );
+    idx.register_embeds("note.md", &["a.png".to_string(), "a.png".to_string()]);
 
     let a = idx.get("a.png").unwrap();
     assert_eq!(a.embeds_by.len(), 1);
@@ -128,10 +122,7 @@ fn test_remove_note_references() {
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("b.png"));
     idx.register_embeds("note1.md", &["a.png".to_string()]);
-    idx.register_embeds(
-        "note2.md",
-        &["a.png".to_string(), "b.png".to_string()],
-    );
+    idx.register_embeds("note2.md", &["a.png".to_string(), "b.png".to_string()]);
 
     idx.remove_note_references("note1.md");
 

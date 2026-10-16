@@ -247,11 +247,7 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                                 }
                                 TypedValue::DateTime { value } => {
                                     return TypedValue::Date {
-                                        value: value
-                                            .split('T')
-                                            .next()
-                                            .unwrap_or(value)
-                                            .to_string(),
+                                        value: value.split('T').next().unwrap_or(value).to_string(),
                                     };
                                 }
                                 TypedValue::Text { value } => {
@@ -285,9 +281,7 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                         items: page
                             .links
                             .iter()
-                            .map(|l| TypedValue::Text {
-                                value: l.clone(),
-                            })
+                            .map(|l| TypedValue::Text { value: l.clone() })
                             .collect(),
                     };
                 }
@@ -352,9 +346,7 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                 items: page
                     .links
                     .iter()
-                    .map(|l| TypedValue::Text {
-                        value: l.clone(),
-                    })
+                    .map(|l| TypedValue::Text { value: l.clone() })
                     .collect(),
             },
             _ => TypedValue::Null,
@@ -503,9 +495,7 @@ fn is_truthy(v: &TypedValue) -> bool {
 pub fn collect_expr_fields(expr: &Expr, fields: &mut Vec<FieldRef>) {
     match expr {
         Expr::Field(f) => fields.push(f.clone()),
-        Expr::Comparison { left, right, .. }
-        | Expr::And(left, right)
-        | Expr::Or(left, right) => {
+        Expr::Comparison { left, right, .. } | Expr::And(left, right) | Expr::Or(left, right) => {
             collect_expr_fields(left, fields);
             collect_expr_fields(right, fields);
         }
@@ -559,7 +549,10 @@ pub fn collect_query_projection(plan: &QueryPlan) -> (Option<HashSet<String>>, b
     let mut needs_tags = false;
     let mut needs_links = false;
 
-    if matches!(plan.query_type, basalt_parser::query::QueryType::Calendar(None)) {
+    if matches!(
+        plan.query_type,
+        basalt_parser::query::QueryType::Calendar(None)
+    ) {
         projected_keys.insert("date".to_string());
         projected_keys.insert("day".to_string());
     }

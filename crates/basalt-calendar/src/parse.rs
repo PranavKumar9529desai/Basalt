@@ -44,7 +44,10 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
     let mut close_end = None;
     let mut pos = first_end;
     while pos <= content.len() {
-        let next = content[pos..].find('\n').map(|i| pos + i + 1).unwrap_or(content.len());
+        let next = content[pos..]
+            .find('\n')
+            .map(|i| pos + i + 1)
+            .unwrap_or(content.len());
         if content[pos..next].trim_end() == "---" {
             close_end = Some(next);
             break;
@@ -220,16 +223,19 @@ pub fn parse_vevents(raw: &str) -> Vec<CalendarEvent> {
                         .get("DESCRIPTION")
                         .map(|(_, v)| unescape(v))
                         .unwrap_or_default();
-                    let end = block.get("DTEND").map(|(_, v)| to_iso(v, all_day)).or_else(|| {
-                        // ponytail: string arithmetic on ISO dates; real date math if recurrence lands
-                        if all_day {
-                            Some(start_val.to_string())
-                        } else {
-                            start_val
-                                .split_once('T')
-                                .map(|(d, _)| format!("{d}T000000+1h"))
-                        }
-                    });
+                    let end = block
+                        .get("DTEND")
+                        .map(|(_, v)| to_iso(v, all_day))
+                        .or_else(|| {
+                            // ponytail: string arithmetic on ISO dates; real date math if recurrence lands
+                            if all_day {
+                                Some(start_val.to_string())
+                            } else {
+                                start_val
+                                    .split_once('T')
+                                    .map(|(d, _)| format!("{d}T000000+1h"))
+                            }
+                        });
                     let status = block
                         .get("STATUS")
                         .map(|(_, v)| v.trim().to_string())
@@ -258,7 +264,10 @@ pub fn parse_vevents(raw: &str) -> Vec<CalendarEvent> {
             }
         } else if let Some(block) = current.as_mut() {
             if let Some((name, value)) = prop_name(&line) {
-                let left = line.split_once(':').map(|(l, _)| l.to_string()).unwrap_or_default();
+                let left = line
+                    .split_once(':')
+                    .map(|(l, _)| l.to_string())
+                    .unwrap_or_default();
                 block
                     .entry(name.to_string())
                     .or_insert((left, value.to_string()));

@@ -43,7 +43,9 @@ mod result {
         .unwrap();
         idx.commit().unwrap();
 
-        let (results, _) = idx.search_with_options("camera", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("camera", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(results.len(), 2);
         let drawing_res = results
             .iter()
@@ -56,11 +58,15 @@ mod result {
             .unwrap();
         assert_eq!(md_res.leaf_kind, LeafKind::Markdown);
 
-        let (kanban_results, _) = idx.search_with_options("auth", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (kanban_results, _) = idx
+            .search_with_options("auth", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(kanban_results.len(), 1);
         assert_eq!(kanban_results[0].leaf_kind, LeafKind::Kanban);
 
-        let (canvas_results, _) = idx.search_with_options("ideas", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (canvas_results, _) = idx
+            .search_with_options("ideas", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(canvas_results.len(), 1);
         assert_eq!(canvas_results[0].leaf_kind, LeafKind::Canvas);
     }
@@ -86,7 +92,9 @@ mod result {
         .unwrap();
         idx.commit().unwrap();
 
-        let (results, _) = idx.search_with_options("camera", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("camera", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].leaf_kind, basalt_types::LeafKind::Drawing);
     }
@@ -121,7 +129,9 @@ mod result {
         assert_eq!(results[0].path, "pack.md");
 
         // Default mode still prefix-matches both.
-        let (results, _) = idx.search_with_options("pack", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("pack", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(results.len(), 2);
     }
 
@@ -158,10 +168,7 @@ mod result {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].path, "borrow.md");
         // Snippets are highlighted by the regex on the stored body.
-        assert!(results[0]
-            .matches
-            .iter()
-            .any(|m| !m.highlights.is_empty()));
+        assert!(results[0].matches.iter().any(|m| !m.highlights.is_empty()));
 
         // Invalid pattern → empty results, not an error.
         let (bad_results, bad_total) = idx.search_with_options("[", 10, opts).unwrap();
@@ -192,7 +199,9 @@ mod result {
         idx.commit().unwrap();
 
         // Default mode stays case-insensitive: both documents match.
-        let (results, _) = idx.search_with_options("Rust", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("Rust", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(results.len(), 2);
 
         // `Aa` on: only the document with the exact-case occurrence survives.
@@ -244,7 +253,12 @@ mod result {
         // The surviving highlight is the whole word, not a substring.
         let line = &results[0].matches[0];
         let h = &line.highlights[0];
-        let highlighted: String = line.text.chars().skip(h.start).take(h.end - h.start).collect();
+        let highlighted: String = line
+            .text
+            .chars()
+            .skip(h.start)
+            .take(h.end - h.start)
+            .collect();
         assert_eq!(highlighted, "Pack");
     }
 
@@ -337,36 +351,27 @@ mod result {
         };
 
         // 1. Glob-style wildcards (*tree, *pr*) normalize to .*tree / .*pr.* and match
-        let (results_tree, count_tree) = idx
-            .search_with_options("*tree", 10, opts_regex)
-            .unwrap();
+        let (results_tree, count_tree) = idx.search_with_options("*tree", 10, opts_regex).unwrap();
         assert_eq!(count_tree, 1);
         assert_eq!(results_tree.len(), 1);
         assert_eq!(results_tree[0].path, "note1.md");
 
-        let (results_pr, count_pr) = idx
-            .search_with_options("*pr*", 10, opts_regex)
-            .unwrap();
+        let (results_pr, count_pr) = idx.search_with_options("*pr*", 10, opts_regex).unwrap();
         assert_eq!(count_pr, 1);
         assert_eq!(results_pr.len(), 1);
         assert_eq!(results_pr[0].path, "note1.md");
         // 2. Pure wildcards (*, .*, .+) are guarded and return 0 hits without freezing
-        let (results_star, count_star) = idx
-            .search_with_options("*", 10, opts_regex)
-            .unwrap();
+        let (results_star, count_star) = idx.search_with_options("*", 10, opts_regex).unwrap();
         assert_eq!(count_star, 0);
         assert!(results_star.is_empty());
 
-        let (results_dotstar, count_dotstar) = idx
-            .search_with_options(".*", 10, opts_regex)
-            .unwrap();
+        let (results_dotstar, count_dotstar) =
+            idx.search_with_options(".*", 10, opts_regex).unwrap();
         assert_eq!(count_dotstar, 0);
         assert!(results_dotstar.is_empty());
 
         // 3. Invalid syntax ([ or () returns 0 hits safely without error
-        let (results_bad, count_bad) = idx
-            .search_with_options("[", 10, opts_regex)
-            .unwrap();
+        let (results_bad, count_bad) = idx.search_with_options("[", 10, opts_regex).unwrap();
         assert_eq!(count_bad, 0);
         assert!(results_bad.is_empty());
     }

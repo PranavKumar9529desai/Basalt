@@ -207,8 +207,7 @@ impl AssetIndex {
                             None => true,
                             Some(cur) => {
                                 asset.path.len() < cur.path.len()
-                                    || (asset.path.len() == cur.path.len()
-                                        && asset.path < cur.path)
+                                    || (asset.path.len() == cur.path.len() && asset.path < cur.path)
                             }
                         };
                         if better {

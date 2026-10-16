@@ -7,7 +7,7 @@
 //! the list marker must start the line (indentation and `>` quote prefixes
 //! allowed).
 
-use basalt_types::{TaskStatus, task::is_valid_task_marker};
+use basalt_types::{task::is_valid_task_marker, TaskStatus};
 
 use crate::signifiers::{parse_signifiers, status_from_symbol, Signifiers};
 
@@ -164,7 +164,10 @@ mod tests {
     fn parses_with_signifiers() {
         let line = "- [ ] task 🔺 #tag 📅2024-01-01";
         let parsed = parse_task_line(line).unwrap();
-        assert_eq!(parsed.signifiers.priority, Some(basalt_types::TaskPriority::Highest));
+        assert_eq!(
+            parsed.signifiers.priority,
+            Some(basalt_types::TaskPriority::Highest)
+        );
         assert_eq!(parsed.signifiers.tags, vec!["tag"]);
         assert_eq!(parsed.signifiers.due, Some("2024-01-01"));
     }

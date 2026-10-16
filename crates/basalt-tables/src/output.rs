@@ -165,9 +165,7 @@ pub(crate) fn execute_calendar_query(
         let val = eval_to_typed(date_expr, &row.ctx());
         let date_str = match val {
             TypedValue::Date { value } => value,
-            TypedValue::DateTime { value } => {
-                value.split('T').next().unwrap_or(&value).to_string()
-            }
+            TypedValue::DateTime { value } => value.split('T').next().unwrap_or(&value).to_string(),
             TypedValue::Text { value } => {
                 let Some(d) = crate::expr::extract_iso_date(&value) else {
                     continue;

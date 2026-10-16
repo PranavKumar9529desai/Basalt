@@ -222,7 +222,11 @@ impl VaultDb {
     /// Persist an in-memory `Vault` to the database.
     /// Upserts all active notes with their current disk mtimes and prunes notes
     /// that no longer exist in the vault.
-    pub fn persist_vault(&self, vault: &crate::Vault, vault_root: &Path) -> Result<(), VaultDbError> {
+    pub fn persist_vault(
+        &self,
+        vault: &crate::Vault,
+        vault_root: &Path,
+    ) -> Result<(), VaultDbError> {
         let existing = self.get_all_mtimes()?;
         let mut active_set = std::collections::HashSet::new();
         let mut batch = Vec::new();
@@ -386,11 +390,7 @@ impl VaultDb {
 
     /// Retrieve a local neighborhood graph centered on `root_path` up to `depth` hops.
     /// Executes via index lookup in <0.05ms without traversing unrelated nodes.
-    pub fn get_local_graph(
-        &self,
-        root_path: &str,
-        depth: u8,
-    ) -> Result<LocalGraph, VaultDbError> {
+    pub fn get_local_graph(&self, root_path: &str, depth: u8) -> Result<LocalGraph, VaultDbError> {
         let read_txn = self.db.begin_read()?;
         let fwd_table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
         let back_table = read_txn.open_multimap_table(EDGES_BACK_TABLE)?;
@@ -544,8 +544,14 @@ mod tests {
         db.delete_notes(&["Source.md"]).expect("delete note");
         assert_eq!(db.get_mtime("Source.md").unwrap(), None);
         assert_eq!(db.get_note_metadata("Source.md").unwrap(), None);
-        assert_eq!(db.get_forward_links("Source.md").unwrap(), Vec::<String>::new());
-        assert_eq!(db.get_backlinks("TargetNote.md").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            db.get_forward_links("Source.md").unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            db.get_backlinks("TargetNote.md").unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -582,11 +588,7 @@ mod tests {
         b.links = vec!["C.md".into()];
         let c = FileMetadata::new();
 
-        let batch = vec![
-            ("A.md", 1u64, &a),
-            ("B.md", 2u64, &b),
-            ("C.md", 3u64, &c),
-        ];
+        let batch = vec![("A.md", 1u64, &a), ("B.md", 2u64, &b), ("C.md", 3u64, &c)];
         db.batch_upsert_notes(&batch).expect("batch upsert");
 
         let all_edges = db.get_all_edges().expect("get all edges");
@@ -629,10 +631,14 @@ mod tests {
         // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
         // and its links to note2 must be removed.
         vault.remove_note("note1.md");
-        db.persist_vault(&vault, dir.path()).expect("persist updated vault");
+        db.persist_vault(&vault, dir.path())
+            .expect("persist updated vault");
         assert_eq!(db.note_count().unwrap(), 1);
         assert_eq!(db.get_note_metadata("note1.md").unwrap(), None);
-        assert_eq!(db.get_forward_links("note1.md").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            db.get_forward_links("note1.md").unwrap(),
+            Vec::<String>::new()
+        );
         assert_eq!(db.get_backlinks("note2.md").unwrap(), Vec::<String>::new());
     }
 }

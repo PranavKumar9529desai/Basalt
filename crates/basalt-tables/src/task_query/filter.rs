@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 
-use basalt_types::TaskData;
 use super::deps::TaskDepIndex;
 use super::types::TaskFilter;
+use basalt_types::TaskData;
 
 // ---------------------------------------------------------------------------
 // Filtering

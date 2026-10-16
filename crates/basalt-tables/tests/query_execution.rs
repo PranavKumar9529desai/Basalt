@@ -530,11 +530,8 @@ fn where_compound_and_or_not_execution() {
     .unwrap();
     assert_eq!(result.rows.len(), 2);
 
-    let result_or = execute_query(
-        &vault,
-        "TABLE file.name WHERE priority = 1 OR priority = 4",
-    )
-    .unwrap();
+    let result_or =
+        execute_query(&vault, "TABLE file.name WHERE priority = 1 OR priority = 4").unwrap();
     assert_eq!(result_or.rows.len(), 2);
 
     let result_not = execute_query(
@@ -543,7 +540,10 @@ fn where_compound_and_or_not_execution() {
     )
     .unwrap();
     assert_eq!(result_not.rows.len(), 1);
-    assert_eq!(result_not.rows[0][0], TypedValue::Text { value: "c".into() });
+    assert_eq!(
+        result_not.rows[0][0],
+        TypedValue::Text { value: "c".into() }
+    );
 }
 
 #[test]
@@ -579,25 +579,37 @@ fn group_by_sort_expression_count_rows_desc() {
 
     assert_eq!(result.rows.len(), 2);
     // DSA has 3 notes, Daily has 1 note. DESC sort puts DSA first.
-    assert_eq!(result.rows[0][0], TypedValue::Text { value: "DSA".into() });
+    assert_eq!(
+        result.rows[0][0],
+        TypedValue::Text {
+            value: "DSA".into()
+        }
+    );
     assert_eq!(result.rows[0][1], TypedValue::Number { value: 3.0 });
-    assert_eq!(result.rows[1][0], TypedValue::Text { value: "Daily".into() });
+    assert_eq!(
+        result.rows[1][0],
+        TypedValue::Text {
+            value: "Daily".into()
+        }
+    );
     assert_eq!(result.rows[1][1], TypedValue::Number { value: 1.0 });
 }
 
 #[test]
 fn vault_relative_paths_and_folder_matching() {
     let mut vault = Vault::new();
-    vault.add_note(
-        "DSA/Binary Search.md",
-        "# Binary Search\n\n#leetcode",
-    );
+    vault.add_note("DSA/Binary Search.md", "# Binary Search\n\n#leetcode");
     vault.add_note("DSA/Graph BFS.md", "# Graph BFS\n\n#leetcode");
     vault.add_note("Daily/2026-10-01.md", "# Daily note");
 
     let res_from = execute_query(&vault, "TABLE file.name, file.folder FROM \"DSA\"").unwrap();
     assert_eq!(res_from.rows.len(), 2);
-    assert_eq!(res_from.rows[0][1], TypedValue::Text { value: "DSA".into() });
+    assert_eq!(
+        res_from.rows[0][1],
+        TypedValue::Text {
+            value: "DSA".into()
+        }
+    );
 
     let res_where = execute_query(&vault, "TABLE file.name WHERE file.folder = \"DSA\"").unwrap();
     assert_eq!(res_where.rows.len(), 2);
@@ -636,16 +648,9 @@ fn multi_column_sort_execution() {
 #[test]
 fn table_without_id_execution() {
     let mut vault = Vault::new();
-    vault.add_note(
-        "tasks/t1.md",
-        "---\nscore: 95\n---\n# Note 1",
-    );
+    vault.add_note("tasks/t1.md", "---\nscore: 95\n---\n# Note 1");
 
-    let res = execute_query(
-        &vault,
-        "TABLE WITHOUT ID score AS \"Score\"",
-    )
-    .unwrap();
+    let res = execute_query(&vault, "TABLE WITHOUT ID score AS \"Score\"").unwrap();
 
     assert_eq!(res.columns.len(), 1);
     assert_eq!(res.columns[0].name, "Score");
@@ -656,18 +661,9 @@ fn table_without_id_execution() {
 #[test]
 fn where_in_operator_execution() {
     let mut vault = Vault::new();
-    vault.add_note(
-        "tasks/t1.md",
-        "---\nstatus: todo\n---\n# Task 1",
-    );
-    vault.add_note(
-        "tasks/t2.md",
-        "---\nstatus: in_progress\n---\n# Task 2",
-    );
-    vault.add_note(
-        "tasks/t3.md",
-        "---\nstatus: archived\n---\n# Task 3",
-    );
+    vault.add_note("tasks/t1.md", "---\nstatus: todo\n---\n# Task 1");
+    vault.add_note("tasks/t2.md", "---\nstatus: in_progress\n---\n# Task 2");
+    vault.add_note("tasks/t3.md", "---\nstatus: archived\n---\n# Task 3");
 
     let res = execute_query(
         &vault,
@@ -698,7 +694,12 @@ fn inline_fields_queryable_and_frontmatter_wins_on_collision() {
     )
     .unwrap();
     assert_eq!(res.rows.len(), 2);
-    assert_eq!(res.rows[0][0], TypedValue::Text { value: "dune".into() });
+    assert_eq!(
+        res.rows[0][0],
+        TypedValue::Text {
+            value: "dune".into()
+        }
+    );
     assert_eq!(res.rows[0][1], TypedValue::Number { value: 10.0 });
     assert_eq!(
         res.rows[0][2],
@@ -738,10 +739,7 @@ fn inline_fields_queryable_and_frontmatter_wins_on_collision() {
 fn calendar_query_buckets_by_file_day_and_custom_date_expr() {
     let mut vault = Vault::new();
     vault.add_note("Daily/2026-10-13.md", "# Oct 13 A\n");
-    vault.add_note(
-        "Daily/extra.md",
-        "---\ndate: 2026-10-13\n---\n# Oct 13 B\n",
-    );
+    vault.add_note("Daily/extra.md", "---\ndate: 2026-10-13\n---\n# Oct 13 B\n");
     vault.add_note("Daily/notes.md", "---\ndate: 2026-10-14\n---\n# Oct 14\n");
     vault.add_note("Daily/undated.md", "# No date\n");
 

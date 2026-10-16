@@ -20,8 +20,7 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
         let p = root.join(file);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, content).unwrap();
-        let str = p.to_string_lossy().to_string();
-        state.vault.write().unwrap().add_note(&str, content);
+        state.vault.write().unwrap().add_note(file, content);
     }
     *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
     (root, state)
@@ -60,12 +59,8 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
         .moved
         .iter()
         .any(|(o, n)| o.ends_with("Project/b.md") && n.ends_with("Docs/b.md")));
-    assert!(res
-        .updated_files
-        .contains(&root.join("c.md").to_string_lossy().to_string()));
-    assert!(res
-        .updated_files
-        .contains(&root.join("Docs/a.md").to_string_lossy().to_string()));
+    assert!(res.updated_files.iter().any(|p| p.ends_with("c.md")));
+    assert!(res.updated_files.iter().any(|p| p.ends_with("Docs/a.md")));
 
     // Vault cache: old paths dropped, new paths present with rewritten links.
     let vault = state.vault.read().unwrap();
@@ -76,7 +71,7 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
     );
     assert!(
         vault
-            .metadata(root.join("Docs/a.md").to_string_lossy().as_ref())
+            .metadata("Docs/a.md")
             .unwrap()
             .links
             .contains(&"Docs/a.md".to_string()),

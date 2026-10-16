@@ -11,10 +11,7 @@ use crate::error::AppError;
 /// query — the same freeze mode DQL blocks shared with task blocks before
 /// the async migration.
 #[tauri::command]
-pub async fn run_query(
-    dql: String,
-    state: State<'_, AppState>,
-) -> Result<QueryResult, AppError> {
+pub async fn run_query(dql: String, state: State<'_, AppState>) -> Result<QueryResult, AppError> {
     let vault = state.vault.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let guard = vault.read().map_err(|_| AppError::LockPoisoned("vault"))?;

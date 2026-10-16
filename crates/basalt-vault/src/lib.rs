@@ -1,8 +1,8 @@
 pub mod asset_index;
 pub mod db;
 pub mod indexer;
-pub mod linter;
 pub mod leaf;
+pub mod linter;
 pub use leaf::classify_leaf;
 pub mod links;
 pub mod snapshot;

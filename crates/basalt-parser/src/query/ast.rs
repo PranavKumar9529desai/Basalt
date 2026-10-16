@@ -48,14 +48,8 @@ pub struct QueryField {
 pub enum DataCommand {
     Where(Expr),
     Sort(Vec<SortField>),
-    GroupBy {
-        expr: Expr,
-        alias: Option<String>,
-    },
-    Flatten {
-        expr: Expr,
-        alias: Option<String>,
-    },
+    GroupBy { expr: Expr, alias: Option<String> },
+    Flatten { expr: Expr, alias: Option<String> },
     Limit(u64),
 }
 

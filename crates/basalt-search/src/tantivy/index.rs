@@ -255,8 +255,6 @@ impl TantivyIndex {
         list.sort_unstable();
         Ok(list)
     }
-
-
 }
 
 mod search;

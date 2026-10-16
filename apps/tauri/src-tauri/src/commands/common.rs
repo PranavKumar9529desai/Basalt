@@ -62,15 +62,15 @@ pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {
 pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<()> {
     let mut ancestor = path;
     while std::fs::symlink_metadata(ancestor).is_err() {
-        ancestor = ancestor.parent().ok_or_else(|| {
-            AppError::Validation("path is outside the current vault".to_string())
-        })?;
+        ancestor = ancestor
+            .parent()
+            .ok_or_else(|| AppError::Validation("path is outside the current vault".to_string()))?;
     }
     let canonical_ancestor = basalt_types::path_utils::canonicalize(ancestor)
         .map_err(|e| AppError::Io(format!("failed to validate path: {e}")))?;
-    let suffix = path.strip_prefix(ancestor).map_err(|_| {
-        AppError::Validation("path is outside the current vault".to_string())
-    })?;
+    let suffix = path
+        .strip_prefix(ancestor)
+        .map_err(|_| AppError::Validation("path is outside the current vault".to_string()))?;
     if canonical_ancestor.join(suffix).starts_with(vault_root) {
         Ok(())
     } else {
@@ -81,9 +81,9 @@ pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<(
 }
 
 pub(super) fn relative_vault_path(path: &Path, vault_root: &Path) -> AppResult<String> {
-    let relative = path.strip_prefix(vault_root).map_err(|_| {
-        AppError::Validation("path is outside the current vault".to_string())
-    })?;
+    let relative = path
+        .strip_prefix(vault_root)
+        .map_err(|_| AppError::Validation("path is outside the current vault".to_string()))?;
     let normalized = relative.to_string_lossy().replace('\\', "/");
     VaultPath::new(&normalized)
         .map(VaultPath::into_inner)
@@ -244,7 +244,6 @@ pub(super) fn write_markdown_note(
     if file_path.exists() {
         return Err(AppError::Validation(format!("'{name}' already exists")));
     }
-
 
     ensure_inside_vault(&file_path, &vault_root)?;
 

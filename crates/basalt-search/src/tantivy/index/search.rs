@@ -256,8 +256,7 @@ impl TantivyIndex {
             matches
         };
 
-        let body_filter =
-            |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
+        let body_filter = |body: &str| parsed.matches(body, opts.case_sensitive, opts.whole_word);
         let results = self.build_file_matches(
             &searcher,
             top_docs,
@@ -415,7 +414,10 @@ impl TantivyIndex {
             return Ok((vec![], 0));
         };
         let query = BooleanQuery::new(vec![
-            (Occur::Should, Box::new(BoostQuery::new(Box::new(title_q), 3.0))),
+            (
+                Occur::Should,
+                Box::new(BoostQuery::new(Box::new(title_q), 3.0)),
+            ),
             (Occur::Should, Box::new(body_q)),
             (Occur::Should, Box::new(tags_q)),
         ]);

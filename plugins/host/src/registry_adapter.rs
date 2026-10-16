@@ -70,10 +70,13 @@ impl SubscriptionRegistry {
 
 impl ContributionRegistry {
     pub fn register_command(&self, plugin: &PluginId, command_id: &str, title: &str, icon: &str) {
-        self.commands.lock().expect("registry mutex poisoned").insert(
-            command_id.to_string(),
-            (plugin.clone(), title.to_string(), icon.to_string()),
-        );
+        self.commands
+            .lock()
+            .expect("registry mutex poisoned")
+            .insert(
+                command_id.to_string(),
+                (plugin.clone(), title.to_string(), icon.to_string()),
+            );
     }
 
     pub fn register_view(&self, plugin: &PluginId, view_id: &str, title: &str, icon: &str) {
@@ -198,7 +201,12 @@ mod tests {
     #[test]
     fn routes_command_to_owner() {
         let reg = ContributionRegistry::default();
-        reg.register_command(&"zotero".into(), "zotero:insert-citation", "Insert citation", "IconPlus");
+        reg.register_command(
+            &"zotero".into(),
+            "zotero:insert-citation",
+            "Insert citation",
+            "IconPlus",
+        );
         assert_eq!(
             reg.owner_of_command("zotero:insert-citation"),
             Some(PluginId::from("zotero"))
@@ -229,11 +237,18 @@ mod tests {
         assert_eq!(
             a,
             vec![
-                ("a:one".to_string(), "One".to_string(), "IconPlus".to_string()),
+                (
+                    "a:one".to_string(),
+                    "One".to_string(),
+                    "IconPlus".to_string()
+                ),
                 ("a:two".to_string(), "Two".to_string(), String::new()),
             ]
         );
-        assert_eq!(reg.commands_of(&"unknown".into()), Vec::<(String, String, String)>::new());
+        assert_eq!(
+            reg.commands_of(&"unknown".into()),
+            Vec::<(String, String, String)>::new()
+        );
     }
 
     #[test]

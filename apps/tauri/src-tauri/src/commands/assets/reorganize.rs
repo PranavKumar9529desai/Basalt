@@ -208,13 +208,14 @@ fn reorganize_assets_impl(
 
         claimed.insert(final_path.clone());
 
+        let rel_path = match basalt_types::VaultPath::from_fs_path(&vault_root, &final_path) {
+            Ok(vp) => vp.into_inner(),
+            Err(e) => return Err(AppError::Validation(e.to_string())),
+        };
+
         planned.push(PlannedMove {
             old_path: asset.path.clone(),
-            new_path: final_path
-                .strip_prefix(&vault_root)
-                .unwrap_or(&final_path)
-                .to_string_lossy()
-                .replace('\\', "/"),
+            new_path: rel_path,
             new_abs: final_path,
         });
     }

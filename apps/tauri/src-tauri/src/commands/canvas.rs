@@ -119,10 +119,8 @@ mod tests {
             root.join("Boards/page.canvas")
         );
         assert!(resolve_canvas_path("../outside.canvas", &state).is_err());
-        assert!(resolve_canvas_path(
-            &root.join("outside.canvas").to_string_lossy(),
-            &state
-        )
-        .is_err());
+        assert!(
+            resolve_canvas_path(&root.join("outside.canvas").to_string_lossy(), &state).is_err()
+        );
     }
 }

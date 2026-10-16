@@ -46,7 +46,8 @@ fn main() {
     let index_dir = std::env::temp_dir().join("basalt-measure-search-index");
     let _ = std::fs::remove_dir_all(&index_dir);
     let t = Instant::now();
-    let _fast_search = SearchState::open_fast(&index_dir, p, paths.clone()).expect("search fast open");
+    let _fast_search =
+        SearchState::open_fast(&index_dir, p, paths.clone()).expect("search fast open");
     let search_time = t.elapsed();
     println!(
         "  2. search open_fast:      {:>6.2} ms  ({} note paths)",
@@ -85,7 +86,8 @@ fn main() {
     let t = Instant::now();
     let db = VaultDb::open_or_create(&db_file).expect("open redb");
     let mut loaded_vault = basalt_vault::Vault::new();
-    db.populate_vault(&mut loaded_vault).expect("populate vault");
+    db.populate_vault(&mut loaded_vault)
+        .expect("populate vault");
     let loaded_count = loaded_vault.note_count();
     let cache_load_time = t.elapsed();
     println!(

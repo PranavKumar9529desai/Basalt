@@ -11,7 +11,6 @@ use nom::{
     IResult,
 };
 
-
 fn query_header(input: &str) -> IResult<&str, (QueryType, bool)> {
     alt((
         map(

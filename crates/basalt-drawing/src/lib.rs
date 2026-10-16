@@ -47,8 +47,7 @@ pub fn parse_drawing_content(content: &str) -> DrawingPayload {
             .unwrap_or_else(|| EMPTY_DRAWING_JSON.to_string());
         let mut text_elements = parsed.text_elements;
         let json_elements = extract_text_elements_from_json(&data_json);
-        let mut seen: std::collections::HashSet<String> =
-            text_elements.iter().cloned().collect();
+        let mut seen: std::collections::HashSet<String> = text_elements.iter().cloned().collect();
         for el in json_elements {
             if seen.insert(el.clone()) {
                 text_elements.push(el);

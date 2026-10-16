@@ -11,13 +11,13 @@ use super::common::{
     canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,
     resolve_vault_path, write_markdown_note,
 };
-use basalt_types::VaultPath;
 use super::kanban::atomic_write_file;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_calendar::{
     is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar, CalendarModel,
 };
+use basalt_types::VaultPath;
 #[derive(Serialize)]
 pub struct CreateCalendarResult {
     pub path: String,

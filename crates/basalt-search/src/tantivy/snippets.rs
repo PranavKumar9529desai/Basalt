@@ -127,101 +127,101 @@ fn build_line_match(
     merged: Vec<Highlight>,
     context_lines: usize,
 ) -> LineMatch {
-        // Edge-Case 2: Mega-Line Preview Clamping.
-        // Clamp preview lines longer than 250 characters around match bounds.
-        let total_chars = if line.is_ascii() {
-            line.len()
-        } else {
-            line.chars().count()
-        };
+    // Edge-Case 2: Mega-Line Preview Clamping.
+    // Clamp preview lines longer than 250 characters around match bounds.
+    let total_chars = if line.is_ascii() {
+        line.len()
+    } else {
+        line.chars().count()
+    };
 
-        let (text, highlights) = if total_chars <= 250 {
-            (line.to_string(), merged)
-        } else {
-            let first_start = merged[0].start;
-            let last_end = merged.last().unwrap().end;
+    let (text, highlights) = if total_chars <= 250 {
+        (line.to_string(), merged)
+    } else {
+        let first_start = merged[0].start;
+        let last_end = merged.last().unwrap().end;
 
-            let start_char = first_start.saturating_sub(100);
-            let mut end_char = (last_end + 150).min(total_chars);
-            if end_char.saturating_sub(start_char) > 250 {
-                end_char = (first_start + 150).min(total_chars);
-            }
-
-            let prefix = if start_char > 0 { "..." } else { "" };
-            let suffix = if end_char < total_chars { "..." } else { "" };
-
-            let slice_str: String = if line.is_ascii() {
-                line[start_char..end_char].to_string()
-            } else {
-                line.chars()
-                    .skip(start_char)
-                    .take(end_char - start_char)
-                    .collect()
-            };
-
-            let clamped_text = format!("{prefix}{slice_str}{suffix}");
-            let shift = prefix.chars().count();
-
-            let shifted_highlights: Vec<Highlight> = merged
-                .into_iter()
-                .filter(|h| h.start >= start_char && h.end <= end_char)
-                .map(|h| Highlight {
-                    start: (h.start - start_char) + shift,
-                    end: (h.end - start_char) + shift,
-                })
-                .collect();
-
-            (clamped_text, shifted_highlights)
-        };
-
-        let line_no = idx + 1;
-        let start = idx.saturating_sub(context_lines);
-        let context_before: Vec<ContextLine> = (start..idx)
-            .map(|i| {
-                let l = lines[i];
-                let ctx_text = if l.len() > 250 {
-                    if l.is_ascii() {
-                        format!("{}...", &l[..250])
-                    } else {
-                        format!("{}...", l.chars().take(250).collect::<String>())
-                    }
-                } else {
-                    l.to_string()
-                };
-                ContextLine {
-                    line_number: i + 1,
-                    text: ctx_text,
-                }
-            })
-            .collect();
-
-        let end = (idx + 1 + context_lines).min(lines.len());
-        let context_after: Vec<ContextLine> = ((idx + 1)..end)
-            .map(|i| {
-                let l = lines[i];
-                let ctx_text = if l.len() > 250 {
-                    if l.is_ascii() {
-                        format!("{}...", &l[..250])
-                    } else {
-                        format!("{}...", l.chars().take(250).collect::<String>())
-                    }
-                } else {
-                    l.to_string()
-                };
-                ContextLine {
-                    line_number: i + 1,
-                    text: ctx_text,
-                }
-            })
-            .collect();
-
-        LineMatch {
-            line_number: line_no,
-            text,
-            highlights,
-            context_before,
-            context_after,
+        let start_char = first_start.saturating_sub(100);
+        let mut end_char = (last_end + 150).min(total_chars);
+        if end_char.saturating_sub(start_char) > 250 {
+            end_char = (first_start + 150).min(total_chars);
         }
+
+        let prefix = if start_char > 0 { "..." } else { "" };
+        let suffix = if end_char < total_chars { "..." } else { "" };
+
+        let slice_str: String = if line.is_ascii() {
+            line[start_char..end_char].to_string()
+        } else {
+            line.chars()
+                .skip(start_char)
+                .take(end_char - start_char)
+                .collect()
+        };
+
+        let clamped_text = format!("{prefix}{slice_str}{suffix}");
+        let shift = prefix.chars().count();
+
+        let shifted_highlights: Vec<Highlight> = merged
+            .into_iter()
+            .filter(|h| h.start >= start_char && h.end <= end_char)
+            .map(|h| Highlight {
+                start: (h.start - start_char) + shift,
+                end: (h.end - start_char) + shift,
+            })
+            .collect();
+
+        (clamped_text, shifted_highlights)
+    };
+
+    let line_no = idx + 1;
+    let start = idx.saturating_sub(context_lines);
+    let context_before: Vec<ContextLine> = (start..idx)
+        .map(|i| {
+            let l = lines[i];
+            let ctx_text = if l.len() > 250 {
+                if l.is_ascii() {
+                    format!("{}...", &l[..250])
+                } else {
+                    format!("{}...", l.chars().take(250).collect::<String>())
+                }
+            } else {
+                l.to_string()
+            };
+            ContextLine {
+                line_number: i + 1,
+                text: ctx_text,
+            }
+        })
+        .collect();
+
+    let end = (idx + 1 + context_lines).min(lines.len());
+    let context_after: Vec<ContextLine> = ((idx + 1)..end)
+        .map(|i| {
+            let l = lines[i];
+            let ctx_text = if l.len() > 250 {
+                if l.is_ascii() {
+                    format!("{}...", &l[..250])
+                } else {
+                    format!("{}...", l.chars().take(250).collect::<String>())
+                }
+            } else {
+                l.to_string()
+            };
+            ContextLine {
+                line_number: i + 1,
+                text: ctx_text,
+            }
+        })
+        .collect();
+
+    LineMatch {
+        line_number: line_no,
+        text,
+        highlights,
+        context_before,
+        context_after,
+    }
 }
 
 const MAX_MATCHES_PER_LINE: usize = 30;

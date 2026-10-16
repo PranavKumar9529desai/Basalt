@@ -6,8 +6,8 @@ use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata;
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path, is_pdf_path, is_searchable_path,
-    mtime_secs, stem_of, FileMetadata, LeafKind,
+    is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path, is_pdf_path,
+    is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -20,11 +20,9 @@ use crate::leaf::classify_leaf;
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
 pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
     let meta = abs_path.metadata().ok()?;
-    let path = abs_path
-        .strip_prefix(vault_root)
+    let path = VaultPath::from_fs_path(vault_root, abs_path)
         .ok()?
-        .to_string_lossy()
-        .replace('\\', "/");
+        .into_inner();
     let file_name = abs_path.file_name().and_then(|n| n.to_str())?.to_string();
 
     Some(AssetInfo {
@@ -158,12 +156,9 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
 }
 /// Convert a walked filesystem path into its canonical vault-relative identity.
 fn relative_path(path: &Path, vault_root: &Path) -> Option<String> {
-    Some(
-        path.strip_prefix(vault_root)
-            .ok()?
-            .to_string_lossy()
-            .replace('\\', "/"),
-    )
+    VaultPath::from_fs_path(vault_root, path)
+        .ok()
+        .map(|v| v.into_inner())
 }
 
 /// Build a vault whose note and asset identities are relative to `path`.
@@ -328,7 +323,6 @@ pub fn sync_incremental_updates_to_db(
 
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {

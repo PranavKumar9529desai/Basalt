@@ -76,7 +76,10 @@ mod tests {
     fn test_one_page_pdf_extracts_exact_text() {
         let pdf = build_minimal_pdf(b"BT /F1 12 Tf 72 720 Td (Hello Basalt PDF) Tj ET");
         let extracted = extract_text(Path::new("one_page.pdf"), &pdf);
-        assert_eq!(extracted.as_deref().map(str::trim), Some("Hello Basalt PDF"));
+        assert_eq!(
+            extracted.as_deref().map(str::trim),
+            Some("Hello Basalt PDF")
+        );
     }
 
     #[test]

@@ -99,28 +99,18 @@ pub fn move_paths(
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
             let old_rel = VaultPath::from_fs_path(&vault_root, source)
                 .map(|v| v.into_inner())
-                .unwrap_or_else(|_| source.to_string_lossy().to_string());
+                .map_err(|e| AppError::Validation(e.to_string()))?;
             let prefix_rel = format!("{old_rel}/");
-            let prefix_abs = format!("{}/", source.to_string_lossy());
-            let found_paths: Vec<String> = vault
-                .paths_under(&old_rel)
-                .into_iter()
-                .chain(vault.paths_under(&source.to_string_lossy()))
-                .collect();
+            let found_paths: Vec<String> = vault.paths_under(&old_rel);
             drop(vault);
 
             for old_path in found_paths {
-                let suffix = if old_path.starts_with(&prefix_rel) {
-                    old_path.trim_start_matches(&prefix_rel).to_string()
-                } else {
-                    old_path.trim_start_matches(&prefix_abs).to_string()
-                };
-                let old_fs = match VaultPath::new(&old_path) {
-                    Ok(vp) => vp.to_fs_path(&vault_root),
-                    Err(_) => PathBuf::from(&old_path),
-                };
-                self_write_paths.push(old_fs);
-                self_write_paths.push(destination_item.join(&suffix));
+                if let Some(suffix) = old_path.strip_prefix(&prefix_rel) {
+                    if let Ok(vp) = VaultPath::new(&old_path) {
+                        self_write_paths.push(vp.to_fs_path(&vault_root));
+                    }
+                    self_write_paths.push(destination_item.join(suffix));
+                }
             }
         }
     }
@@ -136,38 +126,30 @@ pub fn move_paths(
     for (src, dst) in &source_pairs {
         let src_rel = VaultPath::from_fs_path(&vault_root, src)
             .map(|v| v.into_inner())
-            .unwrap_or_else(|_| src.to_string_lossy().to_string());
+            .map_err(|e| AppError::Validation(e.to_string()))?;
         let dst_rel = VaultPath::from_fs_path(&vault_root, dst)
             .map(|v| v.into_inner())
-            .unwrap_or_else(|_| dst.to_string_lossy().to_string());
+            .map_err(|e| AppError::Validation(e.to_string()))?;
 
         if src.is_file() {
             let content = std::fs::read_to_string(dst).ok();
             file_ops.push((src_rel, dst_rel, content));
         } else if src.is_dir() {
             let prefix_rel = format!("{src_rel}/");
-            let prefix_abs = format!("{}/", src.to_string_lossy());
             let vault = state
                 .vault
                 .read()
                 .map_err(|_| AppError::LockPoisoned("vault"))?;
-            let found_paths: Vec<String> = vault
-                .paths_under(&src_rel)
-                .into_iter()
-                .chain(vault.paths_under(&src.to_string_lossy()))
-                .collect();
+            let found_paths: Vec<String> = vault.paths_under(&src_rel);
             drop(vault);
 
             for old_path in found_paths {
-                let suffix = if old_path.starts_with(&prefix_rel) {
-                    old_path.trim_start_matches(&prefix_rel).to_string()
-                } else {
-                    old_path.trim_start_matches(&prefix_abs).to_string()
-                };
-                let new_path = format!("{dst_rel}/{suffix}");
-                let new_fs = dst.join(&suffix);
-                let content = std::fs::read_to_string(&new_fs).ok();
-                file_ops.push((old_path, new_path, content));
+                if let Some(suffix) = old_path.strip_prefix(&prefix_rel) {
+                    let new_path = format!("{dst_rel}/{suffix}");
+                    let new_fs = dst.join(suffix);
+                    let content = std::fs::read_to_string(&new_fs).ok();
+                    file_ops.push((old_path, new_path, content));
+                }
             }
         }
     }

@@ -11,8 +11,7 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_vault_path, index_upsert, register_self_writes, relative_vault_path,
-    resolve_md_path,
+    canonical_vault_path, index_upsert, register_self_writes, relative_vault_path, resolve_md_path,
 };
 use basalt_vault::linter::{lint_note, LintOptions};
 

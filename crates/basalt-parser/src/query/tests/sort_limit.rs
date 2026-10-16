@@ -55,10 +55,7 @@ fn parse_multi_column_sort() {
                 Expr::Field(FieldRef(vec!["file".into(), "name".into()]))
             );
             assert_eq!(fields[1].direction, SortDirection::Desc);
-            assert_eq!(
-                fields[2].expr,
-                Expr::Field(FieldRef(vec!["rating".into()]))
-            );
+            assert_eq!(fields[2].expr, Expr::Field(FieldRef(vec!["rating".into()])));
             assert_eq!(fields[2].direction, SortDirection::Asc);
         }
         _ => panic!("Expected multi-column sort"),

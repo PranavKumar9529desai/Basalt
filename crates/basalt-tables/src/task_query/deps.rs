@@ -3,8 +3,8 @@
 //! Resolves whether a task `is_blocked` by an incomplete dependency,
 //! or `is_blocking` another incomplete task.
 
-use std::collections::HashSet;
 use basalt_types::TaskData;
+use std::collections::HashSet;
 
 /// Index of task dependency relationships over a set of tasks.
 #[derive(Debug, Default)]
@@ -72,7 +72,11 @@ mod tests {
         TaskData {
             id: id.map(|s| s.to_string()),
             depends_on: deps.iter().map(|s| s.to_string()).collect(),
-            status: if done { TaskStatus::Done } else { TaskStatus::Todo },
+            status: if done {
+                TaskStatus::Done
+            } else {
+                TaskStatus::Todo
+            },
             ..Default::default()
         }
     }

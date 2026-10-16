@@ -18,13 +18,26 @@ fn parse_where_and_or_not_clauses() {
     let plan = parse_query("TABLE FROM #tag WHERE rating > 7 AND status = \"done\"").unwrap();
     match &plan.commands[0] {
         DataCommand::Where(Expr::And(left, right)) => {
-            assert!(matches!(**left, Expr::Comparison { op: CompareOp::Gt, .. }));
-            assert!(matches!(**right, Expr::Comparison { op: CompareOp::Eq, .. }));
+            assert!(matches!(
+                **left,
+                Expr::Comparison {
+                    op: CompareOp::Gt,
+                    ..
+                }
+            ));
+            assert!(matches!(
+                **right,
+                Expr::Comparison {
+                    op: CompareOp::Eq,
+                    ..
+                }
+            ));
         }
         _ => panic!("Expected Expr::And"),
     }
 
-    let plan_or = parse_query("TABLE WHERE (rating > 7 OR status = \"active\") AND published").unwrap();
+    let plan_or =
+        parse_query("TABLE WHERE (rating > 7 OR status = \"active\") AND published").unwrap();
     match &plan_or.commands[0] {
         DataCommand::Where(Expr::And(left, right)) => {
             assert!(matches!(**left, Expr::Or(_, _)));
@@ -37,7 +50,13 @@ fn parse_where_and_or_not_clauses() {
     match &plan_not.commands[0] {
         DataCommand::Where(Expr::And(left, right)) => {
             assert!(matches!(**left, Expr::Not(_)));
-            assert!(matches!(**right, Expr::Comparison { op: CompareOp::Ge, .. }));
+            assert!(matches!(
+                **right,
+                Expr::Comparison {
+                    op: CompareOp::Ge,
+                    ..
+                }
+            ));
         }
         _ => panic!("Expected Expr::And with Expr::Not"),
     }
@@ -70,7 +89,10 @@ fn parse_where_escaped_and_single_quoted_strings() {
     let plan_escaped = parse_query(r#"TABLE WHERE note = "She said \"hello\"""#).unwrap();
     match &plan_escaped.commands[0] {
         DataCommand::Where(Expr::Comparison { right, .. }) => {
-            assert_eq!(**right, Expr::Literal(Literal::Text("She said \"hello\"".into())));
+            assert_eq!(
+                **right,
+                Expr::Literal(Literal::Text("She said \"hello\"".into()))
+            );
         }
         _ => panic!("Expected escaped double quotes in string"),
     }

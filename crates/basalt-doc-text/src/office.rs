@@ -37,7 +37,7 @@ fn strip_xml_tags(xml: &str, out: &mut String) {
     for ch in xml.chars() {
         if ch == '<' {
             if !text_buf.is_empty() {
-                out.push_str(& decode_entities(&text_buf));
+                out.push_str(&decode_entities(&text_buf));
                 text_buf.clear();
             }
             in_tag = true;
@@ -101,7 +101,10 @@ pub fn extract_office_text(bytes: &[u8]) -> Option<String> {
             break;
         }
         if let Ok(name) = std::str::from_utf8(&bytes[pos + 46..name_end]) {
-            if is_target_xml(name) && lfh_off + 30 <= bytes.len() && &bytes[lfh_off..lfh_off + 4] == b"PK\x03\x04" {
+            if is_target_xml(name)
+                && lfh_off + 30 <= bytes.len()
+                && &bytes[lfh_off..lfh_off + 4] == b"PK\x03\x04"
+            {
                 let l_name = read_u16(bytes, lfh_off + 26) as usize;
                 let l_extra = read_u16(bytes, lfh_off + 28) as usize;
                 let data_start = lfh_off + 30 + l_name + l_extra;

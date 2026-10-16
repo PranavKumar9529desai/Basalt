@@ -56,7 +56,10 @@ fn corpus() -> Vec<Case> {
         // dates — glued and separated forms, first per kind
         with_signifiers(' ', "due 📅2024-01-07"),
         with_signifiers(' ', "due 📅 2024-01-07"),
-        with_signifiers(' ', "🛫2024-01-01 ⏳2024-01-02 ➕2024-01-03 ✅2024-01-04 ❌2024-01-05"),
+        with_signifiers(
+            ' ',
+            "🛫2024-01-01 ⏳2024-01-02 ➕2024-01-03 ✅2024-01-04 ❌2024-01-05",
+        ),
         with_signifiers(' ', "📅2024-01-01 📅2024-02-02"),
         // id / on-completion — first wins
         with_signifiers(' ', "🆔 deploy-1 ⛔ build-3 ⛔ review-2"),
@@ -165,8 +168,7 @@ fn fused_scanner_and_line_parser_agree() {
             "recurrence diverged for {line:?}"
         );
         assert_eq!(
-            fused.recurrence_when_done,
-            parsed.signifiers.recurrence_when_done,
+            fused.recurrence_when_done, parsed.signifiers.recurrence_when_done,
             "recurrence_when_done diverged for {line:?}"
         );
     }

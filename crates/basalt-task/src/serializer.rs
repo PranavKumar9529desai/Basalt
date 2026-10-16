@@ -186,7 +186,8 @@ mod tests {
     fn from_parsed_preserves_every_signifier_by_default() {
         // The toggle round-trip used to pass tags: None, which silently
         // dropped every #tag from the rewritten line.
-        let src = "- [ ] Ship 🔺 v2 📅2024-02-01 🔁every week #release #ops ⛔a-1 🆔ship-1 🏁delete";
+        let src =
+            "- [ ] Ship 🔺 v2 📅2024-02-01 🔁every week #release #ops ⛔a-1 🆔ship-1 🏁delete";
         let parsed = parse_task_line(src).unwrap();
         let line = build_task_line(&TaskLineParts::from_parsed(
             &parsed,
@@ -203,15 +204,9 @@ mod tests {
         let reparsed = parse_task_line(&line).unwrap();
         assert_eq!(reparsed.status, TaskStatus::Done);
         assert_eq!(reparsed.signifiers.tags, parsed.signifiers.tags);
-        assert_eq!(
-            reparsed.signifiers.depends_on,
-            parsed.signifiers.depends_on
-        );
+        assert_eq!(reparsed.signifiers.depends_on, parsed.signifiers.depends_on);
         assert_eq!(reparsed.signifiers.id, parsed.signifiers.id);
-        assert_eq!(
-            reparsed.signifiers.priority,
-            Some(TaskPriority::Highest)
-        );
+        assert_eq!(reparsed.signifiers.priority, Some(TaskPriority::Highest));
     }
 
     #[test]

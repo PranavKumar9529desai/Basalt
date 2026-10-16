@@ -90,7 +90,7 @@ mod resolve_md_path_tests {
     #[test]
     fn resolves_absolute_and_relative_paths() {
         let (root, state) = temp_vault();
-        let a_abs = basalt_types::path_utils::canonicalize(&root.join("a.md")).unwrap();
+        let a_abs = basalt_types::path_utils::canonicalize(root.join("a.md")).unwrap();
 
         // Absolute path
         let res_abs = resolve_md_path(&a_abs.to_string_lossy(), &state).expect("resolve absolute");

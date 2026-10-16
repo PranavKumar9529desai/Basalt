@@ -64,6 +64,8 @@ the full ADR only for rationale, alternatives, and consequences.
 | [057](057-vault-relative-path-identity.md)                 | Vault-relative `VaultPath` is the sole file identity; absolute paths stay at the Rust filesystem seam |
 | [061](0061-live-preview-mouse-selection-and-cursor-interactions.md) | Live Preview mouse selection: pointer-gated syntax reveal, non-occluded selection layer, sole scroll owner |
 | [062](062-nested-palette-commands-and-quickpick.md)        | Declarative nested command steps & QuickPick architecture: headless services, declarative step registry |
+| [063](063-atomic-write-choke-point-contract.md)        | Atomic write choke-point: marker before I/O → disk write → index upsert → rollback |
+| [064](064-workspace-root-switch-lifecycle.md)          | Workspace root switch lifecycle: clean state teardown, non-blocking watcher, AppProvider key remount |
 
 **Note:** the sequence is contiguous `001`–`057`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were

@@ -217,7 +217,6 @@ impl<'de> serde::Deserialize<'de> for VaultPath {
 }
 
 impl VaultPath {
-
     /// Create and validate a `VaultPath` from a relative path string.
     pub fn new(raw: &str) -> Result<Self, PathError> {
         let normalized = raw.replace('\\', "/");
@@ -232,7 +231,10 @@ impl VaultPath {
             if segment.len() > 255 {
                 return Err(PathError::NameTooLong);
             }
-            if segment.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')) {
+            if segment
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+            {
                 return Err(PathError::InvalidChars(segment.to_string()));
             }
             segments.push(segment);
@@ -262,7 +264,10 @@ impl VaultPath {
     /// The filename (last segment), including extension.
     #[inline]
     pub fn file_name(&self) -> &str {
-        self.0.rfind('/').map(|i| &self.0[i + 1..]).unwrap_or(&self.0)
+        self.0
+            .rfind('/')
+            .map(|i| &self.0[i + 1..])
+            .unwrap_or(&self.0)
     }
 
     /// The stem (filename without storage extension).
@@ -311,8 +316,8 @@ impl VaultPath {
                 .parent()
                 .ok_or_else(|| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?;
         }
-        let ancestor = canonicalize(ancestor)
-            .map_err(|e| PathError::OutsideVault(e.to_string()))?;
+        let ancestor =
+            canonicalize(ancestor).map_err(|e| PathError::OutsideVault(e.to_string()))?;
         let mut rel = ancestor
             .strip_prefix(&root)
             .map_err(|_| PathError::OutsideVault(fs_path.to_string_lossy().to_string()))?
@@ -323,7 +328,6 @@ impl VaultPath {
         Self::new(&rel.to_string_lossy())
     }
 }
-
 
 impl std::ops::Deref for VaultPath {
     type Target = str;
@@ -441,7 +445,10 @@ pub fn resolve_creation_path(
     let file_path = target_dir.join(&final_name);
     // Folders: first = parent dir (callers take the second as the new path).
     let out_dir = if is_folder {
-        file_path.parent().map(|p| p.to_path_buf()).unwrap_or(target_dir)
+        file_path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or(target_dir)
     } else {
         target_dir
     };
@@ -597,8 +604,6 @@ mod tests {
         assert!(!is_searchable_path(Path::new("team.ics")));
     }
 
-
-
     #[test]
     fn note_vs_searchable_distinction() {
         // PDF is searchable but NOT a note
@@ -629,7 +634,8 @@ mod tests {
     #[test]
     fn resolve_creation_path_nested() {
         let vault = Path::new("/vault");
-        let (dir, file, name) = resolve_creation_path(vault, Some("folder/sub"), "note.md", false).unwrap();
+        let (dir, file, name) =
+            resolve_creation_path(vault, Some("folder/sub"), "note.md", false).unwrap();
         assert_eq!(name, "note.md");
         assert_eq!(file, Path::new("/vault/folder/sub/note.md"));
         assert_eq!(dir, Path::new("/vault/folder/sub"));
@@ -720,12 +726,23 @@ mod tests {
     fn vault_path_rejects_absolute_and_traversal_paths() {
         assert_eq!(VaultPath::new(""), Err(PathError::EmptyName));
         assert_eq!(VaultPath::new("/etc/passwd"), Err(PathError::EscapesRoot));
-        assert_eq!(VaultPath::new(r"C:\\vault\\note.md"), Err(PathError::EscapesRoot));
-        assert_eq!(VaultPath::new("notes/../secret.md"), Err(PathError::EscapesRoot));
-        assert!(VaultPath::new("one/two/three/four/five/six/seven/eight/nine/ten/eleven/note.md").is_ok());
+        assert_eq!(
+            VaultPath::new(r"C:\\vault\\note.md"),
+            Err(PathError::EscapesRoot)
+        );
+        assert_eq!(
+            VaultPath::new("notes/../secret.md"),
+            Err(PathError::EscapesRoot)
+        );
+        assert!(
+            VaultPath::new("one/two/three/four/five/six/seven/eight/nine/ten/eleven/note.md")
+                .is_ok()
+        );
         assert!(serde_json::from_str::<VaultPath>(r#""/etc/passwd""#).is_err());
         assert_eq!(
-            serde_json::from_str::<VaultPath>(r#""notes/daily.md""#).unwrap().as_str(),
+            serde_json::from_str::<VaultPath>(r#""notes/daily.md""#)
+                .unwrap()
+                .as_str(),
             "notes/daily.md"
         );
     }
@@ -744,7 +761,10 @@ mod tests {
         std::fs::write(root.join("docs/intro.md"), "test").unwrap();
         let vp = VaultPath::new("docs/intro.md").unwrap();
         assert_eq!(vp.to_fs_path(&root), root.join("docs/intro.md"));
-        assert_eq!(VaultPath::from_fs_path(&root, &root.join("docs/intro.md")).unwrap(), vp);
+        assert_eq!(
+            VaultPath::from_fs_path(&root, &root.join("docs/intro.md")).unwrap(),
+            vp
+        );
         assert!(VaultPath::from_fs_path(&root, &std::env::temp_dir().join("outside.md")).is_err());
         #[cfg(unix)]
         {
@@ -755,7 +775,9 @@ mod tests {
             std::fs::remove_file(outside).unwrap();
         }
         assert_eq!(
-            VaultPath::from_fs_path(&root, &root.join("docs/deleted.md")).unwrap().as_str(),
+            VaultPath::from_fs_path(&root, &root.join("docs/deleted.md"))
+                .unwrap()
+                .as_str(),
             "docs/deleted.md"
         );
         std::fs::remove_dir_all(root).unwrap();

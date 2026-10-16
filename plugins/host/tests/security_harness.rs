@@ -287,7 +287,8 @@ fn fixture() -> Fixture {
             vault.path().join("evil_link"),
         );
         let _ = std::os::unix::fs::symlink(outside.path(), notes.join("evil"));
-        let _ = std::os::unix::fs::symlink(outside.path().join("missing.txt"), notes.join("dangling"));
+        let _ =
+            std::os::unix::fs::symlink(outside.path().join("missing.txt"), notes.join("dangling"));
     }
     #[cfg(windows)]
     {
@@ -296,7 +297,10 @@ fn fixture() -> Fixture {
             vault.path().join("evil_link"),
         );
         let _ = std::os::windows::fs::symlink_dir(outside.path(), notes.join("evil"));
-        let _ = std::os::windows::fs::symlink_file(outside.path().join("missing.txt"), notes.join("dangling"));
+        let _ = std::os::windows::fs::symlink_file(
+            outside.path().join("missing.txt"),
+            notes.join("dangling"),
+        );
     }
     let plugins = vault.path().join(".basalt").join("plugins");
     fs::create_dir_all(&plugins).expect("plugins dir");

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::{is_searchable_path, LeafKind};
+use basalt_types::{is_searchable_path, LeafKind, VaultPath};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_leaf;
@@ -35,19 +35,22 @@ impl DirEntry {
 }
 
 fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
-    path.metadata().ok().map(|m| {
-        let mtime = m
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs());
-        let ctime = m
-            .created()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs());
-        (mtime, ctime)
-    }).unwrap_or((None, None))
+    path.metadata()
+        .ok()
+        .map(|m| {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            let ctime = m
+                .created()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            (mtime, ctime)
+        })
+        .unwrap_or((None, None))
 }
 
 /// Walk every active document path from `metadata_cache`, build a sorted
@@ -77,21 +80,21 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
     paths.dedup();
 
     for abs_path in &paths {
-        let abs = Path::new(abs_path);
-        let rel_str = if let Ok(rel) = abs.strip_prefix(vault_root) {
-            rel.to_string_lossy().replace('\\', "/")
+        let vault_path = if let Ok(vp) = VaultPath::from_fs_path(vault_root, Path::new(abs_path)) {
+            vp
+        } else if let Ok(vp) = VaultPath::new(abs_path) {
+            vp
         } else {
-            abs_path
-                .trim_start_matches('/')
-                .trim_start_matches('\\')
-                .replace('\\', "/")
+            // Absolute path outside vault_root or escaping root: ignore.
+            continue;
         };
+        let rel_str = vault_path.as_str();
 
         if rel_str.is_empty() {
             continue;
         }
 
-        let (mtime, ctime) = path_timestamps(&vault_root.join(&rel_str));
+        let (mtime, ctime) = path_timestamps(&vault_path.to_fs_path(vault_root));
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
         insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
@@ -268,12 +271,7 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
     }
 }
 
-fn flatten_children(
-    node: &DirEntry,
-    parent_rel: &str,
-    depth: u32,
-    out: &mut Vec<FlatTreeNode>,
-) {
+fn flatten_children(node: &DirEntry, parent_rel: &str, depth: u32, out: &mut Vec<FlatTreeNode>) {
     let (folders, files): (Vec<&DirEntry>, Vec<&DirEntry>) =
         node.children.values().partition(|c| !c.is_file);
 
@@ -453,5 +451,13 @@ mod tests {
             build_flat_tree(&vault, dir.path()),
             fast_scan_flat_tree(dir.path())
         );
+    }
+    #[test]
+    fn build_flat_tree_ignores_paths_outside_vault_root() {
+        let (dir, mut vault) = make_vault(&["local.md"]);
+        vault.add_note("/outside/other_vault/secret.md", "");
+        let tree = build_flat_tree(&vault, dir.path());
+        let names: Vec<&str> = tree.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(names, vec!["local.md"]);
     }
 }

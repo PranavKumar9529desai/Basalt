@@ -341,23 +341,14 @@ fn push_description(description: &mut String, word: &str) {
 fn is_priority_emoji(emoji: &str) -> bool {
     matches!(
         emoji,
-        PRIORITY_HIGHEST
-            | PRIORITY_HIGH
-            | PRIORITY_MEDIUM
-            | PRIORITY_LOW
-            | PRIORITY_LOWEST
+        PRIORITY_HIGHEST | PRIORITY_HIGH | PRIORITY_MEDIUM | PRIORITY_LOW | PRIORITY_LOWEST
     )
 }
 
 fn is_date_emoji(emoji: &str) -> bool {
     matches!(
         emoji,
-        DATE_CREATED
-            | DATE_DUE
-            | DATE_SCHEDULED
-            | DATE_START
-            | DATE_DONE
-            | DATE_CANCELLED
+        DATE_CREATED | DATE_DUE | DATE_SCHEDULED | DATE_START | DATE_DONE | DATE_CANCELLED
     )
 }
 

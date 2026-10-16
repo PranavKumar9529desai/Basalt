@@ -36,7 +36,6 @@ pub fn is_visible_path(path: &Path) -> bool {
     })
 }
 
-
 pub struct VaultWatcher {
     #[allow(dead_code)]
     watcher: RecommendedWatcher,
@@ -137,8 +136,8 @@ impl VaultWatcher {
                     continue;
                 };
                 let key = relative.as_str();
-                let was_indexed = vault.arena.get_id(key).is_some()
-                    || vault.asset_index.get(key).is_some();
+                let was_indexed =
+                    vault.arena.get_id(key).is_some() || vault.asset_index.get(key).is_some();
 
                 if path.exists() {
                     if is_searchable_path(&path) {
@@ -161,7 +160,6 @@ impl VaultWatcher {
             on_change(&changed);
         }
     }
-
 }
 
 #[cfg(test)]

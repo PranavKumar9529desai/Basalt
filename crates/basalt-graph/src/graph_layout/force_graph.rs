@@ -121,8 +121,15 @@ impl ForceGraph {
     }
 
     /// Update physical force constants in real time and reheat the simulation.
-    pub fn update_params(&mut self, repulsion: f32, spring_length: f32, spring_strength: f32, gravity: f32) {
-        self.params.update(repulsion, spring_length, spring_strength, gravity);
+    pub fn update_params(
+        &mut self,
+        repulsion: f32,
+        spring_length: f32,
+        spring_strength: f32,
+        gravity: f32,
+    ) {
+        self.params
+            .update(repulsion, spring_length, spring_strength, gravity);
         self.alpha = (self.alpha + 0.35).min(1.0);
     }
 
@@ -147,9 +154,9 @@ impl ForceGraph {
         for i in 0..self.n {
             let ix = i * 2;
             let iy = i * 2 + 1;
-            let (fx, fy) =
-                self.tree
-                    .repulsion_at(i as u32, self.pos[ix], self.pos[iy], repulsion);
+            let (fx, fy) = self
+                .tree
+                .repulsion_at(i as u32, self.pos[ix], self.pos[iy], repulsion);
             self.acc[ix] = fx;
             self.acc[iy] = fy;
         }
@@ -221,7 +228,6 @@ impl ForceGraph {
             p[0] += vx * dt;
             p[1] += vy * dt;
         }
-
 
         // Enforce drag pin: keep pinned node exactly at cursor without cursor fighting
         if let Some((i, x, y)) = self.drag_pin {

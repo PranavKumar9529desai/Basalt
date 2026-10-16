@@ -368,9 +368,7 @@ fn task_matches(
         }
         task_text(line).is_some_and(|(line_state, text)| {
             state.is_none_or(|expected| expected == line_state)
-                && terms
-                    .iter()
-                    .all(|term| term_matches(text, term, flags))
+                && terms.iter().all(|term| term_matches(text, term, flags))
         })
     })
 }

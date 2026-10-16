@@ -16,7 +16,9 @@ mod lifecycle {
         )
         .unwrap();
         idx.commit().unwrap();
-        let (results, _) = idx.search_with_options("hello", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("hello", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert!(!results.is_empty(), "expected at least one result");
         assert_eq!(results[0].path, "hello.md");
     }
@@ -53,12 +55,12 @@ mod lifecycle {
         idx.remove_document("a.md").unwrap();
         idx.commit().unwrap();
         assert!(
-            idx.indexed_paths()
-                .unwrap()
-                .contains(&"b.md".to_string()),
+            idx.indexed_paths().unwrap().contains(&"b.md".to_string()),
             "the live doc must still be reported"
         );
-        let (results, _) = idx.search_with_options("body", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("body", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert!(
             results.iter().all(|r| r.path != "a.md"),
             "the removed doc must not answer a query"
@@ -79,7 +81,9 @@ mod lifecycle {
         idx.commit().unwrap();
         idx.remove_document("a.md").unwrap();
         idx.commit().unwrap();
-        let (results, _) = idx.search_with_options("alpha", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("alpha", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert!(
             results.is_empty(),
             "removed doc should not appear in results"
@@ -124,7 +128,9 @@ mod lifecycle {
             .unwrap();
         recovered_idx.commit().unwrap();
 
-        let (results, total) = recovered_idx.search_with_options("fresh", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, total) = recovered_idx
+            .search_with_options("fresh", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(total, 1);
         assert_eq!(results[0].path, "new.md");
     }
@@ -150,8 +156,9 @@ mod lifecycle {
         // Reopening should auto-clear the lock and retain existing documents
         let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         assert_eq!(idx.doc_count(), 1);
-        let (results, _) = idx.search_with_options("hello", 10, basalt_types::SearchOptions::default()).unwrap();
+        let (results, _) = idx
+            .search_with_options("hello", 10, basalt_types::SearchOptions::default())
+            .unwrap();
         assert_eq!(results.len(), 1);
     }
-
 }

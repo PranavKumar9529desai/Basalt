@@ -1,0 +1,38 @@
+# ADR-063: Atomic Write Choke-Point Contract
+
+- **Status:** Implemented (2026-10-16)
+- **Deciders:** Basalt Core
+- **Consulted:** Rust backend, Watcher, Tantivy indexer, Plugins
+
+---
+
+## Context and Problem Statement
+
+When notes and assets are created, updated, renamed, or deleted on disk, multiple asynchronous subsystems react:
+1. The filesystem watcher (`notify` / Linux inotify / Windows ReadDirectoryChangesW / macOS FSEvents) detects disk mutations and emits change batches.
+2. In-memory `Vault` note graph and metadata caches need synchronization.
+3. The Tantivy full-text index and Nucleo fuzzy cache require document updates.
+4. Active tabs, backlinks, and graph views need notifications.
+
+Without a single write choke-point, direct disk writes (`std::fs::write`, `std::fs::rename`) caused **watcher echo loops**: the application's own writes surfaced as external changes, triggering redundant disk re-reads, duplicate parsing, lock contention, and race conditions.
+
+## Decision
+
+Every backend mutation touching note or asset files on disk MUST follow the 4-step write choke-point contract codified in `crate::core::write_choke`:
+
+```
+1. Register Self-Write Marker
+   └─ st.self_writes.insert(abs_path)
+2. Perform Filesystem I/O
+   └─ std::fs::write / rename / remove
+3. In-Memory Index Synchronization
+   └─ index_upsert / index_remove on Vault & SearchState
+4. Failure Rollback
+   └─ if step 2 fails, remove marker from self_writes
+```
+
+### Invariants
+
+1. **Self-Write Registration is Pre-Emptive:** The marker is placed in `AppState.self_writes` *before* the filesystem is touched, guaranteeing that the operating system watcher event will match and be discarded on arrival.
+2. **Single Shared Handle Carrying:** Commands executing inside worker threads or `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)`. Ad-hoc mirror structs (e.g. `TaskWriteState`, `DrawingWriteState`) are prohibited.
+3. **Rollback Safety:** If a disk operation errors, the marker is cleared immediately so subsequent external writes to the same path are not accidentally suppressed.

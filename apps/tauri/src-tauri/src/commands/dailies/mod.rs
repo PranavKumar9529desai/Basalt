@@ -90,7 +90,6 @@ mod tests {
         (root, state)
     }
 
-
     #[test]
     fn creates_daily_note_with_content_when_missing() {
         let (root, state) = temp_vault();

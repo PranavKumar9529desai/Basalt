@@ -115,9 +115,7 @@ fn index_paths_from_disk(
         let title = stem_of(path).unwrap_or(path.as_str()).to_string();
         let content = match std::fs::read_to_string(&disk_path) {
             Ok(content) => content,
-            Err(error)
-                if error.kind() == std::io::ErrorKind::NotFound && fail_on_io_error =>
-            {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && fail_on_io_error => {
                 continue
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && is_canvas => {
@@ -300,8 +298,6 @@ impl SearchState {
         Ok(state)
     }
 
-
-
     /// Index or re-index a canonical vault-relative path in Tantivy and register it with
     /// Nucleo. Used during background bulk indexing; the prepared body and `leaf_kind`
     /// come from `prepare_note_batch`.
@@ -437,7 +433,6 @@ impl SearchState {
         self.flush_best_effort();
         self.tantivy.candidate_paths_for_terms(terms)
     }
-
 }
 
 #[cfg(test)]
@@ -467,13 +462,8 @@ mod tests {
 
         let mut vault = Vault::new();
         vault.add_note(note_id, body);
-        let mut state = SearchState::open_or_create(
-            &index_dir,
-            &vault_root,
-            &vault,
-            &HashMap::new(),
-        )
-        .unwrap();
+        let mut state =
+            SearchState::open_or_create(&index_dir, &vault_root, &vault, &HashMap::new()).unwrap();
 
         let results = state.search_content_with_options(
             "uniqueanchor",
@@ -514,28 +504,21 @@ mod tests {
         legacy.commit().unwrap();
         drop(legacy);
 
-        let mut state = SearchState::open_fast(
-            &index_dir,
-            &vault_root,
-            vec![note_id.to_string()],
-        )
-        .unwrap();
+        let mut state =
+            SearchState::open_fast(&index_dir, &vault_root, vec![note_id.to_string()]).unwrap();
         assert_eq!(state.indexed_paths(), vec![note_id.to_string()]);
         assert!(state
-            .search_content_with_options(
-                "legacytoken",
-                5,
-                basalt_types::SearchOptions::default(),
-            )
+            .search_content_with_options("legacytoken", 5, basalt_types::SearchOptions::default(),)
             .files
             .is_empty());
         assert_eq!(
-            state.search_content_with_options(
-                "currenttoken",
-                5,
-                basalt_types::SearchOptions::default(),
-            )
-            .files[0]
+            state
+                .search_content_with_options(
+                    "currenttoken",
+                    5,
+                    basalt_types::SearchOptions::default(),
+                )
+                .files[0]
                 .path,
             note_id
         );
@@ -545,16 +528,16 @@ mod tests {
     fn test_update_and_search_content() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
         let note_id = "rust.md";
         let note_path = dir.path().join(note_id);
         let body = "Rust is a systems language with a borrow checker.";
         std::fs::write(&note_path, body).unwrap();
-        state
-            .update_document(note_id, body, "rust")
-            .unwrap();
+        state.update_document(note_id, body, "rust").unwrap();
         state.commit().unwrap();
-        let results = state.search_content_with_options("borrow", 5, basalt_types::SearchOptions::default());
+        let results =
+            state.search_content_with_options("borrow", 5, basalt_types::SearchOptions::default());
         assert!(!results.files.is_empty());
         assert_eq!(results.files[0].path, note_id);
         assert!(!results.files[0].matches.is_empty());
@@ -564,7 +547,8 @@ mod tests {
     fn test_unlinked_candidate_paths_finds_only_relevant_documents() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
 
         let matching_path = "match.md";
         let other_path = "other.md";
@@ -576,11 +560,7 @@ mod tests {
             )
             .unwrap();
         state
-            .update_document(
-                other_path,
-                "Unrelated content about compilers.",
-                "other",
-            )
+            .update_document(other_path, "Unrelated content about compilers.", "other")
             .unwrap();
         state.commit().unwrap();
 
@@ -589,7 +569,6 @@ mod tests {
             .unwrap();
         assert_eq!(candidates, vec![matching_path.to_string()]);
     }
-
 
     /// The ghost-doc invariant the fused indexer relies on: a cold boot (lost
     /// redb cache) has no mtime map, so it asks the index which paths it holds
@@ -620,8 +599,7 @@ mod tests {
 
         // The walk yields only kept.md, so gone.md is a ghost.
         let walked = ["kept.md".to_string()];
-        let on_disk: std::collections::HashSet<&str> =
-            walked.iter().map(String::as_str).collect();
+        let on_disk: std::collections::HashSet<&str> = walked.iter().map(String::as_str).collect();
         let ghosts: Vec<String> = state
             .indexed_paths()
             .into_iter()
@@ -634,7 +612,10 @@ mod tests {
         }
         state.commit().unwrap();
         assert!(
-            state.search_content_with_options("Vanished", 5, basalt_types::SearchOptions::default()).files.is_empty(),
+            state
+                .search_content_with_options("Vanished", 5, basalt_types::SearchOptions::default())
+                .files
+                .is_empty(),
             "a purged ghost must not answer a full-text query"
         );
     }
@@ -647,19 +628,19 @@ mod tests {
     fn hybrid_drawing_note_indexes_as_drawing() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
 
         let content = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\n## Text Elements\nArchitecture diagram with camera node\n";
         let note_id = "diagram.excalidraw.md";
         let note_path = dir.path().join(note_id);
         std::fs::write(&note_path, content).unwrap();
 
-        state
-            .update_document(note_id, content, "")
-            .unwrap();
+        state.update_document(note_id, content, "").unwrap();
         state.commit().unwrap();
 
-        let results = state.search_content_with_options("camera", 5, basalt_types::SearchOptions::default());
+        let results =
+            state.search_content_with_options("camera", 5, basalt_types::SearchOptions::default());
         let hit = results
             .files
             .iter()
@@ -675,7 +656,8 @@ mod tests {
     fn drawing_note_falls_back_to_inline_hashtags() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
 
         let content = "---\nexcalidraw-plugin: parsed\n---\n\n## Text Elements\nCamera node\n#architecture #sketch\n";
         let note_id = "diagram.excalidraw.md";
@@ -686,18 +668,20 @@ mod tests {
         assert!(tags.contains("architecture"), "got {tags:?}");
         assert!(tags.contains("sketch"), "got {tags:?}");
 
-        state
-            .update_document(note_id, content, &tags)
-            .unwrap();
+        state.update_document(note_id, content, &tags).unwrap();
         state.commit().unwrap();
-        assert!(!state.search_content_with_options("architecture", 5, basalt_types::SearchOptions::default()).files.is_empty());
+        assert!(!state
+            .search_content_with_options("architecture", 5, basalt_types::SearchOptions::default())
+            .files
+            .is_empty());
     }
 
     #[test]
     fn test_search_files_fuzzy() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
         state
             .update_document("borrow-checker.md", "Body text", "")
             .unwrap();
@@ -711,19 +695,22 @@ mod tests {
     fn test_flush_before_search_invariant() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
         let note_id = "uncommitted.md";
         let note_path = dir.path().join(note_id);
         let body = "This note has uncommitted content ready for immediate search.";
         std::fs::write(&note_path, body).unwrap();
 
         // Update document WITHOUT calling commit() manually
-        state
-            .update_document(note_id, body, "draft")
-            .unwrap();
+        state.update_document(note_id, body, "draft").unwrap();
 
         // search_content must flush pending updates automatically before searching
-        let content_results = state.search_content_with_options("uncommitted", 5, basalt_types::SearchOptions::default());
+        let content_results = state.search_content_with_options(
+            "uncommitted",
+            5,
+            basalt_types::SearchOptions::default(),
+        );
         assert!(!content_results.files.is_empty());
         assert_eq!(content_results.files[0].path, note_id);
 
@@ -740,7 +727,8 @@ mod tests {
     fn test_update_document_tantivy_only_preserves_leaf_kind() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
-        let mut state = SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
 
         let drawing_path = "architecture.excalidraw.md";
         state
@@ -754,7 +742,11 @@ mod tests {
             .unwrap();
         state.commit().unwrap();
 
-        let results = state.search_content_with_options("first arrow", 5, basalt_types::SearchOptions::default());
+        let results = state.search_content_with_options(
+            "first arrow",
+            5,
+            basalt_types::SearchOptions::default(),
+        );
         assert_eq!(results.files.len(), 1);
         assert_eq!(results.files[0].path, drawing_path);
         assert_eq!(results.files[0].leaf_kind, LeafKind::Drawing);
