@@ -5,7 +5,7 @@ use tauri::State;
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
-    relative_vault_path, resolve_parent_dir, resolve_vault_path,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -49,9 +49,7 @@ pub fn save_canvas(path: String, content: String, state: State<AppState>) -> App
 
     register_self_writes(&state, std::slice::from_ref(&abs));
     if let Err(e) = std::fs::write(&abs, content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&abs);
-        }
+        rollback_self_write(&state, &abs);
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
     Ok(())
@@ -81,9 +79,7 @@ pub fn create_untitled_canvas(
 
     register_self_writes(&state, std::slice::from_ref(&file_path));
     if let Err(e) = std::fs::write(&file_path, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&file_path);
-        }
+        rollback_self_write(&state, &file_path);
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
@@ -91,13 +87,8 @@ pub fn create_untitled_canvas(
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
     let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
-    {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&relative_path, &content);
-    }
+    let session = state.session()?;
+    session.vault.write().add_note(&relative_path, &content);
     index_upsert(&state, &relative_path, &content);
 
     Ok(CreateCanvasResult {

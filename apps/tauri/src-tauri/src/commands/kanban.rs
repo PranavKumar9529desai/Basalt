@@ -12,7 +12,7 @@ use basalt_kanban::{
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
-    relative_vault_path, resolve_parent_dir, resolve_vault_path,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -60,10 +60,9 @@ pub fn resolve_note_kind(path: String, state: State<AppState>) -> String {
         return "markdown".to_string();
     };
     let indexed = state
-        .vault
-        .read()
+        .session()
         .ok()
-        .and_then(|v| v.metadata(&relative_path).and_then(|m| m.leaf_kind.clone()));
+        .and_then(|s| s.vault.read().metadata(&relative_path).and_then(|m| m.leaf_kind.clone()));
     if let Some(kind) = indexed {
         return kind.as_str().to_string();
     }
@@ -112,17 +111,13 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
 
     register_self_writes(&state, std::slice::from_ref(&abs));
     if let Err(e) = atomic_write_file(&abs, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&abs);
-        }
+        rollback_self_write(&state, &abs);
         return Err(AppError::Io(format!("failed to write kanban board: {e}")));
     }
 
+    let session = state.session()?;
     let meta = {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = session.vault.write();
         vault.add_note(&relative_path, &content);
         vault.metadata(&relative_path).cloned()
     };
@@ -160,9 +155,7 @@ pub fn create_untitled_kanban(
 
     register_self_writes(&state, std::slice::from_ref(&file_path));
     if let Err(e) = atomic_write_file(&file_path, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&file_path);
-        }
+        rollback_self_write(&state, &file_path);
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
@@ -170,13 +163,8 @@ pub fn create_untitled_kanban(
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
     let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
-    {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&relative_path, &content);
-    }
+    let session = state.session()?;
+    session.vault.write().add_note(&relative_path, &content);
     index_upsert(&state, &relative_path, &content);
 
     Ok(CreateKanbanResult {

@@ -38,13 +38,8 @@ pub(super) fn rename_attachments_for_note(
     }
 
     let attachments_dir = get("attachmentFolder").unwrap_or("_attachments");
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::Other("no vault open".to_string()))?;
-    let vault_root = std::path::PathBuf::from(&vault_path);
+    let session = state.session()?;
+    let vault_root = session.path.clone();
     let old_note_rel = old_note_abs
         .strip_prefix(&vault_root)
         .unwrap_or(old_note_abs)
@@ -55,10 +50,7 @@ pub(super) fn rename_attachments_for_note(
 
     // Collect assets embedded by the old note, located under its by_note dir.
     let assets_to_move: Vec<AssetInfo> = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let vault = session.vault.read();
         vault
             .asset_index
             .all()
@@ -77,10 +69,7 @@ pub(super) fn rename_attachments_for_note(
     // Actually move files + update index; collect relative old/new path pairs.
     let mut moved: Vec<(String, String)> = Vec::new();
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = session.vault.write();
 
         for asset in &assets_to_move {
             let asset_abs = vault_root.join(&asset.path);
@@ -114,10 +103,7 @@ pub(super) fn rename_attachments_for_note(
     // Rewrite embed targets in every note referencing a moved asset.
     if !moved.is_empty() {
         let candidates: Vec<String> = {
-            let vault = state
-                .vault
-                .read()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
+            let vault = session.vault.read();
             vault
                 .note_paths()
                 .into_iter()

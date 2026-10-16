@@ -8,12 +8,7 @@ use crate::workspace::open_workspace_db;
 
 #[tauri::command]
 pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
 
     let db = match state.current_workspace_db() {
         Some(db) => db,
@@ -27,12 +22,7 @@ pub fn save_workspace_snapshot(
     mut snapshot: WorkspaceSnapshot,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
 
     let vault_p = Path::new(&vault_path);
     if let Some(tabs) = &mut snapshot.tabs {
@@ -79,12 +69,7 @@ pub fn save_named_workspace(
     mut value: serde_json::Value,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
     crate::workspace::normalize_workspace_paths(Path::new(&vault_path), &mut value);
     let db = state
         .current_workspace_db()

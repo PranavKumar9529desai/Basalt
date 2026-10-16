@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use basalt_tables::QueryResult;
 use tauri::State;
 
@@ -12,9 +13,10 @@ use crate::error::AppError;
 /// the async migration.
 #[tauri::command]
 pub async fn run_query(dql: String, state: State<'_, AppState>) -> Result<QueryResult, AppError> {
-    let vault = state.vault.clone();
+    let session = state.session()?;
+    let vault = Arc::clone(&session.vault);
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = vault.read().map_err(|_| AppError::LockPoisoned("vault"))?;
+        let guard = vault.read();
         basalt_tables::execute_query(&guard, &dql).map_err(|e| AppError::Query(e.to_string()))
     })
     .await

@@ -17,6 +17,7 @@ pub mod cache;
 pub mod config;
 pub mod indexing;
 pub mod plugins;
+pub mod session;
 pub mod single_instance;
 pub mod theme_surface;
 pub mod vault_dirs;

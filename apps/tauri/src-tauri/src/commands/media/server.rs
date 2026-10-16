@@ -98,10 +98,7 @@ fn handle_connection(
         return Ok(());
     };
 
-    let root = match app.state::<AppState>().vault_path.read() {
-        Ok(guard) => guard.clone().map(PathBuf::from),
-        Err(_) => None,
-    };
+    let root = app.state::<AppState>().vault_path();
     let Some(root) = root else {
         write_error(&mut stream, 404, "Not Found");
         return Ok(());

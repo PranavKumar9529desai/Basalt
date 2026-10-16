@@ -16,7 +16,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
+use parking_lot::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use basalt_plugin_host::{GuestRun, LogPort, PluginConfig, PluginContext, PluginHost};
@@ -47,22 +48,14 @@ impl PromptBridge {
     /// Park a reply channel; returns the prompt id carried on the webview event.
     pub fn register(&self, tx: std::sync::mpsc::Sender<Option<String>>) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        self.pending
-            .lock()
-            .expect("prompt bridge poisoned")
-            .insert(id, tx);
+        self.pending.lock().insert(id, tx);
         id
     }
 
     /// Complete a pending prompt from the webview. `None` = user cancelled.
     /// No-op for unknown / already-timed-out ids.
     pub fn resolve(&self, id: u64, value: Option<String>) {
-        if let Some(tx) = self
-            .pending
-            .lock()
-            .expect("prompt bridge poisoned")
-            .remove(&id)
-        {
+        if let Some(tx) = self.pending.lock().remove(&id) {
             let _ = tx.send(value);
         }
     }
@@ -70,10 +63,7 @@ impl PromptBridge {
     /// Drop a parked entry without replying (timeout / emit failure / early
     /// error). No-op if already resolved.
     pub fn remove(&self, id: u64) {
-        self.pending
-            .lock()
-            .expect("prompt bridge poisoned")
-            .remove(&id);
+        self.pending.lock().remove(&id);
     }
 }
 
@@ -85,7 +75,7 @@ type HostSlot = Arc<Mutex<Option<(String, PluginHost)>>>;
 /// app-side `with_host*` / guest-call entry point (acquired inside a blocking
 /// closure, never across an await).
 fn lock_host_slot(slot: &HostSlot) -> AppResult<MutexGuard<'_, Option<(String, PluginHost)>>> {
-    slot.lock().map_err(|_| AppError::LockPoisoned("plugins"))
+    Ok(slot.lock())
 }
 
 /// Run `ui::execute_command` for `command_id` without holding the host slot
@@ -108,10 +98,9 @@ pub fn execute_command_unlocked(slot: &HostSlot, command_id: &str) -> AppResult<
         GuestRun::Done => Ok(()),
         GuestRun::Trapped(reason) => Err(AppError::Other(reason.clone())),
     };
-    if let Ok(mut guard) = slot.lock() {
-        if let Some((_, host)) = guard.as_mut() {
-            host.return_guest_call(call, run);
-        }
+    let mut guard = slot.lock();
+    if let Some((_, host)) = guard.as_mut() {
+        host.return_guest_call(call, run);
     }
     result
 }
@@ -123,9 +112,7 @@ pub fn execute_command_unlocked(slot: &HostSlot, command_id: &str) -> AppResult<
 /// delivery continues (T18 isolation).
 pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
     let subscribers = {
-        let Ok(mut guard) = slot.lock() else {
-            return;
-        };
+        let mut guard = slot.lock();
         let Some((_, host)) = guard.as_mut() else {
             return;
         };
@@ -133,9 +120,7 @@ pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
     };
     for sub in subscribers {
         let mut call = {
-            let Ok(mut guard) = slot.lock() else {
-                return;
-            };
+            let mut guard = slot.lock();
             let Some((_, host)) = guard.as_mut() else {
                 return;
             };
@@ -148,10 +133,9 @@ pub fn dispatch_event_unlocked(slot: &HostSlot, event: &str, payload: &str) {
         if let GuestRun::Trapped(reason) = &run {
             eprintln!("[plugin] event `{event}` -> `{sub}` failed: {reason}");
         }
-        if let Ok(mut guard) = slot.lock() {
-            if let Some((_, host)) = guard.as_mut() {
-                host.return_guest_call(call, run);
-            }
+        let mut guard = slot.lock();
+        if let Some((_, host)) = guard.as_mut() {
+            host.return_guest_call(call, run);
         }
     }
 }
@@ -237,12 +221,7 @@ fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> P
 }
 
 fn current_vault(state: &AppState) -> AppResult<String> {
-    state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)
+    state.vault_path_str().ok_or(AppError::NoVault)
 }
 
 /// Serializes host boot end-to-end: idempotency check → `PluginHost::boot` →
@@ -273,9 +252,7 @@ fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) ->
     // under the boot lock — the check and the store are one critical section
     // now, not a window.
     {
-        let guard = plugins
-            .lock()
-            .map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let guard = plugins.lock();
         if let Some((booted_for, _)) = guard.as_ref() {
             if booted_for == vault_path {
                 return Ok(());
@@ -295,19 +272,14 @@ fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) ->
         host.plugins().len(),
         started.elapsed().as_secs_f64() * 1000.0
     );
-    let mut guard = plugins
-        .lock()
-        .map_err(|_| AppError::LockPoisoned("plugins"))?;
-    *guard = Some((vault_path.to_string(), host));
+    *plugins.lock() = Some((vault_path.to_string(), host));
     Ok(())
 }
 
 /// Fire-and-forget host boot for a freshly opened vault; called from the boot
 /// pipeline so plugin startup overlaps the webview instead of adding to TTI.
 pub fn dispatch_boot(state: &AppState, vault_path: &str) {
-    let Ok(guard) = state.plugins.lock() else {
-        return;
-    };
+    let guard = state.plugins.lock();
     if let Some((booted_for, _)) = guard.as_ref() {
         if booted_for == vault_path {
             return;
@@ -334,10 +306,7 @@ pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
     // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking and
     // then reuses the stored host, so this cannot double-compile.
     let slots = {
-        let guard = state
-            .plugins
-            .lock()
-            .map_err(|_| AppError::LockPoisoned("plugins"))?;
+        let guard = state.plugins.lock();
         match guard.as_ref() {
             Some((booted_for, _)) if booted_for == &vault_path => return Ok(()),
             _ => state.plugins.clone(),

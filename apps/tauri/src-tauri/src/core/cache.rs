@@ -57,13 +57,9 @@ pub fn load_cached_vault(
         if db.populate_vault(&mut vault).is_ok() {
             let note_count = vault.note_count();
             let mtimes = db.get_all_mtimes().unwrap_or_default();
-            *state
-                .vault
-                .write()
-                .map_err(|_| "vault lock poisoned".to_string())? = vault;
-            if let Ok(mut g) = state.vault_db.write() {
-                *g = Some(db);
-            }
+            let session = state.session().map_err(|e| e.to_string())?;
+            *session.vault.write() = vault;
+            *session.vault_db.write() = Some(db);
             return Ok((note_count, mtimes));
         }
     }

@@ -45,9 +45,7 @@ impl EventsPort for AppEventsPort {
         let event_name = name.to_string();
         let event_payload = payload.to_string();
         tauri::async_runtime::spawn_blocking(move || {
-            let Ok(mut guard) = plugins.lock() else {
-                return;
-            };
+            let mut guard = plugins.lock();
             if let Some((_, host)) = guard.as_mut() {
                 host.dispatch_event(&event_name, &event_payload);
             }

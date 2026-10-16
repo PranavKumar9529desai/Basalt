@@ -137,20 +137,15 @@ impl RegistryAdapter for AppRegistryAdapter {
         // Bundled renderer: `<vault>/.basalt/plugins/<id>/ui/index.html`.
         // Resolved from the app's vault path (the host crate only sees the
         // plugins dir); absent = generic JSON host in the webview.
-        let ui_dir = self
-            .ports
-            .vault_path
-            .read()
-            .ok()
-            .and_then(|g| g.clone())
-            .map(|root| {
-                std::path::Path::new(&root)
-                    .join(".basalt")
-                    .join("plugins")
-                    .join(plugin_id.as_str())
-                    .join("ui")
-            })
-            .filter(|dir| dir.join("index.html").is_file());
+        let ui_dir = Some(
+            self.ports
+                .vault_path
+                .join(".basalt")
+                .join("plugins")
+                .join(plugin_id.as_str())
+                .join("ui"),
+        )
+        .filter(|dir| dir.join("index.html").is_file());
         self.ports.with_handle(|app| {
             let _ = app.emit(
                 "plugin://registry/leaf",

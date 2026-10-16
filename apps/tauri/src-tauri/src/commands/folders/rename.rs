@@ -101,10 +101,8 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     let mut descendants: Vec<(String, String)> = Vec::new();
     if is_folder {
         let prefix_rel = format!("{old_rel}/");
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         for p in vault.paths_under(&old_rel) {
             if let Some(suffix) = p.strip_prefix(&prefix_rel) {
                 let target = format!("{new_rel}/{suffix}");
@@ -151,10 +149,8 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     );
     let mut candidates: Vec<String> = Vec::new();
     {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         for p in vault.note_paths() {
             if !p.ends_with(".md") {
                 continue;
@@ -211,10 +207,8 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         contents.push((old_d.clone(), new_d.clone(), content));
     }
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| "vault lock poisoned".to_string())?;
+        let session = state.session()?;
+        let mut vault = session.vault.write();
         for (old_d, _, _) in &contents {
             vault.remove_note(old_d);
         }

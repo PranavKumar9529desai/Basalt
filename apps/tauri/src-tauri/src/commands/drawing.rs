@@ -7,7 +7,7 @@ use tauri::State;
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, index_upsert_on,
     register_self_writes, register_self_writes_on, relative_vault_path, resolve_parent_dir,
-    resolve_vault_path,
+    resolve_vault_path, rollback_self_write,
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -97,7 +97,7 @@ pub async fn save_drawing(
 ) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
-    let st = WriteState::from_state(&state);
+    let st = WriteState::from_state(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         save_drawing_blocking(abs, relative_path, data_json, raw_markdown, st)
     })
@@ -134,17 +134,12 @@ fn save_drawing_blocking(
 
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs));
     if let Err(e) = atomic_write_file(&abs, &content) {
-        if let Ok(mut guard) = st.self_writes.lock() {
-            guard.remove(&abs);
-        }
+        st.self_writes.lock().remove(&abs);
         return Err(AppError::Io(format!("failed to write drawing file: {e}")));
     }
 
     let meta = {
-        let mut vault = st
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = st.vault.write();
         vault.add_note(&relative_path, &content);
         vault.metadata(&relative_path).cloned()
     };
@@ -178,9 +173,7 @@ pub fn create_untitled_drawing(
 
     register_self_writes(&state, std::slice::from_ref(&file_path));
     if let Err(e) = atomic_write_file(&file_path, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&file_path);
-        }
+        rollback_self_write(&state, &file_path);
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
 
@@ -188,13 +181,8 @@ pub fn create_untitled_drawing(
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
     let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
-    {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&relative_path, &content);
-    }
+    let session = state.session()?;
+    session.vault.write().add_note(&relative_path, &content);
     index_upsert(&state, &relative_path, &content);
 
     Ok(CreateDrawingResult {
@@ -219,14 +207,15 @@ mod tests {
             "sketch.excalidraw.md".to_string(),
             scene.to_string(),
             None,
-            WriteState::from_state(&state),
+            WriteState::from_state(&state).unwrap(),
         )
         .expect("blocking save failed");
         assert!(state
+            .session()
+            .unwrap()
             .vault
             .read()
-            .ok()
-            .and_then(|vault| vault.metadata("sketch.excalidraw.md").cloned())
+            .metadata("sketch.excalidraw.md")
             .is_some());
 
         let content = std::fs::read_to_string(&abs).expect("saved file missing");
@@ -245,7 +234,7 @@ mod tests {
             "a.md".to_string(),
             EMPTY_DRAWING_JSON.to_string(),
             None,
-            WriteState::from_state(&state),
+            WriteState::from_state(&state).unwrap(),
         )
         .expect_err("plain-note overwrite must be rejected");
         assert!(matches!(err, AppError::Validation(_)));

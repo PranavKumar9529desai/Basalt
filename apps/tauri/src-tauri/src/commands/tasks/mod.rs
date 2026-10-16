@@ -6,6 +6,7 @@
 //! maps) lives in `basalt-task`; the query engine lives in `basalt-tables`
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
+use std::sync::Arc;
 use crate::core::write_choke::WriteState;
 use basalt_tables::QueryResult;
 use basalt_tables::{
@@ -92,9 +93,10 @@ pub async fn get_tasks(
     query: Option<TaskQuery>,
     state: State<'_, AppState>,
 ) -> AppResult<QueryResult> {
-    let vault = state.vault.clone();
+    let session = state.session()?;
+    let vault = Arc::clone(&session.vault);
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = vault.read().map_err(|_| AppError::LockPoisoned("vault"))?;
+        let guard = vault.read();
         // Fused collect+filter (ADR-037 push-down): filters are evaluated
         // against borrowed tasks under the lock; only matching tasks are
         // cloned. The clone is dropped before sorting, so background
@@ -130,7 +132,7 @@ pub async fn toggle_task(
     status_sequence: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> AppResult<String> {
-    let st = WriteState::from_state(&state);
+    let st = WriteState::from_state(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         toggle_task_blocking(path, line_number, status_sequence, st)
     })
@@ -220,7 +222,7 @@ fn toggle_task_blocking(
 /// (created/done/cancelled dates, id, dependencies, on-completion).
 #[tauri::command]
 pub async fn update_task(input: UpdateTaskInput, state: State<'_, AppState>) -> AppResult<()> {
-    let st = WriteState::from_state(&state);
+    let st = WriteState::from_state(&state)?;
     tauri::async_runtime::spawn_blocking(move || update_task_blocking(input, st))
         .await
         .map_err(|e| AppError::Io(format!("task update task failed: {e}")))?
@@ -403,13 +405,7 @@ fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> 
     std::fs::write(abs, content).map_err(|e| AppError::Io(format!("failed to write file: {e}")))?;
 
     // Update vault cache.
-    {
-        let mut vault = st
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(path, content);
-    }
+    st.vault.write().add_note(path, content);
 
     // Update search index.
     index_upsert_on(&st.search, path, content);

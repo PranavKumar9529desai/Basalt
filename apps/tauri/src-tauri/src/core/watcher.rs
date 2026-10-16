@@ -1,37 +1,49 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use basalt_types::{is_searchable_path, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 use crate::app_state::AppState;
-use basalt_types::{is_searchable_path, VaultPath};
+use crate::core::session::VaultSession;
 
 #[derive(Serialize, Clone)]
-pub struct FileChangeEvent {
-    pub path: String,
-    pub kind: String,
-    pub needs_tree_refresh: bool,
+struct FileChangeEvent {
+    path: String,
+    kind: String,
+    needs_tree_refresh: bool,
 }
 
-/// Background loop that applies the search layer's commit policy:
+/// Periodically flushes pending search index updates (Tantivy commits).
+///
+/// Tantivy commits are expensive (~10-50ms), so writes to the index via
+/// `update_document`/`remove_document` are buffered in memory and marked
+/// pending. This flusher runs on a background thread and ensures that
 /// pending index updates are committed once they have been idle for
 /// `IDLE_COMMIT_DELAY`. Runs for the lifetime of the app; each tick is
 /// a cheap no-op while nothing is pending.
 ///
-/// One process-wide loop: every tick re-reads the shared `state.search`
+/// One process-wide loop: every tick re-reads the active `session.search`
 /// slot, so a single flusher covers every vault install and switch.
-/// (Spawning per caller leaked an unjoinable thread per boot/set_vault.)
 pub fn start_search_flusher(state: &AppState) {
     static FLUSHER: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    let state_session = Arc::clone(&state.app_handle);
+    let _ = state_session;
+    // We clone the state pointer or read through app_handle
     FLUSHER.get_or_init(|| {
-        let search_arc = Arc::clone(&state.search);
+        let app_handle_slot = Arc::clone(&state.app_handle);
         std::thread::spawn(move || loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
-            if let Ok(mut guard) = search_arc.write() {
-                if let Some(ref mut search) = *guard {
-                    let _ = search.flush_if_due();
+            if let Some(app) = app_handle_slot.read().as_ref() {
+                let state = app.state::<AppState>();
+                if let Ok(session) = state.session() {
+                    let mut guard = session.search.write();
+                    if let Some(search) = &mut *guard {
+                        let _ = search.flush_if_due();
+                    }
                 }
             }
         });
@@ -43,23 +55,43 @@ pub fn start_watcher(
     vault_path: &str,
     app: &tauri::AppHandle,
 ) -> Result<(), String> {
-    let vault_arc = Arc::clone(&state.vault);
-    let search_arc = Arc::clone(&state.search);
-    let self_writes = Arc::clone(&state.self_writes);
+    let session = state.session().map_err(|e| e.to_string())?;
+    start_watcher_for_session(&session, state, vault_path, app)
+}
+
+pub fn start_watcher_for_session(
+    session: &Arc<VaultSession>,
+    state: &AppState,
+    vault_path: &str,
+    app: &tauri::AppHandle,
+) -> Result<(), String> {
+    let vault_arc = Arc::clone(&session.vault);
+    let search_arc = Arc::clone(&session.search);
+    let self_writes = Arc::clone(&session.self_writes);
+    let vault_db_arc = Arc::clone(&session.vault_db);
+    let is_cancelled = Arc::clone(&session.is_cancelled);
+    let session_generation = session.generation;
+    let generation_arc = Arc::clone(&state.indexing_generation);
     let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
-    let vault_db_arc = Arc::clone(&state.vault_db);
     let app_handle_slot = Arc::clone(&state.app_handle);
-    let vault_path_slot = Arc::clone(&state.vault_path);
+    let session_path = session.path.clone();
 
     // One folder-walk at a time: a bulk change flushes a batch every 100 ms,
-    // and a walk per batch would accumulate unbounded (the P2 shape again).
+    // and a walk per batch would accumulate unbounded.
     let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let vault_path_owned = vault_path.to_string();
     let watcher = VaultWatcher::watch(
         Path::new(vault_path),
         vault_arc.clone(),
         move |batch: &[(PathBuf, bool)]| {
+            // Discard batch in 0µs if the session was cancelled or superseded.
+            if is_cancelled.load(Ordering::Relaxed)
+                || generation_arc.load(Ordering::Relaxed) != session_generation
+            {
+                return;
+            }
+
             let mut upserts: Vec<(String, String, String)> = Vec::new();
             let mut removals: Vec<String> = Vec::new();
             let mut plugin_events: Vec<(String, String)> = Vec::new();
@@ -73,10 +105,8 @@ pub fn start_watcher(
                 let abs_path = path_id.to_fs_path(vault_root);
 
                 // App-initiated writes register absolute paths before touching disk.
-                if let Ok(mut set) = self_writes.lock() {
-                    if set.remove(&abs_path) {
-                        continue;
-                    }
+                if self_writes.lock().remove(&abs_path) {
+                    continue;
                 }
 
                 let exists = abs_path.exists();
@@ -115,33 +145,31 @@ pub fn start_watcher(
             }
 
             if !upserts.is_empty() || !removals.is_empty() {
-                if let Ok(mut guard) = search_arc.write() {
-                    if let Some(search) = &mut *guard {
-                        for (path, content, tags) in &upserts {
-                            let _ = search.update_document(path, content, tags);
-                        }
-                        for path in &removals {
-                            let _ = search.remove_document(path);
-                        }
-                        let _ = search.flush_if_due();
+                let mut guard = search_arc.write();
+                if let Some(search) = &mut *guard {
+                    for (path, content, tags) in &upserts {
+                        let _ = search.update_document(path, content, tags);
                     }
+                    for path in &removals {
+                        let _ = search.remove_document(path);
+                    }
+                    let _ = search.flush_if_due();
                 }
             }
             if !upserts.is_empty() || !removals.is_empty() {
                 let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
                     &vault_db_arc,
                     &app_handle_slot,
-                    &vault_path_slot,
+                    &session_path,
                 );
                 if let Some(db) = &db_opt {
                     if !upserts.is_empty() {
-                        if let Ok(v_guard) = vault_arc.read() {
-                            for (path, _, _) in &upserts {
-                                if let Some(meta) = v_guard.metadata(path) {
-                                    let abs = vault_root.join(path);
-                                    let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
-                                    let _ = db.upsert_note(path, mtime, meta);
-                                }
+                        let v_guard = vault_arc.read();
+                        for (path, _, _) in &upserts {
+                            if let Some(meta) = v_guard.metadata(path) {
+                                let abs = vault_root.join(path);
+                                let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
+                                let _ = db.upsert_note(path, mtime, meta);
                             }
                         }
                     }
@@ -170,10 +198,7 @@ pub fn start_watcher(
     )
     .map_err(|e| format!("failed to start watcher: {e}"))?;
 
-    *state
-        .watcher
-        .write()
-        .map_err(|_| "watcher lock poisoned".to_string())? = Some(watcher);
+    *session.watcher.write() = Some(watcher);
 
     Ok(())
 }

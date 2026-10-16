@@ -22,15 +22,42 @@ pub(crate) use crate::core::write_choke::{
 };
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
-    register_self_writes_on(&state.self_writes, paths);
+    if let Ok(session) = state.session() {
+        register_self_writes_on(&session.self_writes, paths);
+    }
+}
+
+pub(super) fn register_self_write(state: &AppState, path: &Path) {
+    if let Ok(session) = state.session() {
+        crate::core::write_choke::register_self_write_on(&session.self_writes, path);
+    }
+}
+
+pub(super) fn rollback_self_write(state: &AppState, path: &Path) {
+    if let Ok(session) = state.session() {
+        crate::core::write_choke::rollback_self_write_on(&session.self_writes, path);
+    }
+}
+
+#[allow(dead_code)]
+pub(super) fn rollback_self_writes(state: &AppState, paths: &[PathBuf]) {
+    if let Ok(session) = state.session() {
+        for p in paths {
+            crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
+        }
+    }
 }
 
 pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
-    index_upsert_on(&state.search, path_str, content);
+    if let Ok(session) = state.session() {
+        index_upsert_on(&session.search, path_str, content);
+    }
 }
 
 pub(super) fn index_remove(state: &AppState, path_str: &str) {
-    index_remove_on(&state.search, path_str);
+    if let Ok(session) = state.session() {
+        index_remove_on(&session.search, path_str);
+    }
 }
 
 pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {
@@ -49,14 +76,8 @@ pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBu
 }
 
 pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-    let p = basalt_types::path_utils::sanitize_path_for_fs(&vault_path_str);
-    basalt_types::path_utils::canonicalize(&p).map_err(AppError::InvalidVaultPath)
+    let session = state.session()?;
+    Ok(session.path.clone())
 }
 
 pub(super) fn ensure_inside_vault(path: &Path, vault_root: &Path) -> AppResult<()> {
@@ -256,8 +277,8 @@ pub(super) fn write_markdown_note(
     register_self_writes(state, std::slice::from_ref(&file_path));
 
     if let Err(e) = std::fs::write(&file_path, content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&file_path);
+        if let Ok(session) = state.session() {
+            session.self_writes.lock().remove(&file_path);
         }
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
@@ -266,13 +287,8 @@ pub(super) fn write_markdown_note(
         .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
     let relative = relative_vault_path(&abs_path, &vault_root)?;
 
-    {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.add_note(&relative, content);
-    }
+    let session = state.session()?;
+    session.vault.write().add_note(&relative, content);
     index_upsert(state, &relative, content);
 
     let clean_name = file_name.trim_end_matches(".md").to_string();

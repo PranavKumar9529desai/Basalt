@@ -8,13 +8,7 @@ use crate::error::{AppError, AppResult};
 /// Checks `.obsidian/bookmarks.json` first (Obsidian compatibility), then `.basalt/bookmarks.json`.
 #[tauri::command]
 pub fn load_bookmarks(state: State<AppState>) -> AppResult<serde_json::Value> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault_path"))?
-        .clone();
-
-    let vault_path = match vault_path {
+    let vault_path = match state.vault_path() {
         Some(vp) => vp,
         None => return Ok(serde_json::json!({ "items": [] })),
     };
@@ -115,13 +109,7 @@ fn normalize_bookmark_item(
 /// Writes to `.obsidian/bookmarks.json` if `.obsidian` exists, and always writes to `.basalt/bookmarks.json`.
 #[tauri::command]
 pub fn save_bookmarks(state: State<AppState>, mut data: serde_json::Value) -> AppResult<()> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault_path"))?
-        .clone();
-
-    let vault_path = match vault_path {
+    let vault_path = match state.vault_path() {
         Some(vp) => vp,
         None => return Ok(()),
     };

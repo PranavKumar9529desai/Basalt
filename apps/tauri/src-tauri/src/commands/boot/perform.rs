@@ -3,7 +3,7 @@
 //! command and the speculative preboot thread.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
@@ -15,7 +15,7 @@ use super::{
 };
 use crate::app_state::AppState;
 use crate::config::load_config;
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 use crate::watcher::{start_search_flusher, start_watcher};
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
@@ -61,10 +61,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 .unwrap_or(p)
         }
         None => {
-            *state
-                .vault_path
-                .write()
-                .map_err(|_| AppError::LockPoisoned("vault path"))? = None;
+            *state.session.write() = None;
             state.clear_workspace_db();
             // No loader lane exists for a no-vault boot, so the pipeline
             // settles the stage itself (ADR-054): readiness = this result.
@@ -91,13 +88,9 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         return Ok(superseded_boot(timings));
     }
 
-    *state
-        .vault_path
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault path"))? = Some(vault_path.clone());
-
-    // Ensure the vault directory still exists.
-    if !Path::new(&vault_path).is_dir() {
+    let root = PathBuf::from(&vault_path);
+    if !root.is_dir() {
+        *state.session.write() = None;
         // Same no-loader-lane settle as the config branch above.
         let result = BootResult {
             vault_path: None,
@@ -112,17 +105,21 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         state.publish_ready(generation, Arc::new(result.clone()));
         return Ok(result);
     }
+
+    let session = Arc::new(crate::core::session::VaultSession::new(root, generation));
     let t = Instant::now();
-    if let Err(error) = state.install_workspace_db(&vault_path) {
+    if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
     phase(&mut timings, "rust:workspace_db_open", t);
 
-    if let Ok(mut g) = state.app_handle.write() {
-        if g.is_none() {
-            *g = Some(app.clone());
-        }
+    *state.session.write() = Some(session);
+
+    let mut app_handle_guard = state.app_handle.write();
+    if app_handle_guard.is_none() {
+        *app_handle_guard = Some(app.clone());
     }
+    drop(app_handle_guard);
 
     // Kick the plugin host boot onto its own thread so wasm compile overlaps
     // the webview instead of adding to TTI. Commands lazy-boot if it is still
@@ -154,8 +151,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
 
     // Drop the old IndexWriter up front so its tantivy lockfile is released
     // before building the new SearchState.
-    if let Ok(mut search_guard) = state.search.write() {
-        *search_guard = None;
+    if let Ok(session) = state.session() {
+        *session.search.write() = None;
     }
 
     // Cache probe: one redb open returning the cached note count, or `None`

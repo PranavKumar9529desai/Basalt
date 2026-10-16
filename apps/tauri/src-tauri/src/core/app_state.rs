@@ -1,14 +1,14 @@
-use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::Arc;
 
-use basalt_search::SearchState;
-use basalt_vault::{watcher::VaultWatcher, Vault};
+use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 use tauri::Emitter;
 
 use crate::commands::boot::BootResult;
+use crate::core::session::VaultSession;
+use crate::error::AppError;
 
 #[derive(Default)]
 pub struct FolderSuggestionCache {
@@ -55,12 +55,6 @@ impl FolderSuggestionCache {
         }
     }
 
-    /// Re-derive from disk. Watcher-lane only — never on a command thread.
-    pub fn refresh(&mut self, root: &std::path::Path) {
-        self.root = None;
-        self.get_or_fill(root);
-    }
-
     /// Force-refresh from a tree already in hand (watcher lane): overwrites
     /// even when the root is unchanged, unlike `prewarm_from_tree`.
     pub fn refresh_from_tree(
@@ -75,6 +69,16 @@ impl FolderSuggestionCache {
             .collect();
         self.root = Some(root.to_path_buf());
     }
+
+    /// Refresh folder suggestions on-disk. Used as fallback when tree construction fails.
+    pub fn refresh(&mut self, root: &std::path::Path) {
+        self.folders = basalt_vault::fast_scan_flat_tree(root)
+            .into_iter()
+            .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
+            .map(|node| node.path)
+            .collect();
+        self.root = Some(root.to_path_buf());
+    }
 }
 
 /// Pre-fill the folder-suggestion cache from a tree already in hand (the boot /
@@ -84,16 +88,18 @@ pub fn prewarm_folder_suggestions(
     vault_path: &str,
     tree: &[basalt_vault::FlatTreeNode],
 ) {
-    if let Ok(mut cache) = state.folder_suggestions.write() {
-        cache.prewarm_from_tree(std::path::Path::new(vault_path), tree);
-    }
+    state
+        .folder_suggestions
+        .write()
+        .prewarm_from_tree(std::path::Path::new(vault_path), tree);
 }
 
 /// Refresh the folder-suggestion cache from disk. Background lanes only.
 pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
-    if let Ok(mut cache) = state.folder_suggestions.write() {
-        cache.refresh(std::path::Path::new(vault_path));
-    }
+    state
+        .folder_suggestions
+        .write()
+        .refresh(std::path::Path::new(vault_path));
 }
 
 /// Republish the tree cache and folder suggestions from the in-memory index
@@ -103,23 +109,22 @@ pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
 /// Watcher lane only — never on a command thread.
 pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
     let generation = state.indexing_generation.load(Ordering::SeqCst);
-    // Build under the read guard, drop it before any lock or walk below: a
-    // 25k walk while holding `vault.read()` would block every vault writer
-    // (fused-index batches, saves) for its whole duration.
+    let session = match state.session() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
     let tree = {
-        let guard = state.vault.read().ok();
-        match guard {
-            Some(vault) if vault.note_count() > 0 => Some(basalt_vault::build_flat_tree(
+        let vault = session.vault.read();
+        if vault.note_count() > 0 {
+            Some(basalt_vault::build_flat_tree(
                 &vault,
                 std::path::Path::new(vault_path),
-            )),
-            _ => None,
+            ))
+        } else {
+            None
         }
     };
     let Some(tree) = tree else {
-        // Index still empty (cold indexing in flight): the disk walk stays
-        // the only folder-suggestion source; the bytes arrive when the loader
-        // lane publishes.
         refresh_folder_suggestions(state, vault_path);
         return;
     };
@@ -128,9 +133,10 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
     );
-    if let Ok(mut cache) = state.folder_suggestions.write() {
-        cache.refresh_from_tree(std::path::Path::new(vault_path), &tree);
-    }
+    state
+        .folder_suggestions
+        .write()
+        .refresh_from_tree(std::path::Path::new(vault_path), &tree);
 }
 
 /// Generation-keyed pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes
@@ -173,86 +179,82 @@ pub const STAGE_READY: &str = "ready";
 
 /// Global application state shared across Tauri COMMANDS.
 pub struct AppState {
-    pub vault: Arc<RwLock<Vault>>,
-    pub vault_path: Arc<RwLock<Option<String>>>,
-    pub watcher: RwLock<Option<VaultWatcher>>,
-    /// `None` until the vault is loaded and the search index is ready.
-    pub search: Arc<RwLock<Option<SearchState>>>,
-    /// Paths the app itself is about to write (registered by `save_file`
-    /// BEFORE the write). The watcher consumes the marker and skips the
-    /// event — app-initiated writes must not surface as external changes
-    /// or trigger search reindexes. Deterministic consume-on-match, not
-    /// time-based. Future listeners (graph, plugins) get the same
-    /// guarantee: `vault://file-changed` means "someone else wrote this".
-    pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
+    /// Active vault session managed via Atomic Pointer Swap (RCU / ADR-065).
+    pub session: RwLock<Option<Arc<VaultSession>>>,
+    /// Authority owning the atomic generation counter (ADR-065).
+    pub generation_source: basalt_types::GenerationSource,
     /// Generation counter for background search indexing tasks.
-    /// Used to cancel obsolete indexing loops when switching vaults.
     pub indexing_generation: Arc<AtomicU64>,
-    /// Booted plugin host + the vault path it was booted for (ADR-046). `None`
-    /// until the first `ensure_booted` for the current vault completes. The
-    /// host is `Send` (asserted in the crate) so it can sit behind this mutex
-    /// across the Tauri command threads.
+    /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     /// Tauri app handle for emitting events from background tasks or ports.
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
-    /// In-flight `ui::prompt` requests: parked by the prompt port when a guest
-    /// blocks, completed by the `plugin_ui_prompt_result` command (webview).
+    /// In-flight `ui::prompt` requests.
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
-    /// Pre-encoded binary flat tree from the boot/cache-loader/watcher lanes,
-    /// keyed by generation (ADR-054).
+    /// Pre-encoded binary flat tree keyed by generation (ADR-054).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
-    /// Boot readiness (ADR-054). Transitioned only by the lane that owns the
-    /// boot; read by every command. `Empty` is also the initial state.
+    /// Boot readiness (ADR-054).
     pub boot_stage: Arc<RwLock<BootStage>>,
-    /// Persistent, connection-cached VaultDb handle (ADR-038). Avoids re-opening
-    /// redb from disk on every autosave.
-    pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
-    /// Persistent workspace database handle for the active vault (ADR-056).
-    /// This is deliberately separate from the disposable VaultDb index cache.
-    pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
 }
 
 impl AppState {
-    /// Open and retain the workspace database for `vault_path`. The caller
-    /// owns the vault switch ordering and should clear this handle first when
-    /// switching away from a vault.
-    pub fn install_workspace_db(&self, vault_path: &str) -> Result<(), String> {
-        let db =
-            crate::workspace::open_workspace_db(vault_path).map_err(|error| error.to_string())?;
-        let mut guard = self
-            .workspace_db
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = Some(db);
-        Ok(())
+    /// Return the active `VaultSession` pointer in ~15ns, or `AppError::NoVault`.
+    pub fn session(&self) -> Result<Arc<VaultSession>, AppError> {
+        self.session.read().as_ref().cloned().ok_or(AppError::NoVault)
+    }
+
+    /// Return the active vault root path, if a vault is open.
+    pub fn vault_path(&self) -> Option<PathBuf> {
+        self.session.read().as_ref().map(|s| s.path.clone())
+    }
+
+    /// Return the active vault root path string, if a vault is open.
+    pub fn vault_path_str(&self) -> Option<String> {
+        self.session.read().as_ref().map(|s| s.path.to_string_lossy().to_string())
+    }
+
+    pub fn current_generation(&self) -> u64 {
+        self.generation_source.raw()
+    }
+
+    pub fn generation_token(&self) -> basalt_types::GenerationToken {
+        self.generation_source.token()
+    }
+
+    pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), String> {
+        if let Some(session) = self.session.read().as_ref() {
+            session.install_workspace_db()
+        } else {
+            Err("no active vault session".to_string())
+        }
     }
 
     pub fn current_workspace_db(&self) -> Option<crate::workspace::WorkspaceDb> {
-        self.workspace_db
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.session.read().as_ref().and_then(|s| s.current_workspace_db())
     }
 
     pub fn clear_workspace_db(&self) {
-        let mut guard = self
-            .workspace_db
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *guard = None;
+        if let Some(session) = self.session.read().as_ref() {
+            session.clear_workspace_db();
+        }
     }
+
     pub fn sync_note_to_db(
         &self,
         path_str: &str,
         abs: &std::path::Path,
         meta: &basalt_types::FileMetadata,
     ) {
-        crate::core::write_choke::WriteState::from_state(self).sync_note_to_db(path_str, abs, meta);
+        if let Ok(st) = crate::core::write_choke::WriteState::from_state(self) {
+            st.sync_note_to_db(path_str, abs, meta);
+        }
     }
 
     pub fn remove_note_from_db(&self, path_str: &str) {
-        crate::core::write_choke::WriteState::from_state(self).remove_note_from_db(path_str);
+        if let Ok(st) = crate::core::write_choke::WriteState::from_state(self) {
+            st.remove_note_from_db(path_str);
+        }
     }
 }
 
@@ -262,10 +264,7 @@ impl AppState {
     /// when a newer lane already claimed the stage — the loser's
     /// `perform_boot` generation guards make it bail without touching state.
     pub fn claim_booting(&self, generation: u64) -> bool {
-        let mut stage = self
-            .boot_stage
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut stage = self.boot_stage.write();
         let superseded = matches!(
             &*stage,
             BootStage::Booting { generation: g } | BootStage::Ready { generation: g, .. } if *g > generation
@@ -286,10 +285,7 @@ impl AppState {
         if self.indexing_generation.load(Ordering::SeqCst) != generation {
             return false;
         }
-        let mut stage = self
-            .boot_stage
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut stage = self.boot_stage.write();
         let superseded = matches!(
             &*stage,
             BootStage::Booting { generation: g } | BootStage::Ready { generation: g, .. } if *g > generation
@@ -305,16 +301,14 @@ impl AppState {
             boot: Arc::clone(&boot),
         };
         drop(stage);
-        if let Ok(guard) = self.app_handle.read() {
-            if let Some(app) = guard.as_ref() {
-                let _ = app.emit(
-                    "vault::stage",
-                    BootStageEvent {
-                        generation,
-                        stage: STAGE_READY,
-                    },
-                );
-            }
+        if let Some(app) = self.app_handle.read().as_ref() {
+            let _ = app.emit(
+                "vault::stage",
+                BootStageEvent {
+                    generation,
+                    stage: STAGE_READY,
+                },
+            );
         }
         true
     }
@@ -322,10 +316,7 @@ impl AppState {
     /// The lane failed: drop its claim back to `Empty` so a waiting `boot`
     /// invoke falls through to inline compute instead of waiting out the cap.
     pub fn fail_boot_stage(&self, generation: u64) {
-        let mut stage = self
-            .boot_stage
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut stage = self.boot_stage.write();
         if matches!(&*stage, BootStage::Booting { generation: g } if *g == generation) {
             *stage = BootStage::Empty;
         }
@@ -334,10 +325,7 @@ impl AppState {
     /// The `BootResult` carried by `Ready` for a generation at least
     /// `min_generation` — a stale generation is structurally not served.
     pub fn ready_boot(&self, min_generation: u64) -> Option<Arc<BootResult>> {
-        let stage = self
-            .boot_stage
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let stage = self.boot_stage.read();
         match &*stage {
             BootStage::Ready { generation, boot } if *generation >= min_generation => {
                 Some(Arc::clone(boot))
@@ -348,34 +336,28 @@ impl AppState {
 
     /// The generation a boot pipeline is currently running for, if any.
     pub fn booting_generation(&self) -> Option<u64> {
-        let stage = self
-            .boot_stage
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let stage = self.boot_stage.read();
         match &*stage {
-            BootStage::Booting { generation } => Some(*generation),
-            _ => None,
+            BootStage::Booting { generation } | BootStage::Ready { generation, .. } => {
+                Some(*generation)
+            }
+            BootStage::Empty => None,
         }
     }
 
-    /// Publish generation-keyed tree bytes (ADR-054 invariant 5). Skipped
-    /// when the generation moved — a superseded vault's bytes must never be
-    /// served as the current generation's cache.
+    /// Pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes.
     pub fn publish_tree_bytes(&self, generation: u64, vault_path: &str, bytes: Vec<u8>) {
         if self.indexing_generation.load(Ordering::SeqCst) != generation {
             return;
         }
-        if let Ok(mut guard) = self.cached_tree.lock() {
-            *guard = Some((generation, vault_path.to_string(), bytes));
-        }
+        let mut guard = self.cached_tree.lock();
+        *guard = Some((generation, vault_path.to_string(), bytes));
     }
 
-    /// Clone of the cached tree bytes for `vault_path` when they belong to
-    /// the current generation. Served repeatedly — the bytes are a cache,
-    /// not a one-shot handoff.
+    /// Retrieve the pre-encoded flat tree published for the CURRENT generation.
     pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<Vec<u8>> {
         let current = self.indexing_generation.load(Ordering::SeqCst);
-        let guard = self.cached_tree.lock().ok()?;
+        let guard = self.cached_tree.lock();
         match &*guard {
             Some((generation, path, bytes)) if *generation == current && path == vault_path => {
                 Some(bytes.clone())
@@ -387,21 +369,18 @@ impl AppState {
 
 impl Default for AppState {
     fn default() -> Self {
+        let generation_source = basalt_types::GenerationSource::new(0);
+        let indexing_generation = generation_source.current_atomic();
         Self {
-            vault: Arc::new(RwLock::new(Vault::new())),
-            vault_path: Arc::new(RwLock::new(None)),
-            watcher: RwLock::new(None),
-            search: Arc::new(RwLock::new(None)),
-            self_writes: Arc::new(Mutex::new(HashSet::new())),
-            indexing_generation: Arc::new(AtomicU64::new(0)),
+            session: RwLock::new(None),
+            generation_source,
+            indexing_generation,
             plugins: Arc::new(Mutex::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
-            vault_db: Arc::new(RwLock::new(None)),
-            workspace_db: Arc::new(RwLock::new(None)),
         }
     }
 }

@@ -11,10 +11,8 @@ use crate::error::{AppError, AppResult};
 /// Return all tags in the vault that start with `prefix`.
 #[tauri::command]
 pub fn autocomplete_tags(prefix: String, state: State<AppState>) -> AppResult<Vec<String>> {
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
+    let session = state.session()?;
+    let vault = session.vault.read();
 
     let prefix_lower = prefix.to_lowercase();
     let mut out: Vec<String> = vault
@@ -39,10 +37,8 @@ pub struct TagCount {
 /// then name — feeds the Tags pane.
 #[tauri::command]
 pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
+    let session = state.session()?;
+    let vault = session.vault.read();
 
     Ok(vault
         .tag_counts()
@@ -95,10 +91,8 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     // needs a write guard and would self-deadlock on it.
     let mut changed: Vec<(String, PathBuf, String)> = Vec::new();
     {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         for path in vault.note_paths() {
             let fs_path = match basalt_types::VaultPath::new(&path) {
                 Ok(vp) => vp.to_fs_path(&vault_root),
@@ -125,13 +119,14 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
         .iter()
         .map(|(_, fs_path, _)| fs_path.clone())
         .collect();
-    register_self_writes_on(&state.self_writes, &paths);
+    let session = state.session()?;
+    register_self_writes_on(&session.self_writes, &paths);
 
     // 2. Disk writes; roll back markers on any failure.
     for (path, fs_path, content) in &changed {
         if let Err(e) = std::fs::write(fs_path, content) {
             for p in &paths {
-                crate::core::write_choke::rollback_self_write_on(&state.self_writes, p);
+                crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
             }
             return Err(AppError::Io(format!("failed to write '{path}': {e}")));
         }
@@ -139,16 +134,15 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
 
     // 3. Vault cache + search index (same authority as the indexing layer).
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let mut vault = session.vault.write();
         for (path, _, content) in &changed {
             vault.add_note(path, content);
         }
-    }
-    for (path, _, content) in &changed {
-        index_upsert_on(&state.search, path, content);
+        drop(vault);
+        for (path, _, content) in &changed {
+            index_upsert_on(&session.search, path, content);
+        }
     }
 
     Ok(changed.len() as u64)

@@ -176,17 +176,15 @@ fn stale_generation_tree_bytes_are_not_served() {
 
 #[test]
 fn republish_from_indexed_vault_serves_bytes() {
-    let state = AppState::default();
     let root = std::env::temp_dir().join("basalt-boot-stage-test");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("note.md"), "# note").unwrap();
     let note_path = root.join("note.md").to_string_lossy().to_string();
-    {
-        let mut vault = state.vault.write().unwrap();
-        vault.add_note(&note_path, "# note");
-    }
-
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+    session.vault.write().add_note(&note_path, "# note");
+    let state = AppState::default();
+    *state.session.write() = Some(session);
     crate::app_state::republish_tree_cache(&state, &root.to_string_lossy());
 
     let bytes = state
@@ -212,6 +210,6 @@ fn republish_falls_back_to_the_walk_when_the_index_is_empty() {
 #[test]
 fn boot_stage_enum_starts_empty() {
     let state = AppState::default();
-    let guard = state.boot_stage.read().unwrap();
+    let guard = state.boot_stage.read();
     assert!(matches!(&*guard, BootStage::Empty));
 }

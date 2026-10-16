@@ -10,7 +10,7 @@ fn temp_vault_with_self_refs() -> (std::path::PathBuf, crate::app_state::AppStat
     let root = std::env::temp_dir().join(format!("basalt-rename-test-self-{n}"));
     std::fs::create_dir_all(&root).unwrap();
 
-    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
     for (file, content) in [
         ("a.md", "See [[b]].\n"),
         ("b.md", "Self: [[b]] and [[b|alias]].\n"),
@@ -19,9 +19,10 @@ fn temp_vault_with_self_refs() -> (std::path::PathBuf, crate::app_state::AppStat
         let p = root.join(file);
         std::fs::write(&p, content).unwrap();
         let str = p.to_string_lossy().to_string();
-        state.vault.write().unwrap().add_note(&str, content);
+        session.vault.write().add_note(&str, content);
     }
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    let state = AppState::default();
+    *state.session.write() = Some(session);
     (root, state)
 }
 #[test]
@@ -52,8 +53,8 @@ fn rename_rewrites_links_in_other_notes_and_graph() {
         "a.md reported as updated"
     );
 
-    // Graph: old node gone, new node present with rewritten links.
-    let vault = state.vault.read().unwrap();
+    let session = state.session().unwrap();
+    let vault = session.vault.read();
     let has_old = vault.note_paths().iter().any(|p| p == &b_str);
     let has_new = vault.note_paths().iter().any(|p| p == &res.path);
     assert!(!has_old, "old path dropped from cache");
@@ -130,7 +131,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
     let attach_rel = "_attachments/b/logo.png".to_string();
     let embed_target = "_attachments/b/logo".to_string();
 
-    state.vault.write().unwrap().asset_index.upsert(AssetInfo {
+    state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: attach_rel.clone(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
@@ -147,7 +148,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
     let c_str = root.join("c.md").to_string_lossy().to_string();
     let c_content = format!("Logo: ![[{embed_target}]]\n");
     std::fs::write(&c_str, &c_content).unwrap();
-    state.vault.write().unwrap().add_note(&c_str, &c_content);
+    state.session().unwrap().vault.write().add_note(&c_str, &c_content);
 
     // Simulate by_note settings.
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -193,11 +194,7 @@ fn rename_drawing_file_preserves_extension() {
     let draw_path = root.join("architecture.excalidraw.md");
     let scene = "---\nexcalidraw-plugin: parsed\ntags: [excalidraw]\n---\n# Excalidraw Data\n## Text Elements\n- Microservice arch\n\n%%\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"elements\":[]}\n```\n";
     std::fs::write(&draw_path, scene).unwrap();
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note(&draw_path.to_string_lossy(), scene);
+    state.session().unwrap().vault.write().add_note(&draw_path.to_string_lossy(), scene);
 
     let res =
         rename_note_impl(&draw_path.to_string_lossy(), "system_design", &state, None).unwrap();
@@ -219,11 +216,7 @@ fn rename_canvas_file_preserves_extension() {
     let canvas_path = root.join("board.canvas");
     let scene = r#"{"nodes":[],"edges":[]}"#;
     std::fs::write(&canvas_path, scene).unwrap();
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note(&canvas_path.to_string_lossy(), scene);
+    state.session().unwrap().vault.write().add_note(&canvas_path.to_string_lossy(), scene);
 
     let res = rename_note_impl(
         &canvas_path.to_string_lossy(),
@@ -249,9 +242,10 @@ fn rename_kanban_file_preserves_extension() {
     let content = "---\nkanban-plugin: board\n---\n\n## Todo\n";
     std::fs::write(&kanban_path, content).unwrap();
     state
+        .session()
+        .unwrap()
         .vault
         .write()
-        .unwrap()
         .add_note(&kanban_path.to_string_lossy(), content);
 
     let res = rename_note_impl(&kanban_path.to_string_lossy(), "sprint_42", &state, None).unwrap();
@@ -278,19 +272,11 @@ fn rename_with_relative_vault_paths_rewrites_wikilinks() {
     std::fs::write(&p_a, "Link to [[b]] here.\n").unwrap();
     std::fs::write(&p_b, "# Target note\n").unwrap();
 
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
+    session.vault.write().add_note("notes/a.md", "Link to [[b]] here.\n");
+    session.vault.write().add_note("notes/b.md", "# Target note\n");
     let state = AppState::default();
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note("notes/a.md", "Link to [[b]] here.\n");
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note("notes/b.md", "# Target note\n");
-
+    *state.session.write() = Some(session);
     let res = rename_note_impl("notes/b.md", "renamed_target", &state, None).unwrap();
     assert_eq!(res.name, "renamed_target");
     assert_eq!(res.path, "notes/renamed_target.md");

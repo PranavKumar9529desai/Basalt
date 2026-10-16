@@ -26,14 +26,9 @@ use crate::error::{AppError, AppResult};
 /// looking at. This is what makes a mid-reindex vault switch safe.
 #[tauri::command]
 pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<()> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    state.indexing_generation.fetch_add(1, Ordering::SeqCst);
+    let session = state.session()?;
+    let vault_path = session.path.to_string_lossy().to_string();
+    state.generation_source.bump();
 
     std::thread::Builder::new()
         .name("reindex".into())
@@ -52,7 +47,8 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             // on disk (renamed/deleted while the app was closed) before
             // feeding the walk, or the reindex re-persists them into redb.
             // The search index purges its own ghosts — see start_fused_indexing.
-            if let Ok(mut vault_guard) = state.vault.write() {
+            if let Ok(session) = state.session() {
+                let mut vault_guard = session.vault.write();
                 let on_disk: std::collections::HashSet<String> = paths.iter().cloned().collect();
                 let stale: Vec<String> = vault_guard
                     .note_paths()
@@ -81,41 +77,28 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 /// republishes so the next call is served from the cache.
 #[tauri::command]
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
+    let session = state.session()?;
+    let vault_path = session.path.to_string_lossy().to_string();
     let generation = state.indexing_generation.load(Ordering::SeqCst);
 
     if let Some(bytes) = state.cached_tree_bytes(&vault_path) {
         return Ok(tauri::ipc::Response::new(bytes));
     }
 
-    let tree = match state.vault.read() {
-        // Populated index: rebuild in memory — the same tree the boot loader
-        // serves. The walk below measured 340-450ms on 25k once the published
-        // bytes were consumed, and every note create/rename/move/delete
-        // refreshes the sidebar through here.
-        Ok(vault) if vault.note_count() > 0 => {
-            basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
-        }
-        // Cold vault: the index is empty, the filesystem is the only source.
-        _ => {
-            let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
-            if let Ok(vault) = state.vault.read() {
-                for node in &mut tree {
-                    if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                        node.leaf_kind =
-                            vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
-                    }
-                }
+    let vault = session.vault.read();
+    let tree = if vault.note_count() > 0 {
+        basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
+    } else {
+        let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
+        for node in &mut tree {
+            if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
+                node.leaf_kind =
+                    vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
             }
-            tree
         }
+        tree
     };
+    drop(vault);
 
     let bytes = basalt_vault::encode_flat_tree_binary(&tree);
     // Republish so the next refresh serves bytes instead of re-deriving rows
@@ -140,16 +123,9 @@ pub async fn open_vault_dialog(app: tauri::AppHandle, title: Option<String>) -> 
 
 #[tauri::command]
 pub fn get_graph(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
+    let session = state.session()?;
+    let vault_path = session.path.to_string_lossy().to_string();
+    let vault = session.vault.read();
     let snapshot = basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
     let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
     Ok(tauri::ipc::Response::new(bytes))

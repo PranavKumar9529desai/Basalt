@@ -43,12 +43,8 @@ pub fn save_attachment(
     state: State<AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<SaveAttachmentResult> {
-    let vault_root = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let session = state.session()?;
+    let vault_root = session.path.to_string_lossy().to_string();
     let (attachments_dir, organization, naming) = attachment_policy(&app);
     // Pinned RGBA pixels (plugin path) are re-encoded to PNG before the save
     // pipeline sees them, so naming/dedup/ext inference operate on a real file.
@@ -98,12 +94,8 @@ pub fn copy_attachment_from_path(
     state: State<AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<SaveAttachmentResult> {
-    let vault_root = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
+    let session = state.session()?;
+    let vault_root = session.path.to_string_lossy().to_string();
     let (attachments_dir, organization, naming) = attachment_policy(&app);
 
     let (name, data) = read_external(&source_path)?;

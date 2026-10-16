@@ -39,9 +39,7 @@ impl VaultPort for AppVaultPort {
     }
 
     fn list_notes(&self, dir: Option<&str>) -> Vec<String> {
-        let Ok(vault) = self.ports.vault.read() else {
-            return Vec::new();
-        };
+        let vault = self.ports.vault.read();
         match dir {
             Some(d) if !d.is_empty() => vault.paths_under(d),
             _ => vault.note_paths(),
@@ -74,9 +72,7 @@ impl VaultPort for AppVaultPort {
         let abs = self.abs(path);
         register_self_write(&self.ports.self_writes, &abs);
         std::fs::remove_file(&abs).map_err(|e| format!("failed to delete note: {e}"))?;
-        if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(path);
-        }
+        self.ports.vault.write().remove_note(path);
         index_remove(&self.ports.search, path);
         Ok(())
     }
@@ -89,10 +85,10 @@ impl VaultPort for AppVaultPort {
         std::fs::rename(&from, &to).map_err(|e| format!("failed to rename note: {e}"))?;
         let content = std::fs::read_to_string(&to)
             .map_err(|e| format!("failed to read renamed note: {e}"))?;
-        if let Ok(mut vault) = self.ports.vault.write() {
-            vault.remove_note(from_path);
-            vault.add_note(to_path, &content);
-        }
+        let mut vault = self.ports.vault.write();
+        vault.remove_note(from_path);
+        vault.add_note(to_path, &content);
+        drop(vault);
         index_remove(&self.ports.search, from_path);
         index_upsert(&self.ports.search, to_path, &content);
         Ok(())
@@ -113,11 +109,10 @@ fn write_note_inner(
         rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }
-    let meta = if let Ok(mut vault) = ports.vault.write() {
+    let meta = {
+        let mut vault = ports.vault.write();
         vault.add_note(path, content);
         vault.metadata(path).cloned()
-    } else {
-        None
     };
     index_upsert(&ports.search, path, content);
     if let Some(m) = meta {
@@ -130,7 +125,8 @@ fn write_note_inner(
 mod tests {
     use std::collections::HashSet;
     use std::path::Path;
-    use std::sync::{Arc, Mutex, RwLock};
+    use parking_lot::{Mutex, RwLock};
+    use std::sync::Arc;
 
     use super::*;
     use crate::core::plugins::PromptBridge;
@@ -141,7 +137,7 @@ mod tests {
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             search: Arc::new(RwLock::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
-            vault_path: Arc::new(RwLock::new(Some(root.to_string_lossy().into_owned()))),
+            vault_path: root.to_path_buf(),
             vault_db: Arc::new(RwLock::new(None)),
             plugins: Arc::new(Mutex::new(None)),
             prompt_bridge: Arc::new(PromptBridge::default()),

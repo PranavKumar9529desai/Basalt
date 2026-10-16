@@ -200,9 +200,7 @@ pub fn run() {
             if let Some(primary) = instance_relay {
                 primary.forward_focus(app.handle().clone());
             }
-            if let Ok(mut g) = app.state::<AppState>().app_handle.write() {
-                *g = Some(handle.clone());
-            }
+            *app.state::<AppState>().app_handle.write() = Some(handle.clone());
             // The config window has `create: false` so we can build it ourselves:
             // tauri maps `WindowConfig.background_color` onto the *window* but
             // never into the CEF `WebviewAttributes`, so Chromium's first paint

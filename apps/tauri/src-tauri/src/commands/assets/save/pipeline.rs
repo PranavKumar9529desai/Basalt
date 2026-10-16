@@ -158,7 +158,8 @@ pub(crate) fn save_attachment_impl(
     let content_hash = compute_md5(data);
 
     // Dedup: check if an asset with this content hash already exists.
-    if let Ok(vault) = state.vault.read() {
+    if let Ok(session) = state.session() {
+        let vault = session.vault.read();
         for existing in vault.asset_index.all() {
             if existing.content_hash == content_hash && !existing.content_hash.is_empty() {
                 // Found a duplicate — return the existing file's path.
@@ -183,8 +184,8 @@ pub(crate) fn save_attachment_impl(
     register_self_writes(state, &[final_path.clone()]);
 
     std::fs::write(&final_path, data).map_err(|e| {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&final_path);
+        if let Ok(session) = state.session() {
+            session.self_writes.lock().remove(&final_path);
         }
         AppError::Io(format!("failed to write attachment: {e}"))
     })?;
@@ -195,7 +196,8 @@ pub(crate) fn save_attachment_impl(
         .map_err(|e| AppError::Validation(e.to_string()))?;
 
     // Update the asset index.
-    if let Ok(mut vault) = state.vault.write() {
+    if let Ok(session) = state.session() {
+        let mut vault = session.vault.write();
         vault.asset_index.upsert(AssetInfo {
             path: path.clone(),
             file_name: final_name.clone(),

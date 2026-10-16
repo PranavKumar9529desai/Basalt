@@ -1,7 +1,8 @@
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
+use parking_lot::RwLock;
 use std::thread;
 use std::time::Duration;
 
@@ -126,10 +127,7 @@ impl VaultWatcher {
     {
         let mut changed: Vec<(PathBuf, bool)> = Vec::with_capacity(files.len());
         {
-            let mut vault = match vault_arc.write() {
-                Ok(v) => v,
-                Err(_) => return,
-            };
+            let mut vault = vault_arc.write();
 
             for path in files {
                 let Ok(relative) = VaultPath::from_fs_path(base_path, &path) else {
@@ -266,10 +264,7 @@ mod tests {
                 }
             },
         );
-        let indexed = match vault.read() {
-            Ok(vault) => vault.note_paths(),
-            Err(_) => panic!("vault lock poisoned"),
-        };
+        let indexed = vault.read().note_paths();
         assert_eq!(indexed, vec!["notes/a.md"]);
         let recorded = emitted.lock().map(|l| l.clone()).unwrap_or_default();
         assert_eq!(recorded, vec![PathBuf::from("notes/a.md")]);

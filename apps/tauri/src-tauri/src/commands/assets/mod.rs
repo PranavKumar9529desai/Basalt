@@ -1,12 +1,11 @@
 //! Asset management: list, audit, cleanup, reorganize, and save attachments.
 
-use std::path::Path;
 
 use serde::Serialize;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 
 use super::common::register_self_writes;
 
@@ -38,22 +37,17 @@ pub struct SaveAttachmentResult {
 /// Return all non-markdown assets tracked in the vault.
 #[tauri::command]
 pub fn get_assets(state: State<AppState>) -> AppResult<Vec<basalt_vault::AssetInfo>> {
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
-    Ok(vault.asset_index.all())
+    let session = state.session()?;
+    let all = session.vault.read().asset_index.all();
+    Ok(all)
 }
 
 /// Run a consistency audit: count orphans and duplicates.
 #[tauri::command]
 pub fn get_asset_audit(state: State<AppState>) -> AppResult<basalt_vault::AssetAuditReport> {
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
-    let report = vault.asset_index.audit();
-    Ok(report)
+    let session = state.session()?;
+    let audit = session.vault.read().asset_index.audit();
+    Ok(audit)
 }
 
 #[derive(Serialize)]
@@ -78,23 +72,15 @@ pub fn cleanup_assets(state: State<AppState>) -> AppResult<CleanupResult> {
 
 /// Testable core of `cleanup_assets` (no `tauri::State`).
 fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
-    let vault_root_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-    let vault_root = Path::new(&vault_root_str);
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     let mut orphans_deleted: u32 = 0;
     let mut duplicates_deleted: u32 = 0;
 
     // Phase 1: Identify deletable assets.
     let to_delete: Vec<(String, bool)> = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let vault = session.vault.read();
 
         let all_assets = vault.asset_index.all();
 
@@ -150,10 +136,7 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
                 .collect::<Vec<_>>(),
         );
 
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = session.vault.write();
 
         for (path, is_orphan) in &to_delete {
             if std::fs::remove_file(vault_root.join(path)).is_ok() {
@@ -190,7 +173,7 @@ mod tests {
 
         let add_asset = |name: &str, hash: &str, embeds_by: Vec<String>| {
             std::fs::write(root.join(name), [0x89u8]).unwrap();
-            state.vault.write().unwrap().asset_index.upsert(AssetInfo {
+            state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
                 path: name.into(),
                 file_name: name.into(),
                 file_type: basalt_vault::asset_index::FileType::Image,

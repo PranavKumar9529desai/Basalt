@@ -108,10 +108,8 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
     let mut deleted_md_paths: Vec<String> = Vec::new();
     let mut deleted_notes: Vec<(String, String)> = Vec::new();
     {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         for abs in &targets {
             self_write_paths.push(abs.clone());
             let rel = relative_vault_path(abs, &vault_root)?;
@@ -165,10 +163,8 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
     }
 
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let mut vault = session.vault.write();
 
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;

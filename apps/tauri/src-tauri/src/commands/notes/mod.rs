@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::app_state::{AppState, FolderSuggestionCache};
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, resolve_md_path, resolve_parent_dir,
@@ -46,10 +46,8 @@ pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<Back
     let rel_path = basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
         .map(|v| v.into_inner())
         .unwrap_or_else(|_| path.clone());
-    let vault = state
-        .vault
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
+    let session = state.session()?;
+    let vault = session.vault.read();
 
     let abs_str = abs.to_str().unwrap_or_default();
     let contexts = vault.backlink_contexts_with_root(&rel_path, Some(&vault_root));
@@ -113,10 +111,8 @@ pub fn autocomplete_links(
     // folder branch used to scan the vault (a 340–450 ms 25k walk) while
     // holding this guard, blocking every vault writer for the scan's duration.
     let mut suggestions: Vec<LinkSuggestion> = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         vault
             .link_suggestions(&prefix)
             .into_iter()
@@ -128,10 +124,7 @@ pub fn autocomplete_links(
             .collect()
     };
     if let Some(root) = vault_root {
-        let mut cache = state
-            .folder_suggestions
-            .write()
-            .map_err(|_| AppError::LockPoisoned("folder suggestions"))?;
+        let mut cache = state.folder_suggestions.write();
         suggestions.extend(
             folder_suggestions(&root, &prefix, &mut cache)
                 .into_iter()
@@ -159,15 +152,8 @@ pub fn create_note(
     parent: Option<String>, // relative folder path inside vault, e.g. "Daily Journal"
     state: State<AppState>,
 ) -> AppResult<CreateNoteResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
     let (rel_path, clean_name) = write_markdown_note(&state, &parent_dir, &name, "")?;
@@ -183,15 +169,8 @@ pub fn create_untitled_note(
     parent: Option<String>,
     state: State<AppState>,
 ) -> AppResult<CreateNoteResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 

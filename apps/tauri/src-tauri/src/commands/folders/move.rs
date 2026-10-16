@@ -93,10 +93,8 @@ pub fn move_paths(
         self_write_paths.push(source.clone());
         self_write_paths.push(destination_item.clone());
         if source.is_dir() {
-            let vault = state
-                .vault
-                .read()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
+            let session = state.session()?;
+            let vault = session.vault.read();
             let old_rel = VaultPath::from_fs_path(&vault_root, source)
                 .map(|v| v.into_inner())
                 .map_err(|e| AppError::Validation(e.to_string()))?;
@@ -136,10 +134,8 @@ pub fn move_paths(
             file_ops.push((src_rel, dst_rel, content));
         } else if src.is_dir() {
             let prefix_rel = format!("{src_rel}/");
-            let vault = state
-                .vault
-                .read()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
+            let session = state.session()?;
+            let vault = session.vault.read();
             let found_paths: Vec<String> = vault.paths_under(&src_rel);
             drop(vault);
 
@@ -157,10 +153,8 @@ pub fn move_paths(
     // Single vault write lock — no disk I/O inside.
     let moved_md: Vec<(String, String, Option<String>)>;
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let mut vault = session.vault.write();
 
         for (source_str, destination_str, content) in &file_ops {
             vault.remove_note(source_str);

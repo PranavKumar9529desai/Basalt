@@ -120,7 +120,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("basalt-templates-test-{n}"));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::default();
-        *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+        *state.session.write() = Some(session);
         (root, state)
     }
 

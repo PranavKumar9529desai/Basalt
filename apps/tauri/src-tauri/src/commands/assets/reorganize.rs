@@ -40,18 +40,12 @@ fn reorganize_assets_impl(
 
     let get = |key: &str| settings.get(key).and_then(|v| v.as_str());
 
-    let vault_path = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
+    let session = state.session()?;
+    let vault_root = session.path.clone();
     let attachments_dir = get("attachmentFolder").unwrap_or("_attachments");
     let organization = get("attachmentOrganization").unwrap_or("flat");
     let naming = get("attachmentNaming").unwrap_or("{original_name}");
 
-    let vault_root = PathBuf::from(&vault_path);
     let base_dir = vault_root.join(attachments_dir);
 
     // Helper: file-type sub-directory for `by_type` organization.
@@ -170,10 +164,7 @@ fn reorganize_assets_impl(
     }
 
     let all_assets: Vec<AssetInfo> = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let vault = session.vault.read();
         vault.asset_index.all()
     };
 
@@ -231,10 +222,7 @@ fn reorganize_assets_impl(
     let mut moved_pairs: Vec<(String, String)> = Vec::new(); // (old_path, new_path)
 
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = session.vault.write();
 
         for mv in &planned {
             // Ensure target directory exists.
@@ -245,9 +233,7 @@ fn reorganize_assets_impl(
             register_self_writes(state, std::slice::from_ref(&old_abs));
 
             if std::fs::rename(&old_abs, &mv.new_abs).is_err() {
-                if let Ok(mut guard) = state.self_writes.lock() {
-                    guard.remove(&old_abs);
-                }
+                session.self_writes.lock().remove(&old_abs);
                 continue;
             }
 
@@ -276,10 +262,7 @@ fn reorganize_assets_impl(
     let mut embeds_rewritten: u32 = 0;
     if !moved_pairs.is_empty() {
         let candidates: Vec<String> = {
-            let vault = state
-                .vault
-                .read()
-                .map_err(|_| AppError::LockPoisoned("vault"))?;
+            let vault = session.vault.read();
             vault.note_paths()
         };
 

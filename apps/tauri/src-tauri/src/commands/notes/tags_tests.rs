@@ -6,6 +6,7 @@ use std::path::Path;
 /// populated the way the notes test suite already builds test vaults.
 fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::AppState {
     let state = crate::app_state::AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
     for (rel, content) in notes {
         let p = root.join(rel);
         if let Some(parent) = p.parent() {
@@ -13,9 +14,9 @@ fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::Ap
         }
         fs::write(&p, content).unwrap();
         let path = p.to_string_lossy().to_string();
-        state.vault.write().unwrap().add_note(&path, content);
+        session.vault.write().add_note(&path, content);
     }
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    *state.session.write() = Some(session);
     state
 }
 
@@ -40,9 +41,10 @@ fn rename_updates_inline_and_frontmatter() {
     );
     let a_str = root.join("a.md").to_string_lossy().to_string();
     let tags = state
+        .session()
+        .unwrap()
         .vault
         .read()
-        .unwrap()
         .metadata(&a_str)
         .unwrap()
         .tags
@@ -92,7 +94,7 @@ fn rollback_removes_self_write_markers_on_write_failure() {
 
     let err = tag_rename_impl("old", "new", &state).unwrap_err();
     assert!(err.to_string().contains("failed to write"));
-    let markers = state.self_writes.lock().unwrap();
+    let markers = state.session().unwrap().self_writes.lock().clone();
     assert!(markers.is_empty());
 }
 
@@ -115,21 +117,19 @@ fn rename_with_vault_relative_path_keys() {
     fs::write(&p, "# Note\n#old\n").unwrap();
 
     let state = crate::app_state::AppState::default();
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
-    state
-        .vault
-        .write()
-        .unwrap()
-        .add_note("notes/daily.md", "# Note\n#old\n");
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
+    session.vault.write().add_note("notes/daily.md", "# Note\n#old\n");
+    *state.session.write() = Some(session);
 
     let n = tag_rename_impl("old", "new", &state).unwrap();
     assert_eq!(n, 1);
     let written = fs::read_to_string(&p).unwrap();
     assert_eq!(written, "# Note\n#new\n");
     let tags = state
+        .session()
+        .unwrap()
         .vault
         .read()
-        .unwrap()
         .metadata("notes/daily.md")
         .unwrap()
         .tags

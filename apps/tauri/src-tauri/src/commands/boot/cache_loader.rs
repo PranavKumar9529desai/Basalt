@@ -41,17 +41,16 @@ pub(super) fn spawn_background_cache_load(
                         note_count
                     );
                     let index_dir = crate::cache::search_index_dir(&app, &vault_path);
-                    let paths: Vec<String> = {
-                        if let Ok(vault) = state.vault.read() {
-                            vault.note_paths()
-                        } else {
-                            Vec::new()
-                        }
+                    let session = match state.session() {
+                        Ok(s) => s,
+                        Err(_) => return,
                     };
+                    if session.generation != generation {
+                        return;
+                    }
+                    let paths = session.vault.read().note_paths();
                     if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, Path::new(&vault_path), paths) {
-                        if let Ok(mut search_guard) = state.search.write() {
-                            *search_guard = Some(search_state);
-                        }
+                        *session.search.write() = Some(search_state);
                     } else {
                         // Not fatal: the mtime sync started right below installs
                         // (and reconciles) on its next pass. Silence here used to
@@ -66,10 +65,7 @@ pub(super) fn spawn_background_cache_load(
                     );
                     // Sidebar from redb — stale-while-revalidate: the mtime sync
                     // above keeps redb honest, and file-change events refresh it.
-                    let tree = match state.vault.read() {
-                        Ok(vault) => basalt_vault::build_flat_tree(&vault, Path::new(&vault_path)),
-                        Err(_) => Vec::new(),
-                    };
+                    let tree = basalt_vault::build_flat_tree(&session.vault.read(), Path::new(&vault_path));
                     state.publish_tree_bytes(
                         generation,
                         &vault_path,

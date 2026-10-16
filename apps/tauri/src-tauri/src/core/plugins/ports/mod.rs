@@ -26,10 +26,11 @@ pub use vault::AppVaultPort;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::Arc;
 
 use basalt_search::SearchState;
 use basalt_vault::Vault;
+use parking_lot::{Mutex, RwLock};
 
 /// The app-layer handles the ports drive, cloned cheaply off `AppState`
 /// (every field is an `Arc`). Boots run on spawned threads that cannot borrow
@@ -40,7 +41,7 @@ pub struct PluginPorts {
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
-    pub vault_path: Arc<RwLock<Option<String>>>,
+    pub vault_path: PathBuf,
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub plugins: super::HostSlot,
     /// In-flight `ui::prompt` requests (shared with the webview reply command).
@@ -50,23 +51,34 @@ pub struct PluginPorts {
 impl PluginPorts {
     /// Join a vault-relative plugin path to the vault root for filesystem operations.
     pub(crate) fn abs_in_vault(&self, rel: &str) -> PathBuf {
-        let root = self
-            .vault_path
-            .read()
-            .ok()
-            .and_then(|g| g.clone())
-            .unwrap_or_default();
-        PathBuf::from(&root).join(rel)
+        self.vault_path.join(rel)
     }
 
     pub fn from_state(state: &crate::app_state::AppState) -> Self {
+        let (vault, self_writes, search, vault_path, vault_db) = if let Ok(session) = state.session() {
+            (
+                Arc::clone(&session.vault),
+                Arc::clone(&session.self_writes),
+                Arc::clone(&session.search),
+                session.path.clone(),
+                Arc::clone(&session.vault_db),
+            )
+        } else {
+            (
+                Arc::new(RwLock::new(Vault::new())),
+                Arc::new(Mutex::new(HashSet::new())),
+                Arc::new(RwLock::new(None)),
+                PathBuf::new(),
+                Arc::new(RwLock::new(None)),
+            )
+        };
         Self {
-            vault: state.vault.clone(),
-            self_writes: state.self_writes.clone(),
-            search: state.search.clone(),
+            vault,
+            self_writes,
+            search,
             app_handle: state.app_handle.clone(),
-            vault_path: state.vault_path.clone(),
-            vault_db: state.vault_db.clone(),
+            vault_path,
+            vault_db,
             plugins: state.plugins.clone(),
             prompt_bridge: state.plugin_prompts.clone(),
         }
@@ -91,6 +103,6 @@ impl PluginPorts {
     /// Run `f` with the app handle if a window is available; `None` otherwise.
     /// Guards are dropped before `f` returns, so no lock is held across work.
     pub fn with_handle<T>(&self, f: impl FnOnce(&tauri::AppHandle) -> T) -> Option<T> {
-        self.app_handle.read().ok()?.as_ref().map(f)
+        self.app_handle.read().as_ref().map(f)
     }
 }

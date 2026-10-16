@@ -3,6 +3,11 @@ pub mod leaf_kind;
 pub mod metadata;
 pub mod search;
 pub mod task;
+pub mod generation;
+
+pub use generation::{
+    GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError,
+};
 
 pub use frontmatter::{
     FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,

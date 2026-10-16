@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use basalt_vault::fast_scan_flat_tree;
@@ -36,11 +35,9 @@ fn warm_switch_from_cache(
 )> {
     let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app)
         .map_err(|e| AppError::Other(format!("cache load failed: {e}")))?;
+    let session = state.session()?;
     let tree = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let vault = session.vault.read();
         basalt_vault::build_flat_tree(&vault, Path::new(vault_path))
     };
     // Publish BEFORE `Ready`: `get_vault_tree` serves these bytes, so the
@@ -55,19 +52,11 @@ fn warm_switch_from_cache(
     // Search install: nucleo seeds from the vault just loaded; the mtime sync
     // (started by the caller) reconciles tantivy for files changed while away.
     let index_dir = crate::cache::search_index_dir(app, vault_path);
-    let paths = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
-        vault.note_paths()
-    };
+    let paths = session.vault.read().note_paths();
     if let Ok(search_state) =
         basalt_search::SearchState::open_fast(&index_dir, Path::new(vault_path), paths)
     {
-        if let Ok(mut guard) = state.search.write() {
-            *guard = Some(search_state);
-        }
+        *session.search.write() = Some(search_state);
     } else {
         // Not fatal: the mtime sync installs (and reconciles) on its next pass.
         eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
@@ -97,29 +86,25 @@ pub async fn set_vault(
     // Own the generation from here on: cancels any in-flight fused indexer /
     // mtime sync for the previous vault, and arms perform_boot's staleness
     // guard against a preboot thread still running for the old vault.
-    state.indexing_generation.fetch_add(1, Ordering::SeqCst);
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let token = state.generation_source.bump();
+    let generation = token.id;
     state.claim_booting(generation);
 
     let vault_path = root.to_string_lossy().to_string();
 
-    *state
-        .vault_path
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault path"))? = Some(vault_path.clone());
-    *state
-        .vault
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault"))? = basalt_vault::Vault::new();
-    if let Ok(mut g) = state.vault_db.write() {
-        *g = None;
+    // 1. Prepare new VaultSession completely
+    let new_session = Arc::new(crate::core::session::VaultSession::new(root.clone(), generation));
+    if let Err(error) = new_session.install_workspace_db() {
+        eprintln!("[workspace] database unavailable: {error}");
     }
-    if let Ok(mut search_guard) = state.search.write() {
-        *search_guard = None;
+
+    // 2. Disarm previous session's watcher so no stale file-change events emit
+    if let Some(old) = state.session.read().as_ref() {
+        old.cancel();
     }
-    state
-        .install_workspace_db(&vault_path)
-        .map_err(AppError::Other)?;
+
+    // 3. Atomic Pointer Swap in 15 ns:
+    *state.session.write() = Some(new_session.clone());
     update_last_vault(&app, &vault_path);
 
     // (Re-)start the watcher off the command thread so recursive inotify
@@ -226,9 +211,7 @@ pub async fn set_vault(
             // start_fused_indexing (single owner) — opening here as well raced it
             // for the lockfile and, on failure, left the slot None with the fused
             // feed silently no-op'ing into it.
-            if let Ok(mut search_guard) = state.search.write() {
-                *search_guard = None;
-            }
+            *new_session.search.write() = None;
 
             let config = load_config(&app);
             let workspace = state

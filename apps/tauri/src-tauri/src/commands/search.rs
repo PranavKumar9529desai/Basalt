@@ -11,14 +11,13 @@ pub async fn search_content(
     limit: Option<usize>,
     options: Option<basalt_types::SearchOptions>,
 ) -> Result<SearchContentResult, AppError> {
-    let search_arc = std::sync::Arc::clone(&state.search);
+    let session = state.session()?;
+    let search_arc = std::sync::Arc::clone(&session.search);
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut search = search_arc
-            .write()
-            .map_err(|_| AppError::LockPoisoned("search"))?;
+        let mut search = search_arc.write();
         let search = search
             .as_mut()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
@@ -35,13 +34,12 @@ pub async fn search_files(
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<FileResult>, AppError> {
-    let search_arc = std::sync::Arc::clone(&state.search);
+    let session = state.session()?;
+    let search_arc = std::sync::Arc::clone(&session.search);
     let limit = limit.unwrap_or(10);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut search = search_arc
-            .write()
-            .map_err(|_| AppError::LockPoisoned("search"))?;
+        let mut search = search_arc.write();
         let search = search
             .as_mut()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;

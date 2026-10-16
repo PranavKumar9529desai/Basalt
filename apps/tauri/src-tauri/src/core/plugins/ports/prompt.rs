@@ -47,11 +47,7 @@ impl PromptPort for AppPromptPort {
         let id = self.ports.prompt_bridge.register(tx);
 
         let result = (|| {
-            let handle_guard = self
-                .ports
-                .app_handle
-                .read()
-                .map_err(|_| "prompt UI unavailable".to_string())?;
+            let handle_guard = self.ports.app_handle.read();
             let app = handle_guard
                 .as_ref()
                 .ok_or_else(|| "no app window for prompt".to_string())?;

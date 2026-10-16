@@ -144,10 +144,8 @@ fn rename_note_impl(
     //    itself so self-links are rewritten too.
     let mut candidates: Vec<String> = Vec::new();
     let preferred_key = {
-        let vault = state
-            .vault
-            .read()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let vault = session.vault.read();
         let is_relative_in_vault = vault.note_paths().iter().any(|p| p == &old_rel);
         for path_str in vault.note_paths() {
             if !basalt_types::is_note_path(std::path::Path::new(&path_str)) {
@@ -223,10 +221,8 @@ fn rename_note_impl(
 
     // 6. Vault cache: drop the old node, (re)insert rewritten contents.
     {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let session = state.session()?;
+        let mut vault = session.vault.write();
         vault.remove_note(&old_path_str);
         vault.remove_note(&old_rel);
         for (p, content) in &rewritten {

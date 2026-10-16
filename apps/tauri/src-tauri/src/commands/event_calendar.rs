@@ -2,14 +2,13 @@
 //! `calendar-plugin: calendar` `.md` notes through the `basalt-calendar`
 //! crate (kanban `commands/kanban.rs` shape).
 
-use std::path::PathBuf;
 
 use serde::Serialize;
 use tauri::State;
 
 use super::common::{
     canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,
-    resolve_vault_path, write_markdown_note,
+    resolve_vault_path, rollback_self_write, write_markdown_note,
 };
 use super::kanban::atomic_write_file;
 use crate::app_state::AppState;
@@ -79,9 +78,7 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
 
     register_self_writes(state, std::slice::from_ref(&abs));
     if let Err(e) = atomic_write_file(&abs, &content) {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&abs);
-        }
+        rollback_self_write(state, &abs);
         return Err(AppError::Io(format!("failed to write calendar: {e}")));
     }
 
@@ -92,11 +89,9 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path.to_string()),
     };
+    let session = state.session()?;
     let meta = {
-        let mut vault = state
-            .vault
-            .write()
-            .map_err(|_| AppError::LockPoisoned("vault"))?;
+        let mut vault = session.vault.write();
         vault.add_note(&relative_path, &content);
         vault.metadata(&relative_path).cloned()
     };
@@ -122,15 +117,8 @@ fn create_untitled_calendar_impl(
     parent: Option<&str>,
     state: &AppState,
 ) -> AppResult<CreateCalendarResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(PathBuf::from(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     // No parent given → `Calendars/` (created on demand like kanban parents).
     let parent_dir = resolve_parent_dir(&vault_root, Some(parent.unwrap_or("Calendars")))?;

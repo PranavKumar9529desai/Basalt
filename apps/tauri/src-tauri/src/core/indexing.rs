@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use basalt_types::GenerationToken;
+use parking_lot::RwLock;
 use std::time::{Duration, Instant};
 
 use basalt_types::{is_note_path, mtime_secs, VaultPath};
@@ -39,19 +41,18 @@ pub(crate) fn index_batch_size() -> usize {
 /// that case: every feed site is `if let Some(..)` guarded, so feeding a
 /// missing slot is a silent no-op and search stays dead for the session.
 pub(crate) fn ensure_search_installed(
-    slot: &std::sync::RwLock<Option<basalt_search::SearchState>>,
+    slot: &RwLock<Option<basalt_search::SearchState>>,
     index_dir: &Path,
     vault_root: &Path,
     paths: &[String],
 ) -> bool {
-    if let Ok(mut guard) = slot.write() {
-        if guard.is_none() {
-            match basalt_search::SearchState::open_fast(index_dir, vault_root, paths.to_vec()) {
-                Ok(state) => *guard = Some(state),
-                Err(e) => {
-                    eprintln!("[search] install failed ({}): {e}", index_dir.display());
-                    return false;
-                }
+    let mut guard = slot.write();
+    if guard.is_none() {
+        match basalt_search::SearchState::open_fast(index_dir, vault_root, paths.to_vec()) {
+            Ok(state) => *guard = Some(state),
+            Err(e) => {
+                eprintln!("[search] install failed ({}): {e}", index_dir.display());
+                return false;
             }
         }
     }
@@ -71,8 +72,8 @@ pub(crate) fn ensure_search_installed(
 /// batch's parse; the mtime-sync tail passes a no-op.
 pub(crate) fn feed_tantivy<F>(
     paths: &[String],
-    search_slot: &std::sync::Arc<std::sync::RwLock<Option<basalt_search::SearchState>>>,
-    generation: u64,
+    search_slot: &std::sync::Arc<RwLock<Option<basalt_search::SearchState>>>,
+    token: GenerationToken,
     generation_arc: &std::sync::Arc<AtomicU64>,
     app_handle: &AppHandle,
     vault_root: &Path,
@@ -91,8 +92,7 @@ pub(crate) fn feed_tantivy<F>(
 
     while let Some(prepared_batch) = pending.take() {
         // Checked before the batch's work (not before its parse — a cancelled
-        // run may parse one extra batch; harmless).
-        if generation_arc.load(Ordering::Relaxed) != generation {
+        if token.is_stale(generation_arc) {
             return;
         }
 
@@ -108,23 +108,21 @@ pub(crate) fn feed_tantivy<F>(
             // next batch's parse on the pool.
             || {
                 on_batch(&prepared_batch);
-
-                if let Ok(mut search_guard) = search_slot.write() {
-                    if let Some(search) = &mut *search_guard {
-                        for note in &prepared_batch {
-                            let _ = search.update_document_tantivy_only(
-                                &note.path,
-                                &note.title,
-                                &note.content,
-                                &note.tags,
-                                &note.leaf_kind,
-                            );
-                        }
-                        docs_since_commit += prepared_batch.len();
-                        if docs_since_commit >= COMMIT_INTERVAL_DOCS {
-                            let _ = search.commit();
-                            docs_since_commit = 0;
-                        }
+                let mut search_guard = search_slot.write();
+                if let Some(search) = &mut *search_guard {
+                    for note in &prepared_batch {
+                        let _ = search.update_document_tantivy_only(
+                            &note.path,
+                            &note.title,
+                            &note.content,
+                            &note.tags,
+                            &note.leaf_kind,
+                        );
+                    }
+                    docs_since_commit += prepared_batch.len();
+                    if docs_since_commit >= COMMIT_INTERVAL_DOCS {
+                        let _ = search.commit();
+                        docs_since_commit = 0;
                     }
                 }
             },
@@ -145,11 +143,9 @@ pub(crate) fn feed_tantivy<F>(
         }
     }
 
-    // Final search commit
-    if let Ok(mut search_guard) = search_slot.write() {
-        if let Some(search) = &mut *search_guard {
-            let _ = search.commit();
-        }
+    let mut search_guard = search_slot.write();
+    if let Some(search) = &mut *search_guard {
+        let _ = search.commit();
     }
 }
 
@@ -212,13 +208,17 @@ pub fn start_fused_indexing(
         return;
     }
 
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let session = match state.session() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let token = GenerationToken::new(session.generation);
     let generation_arc = Arc::clone(&state.indexing_generation);
-    let vault_arc = Arc::clone(&state.vault);
-    let search_arc = Arc::clone(&state.search);
-    let vault_db_arc = Arc::clone(&state.vault_db);
+    let vault_arc = Arc::clone(&session.vault);
+    let search_arc = Arc::clone(&session.search);
+    let vault_db_arc = Arc::clone(&session.vault_db);
+    let is_cancelled = Arc::clone(&session.is_cancelled);
     let app_handle = app.clone();
-
     std::thread::Builder::new()
         .name("fused-indexer".to_string())
         .spawn(move || {
@@ -242,25 +242,24 @@ pub fn start_fused_indexing(
             // mtime map to consult, so the INDEX is the authority on what is
             // stale — it is queried, not guessed at.
             // Must run AFTER ensure_search_installed rebuilds the SearchState.
-            if let Ok(mut search_guard) = search_arc.write() {
-                if let Some(ref mut search) = *search_guard {
-                    let on_disk: std::collections::HashSet<&str> =
-                        paths.iter().map(String::as_str).collect();
-                    let ghosts: Vec<String> = search
-                        .indexed_paths()
-                        .into_iter()
-                        .filter(|path| !on_disk.contains(path.as_str()))
-                        .collect();
-                    for path in &ghosts {
-                        let _ = search.remove_document(path);
-                    }
-                    if !ghosts.is_empty() {
-                        let _ = search.commit();
-                        eprintln!(
-                            "[search] purged {} ghost doc(s) deleted while closed",
-                            ghosts.len()
-                        );
-                    }
+            let mut search_guard = search_arc.write();
+            if let Some(search) = &mut *search_guard {
+                let on_disk: std::collections::HashSet<&str> =
+                    paths.iter().map(String::as_str).collect();
+                let ghosts: Vec<String> = search
+                    .indexed_paths()
+                    .into_iter()
+                    .filter(|path| !on_disk.contains(path.as_str()))
+                    .collect();
+                for path in &ghosts {
+                    let _ = search.remove_document(path);
+                }
+                if !ghosts.is_empty() {
+                    let _ = search.commit();
+                    eprintln!(
+                        "[search] purged {} ghost doc(s) deleted while closed",
+                        ghosts.len()
+                    );
                 }
             }
 
@@ -277,18 +276,17 @@ pub fn start_fused_indexing(
             feed_tantivy(
                 &paths,
                 &search_arc,
-                generation,
+                token,
                 &generation_arc,
                 &app_handle,
                 Path::new(&vault_path),
                 |batch| {
-                    if let Ok(mut vault_guard) = vault_arc.write() {
-                        for note in batch {
-                            if let Some(m) = &note.meta {
-                                vault_guard.add_note_metadata(&note.path, m.clone());
-                            } else {
-                                vault_guard.add_note(&note.path, "");
-                            }
+                    let mut vault_guard = vault_arc.write();
+                    for note in batch {
+                        if let Some(m) = &note.meta {
+                            vault_guard.add_note_metadata(&note.path, m.clone());
+                        } else {
+                            vault_guard.add_note(&note.path, "");
                         }
                     }
                 },
@@ -297,40 +295,33 @@ pub fn start_fused_indexing(
             // feed_tantivy returns early when the generation changed mid-run;
             // the tail below must not run for a cancelled run (matches the old
             // in-loop `return`).
-            if generation_arc.load(Ordering::Relaxed) != generation {
+            if is_cancelled.load(Ordering::Relaxed) || token.is_stale(&generation_arc) {
                 return;
             }
 
             // Prune orphan tags and persist VaultDb
             let vault_clone = {
-                if let Ok(mut vault_guard) = vault_arc.write() {
-                    vault_guard.prune_orphan_tags();
-                    Some(vault_guard.clone())
+                let mut vault_guard = vault_arc.write();
+                vault_guard.prune_orphan_tags();
+                vault_guard.clone()
+            };
+
+            // Persist to ACID VaultDb (ADR-052)
+            let redb_file = db_path(&app_handle, &vault_path);
+            let db_opt = {
+                let cached = vault_db_arc.read().clone();
+                if cached.is_some() {
+                    cached
+                } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
+                    *vault_db_arc.write() = Some(db.clone());
+                    Some(db)
                 } else {
                     None
                 }
             };
-
-            if let Some(vault) = vault_clone {
-                // Persist to ACID VaultDb (ADR-052)
-                let redb_file = db_path(&app_handle, &vault_path);
-                let db_opt = {
-                    let cached = vault_db_arc.read().ok().and_then(|g| g.clone());
-                    if cached.is_some() {
-                        cached
-                    } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-                        if let Ok(mut g) = vault_db_arc.write() {
-                            *g = Some(db.clone());
-                        }
-                        Some(db)
-                    } else {
-                        None
-                    }
-                };
-                if let Some(db) = db_opt {
-                    if let Err(e) = db.persist_vault(&vault, Path::new(&vault_path)) {
-                        eprintln!("[vault-db] fused-index persist failed: {e}");
-                    }
+            if let Some(db) = db_opt {
+                if let Err(e) = db.persist_vault(&vault_clone, Path::new(&vault_path)) {
+                    eprintln!("[vault-db] fused-index persist failed: {e}");
                 }
             }
 
@@ -356,11 +347,16 @@ pub fn start_background_mtime_sync(
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
 ) {
-    let generation = state.indexing_generation.load(Ordering::Relaxed);
+    let session = match state.session() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let token = GenerationToken::new(session.generation);
     let generation_arc = Arc::clone(&state.indexing_generation);
-    let vault_arc = Arc::clone(&state.vault);
-    let search_arc = Arc::clone(&state.search);
-    let vault_db_arc = Arc::clone(&state.vault_db);
+    let vault_arc = Arc::clone(&session.vault);
+    let search_arc = Arc::clone(&session.search);
+    let vault_db_arc = Arc::clone(&session.vault_db);
+    let is_cancelled = Arc::clone(&session.is_cancelled);
     let app_handle = app.clone();
 
     std::thread::Builder::new()
@@ -454,7 +450,7 @@ pub fn start_background_mtime_sync(
                 .visit(&mut MtimeBuilder {
                     shared: Arc::clone(&shared),
                     cancelled: Arc::clone(&cancelled),
-                    generation,
+                    generation: token.id,
                     generation_arc: Arc::clone(&generation_arc),
                     vault_root: Arc::clone(&vault_root_arc),
                     canonical_root: Arc::clone(&canonical_root),
@@ -495,12 +491,9 @@ pub fn start_background_mtime_sync(
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {
-                if let Ok(search_guard) = search_arc.read() {
-                    if let Some(ref search) = *search_guard {
-                        search.is_fresh() || search.doc_count() < disk_mtimes.len() as u64
-                    } else {
-                        false
-                    }
+                let search_guard = search_arc.read();
+                if let Some(search) = search_guard.as_ref() {
+                    search.is_fresh() || search.doc_count() < disk_mtimes.len() as u64
                 } else {
                     false
                 }
@@ -525,25 +518,23 @@ pub fn start_background_mtime_sync(
                 };
 
                 // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
-                if let Ok(mut vault_guard) = vault_arc.write() {
-                    basalt_vault::apply_incremental_updates(
-                        &mut vault_guard,
-                        &prepared,
-                        &disk_mtimes,
-                        &cached_mtimes,
-                    );
-                }
+                let mut vault_guard = vault_arc.write();
+                basalt_vault::apply_incremental_updates(
+                    &mut vault_guard,
+                    &prepared,
+                    &disk_mtimes,
+                    &cached_mtimes,
+                );
                 prepared_for_sync = prepared;
             }
 
             // Handle deleted files in search
             if has_deletions {
-                if let Ok(mut search_guard) = search_arc.write() {
-                    if let Some(ref mut search) = *search_guard {
-                        for cached_path in cached_mtimes.keys() {
-                            if !disk_mtimes.contains_key(cached_path) {
-                                let _ = search.remove_document(cached_path);
-                            }
+                let mut search_guard = search_arc.write();
+                if let Some(search) = &mut *search_guard {
+                    for cached_path in cached_mtimes.keys() {
+                        if !disk_mtimes.contains_key(cached_path) {
+                            let _ = search.remove_document(cached_path);
                         }
                     }
                 }
@@ -568,7 +559,7 @@ pub fn start_background_mtime_sync(
                 feed_tantivy(
                     &tantivy_paths,
                     &search_arc,
-                    generation,
+                    token,
                     &generation_arc,
                     &app_handle,
                     Path::new(&vault_path),
@@ -578,17 +569,16 @@ pub fn start_background_mtime_sync(
 
             // Sync updates to VaultDb (ADR-052)
             if (!stale_paths.is_empty() || has_deletions)
-                && generation_arc.load(Ordering::Relaxed) == generation
+                && !is_cancelled.load(Ordering::Relaxed)
+                && token.is_current(&generation_arc)
             {
                 let redb_file = db_path(&app_handle, &vault_path);
                 let db_opt = {
-                    let cached = vault_db_arc.read().ok().and_then(|g| g.clone());
+                    let cached = vault_db_arc.read().clone();
                     if cached.is_some() {
                         cached
                     } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-                        if let Ok(mut g) = vault_db_arc.write() {
-                            *g = Some(db.clone());
-                        }
+                        *vault_db_arc.write() = Some(db.clone());
                         Some(db)
                     } else {
                         None

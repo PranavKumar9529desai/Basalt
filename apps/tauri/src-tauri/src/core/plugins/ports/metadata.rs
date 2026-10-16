@@ -35,9 +35,7 @@ fn format_typed_value(tv: &TypedValue) -> String {
 
 impl MetadataPort for AppMetadataPort {
     fn frontmatter(&self, path: &str) -> std::result::Result<Vec<(String, String)>, String> {
-        let Ok(vault) = self.ports.vault.read() else {
-            return Err("vault lock poisoned".to_string());
-        };
+        let vault = self.ports.vault.read();
         let Some(meta) = vault.metadata(path) else {
             return Err(format!("note not found: {path}"));
         };
@@ -51,23 +49,15 @@ impl MetadataPort for AppMetadataPort {
     }
 
     fn all_tags(&self) -> Vec<String> {
-        let Ok(vault) = self.ports.vault.read() else {
-            return Vec::new();
-        };
-        vault.all_tags()
+        self.ports.vault.read().all_tags()
     }
 
     fn backlinks(&self, path: &str) -> Vec<String> {
-        let Ok(vault) = self.ports.vault.read() else {
-            return Vec::new();
-        };
-        vault.backlink_sources(path)
+        self.ports.vault.read().backlink_sources(path)
     }
 
     fn outgoing_links(&self, path: &str) -> Vec<String> {
-        let Ok(vault) = self.ports.vault.read() else {
-            return Vec::new();
-        };
+        let vault = self.ports.vault.read();
         let Some(meta) = vault.metadata(path) else {
             return Vec::new();
         };

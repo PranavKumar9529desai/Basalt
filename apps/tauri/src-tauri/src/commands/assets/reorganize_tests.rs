@@ -17,7 +17,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     let rel = "_attachments/logo.png".to_string();
     let old_target = "_attachments/logo".to_string();
 
-    state.vault.write().unwrap().asset_index.upsert(AssetInfo {
+    state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: rel.clone(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
@@ -34,7 +34,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     let a_str = root.join("a.md").to_string_lossy().to_string();
     let a_content = format!("Logo: ![[{old_target}]]\n");
     std::fs::write(&a_str, &a_content).unwrap();
-    state.vault.write().unwrap().add_note(&a_str, &a_content);
+    state.session().unwrap().vault.write().add_note(&a_str, &a_content);
 
     // Settings: organization=by_note, naming={original_name}
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -91,7 +91,7 @@ fn reorganize_noop_when_already_correct() {
     std::fs::write(&png_path, [0x89u8]).unwrap();
     let _abs = png_path.to_string_lossy().to_string();
 
-    state.vault.write().unwrap().asset_index.upsert(AssetInfo {
+    state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: "_attachments/logo.png".into(),
         file_name: "logo.png".into(),
         file_type: basalt_vault::asset_index::FileType::Image,
@@ -156,7 +156,7 @@ fn reorganize_note_name_counter_parity() {
     std::fs::create_dir_all(&attach_dir).unwrap();
     for name in ["logo.png", "logo2.png"] {
         std::fs::write(attach_dir.join(name), [0x89u8]).unwrap();
-        state.vault.write().unwrap().asset_index.upsert(AssetInfo {
+        state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
             path: format!("_attachments/{name}"),
             file_name: name.into(),
             file_type: basalt_vault::asset_index::FileType::Image,

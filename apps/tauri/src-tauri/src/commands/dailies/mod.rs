@@ -7,7 +7,6 @@
 //! command only resolves the path safely and creates-if-missing — it never
 //! formats dates itself (single template/date implementation lives in TS).
 
-use std::path::Path;
 
 use tauri::State;
 
@@ -25,15 +24,8 @@ pub fn open_or_create_note_impl(
     name: String,
     content: String,
 ) -> AppResult<CreateNoteResult> {
-    let vault_path_str = state
-        .vault_path
-        .read()
-        .map_err(|_| AppError::LockPoisoned("vault path"))?
-        .clone()
-        .ok_or(AppError::NoVault)?;
-
-    let vault_root = basalt_types::path_utils::canonicalize(Path::new(&vault_path_str))
-        .map_err(AppError::InvalidVaultPath)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
 
@@ -86,7 +78,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("basalt-dailies-test-{n}"));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::default();
-        *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+        *state.session.write() = Some(session);
         (root, state)
     }
 

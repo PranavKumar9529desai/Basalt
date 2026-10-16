@@ -11,7 +11,7 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_vault_path, index_upsert, register_self_writes, relative_vault_path, resolve_md_path,
+    canonical_vault_path, index_upsert, register_self_write, register_self_writes, relative_vault_path, resolve_md_path,
 };
 use basalt_vault::linter::{lint_note, LintOptions};
 
@@ -87,9 +87,7 @@ pub(crate) fn write_note(
     };
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
 
-    if let Ok(mut guard) = state.self_writes.lock() {
-        guard.insert(abs.clone());
-    }
+    register_self_write(state, &abs);
 
     let config = crate::config::load_config(app);
     let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
@@ -119,20 +117,17 @@ pub(crate) fn write_note(
     } else {
         std::fs::write(&abs, written.as_ref().as_bytes())
     };
+    let session = state.session()?;
     if let Err(error) = write_result {
-        if let Ok(mut guard) = state.self_writes.lock() {
-            guard.remove(&abs);
-        }
+        session.self_writes.lock().remove(&abs);
         return Err(AppError::Io(format!("failed to write file: {error}")));
     }
 
-    let mut vault = state
-        .vault
-        .write()
-        .map_err(|_| AppError::LockPoisoned("vault"))?;
-    vault.add_note(&relative_path, &written);
-    let saved_meta = vault.metadata(&relative_path).cloned();
-    drop(vault);
+    let saved_meta = {
+        let mut vault = session.vault.write();
+        vault.add_note(&relative_path, &written);
+        vault.metadata(&relative_path).cloned()
+    };
 
     index_upsert(state, &relative_path, &written);
     if let Some(meta) = saved_meta {

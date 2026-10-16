@@ -10,7 +10,7 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
     let folder = root.join("Project");
     std::fs::create_dir_all(&folder).unwrap();
 
-    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
     for (file, content) in [
         ("Project/a.md", "Self: [[Project/a.md]]\n"),
         ("Project/b.md", "I am B.\n"),
@@ -20,9 +20,10 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
         let p = root.join(file);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, content).unwrap();
-        state.vault.write().unwrap().add_note(file, content);
+        session.vault.write().add_note(file, content);
     }
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    let state = AppState::default();
+    *state.session.write() = Some(session);
     (root, state)
 }
 
@@ -62,8 +63,8 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
     assert!(res.updated_files.iter().any(|p| p.ends_with("c.md")));
     assert!(res.updated_files.iter().any(|p| p.ends_with("Docs/a.md")));
 
-    // Vault cache: old paths dropped, new paths present with rewritten links.
-    let vault = state.vault.read().unwrap();
+    let session = state.session().unwrap();
+    let vault = session.vault.read();
     let cached = vault.note_paths();
     assert!(
         !cached.iter().any(|p| p.contains("/Project/")),
@@ -91,7 +92,8 @@ fn rename_attachment_preserves_extension() {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("img.png"), "fake bytes").unwrap();
     let state = AppState::default();
-    *state.vault_path.write().unwrap() = Some(root.to_string_lossy().to_string());
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+    *state.session.write() = Some(session);
 
     let old = root.join("img.png").to_string_lossy().to_string();
     let res = rename_path_impl(&old, "logo", &state).unwrap();

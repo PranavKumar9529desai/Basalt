@@ -17,10 +17,8 @@ impl AppSearchPort {
 
 impl SearchPort for AppSearchPort {
     fn query(&self, _plugin_id: &PluginId, text: &str, limit: Option<u32>) -> Vec<String> {
-        let Ok(mut guard) = self.ports.search.write() else {
-            return Vec::new();
-        };
-        let Some(ref mut search) = *guard else {
+        let mut guard = self.ports.search.write();
+        let Some(search) = &mut *guard else {
             return Vec::new();
         };
         let max_results = limit.unwrap_or(20) as usize;
