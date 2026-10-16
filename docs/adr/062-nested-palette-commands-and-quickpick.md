@@ -16,13 +16,14 @@ Previously in Basalt:
 
 We adopt VS Code's decoupled QuickPick / Command architecture (`CommandsRegistry` + `IQuickInputService` + domain step contributions):
 
-### 1. Headless Navigation & Vault Service
-- Export the TanStack `router` instance from `apps/tauri/src/router.ts`.
-- Decouple vault switching and folder picking into headless service functions (`features/vault/lib/vaultService.ts`):
+### 1. Headless Router Invalidator & Vault Step Orchestration
+- Introduce a zero-dependency trampoline `shared/routerInvalidator.ts` (`registerRouterInvalidator` bound in `main.tsx`) to trigger router invalidation without importing `routeTree.gen` or introducing dependency cycles.
+- Decouple vault switching into `shared/commands/vaultPaletteStep.ts`:
+  - `listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]>`
   - `switchVault(path: string): Promise<boolean>`
   - `pickAndSetVault(): Promise<boolean>`
-  - `listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]>`
-- Vault operations can be triggered by commands, background listeners, or UI components without hook prop-drilling or component lifecycles.
+  - `createVaultPaletteStep(): CommandPaletteStep`
+- Vault palette operations run headlessly without hook closures or component lifecycle dependencies.
 
 ### 2. Declarative Step Registry in `CommandService`
 - Extend `@workspace/commands` with declarative step provider methods:
@@ -31,18 +32,17 @@ We adopt VS Code's decoupled QuickPick / Command architecture (`CommandsRegistry
 - `getPaletteStep(id: string)` checks the registered provider first before falling back to static metadata.
 - Step providers are suppressed if a command's `checkCallback()` evaluates to `false`.
 
-### 3. Isolated Domain Step Handlers
-- Domain modules encapsulate their own step definitions in separate, testable files:
-  - `features/vault/lib/vaultPaletteStep.ts` (`createVaultPaletteStep`): lists known vaults ordered descending by `last_opened` timestamp, recommended as recents, and appends the "Open folder as vault…" action.
-  - `features/templates/lib/templatePaletteStep.ts` (`createTemplatePaletteStep`): enumerates templates, recommends recently used templates at the top (backed by `recentTemplates.ts` bounded LRU storage), followed by remaining templates alphabetically.
-- Step items provide rich metadata: `id`, `name`, `category` (path or "Recent"), `isRecent: true`, and optional icons.
+### 3. Per-Vault ACID Template Recents (`WorkspaceDb` / redb)
+- Add `recent_templates: Vec<String>` to `WorkspaceSnapshot` in `crates/basalt-types/src/workspace.rs` and `features/vault/types.ts`.
+- `initWorkspaceSnapshot` hydrates template recents into `useTemplatePickerStore` on vault load; `flushWorkspaceSaveNow` atomically persists them into `.basalt/workspace.redb`.
+- Zero webview `localStorage` used (adheres strictly to `CONVENTIONS.md §3.4`).
+- Template recents are completely vault-scoped, never leak across vaults, and survive app restarts.
 
 ### 4. Static Command Registration
 - Commands and their step providers register in standard command side-effect modules:
   - `shared/commands/workspaceCommands.ts`: registers `vault:pick-and-set` and `vault:switch` with `createVaultPaletteStep`.
   - `features/templates/lib/commands.ts`: registers `templates:insert` with `createTemplatePaletteStep`.
 - `useShellCommands.ts` remains thin and free of ad-hoc step closures, handling only runtime context bindings.
-
 ## Consequences
 
 - **Pros**: Adding new nested commands across any feature requires zero edits to UI components or hooks—just define a `createXYZPaletteStep()` function and register it with `commandService.registerStepProvider()`.

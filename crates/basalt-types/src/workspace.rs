@@ -114,6 +114,8 @@ pub struct WorkspaceSnapshot {
     pub tree_expanded_folders: Vec<String>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub graph_states: HashMap<String, PersistedGraphState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_templates: Vec<String>,
 }
 
 impl Default for WorkspaceSnapshot {
@@ -124,6 +126,7 @@ impl Default for WorkspaceSnapshot {
             pinned_commands: Vec::new(),
             tree_expanded_folders: Vec::new(),
             graph_states: HashMap::new(),
+            recent_templates: Vec::new(),
         }
     }
 }
@@ -140,6 +143,7 @@ mod tests {
         assert!(snapshot.pinned_commands.is_empty());
         assert!(snapshot.tree_expanded_folders.is_empty());
         assert!(snapshot.graph_states.is_empty());
+        assert!(snapshot.recent_templates.is_empty());
     }
 
     #[test]
@@ -173,12 +177,14 @@ mod tests {
             pinned_commands: vec!["cmd-1".to_string(), "cmd-2".to_string()],
             tree_expanded_folders: vec!["notes".to_string()],
             graph_states,
+            recent_templates: vec!["meeting.md".to_string()],
         };
 
         let json = serde_json::to_string(&snapshot).expect("serialize");
         assert!(json.contains("\"pinnedCommands\""));
         assert!(json.contains("\"treeExpandedFolders\""));
         assert!(json.contains("\"graphStates\""));
+        assert!(json.contains("\"recentTemplates\""));
 
         let deserialized: WorkspaceSnapshot = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(snapshot, deserialized);

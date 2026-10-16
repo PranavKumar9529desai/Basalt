@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as CommandsModule from "@workspace/commands";
 import { invoke } from "@tauri-apps/api/core";
 
 import {
@@ -6,13 +7,18 @@ import {
   setWorkspaceGraphState,
   setWorkspaceTreeExpandedFolders,
 } from "./workspacePersistence";
+import { useTemplatePickerStore } from "../features/templates";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("@workspace/commands", () => ({
-  getPinnedCommands: () => ["command.pin"],
-}));
+vi.mock("@workspace/commands", async (importOriginal) => {
+  const actual = await importOriginal<typeof CommandsModule>();
+  return {
+    ...actual,
+    getPinnedCommands: () => ["command.pin"],
+  };
+});
 
 describe("workspace snapshot persistence", () => {
   beforeEach(() => {
@@ -51,7 +57,19 @@ describe("workspace snapshot persistence", () => {
         graphStates: expect.objectContaining({
           "graph://notes": expect.objectContaining({ query: "tag:notes" }),
         }),
+        recentTemplates: expect.any(Array),
       }),
     });
+  });
+
+  it("initializes recent templates from snapshot", () => {
+    initWorkspaceSnapshot({
+      version: 1,
+      recentTemplates: ["meeting.md", "daily.md"],
+    });
+    expect(useTemplatePickerStore.getState().recentTemplates).toEqual([
+      "meeting.md",
+      "daily.md",
+    ]);
   });
 });

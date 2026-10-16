@@ -1,10 +1,10 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { invoke } from "@tauri-apps/api/core";
-import { commandService } from "@workspace/commands";
+import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import { listTemplateNames } from "./templateNames";
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
-import { useTemplatePickerStore } from "../store";
-import { recordRecentTemplate } from "./recentTemplates";
+import { rankTemplatesByRecents, useTemplatePickerStore } from "../store";
 
 /**
  * Read a template and insert its expanded content into the active editor.
@@ -17,9 +17,9 @@ import { recordRecentTemplate } from "./recentTemplates";
  * the body is inserted at the cursor.
  */
 export async function insertTemplate(name: string): Promise<void> {
+  useTemplatePickerStore.getState().recordRecent(name);
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
-  recordRecentTemplate(name);
 
   const raw = await invoke<string>("read_template", { name });
   const expanded = expandTemplate(raw, {
@@ -58,6 +58,30 @@ export async function insertTemplate(name: string): Promise<void> {
   }
 }
 
+export function createTemplatePaletteStep(): CommandPaletteStep {
+  return {
+    id: "templates:select",
+    title: "Templates",
+    placeholder: "Select a template to insert...",
+    emptyText: "No templates found.",
+    loadItems: async () => {
+      const names = await listTemplateNames();
+      const recents = useTemplatePickerStore.getState().recentTemplates;
+      const recentSet = new Set(recents.filter((n) => names.includes(n)));
+      const sorted = rankTemplatesByRecents(names, recents);
+
+      return sorted.map((name): CommandPaletteOption => ({
+        id: name,
+        name: name.replace(/\.md$/i, ""),
+        category: recentSet.has(name) ? "Recent" : undefined,
+        isRecent: recentSet.has(name),
+        onSelect: () => insertTemplate(name),
+      }));
+    },
+  };
+}
+
 commandService.registerCommand("templates:insert", () => {
   useTemplatePickerStore.getState().open();
 });
+commandService.registerStepProvider("templates:insert", createTemplatePaletteStep);

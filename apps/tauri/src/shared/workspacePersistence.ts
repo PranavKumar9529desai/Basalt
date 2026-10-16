@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
 import { useTabsStore } from "../features/tabs";
+import { useTemplatePickerStore } from "../features/templates";
 import type { WorkspaceSnapshot } from "../features/vault/types";
 import type { PersistedGraphState } from "../features/graph/types";
 
@@ -15,6 +16,9 @@ export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
   saveTimer = null;
   currentTreeExpandedFolders = [...(snapshot?.treeExpandedFolders ?? [])];
   currentGraphStates = { ...snapshot?.graphStates };
+  useTemplatePickerStore.setState({
+    recentTemplates: [...(snapshot?.recentTemplates ?? [])],
+  });
 }
 
 export function setWorkspaceTreeExpandedFolders(folders: string[]): void {
@@ -57,6 +61,7 @@ export async function flushWorkspaceSaveNow(): Promise<void> {
     pinnedCommands: getPinnedCommands(),
     treeExpandedFolders: [...currentTreeExpandedFolders],
     graphStates: { ...currentGraphStates },
+    recentTemplates: useTemplatePickerStore.getState().recentTemplates,
   };
 
   inFlightSave = inFlightSave

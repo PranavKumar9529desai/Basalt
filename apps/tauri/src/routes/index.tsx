@@ -1,12 +1,9 @@
 import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
-import { ensureMediaServerUrl } from "../shared";
+import { ensureMediaServerUrl, useWorkspaceToggleStore } from "../shared";
 import { ttiMark } from "../app-shell/tti";
-import {
-  initWorkspaceSnapshot,
-  triggerWorkspaceSave,
-} from "../shared/workspacePersistence";
+import { initWorkspaceSnapshot } from "../shared/workspacePersistence";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
 import { initWorkspacePins } from "../features/editor";
 import { initSettings } from "../features/settings";
@@ -55,7 +52,13 @@ export const Route = createFileRoute("/")({
       useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
     }
     initWorkspaceSnapshot(boot.workspace);
-    initWorkspacePins(boot.workspace?.pinnedCommands, () => triggerWorkspaceSave());
+    const initialPinned = boot.workspace?.pinnedCommands ?? [];
+    useWorkspaceToggleStore.getState().initFromSnapshot({
+      pinnedCommands: initialPinned,
+    });
+    initWorkspacePins(initialPinned, (ids) => {
+      useWorkspaceToggleStore.getState().set("pinnedCommands", ids);
+    });
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();
     }

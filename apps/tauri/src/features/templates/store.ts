@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { listTemplateNames } from "./lib/templateNames";
-import { getRecentTemplates } from "./lib/recentTemplates";
 
 interface TemplatePickerStore {
   isOpen: boolean;
   /** Template file names from the template folder (sorted, e.g. `meeting.md`). */
   templates: string[];
+  recentTemplates: string[];
   query: string;
   selectedIndex: number;
   isLoading: boolean;
@@ -15,12 +15,15 @@ interface TemplatePickerStore {
   setQuery: (query: string) => void;
   selectNext: () => void;
   selectPrev: () => void;
+  recordRecent: (name: string) => void;
+  clearRecents: () => void;
 }
 
 export const useTemplatePickerStore = create<TemplatePickerStore>()(
   (set, get) => ({
     isOpen: false,
     templates: [],
+    recentTemplates: [],
     query: "",
     selectedIndex: 0,
     isLoading: false,
@@ -32,12 +35,7 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
         set({ isLoading: true, error: null });
         try {
           const names = await listTemplateNames();
-          const recents = getRecentTemplates();
-          const recentSet = new Set(recents.filter((n) => names.includes(n)));
-          const templates = [
-            ...recents.filter((n) => names.includes(n)),
-            ...names.filter((n) => !recentSet.has(n)).sort((a, b) => a.localeCompare(b)),
-          ];
+          const templates = rankTemplatesByRecents(names, get().recentTemplates);
           set({ templates, isLoading: false });
         } catch (err) {
           set({ isLoading: false, error: String(err) });
@@ -57,6 +55,13 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
       if (count > 0)
         set({ selectedIndex: (selectedIndex - 1 + count) % count });
     },
+    recordRecent: (name: string) => {
+      set((state) => {
+        const filtered = state.recentTemplates.filter((n) => n !== name);
+        return { recentTemplates: [name, ...filtered].slice(0, 10) };
+      });
+    },
+    clearRecents: () => set({ recentTemplates: [] }),
   }),
 );
 
@@ -65,4 +70,16 @@ export function filterTemplates(templates: string[], query: string): string[] {
   const q = query.trim().toLowerCase();
   if (!q) return templates;
   return templates.filter((t) => t.toLowerCase().includes(q));
+}
+
+/** Orders templates with recent items first, followed by non-recent items alphabetically. */
+export function rankTemplatesByRecents(
+  names: readonly string[],
+  recents: readonly string[],
+): string[] {
+  const recentSet = new Set(recents.filter((n) => names.includes(n)));
+  return [
+    ...recents.filter((n) => names.includes(n)),
+    ...names.filter((n) => !recentSet.has(n)).sort((a, b) => a.localeCompare(b)),
+  ];
 }

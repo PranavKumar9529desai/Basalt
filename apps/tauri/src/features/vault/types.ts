@@ -15,6 +15,7 @@ export interface WorkspaceSnapshot {
   pinnedCommands?: string[];
   treeExpandedFolders?: string[];
   graphStates?: Record<string, PersistedGraphState>;
+  recentTemplates?: string[];
 }
 
 export type NodeKind = "file" | "folder";
