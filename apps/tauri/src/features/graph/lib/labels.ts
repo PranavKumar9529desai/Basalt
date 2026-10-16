@@ -84,16 +84,15 @@ export function drawOverlayLabels(
       return;
     }
     const isHovered = i === hoverIndex;
+    if (isHovered) return;
     const baseRadius = opts.sizes ? opts.sizes[i] ?? 8 : 8;
     const screenRadius = Math.min(28, Math.max(5.0, baseRadius * pscale * mult));
-    const hoverDrop = isHovered ? 15 : 0;
-    const hoverFontScale = isHovered && scale < 1 ? Math.min(2.5, 1 / scale) : 1;
-    const fontSize = Math.round(Math.min(16, Math.max(11, 11 + baseRadius / 4)) * hoverFontScale);
+    const fontSize = 11;
     candidates.push({
       x: px,
-      y: py + screenRadius + 5 + hoverDrop,
+      y: py + screenRadius + 5,
       fontSize,
-      isHovered,
+      isHovered: false,
       text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
     });
   };

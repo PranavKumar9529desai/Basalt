@@ -41,8 +41,8 @@ describe("drawOverlayLabels", () => {
     const positions = new Float32Array(1600 * 2);
     const map = Array.from({ length: 1600 }, (_, i) => i);
     const paths = map.map((i) => `note-${i}.md`);
-    positions[0] = 20;
-    positions[1] = 20;
+    positions[2] = 40;
+    positions[3] = 40;
 
     drawOverlayLabels(ctx, {
       ...base,
@@ -51,10 +51,10 @@ describe("drawOverlayLabels", () => {
       map,
       paths,
       hoverIndex: 0,
-      neighbors: [],
+      neighbors: [1],
     });
 
     expect(ctx.fillText).toHaveBeenCalledTimes(1);
-    expect(ctx.fillText).toHaveBeenCalledWith("note-0.md", 20, 56);
+    expect(ctx.fillText).toHaveBeenCalledWith("note-1.md", 40, 61);
   });
 });
