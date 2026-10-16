@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Clears all Basalt caches and app config.
-#
 # Tier 1 — app config (last_vault, settings):  <app-data>/config.json
 # Tier 2 — regeneratable caches:
-#   - Vault metadata cache  (<app-cache>/<hash>.json)
+#   - Vault database cache  (<app-cache>/*_<hash>.redb)
+#   - Vault metadata cache  (<app-cache>/*.bincode, <app-cache>/*.json)
 #   - Tantivy search index  (<app-cache>/search_<hash>/)
+#   - CEF / webview runtime (<app-cache>/cef/, shader caches, WebKit caches)
 #
 # After running: app will show the vault picker on next launch.
 # Does NOT touch vault/.basalt/ (Tier 3 — per-vault workspace state).
@@ -35,8 +36,10 @@ case "$(uname -s)" in
     DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID"
     ;;
   MINGW*|MSYS*|CYGWIN*)
-    CACHE_DIR="${LOCALAPPDATA}/$APP_ID/cache"
-    DATA_DIR="${LOCALAPPDATA}/$APP_ID/data"
+    CACHE_DIR="${LOCALAPPDATA:-$USERPROFILE/AppData/Local}/$APP_ID"
+    DATA_DIR="${APPDATA:-$USERPROFILE/AppData/Roaming}/$APP_ID"
+    [[ -d "$CACHE_DIR/cache" ]] && CACHE_DIR="$CACHE_DIR/cache"
+    [[ -d "$DATA_DIR/data" ]] && DATA_DIR="$DATA_DIR/data"
     ;;
   *)
     echo "Unsupported platform: $(uname -s)" >&2
@@ -47,18 +50,19 @@ esac
 REMOVED=0
 
 # ── Legacy cleanup ────────────────────────────────────────────────────────────
-# Remove data/cache left under the old "com.basalt.app" id so stale files from
-# prior (buggy) runs don't linger after the identifier became "com.basalt.desktop".
-LEGACY_ID="com.basalt.app"
-for D in "$DATA_DIR/../$LEGACY_ID" "$CACHE_DIR/../$LEGACY_ID"; do
-  if [[ -d "$D" ]]; then
-    echo "  Removing legacy app dir: $D"
-    rm -rf "$D"
-    REMOVED=$((REMOVED+1))
-  fi
+# Remove data/cache left under old identifiers so stale files from prior runs
+# don't linger after bundle ID changes.
+for LEGACY in "com.basalt.app" "basalt"; do
+  for D in "$DATA_DIR/../$LEGACY" "$CACHE_DIR/../$LEGACY"; do
+    if [[ -d "$D" && "$D" != "$DATA_DIR" && "$D" != "$CACHE_DIR" ]]; then
+      echo "  Removing legacy app dir: $(basename "$D")"
+      rm -rf "$D"
+      REMOVED=$((REMOVED+1))
+    fi
+  done
 done
 
-# ── Tier 1: app config ───────────────────────────────────────────────────────
+# ── Tier 1: app config & state ───────────────────────────────────────────────
 CONFIG_FILE="$DATA_DIR/config.json"
 if [[ -f "$CONFIG_FILE" ]]; then
   echo "  Removing app config: config.json (last_vault, settings)"
@@ -66,20 +70,57 @@ if [[ -f "$CONFIG_FILE" ]]; then
   REMOVED=$((REMOVED+1))
 fi
 
-# ── Tier 2: vault metadata cache ─────────────────────────────────────────────
+INSTANCE_FILE="$DATA_DIR/instance.json"
+if [[ -f "$INSTANCE_FILE" ]]; then
+  echo "  Removing instance socket: instance.json"
+  rm -f "$INSTANCE_FILE"
+  REMOVED=$((REMOVED+1))
+fi
+
+for D in "$DATA_DIR/CacheStorage" "$DATA_DIR/WebKitCache"; do
+  if [[ -d "$D" ]]; then
+    echo "  Removing webview cache: $(basename "$D")"
+    rm -rf "$D"
+    REMOVED=$((REMOVED+1))
+  fi
+done
+
+# ── Tier 2: regeneratable caches ─────────────────────────────────────────────
 if [[ -d "$CACHE_DIR" ]]; then
+  # Vault database cache (redb)
+  while IFS= read -r -d '' f; do
+    echo "  Removing vault database: $(basename "$f")"
+    rm -f "$f"
+    REMOVED=$((REMOVED+1))
+  done < <(find "$CACHE_DIR" -maxdepth 1 -name '*.redb' -print0)
+
+  # Vault metadata cache (legacy bincode / json)
   while IFS= read -r -d '' f; do
     echo "  Removing vault cache: $(basename "$f")"
     rm -f "$f"
     REMOVED=$((REMOVED+1))
-  done < <(find "$CACHE_DIR" -maxdepth 1 -name '*.json' -print0)
+  done < <(find "$CACHE_DIR" -maxdepth 1 \( -name '*.bincode' -o -name '*.json' \) -print0)
 
-  # ── Tier 2: tantivy search index ───────────────────────────────────────────
+  # Tantivy search index directories
   while IFS= read -r -d '' d; do
     echo "  Removing search index: $(basename "$d")"
     rm -rf "$d"
     REMOVED=$((REMOVED+1))
   done < <(find "$CACHE_DIR" -maxdepth 1 -type d -name 'search_*' -print0)
+
+  # CEF webview runtime cache
+  if [[ -d "$CACHE_DIR/cef" ]]; then
+    echo "  Removing CEF cache: cef"
+    rm -rf "$CACHE_DIR/cef"
+    REMOVED=$((REMOVED+1))
+  fi
+
+  # Any remaining runtime/shader caches in CACHE_DIR
+  while IFS= read -r -d '' item; do
+    echo "  Removing runtime cache: $(basename "$item")"
+    rm -rf "$item"
+    REMOVED=$((REMOVED+1))
+  done < <(find "$CACHE_DIR" -mindepth 1 -maxdepth 1 -print0)
 fi
 
 if [[ $REMOVED -eq 0 ]]; then
