@@ -77,12 +77,7 @@ void main() {
   // solid disc with a short AA ramp at the rim.
   float disc = texture(uSprite, gl_PointCoord).r;
   float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
-  // Folders carry the same hue as notes, differentiated by WEIGHT only: a
-  // hollow ring reads as a container. Below 8px the ring is sub-pixel mush,
-  // so small folders fall back to a dimmed solid disc of the same color.
-  float ring = smoothstep(0.58, 0.76, r) * (1.0 - smoothstep(0.88, 1.0, r));
-  float folder = mix(disc * 0.55, ring, step(8.0, vSize));
-  float a = mix(disc, folder, vFolder);
+  float a = disc;
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
@@ -90,11 +85,9 @@ void main() {
       a *= 0.20;
     } else if (vFlag < 1.5) {
       // Hovered node: accent fill + bright ring hugging node edge
-      a = mix(a, disc, vFolder);
       col = r > 0.82 ? uRing : uAccent;
     } else {
       // Connected neighbors: brightened with accent hue
-      a = mix(a, disc, vFolder);
       col = mix(vColor, uAccent, 0.45);
     }
   }

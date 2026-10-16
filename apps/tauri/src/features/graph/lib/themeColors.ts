@@ -121,10 +121,10 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     if (match) return match;
   }
   const mode = ctx.mode;
+  // Default ("single") view keeps all nodes (notes, tags, folders, attachments)
+  // the unified primary note color, matching Obsidian's unified palette.
+  if (mode === "single") return tc.note;
   if (ctx.isTag[full]) {
-    // Default ("single") view keeps tags one theme-hued fill; the rainbow
-    // palette is opt-in via the cluster/tag/folder color modes below.
-    if (mode === "single") return tc.tagFill;
     const p = ctx.paths[full] ?? "";
     let h = 0;
     for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -140,7 +140,6 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     return tc.tag[hash % tc.tag.length];
   }
   if (ctx.attach[full]) return tc.attachment;
-  if (mode === "single") return tc.note;
   if (mode === "cluster" && ctx.clusterCount > 1) {
     const c = ctx.cluster[full] ?? 0;
     return tc.tag[c % tc.tag.length];

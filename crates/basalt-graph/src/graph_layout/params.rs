@@ -31,7 +31,7 @@ impl Default for GraphParams {
             gravity: 0.005,
             damping: 0.88,
             theta: 1.2,
-            max_velocity: 12.0,
+            max_velocity: 35.0,
             dt: 0.35,
             center: [0.0, 0.0],
         }

@@ -115,6 +115,16 @@ export function initRebuild(ctx: EngineContext): void {
 
     if (!ctx.syntheticRef.current) {
       if (ctx.simRef.current) {
+        const repel = 1000 * Math.pow(Math.max(0, c.repelStrength ?? 10) / 10, 3);
+        const dist = Math.max(10, c.linkDistance ?? 250);
+        const strength = Math.max(0, c.linkStrength ?? 1);
+        const gravity = Math.max(0, c.centerStrength ?? 0.52) * 0.01;
+        ctx.simRef.current.updateParams({
+          repulsion: repel,
+          springLength: dist,
+          springStrength: strength,
+          gravity,
+        });
         ctx.simRef.current.build(map.length, Uint32Array.from(subset.edges));
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();

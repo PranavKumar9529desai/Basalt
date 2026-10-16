@@ -41,13 +41,76 @@ impl ForceGraph {
         let vel = vec![0.0f32; n * 2];
         let acc = vec![0.0f32; n * 2];
 
-        let golden = std::f32::consts::PI * (3.0 - 5.0_f32.sqrt());
-        let c = (18.0f32 + 10.0f32 * ((n as f32) / 25000.0).clamp(0.0, 1.0)).max(18.0);
+        let mut adj: Vec<Vec<u32>> = vec![Vec::new(); n];
+        for &(u, v) in &layout.edges {
+            if (u as usize) < n && (v as usize) < n {
+                adj[u as usize].push(v);
+                adj[v as usize].push(u);
+            }
+        }
+
+        let mut placed = vec![false; n];
+        let r_outer = (260.0f32).max(22.0f32 * (n as f32).sqrt());
+
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| adj[b].len().cmp(&adj[a].len()));
+
+        let mut hub_angle = 0.0f32;
+        let mut rng_seed = 1234567u32;
+        let mut rand = || {
+            rng_seed = rng_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (rng_seed as f32) / 4294967296.0f32
+        };
+
+        for &root in &order {
+            if placed[root] || adj[root].is_empty() {
+                continue;
+            }
+            let hub_dist = if adj[root].len() > 8 { 75.0 } else { 150.0 } + (rand() - 0.5) * 40.0;
+            pos[root * 2] = params.center[0] + hub_dist * hub_angle.cos();
+            pos[root * 2 + 1] = params.center[1] + hub_dist * hub_angle.sin();
+            placed[root] = true;
+            hub_angle += 2.399963;
+
+            let mut queue = std::collections::VecDeque::new();
+            queue.push_back(root);
+            while let Some(u) = queue.pop_front() {
+                for &v in &adj[u] {
+                    let vi = v as usize;
+                    if !placed[vi] {
+                        let mut sx = 0.0f32;
+                        let mut sy = 0.0f32;
+                        let mut count = 0;
+                        for &nbr in &adj[vi] {
+                            let nbri = nbr as usize;
+                            if placed[nbri] {
+                                sx += pos[nbri * 2];
+                                sy += pos[nbri * 2 + 1];
+                                count += 1;
+                            }
+                        }
+                        let jitter_r = 20.0 + rand() * 25.0;
+                        let jitter_a = rand() * std::f32::consts::PI * 2.0;
+                        pos[vi * 2] = (sx / count as f32) + jitter_r * jitter_a.cos();
+                        pos[vi * 2 + 1] = (sy / count as f32) + jitter_r * jitter_a.sin();
+                        placed[vi] = true;
+                        queue.push_back(vi);
+                    }
+                }
+            }
+        }
+
+        let orphan_count = placed.iter().filter(|&&p| !p).count();
+        let mut orphan_idx = 0;
         for i in 0..n {
-            let r = c * (i as f32).sqrt();
-            let a = i as f32 * golden;
-            pos[i * 2] = params.center[0] + r * a.cos();
-            pos[i * 2 + 1] = params.center[1] + r * a.sin();
+            if !placed[i] {
+                let theta = (orphan_idx as f32 / orphan_count.max(1) as f32) * std::f32::consts::PI * 2.0 + (rand() - 0.5) * 0.05;
+                let r = r_outer + (rand() - 0.5) * 25.0;
+                pos[i * 2] = params.center[0] + r * theta.cos();
+                pos[i * 2 + 1] = params.center[1] + r * theta.sin();
+                placed[i] = true;
+                orphan_idx += 1;
+            }
         }
 
         let mass = layout

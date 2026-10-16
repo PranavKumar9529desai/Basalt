@@ -17,7 +17,7 @@ import {
   FRAG_SIM_INTEGRATE,
   VERT_SIM_QUAD,
 } from "../shaders";
-import { csrNeighbors, goldenSpiralSeed, nodeMasses } from "./sim-build";
+import { csrNeighbors, graphSeed, nodeMasses } from "./sim-build";
 
 export interface GraphSimParams {
   repulsion: number;
@@ -36,16 +36,16 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   springStrength: 1.0,
   gravity: 0.005,
   damping: 0.88,
-  maxVelocity: 12.0,
+  maxVelocity: 35.0,
   dt: 0.35,
   center: [0, 0],
 };
 
 const FIELD_SIZE = 256;
 const REPULSION_RADIUS = 150;
-const ALPHA_DECAY = 0.94;
-const ALPHA_MIN = 0.015;
-const STOP_ALPHA = 0.03;
+const ALPHA_DECAY = 0.985;
+const ALPHA_MIN = 0.005;
+const STOP_ALPHA = 0.01;
 
 export class GraphSim {
   private readonly gl: WebGL2RenderingContext;
@@ -127,7 +127,7 @@ export class GraphSim {
     // Initial state: golden spiral, zero velocity; alpha=1. The scatter
     // math lives in `sim-build` so it is testable without a GL context.
     const state = new Float32Array(this.tw * this.th * 4);
-    state.set(goldenSpiralSeed(nodeCount, this.params.center));
+    state.set(graphSeed(nodeCount, edges, this.params.center));
     gl.bindTexture(gl.TEXTURE_2D, this.stateA);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, state);
     gl.bindTexture(gl.TEXTURE_2D, this.stateB);

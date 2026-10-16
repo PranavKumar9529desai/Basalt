@@ -34,6 +34,99 @@ export function goldenSpiralSeed(
 }
 
 /**
+ * Neighbor-centroid graph seed: connected leaves are placed immediately
+ * adjacent to their parent hub, matching Obsidian's recovered layout logic.
+ *
+ * Hubs (like #excalidraw and DSA) are placed in the central core; all
+ * connected leaves start within 20-45px of their neighbor centroid so the
+ * simulation relaxes them into clean radial dandelions without crossing
+ * the canvas. Unconnected orphan nodes are distributed on the outer
+ * circular perimeter.
+ */
+export function graphSeed(
+  count: number,
+  edges: ArrayLike<number>,
+  center: [number, number],
+): Float32Array {
+  const state = new Float32Array(count * 4);
+  if (count === 0) return state;
+
+  const adj: number[][] = Array.from({ length: count }, () => []);
+  for (let i = 0; i < edges.length; i += 2) {
+    const u = edges[i];
+    const v = edges[i + 1];
+    if (u < count && v < count) {
+      adj[u].push(v);
+      adj[v].push(u);
+    }
+  }
+
+  let rng = 1234567;
+  const rand = () => {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+
+  const placed = new Uint8Array(count);
+  const R_outer = Math.max(260, 22 * Math.sqrt(count));
+
+  const order = Array.from({ length: count }, (_, i) => i);
+  order.sort((a, b) => adj[b].length - adj[a].length);
+
+  let hubAngle = 0;
+  for (const root of order) {
+    if (placed[root] || adj[root].length === 0) continue;
+
+    const hubDist = (adj[root].length > 8 ? 75 : 150) + (rand() - 0.5) * 40;
+    state[root * 4] = center[0] + hubDist * Math.cos(hubAngle);
+    state[root * 4 + 1] = center[1] + hubDist * Math.sin(hubAngle);
+    placed[root] = 1;
+    hubAngle += 2.399963;
+
+    const queue = [root];
+    while (queue.length > 0) {
+      const u = queue.shift()!;
+      for (const v of adj[u]) {
+        if (!placed[v]) {
+          let sx = 0;
+          let sy = 0;
+          let placedCount = 0;
+          for (const nbr of adj[v]) {
+            if (placed[nbr]) {
+              sx += state[nbr * 4];
+              sy += state[nbr * 4 + 1];
+              placedCount++;
+            }
+          }
+          const jitterR = 20 + rand() * 25;
+          const jitterA = rand() * Math.PI * 2;
+          state[v * 4] = (sx / placedCount) + jitterR * Math.cos(jitterA);
+          state[v * 4 + 1] = (sy / placedCount) + jitterR * Math.sin(jitterA);
+          placed[v] = 1;
+          queue.push(v);
+        }
+      }
+    }
+  }
+
+  const orphanIndices: number[] = [];
+  for (let i = 0; i < count; i++) {
+    if (!placed[i]) orphanIndices.push(i);
+  }
+  const orphanCount = orphanIndices.length;
+  for (let idx = 0; idx < orphanCount; idx++) {
+    const i = orphanIndices[idx];
+    const theta = (idx / Math.max(1, orphanCount)) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+    const r = R_outer + (rand() - 0.5) * 25;
+    state[i * 4] = center[0] + r * Math.cos(theta);
+    state[i * 4 + 1] = center[1] + r * Math.sin(theta);
+    placed[i] = 1;
+  }
+
+  return state;
+}
+
+/**
  * Per-node masses: `1 + incident edge count`. An isolated node therefore
  * weighs 1 and a hub weighs `1 + degree`, matching the WASM sim's mass model
  * so layouts stay comparable across the two engines.

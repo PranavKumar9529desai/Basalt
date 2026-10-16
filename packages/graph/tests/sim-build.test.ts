@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   csrNeighbors,
   goldenSpiralSeed,
+  graphSeed,
   nodeMasses,
 } from "../src/renderer/sim-build";
 
@@ -36,6 +37,26 @@ describe("goldenSpiralSeed", () => {
       expect(r).toBeLessThanOrEqual(20 * Math.sqrt(200) + 1e-3);
       expect(r).toBeGreaterThanOrEqual(20 - 1e-3);
     }
+  });
+});
+
+describe("graphSeed", () => {
+  it("places connected children close to their parent hub and orphans on perimeter", () => {
+    // Hub 0 has 10 children (1..10), node 11 is orphan
+    const edges: number[] = [];
+    for (let i = 1; i <= 10; i++) edges.push(0, i);
+    const seed = graphSeed(12, edges, [0, 0]);
+
+    const hx = seed[0];
+    const hy = seed[1];
+    // All children should be within 60px of the hub
+    for (let i = 1; i <= 10; i++) {
+      const dist = Math.hypot(seed[i * 4] - hx, seed[i * 4 + 1] - hy);
+      expect(dist).toBeLessThanOrEqual(60);
+    }
+    // Orphan node 11 should be on the outer ring (> 150px from center)
+    const orphanDist = Math.hypot(seed[11 * 4], seed[11 * 4 + 1]);
+    expect(orphanDist).toBeGreaterThan(150);
   });
 });
 
