@@ -310,15 +310,14 @@ impl QuadTree {
             let is_leaf = q.body >= 0;
             if is_leaf || q.size2_theta2 < dist2 {
                 // Treat the whole subtree as a single point mass.
+                let inv_d2 = repulsion * q.mass / dist2.max(1.0);
+                fx += inv_d2 * dx;
+                fy += inv_d2 * dy;
                 let dist = dist2.sqrt();
-                let inv_d3 = repulsion * q.mass / (dist2 * dist);
-                fx += inv_d3 * dx;
-                fy += inv_d3 * dy;
-                // Elastic collision separation for proximate bodies so siblings fan out into clean radial arcs:
-                if is_leaf && dist < 45.0 {
-                    let overlap = (45.0 - dist) / dist;
-                    fx += dx * overlap * 12.0;
-                    fy += dy * overlap * 12.0;
+                if is_leaf && dist < 60.0 {
+                    let overlap = (60.0 - dist) / dist;
+                    fx += dx * overlap * 8.0;
+                    fy += dy * overlap * 8.0;
                 }
             } else {
                 let start = q.first_child;

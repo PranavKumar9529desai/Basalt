@@ -118,7 +118,7 @@ export function initRebuild(ctx: EngineContext): void {
         const repel = 1000 * Math.pow(Math.max(0, c.repelStrength ?? 10) / 10, 3);
         const dist = Math.max(10, c.linkDistance ?? 250);
         const strength = Math.max(0, c.linkStrength ?? 1);
-        const gravity = Math.max(0, c.centerStrength ?? 0.52) * 0.01;
+        const gravity = Math.max(0, c.centerStrength ?? 0.52) * 0.5;
         ctx.simRef.current.updateParams({
           repulsion: repel,
           springLength: dist,

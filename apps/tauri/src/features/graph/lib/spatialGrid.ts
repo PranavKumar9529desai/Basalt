@@ -127,7 +127,8 @@ export class SpatialGrid {
 
           // Node drawn size clamped in CSS px, plus hit padding (+6px)
           const baseSize = sizes ? sizes[nodeIdx] : 5.2;
-          const pxDiameter = Math.min(22, Math.max(2, baseSize * scale)) + 6;
+          const pxDiameter =
+            Math.min(45, Math.max(2.5, baseSize * Math.sqrt(Math.max(scale, 0.001)))) + 6;
           const hitRadiusWorld = (pxDiameter * 0.5) / scale;
           const hitRadiusSq = hitRadiusWorld * hitRadiusWorld;
 

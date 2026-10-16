@@ -4,8 +4,8 @@ use super::quadtree::QuadTree;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
-const ALPHA_DECAY: f32 = 0.94;
-const ALPHA_MIN: f32 = 0.015;
+const ALPHA_DECAY: f32 = 0.9772;
+const ALPHA_MIN: f32 = 0.001;
 
 /// Force-directed simulator over a `LayoutGraph`.
 ///
@@ -41,83 +41,15 @@ impl ForceGraph {
         let vel = vec![0.0f32; n * 2];
         let acc = vec![0.0f32; n * 2];
 
-        let mut adj: Vec<Vec<u32>> = vec![Vec::new(); n];
-        for &(u, v) in &layout.edges {
-            if (u as usize) < n && (v as usize) < n {
-                adj[u as usize].push(v);
-                adj[v as usize].push(u);
-            }
-        }
-
-        let mut placed = vec![false; n];
-        let r_outer = (260.0f32).max(22.0f32 * (n as f32).sqrt());
-
-        let mut order: Vec<usize> = (0..n).collect();
-        order.sort_by(|&a, &b| adj[b].len().cmp(&adj[a].len()));
-
-        let mut hub_angle = 0.0f32;
-        let mut rng_seed = 1234567u32;
-        let mut rand = || {
-            rng_seed = rng_seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            (rng_seed as f32) / 4294967296.0f32
-        };
-
-        for &root in &order {
-            if placed[root] || adj[root].is_empty() {
-                continue;
-            }
-            let hub_dist = if adj[root].len() > 8 { 75.0 } else { 150.0 } + (rand() - 0.5) * 40.0;
-            pos[root * 2] = params.center[0] + hub_dist * hub_angle.cos();
-            pos[root * 2 + 1] = params.center[1] + hub_dist * hub_angle.sin();
-            placed[root] = true;
-            hub_angle += 2.399963;
-
-            let mut queue = std::collections::VecDeque::new();
-            queue.push_back(root);
-            while let Some(u) = queue.pop_front() {
-                for &v in &adj[u] {
-                    let vi = v as usize;
-                    if !placed[vi] {
-                        let mut sx = 0.0f32;
-                        let mut sy = 0.0f32;
-                        let mut count = 0;
-                        for &nbr in &adj[vi] {
-                            let nbri = nbr as usize;
-                            if placed[nbri] {
-                                sx += pos[nbri * 2];
-                                sy += pos[nbri * 2 + 1];
-                                count += 1;
-                            }
-                        }
-                        let jitter_r = 20.0 + rand() * 25.0;
-                        let jitter_a = rand() * std::f32::consts::PI * 2.0;
-                        pos[vi * 2] = (sx / count as f32) + jitter_r * jitter_a.cos();
-                        pos[vi * 2 + 1] = (sy / count as f32) + jitter_r * jitter_a.sin();
-                        placed[vi] = true;
-                        queue.push_back(vi);
-                    }
-                }
-            }
-        }
-
-        let orphan_count = placed.iter().filter(|&&p| !p).count();
-        let mut orphan_idx = 0;
+        let golden_angle = std::f32::consts::PI * (3.0 - (5.0f32).sqrt());
         for i in 0..n {
-            if !placed[i] {
-                let theta = (orphan_idx as f32 / orphan_count.max(1) as f32) * std::f32::consts::PI * 2.0 + (rand() - 0.5) * 0.05;
-                let r = r_outer + (rand() - 0.5) * 25.0;
-                pos[i * 2] = params.center[0] + r * theta.cos();
-                pos[i * 2 + 1] = params.center[1] + r * theta.sin();
-                placed[i] = true;
-                orphan_idx += 1;
-            }
+            let r = 20.0 * ((i + 1) as f32).sqrt();
+            let a = i as f32 * golden_angle;
+            pos[i * 2] = params.center[0] + r * a.cos();
+            pos[i * 2 + 1] = params.center[1] + r * a.sin();
         }
 
-        let mass = layout
-            .degree
-            .iter()
-            .map(|&d| 1.0 + d as f32)
-            .collect::<Vec<_>>();
+        let mass = vec![1.0f32; n];
 
         let mut edge_bias = Vec::with_capacity(layout.edges.len());
         let mut edge_strength = Vec::with_capacity(layout.edges.len());
@@ -237,10 +169,10 @@ impl ForceGraph {
             let f = link_s * (dist - spring_length) / dist;
             let sfx = f * dx;
             let sfy = f * dy;
-            let fu = sfx * bias_u * self.mass[u as usize];
-            let fv = sfx * bias_v * self.mass[v as usize];
-            let fuy = sfy * bias_u * self.mass[u as usize];
-            let fvy = sfy * bias_v * self.mass[v as usize];
+            let fu = sfx * bias_u;
+            let fv = sfx * bias_v;
+            let fuy = sfy * bias_u;
+            let fvy = sfy * bias_v;
             self.acc[ui] -= fu;
             self.acc[ui + 1] -= fuy;
             self.acc[vi] += fv;
@@ -254,12 +186,11 @@ impl ForceGraph {
         let gravity = self.params.gravity;
         let (acc_chunks, _) = self.acc.as_chunks_mut::<2>();
         let (pos_chunks, _) = self.pos.as_chunks::<2>();
-        for (i, (a, p)) in acc_chunks.iter_mut().zip(pos_chunks).enumerate() {
-            let inv_m = 1.0 / self.mass[i];
+        for (a, p) in acc_chunks.iter_mut().zip(pos_chunks) {
             let dx = gx - p[0];
             let dy = gy - p[1];
-            a[0] = a[0] * inv_m + dx * gravity;
-            a[1] = a[1] * inv_m + dy * gravity;
+            a[0] += dx * gravity;
+            a[1] += dy * gravity;
         }
     }
 
@@ -276,8 +207,8 @@ impl ForceGraph {
             .iter_mut()
             .zip(pos_chunks.iter_mut().zip(acc_chunks))
         {
-            let mut vx = v[0] * damping + a[0] * dt_alpha;
-            let mut vy = v[1] * damping + a[1] * dt_alpha;
+            let mut vx = (v[0] + a[0] * dt_alpha) * damping;
+            let mut vy = (v[1] + a[1] * dt_alpha) * damping;
             // Clamp speed to keep the integrator stable on close contacts.
             let speed2 = vx * vx + vy * vy;
             if speed2 > max_v2 {

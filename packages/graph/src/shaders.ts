@@ -54,7 +54,7 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
+  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
   gl_PointSize = psize * uDpr;
   vFlag = aFlag;
   vFolder = aFolder;
@@ -291,7 +291,7 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
+  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;
@@ -483,7 +483,7 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
+  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -503,7 +503,7 @@ uniform float uPositionsW;
 out float vId;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * uScale * uNodeSizeMult, 5.0, 28.0);
+  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
 }`;

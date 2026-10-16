@@ -51,7 +51,7 @@ export function readThemeColors(): ThemeColors {
     probe.style.color = `var(${name}, ${fallback})`;
     const computed = getComputedStyle(probe).color;
     const m = computed.match(/[\d.]+/g);
-    if (!m || m.length < 3) {
+    if (!m || m.length < 3 || Number(m[0]) + Number(m[1]) + Number(m[2]) < 30) {
       probe.style.color = fallback;
       const fb = getComputedStyle(probe).color.match(/[\d.]+/g);
       return fb

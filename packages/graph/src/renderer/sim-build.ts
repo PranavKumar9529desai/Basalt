@@ -114,10 +114,12 @@ export function graphSeed(
     if (!placed[i]) orphanIndices.push(i);
   }
   const orphanCount = orphanIndices.length;
+  const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
   for (let idx = 0; idx < orphanCount; idx++) {
     const i = orphanIndices[idx];
-    const theta = (idx / Math.max(1, orphanCount)) * Math.PI * 2 + (rand() - 0.5) * 0.05;
-    const r = R_outer + (rand() - 0.5) * 25;
+    const frac = (idx + 1) / Math.max(1, orphanCount);
+    const r = Math.sqrt(frac) * R_outer;
+    const theta = idx * GOLDEN_ANGLE;
     state[i * 4] = center[0] + r * Math.cos(theta);
     state[i * 4 + 1] = center[1] + r * Math.sin(theta);
     placed[i] = 1;

@@ -42,7 +42,6 @@ export function buildArrows(
   sizes?: Float32Array,
   nodeSizeMult = 1,
 ): Float32Array {
-  const pscale = 1.0 / Math.sqrt(Math.max(scale, 0.0001));
   const n = Math.min(edgeCount, ARROW_EDGE_CAP);
   let o = 0;
   for (let e = 0; e < n * 2; e += 2) {
@@ -60,7 +59,10 @@ export function buildArrows(
     const px = -dy;
     const py = dx;
     const targetRadius = sizes && v < sizes.length ? sizes[v] : 8;
-    const screenR = Math.min(30, Math.max(8, targetRadius * pscale * nodeSizeMult));
+    const screenR = Math.min(
+      45,
+      Math.max(2.5, targetRadius * Math.sqrt(Math.max(scale, 0.0001)) * nodeSizeMult),
+    );
     const r = (screenR + 1) / scale;
     const w = Math.max(1.5, 3.5 / scale);
     const tx = vx - dx * r;

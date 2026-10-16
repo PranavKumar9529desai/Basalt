@@ -45,11 +45,31 @@ export function initScene(ctx: EngineContext): Scene | null {
   const labelCtx = labelCanvas.getContext("2d");
   if (!labelCtx) return null;
 
+  const engineChoice =
+    (typeof localStorage !== "undefined"
+      ? localStorage.getItem("basalt_graph_engine")
+      : null) ?? "wasm";
+
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);
-  const sim = renderer.createSim();
+  const sim = engineChoice === "gpu" ? renderer.createSim() : null;
   ctx.simRef.current = sim;
   if (sim) renderer.setSimSource(sim);
+
+  if (sim) {
+    console.log(
+      "%c[Basalt Graph] Simulation Engine: GPU (GraphSim WebGL2 float shader)",
+      "background: #ff9800; color: black; font-weight: bold; padding: 2px 6px; border-radius: 3px;",
+    );
+  } else {
+    console.log(
+      "%c[Basalt Graph] Simulation Engine: WASM Worker (Rust Barnes-Hut quadtree)",
+      "background: #4caf50; color: white; font-weight: bold; padding: 2px 6px; border-radius: 3px;",
+    );
+  }
+  console.info(
+    "[Basalt Graph] Switch engines in console: localStorage.setItem('basalt_graph_engine', 'wasm' | 'gpu') and reload.",
+  );
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
     const cssW = glCanvas.clientWidth || 800;

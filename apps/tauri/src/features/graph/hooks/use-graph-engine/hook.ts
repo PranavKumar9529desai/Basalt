@@ -98,7 +98,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
         const repel = 1000 * Math.pow(Math.max(0, forces.repelStrength) / 10, 3);
         const dist = Math.max(10, forces.linkDistance);
         const strength = Math.max(0, forces.linkStrength);
-        const gravity = Math.max(0, forces.centerStrength) * 0.01;
+        const gravity = Math.max(0, forces.centerStrength) * 0.5;
         ctx.simRef.current.updateParams({
           repulsion: repel,
           springLength: dist,
