@@ -76,7 +76,13 @@ pub fn build_graph_snapshot(
     let mut paths: Vec<String> = vault
         .notes()
         .map(|(_, p, _)| p.to_string())
-        .filter(|p| Path::new(p).exists())
+        .filter(|p| {
+            if Path::new(p).is_absolute() {
+                Path::new(p).exists()
+            } else {
+                vault_path.join(p).exists()
+            }
+        })
         .collect();
     paths.sort();
 
@@ -93,12 +99,16 @@ pub fn build_graph_snapshot(
             .arena
             .get_id(p)
             .ok_or_else(|| GraphSnapshotError::NotInterned(p.clone()))?;
-        let rel = Path::new(p)
-            .strip_prefix(root)
-            .ok()
-            .and_then(|s| s.to_str())
-            .map(|s| s.trim_start_matches('/').to_string())
-            .unwrap_or_else(|| p.clone());
+        let rel = if Path::new(p).is_absolute() {
+            Path::new(p)
+                .strip_prefix(root)
+                .ok()
+                .and_then(|s| s.to_str())
+                .map(|s| s.trim_start_matches('/').to_string())
+                .unwrap_or_else(|| p.clone())
+        } else {
+            p.clone()
+        };
         rel_paths.push(rel.clone());
         // (path) links both resolve to this note.
         resolver.insert(rel.to_lowercase(), i as u32);
@@ -113,7 +123,7 @@ pub fn build_graph_snapshot(
             .unwrap_or_default();
         let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind.clone());
         nodes.push(GraphNodeMeta {
-            path: p.clone(),
+            path: rel.clone(),
             tags,
             is_attachment: !p.ends_with(".md"),
             is_tag: false,
@@ -495,6 +505,23 @@ mod tests {
         assert!(edge_pairs.contains(&(node_index("folder"), node_index("c.md"))));
         assert!(edge_pairs.contains(&(node_index("a.md"), node_index("folder/sub"))));
         assert_eq!(snapshot.node_count as usize, snapshot.nodes.len());
+    }
+    #[test]
+    fn build_graph_snapshot_works_with_relative_paths_outside_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+        let a_path = dir.path().join("a.md");
+        let b_path = dir.path().join("b.md");
+        fs::write(&a_path, "[[b]]").unwrap();
+        fs::write(&b_path, "").unwrap();
+        vault.add_note("a.md", "[[b]]");
+        vault.add_note("b.md", "");
+
+        let snapshot = build_graph_snapshot(&vault, dir.path()).unwrap();
+        assert_eq!(snapshot.node_count, 2);
+        assert_eq!(snapshot.edges.len(), 2);
+        assert_eq!(snapshot.nodes[0].path, "a.md");
+        assert_eq!(snapshot.nodes[1].path, "b.md");
     }
 
     #[test]

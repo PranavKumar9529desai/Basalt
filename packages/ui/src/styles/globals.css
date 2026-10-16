@@ -125,7 +125,7 @@
   --sat-editor-selection: color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent);
   --sat-editor-selection-blur: color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent);
   --sat-graph-background: var(--sat-editor-background);
-  --sat-graph-node: var(--sat-text-muted);
+  --sat-graph-node: var(--sat-accent-primary);
   --sat-graph-node-focused: var(--sat-accent-primary);
   --sat-graph-tag: var(--sat-state-success, #22c55e);
   --sat-graph-attachment: var(--sat-state-warning, #f59e0b);
