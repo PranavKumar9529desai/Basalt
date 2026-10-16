@@ -272,6 +272,24 @@ describe("tabs core slice", () => {
       store.getState().markTabDirty(id, false);
       expect(store.getState().tabs[id].isDirty).toBe(false);
     });
+
+    it("synchronizes dirty state across tabs sharing the same path (ADR-066)", () => {
+      const id1 = store.getState().openPinned({ path: "shared.md" });
+      store.getState().splitActivePane("vertical");
+      const tabs = store.getState().tabs;
+      const matching = Object.values(tabs).filter(
+        (t) => t.path === "shared.md",
+      );
+      expect(matching.length).toBe(2);
+
+      store.getState().markTabDirty(id1, true);
+      expect(store.getState().tabs[matching[0].id].isDirty).toBe(true);
+      expect(store.getState().tabs[matching[1].id].isDirty).toBe(true);
+
+      store.getState().markTabDirty(matching[1].id, false);
+      expect(store.getState().tabs[matching[0].id].isDirty).toBe(false);
+      expect(store.getState().tabs[matching[1].id].isDirty).toBe(false);
+    });
   });
 
   describe("setTabTitle", () => {

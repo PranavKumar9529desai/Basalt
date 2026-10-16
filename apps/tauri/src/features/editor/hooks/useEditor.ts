@@ -56,6 +56,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const controllerRef = useRef<EditorController | null>(null);
   if (!controllerRef.current) {
     const options: EditorControllerOptions = {
+      paneId,
       io,
       services,
       keybindingService,

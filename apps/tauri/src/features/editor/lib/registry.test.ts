@@ -62,4 +62,111 @@ describe("editorControllerRegistry", () => {
     editorControllerRegistry.register("pane-a", controller);
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  it("broadcastChanges forwards changes to sibling controllers excluding source", () => {
+    const a = {
+      applyRemoteChanges: vi.fn(),
+    } as unknown as EditorController;
+    const b = {
+      applyRemoteChanges: vi.fn(),
+    } as unknown as EditorController;
+    const c = {
+      applyRemoteChanges: vi.fn(),
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+    editorControllerRegistry.register("pane-c", c);
+
+    const dummyChanges = {} as never;
+    editorControllerRegistry.broadcastChanges("test.md", dummyChanges, "pane-a");
+
+    expect(a.applyRemoteChanges).not.toHaveBeenCalled();
+    expect(b.applyRemoteChanges).toHaveBeenCalledWith("test.md", dummyChanges);
+    expect(c.applyRemoteChanges).toHaveBeenCalledWith("test.md", dummyChanges);
+  });
+
+  it("getLatestDocText resolves live active view text or cached text", () => {
+    const a = {
+      getLoadedDocTextForPath: (p: string) =>
+        p === "active.md" ? "live active text" : undefined,
+    } as unknown as EditorController;
+    const b = {
+      getLoadedDocTextForPath: (p: string) =>
+        p === "cached.md" ? "cached text" : undefined,
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    expect(editorControllerRegistry.getLatestDocText("active.md")).toBe(
+      "live active text",
+    );
+    expect(
+      editorControllerRegistry.getLatestDocText("active.md", "pane-a"),
+    ).toBeUndefined();
+    expect(editorControllerRegistry.getLatestDocText("cached.md")).toBe(
+      "cached text",
+    );
+    expect(
+      editorControllerRegistry.getLatestDocText("unknown.md"),
+    ).toBeUndefined();
+  });
+
+  it("isPathDirty checks dirty status across registered controllers", () => {
+    const a = {
+      isPathDirty: (p: string) => p === "dirty.md",
+    } as unknown as EditorController;
+    const b = {
+      isPathDirty: () => false,
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    expect(editorControllerRegistry.isPathDirty("dirty.md")).toBe(true);
+    expect(editorControllerRegistry.isPathDirty("clean.md")).toBe(false);
+  });
+
+  it("single-flight save coordinator coalesces concurrent save requests", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const executeSave = vi.fn(() => promise);
+    const a = {
+      activeTab: () => ({ path: "note.md" }),
+      executeSave,
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+
+    const save1 = editorControllerRegistry.savePath("note.md");
+    const save2 = editorControllerRegistry.savePath("note.md");
+
+    // Only one save execution started
+    expect(executeSave).toHaveBeenCalledTimes(1);
+
+    resolve();
+    await Promise.all([save1, save2]);
+  });
+
+  it("notifySaved and notifyDirty broadcast to controllers", () => {
+    const a = {
+      markPathSaved: vi.fn(),
+      markPathDirty: vi.fn(),
+    } as unknown as EditorController;
+    const b = {
+      markPathSaved: vi.fn(),
+      markPathDirty: vi.fn(),
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    editorControllerRegistry.notifySaved("note.md");
+    expect(a.markPathSaved).toHaveBeenCalledWith("note.md");
+    expect(b.markPathSaved).toHaveBeenCalledWith("note.md");
+
+    editorControllerRegistry.notifyDirty("note.md", "pane-a");
+    expect(a.markPathDirty).not.toHaveBeenCalled();
+    expect(b.markPathDirty).toHaveBeenCalledWith("note.md");
+  });
 });

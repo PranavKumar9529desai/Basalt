@@ -1,4 +1,10 @@
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  Transaction,
+  type ChangeSet,
+  type Extension,
+} from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   type EditorExtensionGroups,
@@ -23,6 +29,7 @@ import type { NoteIO, EditorControllerOptions } from "./types";
 import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
+import { editorControllerRegistry } from "../registry";
 
 interface PendingMentionLink {
   line: number;
@@ -66,6 +73,7 @@ export class EditorController {
   readonly keybindingService: ReturnType<typeof useKeybindingService>;
   readonly onTabChanged?: () => void;
   onDocumentReady?: () => void;
+  readonly paneId?: string;
 
   private view: EditorView | null = null;
   private currentTab: ViewTabInfo | null;
@@ -77,9 +85,9 @@ export class EditorController {
   private scrollRef = new Map<string, number>();
   private dirtyRef = new Set<string>();
   private pendingMentionLinks = new Map<string, PendingMentionLink[]>();
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private statsTimer: ReturnType<typeof setTimeout> | null = null;
-  private selectionTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: number | NodeJS.Timeout | undefined;
+  private statsTimer: number | NodeJS.Timeout | undefined;
+  private selectionTimer: number | NodeJS.Timeout | undefined;
   private selectionStatsTimer: NodeJS.Timeout | undefined;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
@@ -88,6 +96,7 @@ export class EditorController {
   private extensions: Extension[];
 
   constructor(options: EditorControllerOptions) {
+    this.paneId = options.paneId;
     this.io = options.io;
     this.services = options.services;
     this.keybindingService = options.keybindingService;
@@ -96,7 +105,7 @@ export class EditorController {
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
-      onEdit: (tabId, state) => {
+      onEdit: (tabId, state, isRemote, changes) => {
         // Sync the per-tab cache with the edited state. Saves read from the
         // cache — without this they'd write against the pre-edit doc (save
         // "succeeds" but persists stale content).
@@ -107,13 +116,35 @@ export class EditorController {
           this.services.markTabDirty(tabId, true);
           this.io.setSaveStatus("unsaved");
         }
-        this.scheduleSave();
+
+        const activePath = this.currentTab?.path;
+        if (!isRemote && activePath) {
+          // Direct transaction forwarding to sibling views viewing the same note (ADR-066)
+          editorControllerRegistry.broadcastChanges(
+            activePath,
+            changes,
+            this.paneId,
+          );
+          if (!wasDirty) {
+            editorControllerRegistry.notifyDirty(activePath, this.paneId);
+          }
+        }
+
+        if (
+          activePath &&
+          this.paneId &&
+          editorControllerRegistry.has(this.paneId)
+        ) {
+          editorControllerRegistry.scheduleSave(activePath, this.paneId);
+        } else {
+          this.scheduleSave();
+        }
 
         // Debounce word & character count updates (never per-keystroke in React)
         if (this.currentTab?.id === tabId) {
-          if (this.statsTimer) clearTimeout(this.statsTimer);
+          clearTimeout(this.statsTimer);
           this.statsTimer = setTimeout(() => {
-            this.statsTimer = null;
+            this.statsTimer = undefined;
             useActiveNoteStore
               .getState()
               .setDocStats(computeSelectionStats(state.doc));
@@ -125,9 +156,9 @@ export class EditorController {
         const sel = state.selection.main;
         // Debounce selection change lifecycle events by 300ms.
         // Raw cursor movements must NEVER emit Tauri IPC on every keystroke or key-repeat.
-        if (this.selectionTimer) clearTimeout(this.selectionTimer);
+        clearTimeout(this.selectionTimer);
         this.selectionTimer = setTimeout(() => {
-          this.selectionTimer = null;
+          this.selectionTimer = undefined;
           this.services.emitLifecycleEvent?.("editor:selection-changed", {
             from: sel.from,
             to: sel.to,
@@ -628,15 +659,24 @@ export class EditorController {
       }
     }
 
-    this.io.setSaveStatus("saved");
+    const liveText = editorControllerRegistry.getLatestDocText(
+      t.path,
+      this.paneId,
+    );
+    const isLiveDirty = editorControllerRegistry.isPathDirty(t.path);
+
+    this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
     try {
       // Boot race: the parse runs synchronously inside EditorState.create
       // (an empty doc parses to null). Awaiting the WASM load first means no
       // frontmatter note ever renders in the dim fallback before its panel.
-      const [text] = await Promise.all([
-        this.io.readFile(t.path),
+      const [diskText] = await Promise.all([
+        liveText !== undefined
+          ? Promise.resolve(liveText)
+          : this.io.readFile(t.path),
         initFrontmatterWasm(),
       ]);
+      const text = liveText ?? diskText;
       noteOpenTrace.mark("readFile+wasm done");
       // The user may have switched tabs while loading — only apply if this
       // tab is still the active one.
@@ -647,6 +687,9 @@ export class EditorController {
       });
       noteOpenTrace.mark("EditorState.create done");
       this.statesRef.set(t.id, state);
+      if (isLiveDirty) {
+        this.dirtyRef.add(t.id);
+      }
       view.setState(state);
       this.applyPendingMentionLinks(t.path);
       noteOpenTrace.mark("view.setState done");
@@ -691,9 +734,9 @@ export class EditorController {
   }
 
   scheduleSave() {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
+      this.saveTimer = undefined;
       const t = this.currentTab;
       if (t) void this.saveTab(t.id);
     }, AUTOSAVE_DEBOUNCE_MS);
@@ -713,17 +756,33 @@ export class EditorController {
         : this.tabMetaRef.get(tabId);
     if (!meta) return;
 
+    if (this.paneId && editorControllerRegistry.has(this.paneId)) {
+      await editorControllerRegistry.savePath(meta.path, this.paneId);
+    } else {
+      await this.executeSave(meta.path, tabId);
+    }
+  }
+
+  async executeSave(path: string, preferredTabId?: string): Promise<void> {
+    const liveTab = this.currentTab;
+    const isActive = liveTab?.path === path;
+    const tabId =
+      (isActive && liveTab ? liveTab.id : undefined) ??
+      preferredTabId ??
+      Array.from(this.tabMetaRef.entries()).find(([, m]) => m.path === path)?.[0];
+    if (!tabId) return;
+
     const state =
       (isActive ? this.view?.state : undefined) ?? this.statesRef.get(tabId);
     if (!state) return;
     // Capture the live state NOW: a subsequent transaction must not let this
     // save persist a newer doc than the one being written.
-    if (isActive) this.statesRef.set(tabId, this.view!.state);
+    if (isActive && this.view) this.statesRef.set(tabId, this.view.state);
 
     const sent = state.doc.toString();
     if (isActive) this.io.setSaveStatus("saving");
     try {
-      const written = await this.io.saveFile(meta.path, sent);
+      const written = await this.io.saveFile(path, sent);
       // The backend may apply save-time linting. Mirror the correction back
       // into the live document — but only when the user has typed nothing
       // since the save started, and never into a background tab (its cached
@@ -744,12 +803,13 @@ export class EditorController {
       this.dirtyRef.delete(tabId);
       this.services.markTabDirty(tabId, false);
       this.services.emitLifecycleEvent?.("workspace:note-saved", {
-        path: meta.path,
+        path,
       });
       if (isActive) {
         this.io.setSaveStatus("saved");
-        void this.io.refreshBacklinks(meta.path);
+        void this.io.refreshBacklinks(path);
       }
+      editorControllerRegistry.notifySaved(path);
     } catch (err) {
       console.error("[EditorView] save_file failed:", err);
       this.io.setStatus(`Save error: ${String(err)}`);
@@ -759,9 +819,136 @@ export class EditorController {
 
   /** Save the tab only if it has unsaved edits (blur/unmount guards). */
   flushIfDirty(tabId: string) {
-    if (this.dirtyRef.has(tabId)) void this.saveTab(tabId);
+    if (this.dirtyRef.has(tabId)) {
+      const path =
+        this.currentTab?.id === tabId
+          ? this.currentTab.path
+          : this.tabMetaRef.get(tabId)?.path;
+      if (path && this.paneId && editorControllerRegistry.has(this.paneId)) {
+        void editorControllerRegistry.flushPathIfDirty(path, this.paneId);
+      } else {
+        void this.saveTab(tabId);
+      }
+    }
+  }
+  /** Reset a fair-sleep timer so a manual save doesn't double-fire. */
+  cancelScheduledSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const path = this.currentTab?.path;
+    if (path && this.paneId && editorControllerRegistry.has(this.paneId)) {
+      editorControllerRegistry.cancelScheduledSave(path);
+    }
   }
 
+  applyRemoteChanges(path: string, changes: ChangeSet): void {
+    if (this.currentTab?.path === path && this.view) {
+      this.view.dispatch({
+        changes,
+        annotations: [
+          Transaction.remote.of(true),
+          Transaction.addToHistory.of(false),
+        ],
+      });
+    }
+
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path) {
+        this.dirtyRef.add(tabId);
+        if (this.currentTab?.id !== tabId) {
+          const cached = this.statesRef.get(tabId);
+          if (cached) {
+            const tr = cached.update({
+              changes,
+              annotations: [
+                Transaction.remote.of(true),
+                Transaction.addToHistory.of(false),
+              ],
+            });
+            this.statesRef.set(tabId, tr.state);
+          }
+        }
+      }
+    }
+  }
+
+  markPathSaved(path: string): void {
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path) {
+        this.dirtyRef.delete(tabId);
+        this.services.markTabDirty(tabId, false);
+      }
+    }
+    if (this.currentTab?.path === path) {
+      this.dirtyRef.delete(this.currentTab.id);
+      this.io.setSaveStatus("saved");
+    }
+  }
+
+  markPathDirty(path: string): void {
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path) {
+        this.dirtyRef.add(tabId);
+        this.services.markTabDirty(tabId, true);
+      }
+    }
+    if (this.currentTab?.path === path) {
+      this.dirtyRef.add(this.currentTab.id);
+      this.io.setSaveStatus("unsaved");
+    }
+  }
+
+  isPathDirty(path: string): boolean {
+    if (
+      this.currentTab?.path === path &&
+      this.dirtyRef.has(this.currentTab.id)
+    ) {
+      return true;
+    }
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path && this.dirtyRef.has(tabId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  hasDocForPath(path: string): boolean {
+    if (this.currentTab?.path === path) return true;
+    for (const meta of this.tabMetaRef.values()) {
+      if (meta.path === path) return true;
+    }
+    return false;
+  }
+
+  getCachedDocTextByPath(path: string): string | undefined {
+    if (this.currentTab?.path === path && this.view) {
+      return this.view.state.doc.toString();
+    }
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path) {
+        const cached = this.statesRef.get(tabId);
+        if (cached) return cached.doc.toString();
+      }
+    }
+    return undefined;
+  }
+
+  getLoadedDocTextForPath(path: string): string | undefined {
+    if (
+      this.currentTab?.path === path &&
+      this.statesRef.has(this.currentTab.id)
+    ) {
+      if (this.view) return this.view.state.doc.toString();
+      return this.statesRef.get(this.currentTab.id)?.doc.toString();
+    }
+    for (const [tabId, meta] of this.tabMetaRef.entries()) {
+      if (meta.path === path && this.statesRef.has(tabId)) {
+        return this.statesRef.get(tabId)?.doc.toString();
+      }
+    }
+    return undefined;
+  }
   /**
    * Persist one tab's pending edits to an explicit path, bypassing saveTab's
    * current-tab metadata. A history navigation repoints the ACTIVE tab in
@@ -782,14 +969,6 @@ export class EditorController {
       console.error("[EditorView] history-swap flush failed:", err);
       this.io.setStatus(`Save error: ${String(err)}`);
       this.io.setSaveStatus("unsaved");
-    }
-  }
-
-  /** Reset a fair-sleep timer so a manual save doesn't double-fire. */
-  cancelScheduledSave() {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
     }
   }
 
@@ -863,14 +1042,10 @@ export class EditorController {
     this.pendingMentionLinks.clear();
     this.pluginUnsubscribe?.();
     this.cancelScheduledSave();
-    if (this.statsTimer) {
-      clearTimeout(this.statsTimer);
-      this.statsTimer = null;
-    }
-    if (this.selectionTimer) {
-      clearTimeout(this.selectionTimer);
-      this.selectionTimer = null;
-    }
+    clearTimeout(this.statsTimer);
+    this.statsTimer = undefined;
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = undefined;
     clearTimeout(this.selectionStatsTimer);
     this.selectionStatsTimer = undefined;
     this.view?.destroy();

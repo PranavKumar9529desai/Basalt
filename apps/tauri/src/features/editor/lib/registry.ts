@@ -10,13 +10,19 @@
  * Keyed delete makes ownership safe: a pane unregisters only its own entry
  * on unmount, so closing one pane can never clear another's registration.
  */
+import type { ChangeSet } from "@codemirror/state";
 import type { EditorController } from "../lib/controller";
+import { AUTOSAVE_DEBOUNCE_MS } from "./saveManager";
 
 type Listener = () => void;
+type TimerHandle = number | NodeJS.Timeout;
 
 class EditorControllerRegistry {
   private controllers = new Map<string, EditorController>();
   private listeners = new Set<Listener>();
+  private saveTimers = new Map<string, TimerHandle>();
+  private inFlightSaves = new Map<string, Promise<void>>();
+  private queuedSaves = new Set<string>();
 
   register(paneId: string, controller: EditorController): void {
     this.controllers.set(paneId, controller);
@@ -32,6 +38,10 @@ class EditorControllerRegistry {
     return this.controllers.get(paneId);
   }
 
+  has(paneId: string): boolean {
+    return this.controllers.has(paneId);
+  }
+
   /** Visit every registered controller (e.g. resolve the editor under a
    *  screen point at drop time). */
   forEach(fn: (controller: EditorController, paneId: string) => void): void {
@@ -44,9 +54,167 @@ class EditorControllerRegistry {
     });
   }
 
+  /**
+   * Forward document changes (tr.changes) to all sibling views displaying
+   * or caching the same canonical path (ADR-066).
+   */
+  broadcastChanges(path: string, changes: ChangeSet, excludePaneId?: string): void {
+    this.controllers.forEach((controller, paneId) => {
+      if (paneId === excludePaneId) return;
+      controller.applyRemoteChanges?.(path, changes);
+    });
+  }
+
+  /**
+   * Retrieve the live in-memory doc text across any registered pane for `path`.
+   * Prevents cold mount stale disk reads when another pane has uncommitted edits.
+   */
+  getLatestDocText(path: string, excludePaneId?: string): string | undefined {
+    for (const [paneId, controller] of this.controllers.entries()) {
+      if (paneId === excludePaneId) continue;
+      const text = controller.getLoadedDocTextForPath?.(path);
+      if (text !== undefined) return text;
+    }
+    return undefined;
+  }
+
+  /**
+   * True if any controller has unsaved edits for `path`.
+   */
+  isPathDirty(path: string): boolean {
+    for (const controller of this.controllers.values()) {
+      if (controller.isPathDirty?.(path)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Coordinated single-flight autosave timer per canonical path (ADR-066).
+   * Resets debounce on every keystroke across any pane viewing `path`.
+   */
+  scheduleSave(path: string, sourcePaneId?: string): void {
+    clearTimeout(this.saveTimers.get(path));
+    this.saveTimers.set(
+      path,
+      setTimeout(() => {
+        this.saveTimers.delete(path);
+        void this.savePath(path, sourcePaneId);
+      }, AUTOSAVE_DEBOUNCE_MS),
+    );
+  }
+
+  cancelScheduledSave(path: string): void {
+    clearTimeout(this.saveTimers.get(path));
+    this.saveTimers.delete(path);
+  }
+
+  /**
+   * Execute a single in-flight disk save for `path`. Coalesces simultaneous
+   * requests and queues a follow-up save if edits arrive mid-flight.
+   */
+  savePath(path: string, sourcePaneId?: string): Promise<void> {
+    this.cancelScheduledSave(path);
+
+    const inFlight = this.inFlightSaves.get(path);
+    if (inFlight) {
+      this.queuedSaves.add(path);
+      return inFlight;
+    }
+
+    let targetController: EditorController | undefined;
+    if (sourcePaneId) {
+      const source = this.controllers.get(sourcePaneId);
+      if (
+        source &&
+        (source.activeTab?.()?.path === path || source.hasDocForPath?.(path))
+      ) {
+        targetController = source;
+      }
+    }
+    if (!targetController) {
+      for (const controller of this.controllers.values()) {
+        if (controller.activeTab?.()?.path === path) {
+          targetController = controller;
+          break;
+        }
+      }
+    }
+    if (!targetController) {
+      for (const controller of this.controllers.values()) {
+        if (controller.hasDocForPath?.(path)) {
+          targetController = controller;
+          break;
+        }
+      }
+    }
+
+    if (!targetController?.executeSave) {
+      return Promise.resolve();
+    }
+
+    const savePromise = (async () => {
+      try {
+        await targetController.executeSave(path);
+      } finally {
+        this.inFlightSaves.delete(path);
+        if (this.queuedSaves.has(path)) {
+          this.queuedSaves.delete(path);
+          if (this.isPathDirty(path)) {
+            void this.savePath(path, sourcePaneId);
+          }
+        }
+      }
+    })();
+
+    this.inFlightSaves.set(path, savePromise);
+    return savePromise;
+  }
+
+  /**
+   * Save immediately if any pane is dirty for `path` (blur/unmount guard).
+   */
+  flushPathIfDirty(path: string, sourcePaneId?: string): Promise<void> {
+    if (
+      this.isPathDirty(path) ||
+      this.saveTimers.has(path) ||
+      this.inFlightSaves.has(path)
+    ) {
+      return this.savePath(path, sourcePaneId);
+    }
+    return Promise.resolve();
+  }
+
+  /**
+   * Synchronize clean state across all controllers holding `path`.
+   */
+  notifySaved(path: string): void {
+    this.controllers.forEach((controller) => {
+      controller.markPathSaved?.(path);
+    });
+  }
+
+  /**
+   * Synchronize dirty state across all controllers holding `path`.
+   */
+  notifyDirty(path: string, excludePaneId?: string): void {
+    this.controllers.forEach((controller, paneId) => {
+      if (paneId === excludePaneId) return;
+      controller.markPathDirty?.(path);
+    });
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  clear(): void {
+    for (const timer of this.saveTimers.values()) clearTimeout(timer);
+    this.saveTimers.clear();
+    this.inFlightSaves.clear();
+    this.queuedSaves.clear();
+    this.controllers.clear();
+    this.emit();
   }
 
   private emit(): void {

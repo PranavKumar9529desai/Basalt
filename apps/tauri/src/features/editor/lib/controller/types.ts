@@ -35,6 +35,7 @@ export interface NoteIO {
 }
 
 export interface EditorControllerOptions {
+  paneId?: string;
   io: NoteIO;
   services: ViewServices;
   keybindingService: ReturnType<typeof useKeybindingService>;

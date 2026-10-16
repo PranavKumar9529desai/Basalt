@@ -1,4 +1,4 @@
-import type { EditorState, Extension } from "@codemirror/state";
+import { Transaction, type ChangeSet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { editorBenchmarkState } from "@workspace/editor/benchmark-state";
 import type { ViewTabInfo } from "@workspace/views";
@@ -7,11 +7,16 @@ import type { ViewTabInfo } from "@workspace/views";
  * Subscribes the controller to CM document-update events and funnels them to
  * the controller's per-tab edit handling. Pure wiring: benchmark dispatches
  * and non-document updates are filtered here, and every surviving edit
- * reaches `onEdit(tabId, state)` exactly once.
+ * reaches `onEdit(tabId, state, isRemote, changes)` exactly once.
  */
 export function createDocChangedListener(config: {
   getCurrentTab: () => ViewTabInfo | null;
-  onEdit: (tabId: string, state: EditorState) => void;
+  onEdit: (
+    tabId: string,
+    state: EditorState,
+    isRemote: boolean,
+    changes: ChangeSet,
+  ) => void;
   onSelectionChange?: (state: EditorState) => void;
 }): Extension {
   return EditorView.updateListener.of((u) => {
@@ -22,6 +27,9 @@ export function createDocChangedListener(config: {
     if (!u.docChanged) return;
     const t = config.getCurrentTab();
     if (!t) return;
-    config.onEdit(t.id, u.state);
+    const isRemote = u.transactions.some((tr) =>
+      Boolean(tr.annotation(Transaction.remote)),
+    );
+    config.onEdit(t.id, u.state, isRemote, u.changes);
   });
 }
