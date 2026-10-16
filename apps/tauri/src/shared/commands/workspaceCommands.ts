@@ -17,6 +17,7 @@ import { useBookmarksStore } from "../../features/bookmarks";
 import { useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
+import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
 import { resolveActiveTab } from "../activeEditor";
 
 commandService.registerCommand(
@@ -169,9 +170,13 @@ commandService.registerCommand("vault:file-recovery", () => {
   useVaultModalStore.getState().openRecovery(tab?.path ?? null);
 });
 
+commandService.registerCommand("vault:pick-and-set", () => void pickAndSetVault());
+commandService.registerStepProvider("vault:pick-and-set", createVaultPaletteStep);
+
 commandService.registerCommand("vault:switch", () => {
   useVaultModalStore.getState().openSwitcher();
 });
+commandService.registerStepProvider("vault:switch", createVaultPaletteStep);
 
 commandService.registerCommand("workspace:preset-default", () => {
   useTabsStore.getState().applyLayoutPreset("default");

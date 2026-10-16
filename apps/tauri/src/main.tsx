@@ -62,11 +62,11 @@ console.log(
 );
 
 import { routeTree } from "./routeTree.gen";
+import { registerRouterInvalidator } from "./shared/routerInvalidator";
 
 const router = createRouter({ routeTree });
+registerRouterInvalidator(() => router.invalidate());
 
-// Augment the router's Register interface so typed `router`/Link helpers
-// resolve route params at compile time.
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;

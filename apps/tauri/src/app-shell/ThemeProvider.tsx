@@ -26,7 +26,11 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
  * Falls back: stored theme → system colour-scheme preference → default.
  */
 function resolveInitialTheme(): ThemeId {
-  const stored = window.localStorage.getItem(STORAGE_KEY) as ThemeId | null;
+  const stored = (
+    typeof window !== "undefined" && window.localStorage
+      ? window.localStorage.getItem(STORAGE_KEY)
+      : null
+  ) as ThemeId | null;
   if (stored && themes.some((t) => t.id === stored)) return stored;
   const prefersDark = window.matchMedia?.(
     "(prefers-color-scheme: dark)",

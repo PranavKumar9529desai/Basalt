@@ -39,6 +39,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     paths: ctx.pathsRef,
     renderer: ctx.rendererRef,
     spatialGrid: ctx.spatialGridRef,
+    controls: ctx.controls,
     excerptCache: ctx.excerptCacheRef,
     hoverFetch: ctx.hoverFetchRef,
     hoverFull: ctx.hoverFullRef,

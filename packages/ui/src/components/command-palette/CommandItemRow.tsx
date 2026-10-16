@@ -54,6 +54,11 @@ export function CommandItemRow({
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
+        {command.category && (
+          <span className="text-[11px] font-sans text-[var(--sat-text-muted)] truncate max-w-[200px]">
+            {command.category}
+          </span>
+        )}
         {command.shortcut && (
           <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">
             {command.shortcut}

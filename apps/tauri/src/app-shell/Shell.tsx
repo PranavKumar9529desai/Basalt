@@ -137,6 +137,7 @@ function Workspace() {
     void import("../shared/commands/tableCommands");
     void import("../features/tasks/lib/commands");
     void import("../features/templates/lib/commands");
+    void import("../features/templates/lib/templatePaletteStep");
     if (import.meta.env.DEV || __VITE_BENCH__) {
       void import("../shared/commands/devBenchmarks");
     }

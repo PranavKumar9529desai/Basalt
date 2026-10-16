@@ -13,6 +13,7 @@ Accepted (2026-06-25) — **Implemented & Architecture Unified (2026-09)**
 - [ADR-044](044-leaf-kind-resolution.md) (Leaf-Kind Resolution — unified extension and marker evaluation)
 - [ADR-046](046-wasm-plugin-host.md), [ADR-048](048-plugin-workbench-integration-and-runtime.md), [ADR-049](049-dynamic-plugin-leaf-types.md), [ADR-050](050-sandboxed-iframe-leaf-ui.md) (WASM Plugin Host & Workbench Runtime)
 - [ADR-056](056-workspace-database-redb.md) (Transactional Workspace Persistence with dedicated `redb`)
+- [ADR-062](062-nested-palette-commands-and-quickpick.md) (Declarative Nested Command Steps & QuickPick Architecture)
 
 ## Context
 

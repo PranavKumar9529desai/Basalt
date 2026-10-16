@@ -13,6 +13,7 @@ export interface CommandPaletteOption {
   name: string;
   icon?: React.ReactNode;
   category?: string;
+  isRecent?: boolean;
   onSelect: () => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
 }
 

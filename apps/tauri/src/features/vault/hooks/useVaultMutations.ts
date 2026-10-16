@@ -58,6 +58,7 @@ export interface UseVaultMutationsReturn {
   status: string | null;
   setStatus: (msg: string | null) => void;
   pickAndSetVault: () => Promise<void>;
+  switchVault: (path: string) => Promise<boolean>;
   reindexVault: () => Promise<void>;
   createNewVault: (parentPath: string, name: string) => Promise<boolean>;
   getDefaultVaultParent: () => Promise<string | null>;
@@ -111,6 +112,26 @@ export function useVaultMutations(): UseVaultMutationsReturn {
       setIsIndexing(false);
     }
   }, [router]);
+  const switchVault = useCallback(
+    async (path: string): Promise<boolean> => {
+      try {
+        setIsIndexing(true);
+        setStatus("Indexing vault…");
+        await invoke<BootResult>("set_vault", { path });
+        await router.invalidate();
+        setStatus(null);
+        return true;
+      } catch (err) {
+        console.error("[useVaultMutations] switchVault failed:", err);
+        setStatus(`Error: ${String(err)}`);
+        return false;
+      } finally {
+        setIsIndexing(false);
+      }
+    },
+    [router],
+  );
+
 
   const reindexVault = useCallback(async () => {
     try {
@@ -333,6 +354,7 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     status,
     setStatus,
     pickAndSetVault,
+    switchVault,
     reindexVault,
     createNewVault,
     getDefaultVaultParent,

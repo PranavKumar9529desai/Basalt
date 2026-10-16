@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { listTemplateNames } from "./lib/templateNames";
+import { getRecentTemplates } from "./lib/recentTemplates";
 
 interface TemplatePickerStore {
   isOpen: boolean;
@@ -30,7 +31,13 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
       void (async () => {
         set({ isLoading: true, error: null });
         try {
-          const templates = await listTemplateNames();
+          const names = await listTemplateNames();
+          const recents = getRecentTemplates();
+          const recentSet = new Set(recents.filter((n) => names.includes(n)));
+          const templates = [
+            ...recents.filter((n) => names.includes(n)),
+            ...names.filter((n) => !recentSet.has(n)).sort((a, b) => a.localeCompare(b)),
+          ];
           set({ templates, isLoading: false });
         } catch (err) {
           set({ isLoading: false, error: String(err) });

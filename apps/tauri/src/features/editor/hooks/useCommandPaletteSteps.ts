@@ -59,6 +59,7 @@ export function useCommandPaletteSteps(
         name: item.name,
         icon: item.icon,
         category: item.category,
+        isRecent: item.isRecent,
         indices,
       }));
     }

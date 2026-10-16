@@ -9,6 +9,9 @@ export {
   isPinnedCommand,
   setPinnedCommands,
   setPinnedStorageAdapter,
+  subscribePinnedCommands,
   togglePinnedCommand,
+  usePinnedCommands,
+  type PinChangeListener,
   type PinnedStorageAdapter,
 } from "./pinned";

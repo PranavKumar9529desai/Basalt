@@ -67,6 +67,7 @@ export interface InteractionsContext {
   paths: Ref<string[]>;
   renderer: Ref<GraphRenderer | null>;
   spatialGrid?: Ref<SpatialGrid>;
+  controls?: Ref<{ nodeSizeMult?: number }>;
   excerptCache: Ref<Map<string, string>>;
   hoverFetch: Ref<number>;
   hoverFull: Ref<number>;
@@ -150,7 +151,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         wx,
         wy,
         ctx.view.current.scale,
-        ctx.controls.current.nodeSizeMult ?? 1,
+        ctx.controls?.current.nodeSizeMult ?? 1,
       );
     }
     return ctx.renderer.current?.pickNode(sx, sy) ?? -1;

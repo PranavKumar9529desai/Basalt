@@ -1,12 +1,10 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { invoke } from "@tauri-apps/api/core";
 import { commandService } from "@workspace/commands";
-import type { CommandPaletteStep } from "@workspace/commands";
-
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
 import { useTemplatePickerStore } from "../store";
-import { listTemplateNames } from "./templateNames";
+import { recordRecentTemplate } from "./recentTemplates";
 
 /**
  * Read a template and insert its expanded content into the active editor.
@@ -21,6 +19,7 @@ import { listTemplateNames } from "./templateNames";
 export async function insertTemplate(name: string): Promise<void> {
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
+  recordRecentTemplate(name);
 
   const raw = await invoke<string>("read_template", { name });
   const expanded = expandTemplate(raw, {
@@ -59,28 +58,6 @@ export async function insertTemplate(name: string): Promise<void> {
   }
 }
 
-function getTemplatePaletteStep(): CommandPaletteStep {
-  return {
-    id: "templates:select",
-    title: "Templates",
-    placeholder: "Select a template to insert...",
-    emptyText: "No templates found.",
-    loadItems: async () => {
-      const names = await listTemplateNames();
-      return names.map((name) => ({
-        id: name,
-        name,
-        onSelect: () => insertTemplate(name),
-      }));
-    },
-  };
-}
-
-commandService.registerCommand(
-  "templates:insert",
-  () => {
-    useTemplatePickerStore.getState().open();
-  },
-  undefined,
-  getTemplatePaletteStep,
-);
+commandService.registerCommand("templates:insert", () => {
+  useTemplatePickerStore.getState().open();
+});

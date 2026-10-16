@@ -59,6 +59,7 @@ export function makeMutations(
     status: null,
     setStatus: vi.fn(),
     pickAndSetVault: vi.fn(),
+    switchVault: vi.fn(),
     reindexVault: vi.fn(),
     error: null,
     isLoading: false,

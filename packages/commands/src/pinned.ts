@@ -1,13 +1,36 @@
+import { useSyncExternalStore } from "react";
+
 export interface PinnedStorageAdapter {
   getPinned: () => string[];
   setPinned: (ids: string[]) => void;
 }
 
+export type PinChangeListener = () => void;
+const listeners = new Set<PinChangeListener>();
+
+function notifyListeners(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
 let activeAdapter: PinnedStorageAdapter | null = null;
 let fallbackMemoryPinned: string[] = [];
 
+export function subscribePinnedCommands(listener: PinChangeListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function usePinnedCommands(): string[] {
+  return useSyncExternalStore(subscribePinnedCommands, getPinnedCommands);
+}
+
 export function setPinnedStorageAdapter(adapter: PinnedStorageAdapter | null): void {
   activeAdapter = adapter;
+  notifyListeners();
 }
 
 export function getPinnedCommands(): string[] {
@@ -20,6 +43,7 @@ export function setPinnedCommands(ids: string[]): void {
   if (activeAdapter) {
     activeAdapter.setPinned(fallbackMemoryPinned);
   }
+  notifyListeners();
 }
 
 export function togglePinnedCommand(id: string): void {

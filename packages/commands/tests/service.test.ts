@@ -35,3 +35,36 @@ describe("CommandService ranking", () => {
     togglePinnedCommand("cmd:2");
   });
 });
+
+describe("CommandService step providers", () => {
+  it("resolves registered step providers", () => {
+    const service = new CommandService();
+    service.register({ id: "test:step", name: "Test Step", callback: () => {} });
+    const step = {
+      id: "step:1",
+      title: "Step 1",
+      loadItems: () => [],
+    };
+    service.registerStepProvider("test:step", () => step);
+    expect(service.getPaletteStep("test:step")).toEqual(step);
+
+    service.unregisterStepProvider("test:step");
+    expect(service.getPaletteStep("test:step")).toBeUndefined();
+  });
+
+  it("suppresses step provider if checkCallback returns false", () => {
+    const service = new CommandService();
+    service.register({
+      id: "test:disabled-step",
+      name: "Disabled Step",
+      callback: () => {},
+      checkCallback: () => false,
+    });
+    service.registerStepProvider("test:disabled-step", () => ({
+      id: "step:1",
+      title: "Step 1",
+      loadItems: () => [],
+    }));
+    expect(service.getPaletteStep("test:disabled-step")).toBeUndefined();
+  });
+});

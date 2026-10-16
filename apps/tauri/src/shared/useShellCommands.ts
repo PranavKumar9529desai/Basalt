@@ -64,12 +64,7 @@ export function useShellCommands(ws: AppContextValue) {
         "app:delete-file",
         () => handlers.current.controller.handleDeleteFromCommands(),
       ],
-      [
-        "vault:pick-and-set",
-        () => void handlers.current.mutations.pickAndSetVault(),
-      ],
     ];
-
     for (const [id, handler] of registrations) {
       commandService.registerCommand(id, handler);
     }

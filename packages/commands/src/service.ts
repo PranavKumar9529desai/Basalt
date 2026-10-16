@@ -20,6 +20,7 @@ import { getPinnedCommands } from "./pinned";
 import { getRecentCommands, recordRecentCommand } from "./recents";
 export class CommandService {
   private commands = new Map<string, Command>();
+  private stepProviders = new Map<string, () => CommandPaletteStep | undefined>();
   private metadataById: Map<string, CommandMetadata> = new Map(
     COMMANDS.map((c) => [c.id, c]),
   );
@@ -55,9 +56,21 @@ export class CommandService {
       });
     }
   }
+  registerStepProvider(
+    id: string,
+    provider: () => CommandPaletteStep | undefined,
+  ): void {
+    this.stepProviders.set(id, provider);
+  }
+
+  unregisterStepProvider(id: string): void {
+    this.stepProviders.delete(id);
+  }
+
 
   unregister(id: string): void {
     this.commands.delete(id);
+    this.stepProviders.delete(id);
   }
 
   execute(id: string): void {
@@ -70,7 +83,14 @@ export class CommandService {
   }
   getPaletteStep(id: string): CommandPaletteStep | undefined {
     const cmd = this.commands.get(id);
-    return cmd && (!cmd.checkCallback || cmd.checkCallback()) ? cmd.getPaletteStep?.() : undefined;
+    if (cmd?.checkCallback && !cmd.checkCallback()) {
+      return undefined;
+    }
+    const provider = this.stepProviders.get(id);
+    if (provider) {
+      return provider();
+    }
+    return cmd?.getPaletteStep?.();
   }
 
   /** O(1) existence check — used by the keybinding hot path. */

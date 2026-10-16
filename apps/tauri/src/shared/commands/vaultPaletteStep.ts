@@ -1,0 +1,68 @@
+import { createElement } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { IconFolder, IconFolderPlus } from "@tabler/icons-react";
+import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
+import type { BootResult, VaultRegistryEntry } from "../../features/vault";
+import { invalidateRouter } from "../routerInvalidator";
+
+export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
+  try {
+    const list = await invoke<VaultRegistryEntry[]>("list_vaults");
+    return [...list].sort((a, b) => (b.last_opened ?? 0) - (a.last_opened ?? 0));
+  } catch (err) {
+    console.error("[vaultPaletteStep] Failed to list vaults:", err);
+    return [];
+  }
+}
+
+export async function switchVault(path: string): Promise<boolean> {
+  try {
+    await invoke<BootResult>("set_vault", { path });
+    await invalidateRouter();
+    return true;
+  } catch (err) {
+    console.error("[vaultPaletteStep] Failed to switch vault:", err);
+    return false;
+  }
+}
+
+export async function pickAndSetVault(): Promise<boolean> {
+  try {
+    const chosen = await invoke<string | null>("open_vault_dialog");
+    if (!chosen) return false;
+    return switchVault(chosen);
+  } catch (err) {
+    console.error("[vaultPaletteStep] Failed to open vault dialog:", err);
+    return false;
+  }
+}
+
+export function createVaultPaletteStep(): CommandPaletteStep {
+  return {
+    id: "vault:change",
+    title: "Change Vault",
+    placeholder: "Select a vault to open...",
+    emptyText: "No vaults found.",
+    loadItems: async () => {
+      const vaults = await listVaultsSortedByRecents();
+      const options: CommandPaletteOption[] = vaults.map((vault) => ({
+        id: vault.id || vault.path,
+        name: vault.name,
+        category: vault.path,
+        isRecent: true,
+        icon: createElement(IconFolder, { size: 16 }),
+        onSelect: () => void switchVault(vault.path),
+      }));
+
+      options.push({
+        id: "vault:browse",
+        name: "Open folder as vault…",
+        category: "Browse local file system",
+        icon: createElement(IconFolderPlus, { size: 16 }),
+        onSelect: () => void pickAndSetVault(),
+      });
+
+      return options;
+    },
+  };
+}

@@ -17,4 +17,5 @@ export type { TemplateContext } from "./types";
 export type { SplitTemplate } from "./types";
 export * from "./periodic";
 export { listTemplateNames } from "./lib/templateNames";
+export { createTemplatePaletteStep } from "./lib/templatePaletteStep";
 
