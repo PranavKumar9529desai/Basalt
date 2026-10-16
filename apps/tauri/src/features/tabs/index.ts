@@ -12,7 +12,7 @@ export { useDockDnd } from "./hooks/useDockDnd";
 export { getTabByPath } from "./store/selectors";
 export { useTabsStore } from "./store";
 export type { TabsState } from "./store";
-export { useRecentsStore, setRecentsPersistHandler } from "./store/recents";
+export { useRecentsStore } from "./store/recents";
 export { DockRecentFiles } from "./components/DockRecentFiles";
 export { collectRecentPath, classifyRecentPath } from "./lib/recentQuota";
 export type { RecentFileType, RecentQuotas } from "./lib/recentQuota";

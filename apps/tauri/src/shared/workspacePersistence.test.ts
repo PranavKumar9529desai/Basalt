@@ -8,6 +8,7 @@ import {
   setWorkspaceTreeExpandedFolders,
 } from "./workspacePersistence";
 import { useTemplatePickerStore } from "../features/templates";
+import { useRecentsStore } from "../features/tabs";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(() => Promise.resolve()),
@@ -72,5 +73,18 @@ describe("workspace snapshot persistence", () => {
       "meeting.md",
       "daily.md",
     ]);
+  });
+  it("initializes recent files from snapshot and resets on empty", () => {
+    initWorkspaceSnapshot({
+      version: 1,
+      recentFiles: ["a.md", "b.md"],
+    });
+    expect(useRecentsStore.getState().paths).toEqual(["a.md", "b.md"]);
+
+    initWorkspaceSnapshot({
+      version: 1,
+      recentFiles: [],
+    });
+    expect(useRecentsStore.getState().paths).toEqual([]);
   });
 });

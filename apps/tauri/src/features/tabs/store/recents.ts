@@ -10,18 +10,6 @@ export { DEFAULT_RECENT_QUOTAS };
 /** Bound on the recent-files LRU (ticket T4). */
 export const RECENT_FILES_MAX = 55;
 
-const LEGACY_STORAGE_KEY = "basalt.recent-files";
-
-let persistHandler: ((paths: string[]) => void) | null = null;
-
-export function setRecentsPersistHandler(handler: ((paths: string[]) => void) | null): void {
-  persistHandler = handler;
-}
-
-function persist(paths: readonly string[]): void {
-  persistHandler?.([...paths]);
-}
-
 /**
  * Recent-files LRU: newest-first, bounded, in-memory Zustand store.
  * Persisted atomically into `.basalt/workspace.redb` via workspace snapshot.
@@ -57,25 +45,8 @@ export function pruneRecentPaths(
   return paths.filter((p) => existing.has(p));
 }
 
-function loadLegacyLocalStoragePaths(): string[] {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const paths = parsed
-      .filter((p): p is string => typeof p === "string")
-      .slice(0, RECENT_FILES_MAX);
-    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-    return paths;
-  } catch {
-    return [];
-  }
-}
-
 export const useRecentsStore = create<RecentFilesState>()((set) => ({
-  paths: loadLegacyLocalStoragePaths(),
+  paths: [],
   setRecents: (paths) =>
     set({
       paths: paths.slice(0, RECENT_FILES_MAX),
@@ -92,26 +63,21 @@ export const useRecentsStore = create<RecentFilesState>()((set) => ({
       ) {
         return state;
       }
-      persist(paths);
       return { paths };
     }),
   pushRecent: (path) =>
-    set((s) => {
-      const paths = pushRecentPath(s.paths, path);
-      persist(paths);
-      return { paths };
-    }),
+    set((s) => ({
+      paths: pushRecentPath(s.paths, path),
+    })),
   pruneRecents: (existingPaths) =>
     set((s) => {
       const paths = pruneRecentPaths(s.paths, existingPaths);
       if (paths.length === s.paths.length) return s;
-      persist(paths);
       return { paths };
     }),
   clearRecents: () =>
     set((s) => {
       if (s.paths.length === 0) return s;
-      persist([]);
       return { paths: [] };
     }),
 }));

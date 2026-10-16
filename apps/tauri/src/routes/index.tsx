@@ -3,18 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { ensureMediaServerUrl, useWorkspaceToggleStore } from "../shared";
 import { ttiMark } from "../app-shell/tti";
-import {
-  initWorkspaceSnapshot,
-  triggerWorkspaceSave,
-} from "../shared/workspacePersistence";
+import { initWorkspaceSnapshot } from "../shared/workspacePersistence";
 import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
 import { initWorkspacePins } from "../features/editor";
 import { initSettings } from "../features/settings";
-import {
-  restoreTabWorkspace,
-  setRecentsPersistHandler,
-  useRecentsStore,
-} from "../features/tabs";
+import { restoreTabWorkspace, useRecentsStore } from "../features/tabs";
 import { decodeBinaryTree } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
@@ -55,14 +48,10 @@ export const Route = createFileRoute("/")({
     // commit final, avoiding a second pass inside the first-paint window.
     initSettings(boot.settings);
     restoreTabWorkspace({ workspace: boot.workspace, vaultPath: boot.vault_path ?? undefined });
-    if (boot.workspace?.recentFiles && boot.workspace.recentFiles.length > 0) {
-      useRecentsStore.getState().setRecents(boot.workspace.recentFiles);
-    }
-    setRecentsPersistHandler(() => triggerWorkspaceSave());
+    initWorkspaceSnapshot(boot.workspace);
     if (boot.vault_path) {
       useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
     }
-    initWorkspaceSnapshot(boot.workspace);
     const initialPinned = boot.workspace?.pinnedCommands ?? [];
     useWorkspaceToggleStore.getState().initFromSnapshot({
       pinnedCommands: initialPinned,

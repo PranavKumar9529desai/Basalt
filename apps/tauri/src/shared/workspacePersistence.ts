@@ -12,6 +12,7 @@ let saveTimer: number | null = null;
 let inFlightSave: Promise<void> = Promise.resolve();
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
+  useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);
   clearTimeout(saveTimer as number);
   saveTimer = null;
   currentTreeExpandedFolders = [...(snapshot?.treeExpandedFolders ?? [])];
@@ -20,6 +21,10 @@ export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
     recentTemplates: [...(snapshot?.recentTemplates ?? [])],
   });
 }
+
+useRecentsStore.subscribe(() => {
+  triggerWorkspaceSave();
+});
 
 export function setWorkspaceTreeExpandedFolders(folders: string[]): void {
   currentTreeExpandedFolders = [...folders];
