@@ -69,8 +69,8 @@ function SliderRow({
         min={min}
         max={max}
         step={step}
-        value={[value]}
-        onValueChange={(v) => onChange(v[0] ?? min)}
+        value={value}
+        onValueChange={(v) => onChange(typeof v === "number" ? v : (v[0] ?? min))}
         className="flex-1"
       >
         <Slider.Control>
@@ -273,8 +273,8 @@ export const GraphControls: FC<GraphControlsProps> = ({
                   <Slider.Root
                     min={1}
                     max={5}
-                    value={[localDepth]}
-                    onValueChange={(v) => onLocalDepthChange(v[0] ?? 1)}
+                    value={localDepth}
+                    onValueChange={(v) => onLocalDepthChange(typeof v === "number" ? v : (v[0] ?? 1))}
                     className="flex-1"
                   >
                     <Slider.Control>

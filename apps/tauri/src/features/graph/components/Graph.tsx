@@ -43,7 +43,7 @@ export function Graph({ tab }: ViewProps) {
   const [query, setQuery] = useState("");
   const [local, setLocal] = useState(false);
   const [showOrphans, setShowOrphans] = useState(true);
-  const [showTags, setShowTags] = useState(true);
+  const [showTags, setShowTags] = useState(false);
   const [showFolders, setShowFolders] = useState(false);
   const [showAttach, setShowAttach] = useState(false);
   const [hideUnresolved, setHideUnresolved] = useState(true);
@@ -68,7 +68,7 @@ export function Graph({ tab }: ViewProps) {
     query: "",
     local: false,
     showOrphans: true,
-    showTags: true,
+    showTags: false,
     showFolders: false,
     showAttach: false,
     hideUnresolved: true,
@@ -172,15 +172,15 @@ export function Graph({ tab }: ViewProps) {
       setLocalDepth(Math.max(1, Math.min(5, saved.localDepth ?? 2)));
       setLocalRoot(null);
       setShowOrphans(saved.showOrphans ?? true);
-      setShowTags(saved.showTags ?? true);
+      setShowTags(saved.showTags ?? false);
       setShowFolders(saved.showFolders ?? false);
       setShowAttach(saved.showAttach ?? false);
       setHideUnresolved(saved.hideUnresolved ?? true);
       setShowArrows(saved.showArrows ?? false);
-      setRepelStrength(saved.repelStrength ?? 10);
-      setLinkDistance(saved.linkDistance ?? 250);
-      setLinkStrength(saved.linkStrength ?? 1);
-      setCenterStrength(saved.centerStrength ?? 0.52);
+      setRepelStrength(saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10);
+      setLinkDistance(saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250);
+      setLinkStrength(saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1);
+      setCenterStrength(saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52);
       setColorMode(saved.colorMode ?? "single");
       setControlsOpen(saved.controlsOpen ?? true);
       setColorGroups(saved.colorGroups ?? []);
