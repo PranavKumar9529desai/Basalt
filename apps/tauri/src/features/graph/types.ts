@@ -22,6 +22,11 @@ export interface ViewTransform {
   oy: number;
 }
 
+/** Camera transform with optional fitted status for persistence gating. */
+export interface PersistableCamera extends ViewTransform {
+  fitted?: boolean;
+}
+
 /** Node metadata from the Rust graph snapshot. */
 export interface GraphNodeMeta {
   path: string;

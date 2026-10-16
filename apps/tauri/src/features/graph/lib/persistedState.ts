@@ -1,19 +1,13 @@
 // Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split).
 import { useEffect, useRef, useState } from "react";
 import type {
+  PersistableCamera,
   PersistedGraphState,
   PersistenceValues,
   ViewTransform,
 } from "../types";
+import { isDefaultCamera } from "./geometry";
 import type { Ref } from "./interactions";
-
-export function isDefaultCamera(camera: ViewTransform): boolean {
-  return camera.scale === 1 && camera.ox === 0 && camera.oy === 0;
-}
-
-export interface PersistableCamera extends ViewTransform {
-  fitted?: boolean;
-}
 
 export function buildPersistedState(
   values: PersistenceValues,
@@ -92,7 +86,11 @@ export function usePersistedGraphState(
   useEffect(() => {
     const saved = onRead(tabPath);
     if (saved && typeof saved === "object") {
-      onRestoreRef.current(saved as PersistedGraphState);
+      const state = saved as PersistedGraphState;
+      if (state.camera && isDefaultCamera(state.camera)) {
+        state.camera = undefined;
+      }
+      onRestoreRef.current(state);
     }
     setStateReady(true);
   }, [tabPath, onRead]);

@@ -12,6 +12,15 @@ export const LABEL_CAP = 1500; // skip labels above this many visible nodes
 const CENTER_SCALE = 2.2; // zoom level used when flying to a node
 export const ARROW_EDGE_CAP = 20000; // skip per-frame arrowheads past this many edges
 
+/** Test if a camera transform matches the uninitialized default (scale 1, offset 0, 0). */
+export function isDefaultCamera(camera: ViewTransform): boolean {
+  return (
+    Math.abs(camera.scale - 1) < 1e-4 &&
+    Math.abs(camera.ox) < 1e-2 &&
+    Math.abs(camera.oy) < 1e-2
+  );
+}
+
 /** World units -> screen CSS px. */
 export function toScreen(
   wx: number,

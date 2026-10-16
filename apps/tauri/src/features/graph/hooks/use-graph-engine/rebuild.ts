@@ -78,8 +78,10 @@ export function initRebuild(ctx: EngineContext): void {
       );
     }
     // Auto-fit the camera to the new active subset so filtered views (e.g. tag clicks)
-    // frame immediately at readable scale.
-    ctx.viewRef.current.fitted = map.length === 0;
+    // frame immediately at readable scale, but preserve an already restored/fitted camera.
+    if (!ctx.viewRef.current.fitted) {
+      ctx.viewRef.current.fitted = map.length === 0;
+    }
     // Rebuild renderer color + reset hover flags for the new subset.
     const renderer = ctx.rendererRef.current;
     if (!renderer) return;

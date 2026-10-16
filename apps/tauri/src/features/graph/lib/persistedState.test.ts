@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildPersistedState, isDefaultCamera } from "./persistedState";
+import { buildPersistedState } from "./persistedState";
+import { isDefaultCamera } from "./geometry";
 import type { PersistenceValues } from "../types";
 
 const mockValues: PersistenceValues = {
@@ -51,6 +52,9 @@ describe("buildPersistedState", () => {
 describe("isDefaultCamera", () => {
   it("returns true for uninitialized scale 1, ox 0, oy 0", () => {
     expect(isDefaultCamera({ scale: 1, ox: 0, oy: 0 })).toBe(true);
+  });
+  it("returns true for sub-pixel floating-point drift near default", () => {
+    expect(isDefaultCamera({ scale: 1.000001, ox: 0.00001, oy: -0.00002 })).toBe(true);
   });
 
   it("returns false when scale or offsets have moved", () => {
