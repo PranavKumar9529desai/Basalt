@@ -130,7 +130,7 @@
   --sat-graph-tag: var(--sat-state-success, #22c55e);
   --sat-graph-attachment: var(--sat-state-warning, #f59e0b);
   --sat-graph-unresolved: var(--sat-text-muted);
-  --sat-graph-edge: #64748b;
+  --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-hover-fill: var(--sat-accent-primary);
   --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-hover-edge: var(--sat-accent-primary);

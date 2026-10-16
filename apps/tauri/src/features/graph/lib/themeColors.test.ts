@@ -12,37 +12,40 @@ describe("themeColors resolution", () => {
     expect(noteSum).toBeGreaterThan(0.2);
   });
 
-  it("handles DOM canvas getComputedStyle resolution with fallback on black/empty", () => {
-    let fill = "#000";
-    const fakeCanvas = {
-      getContext: () => ({
-        get fillStyle() {
-          return fill;
+  it("handles DOM probe getComputedStyle resolution with fallback", () => {
+    let colorStyle = "";
+    const fakeProbe = {
+      style: {
+        display: "none",
+        get color() {
+          return colorStyle;
         },
-        set fillStyle(val: string) {
-          fill = val;
+        set color(val: string) {
+          colorStyle = val;
         },
-      }),
+      },
+      parentNode: {
+        removeChild: () => {},
+      },
+    };
+    const fakeDocElement = {
+      appendChild: () => {},
     };
     const origDoc = globalThis.document;
     const origGcs = globalThis.getComputedStyle;
     try {
       globalThis.document = {
-        createElement: () => fakeCanvas,
-        documentElement: {},
+        createElement: () => fakeProbe,
+        documentElement: fakeDocElement,
       } as unknown as Document;
       globalThis.getComputedStyle = (() => ({
-        getPropertyValue: (prop: string) => {
-          if (prop === "--sat-graph-edge") return "#64748b";
-          if (prop === "--sat-graph-node") return "#8a8f9e";
-          return "";
-        },
+        color: "rgb(100, 116, 139)",
       })) as unknown as typeof getComputedStyle;
 
       const colors = readThemeColors();
-      expect(colors.edge[0]).toBeCloseTo(0x64 / 255, 2);
-      expect(colors.edge[1]).toBeCloseTo(0x74 / 255, 2);
-      expect(colors.edge[2]).toBeCloseTo(0x8b / 255, 2);
+      expect(colors.edge[0]).toBeCloseTo(100 / 255, 2);
+      expect(colors.edge[1]).toBeCloseTo(116 / 255, 2);
+      expect(colors.edge[2]).toBeCloseTo(139 / 255, 2);
     } finally {
       globalThis.document = origDoc;
       globalThis.getComputedStyle = origGcs;

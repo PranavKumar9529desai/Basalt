@@ -94,10 +94,23 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       linkStrength: number;
       centerStrength: number;
     }) => {
-      ctx.workerRef.current?.postMessage({
-        action: "setParams",
-        ...forces,
-      });
+      if (ctx.simRef.current) {
+        const repel = 1000 * Math.pow(Math.max(0, forces.repelStrength) / 10, 3);
+        const dist = Math.max(10, forces.linkDistance);
+        const strength = Math.max(0, forces.linkStrength);
+        const gravity = Math.max(0, forces.centerStrength) * 0.01;
+        ctx.simRef.current.updateParams({
+          repulsion: repel,
+          springLength: dist,
+          springStrength: strength,
+          gravity,
+        });
+      } else {
+        ctx.workerRef.current?.postMessage({
+          action: "setParams",
+          ...forces,
+        });
+      }
       ctx.dirtyRef.current = true;
     },
     [],

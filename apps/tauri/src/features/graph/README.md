@@ -10,29 +10,13 @@
 
 The graph layout computation has two engines designed as a runtime fallback pair:
 
-```
-                          ┌────────────────────────┐
-                          │   use-graph-engine     │
-                          └───────────┬────────────┘
-                                      │
-                   Can GPU do float textures/blending?
-                     (GraphSim.isSupported(gl))
-                                     / \
-                               YES  /   \  NO (Software rasterizer / VM)
-                                   /     \
-    ┌─────────────────────────────▼─┐   ┌─▼───────────────────────────┐
-    │  PRIMARY: GraphSim (GPU)      │   │  FALLBACK: Rust WASM Worker │
-    │  - packages/graph/.../sim.ts  │   │  - crates/basalt-graph      │
-    │  - 100% on GPU in shaders     │   │  - graph_sim.wasm in worker │
-    │  - Stored in simTexture (VRAM)│   │  - Uploads to positionsTex  │
-    └─────────────────────────────┬─┘   └─┬───────────────────────────┘
-                                  │       │
-                                  ▼       ▼
-                       ┌─────────────────────────────┐
-                       │    GraphRenderer (WebGL2)   │
-                       │    - Packages/graph/renderer│
-                       │    - Single GPU draw call   │
-                       └─────────────────────────────┘
+```mermaid
+flowchart TD
+    Engine[use-graph-engine] --> Probe{GraphSim.isSupported}
+    Probe -->|Yes| Primary[PRIMARY: GraphSim on GPU]
+    Probe -->|No| Fallback[FALLBACK: Rust WASM Worker]
+    Primary -->|simTexture| Renderer[GraphRenderer WebGL2]
+    Fallback -->|positionsTex| Renderer
 ```
 
 1. **Primary: `GraphSim` (GPU Fragment Simulation)**:
@@ -65,8 +49,6 @@ The graph layout computation has two engines designed as a runtime fallback pair
 ---
 
 ## 3. Obsidian Visual & Mathematical Parity Ledger
-
-All constants match the recovered Obsidian bundle (`/home/pranav/Projects/obsidian-bundle-recovered/graph-view/graph-view.js`):
 
 | Property | Formula / Value | Source in Code |
 |---|---|---|

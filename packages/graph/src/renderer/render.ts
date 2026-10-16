@@ -252,7 +252,7 @@ export class FrameRenderer {
       const edgePosTexW = this.buffers.simSource
         ? this.buffers.simTextureW
         : this.buffers.positionsTexW;
-      if (this.progs.edgeTexelFetch && edgePosTex) {
+      if (this.progs.edgeTexelFetch && edgePosTex && edgePosTexW > 0) {
         gl.uniform1i(this.progs.uEdgePositions, 0);
         gl.uniform1f(this.progs.uEdgePositionsW, edgePosTexW);
         gl.activeTexture(gl.TEXTURE0);
