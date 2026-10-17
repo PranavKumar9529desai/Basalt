@@ -12,17 +12,29 @@ pub async fn search_content(
     options: Option<basalt_types::SearchOptions>,
 ) -> Result<SearchContentResult, AppError> {
     let session = state.session()?;
+    let seq = session.next_content_search_seq();
     let search_arc = std::sync::Arc::clone(&session.search);
+    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
     tauri::async_runtime::spawn_blocking(move || {
+        if session_for_thread.is_content_search_superseded(seq) {
+            return Ok(SearchContentResult {
+                total_hits: 0,
+                files: vec![],
+            });
+        }
         let search = search_arc.read();
         let search = search
             .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        let seq = search.next_search_seq();
-        Ok(search.search_content_with_options_and_seq(&query, limit, options, seq))
+        Ok(search.search_content_with_options_and_predicate(
+            &query,
+            limit,
+            options,
+            || session_for_thread.is_content_search_superseded(seq),
+        ))
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -36,16 +48,22 @@ pub async fn search_files(
     limit: Option<usize>,
 ) -> Result<Vec<FileResult>, AppError> {
     let session = state.session()?;
+    let seq = session.next_file_search_seq();
     let search_arc = std::sync::Arc::clone(&session.search);
+    let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(10);
 
     tauri::async_runtime::spawn_blocking(move || {
+        if session_for_thread.is_file_search_superseded(seq) {
+            return Ok(Vec::new());
+        }
         let search = search_arc.read();
         let search = search
             .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        let seq = search.next_search_seq();
-        Ok(search.search_files_with_seq(&query, limit, seq))
+        Ok(search.search_files_with_predicate(&query, limit, || {
+            session_for_thread.is_file_search_superseded(seq)
+        }))
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?

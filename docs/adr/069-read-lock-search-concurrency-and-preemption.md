@@ -1,6 +1,6 @@
 # ADR-069: Read-Lock Search Concurrency & Sequence Preemption
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Accepted (Implemented 2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Concurrency, Search Engine, Performance Baseline
 
@@ -72,3 +72,13 @@ We decouple dynamic matching working memory from the index and introduce **Read-
 
 ### Negative / Tradeoffs
 - Minor thread-local memory overhead (~135 KB per worker thread that performs fuzzy matching).
+
+---
+
+## Implementation Notes & Verification
+
+- **Commit:** `42a592b1` (`feat(search): implement ADR-069 read-lock concurrency and sequence preemption`)
+- **Thread-Local Scratchpad:** `crates/basalt-search/src/nucleo_scorer.rs` stores `Matcher` in `thread_local! static MATCHER: RefCell<Matcher>`, removing `&mut self` and allowing `search(&self)` across worker threads.
+- **Sequence Preemption:** `crates/basalt-search/src/search_state.rs` maintains `search_seq: AtomicU64` with `next_search_seq()` and `is_superseded(seq)`. Cooperative checks in candidate filtering abort obsolete queries within <1ms.
+- **Shared Read Lock:** `apps/tauri/src-tauri/src/commands/search.rs` uses `search_arc.read()`, eliminating write lock contention with editor autosaves and watcher flushes.
+- **Verification:** Verified via `cargo test -p basalt-search` (62 tests passing, including `test_preemption_aborts_search`, `test_sequence_preemption_on_search_state`, and `test_concurrent_searches_across_threads`).

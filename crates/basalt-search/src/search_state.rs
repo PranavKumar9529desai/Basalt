@@ -15,6 +15,8 @@ use basalt_types::{
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
 
+/// Monotonic query sequence token for cooperative search preemption (ADR-069).
+pub type SearchSeq = u64;
 /// How long the index may hold uncommitted in-memory updates before the
 /// next flush writes them to disk. Commits create a new tantivy segment
 /// and fsync — they must never run per autosave. Queries flush earlier
@@ -37,8 +39,10 @@ pub struct SearchState {
     pending: bool,
     /// When the last pending update was made.
     last_change: Option<Instant>,
-    /// Monotonically increasing search sequence for preemption (ADR-069).
-    search_seq: std::sync::atomic::AtomicU64,
+    /// Monotonically increasing file search sequence for Quick Switcher preemption (ADR-069).
+    file_search_seq: std::sync::atomic::AtomicU64,
+    /// Monotonically increasing content search sequence for Full-Text preemption (ADR-069).
+    content_search_seq: std::sync::atomic::AtomicU64,
 }
 
 /// The single place a file is turned into (indexed body, leaf kind) for
@@ -236,7 +240,8 @@ impl SearchState {
             nucleo,
             pending: false,
             last_change: None,
-            search_seq: std::sync::atomic::AtomicU64::new(0),
+            file_search_seq: std::sync::atomic::AtomicU64::new(0),
+            content_search_seq: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -319,21 +324,38 @@ impl SearchState {
         Ok(())
     }
 
-    /// Monotonically claim the next search sequence counter.
-    pub fn next_search_seq(&self) -> u64 {
-        self.search_seq
+    /// Monotonically claim the next file search sequence counter.
+    pub fn next_file_search_seq(&self) -> SearchSeq {
+        self.file_search_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             + 1
     }
 
-    /// Current search sequence number.
-    pub fn current_search_seq(&self) -> u64 {
-        self.search_seq.load(std::sync::atomic::Ordering::Relaxed)
+    /// Check whether this file search sequence is obsolete (a newer query started).
+    pub fn is_file_search_superseded(&self, seq: SearchSeq) -> bool {
+        self.file_search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
     }
 
-    /// Check whether this search sequence is obsolete (a newer query started).
-    pub fn is_superseded(&self, seq: u64) -> bool {
-        self.search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
+    /// Monotonically claim the next content search sequence counter.
+    pub fn next_content_search_seq(&self) -> SearchSeq {
+        self.content_search_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1
+    }
+
+    /// Check whether this content search sequence is obsolete (a newer query started).
+    pub fn is_content_search_superseded(&self, seq: SearchSeq) -> bool {
+        self.content_search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
+    }
+
+    /// Backward-compatible alias for file search sequence.
+    pub fn next_search_seq(&self) -> SearchSeq {
+        self.next_file_search_seq()
+    }
+
+    /// Backward-compatible alias for file search preemption check.
+    pub fn is_superseded(&self, seq: SearchSeq) -> bool {
+        self.is_file_search_superseded(seq)
     }
 
     /// BM25 full-text search. Builds line-level matches for the preview pane from
@@ -348,21 +370,7 @@ impl SearchState {
         limit: usize,
         opts: basalt_types::SearchOptions,
     ) -> SearchContentResult {
-        let (files, total_docs) = match self.tantivy.search_with_options(query, limit, opts) {
-            Ok(r) => r,
-            Err(e) => {
-                eprintln!("[search] tantivy error: {e}");
-                return SearchContentResult {
-                    total_hits: 0,
-                    files: vec![],
-                };
-            }
-        };
-
-        SearchContentResult {
-            total_hits: total_docs as u32,
-            files,
-        }
+        self.search_content_with_options_and_seq(query, limit, opts, SearchSeq::MAX)
     }
 
     /// BM25 full-text search with cooperative sequence preemption (ADR-069).
@@ -371,9 +379,22 @@ impl SearchState {
         query: &str,
         limit: usize,
         opts: basalt_types::SearchOptions,
-        seq: u64,
+        seq: SearchSeq,
     ) -> SearchContentResult {
-        if self.is_superseded(seq) {
+        self.search_content_with_options_and_predicate(query, limit, opts, || {
+            self.is_content_search_superseded(seq)
+        })
+    }
+
+    /// BM25 full-text search with arbitrary cooperative preemption predicate.
+    pub fn search_content_with_options_and_predicate(
+        &self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        is_superseded: impl Fn() -> bool,
+    ) -> SearchContentResult {
+        if is_superseded() {
             return SearchContentResult {
                 total_hits: 0,
                 files: vec![],
@@ -390,7 +411,7 @@ impl SearchState {
             }
         };
 
-        if self.is_superseded(seq) {
+        if is_superseded() {
             return SearchContentResult {
                 total_hits: 0,
                 files: vec![],
@@ -410,10 +431,20 @@ impl SearchState {
     }
 
     /// Fuzzy file-name search via Nucleo with cooperative sequence preemption (ADR-069).
-    pub fn search_files_with_seq(&self, query: &str, limit: usize, seq: u64) -> Vec<FileResult> {
-        self.nucleo
-            .search_with_preemption(query, limit, || self.is_superseded(seq))
+    pub fn search_files_with_seq(&self, query: &str, limit: usize, seq: SearchSeq) -> Vec<FileResult> {
+        self.search_files_with_predicate(query, limit, || self.is_file_search_superseded(seq))
     }
+
+    /// Fuzzy file-name search via Nucleo with arbitrary cooperative preemption predicate.
+    pub fn search_files_with_predicate(
+        &self,
+        query: &str,
+        limit: usize,
+        is_superseded: impl Fn() -> bool,
+    ) -> Vec<FileResult> {
+        self.nucleo.search_with_preemption(query, limit, is_superseded)
+    }
+
     /// Index or re-index a canonical vault-relative note path after it is created or saved.
     /// Extracts inline #tags from content automatically. Does NOT commit — callers must
     /// call `commit()` after batching updates.
