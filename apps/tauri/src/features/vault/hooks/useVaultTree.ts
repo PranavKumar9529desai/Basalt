@@ -4,7 +4,7 @@ import type { FlatTreeNode, OptimisticTreeAction } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
-import { segmentsOf } from "@workspace/ui";
+import { useVaultTreeStore } from "../store";
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -83,16 +83,23 @@ export function useVaultTree(
     }
   }, [initialSortOrder]);
 
-  const [treeNodes, setTreeNodes] = useState<FlatTreeNode[]>(initialTree);
-  const [openFolders, setOpenFolders] = useState<Set<string>>(() => {
-    if (initialOpenFolders instanceof Set) return initialOpenFolders;
-    if (Array.isArray(initialOpenFolders)) return new Set(initialOpenFolders);
-    return new Set();
-  });
-  useEffect(() => {
-    if (initialTree.length === 0 && treeNodes.length === 0) return;
-    setTreeNodes(initialTree);
-  }, [initialTree, treeNodes.length]);
+  const treeNodes = useVaultTreeStore((s) => s.treeNodes);
+  const openFolders = useVaultTreeStore((s) => s.openFolders);
+  const setTreeNodes = useVaultTreeStore((s) => s.setTreeNodes);
+  const setOpenFolders = useVaultTreeStore((s) => s.setOpenFolders);
+  const toggleFolderStore = useVaultTreeStore((s) => s.toggleFolder);
+  const openFolderStore = useVaultTreeStore((s) => s.openFolder);
+
+  const didInitRef = useRef(false);
+  if (!didInitRef.current) {
+    didInitRef.current = true;
+    if (initialTree.length > 0 && treeNodes.length === 0) {
+      useVaultTreeStore.getState().setTreeNodes(initialTree);
+    }
+    if (initialOpenFolders && openFolders.size === 0) {
+      useVaultTreeStore.getState().setOpenFolders(initialOpenFolders);
+    }
+  }
 
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
@@ -149,7 +156,7 @@ export function useVaultTree(
       optimisticTreeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
     );
     setOpenFolders(all);
-  }, [optimisticTreeNodes]);
+  }, [optimisticTreeNodes, setOpenFolders]);
 
   const applyOptimisticAction = useCallback(
     (action: OptimisticTreeAction) => {
@@ -162,38 +169,15 @@ export function useVaultTree(
 
   const collapseAll = useCallback(() => {
     setOpenFolders(new Set());
-  }, []);
+  }, [setOpenFolders]);
 
-  // Clean set toggle: closing a parent folder automatically hides all
-  // descendants via depth-bounded skipping while preserving the expanded
-  // state of nested subfolders when the parent is reopened (ADR-071).
   const toggleFolder = useCallback((relPath: string) => {
-    setOpenFolders((prev) => {
-      const next = new Set(prev);
-      if (next.has(relPath)) {
-        next.delete(relPath);
-      } else {
-        next.add(relPath);
-      }
-      return next;
-    });
-  }, []);
+    toggleFolderStore(relPath);
+  }, [toggleFolderStore]);
 
-  // Open a folder and all ancestors — used by backlinks, quick-open, and
-  // folder reveal, all of which need the full ancestor chain visible.
   const openFolder = useCallback((relPath: string) => {
-    if (!relPath) return;
-    const parts = segmentsOf(relPath);
-    setOpenFolders((prev) => {
-      const next = new Set(prev);
-      let acc = "";
-      for (const part of parts) {
-        acc = acc ? `${acc}/${part}` : part;
-        next.add(acc);
-      }
-      return next;
-    });
-  }, []);
+    openFolderStore(relPath);
+  }, [openFolderStore]);
 
   const refreshTree = useCallback(async () => {
     if (refreshInFlightRef.current) {
@@ -226,7 +210,7 @@ export function useVaultTree(
         refreshInFlightRef.current = null;
       }
     }
-  }, []);
+  }, [setTreeNodes]);
 
 
   return {

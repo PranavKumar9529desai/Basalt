@@ -35,7 +35,7 @@ function useWorkspaceState(
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
   useAppEvent("vault:stage", () => {
-    if (initialTree.length > 0) return;
+    if (initialTree.length > 0 || treeNodes.length > 0) return;
     void refreshTree();
   });
 

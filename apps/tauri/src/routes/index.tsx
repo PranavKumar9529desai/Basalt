@@ -8,7 +8,7 @@ import {
   prefetchEditorChunk,
   shouldPrefetchEditor,
 } from "../app-shell";
-import { decodeBinaryTree } from "../features/vault";
+import { decodeBinaryTree, useVaultTreeStore } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
 export interface LoaderData {
@@ -25,11 +25,10 @@ export interface LoaderData {
 async function loadTreeSeed(): Promise<FlatTreeNode[]> {
   try {
     const raw = await invoke<ArrayBuffer>("get_vault_tree");
-    return decodeBinaryTree(raw);
+    const tree = decodeBinaryTree(raw);
+    useVaultTreeStore.getState().setTreeNodes(tree);
+    return tree;
   } catch {
-    // No vault set / IPC failure — the seed stays empty and useVaultTree's
-    // `vault::stage` listener hydrates once the boot lane publishes the bytes
-    // (ADR-054: state, not a timer).
     return [];
   }
 }

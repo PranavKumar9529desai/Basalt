@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type {
+  FlatTreeNode,
   IndexingCompletePayload,
   IndexingProgressPayload,
 } from "./types";
@@ -104,4 +105,56 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
       dismissTimer: null,
     });
   },
+}));
+
+export interface VaultTreeState {
+  treeNodes: FlatTreeNode[];
+  isTreeLoaded: boolean;
+  openFolders: Set<string>;
+  setTreeNodes: (nodes: FlatTreeNode[]) => void;
+  setOpenFolders: (folders: string[] | Set<string>) => void;
+  toggleFolder: (path: string) => void;
+  openFolder: (path: string) => void;
+  resetTree: () => void;
+}
+
+export const useVaultTreeStore = create<VaultTreeState>((set) => ({
+  treeNodes: [],
+  isTreeLoaded: false,
+  openFolders: new Set<string>(),
+
+  setTreeNodes: (treeNodes) => set({ treeNodes, isTreeLoaded: true }),
+
+  setOpenFolders: (folders) =>
+    set({
+      openFolders:
+        folders instanceof Set ? folders : new Set(folders),
+    }),
+
+  toggleFolder: (path) =>
+    set((state) => {
+      const next = new Set(state.openFolders);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return { openFolders: next };
+    }),
+
+  openFolder: (path) =>
+    set((state) => {
+      if (!path) return state;
+      const parts = path.split("/").filter(Boolean);
+      const next = new Set(state.openFolders);
+      let acc = "";
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        next.add(acc);
+      }
+      return { openFolders: next };
+    }),
+
+  resetTree: () =>
+    set({ treeNodes: [], isTreeLoaded: false, openFolders: new Set() }),
 }));

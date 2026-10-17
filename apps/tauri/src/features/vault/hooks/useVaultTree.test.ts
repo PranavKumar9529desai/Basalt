@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import { useVaultTree } from "./useVaultTree";
+import { useVaultTreeStore } from "../store";
 import type { FlatTreeNode } from "../types";
 import { NESTED_TEST_TREE } from "../lib/visibleNodes.test";
 
@@ -16,6 +17,10 @@ vi.mock("../lib/binaryTree", () => ({
 const invokeMock = vi.mocked(invoke);
 const EMPTY_TREE: FlatTreeNode[] = [];
 describe("useVaultTree refreshTree", () => {
+  beforeEach(() => {
+    useVaultTreeStore.getState().resetTree();
+  });
+
   beforeEach(() => {
     invokeMock.mockReset().mockResolvedValue(new ArrayBuffer(0));
   });
@@ -30,9 +35,20 @@ describe("useVaultTree refreshTree", () => {
 
     expect(invokeMock).toHaveBeenCalledWith("get_vault_tree");
   });
+  it("retains nodes when setTreeNodes is called after initial empty tree", () => {
+    const { result } = renderHook(() => useVaultTree(EMPTY_TREE));
+    act(() => {
+      result.current.setTreeNodes(NESTED_TEST_TREE);
+    });
+    expect(result.current.treeNodes).toEqual(NESTED_TEST_TREE);
+  });
 });
 
 describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => {
+
+  beforeEach(() => {
+    useVaultTreeStore.getState().resetTree();
+  });
 
   it("shows only depth-0 nodes when all folders are closed", () => {
     const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
@@ -102,6 +118,10 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
       "root.md",
     ]);
   });
+  beforeEach(() => {
+    useVaultTreeStore.getState().resetTree();
+  });
+
 });
 
 describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {

@@ -8,7 +8,9 @@ export { FileRecoveryModal } from "./components/FileRecoveryModal";
 export {
   useVaultModalStore,
   useIndexingStore,
+  useVaultTreeStore,
   type IndexingState,
+  type VaultTreeState,
 } from "./store";
 export { VaultSwitcherModal } from "./components/VaultSwitcherModal";
 export { useFileRecovery } from "./hooks/useFileRecovery";

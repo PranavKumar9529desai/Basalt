@@ -1,4 +1,4 @@
-import type { BootResult } from "../../features/vault";
+import { type BootResult, useVaultTreeStore } from "../../features/vault";
 import { initSettings } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
 import { initWorkspaceSnapshot } from "../workspacePersistence";
@@ -41,4 +41,9 @@ export function bootstrapSession(boot: BootResult): void {
 
   // 6. Update session path on the event bridge
   appEventBridge.setSession(boot.vault_path);
+
+  // 7. Initialize open folders in vault tree store
+  if (boot.workspace?.treeExpandedFolders) {
+    useVaultTreeStore.getState().setOpenFolders(boot.workspace.treeExpandedFolders);
+  }
 }

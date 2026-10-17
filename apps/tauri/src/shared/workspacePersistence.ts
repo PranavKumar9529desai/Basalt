@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
 import { useRecentsStore, useTabsStore } from "../features/tabs";
 import { useTemplatePickerStore } from "../features/templates";
+import { useVaultTreeStore } from "../features/vault";
 import type { WorkspaceSnapshot } from "../features/vault/types";
 import type { PersistedGraphState } from "../features/graph/types";
 
@@ -24,6 +25,13 @@ export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
 
 useRecentsStore.subscribe(() => {
   triggerWorkspaceSave();
+});
+
+useVaultTreeStore.subscribe((state, prev) => {
+  if (state.openFolders !== prev.openFolders) {
+    currentTreeExpandedFolders = Array.from(state.openFolders);
+    triggerWorkspaceSave();
+  }
 });
 
 export function setWorkspaceTreeExpandedFolders(folders: string[]): void {
