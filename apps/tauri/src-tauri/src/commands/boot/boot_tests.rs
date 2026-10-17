@@ -167,6 +167,7 @@ fn stale_generation_tree_bytes_are_not_served() {
     assert_eq!(state.cached_tree_bytes("/vault"), None);
 
     state.publish_tree_bytes(&token1, "/vault", vec![8]);
+    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![8]));
 }
 
 #[test]

@@ -36,10 +36,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // newer lane.
     let token = state.generation_token();
     let generation = token.id();
-    // a second concurrent `boot` invoke waits on this lane instead of
-    // computing alongside it (the old PREBOOT mutex serialized them). The
-    // preboot lane already claimed; the same-generation claim is idempotent,
-    // and a superseded claim is a no-op whose result the guards below drop.
+    // Claim the stage so a second concurrent `boot` invoke waits on this lane
+    // instead of computing alongside it (the old PREBOOT mutex serialized them).
     state.claim_booting(generation);
 
     let t = Instant::now();
@@ -47,6 +45,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     phase(&mut timings, "rust:load_config", t);
 
     if token.is_stale() {
+        phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
 
@@ -81,6 +80,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // generation between the first check and the first state write must not be
     // clobbered by the writes below.
     if token.is_stale() {
+        phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
 
@@ -169,6 +169,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // stop this pipeline before it spawns its loader next to the newer
     // vault's.
     if token.is_stale() {
+        phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
 

@@ -32,6 +32,9 @@ pub(super) fn spawn_background_cache_load(
         .name("cache-loader".into())
         .spawn(move || {
             let state = app.state::<AppState>();
+            if token.is_stale() {
+                return;
+            }
             let t = Instant::now();
             match crate::cache::load_cached_vault(&vault_path, &state, &app) {
                 Ok((note_count, known_mtimes)) => {
@@ -76,6 +79,9 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_ready(token.id(), boot);
                 }
                 Err(e) => {
+                    if token.is_stale() {
+                        return;
+                    }
                     eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
                     let tree = fast_scan_flat_tree(Path::new(&vault_path));
                     let paths: Vec<String> = tree
