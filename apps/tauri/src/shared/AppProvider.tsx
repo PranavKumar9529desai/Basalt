@@ -17,6 +17,7 @@ import {
 } from "react";
 import { setWorkspaceTreeExpandedFolders } from "./workspacePersistence";
 import { startDeletedFilePurgeScheduler } from "./deletedFilePurge";
+import { useAppEvent } from "./events";
 
 function useWorkspaceState(
   vaultPath: string,
@@ -33,6 +34,20 @@ function useWorkspaceState(
   );
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
+  useAppEvent("vault:stage", () => {
+    if (initialTree.length > 0) return;
+    void refreshTree();
+  });
+
+  useAppEvent("vault:files-changed", (batch) => {
+    if (batch.needsTreeRefresh) {
+      void refreshTree();
+    }
+  });
+
+  useAppEvent("vault:indexing-complete", () => {
+    void refreshTree();
+  });
 
   const activeNote = useActiveNoteStore((s) => s.activeNote);
   const activeNoteBacklinks = useActiveNoteStore((s) => s.activeNoteBacklinks);

@@ -1,8 +1,7 @@
 import { Badge } from "@workspace/ui/components/ui/badge";
 import type { ViewProps } from "@workspace/views";
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import type { PluginEventMessage } from "../features/plugins/types";
+import { pluginEventBus, parsePluginPayload } from "../features/plugins";
 
 export interface PluginLeafHostProps extends ViewProps {
   leafType: string;
@@ -24,33 +23,24 @@ export function PluginLeafHost({
   const [data, setData] = useState<unknown | null>(null);
 
   useEffect(() => {
-    let unlistenFn: (() => void) | null = null;
-    const channel1 = `${pluginId}:leaf:${leafType}`;
-    const channel2 = `${pluginId}:leaf:${tab.id}`;
-    const channel3 = `${pluginId}:state`;
+    const handlePayload = (payload: unknown) => {
+      setData(parsePluginPayload(payload));
+    };
 
-    listen<PluginEventMessage>("plugin://event", (event) => {
-      if (event.payload.pluginId === pluginId) {
-        if (
-          event.payload.name === channel1 ||
-          event.payload.name === channel2 ||
-          event.payload.name === channel3
-        ) {
-          try {
-            setData(JSON.parse(event.payload.payload));
-          } catch {
-            setData(event.payload.payload);
-          }
-        }
-      }
-    })
-      .then((unlisten) => {
-        unlistenFn = unlisten;
-      })
-      .catch(() => {});
+    const unsub1 = pluginEventBus.on(
+      `${pluginId}:leaf:${leafType}`,
+      handlePayload,
+    );
+    const unsub2 = pluginEventBus.on(
+      `${pluginId}:leaf:${tab.id}`,
+      handlePayload,
+    );
+    const unsub3 = pluginEventBus.on(`${pluginId}:state`, handlePayload);
 
     return () => {
-      if (unlistenFn) unlistenFn();
+      unsub1();
+      unsub2();
+      unsub3();
     };
   }, [pluginId, leafType, tab.id]);
 

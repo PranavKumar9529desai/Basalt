@@ -1,12 +1,10 @@
 import type { ViewProps } from "@workspace/views";
 import { normalizePath } from "@workspace/ui";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
-import type { PluginEventMessage } from "../features/plugins/types";
 import { useTabsStore } from "../features/tabs";
 import { ensureMediaServerUrl, isLinux, mediaUrlForMemo } from "./mediaServer";
-import { pluginEventBus } from "./pluginEventBus";
+import { pluginEventBus } from "../features/plugins";
 
 export interface PluginIframeLeafProps extends ViewProps {
   leafType: string;
@@ -134,22 +132,27 @@ export function PluginIframeLeaf({
       `${pluginId}:leaf:${tab.id}`,
       `${pluginId}:state`,
     ];
-    const unlistenTauri = listen<PluginEventMessage>(
-      "plugin://event",
-      (event) => {
-        if (event.payload.pluginId !== pluginId) return;
-        if (!channels.includes(event.payload.name)) return;
-        // Mirror into the local bus (devtools / co-mounted hosts) and the frame.
-        pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
-        post({
-          kind: "basalt:event",
-          name: event.payload.name,
-          payload: event.payload.payload,
-        });
-      },
-    )
-      .then((unlisten) => unlisten)
-      .catch(() => () => {});
+    const unsub1 = pluginEventBus.on(channels[0], (payload) => {
+      post({
+        kind: "basalt:event",
+        name: channels[0],
+        payload,
+      });
+    });
+    const unsub2 = pluginEventBus.on(channels[1], (payload) => {
+      post({
+        kind: "basalt:event",
+        name: channels[1],
+        payload,
+      });
+    });
+    const unsub3 = pluginEventBus.on(channels[2], (payload) => {
+      post({
+        kind: "basalt:event",
+        name: channels[2],
+        payload,
+      });
+    });
 
     // Iframe → host: guest-bound emits ride the existing webview→host bridge.
     const onMessage = (ev: MessageEvent) => {
@@ -219,14 +222,12 @@ export function PluginIframeLeaf({
     });
     observer.observe(document.documentElement, { attributes: true });
 
-    let cleanup: (() => void) | null = null;
-    void unlistenTauri.then((unlisten) => {
-      cleanup = unlisten;
-    });
     return () => {
       window.removeEventListener("message", onMessage);
       observer.disconnect();
-      cleanup?.();
+      unsub1();
+      unsub2();
+      unsub3();
     };
   }, [pluginId, leafType, tab.id]);
 

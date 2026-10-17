@@ -2,7 +2,6 @@
 // IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import {
   decodeBinaryGraphSnapshot,
   snapshotToGraphData,
@@ -109,7 +108,7 @@ export function initLoader(ctx: EngineContext): Loader {
 
   let refreshTimer = 0;
   void loadSnapshot();
-  const unlisten = listen("vault://batch-file-changed", () => {
+  const unlisten = ctx.onFileChanged?.(() => {
     window.clearTimeout(refreshTimer);
     refreshTimer = window.setTimeout(() => {
       ctx.setLoaded(false);
@@ -121,7 +120,7 @@ export function initLoader(ctx: EngineContext): Loader {
     destroy: () => {
       worker?.terminate();
       window.clearTimeout(refreshTimer);
-      void unlisten.then((dispose) => dispose());
+      unlisten?.();
       ctx.simRef.current?.dispose();
       ctx.simRef.current = null;
     },

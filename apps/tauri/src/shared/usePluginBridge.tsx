@@ -19,11 +19,11 @@ import {
   type PluginRibbonRegistration,
   type PluginStatusBarRegistration,
   type PluginViewRegistration,
+  pluginEventBus,
 } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { PluginIframeLeaf } from "./PluginIframeLeaf";
 import { PluginLeafHost } from "./PluginLeafHost";
-import { pluginEventBus } from "./pluginEventBus";
 
 /**
  * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-048, ADR-049).

@@ -136,7 +136,12 @@ export function Graph({ tab }: ViewProps) {
     syncCamera,
     closeMenu,
     updateForces,
-  } = useGraphEngine({ openNoteRef, setQuery, controls: controlsRef });
+  } = useGraphEngine({
+    openNoteRef,
+    setQuery,
+    controls: controlsRef,
+    onFileChanged: services.onFileChanged,
+  });
 
   usePersistedGraphState(
     tab.path,

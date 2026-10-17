@@ -1,5 +1,4 @@
 import { EditorView } from "@codemirror/view";
-import { listen } from "@tauri-apps/api/event";
 import {
   type ContextMenuState,
   clearEditorCaches,
@@ -9,7 +8,7 @@ import {
 import { useKeybindingService } from "@workspace/keybindings";
 import { type ViewProps, useViewServices } from "@workspace/views";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BatchFileChangeEvent } from "../../vault/types";
+
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
 import {
@@ -153,69 +152,53 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // content diff remains the only arbiter (vim FileChangedShell model):
   // duplicate OS events, marker misses, or no-op touches must never surface
   // as conflicts or destroy undo history.
-  //   disk == doc        → echo / no-op → ignore
   useEffect(() => {
-    const unlistenPromise = listen<BatchFileChangeEvent>(
-      "vault://batch-file-changed",
-      async (event) => {
-        const { changes } = event.payload;
-        if (!changes || changes.length === 0) return;
+    if (!servicesRef.current.onFileChanged) return;
+    return servicesRef.current.onFileChanged(async (batch) => {
+      clearEditorCaches();
+      refreshBlockWidgets();
+      if (viewRef.current) requestPreviewRebuild(viewRef.current);
 
-        // Any external vault change can alter DQL + task query results
-        // regardless of which file changed — drop the vault-data widget caches
-        // and refresh widgets once per batch.
-        clearEditorCaches();
-        refreshBlockWidgets();
-        if (viewRef.current) requestPreviewRebuild(viewRef.current);
+      const active = tabRef.current;
+      if (!active || !batch.paths.has(active.path)) return;
 
-        const active = tabRef.current;
-        if (!active) return;
+      const change = batch.changes.find((c) => c.path === active.path);
+      if (!change) return;
 
-        const matchingChange = changes.find((c) => c.path === active.path);
-        if (!matchingChange) return;
+      if (change.kind === "deleted") {
+        ioRef.current.setStatus("! The open file was deleted from disk.");
+        io.setSaveStatus("conflict");
+        return;
+      }
 
-        const { path: changedPath, kind } = matchingChange;
+      let diskText: string;
+      try {
+        diskText = await ioRef.current.readFile(active.path);
+      } catch (err) {
+        console.error("[EditorView] reconcile read failed:", err);
+        return;
+      }
 
-        if (kind === "deleted") {
-          ioRef.current.setStatus("! The open file was deleted from disk.");
-          io.setSaveStatus("conflict");
-          return;
-        }
+      const currentDoc = controller.getCachedDocText(active.id);
+      const action = decideReconcileAction(
+        currentDoc,
+        diskText,
+        controller.isDirty(active.id),
+      );
 
-        let diskText: string;
-        try {
-          diskText = await ioRef.current.readFile(changedPath);
-        } catch (err) {
-          console.error("[EditorView] reconcile read failed:", err);
-          return;
-        }
-
-        const currentDoc = controller.getCachedDocText(active.id);
-        const action = decideReconcileAction(
-          currentDoc,
-          diskText,
-          controller.isDirty(active.id),
+      if (action === "ignore") return;
+      if (action === "conflict") {
+        setConflict(true);
+        ioRef.current.setStatus(
+          "! File changed externally. Save or discard your changes.",
         );
-
-        if (action === "ignore") return;
-        if (action === "conflict") {
-          setConflict(true);
-          ioRef.current.setStatus(
-            "! File changed externally. Save or discard your changes.",
-          );
-          return;
-        }
-        // clean → reload from disk (the controller resets save status).
-        await controller.reloadActiveFromDisk();
-        setConflict(false);
-      },
-    );
-
-    return () => {
-      // If listen() itself rejected there is nothing to unlisten.
-      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
-    };
-  }, [controller, tabRef, ioRef, io, viewRef]);
+        return;
+      }
+      // clean → reload from disk (the controller resets save status).
+      await controller.reloadActiveFromDisk();
+      setConflict(false);
+    });
+  }, [controller, tabRef, ioRef, io, viewRef, servicesRef]);
 
   const handleKeepMine = useCallback(() => {
     const t = tabRef.current;

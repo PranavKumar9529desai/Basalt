@@ -7,13 +7,13 @@ import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
 import { resolveViewType } from "./resolveViewType";
-import { usePluginsStore } from "../features/plugins";
+import { usePluginsStore, pluginEventBus } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
 import { getSetting } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
-import { pluginEventBus } from "./pluginEventBus";
+import { appEventBridge } from "./events";
 import type { FlatTreeNode } from "../features/vault";
 import { mediaUrlForMemo } from "./mediaServer";
 import { getWorkspaceGraphState, setWorkspaceGraphState } from "./workspacePersistence";
@@ -142,6 +142,8 @@ export function useViewServices(ws: AppContextValue): ViewServices {
       getOpenTabPaths,
       getTabInfo,
       onTabStructureChanged,
+      onFileChanged: (handler) =>
+        appEventBridge.subscribe("vault:files-changed", handler),
       getGraphState: getWorkspaceGraphState,
       persistGraphState: setWorkspaceGraphState,
       openPinned,

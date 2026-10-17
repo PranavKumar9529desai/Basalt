@@ -5,7 +5,11 @@ export { VaultSplash } from "./components/VaultSplash";
 export { CreateVaultDialog } from "./components/CreateVaultDialog";
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
 export { FileRecoveryModal } from "./components/FileRecoveryModal";
-export { useVaultModalStore } from "./store";
+export {
+  useVaultModalStore,
+  useIndexingStore,
+  type IndexingState,
+} from "./store";
 export { VaultSwitcherModal } from "./components/VaultSwitcherModal";
 export { useFileRecovery } from "./hooks/useFileRecovery";
 export { useVaultSwitcher } from "./hooks/useVaultSwitcher";

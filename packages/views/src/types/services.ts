@@ -1,5 +1,17 @@
 import type { TaskRowActionFn } from "@workspace/editor";
 import type { PastedImageData, RenameResult } from "./view-props";
+export interface FileChangeItem {
+  path: string;
+  kind: "created" | "modified" | "deleted";
+  needsTreeRefresh: boolean;
+}
+
+export interface FileChangeBatch {
+  paths: Set<string>;
+  changes: FileChangeItem[];
+  needsTreeRefresh: boolean;
+}
+
 
 export interface ViewLinkTarget {
   type: "note" | "folder";
@@ -28,6 +40,8 @@ export interface ViewServices {
   getTabInfo: (tabId: string) => { path: string; title: string } | null;
   /** Fires after structural tab mutations (open/close/pin/rename). */
   onTabStructureChanged: (cb: () => void) => () => void;
+  /** Fires when files change on disk (ADR-078 coalesced micro-batch). */
+  onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
   /** Persist one graph tab's view state in the workspace snapshot. */
   persistGraphState: (tabPath: string, state: unknown | null) => void;
   /** Read one graph tab's state from the boot-hydrated workspace snapshot. */

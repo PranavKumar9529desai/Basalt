@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
-import type { BatchFileChangeEvent, BootStageEvent, FlatTreeNode, OptimisticTreeAction } from "../types";
+import type { FlatTreeNode, OptimisticTreeAction } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
@@ -91,10 +90,10 @@ export function useVaultTree(
     return new Set();
   });
   useEffect(() => {
+    if (initialTree.length === 0 && treeNodes.length === 0) return;
     setTreeNodes(initialTree);
-  }, [initialTree]);
+  }, [initialTree, treeNodes.length]);
 
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
   const isInitialMountRef = useRef(true);
@@ -229,65 +228,6 @@ export function useVaultTree(
     }
   }, []);
 
-  // ADR-054: hydrate from the boot stage. The route loader already seeds the
-  // tree on warm / vault-switch boots (it decodes the published bytes in
-  // parallel with `boot`), so this only covers the empty-seed case — a cold
-  // vault whose bytes land after the loader resolved, or a vault whose loader
-  // lane outlives first paint. `Ready` means "the tree bytes for this
-  // generation are published", so the refresh below serves bytes, never a disk
-  // walk on the IPC thread. The stage is re-readable state: a transition that
-  // lands before this listener exists is covered by the loader seed, and
-  // Rust's generation check makes a stale `Ready` structurally unservable.
-  useEffect(() => {
-    const unlistenPromise = listen<BootStageEvent>("vault::stage", () => {
-      // A ready stage means the tree bytes for the current generation are
-      // published; the loader seed covers the warm/vault-switch boots, so
-      // hydrate only when it did not.
-      if (initialTree.length > 0) return;
-      void refreshTree();
-    });
-
-    return () => {
-      // If listen() itself rejected there is nothing to unlisten.
-      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
-    };
-  }, [initialTree, refreshTree]);
-
-  useEffect(() => {
-    const unlistenPromise = listen<BatchFileChangeEvent>(
-      "vault://batch-file-changed",
-      (event) => {
-        if (event.payload.needsTreeRefresh) {
-          if (refreshTimerRef.current !== null) return;
-          refreshTimerRef.current = setTimeout(() => {
-            refreshTimerRef.current = null;
-            void refreshTree();
-          }, 50);
-        }
-      },
-    );
-
-    return () => {
-      if (refreshTimerRef.current !== null) {
-        clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = null;
-      }
-      // If listen() itself rejected there is nothing to unlisten.
-      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
-    };
-  }, [refreshTree]);
-
-  // Refresh tree when initial cold-boot background indexing completes, so
-  // newly classified leaf kinds (kanban, calendar, drawing) are populated.
-  useEffect(() => {
-    const unlistenPromise = listen("vault://indexing-complete", () => {
-      void refreshTree();
-    });
-
-    return () => {
-      unlistenPromise.then((unlisten) => unlisten()).catch(() => {});
-    };
-  }, [refreshTree]);
 
   return {
     treeNodes: sortedTreeNodes,

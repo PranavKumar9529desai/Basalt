@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import React from "react";
@@ -10,6 +9,7 @@ import "@workspace/ui/styles/editor.css";
 import { ThemeProvider } from "./app-shell/ThemeProvider";
 import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";
+import { appEventBridge } from "./shared/events";
 
 // TTI: first executable mark. Note: ES module imports hoist above this, so
 // bundle-eval cost before this line is not captured — acceptable; the
@@ -25,7 +25,8 @@ ttiMark("js_entry");
 const currentWindow = getCurrentWindow();
 void currentWindow.show();
 
-void listen<void>("app://instance-focus", () => {
+void appEventBridge.init(null);
+appEventBridge.subscribe("app:focus", () => {
   void currentWindow.show();
   void currentWindow.setFocus();
 });
