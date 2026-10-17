@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
+import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { segmentsOf } from "@workspace/ui";
 
 export interface UseVaultTreeReturn {
@@ -22,8 +23,8 @@ export interface UseVaultTreeReturn {
 
   /**
    * Toggle a folder open/closed.
-   * Closing a folder also recursively removes all of its descendant
-   * folders from `openFolders` so the visibility check stays correct.
+   * Descendants are dynamically hidden via depth-bounded skipping; closing
+   * a folder preserves the expansion state of its nested subfolders (ADR-071).
    */
   toggleFolder: (relPath: string) => void;
 
@@ -105,28 +106,9 @@ export function useVaultTree(
     return sortFlatTree(treeNodes, sortOrder);
   }, [treeNodes, sortOrder]);
 
-  // ADR-071: Depth-Bounded Pre-Order DFS Skip Traversal.
-  // Because sortedTreeNodes is a strict pre-order DFS array, all recursive
-  // descendants of a folder at depth `d` immediately follow it and strictly
-  // have `depth > d`. If a folder is closed, we skip its entire contiguous
-  // descendant block in O(1) without any string scanning or heap allocations.
+  // Depth-bounded pre-order DFS skip traversal (ADR-071).
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
-    const visible: FlatTreeNode[] = [];
-    const len = sortedTreeNodes.length;
-
-    for (let i = 0; i < len; i++) {
-      const node = sortedTreeNodes[i]!;
-      visible.push(node);
-
-      // If a folder is closed, skip its entire contiguous descendant block:
-      if (node.kind === "folder" && !openFolders.has(node.path)) {
-        const folderDepth = node.depth;
-        while (i + 1 < len && sortedTreeNodes[i + 1]!.depth > folderDepth) {
-          i++;
-        }
-      }
-    }
-    return visible;
+    return filterVisibleTreeNodes(sortedTreeNodes, openFolders);
   }, [sortedTreeNodes, openFolders]);
 
   const expandAll = useCallback(() => {
