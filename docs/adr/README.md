@@ -66,6 +66,18 @@ the full ADR only for rationale, alternatives, and consequences.
 | [062](062-nested-palette-commands-and-quickpick.md)        | Declarative nested command steps & QuickPick architecture: headless services, declarative step registry |
 | [063](063-atomic-write-choke-point-contract.md)        | Atomic write choke-point: marker before I/O → disk write → index upsert → rollback |
 | [064](064-workspace-root-switch-lifecycle.md)          | Workspace root switch lifecycle: clean state teardown, non-blocking watcher, AppProvider key remount |
+| [065](065-core-architectural-primitives-and-vault-session.md) | Core architectural primitives: VaultSession container, pointer-swap RCU & GenerationToken |
+| [066](066-multi-pane-document-synchronization.md)      | Multi-pane document authority: native CM6 transaction forwarding via editorControllerRegistry |
+| [067](067-in-memory-config-cache-and-autosave-latency.md) | In-memory ConfigCache: parking_lot::RwLock on AppState eliminates 300ms autosave disk I/O |
+| [068](068-bounded-media-server-pool-and-socket-timeouts.md) | Bounded MediaServerPool: socket timeouts prevent video deadlocks, LRU eliminates 100+ syscalls |
+| [069](069-read-lock-search-concurrency-and-preemption.md) | Read-lock search concurrency: thread-local matchers eliminate write lock, sequence preemption drops latency |
+| [070](070-coalesced-watcher-batch-sink-and-transaction-choke.md) | Coalesced watcher batch sink: 1-pass Rayon + 1 ACID transaction fsync replaces 200 serialized fsyncs |
+| [071](071-depth-bounded-preorder-tree-traversal.md)     | Depth-bounded pre-order tree traversal: 92x speedup (68µs) over O(N) string slicing in virtualized file tree |
+| [072](072-graph-snapshot-cache-and-async-delivery.md)  | GraphSnapshotCache: in-memory derivation & async IPC eliminates 50k syscalls and 500ms freeze |
+| [073](073-active-document-mutation-coordinator.md)     | ActiveDocumentCoordinator: routes out-of-band task & metadata edits through live CM6 views |
+| [074](074-windowed-tree-projection-and-memory-optimization.md) | Windowed tree projection: deletes 25k FileNode mappings, drops heap bloat from 45MB to <2MB |
+| [075](075-boot-pipeline-optimization.md)               | Boot pipeline optimization: parallel cold walk, WASM pre-warm, layout skipping, bundle diet, and plugin pacing |
+| [076](076-workspace-surface-hardening-macos-frame-hybrid-decorations-and-tab-reconciliation.md) | Workspace surface hardening: macOS 36px ribbon inset, hybrid CM6 viewport decorations, and external tab reconciliation |
 
 **Note:** the sequence is contiguous `001`–`057`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were
