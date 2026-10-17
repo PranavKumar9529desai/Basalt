@@ -83,11 +83,11 @@ describe("ThemeCarousel", () => {
     // 10 themes → the modulo window runs, so there are staged slots. At
     // activeIndex 4 the window covers indices 1..7: t1 enters from the left,
     // t7 waits on the right, both mounted but hidden.
-    const many: ThemeMeta[] = Array.from({ length: 10 }, (_, i) => ({
+    const many = Array.from({ length: 10 }, (_, i) => ({
       id: `t${i}`,
       label: `T${i}`,
       mode: "dark",
-    }));
+    })) as unknown as ThemeMeta[];
     const { container } = render(
       <ThemeCarousel themes={many} activeIndex={4} onSelectIndex={vi.fn()} />,
     );
