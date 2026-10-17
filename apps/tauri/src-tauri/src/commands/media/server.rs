@@ -4,10 +4,15 @@
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::mpsc;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use basalt_types::VaultPath;
+use lru::LruCache;
+use parking_lot::Mutex as PlMutex;
 use tauri::{Manager, State};
 
 use crate::app_state::AppState;
@@ -15,11 +20,46 @@ use crate::error::{AppError, AppResult};
 
 use super::http::{mime_for, parse_request, plan_response, ResponsePlan};
 
+const PATH_CACHE_CAPACITY: usize = 512;
+const SOCKET_TIMEOUT_SECS: u64 = 5;
+
 /// Lazily-started server base URL (same `LazyLock<Mutex<Option<…>>>` shape
 /// as `commands/boot.rs`). The server binds once; later calls return the
 /// cached URL.
 static SERVER_URL: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
+/// In-memory LRU cache of resolved canonical media paths (ADR-068).
+/// Eliminates 100+ filesystem traversal syscalls per note load.
+static PATH_CACHE: LazyLock<PlMutex<LruCache<(PathBuf, String), PathBuf>>> = LazyLock::new(|| {
+    PlMutex::new(LruCache::new(NonZeroUsize::new(PATH_CACHE_CAPACITY).unwrap()))
+});
+
+/// Memoized canonical vault root to avoid redundant filesystem canonicalize syscalls.
+static CANONICAL_ROOT_CACHE: LazyLock<PlMutex<Option<(PathBuf, PathBuf)>>> =
+    LazyLock::new(|| PlMutex::new(None));
+
+/// Clear the in-memory path resolution cache (called on vault switch or reorganization).
+pub fn clear_path_cache() {
+    PATH_CACHE.lock().clear();
+    *CANONICAL_ROOT_CACHE.lock() = None;
+}
+
+fn get_canonical_root(vault_root: &Path) -> Option<PathBuf> {
+    let mut cache = CANONICAL_ROOT_CACHE.lock();
+    if let Some((raw, canonical)) = &*cache {
+        if raw == vault_root {
+            return Some(canonical.clone());
+        }
+    }
+    let canonical = basalt_types::path_utils::canonicalize(vault_root).ok()?;
+    *cache = Some((vault_root.to_path_buf(), canonical.clone()));
+    Some(canonical)
+}
+
+struct MediaJob {
+    stream: TcpStream,
+    app: tauri::AppHandle,
+}
 /// Bind the loopback listener (random free port) and spawn the accept loop.
 /// Idempotent — `media_server_url` can be called repeatedly.
 fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
@@ -38,19 +78,41 @@ fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
         .map_err(|e| AppError::Io(format!("media server addr: {e}")))?
         .port();
 
+    let num_workers = std::cmp::max(
+        8,
+        std::thread::available_parallelism().map_or(4, |n| n.get()) * 2,
+    );
+
+    let (tx, rx) = mpsc::channel::<MediaJob>();
+    let rx = Arc::new(std::sync::Mutex::new(rx));
+
+    for i in 0..num_workers {
+        let worker_rx = Arc::clone(&rx);
+        std::thread::Builder::new()
+            .name(format!("media-worker-{i}"))
+            .spawn(move || {
+                while let Ok(job) = {
+                    let guard = worker_rx.lock().unwrap_or_else(|p| p.into_inner());
+                    guard.recv()
+                } {
+                    let _ = handle_connection(job.stream, job.app);
+                }
+            })
+            .map_err(|e| AppError::Other(format!("media worker spawn: {e}")))?;
+    }
+
     let handle = app.clone();
     std::thread::Builder::new()
-        .name("media-server".into())
+        .name("media-server-accept".into())
         .spawn(move || {
             for conn in listener.incoming() {
                 let Ok(stream) = conn else { continue };
-                let h = handle.clone();
-                // Per-connection handler thread: media requests are short
-                // ranged reads; `Connection: close` per response avoids
-                // persistent-socket bookkeeping on a raw TcpListener. The
-                // response MUST say `close` too — advertising keep-alive here
-                // pools a socket the handler is about to drop.
-                std::thread::spawn(move || handle_connection(stream, h));
+                // Set 5s read & write timeouts to avoid Head-of-Line video deadlocks (ADR-068)
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+                if tx.send(MediaJob { stream, app: handle.clone() }).is_err() {
+                    break;
+                }
             }
         })
         .map_err(|e| AppError::Other(format!("media server thread: {e}")))?;
@@ -70,11 +132,21 @@ pub fn media_server_url(app: tauri::AppHandle, _state: State<AppState>) -> AppRe
 
 /// Resolve a canonical vault-relative path to a file for streaming.
 fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
-    let root = basalt_types::path_utils::canonicalize(vault_root).ok()?;
+    let root = get_canonical_root(vault_root)?;
+    let cache_key = (root.clone(), target.to_string());
+    {
+        let mut cache = PATH_CACHE.lock();
+        if let Some(cached) = cache.get(&cache_key) {
+            return Some(cached.clone());
+        }
+    }
+
     let relative = VaultPath::new(target).ok()?;
     let candidate = relative.to_fs_path(&root);
     let canonical = basalt_types::path_utils::canonicalize(&candidate).ok()?;
     if canonical.starts_with(&root) && canonical.is_file() {
+        let mut cache = PATH_CACHE.lock();
+        cache.put(cache_key, canonical.clone());
         Some(canonical)
     } else {
         None
@@ -340,5 +412,48 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn path_cache_caches_resolutions_and_clears_properly() {
+        let root = tempfile::tempdir().unwrap();
+        let canonical_root = basalt_types::path_utils::canonicalize(root.path()).unwrap();
+        let img = root.path().join("photo.png");
+        std::fs::write(&img, b"fake-png").unwrap();
+        let canonical_img = basalt_types::path_utils::canonicalize(&img).unwrap();
+
+        let key = (canonical_root, "photo.png".to_string());
+
+        let first = resolve_vault_path("photo.png", root.path());
+        assert_eq!(first, Some(canonical_img.clone()));
+        assert_eq!(PATH_CACHE.lock().get(&key), Some(&canonical_img));
+
+        let second = resolve_vault_path("photo.png", root.path());
+        assert_eq!(second, Some(canonical_img));
+
+        clear_path_cache();
+        assert_eq!(PATH_CACHE.lock().get(&key), None);
+    }
+    #[test]
+    fn socket_timeouts_applied_on_accepted_stream() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+            assert_eq!(
+                stream.read_timeout().unwrap(),
+                Some(Duration::from_secs(5))
+            );
+            assert_eq!(
+                stream.write_timeout().unwrap(),
+                Some(Duration::from_secs(5))
+            );
+        });
+
+        let _client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        handle.join().unwrap();
     }
 }

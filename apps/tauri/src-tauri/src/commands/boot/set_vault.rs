@@ -105,6 +105,7 @@ pub async fn set_vault(
     // 3. Atomic Pointer Swap in 15 ns:
     *state.session.write() = Some(new_session.clone());
     update_last_vault(&app, &vault_path);
+    crate::commands::media::clear_path_cache();
 
     // (Re-)start the watcher off the command thread so recursive inotify
     // walk does not block the CEF event loop.

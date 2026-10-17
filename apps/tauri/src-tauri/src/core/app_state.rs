@@ -370,7 +370,7 @@ impl AppState {
     pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<Vec<u8>> {
         let current_token = self.generation_token();
         let guard = self.cached_tree.lock();
-        let (cached_path, bytes) = guard.as_ref()?.get(current_token)?;
+        let (cached_path, bytes) = guard.as_ref()?.get(&current_token)?;
         if cached_path == vault_path {
             Some(bytes.clone())
         } else {

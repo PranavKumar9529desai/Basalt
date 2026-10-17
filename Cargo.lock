@@ -6232,6 +6232,7 @@ dependencies = [
  "http-range",
  "ignore",
  "image",
+ "lru",
  "mimalloc",
  "parking_lot",
  "rayon",

@@ -4,6 +4,7 @@
 //! consumer capability tokens (`GenerationToken`) and unservable cache
 //! containers (`GenerationKeyed`).
 
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -54,10 +55,6 @@ impl GenerationSource {
     pub fn raw(&self) -> u64 {
         self.current.load(Ordering::SeqCst)
     }
-
-    pub fn validate_raw(&self, id: u64) -> bool {
-        self.current.load(Ordering::Relaxed) == id
-    }
 }
 
 impl Default for GenerationSource {
@@ -76,21 +73,21 @@ pub struct GenerationToken {
     source: Arc<AtomicU64>,
 }
 
+impl PartialEq for GenerationToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for GenerationToken {}
+
+impl Hash for GenerationToken {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+    }
+}
+
 impl GenerationToken {
-    /// Construct a standalone token with a fixed or mock source (for testing/bootstrapping).
-    pub fn standalone(id: u64) -> Self {
-        Self {
-            id,
-            source: Arc::new(AtomicU64::new(id)),
-        }
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn from_raw(id: u64) -> Self {
-        Self::standalone(id)
-    }
-
     #[inline]
     #[must_use]
     pub const fn id(&self) -> u64 {
@@ -174,7 +171,6 @@ mod tests {
         let token0 = source.token();
         assert_eq!(token0.id(), 0);
 
-        // Zero-argument checks!
         assert!(token0.is_current());
         assert!(!token0.is_stale());
         assert!(token0.check().is_ok());
@@ -183,15 +179,15 @@ mod tests {
         assert_eq!(token1.id(), 1);
         assert_eq!(source.raw(), 1);
 
-        // Token 0 is now automatically stale without passing any parameters!
         assert!(token0.is_stale());
         assert!(!token0.is_current());
         assert!(matches!(token0.check(), Err(StaleGenerationError)));
 
-        // Token 1 is current!
         assert!(token1.is_current());
         assert!(!token1.is_stale());
         assert!(token1.check().is_ok());
+
+        assert_ne!(token0, token1);
     }
 
     #[test]

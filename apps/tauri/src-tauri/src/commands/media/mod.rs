@@ -7,4 +7,4 @@
 mod http;
 mod server;
 
-pub use server::media_server_url;
+pub use server::{clear_path_cache, media_server_url};
