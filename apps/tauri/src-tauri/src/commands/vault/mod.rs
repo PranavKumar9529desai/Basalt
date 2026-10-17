@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::sync::atomic::Ordering;
 
 use basalt_vault::fast_scan_flat_tree;
 use tauri::{Manager, State};
@@ -79,7 +78,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let generation = state.current_generation();
 
     if let Some(bytes) = state.cached_tree_bytes(&vault_path) {
         return Ok(tauri::ipc::Response::new(bytes));

@@ -45,7 +45,7 @@ pub(super) fn spawn_background_cache_load(
                         Ok(s) => s,
                         Err(_) => return,
                     };
-                    if session.generation != generation {
+                    if session.token.id() != generation {
                         return;
                     }
                     let paths = session.vault.read().note_paths();

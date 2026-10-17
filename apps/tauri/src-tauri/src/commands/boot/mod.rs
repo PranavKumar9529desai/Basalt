@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,7 +25,7 @@ use perform::perform_boot;
 /// guard inside `publish_ready` drops it.
 pub fn run_preboot(app: AppHandle) {
     let state = app.state::<AppState>();
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let generation = state.current_generation();
     // No-op when setup() already claimed this generation; false only when a
     // newer lane claimed first, in which case perform_boot's guards bail.
     state.claim_booting(generation);
@@ -121,7 +120,7 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
     // vault, exactly as the cleared PREBOOT slot did.
     let arrival_ms = crate::process_uptime_ms().unwrap_or(0);
     let wait_start = Instant::now();
-    let entry_generation = state.indexing_generation.load(Ordering::SeqCst);
+    let entry_generation = state.current_generation();
     if let Some(ready) = wait_for_ready(state.inner(), entry_generation) {
         return Ok(serve_ready(ready, arrival_ms, wait_start.elapsed()));
     }
@@ -160,7 +159,7 @@ fn wait_for_ready(state: &AppState, entry_generation: u64) -> Option<Arc<BootRes
         // running. A generation bump means a newer lane owns the boot — its
         // pipeline is longer (a vault switch walks the tree inline), so
         // compute for the current vault instead of waiting it out.
-        let owns_generation = state.indexing_generation.load(Ordering::SeqCst) == entry_generation;
+        let owns_generation = state.current_generation() == entry_generation;
         let lane_running = matches!(state.booting_generation(), Some(g) if g >= entry_generation);
         if !owns_generation || !lane_running {
             // Last look: the lane may have settled between the checks above.

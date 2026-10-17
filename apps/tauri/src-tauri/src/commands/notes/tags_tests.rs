@@ -6,7 +6,7 @@ use std::path::Path;
 /// populated the way the notes test suite already builds test vaults.
 fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::AppState {
     let state = crate::app_state::AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
     for (rel, content) in notes {
         let p = root.join(rel);
         if let Some(parent) = p.parent() {
@@ -117,7 +117,7 @@ fn rename_with_vault_relative_path_keys() {
     fs::write(&p, "# Note\n#old\n").unwrap();
 
     let state = crate::app_state::AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
     session.vault.write().add_note("notes/daily.md", "# Note\n#old\n");
     *state.session.write() = Some(session);
 

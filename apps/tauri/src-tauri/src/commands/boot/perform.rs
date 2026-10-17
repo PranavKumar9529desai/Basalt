@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -35,7 +34,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // second loader for the old vault. Bail before touching any slot; the
     // superseded result is never published, so the stage stays with the
     // newer lane.
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let generation = state.current_generation();
     // This pipeline IS the lane that owns the generation — claim the stage so
     // a second concurrent `boot` invoke waits on this lane instead of
     // computing alongside it (the old PREBOOT mutex serialized them). The
@@ -47,7 +46,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let config = state.config.read().clone();
     phase(&mut timings, "rust:load_config", t);
 
-    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+    if state.current_generation() != generation {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
@@ -82,7 +81,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // Re-check after path resolution: a set_vault / reindex that bumped the
     // generation between the first check and the first state write must not be
     // clobbered by the writes below.
-    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+    if state.current_generation() != generation {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
@@ -105,7 +104,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         return Ok(result);
     }
 
-    let session = Arc::new(crate::core::session::VaultSession::new(root, generation));
+    let session = Arc::new(crate::core::session::VaultSession::new(root, state.generation_source.from_raw(generation)));
     let t = Instant::now();
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
@@ -171,7 +170,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // already ran above): a generation change during the probe window must
     // stop this pipeline before it spawns its loader next to the newer
     // vault's.
-    if state.indexing_generation.load(Ordering::SeqCst) != generation {
+    if state.current_generation() != generation {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }

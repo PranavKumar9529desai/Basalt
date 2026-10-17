@@ -92,7 +92,7 @@ pub async fn set_vault(
     let vault_path = root.to_string_lossy().to_string();
 
     // 1. Prepare new VaultSession completely
-    let new_session = Arc::new(crate::core::session::VaultSession::new(root.clone(), generation));
+    let new_session = Arc::new(crate::core::session::VaultSession::new(root.clone(), token.clone()));
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }

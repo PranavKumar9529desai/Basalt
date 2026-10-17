@@ -10,7 +10,8 @@ fn temp_vault_with_self_refs() -> (std::path::PathBuf, crate::app_state::AppStat
     let root = std::env::temp_dir().join(format!("basalt-rename-test-self-{n}"));
     std::fs::create_dir_all(&root).unwrap();
 
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
     for (file, content) in [
         ("a.md", "See [[b]].\n"),
         ("b.md", "Self: [[b]] and [[b|alias]].\n"),
@@ -21,7 +22,6 @@ fn temp_vault_with_self_refs() -> (std::path::PathBuf, crate::app_state::AppStat
         let str = p.to_string_lossy().to_string();
         session.vault.write().add_note(&str, content);
     }
-    let state = AppState::default();
     *state.session.write() = Some(session);
     (root, state)
 }
@@ -271,11 +271,10 @@ fn rename_with_relative_vault_paths_rewrites_wikilinks() {
     std::fs::create_dir_all(root.join("notes")).unwrap();
     std::fs::write(&p_a, "Link to [[b]] here.\n").unwrap();
     std::fs::write(&p_b, "# Target note\n").unwrap();
-
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), 0));
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
     session.vault.write().add_note("notes/a.md", "Link to [[b]] here.\n");
     session.vault.write().add_note("notes/b.md", "# Target note\n");
-    let state = AppState::default();
     *state.session.write() = Some(session);
     let res = rename_note_impl("notes/b.md", "renamed_target", &state, None).unwrap();
     assert_eq!(res.name, "renamed_target");

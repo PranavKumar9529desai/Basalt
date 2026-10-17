@@ -308,9 +308,7 @@ pub fn run() {
                 // invoke cannot arrive before setup() returns, so no path can
                 // observe an unclaimed stage and double-compute.
                 let state = app.state::<AppState>();
-                let generation = state
-                    .indexing_generation
-                    .load(std::sync::atomic::Ordering::SeqCst);
+                let generation = state.current_generation();
                 state.claim_booting(generation);
                 std::thread::Builder::new()
                     .name("preboot".into())

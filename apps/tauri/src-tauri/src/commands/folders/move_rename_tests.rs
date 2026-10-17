@@ -10,7 +10,8 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
     let folder = root.join("Project");
     std::fs::create_dir_all(&folder).unwrap();
 
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
     for (file, content) in [
         ("Project/a.md", "Self: [[Project/a.md]]\n"),
         ("Project/b.md", "I am B.\n"),
@@ -22,7 +23,6 @@ fn temp_vault_with_folder() -> (std::path::PathBuf, crate::app_state::AppState) 
         std::fs::write(&p, content).unwrap();
         session.vault.write().add_note(file, content);
     }
-    let state = AppState::default();
     *state.session.write() = Some(session);
     (root, state)
 }
@@ -92,7 +92,7 @@ fn rename_attachment_preserves_extension() {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("img.png"), "fake bytes").unwrap();
     let state = AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
     *state.session.write() = Some(session);
 
     let old = root.join("img.png").to_string_lossy().to_string();

@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
@@ -108,7 +108,7 @@ pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
 /// post-hydrate `get_vault_tree` serves bytes instead of re-deriving ~25k rows.
 /// Watcher lane only — never on a command thread.
 pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
-    let generation = state.indexing_generation.load(Ordering::SeqCst);
+    let generation = state.current_generation();
     let session = match state.session() {
         Ok(s) => s,
         Err(_) => return,
@@ -291,7 +291,7 @@ impl AppState {
     /// `vault::stage` exactly once per transition through the recorded app
     /// handle, so the event can never precede the state it announces.
     pub fn publish_ready(&self, generation: u64, boot: Arc<BootResult>) -> bool {
-        if self.indexing_generation.load(Ordering::SeqCst) != generation {
+        if self.current_generation() != generation {
             return false;
         }
         let mut stage = self.boot_stage.write();
@@ -356,7 +356,7 @@ impl AppState {
 
     /// Pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes.
     pub fn publish_tree_bytes(&self, generation: u64, vault_path: &str, bytes: Vec<u8>) {
-        if self.indexing_generation.load(Ordering::SeqCst) != generation {
+        if self.current_generation() != generation {
             return;
         }
         let mut guard = self.cached_tree.lock();

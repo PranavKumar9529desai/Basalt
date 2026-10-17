@@ -78,7 +78,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("basalt-dailies-test-{n}"));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::default();
-        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
         *state.session.write() = Some(session);
         (root, state)
     }

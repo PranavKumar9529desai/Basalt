@@ -7,13 +7,13 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-
+use basalt_types::GenerationToken;
 use basalt_search::SearchState;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
 
 pub struct VaultSession {
-    pub generation: u64,
+    pub token: GenerationToken,
     pub path: PathBuf,
     pub vault: Arc<RwLock<Vault>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
@@ -25,9 +25,9 @@ pub struct VaultSession {
 }
 
 impl VaultSession {
-    pub fn new(path: PathBuf, generation: u64) -> Self {
+    pub fn new(path: PathBuf, token: GenerationToken) -> Self {
         Self {
-            generation,
+            token,
             path,
             vault: Arc::new(RwLock::new(Vault::new())),
             search: Arc::new(RwLock::new(None)),
@@ -37,6 +37,11 @@ impl VaultSession {
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    #[inline]
+    pub fn generation(&self) -> u64 {
+        self.token.id()
     }
 
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.

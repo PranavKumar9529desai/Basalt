@@ -40,9 +40,7 @@ pub fn start_search_flusher(state: &AppState) {
             if let Some(app) = app_handle_slot.read().as_ref() {
                 let state = app.state::<AppState>();
                 if let Ok(session) = state.session() {
-                    if !session.is_cancelled.load(Ordering::Relaxed)
-                        && session.generation == state.current_generation()
-                    {
+                    if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
                         let mut guard = session.search.write();
                         if let Some(search) = &mut *guard {
                             let _ = search.flush_if_due();
@@ -74,8 +72,7 @@ pub fn start_watcher_for_session(
     let self_writes = Arc::clone(&session.self_writes);
     let vault_db_arc = Arc::clone(&session.vault_db);
     let is_cancelled = Arc::clone(&session.is_cancelled);
-    let session_generation = session.generation;
-    let generation_arc = Arc::clone(&state.indexing_generation);
+    let session_token = session.token.clone();
     let plugins_slot = Arc::clone(&state.plugins);
     let app_handle = app.clone();
     let app_handle_slot = Arc::clone(&state.app_handle);
@@ -90,9 +87,7 @@ pub fn start_watcher_for_session(
         vault_arc.clone(),
         move |batch: &[(PathBuf, bool)]| {
             // Discard batch in 0µs if the session was cancelled or superseded.
-            if is_cancelled.load(Ordering::Relaxed)
-                || generation_arc.load(Ordering::Relaxed) != session_generation
-            {
+            if is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
                 return;
             }
 

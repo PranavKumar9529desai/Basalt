@@ -68,9 +68,7 @@ fn empty_stage_falls_through_to_inline_compute() {
 fn superseded_lane_never_publishes_and_newer_lane_can() {
     let state = AppState::default();
     state.claim_booting(0);
-    state
-        .indexing_generation
-        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state.generation_source.bump();
 
     assert!(
         !state.publish_ready(0, ready_result("boot_superseded")),
@@ -91,9 +89,7 @@ fn superseded_lane_never_publishes_and_newer_lane_can() {
 fn vault_switch_under_load_serves_the_newer_generation() {
     let state = AppState::default();
     state.publish_ready(0, ready_result("old_vault"));
-    state
-        .indexing_generation
-        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state.generation_source.bump();
     state.claim_booting(1);
     state.publish_ready(1, ready_result("new_vault"));
 
@@ -156,9 +152,7 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
 fn stale_generation_tree_bytes_are_not_served() {
     let state = AppState::default();
     state.publish_tree_bytes(0, "/vault", vec![9]);
-    state
-        .indexing_generation
-        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    state.generation_source.bump();
 
     assert_eq!(
         state.cached_tree_bytes("/vault"),
@@ -181,9 +175,9 @@ fn republish_from_indexed_vault_serves_bytes() {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("note.md"), "# note").unwrap();
     let note_path = root.join("note.md").to_string_lossy().to_string();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), 0));
-    session.vault.write().add_note(&note_path, "# note");
     let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
+    session.vault.write().add_note(&note_path, "# note");
     *state.session.write() = Some(session);
     crate::app_state::republish_tree_cache(&state, &root.to_string_lossy());
 
