@@ -80,89 +80,36 @@ impl NucleoScorer {
         }
 
         let pattern = Pattern::parse(query, CaseMatching::Smart, Normalization::Smart);
-        let mut char_buf: Vec<char> = Vec::new();
-        let mut scored: Vec<(u32, usize)> = Vec::with_capacity(self.items.len().min(1024));
+        let mut char_buf = Vec::new();
+        let mut scored = Vec::with_capacity(self.items.len().min(1024));
+        let mut match_indices = Vec::new();
 
         MATCHER.with(|matcher_cell| {
             let mut matcher = matcher_cell.borrow_mut();
-
-            // Stage 1: score-only filter across all candidates (zero allocations in loop).
-            for (idx, (_, title)) in self.items.iter().enumerate() {
-                if (idx & 0xFF) == 0 && is_superseded() {
-                    return Vec::new();
-                }
-                let haystack = if title.is_ascii() {
-                    Utf32Str::Ascii(title.as_bytes())
-                } else {
-                    Utf32Str::new(title.as_str(), &mut char_buf)
-                };
-                if let Some(score) = pattern.score(haystack, &mut matcher) {
-                    scored.push((score, idx));
-                }
-            }
-
-            if scored.is_empty() || is_superseded() {
+            if !score_candidates(
+                &self.items,
+                &pattern,
+                &mut matcher,
+                &mut char_buf,
+                &mut scored,
+                &is_superseded,
+            ) || scored.is_empty()
+            {
                 return Vec::new();
             }
 
-            // Bounded Top-K: O(N) selection when candidate count exceeds limit.
-            if scored.len() > limit {
-                scored.select_nth_unstable_by_key(limit, |a| (std::cmp::Reverse(a.0), a.1));
-                scored.truncate(limit);
-            }
-            scored.sort_unstable_by_key(|a| (std::cmp::Reverse(a.0), a.1));
+            select_top_k(&mut scored, limit);
 
-            // Stage 2: compute highlight indices only for the top `limit` candidates.
-            let mut match_indices: Vec<u32> = Vec::new();
-            let mut results = Vec::with_capacity(scored.len());
-
-            for (score, idx) in scored {
-                if is_superseded() {
-                    return Vec::new();
-                }
-                let (path, title) = &self.items[idx];
-                match_indices.clear();
-                let haystack = if title.is_ascii() {
-                    Utf32Str::Ascii(title.as_bytes())
-                } else {
-                    Utf32Str::new(title.as_str(), &mut char_buf)
-                };
-                if pattern
-                    .indices(haystack, &mut matcher, &mut match_indices)
-                    .is_some()
-                {
-                    match_indices.sort_unstable();
-                    match_indices.dedup();
-
-                    let byte_indices = if title.is_ascii() {
-                        // Fast path: for ASCII titles, char offset == byte offset.
-                        match_indices.clone()
-                    } else {
-                        let char_to_byte: Vec<u32> =
-                            title.char_indices().map(|(byte, _)| byte as u32).collect();
-                        match_indices
-                            .iter()
-                            .filter_map(|&i| char_to_byte.get(i as usize).copied())
-                            .collect()
-                    };
-
-                    results.push(FileResult {
-                        path: path.clone(),
-                        title: title.clone(),
-                        score,
-                        indices: byte_indices,
-                    });
-                } else {
-                    results.push(FileResult {
-                        path: path.clone(),
-                        title: title.clone(),
-                        score,
-                        indices: Vec::new(),
-                    });
-                }
-            }
-
-            results
+            compute_highlights(
+                &self.items,
+                &scored,
+                &pattern,
+                &mut matcher,
+                &mut char_buf,
+                &mut match_indices,
+                &is_superseded,
+            )
+            .unwrap_or_default()
         })
     }
 
@@ -187,6 +134,89 @@ impl NucleoScorer {
             self.items.retain(|(p, _)| p != path);
         }
     }
+}
+
+/// Stage 1: score-only candidate pass with cooperative sequence preemption (zero allocations).
+fn score_candidates(
+    items: &[(String, String)],
+    pattern: &Pattern,
+    matcher: &mut Matcher,
+    char_buf: &mut Vec<char>,
+    scored: &mut Vec<(u32, usize)>,
+    is_superseded: &impl Fn() -> bool,
+) -> bool {
+    for (idx, (_, title)) in items.iter().enumerate() {
+        if (idx & 0xFF) == 0 && is_superseded() {
+            return false;
+        }
+        let haystack = if title.is_ascii() {
+            Utf32Str::Ascii(title.as_bytes())
+        } else {
+            Utf32Str::new(title.as_str(), char_buf)
+        };
+        if let Some(score) = pattern.score(haystack, matcher) {
+            scored.push((score, idx));
+        }
+    }
+    !is_superseded()
+}
+
+/// Bounded Top-K: O(N) selection when candidate count exceeds limit.
+fn select_top_k(scored: &mut Vec<(u32, usize)>, limit: usize) {
+    if scored.len() > limit {
+        scored.select_nth_unstable_by_key(limit, |a| (std::cmp::Reverse(a.0), a.1));
+        scored.truncate(limit);
+    }
+    scored.sort_unstable_by_key(|a| (std::cmp::Reverse(a.0), a.1));
+}
+
+/// Stage 2: compute highlight indices only for the top `limit` candidates.
+fn compute_highlights(
+    items: &[(String, String)],
+    scored: &[(u32, usize)],
+    pattern: &Pattern,
+    matcher: &mut Matcher,
+    char_buf: &mut Vec<char>,
+    match_indices: &mut Vec<u32>,
+    is_superseded: &impl Fn() -> bool,
+) -> Option<Vec<FileResult>> {
+    let mut results = Vec::with_capacity(scored.len());
+    for &(score, idx) in scored {
+        if is_superseded() {
+            return None;
+        }
+        let (path, title) = &items[idx];
+        match_indices.clear();
+        let haystack = if title.is_ascii() {
+            Utf32Str::Ascii(title.as_bytes())
+        } else {
+            Utf32Str::new(title.as_str(), char_buf)
+        };
+        let byte_indices = if pattern.indices(haystack, matcher, match_indices).is_some() {
+            match_indices.sort_unstable();
+            match_indices.dedup();
+            if title.is_ascii() {
+                match_indices.clone()
+            } else {
+                let char_to_byte: Vec<u32> =
+                    title.char_indices().map(|(byte, _)| byte as u32).collect();
+                match_indices
+                    .iter()
+                    .filter_map(|&i| char_to_byte.get(i as usize).copied())
+                    .collect()
+            }
+        } else {
+            Vec::new()
+        };
+
+        results.push(FileResult {
+            path: path.clone(),
+            title: title.clone(),
+            score,
+            indices: byte_indices,
+        });
+    }
+    Some(results)
 }
 
 #[cfg(test)]

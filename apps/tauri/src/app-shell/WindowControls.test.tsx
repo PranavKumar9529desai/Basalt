@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { WindowControls } from "./WindowControls";
+import { WindowControls, isMacPlatform } from "./WindowControls";
 
 const mockWin = {
   minimize: vi.fn(),
@@ -56,5 +56,24 @@ describe("WindowControls (app-shell)", () => {
 
     fireEvent.click(closeBtn);
     expect(mockWin.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("detects macOS platform correctly", () => {
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      configurable: true,
+    });
+    expect(isMacPlatform()).toBe(true);
+
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+      configurable: true,
+    });
+    document.documentElement.removeAttribute("data-platform");
+    expect(isMacPlatform()).toBe(false);
+
+    document.documentElement.setAttribute("data-platform", "macos");
+    expect(isMacPlatform()).toBe(true);
+    document.documentElement.removeAttribute("data-platform");
   });
 });

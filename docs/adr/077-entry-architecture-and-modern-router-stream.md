@@ -1,6 +1,6 @@
 # ADR-077: Entry Architecture Modernization — Session Hydrator, Trampoline Collapse, & Streaming Router Seed
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, React 19 Engine, TanStack Router v1, Performance Baseline
 
@@ -108,6 +108,25 @@ export const Route = createFileRoute("/")({
 
 ### 4. Declarative Preloading (`app-shell/deferred.ts`)
 Dynamic command imports (`editorCommands`, `tableCommands`, `devBenchmarks`) and modals (`QuickSwitcher`, `SearchModal`) are decoupled from layout component lifecycles. They are registered in `app-shell/deferred.ts` and executed during browser idle phases (`requestIdleCallback`) or preloaded via React 19 `preloadModule()` during Frame 0.
+
+### 5. React 19 Primitives Integration
+
+Beyond streaming entry points, core workspace surfaces utilize native React 19 primitives to achieve sub-16ms latency under SUPER-LARGE vault scale (≥25k notes):
+
+1. **`use(Promise)` Resource Reading:**
+   `apps/tauri/src/app-shell/views/FileTreeContainer.tsx` consumes TanStack Router's deferred `treePromise` synchronously within the component render body wrapped in a declarative `<Suspense fallback={<FileTreeSkeleton />}>` boundary. Immediate un-suspend visible node projection eliminates multi-pass empty list flashes.
+
+2. **`useDeferredValue` for Sub-16ms Input Latency:**
+   Integrated across Basalt's primary search and execution surfaces:
+   - **`CommandPalette` (`useCommandPaletteSteps.ts`):** Urgent typing state updates the input at 120fps (0ms delay), while `fuzzyMatch` and `getRootItems` execute concurrently on the deferred query.
+   - **`QuickSwitcher` (`QuickSwitcher.tsx`):** Immediate `switcherQuery` drives row selection and note creation labels, while `query={deferredQuery}` defers costly substring highlighting.
+   - **`SearchModal` (`SearchModal.tsx`):** Regex matching, AST highlight extraction, and Markdown preview rendering consume `deferredQuery`, isolating the typing thread from Tantivy/Nucleo AST highlights.
+
+3. **`useOptimistic` for Instant File Operations:**
+   `apps/tauri/src/features/vault/hooks/useVaultTree.ts` introduces `useOptimistic` with an internal `startTransition` wrapper. `useWorkspace.ts` wires `applyOptimisticAction` into `renameNode`, projecting directory and file renames on Frame 0 before awaiting asynchronous backend disk writes and index updates.
+
+4. **`useActionState` for Declarative Dialog Actions:**
+   `apps/tauri/src/features/vault/components/CreateVaultDialog.tsx` uses `useActionState` to encapsulate form actions, submission pending state, and error handling without manual `try/catch/finally` or auxiliary boolean loading flags. Pure path/device name validation is isolated into `features/vault/lib/vaultValidation.ts`.
 
 ---
 

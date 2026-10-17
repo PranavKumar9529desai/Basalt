@@ -22,7 +22,7 @@ import { resolveViewType } from "./resolveViewType";
 import type { RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import type { FlatTreeNode } from "../features/vault";
+import type { FlatTreeNode, OptimisticTreeAction } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
 import { isMarkdownPath, label } from "@workspace/ui";
@@ -77,6 +77,7 @@ interface Props {
   refreshTree: () => Promise<void>;
   editor: EditorInterface;
   mutations: UseVaultMutationsReturn;
+  applyOptimisticAction?: (action: OptimisticTreeAction) => void;
 }
 
 export function useWorkspace({
@@ -88,6 +89,7 @@ export function useWorkspace({
   refreshTree,
   editor,
   mutations,
+  applyOptimisticAction,
 }: Props) {
   // Destructure stable action references so inline callbacks stay stable.
   const {
@@ -227,6 +229,16 @@ export function useWorkspace({
       newName: string,
     ): Promise<RenameResult> => {
       const isNote = !target.isFolder && isMarkdownPath(target.name);
+      const parts = target.path.split("/");
+      parts.pop();
+      const parentDir = parts.join("/");
+      const newPath = parentDir ? `${parentDir}/${newName}` : newName;
+      applyOptimisticAction?.({
+        type: "rename",
+        oldPath: target.path,
+        newPath,
+        newName,
+      });
       const result = await renameAndRepoint(
         target.path,
         () =>
@@ -243,7 +255,7 @@ export function useWorkspace({
       if (result.ok && target.isFolder) openFolder(result.path);
       return result;
     },
-    [renameAndRepoint, openFolder],
+    [renameAndRepoint, openFolder, applyOptimisticAction],
   );
 
   const controller = useVaultController({

@@ -18,6 +18,8 @@ export interface TabsBarProps {
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onPinToggle: (tabId: string) => void;
+  /** Extra content rendered at the far left of the tab bar (e.g. platform traffic light spacer). */
+  leftSlot?: ReactNode;
   /** Extra content rendered at the far right of the tab bar (overflow + this). */
   rightSlot?: ReactNode;
 }
@@ -30,6 +32,7 @@ export function TabsBar({
   onSelectTab,
   onCloseTab,
   onPinToggle,
+  leftSlot,
   rightSlot,
 }: TabsBarProps) {
   // Project only the data each pill needs. The selector picks STABLE
@@ -132,6 +135,7 @@ export function TabsBar({
       onTabDragEnd={onTabDragEnd}
       dataPaneId={resolvedPaneId}
       onTabPointerDown={onTabPointerDown}
+      leftSlot={leftSlot}
       rightSlot={rightSlot}
     />
   );

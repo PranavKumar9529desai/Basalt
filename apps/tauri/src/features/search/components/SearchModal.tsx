@@ -2,7 +2,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { commandInputClassName, PaletteShellFooter } from "@workspace/ui/components/palette-shell";
 import { IconFileSearch, IconSearch, IconX } from "@tabler/icons-react";
-import { useCallback, useEffect, useMemo, useRef, Suspense } from "react";
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@workspace/ui/lib/utils";
 import { previewRegistry, viewRegistry } from "@workspace/views";
@@ -57,6 +57,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     searchOptions,
     toggleSearchOption,
   } = useSearchStore();
+  const deferredQuery = useDeferredValue(searchQuery);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -327,7 +328,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                         key={`file-${item.file.path}`}
                         file={item.file}
                         top={vi.start}
-                        query={searchQuery}
+                        query={deferredQuery}
                       />
                     );
                   }
@@ -341,7 +342,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                       top={vi.start}
                       optionId={`search-result-${gi}`}
                       onOpen={openItem}
-                      query={searchQuery}
+                      query={deferredQuery}
                     />
                   );
                 })}
@@ -391,7 +392,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     <customPreview.component
                       key={selectedMatch.file.path}
                       path={selectedMatch.file.path}
-                      query={searchQuery}
+                      query={deferredQuery}
                       matchLine={selectedMatch.match.lineNumber}
                       matchText={selectedMatch.match.text}
                       rawContent={previewText}

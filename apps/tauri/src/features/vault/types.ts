@@ -64,6 +64,11 @@ export interface FlatTreeNode {
   ctime?: number;
 }
 
+export type OptimisticTreeAction =
+  | { type: "add"; node: FlatTreeNode }
+  | { type: "delete"; path: string }
+  | { type: "rename"; oldPath: string; newPath: string; newName: string };
+
 /** Payload carried by a file-tree drag (drop into editor/canvas/other). */
 export interface DraggedFile {
   /** Canonical vault-relative path using forward slashes. */

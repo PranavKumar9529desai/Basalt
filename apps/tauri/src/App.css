@@ -42,3 +42,11 @@
   background-color: var(--sat-surface-1);
   font-family: var(--sat-font-sans);
 }
+
+/* ADR-076: Platform window frame clearance (macOS frameless traffic light inset) */
+[data-platform="macos"] .sat-ribbon {
+  padding-top: 36px;
+}
+[data-platform="macos"] .sat-header-band {
+  padding-left: 78px;
+}

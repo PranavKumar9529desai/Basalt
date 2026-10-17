@@ -13,7 +13,7 @@ import {
   IconFilePlus,
 } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { label, segmentsOf, stemOf } from "@workspace/ui";
 import { useSearchStore } from "../store";
@@ -187,7 +187,7 @@ export function QuickSwitcher({
     switcherError,
     switcherCanCreate,
   } = useSearchStore();
-
+  const deferredQuery = useDeferredValue(switcherQuery);
   const parentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -426,7 +426,7 @@ export function QuickSwitcher({
                     result={r}
                     isSelected={vItem.index === switcherSelectedIndex}
                     optionId={`quick-switcher-${vItem.index}`}
-                    query={switcherQuery}
+                    query={deferredQuery}
                     leafKind={leafKindMap?.[r.path]}
                     onSelect={handleSelectRow}
                   />

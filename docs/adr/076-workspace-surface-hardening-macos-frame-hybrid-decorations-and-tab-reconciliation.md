@@ -1,6 +1,6 @@
 # ADR-076: Workspace Surface Hardening — macOS Frame Seam, Hybrid Viewport Decorations, & Tab Reconciliation
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, macOS AppKit, CodeMirror 6, Tabs Lifecycle, Performance Baseline
 

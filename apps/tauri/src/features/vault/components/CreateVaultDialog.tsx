@@ -1,5 +1,5 @@
-import type { FC, FormEvent } from "react";
-import { useState, useEffect } from "react";
+import type { FC } from "react";
+import { useState, useEffect, useActionState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import { validateVaultName } from "../lib/vaultValidation";
 
 export interface CreateVaultDialogProps {
   open: boolean;
@@ -19,40 +20,6 @@ export interface CreateVaultDialogProps {
   getDefaultParent?: () => Promise<string | null>;
   defaultParentPath?: string | null;
 }
-
-const FORBIDDEN_CHARS_REGEX = /[\\/:*?"<>|]/;
-
-function hasForbiddenChars(str: string): boolean {
-  if (FORBIDDEN_CHARS_REGEX.test(str)) return true;
-  for (let i = 0; i < str.length; i++) {
-    if (str.charCodeAt(i) <= 31) return true;
-  }
-  return false;
-}
-const WINDOWS_RESERVED_NAMES = new Set([
-  "CON",
-  "PRN",
-  "AUX",
-  "NUL",
-  "COM1",
-  "COM2",
-  "COM3",
-  "COM4",
-  "COM5",
-  "COM6",
-  "COM7",
-  "COM8",
-  "COM9",
-  "LPT1",
-  "LPT2",
-  "LPT3",
-  "LPT4",
-  "LPT5",
-  "LPT6",
-  "LPT7",
-  "LPT8",
-  "LPT9",
-]);
 
 export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
   open,
@@ -64,14 +31,51 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
 }) => {
   const [name, setName] = useState("");
   const [parentPath, setParentPath] = useState(defaultParentPath ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorDismissed, setErrorDismissed] = useState(false);
+
+  const trimmedName = name.trim();
+  const trimmedParent = parentPath.trim();
+  const validationError = validateVaultName(name);
+
+  const [actionState, formAction, isSubmitting] = useActionState<
+    { error: string | null },
+    FormData | undefined
+  >(
+    async (_prev, formData) => {
+      const formName = (formData?.get("name") as string)?.trim() ?? trimmedName;
+      const formParent = (formData?.get("parentPath") as string)?.trim() ?? trimmedParent;
+
+      if (!formName) {
+        return { error: "Please enter a vault name" };
+      }
+      const valErr = validateVaultName(formName);
+      if (valErr) {
+        return { error: valErr };
+      }
+      if (!formParent) {
+        return { error: "Please choose a location for your vault" };
+      }
+
+      try {
+        await onSubmit(formParent, formName);
+        onOpenChange(false);
+        return { error: null };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+    { error: null },
+  );
+
+  useEffect(() => {
+    setErrorDismissed(false);
+  }, [actionState]);
 
   // Load default parent directory on open if not already set
   useEffect(() => {
     if (open) {
       setName("");
-      setError(null);
+      setErrorDismissed(true);
       if (!parentPath && getDefaultParent) {
         void getDefaultParent().then((def) => {
           if (def) setParentPath(def);
@@ -88,34 +92,12 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
       const chosen = await onPickParent();
       if (chosen) {
         setParentPath(chosen);
-        setError(null);
+        setErrorDismissed(true);
       }
     } catch (err) {
       console.error("[CreateVaultDialog] browse failed:", err);
     }
   };
-
-  const trimmedName = name.trim();
-  const trimmedParent = parentPath.trim();
-
-  let validationError: string | null = null;
-  if (name.length > 0) {
-    if (hasForbiddenChars(name)) {
-      validationError =
-        'Vault name cannot contain special characters (\\, /, :, *, ?, ", <, >, |)';
-    } else if (name === "." || name === ".." || name.includes("..")) {
-      validationError = "Vault name cannot contain relative path segments (..)";
-    } else if (name.endsWith(".") || name.endsWith(" ")) {
-      validationError = "Vault name cannot end with a dot or space";
-    } else if (name.length > 255) {
-      validationError = "Vault name is too long (maximum 255 characters)";
-    } else {
-      const stem = name.split(".")[0]?.toUpperCase() ?? "";
-      if (WINDOWS_RESERVED_NAMES.has(stem)) {
-        validationError = `Vault name cannot use reserved system device name "${stem}"`;
-      }
-    }
-  }
 
   // Cross-platform separator detection: Windows drive or backslash vs Unix slash
   const isWindows = parentPath.includes("\\") || /^[a-zA-Z]:/.test(parentPath);
@@ -129,33 +111,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
         ? `${cleanParent}${sep}…`
         : "";
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!trimmedName) {
-      setError("Please enter a vault name");
-      return;
-    }
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-    if (!trimmedParent) {
-      setError("Please choose a location for your vault");
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      setError(null);
-      await onSubmit(trimmedParent, trimmedName);
-      onOpenChange(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
+  const activeError = (!errorDismissed ? actionState.error : null) || validationError;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px] bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] p-6">
@@ -169,7 +125,8 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-2">
+        <form action={formAction} className="flex flex-col gap-4 mt-2">
+          <input type="hidden" name="parentPath" value={parentPath} />
           {/* Vault Name */}
           <div className="flex flex-col gap-1.5">
             <label
@@ -180,10 +137,11 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
             </label>
             <Input
               id="vault-name-input"
+              name="name"
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
-                if (error) setError(null);
+                setErrorDismissed(true);
               }}
               placeholder="e.g. Personal Notes"
               className="bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] focus:border-[var(--sat-accent-primary)]"
@@ -232,9 +190,9 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           )}
 
           {/* Error Message */}
-          {(error || validationError) && (
+          {activeError && (
             <div className="p-2.5 rounded bg-[var(--sat-state-error)]/10 border border-[var(--sat-state-error)]/30 text-[var(--sat-state-error)] text-xs">
-              {error || validationError}
+              {activeError}
             </div>
           )}
 

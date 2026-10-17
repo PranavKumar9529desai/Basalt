@@ -22,6 +22,9 @@ pub struct VaultSession {
     pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub is_cancelled: Arc<AtomicBool>,
+    pub indexing_source: basalt_types::GenerationSource,
+    pub file_search_seq: std::sync::atomic::AtomicU64,
+    pub content_search_seq: std::sync::atomic::AtomicU64,
 }
 
 impl VaultSession {
@@ -36,7 +39,30 @@ impl VaultSession {
             workspace_db: Arc::new(RwLock::new(None)),
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
+            indexing_source: basalt_types::GenerationSource::new(0),
+            file_search_seq: std::sync::atomic::AtomicU64::new(0),
+            content_search_seq: std::sync::atomic::AtomicU64::new(0),
         }
+    }
+
+    #[inline]
+    pub fn next_file_search_seq(&self) -> u64 {
+        self.file_search_seq.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    #[inline]
+    pub fn is_file_search_superseded(&self, seq: u64) -> bool {
+        self.file_search_seq.load(Ordering::Relaxed) > seq
+    }
+
+    #[inline]
+    pub fn next_content_search_seq(&self) -> u64 {
+        self.content_search_seq.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    #[inline]
+    pub fn is_content_search_superseded(&self, seq: u64) -> bool {
+        self.content_search_seq.load(Ordering::Relaxed) > seq
     }
 
 

@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { startTransition } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invoke } from "@tauri-apps/api/core";
@@ -152,5 +153,77 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
       "folder-a/child-a.md",
       "root.md",
     ]);
+  });
+});
+
+describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
+  async function runWithPendingTransition(
+    trigger: () => void,
+    assert: () => void,
+  ) {
+    let resolveAction!: () => void;
+    const pendingAction = new Promise<void>((r) => {
+      resolveAction = r;
+    });
+    act(() => {
+      void startTransition(async () => {
+        trigger();
+        await pendingAction;
+      });
+    });
+    assert();
+    act(() => {
+      resolveAction();
+    });
+  }
+
+  it("optimistically adds a file node into visible nodes", async () => {
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    const newNode: FlatTreeNode = {
+      name: "new-note.md",
+      path: "new-note.md",
+      kind: "file",
+      depth: 0,
+      childCount: 0,
+      leafKind: "markdown",
+    };
+
+    await runWithPendingTransition(
+      () => result.current.applyOptimisticAction({ type: "add", node: newNode }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "new-note.md")).toBe(true);
+        expect(result.current.visibleNodes.some((n) => n.path === "new-note.md")).toBe(true);
+      },
+    );
+  });
+
+  it("optimistically deletes a file node and its sub-paths", async () => {
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+
+    await runWithPendingTransition(
+      () => result.current.applyOptimisticAction({ type: "delete", path: "root.md" }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
+        expect(result.current.visibleNodes.some((n) => n.path === "root.md")).toBe(false);
+      },
+    );
+  });
+
+  it("optimistically renames a file and cascades to its path", async () => {
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+
+    await runWithPendingTransition(
+      () =>
+        result.current.applyOptimisticAction({
+          type: "rename",
+          oldPath: "root.md",
+          newPath: "renamed-root.md",
+          newName: "renamed-root.md",
+        }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "renamed-root.md")).toBe(true);
+        expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
+      },
+    );
   });
 });

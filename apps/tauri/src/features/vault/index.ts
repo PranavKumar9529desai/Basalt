@@ -29,5 +29,6 @@ export type {
   FlatTreeNode,
   LinkTarget,
   LinkTargetType,
+  OptimisticTreeAction,
   WorkspaceSnapshot,
 } from "./types";

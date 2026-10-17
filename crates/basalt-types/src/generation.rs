@@ -42,10 +42,6 @@ impl GenerationSource {
     }
 
 
-    pub fn current_atomic(&self) -> Arc<AtomicU64> {
-        Arc::clone(&self.current)
-    }
-
     pub fn raw(&self) -> u64 {
         self.current.load(Ordering::SeqCst)
     }
@@ -69,7 +65,7 @@ pub struct GenerationToken {
 
 impl PartialEq for GenerationToken {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
+        self.id == other.id && Arc::ptr_eq(&self.source, &other.source)
     }
 }
 
@@ -78,6 +74,7 @@ impl Eq for GenerationToken {}
 impl Hash for GenerationToken {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.id.hash(state);
+        Arc::as_ptr(&self.source).hash(state);
     }
 }
 
@@ -116,22 +113,34 @@ impl GenerationToken {
 /// Structurally Unservable Cache Container: cannot yield data if stale.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenerationKeyed<T> {
-    pub generation: u64,
+    token: GenerationToken,
     pub data: T,
 }
 
 impl<T> GenerationKeyed<T> {
     pub fn new(token: &GenerationToken, data: T) -> Self {
         Self {
-            generation: token.id,
+            token: token.clone(),
             data,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.token.id()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn token(&self) -> &GenerationToken {
+        &self.token
     }
 
 
     #[must_use]
     pub fn get(&self, current: &GenerationToken) -> Option<&T> {
-        if self.generation == current.id {
+        if self.token == *current && current.is_current() {
             Some(&self.data)
         } else {
             None
@@ -186,5 +195,47 @@ mod tests {
         assert_eq!(keyed.get(&stale_token), None);
 
         assert_eq!(keyed.into_inner(), "payload");
+    }
+
+    #[test]
+    #[allow(clippy::mutable_key_type)]
+    fn test_tokens_from_distinct_sources_never_equal() {
+        let source_a = GenerationSource::new(0);
+        let source_b = GenerationSource::new(0);
+
+        let token_a = source_a.token();
+        let token_b = source_b.token();
+
+        assert_eq!(token_a.id(), 0);
+        assert_eq!(token_b.id(), 0);
+        assert_ne!(token_a, token_b, "Tokens from distinct sources must not compare equal");
+
+        let mut set = std::collections::HashSet::new();
+        set.insert(token_a.clone());
+        assert!(!set.contains(&token_b));
+    }
+
+    #[test]
+    fn test_generation_keyed_authority_identity_and_staleness() {
+        let source_a = GenerationSource::new(10);
+        let source_b = GenerationSource::new(10);
+
+        let token_a = source_a.token();
+        let token_b = source_b.token();
+
+        let keyed = GenerationKeyed::new(&token_a, "data-a".to_string());
+        assert_eq!(keyed.generation(), 10);
+        assert_eq!(keyed.token(), &token_a);
+
+        // Rejects token from distinct authority despite identical numeric ID
+        assert_eq!(keyed.get(&token_b), None);
+
+        // Serves data for current authoring token
+        assert_eq!(keyed.get(&token_a), Some(&"data-a".to_string()));
+
+        // When authoring authority advances, both original token and new token fail to serve
+        let token_a_next = source_a.bump();
+        assert_eq!(keyed.get(&token_a), None, "Old token is now stale");
+        assert_eq!(keyed.get(&token_a_next), None, "New token ID does not match cache generation");
     }
 }
