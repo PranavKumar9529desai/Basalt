@@ -78,6 +78,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [074](074-windowed-tree-projection-and-memory-optimization.md) | Windowed tree projection: deletes 25k FileNode mappings, drops heap bloat from 45MB to <2MB |
 | [075](075-boot-pipeline-optimization.md)               | Boot pipeline optimization: parallel cold walk, WASM pre-warm, layout skipping, bundle diet, and plugin pacing |
 | [076](076-workspace-surface-hardening-macos-frame-hybrid-decorations-and-tab-reconciliation.md) | Workspace surface hardening: macOS 36px ribbon inset, hybrid CM6 viewport decorations, and external tab reconciliation |
+| [077](077-entry-architecture-and-modern-router-stream.md) | Entry architecture modernization: session hydrator, trampoline collapse, and streaming router seed |
 
 **Note:** the sequence is contiguous `001`–`057`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were

@@ -1,6 +1,6 @@
 # ADR-065: Core Architectural Primitives — VaultSession Container, Pointer-Swap RCU & GenerationToken
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Accepted (Implemented 2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Concurrency, Performance Baseline, CEF Runtime
 
