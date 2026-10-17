@@ -6,6 +6,7 @@ import type {
   EventTopic,
 } from "./types";
 import type {
+  BatchFileChangeEvent,
   BootStageEvent,
   FileChangeEvent,
   IndexingCompletePayload,
@@ -59,11 +60,16 @@ export class AppEventBridge {
       }),
     );
 
-    // 3. File Watcher Events
+    // 3. File Watcher Events (ADR-070 coalesced batch sink)
     this.tauriUnlisteners.push(
-      await listen<FileChangeEvent>("vault://file-changed", (event) => {
-        this.queueFileChange(event.payload);
-      }),
+      await listen<BatchFileChangeEvent>(
+        "vault://batch-file-changed",
+        (event) => {
+          for (const change of event.payload.changes) {
+            this.queueFileChange(change);
+          }
+        },
+      ),
     );
 
     // 4. Indexing Progress Sinks
