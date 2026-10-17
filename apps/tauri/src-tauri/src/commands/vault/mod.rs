@@ -1,8 +1,8 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use basalt_vault::fast_scan_flat_tree;
-use tauri::{Manager, State};
-
+use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
@@ -27,12 +27,16 @@ use crate::error::{AppError, AppResult};
 pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<()> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
-    let token = state.generation_source.bump();
+    let token = session.indexing_source.bump();
+    let session_for_thread = Arc::clone(&session);
 
     std::thread::Builder::new()
         .name("reindex".into())
         .spawn(move || {
-            let state = app.state::<AppState>();
+            let session = session_for_thread;
+            if token.is_stale() || session.is_cancelled.load(std::sync::atomic::Ordering::Relaxed) || session.token.is_stale() {
+                return;
+            }
             let tree = fast_scan_flat_tree(Path::new(&vault_path));
             let paths: Vec<String> = tree
                 .iter()
@@ -42,11 +46,14 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             if paths.is_empty() {
                 return;
             }
+            if token.is_stale() || session.is_cancelled.load(std::sync::atomic::Ordering::Relaxed) || session.token.is_stale() {
+                return;
+            }
             // A rebuild must also SHRINK: drop the notes that are no longer
             // on disk (renamed/deleted while the app was closed) before
             // feeding the walk, or the reindex re-persists them into redb.
             // The search index purges its own ghosts — see start_fused_indexing.
-            if let Ok(session) = state.session() {
+            {
                 let mut vault_guard = session.vault.write();
                 let on_disk: std::collections::HashSet<String> = paths.iter().cloned().collect();
                 let stale: Vec<String> = vault_guard
@@ -58,7 +65,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
                     vault_guard.remove_note(path);
                 }
             }
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths, token);
+            crate::core::indexing::start_fused_indexing(&session, &app, vault_path, paths, token);
         })
         .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
 

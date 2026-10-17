@@ -61,11 +61,11 @@ pub(super) fn spawn_background_cache_load(
                         eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
                     }
                     crate::core::indexing::start_background_mtime_sync(
-                        &state,
+                        &session,
                         &app,
                         vault_path.clone(),
                         known_mtimes,
-                        token.clone(),
+                        session.indexing_source.token(),
                     );
                     // Sidebar from redb — stale-while-revalidate: the mtime sync
                     // above keeps redb honest, and file-change events refresh it.
@@ -79,7 +79,11 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_ready(token.id(), boot);
                 }
                 Err(e) => {
-                    if token.is_stale() {
+                    let session = match state.session() {
+                        Ok(s) => s,
+                        Err(_) => return,
+                    };
+                    if session.token != token || session.token.is_stale() {
                         return;
                     }
                     eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
@@ -103,11 +107,11 @@ pub(super) fn spawn_background_cache_load(
                     state.publish_ready(token.id(), boot);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(
-                            &state,
+                            &session,
                             &app,
                             vault_path,
                             paths,
-                            token,
+                            session.indexing_source.token(),
                         );
                     }
                 }

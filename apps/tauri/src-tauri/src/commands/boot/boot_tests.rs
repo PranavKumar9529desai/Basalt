@@ -209,3 +209,66 @@ fn boot_stage_enum_starts_empty() {
     let guard = state.boot_stage.read();
     assert!(matches!(&*guard, BootStage::Empty));
 }
+
+#[test]
+fn session_generation_remains_current_across_indexing_jobs() {
+    let state = AppState::default();
+    let session_token = state.generation_token();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/test-vault"),
+        session_token.clone(),
+    ));
+    *state.session.write() = Some(session.clone());
+
+    // Cache tree is published for the session
+    state.publish_tree_bytes(&session_token, "/test-vault", vec![42]);
+    assert_eq!(state.cached_tree_bytes("/test-vault"), Some(vec![42]));
+
+    // Worker gets initial indexing token
+    let index_token_0 = session.indexing_source.token();
+    assert!(index_token_0.is_current());
+
+    // Reindex bumps only the session's indexing source
+    let index_token_1 = session.indexing_source.bump();
+    assert!(index_token_1.is_current());
+    assert!(index_token_0.is_stale(), "Old indexing job must become stale");
+
+    // Session token and cached tree must remain intact and valid
+    assert!(session.token.is_current(), "Session token must remain current after reindex");
+    assert!(!session.token.is_stale());
+    assert_eq!(state.generation_token().id(), session.token.id());
+    assert_eq!(
+        state.cached_tree_bytes("/test-vault"),
+        Some(vec![42]),
+        "Tree cache must remain servable across reindexes"
+    );
+}
+
+#[test]
+fn vault_switch_invalidates_session_and_cancels_workers() {
+    let state = AppState::default();
+    let token_a = state.generation_token();
+    let session_a = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-a"),
+        token_a.clone(),
+    ));
+    *state.session.write() = Some(session_a.clone());
+
+    let index_token_a = session_a.indexing_source.token();
+    assert!(index_token_a.is_current());
+    assert!(session_a.token.is_current());
+
+    // Vault switch occurs: cancels old session and bumps global generation
+    session_a.cancel();
+    let token_b = state.generation_source.bump();
+    let session_b = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-b"),
+        token_b.clone(),
+    ));
+    *state.session.write() = Some(session_b.clone());
+
+    // Old session is cancelled and its token is stale
+    assert!(session_a.is_cancelled.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(session_a.token.is_stale());
+    assert!(session_b.token.is_current());
+}

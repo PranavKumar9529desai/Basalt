@@ -43,7 +43,7 @@ All resources strictly scoped to an active vault are bundled into a single struc
 
 ```rust
 pub struct VaultSession {
-    pub generation: u64,
+    pub token: GenerationToken,
     pub path: PathBuf,
     pub vault: Arc<RwLock<Vault>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
@@ -52,8 +52,8 @@ pub struct VaultSession {
     pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub is_cancelled: Arc<AtomicBool>,
+    pub indexing_source: GenerationSource,
 }
-```
 
 ### 3. Pointer Swap (RCU) Mechanics
 In `AppState`, the active session is stored as an atomic pointer:
@@ -113,6 +113,7 @@ To prevent background workers or sub-tasks from accidentally incrementing the gl
 
 ```rust
 /// 1. The Authority: owns the atomic counter, mints tokens and bumps revisions.
+#[derive(Clone, Debug)]
 pub struct GenerationSource {
     current: Arc<AtomicU64>,
 }
@@ -122,66 +123,94 @@ impl GenerationSource {
     pub fn token(&self) -> GenerationToken { ... }
     pub fn bump(&self) -> GenerationToken {
         let next = self.current.fetch_add(1, Ordering::SeqCst) + 1;
-        GenerationToken { id: next, current: Arc::clone(&self.current) }
+        GenerationToken { id: next, source: Arc::clone(&self.current) }
     }
+    pub fn raw(&self) -> u64 { self.current.load(Ordering::SeqCst) }
 }
 
 /// 2. The Worker Capability: unforgeable handle passed to background jobs.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Clone, Debug)]
 pub struct GenerationToken {
-    pub id: u64,
+    id: u64,
+    source: Arc<AtomicU64>,
 }
+
+impl PartialEq for GenerationToken {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && Arc::ptr_eq(&self.source, &other.source)
+    }
+}
+
+impl Eq for GenerationToken {}
 
 impl GenerationToken {
     #[inline]
-    pub fn is_current(self, source: &AtomicU64) -> bool {
-        source.load(Ordering::Relaxed) == self.id
+    pub fn id(&self) -> u64 { self.id }
+
+    #[inline]
+    pub fn is_current(&self) -> bool {
+        self.source.load(Ordering::Relaxed) == self.id
     }
 
     #[inline]
-    pub fn is_stale(self, source: &AtomicU64) -> bool {
-        !self.is_current(source)
-    }
+    pub fn is_stale(&self) -> bool { !self.is_current() }
 
-    /// Idiomatic early return in loops via the `?` operator.
     #[inline]
-    pub fn check(self, source: &AtomicU64) -> Result<(), StaleGenerationError> {
-        if self.is_current(source) { Ok(()) } else { Err(StaleGenerationError) }
+    pub fn check(&self) -> Result<(), StaleGenerationError> {
+        if self.is_current() { Ok(()) } else { Err(StaleGenerationError) }
     }
 }
 
 /// 3. Structurally Unservable Cache Container: cannot yield data if stale.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenerationKeyed<T> {
-    pub generation: u64,
+    token: GenerationToken,
     pub data: T,
 }
 
 impl<T> GenerationKeyed<T> {
-    pub fn new(token: GenerationToken, data: T) -> Self {
-        Self { generation: token.id, data }
+    pub fn new(token: &GenerationToken, data: T) -> Self {
+        Self { token: token.clone(), data }
     }
 
-    pub fn get(&self, current: GenerationToken) -> Option<&T> {
-        if self.generation == current.id { Some(&self.data) } else { None }
+    pub fn get(&self, current: &GenerationToken) -> Option<&T> {
+        if self.token == *current && current.is_current() {
+            Some(&self.data)
+        } else {
+            None
+        }
     }
 }
 ```
 
-#### Encapsulation & Authority Contract
-1. `AppState.indexing_generation` is managed via `GenerationSource`.
-2. **Minting Authority:** Strictly limited to root lifecycle commands (`set_vault` and user `reindex_vault`) via `state.generation_source.bump() -> GenerationToken`.
-3. **Worker Consumption:** Background workers (`start_fused_indexing`, `feed_tantivy`, `mtime_sync`) accept `token: GenerationToken` by value. They are structurally incapable of minting or incrementing generation numbers; they check `token.check(&state.indexing_generation)?` or `if token.is_stale(...) { return; }`.
+#### Encapsulation & Authority Lifecycle Separation
+1. **Root Vault Session Authority (`AppState.generation_source`):**
+   - Bumped **only** on root vault lifecycle changes (`set_vault`).
+   - Establishes the authoritative session token, invalidates previous vault cache entries (`cached_tree`), supersedes `BootStage::Ready`, and terminates the prior session's watcher and flusher.
+2. **Session Indexing Authority (`VaultSession.indexing_source`):**
+   - Scoped to the individual `VaultSession`.
+   - Bumped on `reindex_vault` to cancel in-flight fused indexing or mtime sync jobs without altering the session generation, disarming the file watcher, or dropping the active tree cache.
+3. **Worker Binding:**
+   - Background workers (`start_fused_indexing`, `feed_tantivy`, `start_background_mtime_sync`) are bound directly to `&Arc<VaultSession>`. They never dynamically re-query `state.session()`, eliminating races where late-running indexers could mutate newer sessions after a vault switch.
+   - Loops check `token.is_stale()`, `session.is_cancelled`, and `session.token.is_stale()`.
 
 #### Subsystems Hardened by `GenerationToken`
 
+##### Implemented & Active
 | Subsystem | Asynchronous Hazard Prevented | Mechanism |
 |:---|:---|:---|
-| **1. Quick Switcher / Search** | Out-of-order IPC responses overwriting current results | Search queries carry `token`. IPC responses where `token != current` are discarded before rendering. |
-| **2. Editor Autosave** | Late-arriving autosave writes crossing into a newly opened vault | Frontend includes session `token` on `save_note`. Backend rejects writes if `token != current_generation`. |
-| **3. Watcher (Inotify)** | Stale 100ms debounced event batches flushing into a new vault | Watcher flusher checks `token.is_current()`. Batches from prior generations are discarded in 0µs. |
-| **4. DQL Table Engine** | Torn/half-indexed frontmatter reads during heavy queries | Queries capture `token` at start, guaranteeing Snapshot Isolation across multi-second scans. |
-| **5. BTRE & Graph Cache** | Stale binary tree or WebGL2 graph rendering | Wrapped in `GenerationKeyed<T>`: reading stale data is structurally impossible (`get()` returns `None`). |
-| **6. Rayon Background Indexing** | CPU and battery waste on abandoned indexing tasks | Batch loops call `token.check()?`. All worker threads exit within 5ms on vault switch. |
+| **1. Inotify Watcher** | Debounced file event batches flushing across vault switches | Callback checks `is_cancelled` and `session_token.is_stale()`. Batches from superseded sessions are discarded in 0µs. |
+| **2. BTRE Flat-Tree Cache** | Stale binary tree served across vault switches or foreign tokens | Wrapped in `GenerationKeyed<(String, Vec<u8>)>`. `get()` verifies source identity pointer equality and currentness. |
+| **3. Rayon Background Indexing & Mtime Sync** | Late or superseded indexers corrupting active search or vault | Bound to `Arc<VaultSession>`, checking `token.is_stale()` and `session.is_cancelled` on every batch. |
+| **4. Vault Reindex vs Watcher / Flusher** | `reindex_vault` breaking active watcher and search flusher | Controlled via `session.indexing_source`, leaving session authority and watcher loops active. |
+
+##### Planned / Architectural Targets (Future Subsystems)
+| Subsystem | Target Hazard | Planned Mechanism |
+|:---|:---|:---|
+| **5. Quick Switcher / Search IPC** | Out-of-order search responses overwriting newer keystrokes | IPC request/response generation token checking. |
+| **6. Editor Autosave IPC** | Autosaves writing to a vault opened mid-flight | Session token passed and validated at save IPC boundary. |
+| **7. DQL Table Engine** | Torn reads during long frontmatter scans | Query captures session token for snapshot isolation. |
+| **8. WebGL2 Graph Cache** | Stale graph payload served across mutations | GenerationKeyed graph response buffer. |
 ---
 
 ## Consequences

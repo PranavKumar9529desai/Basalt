@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use basalt_types::GenerationToken;
 use parking_lot::RwLock;
@@ -11,9 +11,8 @@ use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedN
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-
-use crate::app_state::AppState;
 use crate::cache::{db_path, search_index_dir};
+use crate::core::session::VaultSession;
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -74,6 +73,8 @@ pub(crate) fn feed_tantivy<F>(
     paths: &[String],
     search_slot: &std::sync::Arc<RwLock<Option<basalt_search::SearchState>>>,
     token: &GenerationToken,
+    session_token: &GenerationToken,
+    is_cancelled: &Arc<AtomicBool>,
     app_handle: &AppHandle,
     vault_root: &Path,
     mut on_batch: F,
@@ -91,7 +92,7 @@ pub(crate) fn feed_tantivy<F>(
 
     while let Some(prepared_batch) = pending.take() {
         // Checked before the batch's work (not before its parse — a cancelled
-        if token.is_stale() {
+        if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
             return;
         }
 
@@ -198,7 +199,7 @@ pub(crate) fn emit_indexing_progress_throttled(
 /// 4. Cooperative yielding: sleeps 5ms between batches so UI/IPC event loops maintain 60 FPS.
 /// 5. Generation-counted: cancels cleanly if user switches vaults.
 pub fn start_fused_indexing(
-    state: &AppState,
+    session: &Arc<VaultSession>,
     app: &AppHandle,
     vault_path: String,
     paths: Vec<String>,
@@ -208,18 +209,22 @@ pub fn start_fused_indexing(
         return;
     }
 
-    let session = match state.session() {
-        Ok(s) => s,
-        Err(_) => return,
-    };
+    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale() {
+        return;
+    }
+
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
     let is_cancelled = Arc::clone(&session.is_cancelled);
+    let session_token = session.token.clone();
     let app_handle = app.clone();
     std::thread::Builder::new()
         .name("fused-indexer".to_string())
         .spawn(move || {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+                return;
+            }
             let total = paths.len();
             let start_time = Instant::now();
 
@@ -232,6 +237,9 @@ pub fn start_fused_indexing(
                 return;
             }
 
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+                return;
+            }
             // Purge ghost docs (files deleted while the app was closed). The
             // persisted index can only hold documents this run is about to
             // re-feed plus ghosts, because every caller walks the whole vault:
@@ -260,6 +268,9 @@ pub fn start_fused_indexing(
                     );
                 }
             }
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+                return;
+            }
 
             let _ = app_handle.emit(
                 "vault://indexing-progress",
@@ -275,6 +286,8 @@ pub fn start_fused_indexing(
                 &paths,
                 &search_arc,
                 &token,
+                &session_token,
+                &is_cancelled,
                 &app_handle,
                 Path::new(&vault_path),
                 |batch| {
@@ -292,7 +305,7 @@ pub fn start_fused_indexing(
             // feed_tantivy returns early when the generation changed mid-run;
             // the tail below must not run for a cancelled run (matches the old
             // in-loop `return`).
-            if is_cancelled.load(Ordering::Relaxed) || token.is_stale() {
+            if is_cancelled.load(Ordering::Relaxed) || token.is_stale() || session_token.is_stale() {
                 return;
             }
 
@@ -339,25 +352,29 @@ pub fn start_fused_indexing(
 /// this worker checks for any changes that occurred while the app was closed.
 /// If no files were modified, it exits in milliseconds with zero disk writes.
 pub fn start_background_mtime_sync(
-    state: &AppState,
+    session: &Arc<VaultSession>,
     app: &AppHandle,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
 ) {
-    let session = match state.session() {
-        Ok(s) => s,
-        Err(_) => return,
-    };
+    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale() {
+        return;
+    }
+
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
     let is_cancelled = Arc::clone(&session.is_cancelled);
+    let session_token = session.token.clone();
     let app_handle = app.clone();
 
     std::thread::Builder::new()
         .name("mtime-sync".to_string())
         .spawn(move || {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+                return;
+            }
             let vault_root = Path::new(&vault_path);
             if !vault_root.is_dir() {
                 return;
@@ -375,7 +392,9 @@ pub fn start_background_mtime_sync(
                 local: Vec<(String, u64)>,
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
+                is_cancelled: Arc<std::sync::atomic::AtomicBool>,
                 token: GenerationToken,
+                session_token: GenerationToken,
                 vault_root: Arc<std::path::PathBuf>,
                 canonical_root: Arc<std::path::PathBuf>,
             }
@@ -390,10 +409,10 @@ pub fn start_background_mtime_sync(
             }
             impl ParallelVisitor for MtimeCollector {
                 fn visit(&mut self, entry: Result<ignore::DirEntry, ignore::Error>) -> WalkState {
-                    if self.cancelled.load(Ordering::Relaxed) {
+                    if self.cancelled.load(Ordering::Relaxed) || self.is_cancelled.load(Ordering::Relaxed) {
                         return WalkState::Quit;
                     }
-                    if self.token.is_stale() {
+                    if self.token.is_stale() || self.session_token.is_stale() {
                         self.cancelled.store(true, Ordering::Relaxed);
                         return WalkState::Quit;
                     }
@@ -420,7 +439,9 @@ pub fn start_background_mtime_sync(
             struct MtimeBuilder {
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
+                is_cancelled: Arc<std::sync::atomic::AtomicBool>,
                 token: GenerationToken,
+                session_token: GenerationToken,
                 vault_root: Arc<std::path::PathBuf>,
                 canonical_root: Arc<std::path::PathBuf>,
             }
@@ -430,7 +451,9 @@ pub fn start_background_mtime_sync(
                         local: Vec::new(),
                         shared: Arc::clone(&self.shared),
                         cancelled: Arc::clone(&self.cancelled),
+                        is_cancelled: Arc::clone(&self.is_cancelled),
                         token: self.token.clone(),
+                        session_token: self.session_token.clone(),
                         vault_root: Arc::clone(&self.vault_root),
                         canonical_root: Arc::clone(&self.canonical_root),
                     })
@@ -443,12 +466,18 @@ pub fn start_background_mtime_sync(
                 .visit(&mut MtimeBuilder {
                     shared: Arc::clone(&shared),
                     cancelled: Arc::clone(&cancelled),
+                    is_cancelled: Arc::clone(&is_cancelled),
                     token: token.clone(),
+                    session_token: session_token.clone(),
                     vault_root: Arc::clone(&vault_root_arc),
                     canonical_root: Arc::clone(&canonical_root),
                 });
 
-            if cancelled.load(Ordering::Relaxed) {
+            if cancelled.load(Ordering::Relaxed)
+                || is_cancelled.load(Ordering::Relaxed)
+                || token.is_stale()
+                || session_token.is_stale()
+            {
                 return;
             }
 
@@ -471,9 +500,15 @@ pub fn start_background_mtime_sync(
             // fast path and the cold loader path has none, so a None slot here
             // used to read as "nothing to reconcile"
             // (needs_tantivy_reindex=false) for the rest of the session.
-            // Install now; the decision below then sees the real doc count.
             let index_dir = search_index_dir(&app_handle, &vault_path);
             let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
+            if cancelled.load(Ordering::Relaxed)
+                || is_cancelled.load(Ordering::Relaxed)
+                || token.is_stale()
+                || session_token.is_stale()
+            {
+                return;
+            }
             let search_installed = ensure_search_installed(
                 &search_arc,
                 &index_dir,
@@ -500,6 +535,13 @@ pub fn start_background_mtime_sync(
 
             // Changes detected: patch vault in background if notes changed or were deleted
             if !stale_paths.is_empty() || has_deletions {
+                if cancelled.load(Ordering::Relaxed)
+                    || is_cancelled.load(Ordering::Relaxed)
+                    || token.is_stale()
+                    || session_token.is_stale()
+                {
+                    return;
+                }
                 // Read & parse note files concurrently without holding the vault write lock
                 let prepared = if !stale_paths.is_empty() {
                     let mut to_prep = stale_paths.clone();
@@ -552,6 +594,8 @@ pub fn start_background_mtime_sync(
                     &tantivy_paths,
                     &search_arc,
                     &token,
+                    &session_token,
+                    &is_cancelled,
                     &app_handle,
                     Path::new(&vault_path),
                     |_batch| {},
@@ -562,6 +606,7 @@ pub fn start_background_mtime_sync(
             if (!stale_paths.is_empty() || has_deletions)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
+                && session_token.is_current()
             {
                 let redb_file = db_path(&app_handle, &vault_path);
                 let db_opt = {

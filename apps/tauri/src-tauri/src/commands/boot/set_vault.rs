@@ -175,11 +175,11 @@ pub async fn set_vault(
             // lane used to own this on the warm path; the switch runs the same
             // tail directly now that it no longer spawns that lane.
             crate::core::indexing::start_background_mtime_sync(
-                &state,
+                &new_session,
                 &app,
                 vault_path,
                 known_mtimes,
-                token,
+                new_session.indexing_source.token(),
             );
             Ok(boot_result)
         }
@@ -236,11 +236,11 @@ pub async fn set_vault(
 
             if !paths.is_empty() {
                 crate::core::indexing::start_fused_indexing(
-                    &state,
+                    &new_session,
                     &app,
                     vault_path.clone(),
                     paths,
-                    token,
+                    new_session.indexing_source.token(),
                 );
             }
 
