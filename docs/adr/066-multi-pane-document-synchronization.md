@@ -1,6 +1,6 @@
 # ADR-066: Multi-Pane Document Authority & Transaction Forwarding
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Accepted (Implemented 2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Frontend Editor, CodeMirror 6, Tabs Store
 
