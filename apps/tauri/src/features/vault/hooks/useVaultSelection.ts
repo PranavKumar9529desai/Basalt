@@ -53,7 +53,7 @@ export function useVaultSelectionState(): VaultSelectionApi {
     ) => {
       const isMeta = Boolean(modifiers.metaKey || modifiers.ctrlKey);
       const isShift = Boolean(modifiers.shiftKey);
-      const clickedId = node.id;
+      const clickedId = node.id ?? node.path ?? "";
       let next: Set<string>;
 
       if (isShift && anchorId) {

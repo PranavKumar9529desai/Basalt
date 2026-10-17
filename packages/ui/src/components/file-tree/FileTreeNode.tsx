@@ -26,18 +26,19 @@ const INDENT_PX = 16;
 /** Fixed row height — must match the virtualizer's estimateSize. */
 export const TREE_ROW_HEIGHT = 24;
 
-interface FileTreeNodeProps {
-  node: FileNode;
+interface FileTreeNodeProps<T extends FileNode = FileNode> {
+  node: T;
   isOpen: boolean;
   isSelected: boolean;
-  onFileClick: (node: FileNode, e: React.UIEvent) => void;
-  onFolderToggle: (node: FileNode, e: React.UIEvent) => void;
-  onContextMenu?: (node: FileNode, e: React.MouseEvent) => void;
-  onCommitEdit?: (node: FileNode, newName: string) => void;
-  onCancelEdit?: (node: FileNode) => void;
+  isCut?: boolean;
+  onFileClick: (node: T, e: React.UIEvent) => void;
+  onFolderToggle: (node: T, e: React.UIEvent) => void;
+  onContextMenu?: (node: T, e: React.MouseEvent) => void;
+  onCommitEdit?: (node: T, newName: string) => void;
+  onCancelEdit?: (node: T) => void;
   /** Called on primary pointerdown over a file row (not folders). The caller
    *  decides whether the press becomes a drag (threshold) or stays a click. */
-  onDragStart?: (node: FileNode, e: React.PointerEvent) => void;
+  onDragStart?: (node: T, e: React.PointerEvent) => void;
   /** Passed from the virtualizer so the row sits at the correct scroll offset. */
   style: React.CSSProperties;
 }
@@ -47,6 +48,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     node,
     isOpen,
     isSelected,
+    isCut: isCutProp,
     onFileClick,
     onFolderToggle,
     onContextMenu,
@@ -55,7 +57,8 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     onDragStart,
     style,
   }) => {
-    const isFolder = node.isFolder;
+    const isFolder = node.isFolder ?? node.kind === "folder";
+    const isCut = isCutProp ?? node.isCut ?? false;
     const isEditing = node.isEditing ?? false;
     const paddingLeft = node.depth * INDENT_PX + 6;
 
@@ -129,7 +132,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
               : isSelected
                 ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_12%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-medium"
                 : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-            node.isCut ? "opacity-60" : "",
+            isCut ? "opacity-60" : "",
           )}
           role="treeitem"
           aria-selected={isSelected}

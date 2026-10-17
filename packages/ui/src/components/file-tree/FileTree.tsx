@@ -3,7 +3,7 @@ import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
 import { FileTreeNode, TREE_ROW_HEIGHT } from "./FileTreeNode";
-import type { FileTreeProps } from "./types";
+import type { FileNode, FileTreeProps } from "./types";
 
 function EmptyState() {
   return (
@@ -33,9 +33,13 @@ function EmptyState() {
   );
 }
 
-export function FileTree({
+export function FileTree<T extends FileNode = FileNode>({
   nodes,
   selectedIds,
+  openFolders,
+  cutIds,
+  renamingId,
+  renamingName,
   onSelect,
   onToggleExpand,
   onContextMenu,
@@ -44,7 +48,7 @@ export function FileTree({
   onCancelEdit,
   onDragStart,
   className,
-}: FileTreeProps) {
+}: FileTreeProps<T>) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const virtualizer = useVirtualizer({
@@ -60,7 +64,7 @@ export function FileTree({
 
   const selectedIndex =
     selectedIds?.size === 1
-      ? nodes.findIndex((node) => selectedIds.has(node.id))
+      ? nodes.findIndex((node) => selectedIds.has(node.id ?? node.path ?? ""))
       : -1;
 
   useEffect(() => {
@@ -91,18 +95,35 @@ export function FileTree({
         >
           {virtualizer.getVirtualItems().map((vItem) => {
             const node = nodes[vItem.index];
+            const nodeId = node.id ?? node.path ?? "";
+            const isFolder = node.isFolder ?? node.kind === "folder";
+            const isOpen = openFolders
+              ? isFolder && openFolders.has(nodeId)
+              : (node.isOpen ?? false);
+            const isCut = cutIds ? cutIds.has(nodeId) : (node.isCut ?? false);
+            const isEditing = renamingId
+              ? renamingId === nodeId
+              : (node.isEditing ?? false);
+            const displayNode =
+              isEditing && renamingName
+                ? ({ ...node, name: renamingName, isEditing: true } as T)
+                : isEditing
+                  ? ({ ...node, isEditing: true } as T)
+                  : node;
+
             return (
               <FileTreeNode
-                key={node.id}
-                node={node}
-                isOpen={node.isOpen ?? false}
-                isSelected={selectedIds ? selectedIds.has(node.id) : false}
-                onFileClick={onSelect}
-                onFolderToggle={onToggleExpand}
-                onContextMenu={onContextMenu}
-                onCommitEdit={onCommitEdit}
-                onCancelEdit={onCancelEdit}
-                onDragStart={onDragStart}
+                key={nodeId}
+                node={displayNode}
+                isOpen={isOpen}
+                isSelected={selectedIds ? selectedIds.has(nodeId) : false}
+                isCut={isCut}
+                onFileClick={onSelect as (node: FileNode, e: React.UIEvent) => void}
+                onFolderToggle={onToggleExpand as (node: FileNode, e: React.UIEvent) => void}
+                onContextMenu={onContextMenu as ((node: FileNode, e: React.MouseEvent) => void) | undefined}
+                onCommitEdit={onCommitEdit as ((node: FileNode, newName: string) => void) | undefined}
+                onCancelEdit={onCancelEdit as ((node: FileNode) => void) | undefined}
+                onDragStart={onDragStart as ((node: FileNode, e: React.PointerEvent) => void) | undefined}
                 style={{
                   position: "absolute",
                   top: 0,

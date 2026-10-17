@@ -1,6 +1,6 @@
 # ADR-074: Windowed Tree Projection & Memory Optimization for 25k-Node Sidebar
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Frontend Virtualization, React Performance, Memory Baseline
 
@@ -99,3 +99,11 @@ Binary BTRE IPC (550 KB ArrayBuffer)
 
 ### Negative / Tradeoffs
 - None. Props are passed directly to virtual row renderers.
+
+---
+
+## Implementation Notes (2026-10-17)
+
+- **Monomorphic Decoding**: `decodeBinaryTree` in `binaryTree.ts` directly assigns `leafKind`, `mtime`, and `ctime` to eliminate loop spread allocations.
+- **Unified Data Contract**: `packages/ui` `FileNode` reconciles `id`/`path` and `isFolder`/`kind`, allowing `FlatTreeNode` to be passed directly to `FileTreeUI`.
+- **Windowed Row Projection**: Dynamic state (`openFolders`, `cutIds`, `renamingId`) is passed as sets/ids to `FileTreeUI` and evaluated lazily inside the ~30 virtual row renderers. The 25k `.map()` and `nodeMap` in `FileTree.tsx` are completely eliminated.

@@ -57,132 +57,74 @@ export function FileTree({
   onCancelRename,
   onDragStart,
 }: FileTreeProps) {
-  // O(1) map for instant node resolution on click/interaction (critical for 25k+ notes)
-  const nodeMap = useMemo(() => {
-    const map = new Map<string, FlatTreeNode>();
-    for (const node of visibleNodes) {
-      map.set(node.path, node);
-    }
-    return map;
-  }, [visibleNodes]);
+  // Insert the ghost node directly under its intended parent (if any)
+  const effectiveNodes = useMemo(() => {
+    if (!ghostNode) return visibleNodes;
+    const list = [...visibleNodes];
+    const parentRel = ghostNode.parentRelPath ?? "";
+    let insertAt = 0;
 
-  // Map Tauri-specific nodes to the dumb UI primitives with memoization
-  const mappedNodes: FileNode[] = useMemo(() => {
-    const hasOpen = openFolders.size > 0;
-    const hasCut = Boolean(cutIds && cutIds.size > 0);
-    const list: FileNode[] = visibleNodes.map(
-      (node) =>
-        ({
-          id: node.path,
-          name: node.name,
-          isFolder: node.kind === "folder",
-          isOpen: hasOpen && openFolders.has(node.path),
-          depth: node.depth,
-          childCount: node.childCount,
-          isCut: hasCut && cutIds!.has(node.path),
-          leafKind: node.leafKind,
-        }) satisfies FileNode,
-    );
-
-    // The renaming node replaces its row in place with an editing input. Notes
-    // show their stem (the backend re-appends .md); folders show their name.
-    if (renamingNode) {
-      const index = list.findIndex((n) => n.id === renamingNode.id);
-      if (index !== -1) {
-        const isFolder = renamingNode.isFolder;
-        list[index] = {
-          ...list[index],
-          isEditing: true,
-          name: isFolder ? renamingNode.name : stemOf(renamingNode.name),
-        };
-      }
-    }
-
-    // Insert the ghost node directly under its intended parent
-    if (ghostNode) {
-      const parentRel = ghostNode.parentRelPath ?? "";
-      let insertAt = 0;
-
-      if (parentRel) {
-        const parentIndex = visibleNodes.findIndex(
-          (n) => n.path === parentRel,
-        );
-        if (parentIndex !== -1) {
-          const parentPath = visibleNodes[parentIndex].path;
-          const mappedParentIndex = list.findIndex((n) => n.id === parentPath);
-          insertAt =
-            mappedParentIndex === -1 ? list.length : mappedParentIndex + 1;
-        } else {
-          insertAt = list.length;
+    if (parentRel) {
+      const parentIndex = visibleNodes.findIndex(
+        (n) => n.path === parentRel,
+      );
+      insertAt = parentIndex === -1 ? list.length : parentIndex + 1;
+    } else {
+      // Find last root item with a fast reverse loop
+      let lastRootIndex = -1;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].depth === 0) {
+          lastRootIndex = i;
+          break;
         }
-      } else {
-        // Find last root item with a fast reverse loop
-        let lastRootIndex = -1;
-        for (let i = list.length - 1; i >= 0; i--) {
-          if (list[i].depth === 0) {
-            lastRootIndex = i;
-            break;
-          }
-        }
-        insertAt = lastRootIndex !== -1 ? lastRootIndex + 1 : 0;
       }
-
-      list.splice(insertAt, 0, ghostNode);
+      insertAt = lastRootIndex !== -1 ? lastRootIndex + 1 : 0;
     }
 
+    list.splice(insertAt, 0, ghostNode as unknown as FlatTreeNode);
     return list;
-  }, [visibleNodes, openFolders, cutIds, renamingNode, ghostNode]);
-
-  const handleSelect = (fileNode: FileNode, e: React.UIEvent) => {
-    const original = nodeMap.get(fileNode.id);
-    if (original) onFileClick(original, e);
-  };
-
-  const handleToggle = (fileNode: FileNode, e: React.UIEvent) => {
-    const original = nodeMap.get(fileNode.id);
-    if (original) onFolderToggle(original, e);
-  };
-
-  const handleContextMenu = (fileNode: FileNode, e: React.MouseEvent) => {
-    if (!onContextMenu) return;
-    const original = nodeMap.get(fileNode.id);
-    if (original) onContextMenu(original, e);
-  };
-
-  const handleDragStart = (fileNode: FileNode, e: React.PointerEvent) => {
-    const original = nodeMap.get(fileNode.id);
-    if (original) onDragStart?.(original, e);
-  };
+  }, [visibleNodes, ghostNode]);
 
   // Route inline edits by which node is editing: the ghost node commits
   // through the creation flow, the renaming node through the rename flow.
-  const handleCommit = (fileNode: FileNode, newName: string) => {
-    if (renamingNode && fileNode.id === renamingNode.id) {
-      onCommitRename?.(fileNode, newName);
+  const handleCommit = (node: FlatTreeNode, newName: string) => {
+    if (renamingNode && (node.path === renamingNode.id || node.path === renamingNode.path)) {
+      onCommitRename?.(node as unknown as FileNode, newName);
     } else {
-      onCommitEdit?.(fileNode, newName);
+      onCommitEdit?.(node as unknown as FileNode, newName);
     }
   };
 
-  const handleCancel = (fileNode: FileNode) => {
-    if (renamingNode && fileNode.id === renamingNode.id) {
-      onCancelRename?.(fileNode);
+  const handleCancel = (node: FlatTreeNode) => {
+    if (renamingNode && (node.path === renamingNode.id || node.path === renamingNode.path)) {
+      onCancelRename?.(node as unknown as FileNode);
     } else {
-      onCancelEdit?.(fileNode);
+      onCancelEdit?.(node as unknown as FileNode);
     }
   };
+
+  const renamingId = renamingNode?.id ?? renamingNode?.path ?? null;
+  const renamingName = renamingNode
+    ? renamingNode.isFolder
+      ? renamingNode.name
+      : stemOf(renamingNode.name)
+    : null;
 
   return (
     <FileTreeUI
-      nodes={mappedNodes}
+      nodes={effectiveNodes}
       selectedIds={selectedIds}
-      onSelect={handleSelect}
-      onToggleExpand={handleToggle}
-      onContextMenu={handleContextMenu}
+      openFolders={openFolders}
+      cutIds={cutIds}
+      renamingId={renamingId}
+      renamingName={renamingName}
+      onSelect={onFileClick}
+      onToggleExpand={onFolderToggle}
+      onContextMenu={onContextMenu}
       onBackgroundContextMenu={onBackgroundContextMenu}
       onCommitEdit={handleCommit}
       onCancelEdit={handleCancel}
-      onDragStart={handleDragStart}
+      onDragStart={onDragStart}
     />
   );
 }

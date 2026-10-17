@@ -97,9 +97,9 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
       kind: isFolder ? "folder" : "file",
       depth,
       childCount,
-      ...(leafKind ? { leafKind } : {}),
-      ...(mtime !== undefined ? { mtime } : {}),
-      ...(ctime !== undefined ? { ctime } : {}),
+      leafKind,
+      mtime,
+      ctime,
     });
   }
 
