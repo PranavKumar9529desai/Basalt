@@ -73,7 +73,7 @@ pub(crate) fn ensure_search_installed(
 pub(crate) fn feed_tantivy<F>(
     paths: &[String],
     search_slot: &std::sync::Arc<RwLock<Option<basalt_search::SearchState>>>,
-    token: GenerationToken,
+    token: &GenerationToken,
     app_handle: &AppHandle,
     vault_root: &Path,
     mut on_batch: F,
@@ -274,7 +274,7 @@ pub fn start_fused_indexing(
             feed_tantivy(
                 &paths,
                 &search_arc,
-                token.clone(),
+                &token,
                 &app_handle,
                 Path::new(&vault_path),
                 |batch| {
@@ -551,7 +551,7 @@ pub fn start_background_mtime_sync(
                 feed_tantivy(
                     &tantivy_paths,
                     &search_arc,
-                    token.clone(),
+                    &token,
                     &app_handle,
                     Path::new(&vault_path),
                     |_batch| {},
