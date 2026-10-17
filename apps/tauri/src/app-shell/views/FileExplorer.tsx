@@ -1,5 +1,6 @@
 import { Suspense, useCallback } from "react";
-import { FileTreeSkeleton, copyPathsAs } from "../../features/vault";
+import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
+import { copyPathsAs } from "../../features/vault";
 import { useAppContext } from "../../shared";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";

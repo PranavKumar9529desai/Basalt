@@ -1,7 +1,6 @@
 export { BacklinksView } from "./components/BacklinksView";
 export { TagsView } from "./components/TagsView";
 export { FileTree } from "./components/FileTree";
-export { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 export { VaultSplash } from "./components/VaultSplash";
 export { CreateVaultDialog } from "./components/CreateVaultDialog";
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
@@ -19,6 +18,7 @@ export { useVaultTree } from "./hooks/useVaultTree";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { findLinkTarget } from "./lib/links";
 export { copyPathsAs } from "./lib/copyActions";
+export { filterVisibleTreeNodes } from "./lib/visibleNodes";
 export { sortFlatTree, SORT_OPTIONS } from "./lib/sortTree";
 export type { FileSortOrder, SortOption } from "./lib/sortTree";
 export type {

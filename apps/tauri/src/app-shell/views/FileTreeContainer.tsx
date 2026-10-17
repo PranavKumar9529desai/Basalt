@@ -1,7 +1,11 @@
-import { use, useEffect } from "react";
+import { use, useEffect, useMemo } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import type { FlatTreeNode } from "../../features/vault";
-import { FileTree } from "../../features/vault";
+import {
+  FileTree,
+  filterVisibleTreeNodes,
+  sortFlatTree,
+} from "../../features/vault";
 import { useAppContext } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 
@@ -14,6 +18,7 @@ export function FileTreeContainer() {
   const {
     visibleNodes,
     openFolders,
+    sortOrder,
     controller,
     mutations,
     selection,
@@ -22,7 +27,20 @@ export function FileTreeContainer() {
   } = useAppContext();
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();
 
-  // Once streaming seed resolves, populate the tree state if not already set.
+  // Instant render on un-suspend commit: if context state hasn't committed yet,
+  // derive visible nodes directly from the resolved streamed tree to avoid a 1-frame blank flash.
+  const effectiveVisibleNodes = useMemo(() => {
+    if (visibleNodes.length > 0) return visibleNodes;
+    if (streamedTree && streamedTree.length > 0) {
+      return filterVisibleTreeNodes(
+        sortFlatTree(streamedTree, sortOrder),
+        openFolders,
+      );
+    }
+    return visibleNodes;
+  }, [visibleNodes, streamedTree, sortOrder, openFolders]);
+
+  // Synchronize stream result into useVaultTree state for subsequent operations.
   useEffect(() => {
     if (streamedTree && streamedTree.length > 0 && treeNodes.length === 0) {
       setTreeNodes(streamedTree);
@@ -32,7 +50,7 @@ export function FileTreeContainer() {
   return (
     <>
       <FileTree
-        visibleNodes={visibleNodes}
+        visibleNodes={effectiveVisibleNodes}
         openFolders={openFolders}
         selectedIds={selection.selectedIds}
         cutIds={controller.cutIds}
