@@ -36,6 +36,9 @@ pub struct LineMatch {
     pub context_before: Vec<ContextLine>,
     /// Up to N lines following the match, closest first.
     pub context_after: Vec<ContextLine>,
+    /// Enclosing markdown section heading if any (e.g. "The Restaurant Analogy").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
 }
 
 /// One file with at least one matching line (LazyVim-style grep grouping).

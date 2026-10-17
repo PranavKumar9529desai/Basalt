@@ -25,9 +25,19 @@ impl TermMatcher {
     }
 }
 
-/// Build up to `max_matches` line-level matches by scanning `body` for the
-/// terms in `matcher`.
-///
+/// Extract heading text from a line if it begins with `# ` through `###### `.
+#[inline]
+fn parse_heading_line(line: &str) -> Option<&str> {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with('#') {
+        let hashes = trimmed.bytes().take_while(|&b| b == b'#').count();
+        if (1..=6).contains(&hashes) && trimmed[hashes..].starts_with(' ') {
+            return Some(trimmed[hashes..].trim());
+        }
+    }
+    None
+}
+
 /// Every line containing a term becomes a [`LineMatch`] with the term positions
 /// marked in `highlights` (character offsets within the line) and up to
 /// `context_lines` surrounding lines captured in `context_before` / `context_after`.
@@ -58,7 +68,12 @@ pub fn extract_file_matches(
         .collect();
 
     let mut out = Vec::new();
+    let mut current_heading: Option<String> = None;
     for (idx, line) in lines.iter().enumerate() {
+        if let Some(h) = parse_heading_line(line) {
+            current_heading = Some(h.to_string());
+        }
+
         if out.len() >= max_matches {
             break;
         }
@@ -95,7 +110,14 @@ pub fn extract_file_matches(
         // Edge-Case 1: Overlapping Highlight Interval Merging.
         let merged = merge_highlights(raw_highlights);
 
-        out.push(build_line_match(&lines, idx, line, merged, context_lines));
+        out.push(build_line_match(
+            &lines,
+            idx,
+            line,
+            merged,
+            context_lines,
+            current_heading.as_deref(),
+        ));
     }
 
     out
@@ -126,6 +148,7 @@ fn build_line_match(
     line: &str,
     merged: Vec<Highlight>,
     context_lines: usize,
+    heading: Option<&str>,
 ) -> LineMatch {
     // Edge-Case 2: Mega-Line Preview Clamping.
     // Clamp preview lines longer than 250 characters around match bounds.
@@ -221,6 +244,7 @@ fn build_line_match(
         highlights,
         context_before,
         context_after,
+        heading: heading.map(|h| h.to_string()),
     }
 }
 
@@ -243,12 +267,14 @@ pub fn extract_regex_matches(
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect();
     let mut out = Vec::new();
+    let mut current_heading: Option<String> = None;
     for (idx, line) in lines.iter().enumerate() {
+        if let Some(h) = parse_heading_line(line) {
+            current_heading = Some(h.to_string());
+        }
+
         if out.len() >= max_matches {
             break;
-        }
-        if !re.is_match(line) {
-            continue;
         }
         let raw: Vec<Highlight> = if line.is_ascii() {
             re.find_iter(line)
@@ -275,7 +301,14 @@ pub fn extract_regex_matches(
             continue;
         }
         let merged = merge_highlights(raw);
-        out.push(build_line_match(&lines, idx, line, merged, context_lines));
+        out.push(build_line_match(
+            &lines,
+            idx,
+            line,
+            merged,
+            context_lines,
+            current_heading.as_deref(),
+        ));
     }
     out
 }

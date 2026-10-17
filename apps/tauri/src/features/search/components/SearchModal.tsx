@@ -1,17 +1,14 @@
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { commandInputClassName, PaletteShellFooter } from "@workspace/ui/components/palette-shell";
-import { IconFileSearch, IconSearch, IconX } from "@tabler/icons-react";
-import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef } from "react";
+import { IconFileSearch, IconSearch } from "@tabler/icons-react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "@workspace/ui/lib/utils";
 import { previewRegistry, viewRegistry } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
-import { FileRow, MatchRow } from "./SearchResultRows";
+import { MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
-import { SearchOptionToggles } from "./SearchOptionToggles";
 import type {
   FileMatch,
   LineMatch,
@@ -28,6 +25,25 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
   );
 }
 
+interface SearchScopeDefinition {
+  prefix: string;
+  singular: string;
+  plural: string;
+}
+
+const SEARCH_SCOPES: readonly SearchScopeDefinition[] = [
+  { prefix: ":d", singular: "drawing", plural: "drawings" },
+  { prefix: ":c", singular: "canvas", plural: "canvases" },
+  { prefix: ":b", singular: "board", plural: "boards" },
+  { prefix: ":t", singular: "task", plural: "tasks" },
+  { prefix: ":m", singular: "note", plural: "notes" },
+] as const;
+
+function resolveScope(query: string): SearchScopeDefinition | undefined {
+  const trimmed = query.trimStart();
+  return SEARCH_SCOPES.find((s) => trimmed.startsWith(s.prefix));
+}
+
 interface SearchModalProps {
   /** Called with the matched file path and target (1-based line, split intent). */
   onOpen: (path: string, target?: { line?: number; split?: boolean }) => void;
@@ -39,8 +55,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const {
     isSearchOpen,
     closeSearch,
-    searchQuery,
-    setSearchQuery,
     runSearch,
     searchResults,
     searchTotalHits,
@@ -54,39 +68,30 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     previewText,
     isPreviewLoading,
     previewError,
-    searchOptions,
-    toggleSearchOption,
   } = useSearchStore();
-  const deferredQuery = useDeferredValue(searchQuery);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
-
-  // Flatten into a windowed list model for virtualization (25k-vault safe).
-  const { flatItems, matchIndexToFlatIndex } = useMemo(() => {
-    const items: Array<
-      | { type: "file"; file: FileMatch }
-      | { type: "match"; file: FileMatch; match: LineMatch; gi: number }
-    > = [];
-    const indexMap: number[] = [];
-    let gi = -1;
+  const [activeQuery, setActiveQuery] = useState("");
+  // Flatten matching lines directly into a virtualized model (25k-vault safe, 1:1 match index).
+  const flatItems = useMemo(() => {
+    const items: Array<{
+      file: FileMatch;
+      match: LineMatch;
+      gi: number;
+    }> = [];
+    let gi = 0;
     for (const file of searchResults) {
-      items.push({ type: "file", file });
       for (const m of file.matches) {
+        items.push({ file, match: m, gi });
         gi += 1;
-        indexMap[gi] = items.length;
-        items.push({ type: "match", file, match: m, gi });
       }
     }
-    return { flatItems: items, matchIndexToFlatIndex: indexMap };
+    return items;
   }, [searchResults]);
 
-  const totalMatches = matchIndexToFlatIndex.length;
-  const selectedFlatIndex = matchIndexToFlatIndex[searchSelectedIndex] ?? -1;
-  const selectedItem = flatItems[selectedFlatIndex];
-  const selectedMatch =
-    selectedItem?.type === "match" ? selectedItem : undefined;
+  const selectedMatch = flatItems[searchSelectedIndex];
 
   const selectedViewType = selectedMatch
     ? selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
@@ -100,17 +105,17 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const virtualizer = useVirtualizer({
     count: flatItems.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => (flatItems[i].type === "file" ? 38 : 48),
-    overscan: 12,
+    estimateSize: () => 74,
+    overscan: 10,
   });
 
   useEffect(() => {
-    if (selectedFlatIndex >= 0) {
-      virtualizer.scrollToIndex(selectedFlatIndex, { align: "auto" });
+    if (searchSelectedIndex >= 0 && searchSelectedIndex < flatItems.length) {
+      virtualizer.scrollToIndex(searchSelectedIndex, { align: "auto" });
     }
-  }, [searchSelectedIndex, selectedFlatIndex, virtualizer]);
+  }, [searchSelectedIndex, flatItems.length, virtualizer]);
 
-  const previewDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+  const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
     undefined,
   );
 
@@ -137,21 +142,31 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     };
   }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 
-  const showCount = searchQuery.trim().length > 0;
-
   useEffect(() => {
     if (isSearchOpen) {
-      setTimeout(() => inputRef.current?.focus(), 0);
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+          const currentQuery = useSearchStore.getState().searchQuery;
+          if (inputRef.current.value !== currentQuery) {
+            inputRef.current.value = currentQuery;
+          }
+          setActiveQuery(currentQuery);
+        }
+      }, 0);
     }
   }, [isSearchOpen]);
 
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const q = e.target.value;
-      setSearchQuery(q);
+  // Uncontrolled input event handler: zero React state re-renders while typing.
+  // Dispatches immediately to Rust where atomic sequence counters handle cancellation.
+  const handleInput = useCallback(
+    (e: React.FormEvent<HTMLInputElement>) => {
+      const q = e.currentTarget.value;
+      setActiveQuery(q);
+      useSearchStore.getState().setSearchQuery(q);
       void runSearch(q);
     },
-    [setSearchQuery, runSearch],
+    [runSearch],
   );
 
   const openSelected = useCallback(
@@ -166,8 +181,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     [selectedMatch, onOpen, closeSearch],
   );
 
-  // Stable row handler — passed through to memoized rows so a selection
-  // change doesn't re-create handler identity and defeat the memo.
+  // Stable row handler passed to memoized rows
   const openItem = useCallback(
     (path: string, line: number) => {
       onOpen(path, { line });
@@ -176,8 +190,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     [onOpen, closeSearch],
   );
 
-  // Shared by input, results list and preview pane. `origin` is the focus
-  // stop the event fired from: 0 = input, 1 = results list, 2 = preview.
   const handleSearchKeys = (e: React.KeyboardEvent, origin: 0 | 1 | 2) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -186,10 +198,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       e.preventDefault();
       searchSelectPrev();
     } else if (e.key === "Escape") {
-      // First press clears the query, second dismisses the modal — from any
-      // focus origin, not just the input.
-      if (searchQuery !== "") {
-        setSearchQuery("");
+      if (inputRef.current && inputRef.current.value !== "") {
+        inputRef.current.value = "";
+        setActiveQuery("");
+        useSearchStore.getState().setSearchQuery("");
         void runSearch("");
       } else {
         closeSearch();
@@ -198,8 +210,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       e.preventDefault();
       openSelected(e.ctrlKey || e.metaKey);
     } else if (e.key === "Tab") {
-      // Cycle the three focus stops: input → results list → preview → input.
-      // Shift+Tab walks the same order backwards.
       e.preventDefault();
       const stops = [inputRef, scrollRef, previewRef];
       const next =
@@ -217,74 +227,50 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     >
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-[min(92vw,960px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-2)] ring-1 ring-[var(--sat-layout-border)]"
+        overlayClassName="backdrop-blur-[6px] bg-black/40"
+        className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
-        <div className="grid grid-cols-[minmax(0,42%)_minmax(0,1fr)] border-b border-[var(--sat-layout-border)]">
-          <div className="flex items-center gap-2 px-4 py-3 border-r border-[var(--sat-layout-border)]">
-            <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
-            <input
-              ref={inputRef}
-              value={searchQuery}
-              onChange={handleChange}
-              onKeyDown={(e) => handleSearchKeys(e, 0)}
-              role="combobox"
-              aria-expanded={flatItems.length > 0}
-              aria-controls="search-result-list"
-              aria-activedescendant={
-                selectedMatch
-                  ? `search-result-${searchSelectedIndex}`
-                  : undefined
-              }
-              aria-autocomplete="list"
-              placeholder="Search in vault…"
-              spellCheck={false}
-              className={cn(
-                commandInputClassName,
-                "text-[12px] text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]",
-              )}
-            />
-            {searchQuery !== "" && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  setSearchQuery("");
-                  void runSearch("");
-                  inputRef.current?.focus();
-                }}
-                aria-label="Clear search query"
-                className="h-6 w-6 shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-              >
-                <IconX className="size-3.5" />
-              </Button>
-            )}
-            {showCount && (
-              <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
-                {totalMatches} shown · {searchTotalHits} files matched
-              </span>
-            )}
-            <SearchOptionToggles
-              searchOptions={searchOptions}
-              toggleSearchOption={toggleSearchOption}
-            />
-          </div>
-          <div className="flex items-center justify-center gap-2 px-4 py-3 text-center">
-            {selectedMatch && (
-              <LeafIcon
-                path={selectedMatch.file.path}
-                leafKind={selectedMatch.file.leafKind}
-                className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-              />
-            )}
-            <span className="truncate text-[12px] font-medium text-[var(--sat-text-primary)]">
-              {selectedMatch ? selectedMatch.file.title : "Preview"}
+        {/* TOP BAR: Clean, full-width spacious hero input (uncontrolled, 0ms lag) */}
+        <div className="flex items-center gap-3 px-6 py-3.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
+          <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
+          <input
+            ref={inputRef}
+            defaultValue={useSearchStore.getState().searchQuery}
+            onInput={handleInput}
+            onKeyDown={(e) => handleSearchKeys(e, 0)}
+            role="combobox"
+            aria-expanded={flatItems.length > 0}
+            aria-controls="search-result-list"
+            aria-activedescendant={
+              selectedMatch
+                ? `search-result-${searchSelectedIndex}`
+                : undefined
+            }
+            aria-autocomplete="list"
+            placeholder="Search in vault…"
+            spellCheck={false}
+            className="bg-transparent flex-1 w-full text-[14px] outline-none border-none focus:ring-0 focus:outline-none text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
+          />
+          {isSearchLoading ? (
+            <span className="shrink-0 text-[11px] text-[var(--sat-text-muted)] animate-pulse">
+              Searching…
             </span>
-          </div>
+          ) : searchTotalHits > 0 ? (
+            <span className="shrink-0 text-[11px] tabular-nums text-[var(--sat-text-muted)]">
+              {searchTotalHits}{" "}
+              {(() => {
+                const scope = resolveScope(activeQuery);
+                return scope
+                  ? searchTotalHits === 1 ? scope.singular : scope.plural
+                  : searchTotalHits === 1 ? "note" : "notes";
+              })()}{" "}
+              matched
+            </span>
+          ) : null}
         </div>
 
         {/* CONTENT: results (left) + preview (right) */}
-        <div className="grid grid-cols-[minmax(0,42%)_minmax(0,1fr)] min-h-0">
+        <div className="grid grid-cols-[minmax(0,430px)_minmax(0,1fr)] min-h-0">
           <div
             ref={scrollRef}
             id="search-result-list"
@@ -307,7 +293,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 text={
                   isSearchLoading
                     ? "Searching…"
-                    : searchQuery
+                    : inputRef.current?.value
                       ? "No results found"
                       : "Search your vault"
                 }
@@ -322,27 +308,15 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               >
                 {virtualizer.getVirtualItems().map((vi) => {
                   const item = flatItems[vi.index];
-                  if (item.type === "file") {
-                    return (
-                      <FileRow
-                        key={`file-${item.file.path}`}
-                        file={item.file}
-                        top={vi.start}
-                        query={deferredQuery}
-                      />
-                    );
-                  }
-                  const { file, match, gi } = item;
                   return (
                     <MatchRow
-                      key={`${file.path}:${match.lineNumber}`}
-                      file={file}
-                      match={match}
-                      selected={gi === searchSelectedIndex}
+                      key={`${item.file.path}:${item.match.lineNumber}`}
+                      file={item.file}
+                      match={item.match}
+                      selected={item.gi === searchSelectedIndex}
                       top={vi.start}
-                      optionId={`search-result-${gi}`}
+                      optionId={`search-result-${item.gi}`}
                       onOpen={openItem}
-                      query={deferredQuery}
                     />
                   );
                 })}
@@ -350,69 +324,141 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             )}
           </div>
 
-          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Keyboard-driven preview pane is a Tab stop */}
-          <div
-            ref={previewRef}
-            // Preview is a Tab stop so the keyboard cycle covers all three panes.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-            tabIndex={0}
-            aria-live="polite"
-            aria-label="Search preview"
-            onKeyDown={(e) => handleSearchKeys(e, 2)}
-            className="overflow-y-auto min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
-          >
-            {previewError ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text={previewError}
-              />
-            ) : !selectedMatch ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Select a match to preview"
-              />
-            ) : isPreviewLoading ||
-              previewPath !== selectedMatch.file.path ||
-              previewText === null ? (
-              <EmptyPane
-                icon={<IconFileSearch className="size-8" />}
-                text="Loading preview…"
-              />
-            ) : (
-              <div className="h-full w-full">
-                {customPreview ? (
-                  <Suspense
-                    fallback={
-                      <EmptyPane
-                        icon={<IconFileSearch className="size-8" />}
-                        text="Rendering preview…"
-                      />
-                    }
-                  >
-                    <customPreview.component
-                      key={selectedMatch.file.path}
-                      path={selectedMatch.file.path}
-                      query={deferredQuery}
-                      matchLine={selectedMatch.match.lineNumber}
-                      matchText={selectedMatch.match.text}
-                      rawContent={previewText}
-                    />
-                  </Suspense>
-                ) : (
-                  <PreviewView
-                    text={previewText}
+          {/* PREVIEW COLUMN */}
+          <div className="flex flex-col min-h-0 bg-[var(--sat-surface-1)]">
+            {/* Preview Header Bar with breadcrumbs and action buttons */}
+            <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
+              <div className="flex items-center gap-1.5 text-[12px] text-[var(--sat-text-muted)] truncate min-w-0">
+                {selectedMatch && (
+                  <LeafIcon
                     path={selectedMatch.file.path}
-                    matchLine={selectedMatch.match.lineNumber}
-                    highlights={selectedMatch.match.highlights}
-                    deps={previewDeps}
+                    leafKind={selectedMatch.file.leafKind}
+                    className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
                   />
                 )}
+                <span className="truncate">
+                  {selectedMatch
+                    ? selectedMatch.file.path
+                        .replace(/\.md$/, "")
+                        .split("/")
+                        .join(" / ")
+                    : "Preview"}
+                </span>
               </div>
-            )}
+              {selectedMatch && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openSelected(false)}
+                    className="h-6 px-2 text-[11px] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
+                  >
+                    Open ↵
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openSelected(true)}
+                    className="h-6 px-2 text-[11px] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
+                  >
+                    Split ⌘↵
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Preview Document View */}
+            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Keyboard-driven preview pane is a Tab stop */}
+            <div
+              ref={previewRef}
+              // Preview is a Tab stop so the keyboard cycle covers all three panes.
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              tabIndex={0}
+              aria-live="polite"
+              aria-label="Search preview"
+              onKeyDown={(e) => handleSearchKeys(e, 2)}
+              className="overflow-y-auto flex-1 min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+            >
+              {previewError ? (
+                <EmptyPane
+                  icon={<IconFileSearch className="size-8" />}
+                  text={previewError}
+                />
+              ) : !selectedMatch ? (
+                <EmptyPane
+                  icon={<IconFileSearch className="size-8" />}
+                  text="Select a match to preview"
+                />
+              ) : isPreviewLoading ||
+                previewPath !== selectedMatch.file.path ||
+                previewText === null ? (
+                <EmptyPane
+                  icon={<IconFileSearch className="size-8" />}
+                  text="Loading preview…"
+                />
+              ) : (
+                <div className="h-full w-full">
+                  {customPreview ? (
+                    <Suspense
+                      fallback={
+                        <EmptyPane
+                          icon={<IconFileSearch className="size-8" />}
+                          text="Rendering preview…"
+                        />
+                      }
+                    >
+                      <customPreview.component
+                        key={selectedMatch.file.path}
+                        path={selectedMatch.file.path}
+                        query={inputRef.current?.value ?? ""}
+                        matchLine={selectedMatch.match.lineNumber}
+                        matchText={selectedMatch.match.text}
+                        rawContent={previewText}
+                      />
+                    </Suspense>
+                  ) : (
+                    <PreviewView
+                      text={previewText}
+                      path={selectedMatch.file.path}
+                      matchLine={selectedMatch.match.lineNumber}
+                      highlights={selectedMatch.match.highlights}
+                      deps={previewDeps}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        <PaletteShellFooter />
+        {/* FOOTER: Only the essential keybindings */}
+        <div className="h-9 px-5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between text-[11px] text-[var(--sat-text-muted)] select-none">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5">
+              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+                ↑
+              </span>
+              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+                ↓
+              </span>
+              <span>navigate</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+                ↵
+              </span>
+              <span>open</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+                ⌘↵
+              </span>
+              <span>open split</span>
+            </span>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

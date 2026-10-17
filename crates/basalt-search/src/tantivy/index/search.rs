@@ -5,11 +5,9 @@ use super::super::snippets::{
 use super::{Result, TantivyIndex};
 use basalt_types::{FileMatch, LineMatch};
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{
-    AllQuery, BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery,
-};
-use tantivy::schema::{IndexRecordOption, Value};
-use tantivy::{TantivyDocument, Term};
+use tantivy::query::{BooleanQuery, BoostQuery, Occur, RegexQuery};
+use tantivy::schema::Value;
+use tantivy::TantivyDocument;
 
 /// Max line-level matches extracted per file in a snippet.
 const MAX_MATCHES_PER_FILE: usize = 30;
@@ -83,129 +81,23 @@ impl TantivyIndex {
             return Ok((vec![], 0));
         }
 
-        // `tag:x` words scope to the tags field; everything else keeps the
-        // cross-field full-text behavior. Split before building clauses.
-        type WordRefs<'a> = Vec<&'a (String, String)>;
-        let (tag_words, fulltext): (WordRefs<'_>, WordRefs<'_>) = word_pairs
-            .iter()
-            .partition(|(lowered, _)| lowered.starts_with("tag:"));
+        let fields = crate::tantivy::scoring::SchemaFields {
+            title: self.title_field,
+            body: self.body_field,
+            tags: self.tags_field,
+            leaf_kind: self.leaf_kind_field,
+        };
 
-        let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-
-        for tag_word in &tag_words {
-            let Some(tag) = tag_word.0.strip_prefix("tag:") else {
-                continue;
-            };
-            if tag.is_empty() {
-                continue;
-            }
-            let tags_term = Term::from_field_text(self.tags_field, tag);
-            // 1-letter prefix explosion prevention (ADR-035):
-            let tag_q: Box<dyn Query> = if opts.whole_word || tag.chars().count() < 2 {
-                Box::new(TermQuery::new(
-                    tags_term,
-                    IndexRecordOption::WithFreqsAndPositions,
-                ))
-            } else {
-                // Typo tolerance for 4+ char tags (distance 1); shorter tags
-                // stay exact-prefix to avoid term explosion on huge vaults.
-                let dist = if tag.chars().count() >= 4 { 1 } else { 0 };
-                Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true))
-            };
-            clauses.push((Occur::Must, tag_q));
-        }
-
-        // For each full-text word: build a prefix query per field (or TermQuery if < 2 chars),
-        // OR across fields, AND words together.
-        for pair in &fulltext {
-            let word = pair.0.as_str();
-            let title_term = Term::from_field_text(self.title_field, word);
-            let body_term = Term::from_field_text(self.body_field, word);
-            let tags_term = Term::from_field_text(self.tags_field, word);
-
-            // 1-letter prefix explosion prevention (ADR-035):
-            let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-            // Whole-word mode shares the exact-TermQuery path with the
-            // 1-letter explosion guard (ADR-035): no prefix, no fuzz, no stems.
-            if opts.whole_word || word.chars().count() < 2 {
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(BoostQuery::new(
-                        Box::new(TermQuery::new(
-                            title_term,
-                            IndexRecordOption::WithFreqsAndPositions,
-                        )),
-                        3.0,
-                    )),
-                ));
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(TermQuery::new(
-                        body_term,
-                        IndexRecordOption::WithFreqsAndPositions,
-                    )),
-                ));
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(TermQuery::new(
-                        tags_term,
-                        IndexRecordOption::WithFreqsAndPositions,
-                    )),
-                ));
-            } else {
-                // Typo tolerance: 4+ char words get edit distance 1 (matches
-                // "borow" → "borrow"); shorter words stay exact-prefix to keep
-                // the term dictionary from exploding (ADR-035).
-                let dist = if word.chars().count() >= 4 { 1 } else { 0 };
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(BoostQuery::new(
-                        Box::new(FuzzyTermQuery::new_prefix(title_term, dist, true)),
-                        3.0,
-                    )),
-                ));
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(FuzzyTermQuery::new_prefix(body_term, dist, true)),
-                ));
-                field_clauses.push((
-                    Occur::Should,
-                    Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true)),
-                ));
-
-                // If word stems to a shorter or different root, also match the stemmed root
-                if let Some(stemmed) = self.stem_word(word) {
-                    let stemmed_title_term = Term::from_field_text(self.title_field, &stemmed);
-                    let stemmed_body_term = Term::from_field_text(self.body_field, &stemmed);
-                    field_clauses.push((
-                        Occur::Should,
-                        Box::new(BoostQuery::new(
-                            Box::new(FuzzyTermQuery::new_prefix(stemmed_title_term, dist, true)),
-                            3.0,
-                        )),
-                    ));
-                    field_clauses.push((
-                        Occur::Should,
-                        Box::new(FuzzyTermQuery::new_prefix(stemmed_body_term, dist, true)),
-                    ));
-                }
-            }
-
-            let field_or: Box<dyn Query> = Box::new(BooleanQuery::new(field_clauses));
-
-            clauses.push((Occur::Must, field_or));
-        }
-
-        if clauses.is_empty() && parsed.has_scopes() {
-            clauses.push((Occur::Must, Box::new(AllQuery)));
-        }
-
-        if clauses.is_empty() {
-            // Only empty `tag:` words — nothing to match.
+        let Some(query) = crate::tantivy::scoring::build_search_query(
+            fields,
+            &word_pairs,
+            &opts,
+            parsed.has_scopes(),
+            parsed.leaf_filter.clone(),
+            |w| self.stem_word(w),
+        ) else {
             return Ok((vec![], 0));
-        }
-
-        let query = BooleanQuery::new(clauses);
+        };
         // Exact scoped counts require filtering all broad Tantivy candidates.
         // ponytail: exact counts read every broad candidate; add unit-level
         // postings if 25k-vault measurements warrant it.
@@ -224,13 +116,11 @@ impl TantivyIndex {
         // stays lowered for the default case-insensitive matcher.
         let mut terms: Vec<&str> = Vec::new();
         let mut raw_terms: Vec<&str> = Vec::new();
-        for tag_word in &tag_words {
-            terms.push(tag_word.0.strip_prefix("tag:").unwrap_or(&tag_word.0));
-            raw_terms.push(tag_word.1.strip_prefix("tag:").unwrap_or(&tag_word.1));
-        }
-        for w in &fulltext {
-            terms.push(&w.0);
-            raw_terms.push(&w.1);
+        for pair in &word_pairs {
+            let lowered = pair.0.strip_prefix("tag:").unwrap_or(&pair.0);
+            let raw = pair.1.strip_prefix("tag:").unwrap_or(&pair.1);
+            terms.push(lowered);
+            raw_terms.push(raw);
         }
         // Build the matcher once for the whole query, then reuse it across
         // every result doc (avoids rebuilding the AhoCorasick automaton per

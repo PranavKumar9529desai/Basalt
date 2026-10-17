@@ -33,13 +33,9 @@ pub fn build_schema() -> (
         )
         .set_stored();
     let tags_field = builder.add_text_field("tags", tag_text);
-    // Leaf kind is metadata, never a search term — STORED only, no index. It
-    // MUST be persisted rather than re-derived at query time: the indexed
-    // `body` is the *extracted* text (drawing text elements, canvas JSON text),
-    // not the file on disk, so `classify_leaf(path, body)` cannot see the
-    // frontmatter that decides the kind and would report every drawing as
-    // `markdown`, leaving DrawingPreview unreachable from the search modal.
-    let leaf_kind_field = builder.add_text_field("leaf_kind", STORED);
+    // Leaf kind is indexed as an exact STRING token and STORED, enabling
+    // instant type-scoped queries (e.g. `:d` for drawings, `:c` for canvas, `:b` for boards).
+    let leaf_kind_field = builder.add_text_field("leaf_kind", STRING | STORED);
     (
         builder.build(),
         path_field,

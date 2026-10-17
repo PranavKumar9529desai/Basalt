@@ -26,6 +26,8 @@ export interface LineMatch {
   highlights: Highlight[];
   contextBefore: ContextLine[];
   contextAfter: ContextLine[];
+  /** Enclosing section heading if present. */
+  heading?: string;
 }
 
 /** One file with at least one matching line (LazyVim-style grep grouping). */

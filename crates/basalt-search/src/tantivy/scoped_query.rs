@@ -17,6 +17,13 @@ pub(super) struct ScopedTerm {
     pub raw: String,
 }
 
+const LEAF_PREFIXES: &[(&str, basalt_types::LeafKind)] = &[
+    (":d", basalt_types::LeafKind::Drawing),
+    (":c", basalt_types::LeafKind::Canvas),
+    (":b", basalt_types::LeafKind::Kanban),
+    (":m", basalt_types::LeafKind::Markdown),
+];
+
 pub(super) struct ScopedClause {
     kind: ScopeKind,
     terms: Vec<ScopedTerm>,
@@ -25,17 +32,36 @@ pub(super) struct ScopedClause {
 pub(super) struct ParsedQuery {
     pub terms: Vec<(String, String)>,
     clauses: Vec<ScopedClause>,
+    pub leaf_filter: Option<basalt_types::LeafKind>,
     pub valid: bool,
 }
 
 impl ParsedQuery {
     pub fn parse(query: &str) -> Self {
+        let trimmed = query.trim_start();
+        let mut leaf_filter = None;
+        let mut query_to_parse = query;
+
+        for &(prefix, ref kind) in LEAF_PREFIXES {
+            if trimmed == prefix {
+                leaf_filter = Some(kind.clone());
+                query_to_parse = "";
+                break;
+            }
+            if let Some(rest) = trimmed.strip_prefix(prefix) {
+                if rest.starts_with(' ') {
+                    leaf_filter = Some(kind.clone());
+                    query_to_parse = rest.trim_start();
+                    break;
+                }
+            }
+        }
         let mut terms = Vec::new();
         let mut clauses = Vec::new();
         let mut active_scope: Option<(ScopeKind, Vec<ScopedTerm>)> = None;
         let mut valid = true;
 
-        for token in query.split_whitespace() {
+        for token in query_to_parse.split_whitespace() {
             let (lowered, raw) = (token.to_lowercase(), token.to_string());
             if let Some((_, scope_terms)) = active_scope.as_mut() {
                 let closes = raw.ends_with(')');
@@ -120,12 +146,13 @@ impl ParsedQuery {
         Self {
             terms,
             clauses,
+            leaf_filter,
             valid,
         }
     }
 
     pub fn has_scopes(&self) -> bool {
-        !self.clauses.is_empty()
+        !self.clauses.is_empty() || self.leaf_filter.is_some()
     }
 
     pub fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {

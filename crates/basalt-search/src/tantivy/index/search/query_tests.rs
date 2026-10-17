@@ -250,4 +250,286 @@ mod query {
         assert_eq!(total, 1);
         assert_eq!(results[0].path, "open-task.md");
     }
+
+    #[test]
+    fn test_exact_title_outranks_prefix_and_body() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        // Doc 1: Exact title match
+        idx.update_document(
+            "arc-rwlock.md",
+            "ARC and RwLock",
+            "Rust concurrency primitive guide",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        // Doc 2: Prefix title match
+        idx.update_document(
+            "vscode-arch.md",
+            "Vs Code Architecture",
+            "System architecture overview",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        // Doc 3: Exact body match, irrelevant title
+        idx.update_document(
+            "random.md",
+            "Geometric Math",
+            "An arc of a circle is curved",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        idx.commit().unwrap();
+
+        let (results, _) = idx
+            .search_with_options("ARC", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+
+        assert!(results.len() >= 3);
+        // Exact title MUST be ranked #1
+        assert_eq!(results[0].path, "arc-rwlock.md");
+        // Title prefix MUST be ranked above body exact match
+        assert_eq!(results[1].path, "vscode-arch.md");
+        assert_eq!(results[2].path, "random.md");
+
+        // Score gap must be massive
+        assert!(results[0].score > results[1].score);
+        assert!(results[1].score > results[2].score);
+    }
+
+    #[test]
+    fn test_multi_word_phrase_boost() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        // Doc 1: Contiguous exact phrase
+        idx.update_document(
+            "contiguous.md",
+            "Architecture Guide",
+            "Here we discuss server dispatch requests in detail",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        // Doc 2: Scattered words across multiple sentences
+        idx.update_document(
+            "scattered.md",
+            "Other Doc",
+            "The server is running. Can we dispatch now? Any requests pending?",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        idx.commit().unwrap();
+
+        let (results, _) = idx
+            .search_with_options("server dispatch requests", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].path, "contiguous.md");
+        assert_eq!(results[1].path, "scattered.md");
+        assert!(results[0].score > results[1].score);
+    }
+
+    #[test]
+    fn test_heading_attribution_on_line_match() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        let doc_content = "\
+# Section One
+Some text in section one.
+## Section Two
+Target token target_marker is right here.
+### Nested Sub
+Another line.
+";
+        idx.update_document(
+            "sections.md",
+            "Section Test",
+            doc_content,
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (results, _) = idx
+            .search_with_options("target_marker", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+
+        assert_eq!(results.len(), 1);
+        assert!(!results[0].matches.is_empty());
+        assert_eq!(
+            results[0].matches[0].heading.as_deref(),
+            Some("Section Two")
+        );
+    }
+
+    #[test]
+    fn test_multiline_nested_headings_attribution() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        let content = "\
+# System Architecture
+Preamble in architecture.
+## FastApi Engine
+Token alpha_hit is here in the engine.
+### ASGI Translator
+Token beta_hit is in the translator.
+## Storage Engine
+Token gamma_hit is in storage.
+";
+        idx.update_document(
+            "fastapi.md",
+            "FastAPI Deep Dive",
+            content,
+            "python backend",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        // Alpha hit -> "FastApi Engine"
+        let (res_alpha, _) = idx
+            .search_with_options("alpha_hit", 5, Default::default())
+            .unwrap();
+        assert_eq!(
+            res_alpha[0].matches[0].heading.as_deref(),
+            Some("FastApi Engine")
+        );
+
+        // Beta hit -> "ASGI Translator"
+        let (res_beta, _) = idx
+            .search_with_options("beta_hit", 5, Default::default())
+            .unwrap();
+        assert_eq!(
+            res_beta[0].matches[0].heading.as_deref(),
+            Some("ASGI Translator")
+        );
+
+        // Gamma hit -> "Storage Engine" (popped ASGI Translator)
+        let (res_gamma, _) = idx
+            .search_with_options("gamma_hit", 5, Default::default())
+            .unwrap();
+        assert_eq!(
+            res_gamma[0].matches[0].heading.as_deref(),
+            Some("Storage Engine")
+        );
+    }
+
+    #[test]
+    fn test_tag_scoped_with_exact_fulltext() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        idx.update_document(
+            "rust-guide.md",
+            "Rust Memory Management",
+            "Comprehensive guide to Rust memory safety",
+            "rust systems",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        idx.update_document(
+            "c-guide.md",
+            "C Memory Management",
+            "Comprehensive guide to C manual memory",
+            "c systems",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        idx.commit().unwrap();
+
+        // Query with tag:rust and memory
+        let (res, total) = idx
+            .search_with_options("tag:rust memory", 10, Default::default())
+            .unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].path, "rust-guide.md");
+    }
+
+    #[test]
+    fn test_leaf_kind_scoped_queries() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        idx.update_document(
+            "arch.drawing",
+            "Architecture Diagram",
+            "Vector diagram of system architecture",
+            "",
+            &basalt_types::LeafKind::Drawing,
+        )
+        .unwrap();
+
+        idx.update_document(
+            "arch.canvas",
+            "System Map Canvas",
+            "Canvas node describing system architecture",
+            "",
+            &basalt_types::LeafKind::Canvas,
+        )
+        .unwrap();
+
+        idx.update_document(
+            "arch.md",
+            "Architecture Note",
+            "Markdown note describing system architecture",
+            "",
+            &basalt_types::LeafKind::Markdown,
+        )
+        .unwrap();
+
+        idx.commit().unwrap();
+
+        // 1. Unscoped query matches all 3
+        let (all, total) = idx
+            .search_with_options("architecture", 10, Default::default())
+            .unwrap();
+        assert_eq!(total, 3);
+        assert_eq!(all.len(), 3);
+
+        // 2. Scoped query :d architecture matches ONLY drawing
+        let (drawings, d_total) = idx
+            .search_with_options(":d architecture", 10, Default::default())
+            .unwrap();
+        assert_eq!(d_total, 1);
+        assert_eq!(drawings.len(), 1);
+        assert_eq!(drawings[0].path, "arch.drawing");
+        assert_eq!(drawings[0].leaf_kind, basalt_types::LeafKind::Drawing);
+
+        // 3. Scoped query :c architecture matches ONLY canvas
+        let (canvases, c_total) = idx
+            .search_with_options(":c architecture", 10, Default::default())
+            .unwrap();
+        assert_eq!(c_total, 1);
+        assert_eq!(canvases.len(), 1);
+        assert_eq!(canvases[0].path, "arch.canvas");
+        assert_eq!(canvases[0].leaf_kind, basalt_types::LeafKind::Canvas);
+
+        // 4. Scoped query :m matches ONLY markdown note
+        let (notes, m_total) = idx
+            .search_with_options(":m architecture", 10, Default::default())
+            .unwrap();
+        assert_eq!(m_total, 1);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].path, "arch.md");
+        assert_eq!(notes[0].leaf_kind, basalt_types::LeafKind::Markdown);
+    }
 }
