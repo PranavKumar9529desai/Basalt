@@ -2,7 +2,11 @@ import type { PastedImageData, ViewServices } from "@workspace/views";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
-import { pluginRuntime, type ExtensionSpec } from "../features/editor";
+import {
+  editorControllerRegistry,
+  pluginRuntime,
+  type ExtensionSpec,
+} from "../features/editor";
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
@@ -84,6 +88,8 @@ export function useViewServices(ws: AppContextValue): ViewServices {
   }, []);
 
   const onToggleTask = useCallback(async (path: string, line: number) => {
+    await editorControllerRegistry.flushPathIfDirty(path);
+
     const configuredSequence = getSetting("tasksStatusSequence")
       .split(",")
       .map((status) => status.trim())
@@ -94,6 +100,8 @@ export function useViewServices(ws: AppContextValue): ViewServices {
         : ["in_progress", "done"];
     const next = await toggleTaskRow(path, line, statusSequence);
     if (next) {
+      editorControllerRegistry.syncFileRestored(path);
+
       const { clearTaskQueryCache, refreshTaskQueryWidgets } =
         await import("@workspace/editor");
       clearTaskQueryCache();

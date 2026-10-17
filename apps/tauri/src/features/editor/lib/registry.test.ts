@@ -169,4 +169,32 @@ describe("editorControllerRegistry", () => {
     expect(a.markPathDirty).not.toHaveBeenCalled();
     expect(b.markPathDirty).toHaveBeenCalledWith("note.md");
   });
+  it("flushPathIfDirty flushes when path is dirty in any controller", async () => {
+    const executeSave = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      isPathDirty: (p: string) => p === "dirty.md",
+      activeTab: () => ({ path: "dirty.md" }),
+      executeSave,
+    } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+
+    await editorControllerRegistry.flushPathIfDirty("clean.md");
+    expect(executeSave).not.toHaveBeenCalled();
+
+    await editorControllerRegistry.flushPathIfDirty("dirty.md");
+    expect(executeSave).toHaveBeenCalled();
+  });
+
+  it("syncFileRestored notifies all controllers to reloadTabContent", () => {
+    const a = { reloadTabContent: vi.fn() } as unknown as EditorController;
+    const b = { reloadTabContent: vi.fn() } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    editorControllerRegistry.syncFileRestored("note.md");
+    expect(a.reloadTabContent).toHaveBeenCalledWith("note.md");
+    expect(b.reloadTabContent).toHaveBeenCalledWith("note.md");
+  });
 });

@@ -1,6 +1,6 @@
 # ADR-073: Active Document Mutation Coordinator for Out-of-Band Edits
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Tasks Subsystem, Editor Layer, CodeMirror 6
 
@@ -114,3 +114,12 @@ If an out-of-band command targets a stale line number, the write fails closed in
 
 ### Negative / Tradeoffs
 - Sidebars must access `editorControllerRegistry` to check if a document is open.
+
+---
+
+## Implementation Notes (2026-10-17)
+
+Rather than duplicating Rust's `basalt-tasks` engine (signifiers, recurring tasks, and ACID indexing) in TypeScript, the active document coordination leverages existing `editorControllerRegistry` primitives:
+1. **`flushPathIfDirty(path)`**: In `shared/useViewServices.ts`, `onToggleTask` flushes uncommitted in-memory edits to disk prior to invoking Rust's `toggleTaskRow`.
+2. **Rust Backend Authority**: Rust's `toggle_task` performs atomic status cycling, recurrence cloning, and Tantivy reindexing on the clean disk file.
+3. **`syncFileRestored(path)` & `reloadTabContent(path)`**: After the Rust write, `editorControllerRegistry.syncFileRestored(path)` updates open editor panes via non-destructive CodeMirror 6 transactions (`view.dispatch`), preserving scroll/selection while resetting dirty status.

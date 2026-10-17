@@ -24,7 +24,6 @@ import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../../lib/pasteAsPicker";
-import { taskStatusChar } from "./helpers";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
@@ -256,49 +255,11 @@ export class EditorController {
   };
 
   /**
-   * Task rows can mutate a file directly through Rust, including a file that
-   * is already open in this controller. Reconcile the one checkbox character
-   * into every cached state for that path so a later autosave/tab switch
-   * cannot write the pre-toggle document back over the task mutation.
+   * Delegates task toggling to view services, which flushes dirty editor
+   * state before Rust mutates disk and syncs all open panes.
    */
   toggleTask = async (path: string, line: number) => {
-    const next = await this.services.onToggleTask?.(path, line);
-    if (!next) return next;
-
-    const statusChar = taskStatusChar(String(next));
-    for (const [tabId, state] of this.statesRef) {
-      const meta = this.tabMetaRef.get(tabId);
-      if (!meta || meta.path !== path || line < 1 || line > state.doc.lines) {
-        continue;
-      }
-      const target = state.doc.line(line);
-      const match = /^(\s*-\s*\[)([^\]])(\])/.exec(target.text);
-      if (!match) continue;
-      const statusOffset = target.from + match[1].length;
-      if (tabId === this.currentTab?.id && this.view) {
-        if (this.view.state.doc.line(line).from === target.from) {
-          this.view.dispatch({
-            changes: {
-              from: statusOffset,
-              to: statusOffset + 1,
-              insert: statusChar,
-            },
-          });
-        }
-      } else {
-        this.statesRef.set(
-          tabId,
-          state.update({
-            changes: {
-              from: statusOffset,
-              to: statusOffset + 1,
-              insert: statusChar,
-            },
-          }).state,
-        );
-      }
-    }
-    return next;
+    return (await this.services.onToggleTask?.(path, line)) ?? null;
   };
 
   /** `#tag` pill click — open search with `tag:<tag>` (shell-provided
@@ -570,10 +531,31 @@ export class EditorController {
       );
     }
   }
-
   reloadTabContent(path: string) {
-    if (this.currentTab?.path === path) {
-      void this.reloadActiveFromDisk();
+    if (this.currentTab?.path === path && this.view) {
+      const tabId = this.currentTab.id;
+      void this.io
+        .readFile(path)
+        .then((text) => {
+          if (!this.view || this.currentTab?.path !== path) return;
+          if (this.view.state.doc.toString() !== text) {
+            this.view.dispatch({
+              changes: { from: 0, to: this.view.state.doc.length, insert: text },
+              annotations: [
+                Transaction.remote.of(true),
+                Transaction.addToHistory.of(false),
+              ],
+            });
+            this.statesRef.set(tabId, this.view.state);
+          }
+          this.dirtyRef.delete(tabId);
+          this.services.markTabDirty(tabId, false);
+          this.io.setSaveStatus("saved");
+          this.cancelScheduledSave();
+        })
+        .catch((err) => {
+          console.error("[EditorController] reloadTabContent failed:", err);
+        });
     } else {
       for (const [id, meta] of this.tabMetaRef.entries()) {
         if (meta.path === path) {

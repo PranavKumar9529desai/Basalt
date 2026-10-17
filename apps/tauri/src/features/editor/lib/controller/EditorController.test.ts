@@ -511,4 +511,32 @@ describe("EditorController", () => {
       vi.useRealTimers();
     }
   });
+  it("reloadTabContent re-reads disk and updates active view without destroying state", async () => {
+    const { controller, io } = makeController(tabA, {
+      readFile: vi.fn().mockResolvedValue("updated task line"),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ doc: "initial line", parent });
+    controller.setView(view);
+
+    controller.reloadTabContent(tabA.path);
+    await tick();
+
+    expect(io.readFile).toHaveBeenCalledWith(tabA.path);
+    expect(view.state.doc.toString()).toBe("updated task line");
+    expect(io.setSaveStatus).toHaveBeenCalledWith("saved");
+
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("toggleTask delegates to view services onToggleTask", async () => {
+    const onToggleTask = vi.fn().mockResolvedValue("in_progress");
+    const { controller } = makeController(tabA, {}, { onToggleTask });
+
+    const result = await controller.toggleTask(tabA.path, 10);
+    expect(onToggleTask).toHaveBeenCalledWith(tabA.path, 10);
+    expect(result).toBe("in_progress");
+  });
 });
