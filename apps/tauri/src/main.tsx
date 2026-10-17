@@ -74,7 +74,14 @@ declare module "@tanstack/react-router" {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement, {
+  onCaughtError: (err, info) => {
+    console.error("[React:caught]", err, info.componentStack);
+  },
+  onUncaughtError: (err, info) => {
+    console.error("[React:uncaught]", err, info.componentStack);
+  },
+}).render(
   <React.StrictMode>
     <ThemeProvider>
       <AppearanceEffects />

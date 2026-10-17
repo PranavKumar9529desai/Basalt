@@ -39,6 +39,11 @@ import { CommunityPluginProvider, useAppContext } from "../shared";
 // setTaskContext), and a dynamic import of an entry-resident module forces
 // ALL of its re-exports into the entry chunk — which is how QuickSwitcher,
 // SettingsModal sections and the preview CodeMirror graph used to ride in.
+const CommandPalette = lazy(() =>
+  import("../features/editor/components/CommandPalette").then((m) => ({
+    default: m.CommandPalette,
+  })),
+);
 const QuickSwitcher = lazy(() =>
   import("../features/search/components/QuickSwitcher").then((m) => ({
     default: m.QuickSwitcher,
@@ -238,6 +243,7 @@ export function Overlays({
       />
 
       <Suspense fallback={null}>
+        <CommandPalette />
         {isSearchOpen && (
           <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
         )}

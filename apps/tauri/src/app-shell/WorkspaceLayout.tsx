@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
+import { CatchBoundary } from "@tanstack/react-router";
 
 import {
   useTabsStore,
@@ -162,19 +163,41 @@ export function WorkspaceLayout() {
             data-pane-id={ctx.paneId}
           >
             <ViewServicesProvider services={viewServices}>
-              <Suspense
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
-                    Loading…
+              <CatchBoundary
+                getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
+                errorComponent={({ error, reset }) => (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-base)]">
+                    <p className="text-xs font-medium text-[var(--sat-text-primary)]">
+                      Failed to render view: {tab.title}
+                    </p>
+                    <p className="max-w-md truncate text-xs text-[var(--sat-state-error)] font-mono">
+                      {error instanceof Error ? error.message : String(error)}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={reset}
+                      className="text-xs"
+                    >
+                      Retry View
+                    </Button>
                   </div>
-                }
-              >
-                {tab.isDeferred ? (
-                  <DeferredView tabId={tab.id} title={tab.title} />
-                ) : (
-                  <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
                 )}
-              </Suspense>
+              >
+                <Suspense
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
+                      Loading…
+                    </div>
+                  }
+                >
+                  {tab.isDeferred ? (
+                    <DeferredView tabId={tab.id} title={tab.title} />
+                  ) : (
+                    <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
+                  )}
+                </Suspense>
+              </CatchBoundary>
             </ViewServicesProvider>
           </div>
         </div>
