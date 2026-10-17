@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use basalt_types::{is_searchable_path, LeafKind, VaultPath};
-use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
-use parking_lot::Mutex;
+use ignore::WalkBuilder;
 
 use crate::leaf::classify_leaf;
 use crate::Vault;
@@ -36,24 +34,22 @@ impl DirEntry {
     }
 }
 
-fn metadata_timestamps(m: &std::fs::Metadata) -> (Option<u64>, Option<u64>) {
-    let mtime = m
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs());
-    let ctime = m
-        .created()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs());
-    (mtime, ctime)
-}
-
 fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
     path.metadata()
         .ok()
-        .map(|m| metadata_timestamps(&m))
+        .map(|m| {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            let ctime = m
+                .created()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            (mtime, ctime)
+        })
         .unwrap_or((None, None))
 }
 
@@ -128,100 +124,7 @@ const MAX_SCAN_DEPTH: usize = 64;
 ///     at `MAX_SCAN_DEPTH` (ADR-038 edge-case table);
 ///   - folders before files, alphabetical within each group.
 ///
-struct ScannedEntry {
-    rel_str: String,
-    is_file: bool,
-    leaf_kind: Option<LeafKind>,
-    mtime: Option<u64>,
-    ctime: Option<u64>,
-}
-
-struct FastScanVisitorBuilder<'a> {
-    vault_root: &'a Path,
-    shared: Arc<Mutex<Vec<ScannedEntry>>>,
-}
-
-struct FastScanVisitor<'a> {
-    vault_root: &'a Path,
-    shared: Arc<Mutex<Vec<ScannedEntry>>>,
-    local: Vec<ScannedEntry>,
-}
-
-impl<'s> ParallelVisitorBuilder<'s> for FastScanVisitorBuilder<'s> {
-    fn build(&mut self) -> Box<dyn ParallelVisitor + 's> {
-        Box::new(FastScanVisitor {
-            vault_root: self.vault_root,
-            shared: Arc::clone(&self.shared),
-            local: Vec::with_capacity(256),
-        })
-    }
-}
-
-impl<'s> ParallelVisitor for FastScanVisitor<'s> {
-    fn visit(&mut self, entry: Result<ignore::DirEntry, ignore::Error>) -> WalkState {
-        let Ok(entry) = entry else {
-            return WalkState::Continue;
-        };
-        if entry.depth() == 0 {
-            return WalkState::Continue;
-        }
-        let path = entry.path();
-        let Ok(rel) = path.strip_prefix(self.vault_root) else {
-            return WalkState::Continue;
-        };
-        let rel_str = rel.to_string_lossy().replace('\\', "/");
-        if rel_str.is_empty() {
-            return WalkState::Continue;
-        }
-        let Some(ft) = entry.file_type() else {
-            return WalkState::Continue;
-        };
-
-        let (mtime, ctime) = entry
-            .metadata()
-            .ok()
-            .as_ref()
-            .map(metadata_timestamps)
-            .unwrap_or_else(|| path_timestamps(path));
-
-        if ft.is_file() {
-            let leaf_kind = if is_searchable_path(path) {
-                Some(classify_leaf(path, None))
-            } else {
-                None
-            };
-            self.local.push(ScannedEntry {
-                rel_str,
-                is_file: true,
-                leaf_kind,
-                mtime,
-                ctime,
-            });
-        } else if ft.is_dir() {
-            self.local.push(ScannedEntry {
-                rel_str,
-                is_file: false,
-                leaf_kind: None,
-                mtime,
-                ctime,
-            });
-        }
-
-        WalkState::Continue
-    }
-}
-
-impl<'s> Drop for FastScanVisitor<'s> {
-    fn drop(&mut self) {
-        if !self.local.is_empty() {
-            let mut shared = self.shared.lock();
-            shared.append(&mut self.local);
-        }
-    }
-}
-
-/// Cost is a multi-core work-stealing parallel walk; no file contents are read.
-/// Eliminates redundant `stat` syscalls and secondary directory recursion (ADR-075).
+/// Cost is a single `getdents64`-backed walk; no file contents are read.
 pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
     let root_name = vault_root
         .file_name()
@@ -229,10 +132,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         .unwrap_or("")
         .to_string();
 
-    let (root_mtime, root_ctime) = path_timestamps(vault_root);
-    let mut root = DirEntry::new_folder(root_name, root_mtime, root_ctime);
-    let shared = Arc::new(Mutex::new(Vec::new()));
-
+    let mut root = DirEntry::new_folder(root_name, None, None);
     let walker = WalkBuilder::new(vault_root)
         .follow_links(false)
         .max_depth(Some(MAX_SCAN_DEPTH))
@@ -245,34 +145,44 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
             !(entry.file_name().to_string_lossy() == "node_modules"
                 && entry.file_type().is_some_and(|t| t.is_dir()))
         })
-        .build_parallel();
+        .build();
 
-    let mut builder = FastScanVisitorBuilder {
-        vault_root,
-        shared: Arc::clone(&shared),
-    };
-    walker.visit(&mut builder);
-
-    let entries = Arc::try_unwrap(shared)
-        .map(|m| m.into_inner())
-        .unwrap_or_else(|m| std::mem::take(&mut *m.lock()));
-    for entry in entries {
-        let parts: Vec<&str> = entry.rel_str.split('/').filter(|s| !s.is_empty()).collect();
-        insert_entry(
-            &mut root,
-            &parts,
-            entry.is_file,
-            entry.leaf_kind,
-            entry.mtime,
-            entry.ctime,
-        );
+    for entry in walker.flatten() {
+        if entry.depth() == 0 {
+            continue; // the vault root itself
+        }
+        let path = entry.path();
+        let Ok(rel) = path.strip_prefix(vault_root) else {
+            continue;
+        };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        if rel_str.is_empty() {
+            continue;
+        }
+        let Some(ft) = entry.file_type() else {
+            continue;
+        };
+        let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
+        if ft.is_file() {
+            // Fast scan reads no content: classify deterministically by extension
+            // (.md -> Markdown, .canvas -> Canvas, .excalidraw/.drawing.md -> Drawing, etc.).
+            let leaf_kind = if is_searchable_path(path) {
+                Some(classify_leaf(path, None))
+            } else {
+                None
+            };
+            insert_entry(&mut root, &parts, true, leaf_kind, None, None);
+        } else if ft.is_dir() {
+            insert_entry(&mut root, &parts, false, None, None, None);
+        }
     }
-
     let mut out = Vec::new();
     flatten_children(&root, "", 0, &mut out);
     out
 }
-
+/// Recursively insert `parts` (the segments of a relative path) under `node`.
+/// `leaf_kind` lands on the file node this path terminates at (ADR-044);
+/// intermediate folders always stay `None`.
 fn insert_entry(
     node: &mut DirEntry,
     parts: &[&str],
@@ -318,9 +228,6 @@ fn insert_entry(
     }
 }
 
-/// Recursively insert `parts` (the segments of a relative path) under `node`.
-/// `leaf_kind` lands on the file node this path terminates at (ADR-044);
-/// intermediate folders always stay `None`.
 fn insert_path(
     node: &mut DirEntry,
     parts: &[&str],
@@ -440,6 +347,17 @@ mod tests {
         (dir, vault)
     }
 
+    fn strip_timestamps(tree: &[FlatTreeNode]) -> Vec<FlatTreeNode> {
+        tree.iter()
+            .map(|n| {
+                let mut c = n.clone();
+                c.mtime = None;
+                c.ctime = None;
+                c
+            })
+            .collect()
+    }
+
     #[test]
     fn folders_come_before_files_at_root() {
         let (dir, vault) = make_vault(&["readme.md", "docs/intro.md"]);
@@ -527,11 +445,18 @@ mod tests {
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
 
-        // Fast scan emits the same structure and extension leaf_kind as the vault index.
+        // Cold scan leaves mtime/ctime as None to eliminate per-file stat syscalls (ADR-075 §1).
         assert_eq!(
-            via_vault, via_disk,
-            "fast scan must emit the same tree as the vault index"
+            strip_timestamps(&via_vault),
+            via_disk,
+            "fast scan must emit the same tree structure as the vault index"
         );
+        for node in &via_disk {
+            assert!(
+                node.mtime.is_none() && node.ctime.is_none(),
+                "cold fast scan nodes must not issue stat calls for timestamps"
+            );
+        }
     }
 
     #[test]
@@ -551,7 +476,7 @@ mod tests {
     fn fast_scan_empty_vault_matches() {
         let (dir, vault) = make_vault(&[]);
         assert_eq!(
-            build_flat_tree(&vault, dir.path()),
+            strip_timestamps(&build_flat_tree(&vault, dir.path())),
             fast_scan_flat_tree(dir.path())
         );
     }
@@ -564,7 +489,7 @@ mod tests {
         assert_eq!(names, vec!["local.md"]);
     }
     #[test]
-    fn fast_scan_parallel_handles_nested_empty_and_assets() {
+    fn fast_scan_handles_nested_empty_and_assets() {
         let (dir, vault) = make_vault(&["a/b/c.md", "x/y/z.canvas"]);
         fs::create_dir_all(dir.path().join("a/b/empty_deep")).unwrap();
         fs::create_dir_all(dir.path().join("standalone_empty/child")).unwrap();
@@ -579,6 +504,10 @@ mod tests {
 
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
-        assert_eq!(via_vault, via_disk, "parallel fast scan matches vault flat tree");
+        assert_eq!(
+            strip_timestamps(&via_vault),
+            via_disk,
+            "fast scan matches vault flat tree structure for nested directories and assets"
+        );
     }
 }

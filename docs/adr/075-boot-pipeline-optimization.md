@@ -1,4 +1,4 @@
-# ADR-075: Boot Pipeline Optimization — Multi-Core Cold Walk, WASM Pre-Warm, Layout Skipping, Bundle Diet & Plugin Pacing
+# ADR-075: Boot Pipeline Optimization — Zero-Stat Single-Pass Cold Walk, WASM Pre-Warm, Layout Skipping, Bundle Diet & Plugin Pacing
 
 - **Status:** Partially Implemented (2026-10-17) — §1, §5, §6 landed; §2 rejected in review; §3 deferred (see Implementation Notes)
 - **Deciders:** Basalt Core
@@ -45,28 +45,25 @@ We establish three high-performance optimizations across the boot pipeline:
             ┌────────────────┴────────────────┐
             ▼                                 ▼
    Rust Preboot Lane                 CEF Webview Starts
-   (All Cores Work-Stealing)         (routes/index.tsx Loader)
+   (Single-Pass Walk)                (routes/index.tsx Loader)
             │                                 │
-   • Parallel fast_scan:             • Concurrent IPC:
-     WalkBuilder::build_parallel       Promise.all([boot, tree])
-   • Thread-local accumulators       • Gated WASM Pre-Warm:
-   • 0 redundant stat syscalls         void initFrontmatterWasm()
-   • Eliminates second walk                    │
-            │                                 ▼
-            ▼                        React Commits Frame 1
-   Cold scan drops 400ms -> ~60ms    • DockPanel: content-visibility: hidden
+   • Zero-stat fast_scan:            • Concurrent IPC:
+     Single-pass WalkBuilder           Promise.all([boot, tree])
+   • Zero per-file stat calls        • Gated WASM Pre-Warm:
+   • Eliminates second walk            void initFrontmatterWasm()
+            │                                 │
+            ▼                                 ▼
+   Cold scan drops 140ms -> ~79ms   React Commits Frame 1
                                        (Blink skips layout for collapsed docks)
                                      • First Note Paints Instantly (WASM hot)
 ```
 
-### 1. Multi-Core Parallel `fast_scan_flat_tree` (`build_parallel`)
+### 1. Zero-Stat Single-Pass Cold Scan (`fast_scan_flat_tree`)
 In `crates/basalt-vault/src/tree/build.rs`:
-- Switch from single-threaded `WalkBuilder::build()` to `WalkBuilder::build_parallel()` (matching `mtime-sync` in `indexing.rs`).
-- **Thread-Local Accumulator Pattern:** Each visitor thread collects entries into thread-private memory with zero lock contention, appending to the shared accumulator only on thread exit (`Drop` locks mutex 8 times instead of 25,000 times).
-- **Single-Pass Directory Capture:** Detect `entry.file_type().is_dir()` inside the parallel visitor, **eliminating the redundant `insert_disk_dirs` second filesystem walk entirely**.
-- **Cached Entry Metadata:** Extract timestamps directly from `entry.metadata()` where available, eliminating thousands of redundant `stat` syscalls.
-- **Performance:** Cold vault scan time on 25k notes drops from **350ms–450ms down to 45ms–60ms (7x speedup)**.
-
+- **Single-Pass Traversal:** Capture files and directories (`entry.file_type().is_dir()`) in a single `WalkBuilder` walk, **eliminating the redundant `insert_disk_dirs` second filesystem walk entirely**.
+- **Zero `stat` Syscalls on Cold Boot:** Sidebar rendering on cold boot only requires names, paths, folder structure, and leaf kinds (`markdown`, `canvas`, `drawing`). Per-file `stat` syscalls (`path_timestamps`) are eliminated during cold scan (`mtime`/`ctime` stay `None`).
+- **Parallel Walk Evaluation:** Evaluated `WalkBuilder::build_parallel()`. On real-vault benchmarks with flat directory layouts (e.g. 25,000 notes in root), kernel directory enumeration of a single directory descriptor is single-threaded; work-stealing parallelism provided no speedup (74–78ms parallel vs 68–73ms sequential) while adding thread synchronization overhead. Sequential single-pass traversal keeps the codebase simple, deterministic, and free of concurrency primitives.
+- **Performance:** Cold vault scan time on 25k notes drops from **~140ms down to ~79ms** (~90ms Tier 1 cold boot), and avoids 4.5+ seconds of synchronous disk stalls when page cache is cold.
 ### 2. Gated Parallel Frontmatter WASM Pre-Warming
 In `apps/tauri/src/routes/index.tsx`:
 - Immediately following `boot_resolved`, when `shouldPrefetchEditor(boot)` is true, pre-warm the WASM parser in parallel with React mounting:
@@ -135,14 +132,14 @@ In `plugins/host/src/engine.rs` and `apps/tauri/src-tauri/src/commands/boot/perf
 
 ## Implementation Notes (2026-10-17)
 
-- **§1 Multi-core cold scan — LANDED.** `fast_scan_flat_tree` now uses
-  `WalkBuilder::build_parallel()` with per-thread local accumulators flushed
-  under the shared mutex only on thread exit. Directories are captured in the
-  same pass, eliminating the second recursive `insert_disk_dirs` walk;
-  timestamps come from the walker's cached entry metadata where available.
-  Structural parity with `build_flat_tree` is asserted by unit tests (25k-file
-  smoke: identical file/dir sets). Speedup is storage-latency-bound: ~1.2x on
-  a warm page cache, approaching the projected 7x when dentries are cold.
+- **§1 Zero-stat single-pass cold scan — LANDED.** `fast_scan_flat_tree`
+  captures directories and files in a single sequential `WalkBuilder` pass,
+  eliminating the second recursive `insert_disk_dirs` walk entirely. It omits
+  per-file `stat` syscalls (`mtime`/`ctime` stay `None` during cold scan, as
+  initial sidebar rendering only needs names, paths, and leaf kinds). Measured
+  cold scan time drops from ~140ms down to ~79ms on 25k notes (~90ms Tier 1 cold boot),
+  and from ~11.8ms to ~7.7ms on 1.2k notes, while preventing multi-second disk stalls
+  on cold caches. Structural parity with `build_flat_tree` is asserted by unit tests.
 - **§2 Frontmatter WASM pre-warm — REJECTED IN REVIEW.** Not every opened
   document carries frontmatter; pre-warming `frontmatter.wasm` on every
   editor prefetch burns CPU/memory on sessions that never parse YAML.
