@@ -85,75 +85,93 @@ struct WatcherContext {
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
 /// threads, updates Tantivy search, flushes to VaultDb in a single ACID transaction,
 /// and emits a consolidated batch event to the CEF webview.
-fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
-    let mut upsert_paths: Vec<String> = Vec::new();
-    let mut removals: Vec<String> = Vec::new();
-    let mut plugin_events: Vec<(String, String)> = Vec::new();
-    let mut file_change_events: Vec<FileChangeEvent> = Vec::new();
-    let mut any_needs_tree_refresh = false;
+struct ClassifiedBatch {
+    upsert_paths: Vec<String>,
+    removals: Vec<String>,
+    plugin_events: Vec<(String, String)>,
+    file_change_events: Vec<FileChangeEvent>,
+    needs_tree_refresh: bool,
+}
 
-    {
-        let mut self_writes = ctx.write_state.self_writes.lock();
-        for (changed_path, needs_tree_refresh) in batch {
-            let Ok(path_id) = VaultPath::new(&changed_path.to_string_lossy()) else {
-                continue;
-            };
-            let path_str = path_id.as_str();
-            let abs_path = path_id.to_fs_path(&ctx.write_state.vault_path);
+fn classify_batch_paths(
+    write_state: &crate::core::write_choke::WriteState,
+    batch: &[(PathBuf, bool)],
+) -> ClassifiedBatch {
+    let mut upsert_paths = Vec::new();
+    let mut removals = Vec::new();
+    let mut plugin_events = Vec::new();
+    let mut file_change_events = Vec::new();
+    let mut needs_tree_refresh = false;
 
-            // Suppress notifications for app-initiated writes already tracked in the choke point.
-            if self_writes.remove(&abs_path) {
-                continue;
-            }
+    let mut self_writes = write_state.self_writes.lock();
+    for (changed_path, refresh) in batch {
+        let Ok(path_id) = VaultPath::new(&changed_path.to_string_lossy()) else {
+            continue;
+        };
+        let path_str = path_id.as_str();
+        let abs_path = path_id.to_fs_path(&write_state.vault_path);
 
-            let exists = abs_path.exists();
-            if is_searchable_path(Path::new(path_str)) {
-                if exists {
-                    upsert_paths.push(path_str.to_string());
-                } else {
-                    removals.push(path_str.to_string());
-                }
-            }
-
-            let kind = if exists {
-                FileChangeKind::Modified
-            } else {
-                FileChangeKind::Deleted
-            };
-            if *needs_tree_refresh {
-                any_needs_tree_refresh = true;
-            }
-
-            file_change_events.push(FileChangeEvent {
-                path: path_str.to_string(),
-                kind,
-                needs_tree_refresh: *needs_tree_refresh,
-            });
-            let event_name = if exists {
-                "vault:modify"
-            } else {
-                "vault:delete"
-            };
-            plugin_events.push((
-                event_name.to_string(),
-                serde_json::json!({ "path": path_str }).to_string(),
-            ));
+        // Suppress notifications for app-initiated writes already tracked in the choke point.
+        if self_writes.remove(&abs_path) {
+            continue;
         }
+
+        let exists = abs_path.exists();
+        if is_searchable_path(Path::new(path_str)) {
+            if exists {
+                upsert_paths.push(path_str.to_string());
+            } else {
+                removals.push(path_str.to_string());
+            }
+        }
+
+        let kind = if exists {
+            FileChangeKind::Modified
+        } else {
+            FileChangeKind::Deleted
+        };
+        if *refresh {
+            needs_tree_refresh = true;
+        }
+
+        file_change_events.push(FileChangeEvent {
+            path: path_str.to_string(),
+            kind,
+            needs_tree_refresh: *refresh,
+        });
+
+        let event_name = if exists { "vault:modify" } else { "vault:delete" };
+        plugin_events.push((
+            event_name.to_string(),
+            serde_json::json!({ "path": path_str }).to_string(),
+        ));
     }
 
-    let prepared_notes = if !upsert_paths.is_empty() {
-        basalt_vault::prepare_note_batch(&upsert_paths, &ctx.write_state.vault_path)
+    ClassifiedBatch {
+        upsert_paths,
+        removals,
+        plugin_events,
+        file_change_events,
+        needs_tree_refresh,
+    }
+}
+
+fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
+    let classified = classify_batch_paths(&ctx.write_state, batch);
+
+    let prepared_notes = if !classified.upsert_paths.is_empty() {
+        basalt_vault::prepare_note_batch(&classified.upsert_paths, &ctx.write_state.vault_path)
     } else {
         Vec::new()
     };
 
-    if !prepared_notes.is_empty() || !removals.is_empty() {
+    if !prepared_notes.is_empty() || !classified.removals.is_empty() {
         {
             let mut vault = ctx.write_state.vault.write();
             for note in &prepared_notes {
                 vault.add_note_metadata(&note.path, note.resolved_metadata());
             }
-            for path in &removals {
+            for path in &classified.removals {
                 vault.remove_note(path);
             }
         }
@@ -162,7 +180,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             for note in &prepared_notes {
                 let _ = search.update_document(&note.path, &note.content, &note.tags);
             }
-            for path in &removals {
+            for path in &classified.removals {
                 let _ = search.remove_document(path);
             }
             let _ = search.flush_if_due();
@@ -170,7 +188,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     }
 
     // Atomically commit all upserts and deletions to VaultDb in exactly 1 write transaction / 1 fsync.
-    if !prepared_notes.is_empty() || !removals.is_empty() {
+    if !prepared_notes.is_empty() || !classified.removals.is_empty() {
         let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
             &ctx.write_state.vault_db,
             &ctx.write_state.app_handle,
@@ -188,24 +206,24 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                     (note.path.as_str(), mtime, meta)
                 })
                 .collect();
-            let refs: Vec<&str> = removals.iter().map(String::as_str).collect();
+            let refs: Vec<&str> = classified.removals.iter().map(String::as_str).collect();
             if let Err(e) = db.apply_batch_changes(&batch_tuples, &refs) {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
             }
         }
     }
 
-    if !file_change_events.is_empty() {
+    if !classified.file_change_events.is_empty() {
         let _ = ctx.app_handle.emit(
             "vault://batch-file-changed",
             BatchFileChangeEvent {
-                changes: file_change_events,
-                needs_tree_refresh: any_needs_tree_refresh,
+                changes: classified.file_change_events,
+                needs_tree_refresh: classified.needs_tree_refresh,
             },
         );
     }
 
-    crate::core::plugins::dispatch_events_async(ctx.plugins_slot.clone(), plugin_events);
+    crate::core::plugins::dispatch_events_async(ctx.plugins_slot.clone(), classified.plugin_events);
 }
 
 pub fn start_watcher_for_session(
