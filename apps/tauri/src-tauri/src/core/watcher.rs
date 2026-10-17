@@ -77,13 +77,7 @@ pub fn start_watcher(
 }
 
 struct WatcherContext {
-    vault_root: PathBuf,
-    vault_arc: Arc<parking_lot::RwLock<basalt_vault::Vault>>,
-    self_writes: Arc<parking_lot::Mutex<std::collections::HashSet<PathBuf>>>,
-    search_arc: Arc<parking_lot::RwLock<Option<basalt_search::SearchState>>>,
-    vault_db_arc: Arc<parking_lot::RwLock<Option<basalt_vault::VaultDb>>>,
-    app_handle_slot: Arc<parking_lot::RwLock<Option<tauri::AppHandle>>>,
-    session_path: PathBuf,
+    write_state: crate::core::write_choke::WriteState,
     app_handle: tauri::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
 }
@@ -99,13 +93,13 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let mut any_needs_tree_refresh = false;
 
     {
-        let mut self_writes = ctx.self_writes.lock();
+        let mut self_writes = ctx.write_state.self_writes.lock();
         for (changed_path, needs_tree_refresh) in batch {
             let Ok(path_id) = VaultPath::new(&changed_path.to_string_lossy()) else {
                 continue;
             };
             let path_str = path_id.as_str();
-            let abs_path = path_id.to_fs_path(&ctx.vault_root);
+            let abs_path = path_id.to_fs_path(&ctx.write_state.vault_path);
 
             // Suppress notifications for app-initiated writes already tracked in the choke point.
             if self_writes.remove(&abs_path) {
@@ -148,14 +142,14 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     }
 
     let prepared_notes = if !upsert_paths.is_empty() {
-        basalt_vault::prepare_note_batch(&upsert_paths, &ctx.vault_root)
+        basalt_vault::prepare_note_batch(&upsert_paths, &ctx.write_state.vault_path)
     } else {
         Vec::new()
     };
 
     if !prepared_notes.is_empty() || !removals.is_empty() {
         {
-            let mut vault = ctx.vault_arc.write();
+            let mut vault = ctx.write_state.vault.write();
             for note in &prepared_notes {
                 vault.add_note_metadata(&note.path, note.resolved_metadata());
             }
@@ -163,7 +157,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 vault.remove_note(path);
             }
         }
-        let mut guard = ctx.search_arc.write();
+        let mut guard = ctx.write_state.search.write();
         if let Some(search) = &mut *guard {
             for note in &prepared_notes {
                 let _ = search.update_document(&note.path, &note.content, &note.tags);
@@ -178,9 +172,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     // Atomically commit all upserts and deletions to VaultDb in exactly 1 write transaction / 1 fsync.
     if !prepared_notes.is_empty() || !removals.is_empty() {
         let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
-            &ctx.vault_db_arc,
-            &ctx.app_handle_slot,
-            &ctx.session_path,
+            &ctx.write_state.vault_db,
+            &ctx.write_state.app_handle,
+            &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
             let metadata_items: Vec<FileMetadata> =
@@ -189,7 +183,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 .iter()
                 .zip(metadata_items.iter())
                 .map(|(note, meta)| {
-                    let abs = ctx.vault_root.join(&note.path);
+                    let abs = ctx.write_state.vault_path.join(&note.path);
                     let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
                     (note.path.as_str(), mtime, meta)
                 })
@@ -227,13 +221,10 @@ pub fn start_watcher_for_session(
     let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let ctx = WatcherContext {
-        vault_root: PathBuf::from(vault_path),
-        vault_arc: Arc::clone(&session.vault),
-        self_writes: Arc::clone(&session.self_writes),
-        search_arc: Arc::clone(&session.search),
-        vault_db_arc: Arc::clone(&session.vault_db),
-        app_handle_slot: Arc::clone(&state.app_handle),
-        session_path: session.path.clone(),
+        write_state: crate::core::write_choke::WriteState::from_session(
+            session,
+            Arc::clone(&state.app_handle),
+        ),
         app_handle: app.clone(),
         plugins_slot: Arc::clone(&state.plugins),
     };
