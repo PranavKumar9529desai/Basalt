@@ -265,10 +265,10 @@ fn graph_tree_cache_is_rejected_after_vault_graph_changes() {
     let source_revision = session.vault.read().graph_revision();
 
     state.publish_tree_bytes(&token, "/vault", vec![1], source_revision);
-    assert!(AppState::cached_tree_for_session_from(&state.cached_tree, &session).is_some());
+    assert!(session.cached_tree_for_session(&state.cached_tree).is_some());
 
     session.vault.write().add_note("new.md", "# new note");
-    assert!(AppState::cached_tree_for_session_from(&state.cached_tree, &session).is_none());
+    assert!(session.cached_tree_for_session(&state.cached_tree).is_none());
 }
 
 #[test]

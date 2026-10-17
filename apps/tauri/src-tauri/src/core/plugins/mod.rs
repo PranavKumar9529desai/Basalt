@@ -165,10 +165,10 @@ mod tests {
         let path = vault.path().to_str().expect("vault path");
         let ports = PluginPorts::from_state(&AppState::default());
         let plugins = Arc::new(Mutex::new(None));
-        boot_blocking(plugins.clone(), path, ports).expect("first boot");
+        boot_blocking(plugins.clone(), path, ports, None).expect("first boot");
         std::fs::remove_dir(plugins_dir(path)).expect("remove empty plugins directory");
         let ports = PluginPorts::from_state(&AppState::default());
-        boot_blocking(plugins, path, ports).expect("reuse host");
+        boot_blocking(plugins, path, ports, None).expect("reuse host");
         assert!(
             !plugins_dir(path).exists(),
             "existing host must not be rebooted"

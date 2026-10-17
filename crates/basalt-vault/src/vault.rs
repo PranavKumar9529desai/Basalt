@@ -8,6 +8,22 @@ use basalt_types::FileMetadata;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Revisions of note graph data and indexed assets used by graph snapshots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct VaultGraphRevision {
+    pub note_revision: u64,
+    pub asset_revision: u64,
+}
+impl From<(u64, u64)> for VaultGraphRevision {
+    fn from((note_revision, asset_revision): (u64, u64)) -> Self {
+        Self {
+            note_revision,
+            asset_revision,
+        }
+    }
+}
+
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Vault {
     /// Note internment + link/tag graph. `pub(crate)`: consumers must go
@@ -52,8 +68,11 @@ impl Vault {
     }
 
     /// Revisions of note graph data and indexed assets used by graph snapshots.
-    pub fn graph_revision(&self) -> (u64, u64) {
-        (self.graph_revision, self.asset_index.revision())
+    pub fn graph_revision(&self) -> VaultGraphRevision {
+        VaultGraphRevision {
+            note_revision: self.graph_revision,
+            asset_revision: self.asset_index.revision(),
+        }
     }
 
     /// (id, path, metadata) for every indexed note — zero-copy borrowed
@@ -252,8 +271,8 @@ mod tests {
 
         vault.add_note("note.md", "# topic\n[[target]]");
         let after_note = vault.graph_revision();
-        assert_ne!(after_note.0, initial.0);
-        assert_ne!(after_note.1, initial.1);
+        assert_ne!(after_note.note_revision, initial.note_revision);
+        assert_ne!(after_note.asset_revision, initial.asset_revision);
 
         vault.asset_index.upsert(crate::asset_index::AssetInfo {
             path: "image.png".into(),
@@ -267,6 +286,6 @@ mod tests {
             embeds_by: Vec::new(),
             linked_by: Vec::new(),
         });
-        assert_ne!(vault.graph_revision().1, after_note.1);
+        assert_ne!(vault.graph_revision().asset_revision, after_note.asset_revision);
     }
 }

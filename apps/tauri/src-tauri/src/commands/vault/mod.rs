@@ -1,3 +1,5 @@
+pub mod graph;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -145,38 +147,6 @@ pub async fn open_vault_dialog(app: tauri::AppHandle, title: Option<String>) -> 
 pub async fn get_graph(state: State<'_, AppState>) -> AppResult<tauri::ipc::Response> {
     let session = state.session()?;
     let tree_cache = Arc::clone(&state.cached_tree);
-
-    tauri::async_runtime::spawn_blocking(move || {
-        if session.token.is_stale() {
-            return Err(AppError::Other("vault changed while loading graph".into()));
-        }
-        let _build = session.graph_snapshot_build.lock();
-        {
-            let vault = session.vault.read();
-            let revision = session.graph_snapshot_revision(&vault);
-            if let Some(bytes) = session.cached_graph_snapshot(revision) {
-                return Ok(tauri::ipc::Response::new(bytes));
-            }
-        }
-
-        let tree = AppState::cached_tree_for_session_from(&tree_cache, &session);
-        let vault = session.vault.read();
-        let revision = session.graph_snapshot_revision(&vault);
-        if let Some(bytes) = session.cached_graph_snapshot(revision) {
-            return Ok(tauri::ipc::Response::new(bytes));
-        }
-
-        let flat_tree = tree
-            .filter(|(tree_revision, _)| *tree_revision == revision.2)
-            .and_then(|(_, bytes)| basalt_vault::decode_flat_tree_binary(&bytes))
-            .unwrap_or_else(|| basalt_vault::build_flat_tree(&vault, &session.path));
-        let snapshot = basalt_vault::build_graph_snapshot(&vault, &session.path, &flat_tree)?;
-        let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
-        if !session.token.is_stale() && session.graph_snapshot_revision(&vault) == revision {
-            session.cache_graph_snapshot(revision, bytes.clone());
-        }
-        Ok(tauri::ipc::Response::new(bytes))
-    })
-    .await
-    .map_err(|e| AppError::Io(format!("graph snapshot task failed: {e}")))?
+    let bytes = graph::get_graph_impl(session, tree_cache).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }

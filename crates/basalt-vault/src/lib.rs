@@ -26,4 +26,4 @@ pub use tree::{
     FlatTreeNode, NodeKind,
 };
 
-pub use vault::Vault;
+pub use vault::{Vault, VaultGraphRevision};

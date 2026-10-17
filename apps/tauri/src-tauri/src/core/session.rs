@@ -12,7 +12,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub(crate) type GraphSnapshotRevision = (u64, u64, u64);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GraphSnapshotRevision {
+    pub vault: basalt_vault::VaultGraphRevision,
+    pub tree_revision: u64,
+}
 
 pub struct VaultSession {
     pub token: GenerationToken,
@@ -82,8 +86,24 @@ impl VaultSession {
         *self.graph_snapshot_cache.lock() = Some((revision, bytes));
     }
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
-        let (notes, assets) = vault.graph_revision();
-        (notes, assets, self.graph_tree_revision())
+        GraphSnapshotRevision {
+            vault: vault.graph_revision(),
+            tree_revision: self.graph_tree_revision(),
+        }
+    }
+
+    pub(crate) fn cached_tree_for_session(
+        &self,
+        cache: &Mutex<Option<crate::app_state::CachedTree>>,
+    ) -> Option<(u64, Vec<u8>)> {
+        let guard = cache.lock();
+        let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
+        if vault_path != self.path.to_string_lossy().as_ref()
+            || self.vault.read().graph_revision() != *source_revision
+        {
+            return None;
+        }
+        Some((self.graph_tree_revision(), bytes.clone()))
     }
 
     pub(crate) fn graph_tree_revision(&self) -> u64 {

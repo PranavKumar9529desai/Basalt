@@ -62,6 +62,24 @@ pub struct GraphSnapshot {
     pub edge_weights: Vec<f32>,
 }
 
+#[inline]
+fn to_forward_slash(p: &str) -> String {
+    p.replace('\\', "/")
+}
+
+#[inline]
+fn relative_virtual_path(path: &str, root: &Path) -> Option<String> {
+    let p = Path::new(path);
+    if p.is_absolute() {
+        p.strip_prefix(root)
+            .ok()
+            .and_then(Path::to_str)
+            .map(to_forward_slash)
+    } else {
+        Some(to_forward_slash(path))
+    }
+}
+
 /// Build the graph snapshot from the in-memory vault and the current flat tree.
 ///
 /// The tree is supplied by the caller so graph construction never walks the
@@ -74,22 +92,14 @@ pub fn build_graph_snapshot(
     let tree_files: HashSet<String> = flat_tree
         .iter()
         .filter(|node| node.kind == NodeKind::File)
-        .map(|node| node.path.replace('\\', "/"))
+        .map(|node| to_forward_slash(&node.path))
         .collect();
     let mut paths: Vec<String> = vault
         .notes()
         .map(|(_, path, _)| path.to_string())
         .filter(|path| {
-            let path = Path::new(path);
-            let relative = if path.is_absolute() {
-                path.strip_prefix(vault_path)
-                    .ok()
-                    .and_then(Path::to_str)
-                    .map(|path| path.replace('\\', "/"))
-            } else {
-                Some(path.to_string_lossy().replace('\\', "/"))
-            };
-            relative.is_some_and(|path| tree_files.contains(&path))
+            relative_virtual_path(path, vault_path)
+                .is_some_and(|rel| tree_files.contains(&rel))
         })
         .collect();
     paths.sort();
