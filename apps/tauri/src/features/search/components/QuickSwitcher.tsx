@@ -209,7 +209,7 @@ export function QuickSwitcher({
   // MRU: Prioritize recent files at the top when the query is empty.
   const displayResults = useMemo(() => {
     if (
-      deferredQuery.trim() ||
+      switcherQuery.trim() ||
       !loadedRecentPaths ||
       loadedRecentPaths.length === 0
     ) {
@@ -246,7 +246,7 @@ export function QuickSwitcher({
     }
 
     return [...recentItems, ...otherItems];
-  }, [deferredQuery, loadedRecentPaths, switcherResults]);
+  }, [switcherQuery, loadedRecentPaths, switcherResults]);
 
   const rowVirtualizer = useVirtualizer({
     count: displayResults.length,
@@ -437,7 +437,7 @@ export function QuickSwitcher({
         )}
         {switcherCanCreate && onCreate && (
           <CreateNoteRow
-            query={deferredQuery.trim()}
+            query={switcherQuery.trim()}
             isSelected={switcherSelectedIndex === displayResults.length}
             optionId="quick-switcher-create"
             onClick={handleCreate}

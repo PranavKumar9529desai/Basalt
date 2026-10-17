@@ -1,16 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
-import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
+import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
+import type { BootStageEvent, FileChangeEvent, FlatTreeNode, OptimisticTreeAction } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { segmentsOf } from "@workspace/ui";
-
-export type OptimisticTreeAction =
-  | { type: "add"; node: FlatTreeNode }
-  | { type: "delete"; path: string }
-  | { type: "rename"; oldPath: string; newPath: string; newName: string };
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -152,10 +147,19 @@ export function useVaultTree(
 
   const expandAll = useCallback(() => {
     const all = new Set(
-      treeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
+      optimisticTreeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
     );
     setOpenFolders(all);
-  }, [treeNodes]);
+  }, [optimisticTreeNodes]);
+
+  const applyOptimisticAction = useCallback(
+    (action: OptimisticTreeAction) => {
+      startTransition(() => {
+        setOptimisticTreeNodes(action);
+      });
+    },
+    [setOptimisticTreeNodes],
+  );
 
   const collapseAll = useCallback(() => {
     setOpenFolders(new Set());
@@ -300,6 +304,6 @@ export function useVaultTree(
     collapseAll,
     sortOrder,
     setSortOrder,
-    applyOptimisticAction: setOptimisticTreeNodes,
+    applyOptimisticAction,
   };
 }

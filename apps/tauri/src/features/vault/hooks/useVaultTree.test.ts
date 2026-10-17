@@ -157,7 +157,27 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
 });
 
 describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
-  it("optimistically adds a file node into visible nodes", () => {
+  async function runWithPendingTransition(
+    trigger: () => void,
+    assert: () => void,
+  ) {
+    let resolveAction!: () => void;
+    const pendingAction = new Promise<void>((r) => {
+      resolveAction = r;
+    });
+    act(() => {
+      void startTransition(async () => {
+        trigger();
+        await pendingAction;
+      });
+    });
+    assert();
+    act(() => {
+      resolveAction();
+    });
+  }
+
+  it("optimistically adds a file node into visible nodes", async () => {
     const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
     const newNode: FlatTreeNode = {
       name: "new-note.md",
@@ -168,70 +188,42 @@ describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
       leafKind: "markdown",
     };
 
-    let resolveAction!: () => void;
-    const pendingAction = new Promise<void>((r) => {
-      resolveAction = r;
-    });
-    act(() => {
-      void startTransition(async () => {
-        result.current.applyOptimisticAction({ type: "add", node: newNode });
-        await pendingAction;
-      });
-    });
-
-    expect(result.current.treeNodes.some((n) => n.path === "new-note.md")).toBe(true);
-    expect(result.current.visibleNodes.some((n) => n.path === "new-note.md")).toBe(true);
-
-    act(() => {
-      resolveAction();
-    });
-  });
-  it("optimistically deletes a file node and its sub-paths", () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
-
-    let resolveAction!: () => void;
-    const pendingAction = new Promise<void>((r) => {
-      resolveAction = r;
-    });
-    act(() => {
-      void startTransition(async () => {
-        result.current.applyOptimisticAction({ type: "delete", path: "root.md" });
-        await pendingAction;
-      });
-    });
-
-    expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
-    expect(result.current.visibleNodes.some((n) => n.path === "root.md")).toBe(false);
-
-    act(() => {
-      resolveAction();
-    });
+    await runWithPendingTransition(
+      () => result.current.applyOptimisticAction({ type: "add", node: newNode }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "new-note.md")).toBe(true);
+        expect(result.current.visibleNodes.some((n) => n.path === "new-note.md")).toBe(true);
+      },
+    );
   });
 
-  it("optimistically renames a file and cascades to its path", () => {
+  it("optimistically deletes a file node and its sub-paths", async () => {
     const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
 
-    let resolveAction!: () => void;
-    const pendingAction = new Promise<void>((r) => {
-      resolveAction = r;
-    });
-    act(() => {
-      void startTransition(async () => {
+    await runWithPendingTransition(
+      () => result.current.applyOptimisticAction({ type: "delete", path: "root.md" }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
+        expect(result.current.visibleNodes.some((n) => n.path === "root.md")).toBe(false);
+      },
+    );
+  });
+
+  it("optimistically renames a file and cascades to its path", async () => {
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+
+    await runWithPendingTransition(
+      () =>
         result.current.applyOptimisticAction({
           type: "rename",
           oldPath: "root.md",
           newPath: "renamed-root.md",
           newName: "renamed-root.md",
-        });
-        await pendingAction;
-      });
-    });
-
-    expect(result.current.treeNodes.some((n) => n.path === "renamed-root.md")).toBe(true);
-    expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
-
-    act(() => {
-      resolveAction();
-    });
+        }),
+      () => {
+        expect(result.current.treeNodes.some((n) => n.path === "renamed-root.md")).toBe(true);
+        expect(result.current.treeNodes.some((n) => n.path === "root.md")).toBe(false);
+      },
+    );
   });
 });

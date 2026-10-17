@@ -38,7 +38,7 @@ import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
 import { StatusBar } from "./StatusBar";
-import { WindowControls, isWindowsPlatform } from "./WindowControls";
+import { WindowControls, isWindowsPlatform, isMacPlatform } from "./WindowControls";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 
@@ -99,6 +99,11 @@ export function WorkspaceLayout() {
               onSelectTab={handleTabSelect}
               onCloseTab={handleTabClose}
               onPinToggle={handleTabPinToggle}
+              leftSlot={
+                isMacPlatform() && leftCollapsed ? (
+                  <div className="w-[34px] shrink-0" data-tauri-drag-region="" aria-hidden="true" />
+                ) : null
+              }
               rightSlot={
                 <div className="flex items-center">
                   <Tooltip>
@@ -181,6 +186,7 @@ export function WorkspaceLayout() {
       handleTabSelect,
       handleTabClose,
       handleTabPinToggle,
+      leftCollapsed,
       rightCollapsed,
       dockSetCollapsed,
     ],
@@ -200,7 +206,7 @@ export function WorkspaceLayout() {
             />
           </div>
           <HeaderBandRule
-            className="col-start-2 -col-end-1 row-start-1 self-end"
+            className="sat-header-band col-start-2 -col-end-1 row-start-1 self-end"
             data-tauri-drag-region=""
           />
         </RenderProbe>
