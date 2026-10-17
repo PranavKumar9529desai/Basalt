@@ -84,14 +84,14 @@ pub fn tag_rename(old_tag: String, new_tag: String, state: State<AppState>) -> A
 
 /// Testable core of [`tag_rename`] — see the wrapper for the wire contract.
 fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<u64> {
-    let vault_root = crate::commands::common::canonical_vault_path(state)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
 
     // Scan (read lock): candidate notes from the indexed paths — no disk
     // write happens while the read guard is alive; every mutation below
     // needs a write guard and would self-deadlock on it.
     let mut changed: Vec<(String, PathBuf, String)> = Vec::new();
     {
-        let session = state.session()?;
         let vault = session.vault.read();
         for path in vault.note_paths() {
             let fs_path = match basalt_types::VaultPath::new(&path) {
@@ -119,7 +119,6 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
         .iter()
         .map(|(_, fs_path, _)| fs_path.clone())
         .collect();
-    let session = state.session()?;
     register_self_writes_on(&session.self_writes, &paths);
 
     // 2. Disk writes; roll back markers on any failure.
@@ -134,7 +133,6 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
 
     // 3. Vault cache + search index (same authority as the indexing layer).
     {
-        let session = state.session()?;
         let mut vault = session.vault.write();
         for (path, _, content) in &changed {
             vault.add_note(path, content);

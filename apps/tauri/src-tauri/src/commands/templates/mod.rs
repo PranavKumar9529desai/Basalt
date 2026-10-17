@@ -14,7 +14,6 @@ use tauri::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{canonical_vault_path, ensure_inside_vault};
-use crate::config::load_config;
 use crate::error::{AppError, AppResult};
 
 /// The configured template folder, relative to the vault root.
@@ -87,8 +86,8 @@ pub fn read_template_impl(
 }
 
 #[tauri::command]
-pub fn list_templates(state: State<AppState>, app: tauri::AppHandle) -> AppResult<Vec<String>> {
-    let config = load_config(&app);
+pub fn list_templates(state: State<AppState>) -> AppResult<Vec<String>> {
+    let config = state.config.read();
     let vault_root = canonical_vault_path(&state)?;
     list_templates_impl(&config.settings, &vault_root)
 }
@@ -97,9 +96,8 @@ pub fn list_templates(state: State<AppState>, app: tauri::AppHandle) -> AppResul
 pub fn read_template(
     name: String,
     state: State<AppState>,
-    app: tauri::AppHandle,
 ) -> AppResult<String> {
-    let config = load_config(&app);
+    let config = state.config.read();
     read_template_impl(&state, &config.settings, &name)
 }
 

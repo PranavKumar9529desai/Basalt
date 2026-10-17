@@ -28,9 +28,8 @@ pub(crate) fn read_external(source_path: &str) -> AppResult<(String, Vec<u8>)> {
 /// Read the attachment org policy (`attachmentFolder` / `attachmentOrganization`
 /// / `attachmentNaming`) from user settings so pasted/imported assets share one
 /// code path for placement rules.
-pub(crate) fn attachment_policy(app: &tauri::AppHandle) -> (String, String, String) {
-    use crate::config::load_config;
-    let config = load_config(app);
+pub(crate) fn attachment_policy(state: &AppState) -> (String, String, String) {
+    let config = state.config.read();
     let attachments_dir = config
         .settings
         .get("attachmentFolder")
@@ -184,9 +183,7 @@ pub(crate) fn save_attachment_impl(
     register_self_writes(state, &[final_path.clone()]);
 
     std::fs::write(&final_path, data).map_err(|e| {
-        if let Ok(session) = state.session() {
-            session.self_writes.lock().remove(&final_path);
-        }
+        crate::commands::common::rollback_self_write(state, &final_path);
         AppError::Io(format!("failed to write attachment: {e}"))
     })?;
 

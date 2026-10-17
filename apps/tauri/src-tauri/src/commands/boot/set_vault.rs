@@ -11,7 +11,6 @@ use tauri::{Manager, State};
 use super::{slim, BootResult};
 use crate::app_state::AppState;
 use crate::cache::update_last_vault;
-use crate::config::load_config;
 use crate::error::{AppError, AppResult};
 use crate::watcher::{start_search_flusher, start_watcher};
 
@@ -87,7 +86,7 @@ pub async fn set_vault(
     // mtime sync for the previous vault, and arms perform_boot's staleness
     // guard against a preboot thread still running for the old vault.
     let token = state.generation_source.bump();
-    let generation = token.id;
+    let generation = token.id();
     state.claim_booting(generation);
 
     let vault_path = root.to_string_lossy().to_string();
@@ -148,7 +147,7 @@ pub async fn set_vault(
         // `warm_switch_from_cache` already loaded the vault, published the
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
-            let config = load_config(&app);
+            let settings = state.config.read().settings.clone();
             let workspace = state
                 .current_workspace_db()
                 .and_then(|db| db.load_snapshot_or_recover().ok())
@@ -159,7 +158,7 @@ pub async fn set_vault(
                 note_count,
                 status: "loaded_cache".into(),
                 tree,
-                settings: config.settings,
+                settings,
                 workspace,
                 timings: HashMap::new(),
                 indexing: false,
@@ -179,6 +178,7 @@ pub async fn set_vault(
                 &app,
                 vault_path,
                 known_mtimes,
+                token,
             );
             Ok(boot_result)
         }
@@ -213,7 +213,7 @@ pub async fn set_vault(
             // feed silently no-op'ing into it.
             *new_session.search.write() = None;
 
-            let config = load_config(&app);
+            let settings = state.config.read().settings.clone();
             let workspace = state
                 .current_workspace_db()
                 .and_then(|db| db.load_snapshot_or_recover().ok())
@@ -224,7 +224,7 @@ pub async fn set_vault(
                 note_count,
                 status: "cold_boot".into(),
                 tree,
-                settings: config.settings,
+                settings,
                 workspace,
                 timings: HashMap::new(),
                 indexing: true,
@@ -239,6 +239,7 @@ pub async fn set_vault(
                     &app,
                     vault_path.clone(),
                     paths,
+                    token,
                 );
             }
 

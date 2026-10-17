@@ -203,6 +203,7 @@ pub fn start_fused_indexing(
     app: &AppHandle,
     vault_path: String,
     paths: Vec<String>,
+    token: GenerationToken,
 ) {
     if paths.is_empty() {
         return;
@@ -212,7 +213,6 @@ pub fn start_fused_indexing(
         Ok(s) => s,
         Err(_) => return,
     };
-    let token = GenerationToken::new(session.generation);
     let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
@@ -346,12 +346,12 @@ pub fn start_background_mtime_sync(
     app: &AppHandle,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
+    token: GenerationToken,
 ) {
     let session = match state.session() {
         Ok(s) => s,
         Err(_) => return,
     };
-    let token = GenerationToken::new(session.generation);
     let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
@@ -450,7 +450,7 @@ pub fn start_background_mtime_sync(
                 .visit(&mut MtimeBuilder {
                     shared: Arc::clone(&shared),
                     cancelled: Arc::clone(&cancelled),
-                    generation: token.id,
+                    generation: token.id(),
                     generation_arc: Arc::clone(&generation_arc),
                     vault_root: Arc::clone(&vault_root_arc),
                     canonical_root: Arc::clone(&canonical_root),

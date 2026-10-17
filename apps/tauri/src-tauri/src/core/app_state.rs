@@ -140,9 +140,9 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
 }
 
 /// Generation-keyed pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes
-/// for instant sidebar hydration (ADR-038 Tier 1, ADR-054): `(generation, vault_path, bytes)`.
+/// for instant sidebar hydration (ADR-038 Tier 1, ADR-054): `GenerationKeyed<(vault_path, bytes)>`.
 /// A cache, not a one-shot handoff: served for as long as its generation is current.
-pub type CachedTree = (u64, String, Vec<u8>);
+pub type CachedTree = basalt_types::GenerationKeyed<(String, Vec<u8>)>;
 
 /// Boot readiness (ADR-054): one generation-stamped state replacing the
 /// `PREBOOT` slot, the one-shot `cached_tree`, the `vault://cache-ready`
@@ -196,9 +196,18 @@ pub struct AppState {
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-054).
     pub boot_stage: Arc<RwLock<BootStage>>,
+    /// In-memory configuration cache eliminating autosave disk reads (ADR-067).
+    pub config: RwLock<crate::config::AppConfig>,
 }
 
 impl AppState {
+    pub fn new(config: crate::config::AppConfig) -> Self {
+        Self {
+            config: RwLock::new(config),
+            ..Default::default()
+        }
+    }
+
     /// Return the active `VaultSession` pointer in ~15ns, or `AppError::NoVault`.
     pub fn session(&self) -> Result<Arc<VaultSession>, AppError> {
         self.session.read().as_ref().cloned().ok_or(AppError::NoVault)
@@ -222,11 +231,11 @@ impl AppState {
         self.generation_source.token()
     }
 
-    pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), String> {
+    pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), AppError> {
         if let Some(session) = self.session.read().as_ref() {
             session.install_workspace_db()
         } else {
-            Err("no active vault session".to_string())
+            Err(AppError::NoVault)
         }
     }
 
@@ -351,18 +360,21 @@ impl AppState {
             return;
         }
         let mut guard = self.cached_tree.lock();
-        *guard = Some((generation, vault_path.to_string(), bytes));
+        *guard = Some(basalt_types::GenerationKeyed::from_raw(
+            generation,
+            (vault_path.to_string(), bytes),
+        ));
     }
 
     /// Retrieve the pre-encoded flat tree published for the CURRENT generation.
     pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<Vec<u8>> {
-        let current = self.indexing_generation.load(Ordering::SeqCst);
+        let current_token = self.generation_token();
         let guard = self.cached_tree.lock();
-        match &*guard {
-            Some((generation, path, bytes)) if *generation == current && path == vault_path => {
-                Some(bytes.clone())
-            }
-            _ => None,
+        let (cached_path, bytes) = guard.as_ref()?.get(current_token)?;
+        if cached_path == vault_path {
+            Some(bytes.clone())
+        } else {
+            None
         }
     }
 }
@@ -381,6 +393,7 @@ impl Default for AppState {
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
+            config: RwLock::new(crate::config::AppConfig::default()),
         }
     }
 }

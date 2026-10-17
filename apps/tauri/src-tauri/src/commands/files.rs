@@ -42,16 +42,14 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
 ///     than the app" — the contract graph view and plugins will rely on.
 #[tauri::command]
 pub fn save_note(
-    app: tauri::AppHandle,
     path: String,
     content: String,
     state: State<AppState>,
 ) -> AppResult<String> {
-    write_note(&app, &path, &content, &state, false)
+    write_note(&path, &content, &state, false)
 }
 
 pub(crate) fn write_note(
-    app: &tauri::AppHandle,
     path: &str,
     content: &str,
     state: &AppState,
@@ -89,14 +87,16 @@ pub(crate) fn write_note(
 
     register_self_write(state, &abs);
 
-    let config = crate::config::load_config(app);
-    let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
-    let opts = LintOptions {
-        trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
-        collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(true),
-        heading_spacing: get("lintHeadingSpacing").unwrap_or(true),
-        list_markers: get("lintListMarkers").unwrap_or(false),
-        yaml_sort: get("lintYamlSort").unwrap_or(false),
+    let opts = {
+        let config = state.config.read();
+        let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
+        LintOptions {
+            trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
+            collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(true),
+            heading_spacing: get("lintHeadingSpacing").unwrap_or(true),
+            list_markers: get("lintListMarkers").unwrap_or(false),
+            yaml_sort: get("lintYamlSort").unwrap_or(false),
+        }
     };
     let written = lint_note(content, &opts);
 
@@ -180,5 +180,24 @@ mod tests {
                 vault.path().join("nested/folder")
             ]
         );
+    }
+
+    #[test]
+    fn write_note_reads_lint_options_from_in_memory_config() {
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+
+        // Default: 1 trailing space stripped (2+ is markdown hard break)
+        let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
+        assert_eq!(written, "hello\nworld");
+
+        // Mutate in-memory config without touching disk
+        state
+            .config
+            .write()
+            .settings
+            .insert("lintTrailingWhitespace".into(), serde_json::json!(false));
+
+        let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
+        assert_eq!(written, "hello \nworld");
     }
 }

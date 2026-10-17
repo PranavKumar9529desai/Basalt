@@ -40,9 +40,13 @@ pub fn start_search_flusher(state: &AppState) {
             if let Some(app) = app_handle_slot.read().as_ref() {
                 let state = app.state::<AppState>();
                 if let Ok(session) = state.session() {
-                    let mut guard = session.search.write();
-                    if let Some(search) = &mut *guard {
-                        let _ = search.flush_if_due();
+                    if !session.is_cancelled.load(Ordering::Relaxed)
+                        && session.generation == state.current_generation()
+                    {
+                        let mut guard = session.search.write();
+                        if let Some(search) = &mut *guard {
+                            let _ = search.flush_if_due();
+                        }
                     }
                 }
             }

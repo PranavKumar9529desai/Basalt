@@ -14,7 +14,6 @@ use super::{
     cache_loader::spawn_background_cache_load, phase, phase_duration, superseded_boot, BootResult,
 };
 use crate::app_state::AppState;
-use crate::config::load_config;
 use crate::error::AppResult;
 use crate::watcher::{start_search_flusher, start_watcher};
 
@@ -45,7 +44,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     state.claim_booting(generation);
 
     let t = Instant::now();
-    let config = load_config(app);
+    let config = state.config.read().clone();
     phase(&mut timings, "rust:load_config", t);
 
     if state.indexing_generation.load(Ordering::SeqCst) != generation {

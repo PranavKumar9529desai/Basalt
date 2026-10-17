@@ -52,22 +52,31 @@ impl Default for GenerationSource {
 }
 
 /// The Worker Capability: unforgeable handle passed to background jobs.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct GenerationToken {
-    pub id: u64,
+    id: u64,
 }
 
 impl GenerationToken {
-    pub const fn new(id: u64) -> Self {
+    /// Construct a token for internal testing or bootstrapping.
+    pub const fn from_raw(id: u64) -> Self {
         Self { id }
     }
 
     #[inline]
+    #[must_use]
+    pub const fn id(self) -> u64 {
+        self.id
+    }
+
+    #[inline]
+    #[must_use]
     pub fn is_current(self, source: &AtomicU64) -> bool {
         source.load(Ordering::Relaxed) == self.id
     }
 
     #[inline]
+    #[must_use]
     pub fn is_stale(self, source: &AtomicU64) -> bool {
         !self.is_current(source)
     }
@@ -102,6 +111,7 @@ impl<T> GenerationKeyed<T> {
         Self { generation, data }
     }
 
+    #[must_use]
     pub fn get(&self, current: GenerationToken) -> Option<&T> {
         if self.generation == current.id {
             Some(&self.data)
@@ -110,6 +120,7 @@ impl<T> GenerationKeyed<T> {
         }
     }
 
+    #[must_use]
     pub fn get_raw(&self, current_generation: u64) -> Option<&T> {
         if self.generation == current_generation {
             Some(&self.data)
@@ -131,7 +142,7 @@ mod tests {
     fn test_generation_source_and_token() {
         let source = GenerationSource::new(0);
         let token0 = source.token();
-        assert_eq!(token0.id, 0);
+        assert_eq!(token0.id(), 0);
 
         let atomic = source.current_atomic();
         assert!(token0.is_current(&atomic));
@@ -139,7 +150,7 @@ mod tests {
         assert!(token0.check(&atomic).is_ok());
 
         let token1 = source.bump();
-        assert_eq!(token1.id, 1);
+        assert_eq!(token1.id(), 1);
         assert_eq!(source.raw(), 1);
 
         assert!(token0.is_stale(&atomic));
@@ -153,13 +164,13 @@ mod tests {
 
     #[test]
     fn test_generation_keyed() {
-        let token = GenerationToken::new(42);
+        let token = GenerationToken::from_raw(42);
         let keyed = GenerationKeyed::new(token, "payload".to_string());
 
         assert_eq!(keyed.get(token), Some(&"payload".to_string()));
         assert_eq!(keyed.get_raw(42), Some(&"payload".to_string()));
 
-        let stale_token = GenerationToken::new(43);
+        let stale_token = GenerationToken::from_raw(43);
         assert_eq!(keyed.get(stale_token), None);
         assert_eq!(keyed.get_raw(43), None);
 

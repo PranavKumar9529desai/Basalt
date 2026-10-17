@@ -22,10 +22,8 @@ use basalt_parser::link_rewrite::{rewrite_wikilinks_asset, AssetRename};
 #[tauri::command]
 pub fn reorganize_assets(
     state: State<AppState>,
-    app: tauri::AppHandle,
 ) -> AppResult<ReorganizeResult> {
-    use crate::config::load_config;
-    let config = load_config(&app);
+    let config = state.config.read();
     reorganize_assets_impl(state.inner(), &config.settings)
 }
 
@@ -233,7 +231,7 @@ fn reorganize_assets_impl(
             register_self_writes(state, std::slice::from_ref(&old_abs));
 
             if std::fs::rename(&old_abs, &mv.new_abs).is_err() {
-                session.self_writes.lock().remove(&old_abs);
+                crate::commands::common::rollback_self_write(state, &old_abs);
                 continue;
             }
 

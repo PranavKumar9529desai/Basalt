@@ -28,7 +28,7 @@ use crate::error::{AppError, AppResult};
 pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult<()> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
-    state.generation_source.bump();
+    let token = state.generation_source.bump();
 
     std::thread::Builder::new()
         .name("reindex".into())
@@ -59,7 +59,7 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
                     vault_guard.remove_note(path);
                 }
             }
-            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+            crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths, token);
         })
         .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
 

@@ -31,7 +31,7 @@ pub fn get_deleted_file(
 
 #[tauri::command]
 pub fn restore_deleted_file(
-    app: tauri::AppHandle,
+    _app: tauri::AppHandle,
     path: String,
     timestamp: u64,
     state: State<'_, AppState>,
@@ -44,7 +44,7 @@ pub fn restore_deleted_file(
         .map_err(|error| AppError::Other(error.to_string()))?
         .ok_or_else(|| AppError::Validation("deleted file recovery entry not found".to_string()))?;
 
-    super::files::write_note(&app, &path, &content, &state, true)?;
+    super::files::write_note(&path, &content, &state, true)?;
     db.remove_deleted_file(&path, timestamp)
         .map_err(|error| AppError::Other(error.to_string()))
 }

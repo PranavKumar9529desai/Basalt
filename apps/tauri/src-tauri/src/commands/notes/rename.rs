@@ -58,9 +58,8 @@ pub fn rename_note(
     path: String,
     new_name: String,
     state: State<AppState>,
-    app: tauri::AppHandle,
 ) -> AppResult<RenameNoteResult> {
-    let config = crate::config::load_config(&app);
+    let config = state.config.read();
     rename_note_impl(&path, &new_name, &state, Some(&config.settings))
 }
 

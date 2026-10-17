@@ -46,9 +46,9 @@ impl VaultSession {
     }
 
     /// Open and retain the workspace database for the session's vault path.
-    pub fn install_workspace_db(&self) -> Result<(), String> {
+    pub fn install_workspace_db(&self) -> Result<(), crate::error::AppError> {
         let db = crate::workspace::open_workspace_db(&self.path.to_string_lossy())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| crate::error::AppError::Workspace(error.to_string()))?;
         *self.workspace_db.write() = Some(db);
         Ok(())
     }

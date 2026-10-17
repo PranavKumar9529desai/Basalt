@@ -200,6 +200,8 @@ pub fn run() {
             if let Some(primary) = instance_relay {
                 primary.forward_focus(app.handle().clone());
             }
+            let initial_config = crate::config::load_config(&handle);
+            *app.state::<AppState>().config.write() = initial_config;
             *app.state::<AppState>().app_handle.write() = Some(handle.clone());
             // The config window has `create: false` so we can build it ourselves:
             // tauri maps `WindowConfig.background_color` onto the *window* but

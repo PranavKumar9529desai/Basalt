@@ -62,6 +62,7 @@ pub(super) fn spawn_background_cache_load(
                         &app,
                         vault_path.clone(),
                         known_mtimes,
+                        basalt_types::GenerationToken::from_raw(generation),
                     );
                     // Sidebar from redb — stale-while-revalidate: the mtime sync
                     // above keeps redb honest, and file-change events refresh it.
@@ -95,7 +96,13 @@ pub(super) fn spawn_background_cache_load(
                     // start_fused_indexing would never land.
                     state.publish_ready(generation, boot);
                     if !paths.is_empty() {
-                        crate::core::indexing::start_fused_indexing(&state, &app, vault_path, paths);
+                        crate::core::indexing::start_fused_indexing(
+                            &state,
+                            &app,
+                            vault_path,
+                            paths,
+                            basalt_types::GenerationToken::from_raw(generation),
+                        );
                     }
                 }
             }
