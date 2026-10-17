@@ -110,30 +110,15 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [searchSelectedIndex, flatItems.length, virtualizer]);
 
-  const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
-    undefined,
-  );
-
+  // Immediate preview load with zero artificial debouncing.
+  // PreviewGuard in store.ts drops superseded responses.
   useEffect(() => {
     const targetPath = selectedFile?.path;
     if (!targetPath) return;
 
     if (previewPath === targetPath && previewText !== null) return;
-    const isCached =
-      useSearchStore.getState().previewCache[targetPath] !== undefined;
-    if (isCached) {
-      void loadPreview(targetPath);
-      return;
-    }
 
-    clearTimeout(previewDebounceRef.current);
-    previewDebounceRef.current = setTimeout(() => {
-      void loadPreview(targetPath);
-    }, 70);
-
-    return () => {
-      clearTimeout(previewDebounceRef.current);
-    };
+    void loadPreview(targetPath);
   }, [selectedFile?.path, previewPath, previewText, loadPreview]);
 
   useEffect(() => {

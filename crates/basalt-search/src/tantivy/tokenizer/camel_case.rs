@@ -5,7 +5,8 @@
 
 use tantivy::tokenizer::{Token, TokenFilter, TokenStream, Tokenizer};
 
-/// Split a string into its CamelCase / PascalCase sub-words.
+/// Split a string into its CamelCase / PascalCase sub-words using zero-copy char-index scanning.
+/// Avoids intermediate `Vec<char>` allocations on the search hot path (ADR-034 / rust.md §12.5).
 ///
 /// Examples:
 /// - `"CroPia"` -> `["cro", "pia"]`
@@ -18,29 +19,28 @@ pub fn split_camel_case(s: &str) -> Vec<String> {
     }
 
     let mut words = Vec::new();
-    let mut current = String::new();
-    let chars: Vec<char> = s.chars().collect();
+    let mut word_start = 0;
+    let mut prev_char: Option<char> = None;
+    let mut prev_prev_char: Option<char> = None;
 
-    for i in 0..chars.len() {
-        let c = chars[i];
-        if !current.is_empty() {
-            let prev = chars[i - 1];
-            let next = chars.get(i + 1).copied();
-
+    for (idx, c) in s.char_indices() {
+        if let Some(prev) = prev_char {
             let is_boundary = (prev.is_lowercase() && c.is_uppercase())
-                || (prev.is_uppercase() && c.is_uppercase() && next.is_some_and(|n| n.is_lowercase()))
+                || (prev.is_uppercase() && c.is_lowercase() && prev_prev_char.is_some_and(|pp| pp.is_uppercase()))
                 || (prev.is_alphabetic() && c.is_numeric())
                 || (prev.is_numeric() && c.is_alphabetic());
 
-            if is_boundary {
-                words.push(std::mem::take(&mut current).to_lowercase());
+            if is_boundary && idx > word_start {
+                words.push(s[word_start..idx].to_lowercase());
+                word_start = idx;
             }
         }
-        current.push(c);
+        prev_prev_char = prev_char;
+        prev_char = Some(c);
     }
 
-    if !current.is_empty() {
-        words.push(current.to_lowercase());
+    if word_start < s.len() {
+        words.push(s[word_start..].to_lowercase());
     }
 
     words
@@ -95,11 +95,14 @@ impl<'a, T: TokenStream> TokenStream for CamelCaseTokenStream<'a, T> {
         }
 
         let token_text = self.tail.token().text.clone();
+        let token_lower = token_text.to_lowercase();
         let sub_words = split_camel_case(&token_text);
+
+        // If the token is composed of multiple sub-words, queue the sub-words into buffer
         if sub_words.len() > 1 {
             let orig = self.tail.token().clone();
             for sub in sub_words.into_iter().rev() {
-                if sub != token_text.to_lowercase() {
+                if sub != token_lower {
                     let mut t = orig.clone();
                     t.text = sub;
                     self.parts.push(t);

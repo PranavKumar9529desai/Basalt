@@ -355,7 +355,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       });
       try {
         const text = await openFileForPreview(path);
-        if (!previewGuard.isCurrent(seq)) return;
+        // Cache the text even if superseded so subsequent visits hit in-memory cache instantly
         set((s) => {
           const keys = Object.keys(s.previewCache);
           const nextCache =
@@ -365,12 +365,15 @@ export const useSearchStore = create<SearchStore>((set, get) => {
                 )
               : { ...s.previewCache };
           nextCache[path] = text;
-          return {
-            previewCache: nextCache,
-            previewPath: path,
-            previewText: text,
-            isPreviewLoading: false,
-          };
+          return { previewCache: nextCache };
+        });
+
+        if (!previewGuard.isCurrent(seq)) return;
+        set({
+          previewPath: path,
+          previewText: text,
+          isPreviewLoading: false,
+          previewError: null,
         });
       } catch (err) {
         if (!previewGuard.isCurrent(seq)) return;

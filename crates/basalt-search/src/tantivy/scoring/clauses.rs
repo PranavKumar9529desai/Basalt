@@ -217,7 +217,7 @@ pub fn build_tag_clauses(
                 IndexRecordOption::WithFreqsAndPositions,
             ))
         } else {
-            let dist = if tag.chars().count() >= 4 { 1 } else { 0 };
+            let dist = typo_distance_for_word(tag.chars().count());
             Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true))
         };
         clauses.push((Occur::Must, tag_q));
