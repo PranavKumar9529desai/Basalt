@@ -51,6 +51,8 @@ export interface UseVaultTreeReturn {
 
   /** Change the sort order. */
   setSortOrder: (order: FileSortOrder) => void;
+  /** Update the raw tree nodes (e.g. streaming seed hydration). */
+  setTreeNodes: (nodes: FlatTreeNode[]) => void;
 }
 
 /**
@@ -250,6 +252,7 @@ export function useVaultTree(
 
   return {
     treeNodes: sortedTreeNodes,
+    setTreeNodes,
     openFolders,
     visibleNodes,
     toggleFolder,

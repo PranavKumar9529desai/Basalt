@@ -1,4 +1,6 @@
 export { FileTree } from "./FileTree";
+export { FileTreeSkeleton } from "./FileTreeSkeleton";
+export type { FileTreeSkeletonProps } from "./FileTreeSkeleton";
 export type {
   CopyAsFormat,
   FileTreeContextTargetKind,

@@ -1,6 +1,7 @@
 export { BacklinksView } from "./components/BacklinksView";
 export { TagsView } from "./components/TagsView";
 export { FileTree } from "./components/FileTree";
+export { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 export { VaultSplash } from "./components/VaultSplash";
 export { CreateVaultDialog } from "./components/CreateVaultDialog";
 export { IndexingProgressToast } from "./components/IndexingProgressToast";

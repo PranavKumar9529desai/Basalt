@@ -1,39 +1,36 @@
 /**
- * Shell — Pure workspace layout.
+ * WorkspaceShell — Unified Entry Layout Shell (ADR-077).
  *
- * Architecture: This component is responsible ONLY for composing the
- * visual layout of the workspace. Cross-feature state lives in
- * AppProvider (the "app context" views consume); views are
- * registered in registrations.ts and rendered by generic SideDocks
- * (ADR-011) — this file imports no feature panel directly.
- *
- * All initialization is owned by Boot (parent). This component
- * receives boot as a prop solely to seed the provider and to gate the
- * first-run splash.
+ * Collapses the historical 5-layer trampoline (Boot -> Shell -> Workspace) into
+ * a single declarative workspace layout component. Consumes boot data directly
+ * from the streaming route loader, manages workspace persistence and TTI frame
+ * instrumentation, and hosts the top-level workbench grid.
  */
 
-import { viewRegistry, ViewServicesProvider, type ViewProps } from "@workspace/views";
-import { HeaderBandRule } from "@workspace/ui/components/header-band";
-
+import { useCallback, useEffect, useLayoutEffect, Suspense } from "react";
+import type { ComponentType } from "react";
+import { useLoaderData } from "@tanstack/react-router";
 import {
   IconLayoutSidebarRightCollapse,
   IconLayoutSidebarRightExpand,
 } from "@tabler/icons-react";
+import { viewRegistry, ViewServicesProvider } from "@workspace/views";
+import type { ViewProps } from "@workspace/views";
+import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
-import { useCallback, useEffect, useLayoutEffect, Suspense, type ComponentType } from "react";
 
 import {
   useTabsStore,
   TabsBar,
   PaneRenderer,
   TabDragGhost,
-  type ViewRenderContext,
 } from "../features/tabs";
+import type { ViewRenderContext } from "../features/tabs";
 
 import { useVaultMutations, VaultSplash } from "../features/vault";
 import type { BootResult } from "../features/vault";
@@ -46,9 +43,11 @@ import {
   LeafHeader,
   startEditorContextSync,
 } from "../shared";
+import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { DeferredView } from "./DeferredView";
 import { usePreviewDeps } from "../shared/usePreviewDeps";
-import { ttiMark } from "./tti";
+import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
+import { scheduleDeferredPreloads } from "./deferred";
 import { setTaskContext } from "../features/tasks";
 import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
@@ -59,11 +58,65 @@ import "./registrations";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 
-interface ShellProps {
-  boot: BootResult;
+export interface WorkspaceShellProps {
+  boot?: BootResult;
 }
 
-export function Shell({ boot }: ShellProps) {
+export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
+  const loaderData = useLoaderData({ strict: false }) as
+    | { boot?: BootResult }
+    | undefined;
+  const boot = propBoot ?? loaderData?.boot;
+
+  // Debounced save-back of the unified workspace snapshot (tabs, tree, pins, graph).
+  useWorkspacePersistence();
+
+  // TTI instrumentation & frame profiling
+  useEffect(() => {
+    if (!boot) return;
+
+    ttiMark("mount_effect");
+    ttiMark("show_resolved");
+
+    let probe1 = 0;
+    let probe2 = 0;
+    probe1 = window.setTimeout(() => {
+      ttiMark("frame1_task0");
+      probe2 = window.setTimeout(() => ttiMark("frame1_task1"), 0);
+    }, 0);
+
+    const rafIds: number[] = [];
+    let frame = 0;
+    const step = () => {
+      ttiMark(`raf_frame${frame + 1}`);
+      if (frame === 0) {
+        ttiMark("frame1_start");
+        forceLayoutFlush();
+        ttiMark("frame1_layout");
+        ttiMark("workspace_painted");
+
+        // Declarative preloading for deferred commands and modal overlays (ADR-077)
+        scheduleDeferredPreloads();
+      }
+      frame += 1;
+      if (frame < 5) rafIds.push(requestAnimationFrame(step));
+      else if (frame === 5) {
+        void writeTtiReport({
+          status: boot.status,
+          note_count: boot.note_count,
+          timings: boot.timings,
+        });
+      }
+    };
+    rafIds.push(requestAnimationFrame(step));
+
+    return () => {
+      window.clearTimeout(probe1);
+      window.clearTimeout(probe2);
+      for (const id of rafIds) cancelAnimationFrame(id);
+    };
+  }, [boot]);
+
   const mutations = useVaultMutations();
   const {
     isIndexing,
@@ -74,7 +127,7 @@ export function Shell({ boot }: ShellProps) {
     pickVaultParent,
   } = mutations;
 
-  if (!boot.vault_path) {
+  if (!boot || !boot.vault_path) {
     return (
       <VaultSplash
         isIndexing={isIndexing}
@@ -91,18 +144,16 @@ export function Shell({ boot }: ShellProps) {
     <AppProvider
       key={boot.vault_path}
       vaultPath={boot.vault_path}
-      initialTree={boot.tree}
+      initialTree={boot.tree ?? []}
       initialOpenFolders={boot.workspace?.treeExpandedFolders}
       mutations={mutations}
     >
-      <Workspace />
+      <WorkspaceLayout />
     </AppProvider>
   );
 }
 
-function Workspace() {
-  // TTI: React has committed the workspace DOM (pre-paint). Splits the
-  // "boot resolved → painted" gap into render+commit vs effects+frame cost.
+function WorkspaceLayout() {
   useLayoutEffect(() => ttiMark("shell_committed"), []);
   const ws = useAppContext();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
@@ -126,25 +177,10 @@ function Workspace() {
   useGestures();
   const viewServices = useViewServices(ws);
 
-  // Derive keybinding contexts (editorFocused) from the active-editor
-  // authority — single owner, so pane churn can't leave stale flags.
-  // Also: pull the editor/table command registrations (and, in bench builds,
-  // the dev benchmark harness) off the boot critical path. They register via
-  // side effects when their chunk evaluates; the palette cannot open before
-  // first paint, so registration in the post-paint window is invisible.
   useEffect(() => {
     startEditorContextSync();
-    void import("../shared/commands/editorCommands");
-    void import("../shared/commands/tableCommands");
-    void import("../features/tasks/lib/commands");
-    void import("../features/templates/lib/commands");
-    if (import.meta.env.DEV || __VITE_BENCH__) {
-      void import("../shared/commands/devBenchmarks");
-    }
   }, []);
 
-  // Tasks feature resolves the active note path outside React (commands).
-  // Re-inject whenever the active note changes so closures stay fresh.
   const activePath = ws.activeNote?.path ?? null;
   useEffect(() => {
     setTaskContext({ getActivePath: () => activePath });
@@ -157,7 +193,8 @@ function Workspace() {
       if (!tab) return null;
 
       const view = viewRegistry.get(tab.viewType || "markdown");
-      const isUnknownCustom = !view && Boolean(tab.viewType) && tab.viewType !== "markdown";
+      const isUnknownCustom =
+        !view && Boolean(tab.viewType) && tab.viewType !== "markdown";
       const activeView = view ?? viewRegistry.get("markdown");
       const ViewComponent = isUnknownCustom
         ? () => <UnavailableView viewType={tab.viewType} />
@@ -167,9 +204,6 @@ function Workspace() {
 
       return (
         <div className="flex h-full min-h-0 flex-col">
-          {/* Per-pane hairline: the shell's HeaderBandRule only covers grid
-              row 1, so panes in rows below the split need their own line.
-              Top-row panes overlap it exactly (same pixel, same color). */}
           <div className="relative min-w-0 shrink-0">
             <TabsBar
               paneId={ctx.paneId}
@@ -269,9 +303,6 @@ function Workspace() {
     <div className="relative flex flex-1 min-h-0 flex-col">
       <WindowControls />
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
-        {/* Disjoint render probes (ADR-045 attribution): sibling wrappers,
-            never nested, so per-region commit sums compose. Transparent to
-            layout — <Profiler> adds no DOM node. */}
         <RenderProbe id="chrome">
           <div className="col-start-1 row-span-full">
             <Ribbon
