@@ -83,6 +83,20 @@ impl TantivyIndex {
             );
         }
 
+        // Full-text analyzer: CamelCase decomposition + Lowercase + English stemmer
+        if index.tokenizers().get("basalt_text").is_none() {
+            index.tokenizers().register(
+                "basalt_text",
+                tantivy::tokenizer::TextAnalyzer::builder(
+                    tantivy::tokenizer::SimpleTokenizer::default(),
+                )
+                .filter(super::CamelCaseFilter)
+                .filter(tantivy::tokenizer::LowerCaser)
+                .filter(tantivy::tokenizer::Stemmer::new(tantivy::tokenizer::Language::English))
+                .build(),
+            );
+        }
+
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::OnCommitWithDelay)

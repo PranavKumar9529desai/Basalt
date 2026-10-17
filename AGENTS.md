@@ -51,6 +51,13 @@ barrels.
 
 ---
 
+## Interaction & Execution Boundary Rules
+
+- 🚫 **Question vs. Action Boundary:** When the user asks a question, uses a question mark (`?`), asks for an opinion, or requests an explanation (e.g., *"why?"*, *"what do you think?"*, *"what does this mean?"*, *"explain only"*), the agent MUST STOP and ONLY answer/explain in text. 
+- 🚫 **NEVER mutate code, edit files, or execute write operations in response to a question.** Wait for the user to explicitly say *"implement this"*, *"fix this"*, *"go ahead and code"*, or an unambiguous action command before modifying any files.
+- 🚫 **NEVER introduce ad-hoc hardcodes or plugin special-cases:** Never hardcode third-party plugin markers or specific file signatures (e.g., `"tldraw-file"`, vendor schemas) in core search, parsing, or indexing crates to paper over scoring discrepancies. Fix the underlying ranking weights, parser contracts, or classification rules at the root.
+
+---
 ## What We're Building
 
 **Basalt** — an Obsidian-class desktop Markdown workspace. Tauri (Rust) backend, React frontend.

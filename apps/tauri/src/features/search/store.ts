@@ -2,7 +2,6 @@ import { create } from "zustand";
 
 import {
   canCreateSwitcher,
-  countMatches,
   createSeqGuard,
   openFileForPreview,
   searchContent,
@@ -211,7 +210,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       fetch: (q) => searchContent(q, 20, get().searchOptions),
       selection: {
         field: "searchSelectedIndex",
-        count: (s) => countMatches(s.searchResults),
+        count: (s) => s.searchResults.length,
         mode: "cycle",
       },
       onSkip: () => ({

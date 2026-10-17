@@ -54,49 +54,10 @@ fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind
         LeafKind::Canvas => extract_text_from_json(content).join("\n"),
         LeafKind::Drawing => parse_drawing_content(content).text_elements.join("\n"),
         LeafKind::Kanban => extract_kanban_text(content),
-        _ => {
-            if content.contains("tldraw-file: true") || content.contains("START_OF_TLDRAW_DATA") {
-                extract_tldraw_text(content)
-            } else {
-                content.to_string()
-            }
-        }
+        _ => content.to_string(),
     };
     (body, kind)
 }
-/// Extract human text elements from Obsidian Tldraw drawing JSON blocks.
-/// Prevents raw JSON schema keys (e.g. `"kind": "arc"`, `"uuid": ...`) from polluting
-/// full-text search as false-positive prose matches.
-fn extract_tldraw_text(content: &str) -> String {
-    if let Some(json_start) = content.find("```json") {
-        let after_start = &content[json_start + 7..];
-        if let Some(json_end) = after_start.find("```") {
-            let json_str = &after_start[..json_end];
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str.trim()) {
-                let mut text_elements = Vec::new();
-                if let Some(records) = val
-                    .get("raw")
-                    .and_then(|r| r.get("records"))
-                    .and_then(|rec| rec.as_array())
-                {
-                    for record in records {
-                        if let Some(props) = record.get("props") {
-                            if let Some(text) = props.get("text").and_then(|t| t.as_str()) {
-                                let trimmed = text.trim();
-                                if !trimmed.is_empty() {
-                                    text_elements.push(trimmed.to_string());
-                                }
-                            }
-                        }
-                    }
-                }
-                return text_elements.join("\n");
-            }
-        }
-    }
-    String::new()
-}
-
 
 /// Kanban boards index as lane titles + card text, not raw board markdown.
 /// Falls back to raw content when the board fails to parse (malformed file).

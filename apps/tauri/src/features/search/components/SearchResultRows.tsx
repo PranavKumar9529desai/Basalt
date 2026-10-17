@@ -84,26 +84,36 @@ export const FileRow = memo(function FileRow({
 });
 
 /**
- * One search match with a clean callout stripe on active selection and unhighlighted typography.
+ * One deduplicated file search card with a callout stripe on active selection,
+ * clean unhighlighted typography, and a subtle +N match counter badge when
+ * multiple matches exist within the document.
  */
 export const MatchRow = memo(function MatchRow({
   file,
   match,
+  extraMatchCount = 0,
   selected,
   top,
   onOpen,
   optionId,
 }: {
   file: FileMatch;
-  match: LineMatch;
+  match?: LineMatch;
+  extraMatchCount?: number;
   selected: boolean;
   top: number;
   onOpen: (path: string, line: number) => void;
   optionId: string;
   query?: string;
 }) {
-  const heading = useMemo(() => match.heading ?? extractSectionHeading(match), [match]);
-  const cleaned = useMemo(() => cleanMarkdownSnippet(match.text), [match.text]);
+  const heading = useMemo(
+    () => (match ? match.heading ?? extractSectionHeading(match) : null),
+    [match],
+  );
+  const cleaned = useMemo(
+    () => (match ? cleanMarkdownSnippet(match.text) : ""),
+    [match],
+  );
   return (
     <div
       id={optionId}
@@ -113,11 +123,11 @@ export const MatchRow = memo(function MatchRow({
       aria-selected={selected}
       tabIndex={-1}
       style={rowStyle(top)}
-      onClick={() => onOpen(file.path, match.lineNumber)}
+      onClick={() => onOpen(file.path, match?.lineNumber ?? 1)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onOpen(file.path, match.lineNumber);
+          onOpen(file.path, match?.lineNumber ?? 1);
         }
       }}
       className={cn(
@@ -131,18 +141,25 @@ export const MatchRow = memo(function MatchRow({
         <span className="truncate text-[13px] font-semibold text-[var(--sat-text-primary)]">
           {file.title}
         </span>
-        {heading && (
-          <span
-            className={cn(
-              "shrink-0 text-[11px] font-medium truncate max-w-[45%]",
-              selected
-                ? "text-[var(--sat-accent-primary)]"
-                : "text-[var(--sat-text-muted)]",
-            )}
-          >
-            § {heading}
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {heading && (
+            <span
+              className={cn(
+                "text-[11px] font-medium truncate max-w-[180px]",
+                selected
+                  ? "text-[var(--sat-accent-primary)]"
+                  : "text-[var(--sat-text-muted)]",
+              )}
+            >
+              § {heading}
+            </span>
+          )}
+          {extraMatchCount > 0 && (
+            <span className="rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--sat-text-muted)]">
+              +{extraMatchCount}
+            </span>
+          )}
+        </div>
       </div>
       <p
         className={cn(
@@ -152,7 +169,7 @@ export const MatchRow = memo(function MatchRow({
             : "text-[var(--sat-text-muted)]",
         )}
       >
-        {cleaned || match.text}
+        {cleaned || match?.text || file.path}
       </p>
     </div>
   );
