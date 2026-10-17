@@ -78,7 +78,6 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
 pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
-    let generation = state.current_generation();
 
     if let Some(bytes) = state.cached_tree_bytes(&vault_path) {
         return Ok(tauri::ipc::Response::new(bytes));
@@ -103,7 +102,7 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
     // Republish so the next refresh serves bytes instead of re-deriving rows
     // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
     // not poison the cache with the old vault's bytes.
-    state.publish_tree_bytes(generation, &vault_path, bytes.clone());
+    state.publish_tree_bytes(&session.token, &vault_path, bytes.clone());
     Ok(tauri::ipc::Response::new(bytes))
 }
 

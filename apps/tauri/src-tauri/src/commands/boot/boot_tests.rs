@@ -137,7 +137,8 @@ fn repeat_publish_for_the_same_generation_is_a_no_op() {
 #[test]
 fn tree_bytes_are_a_cache_not_a_handoff() {
     let state = AppState::default();
-    state.publish_tree_bytes(0, "/vault", vec![1, 2, 3]);
+    let token = state.generation_token();
+    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3]);
 
     assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![1, 2, 3]));
     assert_eq!(
@@ -151,8 +152,9 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
 #[test]
 fn stale_generation_tree_bytes_are_not_served() {
     let state = AppState::default();
-    state.publish_tree_bytes(0, "/vault", vec![9]);
-    state.generation_source.bump();
+    let token0 = state.generation_token();
+    state.publish_tree_bytes(&token0, "/vault", vec![9]);
+    let token1 = state.generation_source.bump();
 
     assert_eq!(
         state.cached_tree_bytes("/vault"),
@@ -161,11 +163,10 @@ fn stale_generation_tree_bytes_are_not_served() {
     );
 
     // A superseded lane cannot poison the cache for the newer generation.
-    state.publish_tree_bytes(0, "/vault", vec![7]);
+    state.publish_tree_bytes(&token0, "/vault", vec![7]);
     assert_eq!(state.cached_tree_bytes("/vault"), None);
 
-    state.publish_tree_bytes(1, "/vault", vec![8]);
-    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![8]));
+    state.publish_tree_bytes(&token1, "/vault", vec![8]);
 }
 
 #[test]

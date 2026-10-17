@@ -107,7 +107,6 @@ pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
 /// post-hydrate `get_vault_tree` serves bytes instead of re-deriving ~25k rows.
 /// Watcher lane only — never on a command thread.
 pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
-    let generation = state.current_generation();
     let session = match state.session() {
         Ok(s) => s,
         Err(_) => return,
@@ -128,7 +127,7 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         return;
     };
     state.publish_tree_bytes(
-        generation,
+        &session.token,
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
     );
@@ -352,13 +351,13 @@ impl AppState {
     }
 
     /// Pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes.
-    pub fn publish_tree_bytes(&self, generation: u64, vault_path: &str, bytes: Vec<u8>) {
-        if self.current_generation() != generation {
+    pub fn publish_tree_bytes(&self, token: &basalt_types::GenerationToken, vault_path: &str, bytes: Vec<u8>) {
+        if token.is_stale() {
             return;
         }
         let mut guard = self.cached_tree.lock();
-        *guard = Some(basalt_types::GenerationKeyed::from_raw(
-            generation,
+        *guard = Some(basalt_types::GenerationKeyed::new(
+            token,
             (vault_path.to_string(), bytes),
         ));
     }

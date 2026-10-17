@@ -41,12 +41,6 @@ impl GenerationSource {
         }
     }
 
-    pub fn from_raw(&self, id: u64) -> GenerationToken {
-        GenerationToken {
-            id,
-            source: Arc::clone(&self.current),
-        }
-    }
 
     pub fn current_atomic(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.current)
@@ -134,9 +128,6 @@ impl<T> GenerationKeyed<T> {
         }
     }
 
-    pub fn from_raw(generation: u64, data: T) -> Self {
-        Self { generation, data }
-    }
 
     #[must_use]
     pub fn get(&self, current: &GenerationToken) -> Option<&T> {
@@ -147,14 +138,6 @@ impl<T> GenerationKeyed<T> {
         }
     }
 
-    #[must_use]
-    pub fn get_raw(&self, current_generation: u64) -> Option<&T> {
-        if self.generation == current_generation {
-            Some(&self.data)
-        } else {
-            None
-        }
-    }
 
     pub fn into_inner(self) -> T {
         self.data
@@ -197,11 +180,10 @@ mod tests {
         let keyed = GenerationKeyed::new(&token, "payload".to_string());
 
         assert_eq!(keyed.get(&token), Some(&"payload".to_string()));
-        assert_eq!(keyed.get_raw(42), Some(&"payload".to_string()));
+
 
         let stale_token = source.bump();
         assert_eq!(keyed.get(&stale_token), None);
-        assert_eq!(keyed.get_raw(43), None);
 
         assert_eq!(keyed.into_inner(), "payload");
     }

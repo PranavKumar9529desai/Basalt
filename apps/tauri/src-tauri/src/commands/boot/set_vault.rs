@@ -25,7 +25,7 @@ use crate::watcher::{start_search_flusher, start_watcher};
 fn warm_switch_from_cache(
     state: &AppState,
     app: &tauri::AppHandle,
-    generation: u64,
+    token: &basalt_types::GenerationToken,
     vault_path: &str,
 ) -> AppResult<(
     usize,
@@ -42,7 +42,7 @@ fn warm_switch_from_cache(
     // Publish BEFORE `Ready`: `get_vault_tree` serves these bytes, so the
     // stage is truthful the moment it lands.
     state.publish_tree_bytes(
-        generation,
+        token,
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
     );
@@ -138,7 +138,7 @@ pub async fn set_vault(
     // rebuilt the identical tree from redb in the background.
     let has_cache = crate::cache::cached_note_count(&app, &vault_path).is_some();
     let warm = if has_cache {
-        Some(warm_switch_from_cache(&state, &app, generation, &vault_path).ok())
+        Some(warm_switch_from_cache(&state, &app, &token, &vault_path).ok())
     } else {
         None
     };
@@ -193,7 +193,7 @@ pub async fn set_vault(
             let tree = fast_scan_flat_tree(Path::new(&vault_path));
 
             state.publish_tree_bytes(
-                generation,
+                &token,
                 &vault_path,
                 basalt_vault::encode_flat_tree_binary(&tree),
             );

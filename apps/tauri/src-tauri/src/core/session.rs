@@ -39,10 +39,6 @@ impl VaultSession {
         }
     }
 
-    #[inline]
-    pub fn generation(&self) -> u64 {
-        self.token.id()
-    }
 
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.
     pub fn cancel(&self) {

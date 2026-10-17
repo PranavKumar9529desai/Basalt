@@ -25,7 +25,7 @@ use crate::app_state::AppState;
 pub(super) fn spawn_background_cache_load(
     app: AppHandle,
     vault_path: String,
-    generation: u64,
+    token: basalt_types::GenerationToken,
     boot: Arc<BootResult>,
 ) {
     let _ = std::thread::Builder::new()
@@ -45,7 +45,7 @@ pub(super) fn spawn_background_cache_load(
                         Ok(s) => s,
                         Err(_) => return,
                     };
-                    if session.token.id() != generation {
+                    if session.token != token || session.token.is_stale() {
                         return;
                     }
                     let paths = session.vault.read().note_paths();
@@ -62,18 +62,18 @@ pub(super) fn spawn_background_cache_load(
                         &app,
                         vault_path.clone(),
                         known_mtimes,
-                        state.generation_source.from_raw(generation),
+                        token.clone(),
                     );
                     // Sidebar from redb — stale-while-revalidate: the mtime sync
                     // above keeps redb honest, and file-change events refresh it.
                     let tree = basalt_vault::build_flat_tree(&session.vault.read(), Path::new(&vault_path));
                     state.publish_tree_bytes(
-                        generation,
+                        &token,
                         &vault_path,
                         basalt_vault::encode_flat_tree_binary(&tree),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
-                    state.publish_ready(generation, boot);
+                    state.publish_ready(token.id(), boot);
                 }
                 Err(e) => {
                     eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
@@ -86,7 +86,7 @@ pub(super) fn spawn_background_cache_load(
                     // Publish the walked tree first so the post-Ready
                     // `get_vault_tree` serves bytes instead of walking again.
                     state.publish_tree_bytes(
-                        generation,
+                        &token,
                         &vault_path,
                         basalt_vault::encode_flat_tree_binary(&tree),
                     );
@@ -94,14 +94,14 @@ pub(super) fn spawn_background_cache_load(
                     // Settle the stage BEFORE the indexer bumps the generation:
                     // publish_ready is generation-guarded, so publishing after
                     // start_fused_indexing would never land.
-                    state.publish_ready(generation, boot);
+                    state.publish_ready(token.id(), boot);
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(
                             &state,
                             &app,
                             vault_path,
                             paths,
-                            state.generation_source.from_raw(generation),
+                            token,
                         );
                     }
                 }
