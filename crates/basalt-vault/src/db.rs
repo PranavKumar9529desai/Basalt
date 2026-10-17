@@ -271,7 +271,21 @@ impl VaultDb {
         &self,
         notes: &[(&str, u64, &FileMetadata)],
     ) -> Result<(), VaultDbError> {
-        if notes.is_empty() {
+        self.apply_batch_changes(notes, &[])
+    }
+
+    /// Atomically delete notes and clean up edges and tags.
+    pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
+        self.apply_batch_changes(&[], paths)
+    }
+
+    /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
+    pub fn apply_batch_changes(
+        &self,
+        upserts: &[(&str, u64, &FileMetadata)],
+        deletions: &[&str],
+    ) -> Result<(), VaultDbError> {
+        if upserts.is_empty() && deletions.is_empty() {
             return Ok(());
         }
 
@@ -283,19 +297,12 @@ impl VaultDb {
             let mut back_table = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
             let mut tags_table = write_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
 
-            for &(path, mtime, meta) in notes {
-                // 1. Update mtime
+            for &(path, mtime, meta) in upserts {
                 mtimes_table.insert(path, mtime)?;
-
-                // 2. Clear old tags and insert new metadata
                 clear_note_tags(&meta_table, &mut tags_table, path)?;
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
-
-                // 3. Clear existing outgoing edges
                 clear_multimap_pair(&mut fwd_table, &mut back_table, path)?;
-
-                // 4. Insert new forward edges and backlinks
                 for link in &meta.links {
                     fwd_table.insert(path, link.as_str())?;
                     back_table.insert(link.as_str(), path)?;
@@ -304,33 +311,12 @@ impl VaultDb {
                     fwd_table.insert(path, embed.as_str())?;
                     back_table.insert(embed.as_str(), path)?;
                 }
-
-                // 5. Update tag indexes
                 for tag in &meta.tags {
                     tags_table.insert(tag.as_str(), path)?;
                 }
             }
-        }
-        write_txn.commit()?;
 
-        Ok(())
-    }
-
-    /// Atomically delete notes and clean up edges and tags.
-    pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
-        if paths.is_empty() {
-            return Ok(());
-        }
-
-        let write_txn = self.db.begin_write()?;
-        {
-            let mut mtimes_table = write_txn.open_table(MTIMES_TABLE)?;
-            let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
-            let mut fwd_table = write_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-            let mut back_table = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
-            let mut tags_table = write_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
-
-            for &path in paths {
+            for &path in deletions {
                 mtimes_table.remove(path)?;
                 clear_note_tags(&meta_table, &mut tags_table, path)?;
                 meta_table.remove(path)?;
@@ -575,6 +561,27 @@ mod tests {
         let mtimes = db.get_all_mtimes().unwrap();
         assert_eq!(mtimes.get("doc1.md").copied(), Some(100));
         assert_eq!(mtimes.get("canvas1.canvas").copied(), Some(200));
+    }
+
+    #[test]
+    fn test_vault_db_apply_batch_changes() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+
+        let mut a = FileMetadata::new();
+        a.tags = vec!["tag1".into()];
+        db.batch_upsert_notes(&[("A.md", 10u64, &a)]).expect("initial upsert");
+
+        let mut b = FileMetadata::new();
+        b.tags = vec!["tag2".into()];
+
+        // Single transaction with both an upsert and a deletion
+        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"]).expect("apply batch changes");
+
+        assert_eq!(db.get_mtime("A.md").unwrap(), None);
+        assert_eq!(db.get_mtime("B.md").unwrap(), Some(20));
+        assert_eq!(db.get_notes_with_tag("tag1").unwrap(), Vec::<String>::new());
+        assert_eq!(db.get_notes_with_tag("tag2").unwrap(), vec!["B.md".to_string()]);
     }
 
     #[test]

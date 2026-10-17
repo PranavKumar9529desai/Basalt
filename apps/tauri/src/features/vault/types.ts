@@ -162,8 +162,16 @@ export interface BootStageEvent {
 }
 
 /**
- * Payload emitted on the `vault://file-changed` Tauri event.
- * Richer than a raw path string so the frontend can react precisely.
+ * Payload emitted on the `vault://batch-file-changed` Tauri event.
+ */
+export interface BatchFileChangeEvent {
+  changes: FileChangeEvent[];
+  /** false for content-only saves (no tree change), true for structural changes */
+  needsTreeRefresh: boolean;
+}
+
+/**
+ * Payload representing a single changed file in `BatchFileChangeEvent`.
  */
 export interface FileChangeEvent {
   path: string;

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
+import type { BatchFileChangeEvent, BootStageEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
@@ -212,13 +212,10 @@ export function useVaultTree(
   }, [initialTree, refreshTree]);
 
   useEffect(() => {
-    const unlistenPromise = listen<FileChangeEvent>(
-      "vault://file-changed",
+    const unlistenPromise = listen<BatchFileChangeEvent>(
+      "vault://batch-file-changed",
       (event) => {
         if (event.payload.needsTreeRefresh) {
-          // Watchers often emit several events for one logical save. Coalesce
-          // the burst before invoking Rust; refreshTree also coalesces events
-          // that arrive while the scan itself is in flight.
           if (refreshTimerRef.current !== null) return;
           refreshTimerRef.current = setTimeout(() => {
             refreshTimerRef.current = null;

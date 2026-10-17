@@ -9,7 +9,7 @@ import {
 import { useKeybindingService } from "@workspace/keybindings";
 import { type ViewProps, useViewServices } from "@workspace/views";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FileChangeEvent } from "../../vault/types";
+import type { BatchFileChangeEvent } from "../../vault/types";
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
 import {
@@ -155,22 +155,26 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // as conflicts or destroy undo history.
   //   disk == doc        → echo / no-op → ignore
   useEffect(() => {
-    const unlistenPromise = listen<FileChangeEvent>(
-      "vault://file-changed",
+    const unlistenPromise = listen<BatchFileChangeEvent>(
+      "vault://batch-file-changed",
       async (event) => {
-        const { path: changedPath, kind } = event.payload;
+        const { changes } = event.payload;
+        if (!changes || changes.length === 0) return;
+
         // Any external vault change can alter DQL + task query results
         // regardless of which file changed — drop the vault-data widget caches
-        // (fresh mounts must not serve stale data) and refresh every live
-        // widget IN PLACE so open blocks show fresh results immediately. (Tasks
-        // results also change when a row toggle writes back via IPC; the widget
-        // re-fetches itself — no decoration rebuild needed.)
-        //
+        // and refresh widgets once per batch.
         clearEditorCaches();
         refreshBlockWidgets();
         if (viewRef.current) requestPreviewRebuild(viewRef.current);
+
         const active = tabRef.current;
-        if (!active || changedPath !== active.path) return;
+        if (!active) return;
+
+        const matchingChange = changes.find((c) => c.path === active.path);
+        if (!matchingChange) return;
+
+        const { path: changedPath, kind } = matchingChange;
 
         if (kind === "deleted") {
           ioRef.current.setStatus("! The open file was deleted from disk.");

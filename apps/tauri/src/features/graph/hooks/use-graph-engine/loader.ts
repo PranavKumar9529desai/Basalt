@@ -109,7 +109,7 @@ export function initLoader(ctx: EngineContext): Loader {
 
   let refreshTimer = 0;
   void loadSnapshot();
-  const unlisten = listen("vault://file-changed", () => {
+  const unlisten = listen("vault://batch-file-changed", () => {
     window.clearTimeout(refreshTimer);
     refreshTimer = window.setTimeout(() => {
       ctx.setLoaded(false);
