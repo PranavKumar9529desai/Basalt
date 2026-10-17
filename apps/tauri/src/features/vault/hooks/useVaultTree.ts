@@ -1,11 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import type { BootStageEvent, FileChangeEvent, FlatTreeNode } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { segmentsOf } from "@workspace/ui";
+
+export type OptimisticTreeAction =
+  | { type: "add"; node: FlatTreeNode }
+  | { type: "delete"; path: string }
+  | { type: "rename"; oldPath: string; newPath: string; newName: string };
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -53,6 +58,8 @@ export interface UseVaultTreeReturn {
   setSortOrder: (order: FileSortOrder) => void;
   /** Update the raw tree nodes (e.g. streaming seed hydration). */
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
+  /** Apply an in-flight optimistic mutation to the tree before disk confirmation. */
+  applyOptimisticAction: (action: OptimisticTreeAction) => void;
 }
 
 /**
@@ -104,10 +111,41 @@ export function useVaultTree(
     }
     onOpenFoldersChange?.(Array.from(openFolders));
   }, [openFolders, onOpenFoldersChange]);
-  const sortedTreeNodes = useMemo(() => {
-    return sortFlatTree(treeNodes, sortOrder);
-  }, [treeNodes, sortOrder]);
 
+  const [optimisticTreeNodes, setOptimisticTreeNodes] = useOptimistic(
+    treeNodes,
+    (current: FlatTreeNode[], action: OptimisticTreeAction) => {
+      switch (action.type) {
+        case "add": {
+          if (current.some((n) => n.path === action.node.path)) return current;
+          return [...current, action.node];
+        }
+        case "delete": {
+          return current.filter(
+            (n) => n.path !== action.path && !n.path.startsWith(`${action.path}/`),
+          );
+        }
+        case "rename": {
+          return current.map((n) => {
+            if (n.path === action.oldPath) {
+              return { ...n, path: action.newPath, name: action.newName };
+            }
+            if (n.path.startsWith(`${action.oldPath}/`)) {
+              const suffix = n.path.slice(action.oldPath.length);
+              return { ...n, path: `${action.newPath}${suffix}` };
+            }
+            return n;
+          });
+        }
+        default:
+          return current;
+      }
+    },
+  );
+
+  const sortedTreeNodes = useMemo(() => {
+    return sortFlatTree(optimisticTreeNodes, sortOrder);
+  }, [optimisticTreeNodes, sortOrder]);
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
     return filterVisibleTreeNodes(sortedTreeNodes, openFolders);
   }, [sortedTreeNodes, openFolders]);
@@ -262,5 +300,6 @@ export function useVaultTree(
     collapseAll,
     sortOrder,
     setSortOrder,
+    applyOptimisticAction: setOptimisticTreeNodes,
   };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { fuzzyMatch, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
 
@@ -24,6 +24,7 @@ export function useCommandPaletteSteps(
   const [stepStack, setStepStack] = useState<ActiveStep[]>([]);
   const [loaded, setLoaded] = useState<LoadedStep>({ activeStep: null, items: [], isLoading: false });
   const [query, setQueryState] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const current = stepStack[stepStack.length - 1];
   const stepItems = useMemo(
@@ -54,7 +55,7 @@ export function useCommandPaletteSteps(
 
   const items: CommandItemProps[] = useMemo(() => {
     if (current) {
-      return fuzzyMatch(stepItems, query, (item) => item.name).map(({ item, indices }) => ({
+      return fuzzyMatch(stepItems, deferredQuery, (item) => item.name).map(({ item, indices }) => ({
         id: item.id,
         name: item.name,
         icon: item.icon,
@@ -63,8 +64,8 @@ export function useCommandPaletteSteps(
         indices,
       }));
     }
-    return isOpen ? getRootItems(query) : [];
-  }, [current, getRootItems, isOpen, query, stepItems]);
+    return isOpen ? getRootItems(deferredQuery) : [];
+  }, [current, deferredQuery, getRootItems, isOpen, stepItems]);
 
   const setQuery = useCallback((value: string) => {
     setQueryState(value);

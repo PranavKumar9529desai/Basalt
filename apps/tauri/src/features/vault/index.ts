@@ -15,6 +15,7 @@ export { useVaultController } from "./hooks/useVaultController";
 export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
+export type { OptimisticTreeAction } from "./hooks/useVaultTree";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { findLinkTarget } from "./lib/links";
 export { copyPathsAs } from "./lib/copyActions";
