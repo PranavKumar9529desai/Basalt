@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
@@ -183,8 +182,6 @@ pub struct AppState {
     pub session: RwLock<Option<Arc<VaultSession>>>,
     /// Authority owning the atomic generation counter (ADR-065).
     pub generation_source: basalt_types::GenerationSource,
-    /// Generation counter for background search indexing tasks.
-    pub indexing_generation: Arc<AtomicU64>,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     /// Tauri app handle for emitting events from background tasks or ports.
@@ -382,11 +379,9 @@ impl AppState {
 impl Default for AppState {
     fn default() -> Self {
         let generation_source = basalt_types::GenerationSource::new(0);
-        let indexing_generation = generation_source.current_atomic();
         Self {
             session: RwLock::new(None),
             generation_source,
-            indexing_generation,
             plugins: Arc::new(Mutex::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
