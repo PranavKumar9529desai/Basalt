@@ -4,6 +4,7 @@ import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
 import { initWorkspaceSnapshot } from "../workspacePersistence";
 import { useWorkspaceToggleStore } from "../useWorkspaceToggleStore";
 import { initWorkspacePins } from "../../features/editor";
+import { appEventBridge } from "../events";
 
 /**
  * Hydrates all client domain stores from the immutable BootResult in guaranteed
@@ -37,4 +38,7 @@ export function bootstrapSession(boot: BootResult): void {
   initWorkspacePins(initialPinned, (ids) => {
     useWorkspaceToggleStore.getState().set("pinnedCommands", ids);
   });
+
+  // 6. Update session path on the event bridge
+  appEventBridge.setSession(boot.vault_path);
 }

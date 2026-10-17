@@ -3,6 +3,8 @@
  */
 
 export type {
+  FileChangeBatch,
+  FileChangeItem,
   PastedImageData,
   PreviewDescriptor,
   PreviewRenderProps,

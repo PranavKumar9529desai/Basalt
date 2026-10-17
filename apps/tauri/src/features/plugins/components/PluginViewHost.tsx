@@ -1,7 +1,7 @@
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
-import type { PluginEventMessage } from "../types";
+import { pluginEventBus } from "../lib/pluginEventBus";
+import { parsePluginPayload } from "../lib/parsePayload";
 
 interface PluginViewHostProps {
   viewId: string;
@@ -23,31 +23,19 @@ export function PluginViewHost({
   const [data, setData] = useState<unknown | null>(null);
 
   useEffect(() => {
-    let unlistenFn: (() => void) | null = null;
     const channel1 = `${pluginId}:view:${viewId}`;
     const channel2 = `${pluginId}:state`;
 
-    listen<PluginEventMessage>("plugin://event", (event) => {
-      if (event.payload.pluginId === pluginId) {
-        if (
-          event.payload.name === channel1 ||
-          event.payload.name === channel2
-        ) {
-          try {
-            setData(JSON.parse(event.payload.payload));
-          } catch {
-            setData(event.payload.payload);
-          }
-        }
-      }
-    })
-      .then((unlisten) => {
-        unlistenFn = unlisten;
-      })
-      .catch(() => {});
+    const handlePayload = (payload: unknown) => {
+      setData(parsePluginPayload(payload));
+    };
+
+    const unsub1 = pluginEventBus.on(channel1, handlePayload);
+    const unsub2 = pluginEventBus.on(channel2, handlePayload);
 
     return () => {
-      if (unlistenFn) unlistenFn();
+      unsub1();
+      unsub2();
     };
   }, [pluginId, viewId]);
 

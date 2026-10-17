@@ -14,6 +14,11 @@ export type {
   ViewTabInfo,
 } from "./view-props";
 
-export type { ViewLinkTarget, ViewServices } from "./services";
+export type {
+  FileChangeBatch,
+  FileChangeItem,
+  ViewLinkTarget,
+  ViewServices,
+} from "./services";
 
 export type { PreviewDescriptor, PreviewRenderProps } from "./preview";

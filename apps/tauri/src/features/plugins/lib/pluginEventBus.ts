@@ -1,4 +1,4 @@
-import { dispatchPluginEvent } from "../features/plugins";
+import { dispatchPluginEvent } from "./api";
 
 type EventHandler = (payload: unknown) => void;
 
@@ -50,7 +50,7 @@ export class PluginEventBus {
       typeof payload === "string" ? payload : JSON.stringify(payload);
     void dispatchPluginEvent(eventName, serialized).catch((err) => {
       console.error(
-        `[PluginEventBus] dispatch_plugin_event failed for ${eventName}:`,
+        `[PluginEventBus] dispatchPluginEvent failed for ${eventName}:`,
         err,
       );
     });

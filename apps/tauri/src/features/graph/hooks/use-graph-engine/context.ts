@@ -46,6 +46,7 @@ export interface GraphEngineOptions {
   openNoteRef: Ref<(path: string) => void>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
+  onFileChanged?: (cb: () => void) => () => void;
 }
 
 export interface GraphEngine {
@@ -165,6 +166,7 @@ export interface EngineContext {
   hover: HoverState | null;
   preview: { excerpt: string } | null;
   menu: MenuState | null;
+  onFileChanged?: (cb: () => void) => () => void;
 }
 
 export function createEngineContext(opts: GraphEngineOptions): EngineContext {
@@ -302,6 +304,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     hoverFullRef,
     openNoteRef: opts.openNoteRef,
     setQuery: opts.setQuery,
+    onFileChanged: opts.onFileChanged,
     controls: opts.controls,
     setLoaded,
     setError,

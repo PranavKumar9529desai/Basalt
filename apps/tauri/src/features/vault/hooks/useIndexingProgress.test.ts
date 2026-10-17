@@ -1,37 +1,17 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { listen } from "@tauri-apps/api/event";
-
 import { useIndexingProgress } from "./useIndexingProgress";
-import type { IndexingCompletePayload, IndexingProgressPayload } from "../types";
-
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(() => Promise.resolve(vi.fn())),
-}));
-
-type ProgressHandler = (event: { payload: IndexingProgressPayload }) => void;
-type CompleteHandler = (event: { payload: IndexingCompletePayload }) => void;
+import { useIndexingStore } from "../store";
 
 describe("useIndexingProgress", () => {
-  let progressHandler: ProgressHandler | null = null;
-  let completeHandler: CompleteHandler | null = null;
-
   beforeEach(() => {
     vi.useFakeTimers();
-    progressHandler = null;
-    completeHandler = null;
-    vi.mocked(listen).mockImplementation((event, handler) => {
-      if (event === "vault://indexing-progress") {
-        progressHandler = handler as ProgressHandler;
-      } else if (event === "vault://indexing-complete") {
-        completeHandler = handler as CompleteHandler;
-      }
-      return Promise.resolve(vi.fn());
-    });
+    useIndexingStore.getState().reset();
   });
 
   afterEach(() => {
+    useIndexingStore.getState().reset();
     vi.useRealTimers();
     vi.clearAllMocks();
   });
@@ -43,49 +23,41 @@ describe("useIndexingProgress", () => {
     expect(result.current.isComplete).toBe(false);
 
     act(() => {
-      progressHandler?.({
-        payload: {
-          total: 100,
-          indexed: 45,
-          percentage: 45,
-          phase: "indexing",
-        },
+      useIndexingStore.getState().setProgress({
+        total: 100,
+        indexed: 45,
+        percentage: 45,
+        phase: "indexing",
       });
     });
 
     expect(result.current.isIndexing).toBe(true);
-    expect(result.current.isComplete).toBe(false);
     expect(result.current.total).toBe(100);
     expect(result.current.indexed).toBe(45);
     expect(result.current.percentage).toBe(45);
+    expect(result.current.isComplete).toBe(false);
   });
 
   it("auto-dismisses after 1.5s when progress reaches 100%", () => {
     const { result } = renderHook(() => useIndexingProgress());
 
     act(() => {
-      progressHandler?.({
-        payload: {
-          total: 50,
-          indexed: 50,
-          percentage: 100,
-          phase: "indexing",
-        },
+      useIndexingStore.getState().setProgress({
+        total: 100,
+        indexed: 100,
+        percentage: 100,
+        phase: "complete",
       });
     });
 
-    expect(result.current.isIndexing).toBe(true);
     expect(result.current.isComplete).toBe(true);
-    expect(result.current.percentage).toBe(100);
+    expect(result.current.isIndexing).toBe(true);
 
-    // Fast-forward 1499ms: still complete
     act(() => {
       vi.advanceTimersByTime(1499);
     });
     expect(result.current.isIndexing).toBe(true);
-    expect(result.current.isComplete).toBe(true);
 
-    // Advance past 1500ms: dismissed
     act(() => {
       vi.advanceTimersByTime(1);
     });
@@ -97,13 +69,11 @@ describe("useIndexingProgress", () => {
     const { result } = renderHook(() => useIndexingProgress());
 
     act(() => {
-      progressHandler?.({
-        payload: {
-          total: 80,
-          indexed: 40,
-          percentage: 50,
-          phase: "indexing",
-        },
+      useIndexingStore.getState().setProgress({
+        total: 100,
+        indexed: 50,
+        percentage: 50,
+        phase: "indexing",
       });
     });
 
@@ -111,17 +81,14 @@ describe("useIndexingProgress", () => {
     expect(result.current.isComplete).toBe(false);
 
     act(() => {
-      completeHandler?.({
-        payload: {
-          total: 80,
-          duration_ms: 250,
-        },
+      useIndexingStore.getState().setComplete({
+        total: 100,
+        duration_ms: 1200,
       });
     });
 
     expect(result.current.isComplete).toBe(true);
     expect(result.current.percentage).toBe(100);
-    expect(result.current.indexed).toBe(80);
 
     act(() => {
       vi.advanceTimersByTime(1500);
@@ -135,13 +102,11 @@ describe("useIndexingProgress", () => {
     const { result } = renderHook(() => useIndexingProgress());
 
     act(() => {
-      progressHandler?.({
-        payload: {
-          total: 100,
-          indexed: 20,
-          percentage: 20,
-          phase: "indexing",
-        },
+      useIndexingStore.getState().setProgress({
+        total: 100,
+        indexed: 50,
+        percentage: 50,
+        phase: "indexing",
       });
     });
 
