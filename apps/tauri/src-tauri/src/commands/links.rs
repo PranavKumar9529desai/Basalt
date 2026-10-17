@@ -44,8 +44,8 @@ pub fn get_unlinked_mentions(
     }
 
     let candidate_paths = {
-        let mut search_guard = session.search.write();
-        if let Some(search) = search_guard.as_mut() {
+        let search_guard = session.search.read();
+        if let Some(search) = search_guard.as_ref() {
             search
                 .unlinked_candidate_paths(&terms)
                 .unwrap_or_else(|_| session.vault.read().note_paths())

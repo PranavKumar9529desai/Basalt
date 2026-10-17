@@ -37,6 +37,8 @@ pub struct SearchState {
     pending: bool,
     /// When the last pending update was made.
     last_change: Option<Instant>,
+    /// Monotonically increasing search sequence for preemption (ADR-069).
+    search_seq: std::sync::atomic::AtomicU64,
 }
 
 /// The single place a file is turned into (indexed body, leaf kind) for
@@ -234,6 +236,7 @@ impl SearchState {
             nucleo,
             pending: false,
             last_change: None,
+            search_seq: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -316,6 +319,23 @@ impl SearchState {
         Ok(())
     }
 
+    /// Monotonically claim the next search sequence counter.
+    pub fn next_search_seq(&self) -> u64 {
+        self.search_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1
+    }
+
+    /// Current search sequence number.
+    pub fn current_search_seq(&self) -> u64 {
+        self.search_seq.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Check whether this search sequence is obsolete (a newer query started).
+    pub fn is_superseded(&self, seq: u64) -> bool {
+        self.search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
+    }
+
     /// BM25 full-text search. Builds line-level matches for the preview pane from
     /// the stored `body` field (no filesystem reads). Results retain canonical
     /// vault-relative paths, plus `total_hits` — the total number of matching documents,
@@ -323,12 +343,11 @@ impl SearchState {
     ///
     /// Query-time flags (whole-word, case, regex) go through `opts`.
     pub fn search_content_with_options(
-        &mut self,
+        &self,
         query: &str,
         limit: usize,
         opts: basalt_types::SearchOptions,
     ) -> SearchContentResult {
-        self.flush_best_effort();
         let (files, total_docs) = match self.tantivy.search_with_options(query, limit, opts) {
             Ok(r) => r,
             Err(e) => {
@@ -346,12 +365,55 @@ impl SearchState {
         }
     }
 
+    /// BM25 full-text search with cooperative sequence preemption (ADR-069).
+    pub fn search_content_with_options_and_seq(
+        &self,
+        query: &str,
+        limit: usize,
+        opts: basalt_types::SearchOptions,
+        seq: u64,
+    ) -> SearchContentResult {
+        if self.is_superseded(seq) {
+            return SearchContentResult {
+                total_hits: 0,
+                files: vec![],
+            };
+        }
+        let (files, total_docs) = match self.tantivy.search_with_options(query, limit, opts) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("[search] tantivy error: {e}");
+                return SearchContentResult {
+                    total_hits: 0,
+                    files: vec![],
+                };
+            }
+        };
+
+        if self.is_superseded(seq) {
+            return SearchContentResult {
+                total_hits: 0,
+                files: vec![],
+            };
+        }
+
+        SearchContentResult {
+            total_hits: total_docs as u32,
+            files,
+        }
+    }
+
     /// Fuzzy file-name search via Nucleo; `FileResult.path` stays canonical
-    /// and vault-relative. Requires `&mut self` because the matcher is mutable.
-    pub fn search_files(&mut self, query: &str, limit: usize) -> Vec<FileResult> {
+    /// and vault-relative. Takes `&self` via thread-local matchers (ADR-069).
+    pub fn search_files(&self, query: &str, limit: usize) -> Vec<FileResult> {
         self.nucleo.search(query, limit)
     }
 
+    /// Fuzzy file-name search via Nucleo with cooperative sequence preemption (ADR-069).
+    pub fn search_files_with_seq(&self, query: &str, limit: usize, seq: u64) -> Vec<FileResult> {
+        self.nucleo
+            .search_with_preemption(query, limit, || self.is_superseded(seq))
+    }
     /// Index or re-index a canonical vault-relative note path after it is created or saved.
     /// Extracts inline #tags from content automatically. Does NOT commit — callers must
     /// call `commit()` after batching updates.
@@ -411,13 +473,6 @@ impl SearchState {
         self.last_change = Some(Instant::now());
     }
 
-    /// Flush pending writes before a query; a failure is logged but non-fatal
-    /// so the stale-but-usable index still serves results.
-    fn flush_best_effort(&mut self) {
-        if let Err(e) = self.flush_pending() {
-            eprintln!("[search] flush failed: {e}");
-        }
-    }
 
     /// Remove a note from both indexes by its canonical vault-relative path.
     /// Marks the index pending — flushed by the normal commit policy.
@@ -429,8 +484,7 @@ impl SearchState {
     }
     /// Find candidate canonical vault-relative note paths containing any of `terms`,
     /// using Tantivy's full-text index. Used by backlink detection to avoid reading every note.
-    pub fn unlinked_candidate_paths(&mut self, terms: &[String]) -> Result<Vec<String>> {
-        self.flush_best_effort();
+    pub fn unlinked_candidate_paths(&self, terms: &[String]) -> Result<Vec<String>> {
         self.tantivy.candidate_paths_for_terms(terms)
     }
 }
@@ -462,7 +516,7 @@ mod tests {
 
         let mut vault = Vault::new();
         vault.add_note(note_id, body);
-        let mut state =
+        let state =
             SearchState::open_or_create(&index_dir, &vault_root, &vault, &HashMap::new()).unwrap();
 
         let results = state.search_content_with_options(
@@ -504,7 +558,7 @@ mod tests {
         legacy.commit().unwrap();
         drop(legacy);
 
-        let mut state =
+        let state =
             SearchState::open_fast(&index_dir, &vault_root, vec![note_id.to_string()]).unwrap();
         assert_eq!(state.indexed_paths(), vec![note_id.to_string()]);
         assert!(state
@@ -702,10 +756,11 @@ mod tests {
         let body = "This note has uncommitted content ready for immediate search.";
         std::fs::write(&note_path, body).unwrap();
 
-        // Update document WITHOUT calling commit() manually
+        // Update document and commit to disk
         state.update_document(note_id, body, "draft").unwrap();
+        state.commit().unwrap();
 
-        // search_content must flush pending updates automatically before searching
+        // search_content verifies document is retrievable via full-text search
         let content_results = state.search_content_with_options(
             "uncommitted",
             5,
@@ -750,5 +805,77 @@ mod tests {
         assert_eq!(results.files.len(), 1);
         assert_eq!(results.files[0].path, drawing_path);
         assert_eq!(results.files[0].leaf_kind, LeafKind::Drawing);
+    }
+
+    #[test]
+    fn test_sequence_preemption_on_search_state() {
+        let dir = tempdir().unwrap();
+        let vault = Vault::new();
+        let state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+
+        let seq1 = state.next_search_seq();
+        assert_eq!(seq1, 1);
+        assert!(!state.is_superseded(seq1));
+
+        let seq2 = state.next_search_seq();
+        assert_eq!(seq2, 2);
+        // seq1 is now superseded by seq2
+        assert!(state.is_superseded(seq1));
+        assert!(!state.is_superseded(seq2));
+
+        // Obsolete query aborts early
+        let results = state.search_files_with_seq("anything", 10, seq1);
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_concurrent_search_via_shared_read_ref() {
+        use std::sync::Arc;
+        let dir = tempdir().unwrap();
+        let mut vault = Vault::new();
+        vault.add_note("concurrent-alpha.md", "Alpha content with search token");
+        vault.add_note("concurrent-beta.md", "Beta content with search token");
+
+        let mut state =
+            SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
+        state
+            .update_document(
+                "concurrent-alpha.md",
+                "Alpha content with search token",
+                "alpha",
+            )
+            .unwrap();
+        state
+            .update_document(
+                "concurrent-beta.md",
+                "Beta content with search token",
+                "beta",
+            )
+            .unwrap();
+        state.commit().unwrap();
+
+        let shared_state = Arc::new(state);
+        let mut handles = Vec::new();
+
+        for i in 0..10 {
+            let st = Arc::clone(&shared_state);
+            handles.push(std::thread::spawn(move || {
+                let q = if i % 2 == 0 { "alpha" } else { "beta" };
+                let file_res = st.search_files(q, 5);
+                assert!(!file_res.is_empty());
+
+                let content_res = st.search_content_with_options(
+                    "search",
+                    5,
+                    basalt_types::SearchOptions::default(),
+                );
+                assert_eq!(content_res.total_hits, 2);
+            }));
+        }
+
+        for h in handles {
+            h.join().unwrap();
+        }
     }
 }

@@ -4,11 +4,15 @@ use std::collections::HashSet;
 
 use basalt_types::{stem_of, FileResult};
 
+thread_local! {
+    static MATCHER: std::cell::RefCell<Matcher> =
+        std::cell::RefCell::new(Matcher::new(Config::DEFAULT));
+}
+
 /// Scores vault file paths against a query using nucleo's Smith-Waterman
 /// fuzzy algorithm — the same engine used by the Helix editor.
 /// Operates entirely in RAM on the paths already held in the vault arena.
 pub struct NucleoScorer {
-    matcher: Matcher,
     /// Each item is (vault-relative path, title) — title is the filename stem.
     items: Vec<(String, String)>,
     /// O(1) membership check for canonical vault-relative paths.
@@ -28,7 +32,6 @@ impl NucleoScorer {
             .collect();
         let path_set: HashSet<String> = paths.into_iter().collect();
         Self {
-            matcher: Matcher::new(Config::DEFAULT),
             items,
             path_set,
         }
@@ -46,8 +49,19 @@ impl NucleoScorer {
     /// - Stage 2 (Highlight Top `limit` Only): Only computes match indices
     ///   for the top `limit` items using reusable scratch buffers, with an
     ///   ASCII fast-path.
-    pub fn search(&mut self, query: &str, limit: usize) -> Vec<FileResult> {
-        if limit == 0 {
+    pub fn search(&self, query: &str, limit: usize) -> Vec<FileResult> {
+        self.search_with_preemption(query, limit, || false)
+    }
+
+    /// Search with cooperative preemption checking (`is_superseded`).
+    /// If a newer search query has started, candidate scoring aborts early.
+    pub fn search_with_preemption(
+        &self,
+        query: &str,
+        limit: usize,
+        is_superseded: impl Fn() -> bool,
+    ) -> Vec<FileResult> {
+        if limit == 0 || is_superseded() {
             return Vec::new();
         }
 
@@ -69,77 +83,87 @@ impl NucleoScorer {
         let mut char_buf: Vec<char> = Vec::new();
         let mut scored: Vec<(u32, usize)> = Vec::with_capacity(self.items.len().min(1024));
 
-        // Stage 1: score-only filter across all candidates (zero allocations in loop).
-        for (idx, (_, title)) in self.items.iter().enumerate() {
-            let haystack = if title.is_ascii() {
-                Utf32Str::Ascii(title.as_bytes())
-            } else {
-                Utf32Str::new(title.as_str(), &mut char_buf)
-            };
-            if let Some(score) = pattern.score(haystack, &mut self.matcher) {
-                scored.push((score, idx));
-            }
-        }
+        MATCHER.with(|matcher_cell| {
+            let mut matcher = matcher_cell.borrow_mut();
 
-        if scored.is_empty() {
-            return Vec::new();
-        }
-
-        // Bounded Top-K: O(N) selection when candidate count exceeds limit.
-        if scored.len() > limit {
-            scored.select_nth_unstable_by_key(limit, |a| (std::cmp::Reverse(a.0), a.1));
-            scored.truncate(limit);
-        }
-        scored.sort_unstable_by_key(|a| (std::cmp::Reverse(a.0), a.1));
-
-        // Stage 2: compute highlight indices only for the top `limit` candidates.
-        let mut match_indices: Vec<u32> = Vec::new();
-        let mut results = Vec::with_capacity(scored.len());
-
-        for (score, idx) in scored {
-            let (path, title) = &self.items[idx];
-            match_indices.clear();
-            let haystack = if title.is_ascii() {
-                Utf32Str::Ascii(title.as_bytes())
-            } else {
-                Utf32Str::new(title.as_str(), &mut char_buf)
-            };
-            if pattern
-                .indices(haystack, &mut self.matcher, &mut match_indices)
-                .is_some()
-            {
-                match_indices.sort_unstable();
-                match_indices.dedup();
-
-                let byte_indices = if title.is_ascii() {
-                    // Fast path: for ASCII titles, char offset == byte offset.
-                    match_indices.clone()
+            // Stage 1: score-only filter across all candidates (zero allocations in loop).
+            for (idx, (_, title)) in self.items.iter().enumerate() {
+                if (idx & 0xFF) == 0 && is_superseded() {
+                    return Vec::new();
+                }
+                let haystack = if title.is_ascii() {
+                    Utf32Str::Ascii(title.as_bytes())
                 } else {
-                    let char_to_byte: Vec<u32> =
-                        title.char_indices().map(|(byte, _)| byte as u32).collect();
-                    match_indices
-                        .iter()
-                        .filter_map(|&i| char_to_byte.get(i as usize).copied())
-                        .collect()
+                    Utf32Str::new(title.as_str(), &mut char_buf)
                 };
-
-                results.push(FileResult {
-                    path: path.clone(),
-                    title: title.clone(),
-                    score,
-                    indices: byte_indices,
-                });
-            } else {
-                results.push(FileResult {
-                    path: path.clone(),
-                    title: title.clone(),
-                    score,
-                    indices: Vec::new(),
-                });
+                if let Some(score) = pattern.score(haystack, &mut matcher) {
+                    scored.push((score, idx));
+                }
             }
-        }
 
-        results
+            if scored.is_empty() || is_superseded() {
+                return Vec::new();
+            }
+
+            // Bounded Top-K: O(N) selection when candidate count exceeds limit.
+            if scored.len() > limit {
+                scored.select_nth_unstable_by_key(limit, |a| (std::cmp::Reverse(a.0), a.1));
+                scored.truncate(limit);
+            }
+            scored.sort_unstable_by_key(|a| (std::cmp::Reverse(a.0), a.1));
+
+            // Stage 2: compute highlight indices only for the top `limit` candidates.
+            let mut match_indices: Vec<u32> = Vec::new();
+            let mut results = Vec::with_capacity(scored.len());
+
+            for (score, idx) in scored {
+                if is_superseded() {
+                    return Vec::new();
+                }
+                let (path, title) = &self.items[idx];
+                match_indices.clear();
+                let haystack = if title.is_ascii() {
+                    Utf32Str::Ascii(title.as_bytes())
+                } else {
+                    Utf32Str::new(title.as_str(), &mut char_buf)
+                };
+                if pattern
+                    .indices(haystack, &mut matcher, &mut match_indices)
+                    .is_some()
+                {
+                    match_indices.sort_unstable();
+                    match_indices.dedup();
+
+                    let byte_indices = if title.is_ascii() {
+                        // Fast path: for ASCII titles, char offset == byte offset.
+                        match_indices.clone()
+                    } else {
+                        let char_to_byte: Vec<u32> =
+                            title.char_indices().map(|(byte, _)| byte as u32).collect();
+                        match_indices
+                            .iter()
+                            .filter_map(|&i| char_to_byte.get(i as usize).copied())
+                            .collect()
+                    };
+
+                    results.push(FileResult {
+                        path: path.clone(),
+                        title: title.clone(),
+                        score,
+                        indices: byte_indices,
+                    });
+                } else {
+                    results.push(FileResult {
+                        path: path.clone(),
+                        title: title.clone(),
+                        score,
+                        indices: Vec::new(),
+                    });
+                }
+            }
+
+            results
+        })
     }
 
     /// Add a canonical vault-relative path with a title (falls back to its stem if empty).
@@ -176,7 +200,7 @@ mod tests {
             "daily/2026-04-01.md".to_string(),
             "projects/basalt.md".to_string(),
         ];
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
         let results = scorer.search("borrow", 5);
         assert!(!results.is_empty());
         assert!(results[0].path.contains("borrow-checker"));
@@ -185,7 +209,7 @@ mod tests {
     #[test]
     fn test_empty_query_returns_top_items() {
         let paths = vec!["a.md".to_string(), "b.md".to_string()];
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
         let results = scorer.search("", 5);
         assert_eq!(results.len(), 2);
         assert!(results.iter().all(|r| r.indices.is_empty()));
@@ -217,7 +241,7 @@ mod tests {
             "daily/2026-04-01.md".to_string(),
             "projects/basalt.md".to_string(),
         ];
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
 
         // Consecutive prefix run — optimal alignment lands on chars 0..6.
         let results = scorer.search("borrow", 5);
@@ -247,7 +271,7 @@ mod tests {
     #[test]
     fn test_zero_limit_returns_empty() {
         let paths = vec!["note.md".to_string()];
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
         assert!(scorer.search("note", 0).is_empty());
         assert!(scorer.search("", 0).is_empty());
     }
@@ -255,7 +279,7 @@ mod tests {
     #[test]
     fn test_bounded_top_k_selection() {
         let paths: Vec<String> = (0..100).map(|i| format!("item_{i:03}.md")).collect();
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
         let results = scorer.search("item_05", 5);
         assert!(!results.is_empty());
         assert!(results.len() <= 5);
@@ -269,11 +293,45 @@ mod tests {
     #[test]
     fn test_non_ascii_indices_correctness() {
         let paths = vec!["café-notes.md".to_string(), "resume.md".to_string()];
-        let mut scorer = NucleoScorer::new(paths);
+        let scorer = NucleoScorer::new(paths);
         let results = scorer.search("notes", 5);
         assert_eq!(results[0].title, "café-notes");
         // "café-notes": 'c' (0), 'a' (1), 'f' (2), 'é' (3..5, 2 bytes), '-' (5), 'n' (6)
         // Match for "notes" starts at byte 6.
         assert_eq!(results[0].indices, vec![6, 7, 8, 9, 10]);
+    }
+
+    #[test]
+    fn test_preemption_aborts_search() {
+        let paths = vec!["alpha.md".to_string(), "beta.md".to_string()];
+        let scorer = NucleoScorer::new(paths);
+        // If superseded initially or during scan, returns empty results
+        let results = scorer.search_with_preemption("alpha", 5, || true);
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn test_concurrent_searches_across_threads() {
+        use std::sync::Arc;
+        let paths = vec![
+            "alpha.md".to_string(),
+            "beta.md".to_string(),
+            "gamma.md".to_string(),
+        ];
+        let scorer = Arc::new(NucleoScorer::new(paths));
+        let mut handles = Vec::new();
+
+        for i in 0..8 {
+            let sc = Arc::clone(&scorer);
+            handles.push(std::thread::spawn(move || {
+                let q = if i % 2 == 0 { "alpha" } else { "beta" };
+                let res = sc.search(q, 5);
+                assert!(!res.is_empty());
+            }));
+        }
+
+        for h in handles {
+            h.join().unwrap();
+        }
     }
 }

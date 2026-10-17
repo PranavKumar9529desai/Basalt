@@ -17,17 +17,18 @@ pub async fn search_content(
     let options = options.unwrap_or_default();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut search = search_arc.write();
+        let search = search_arc.read();
         let search = search
-            .as_mut()
+            .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(search.search_content_with_options(&query, limit, options))
+        let seq = search.next_search_seq();
+        Ok(search.search_content_with_options_and_seq(&query, limit, options, seq))
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
 }
 
-/// Uses write lock because nucleo-matcher's Matcher::score takes &mut self.
+/// Uses shared read lock (ADR-069) — thread-local Matcher eliminates write locks.
 #[tauri::command]
 pub async fn search_files(
     state: State<'_, AppState>,
@@ -39,12 +40,14 @@ pub async fn search_files(
     let limit = limit.unwrap_or(10);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut search = search_arc.write();
+        let search = search_arc.read();
         let search = search
-            .as_mut()
+            .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(search.search_files(&query, limit))
+        let seq = search.next_search_seq();
+        Ok(search.search_files_with_seq(&query, limit, seq))
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
 }
+
