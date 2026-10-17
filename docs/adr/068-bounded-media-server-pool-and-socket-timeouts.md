@@ -81,5 +81,23 @@ We replace unpooled `std::thread::spawn` with a **Bounded Worker Pool with Manda
 - **Deadlock-Free Streaming:** Socket timeouts prevent paused video players from blocking image loading.
 - **60 FPS Canvas Navigation:** Eliminates 100+ filesystem canonicalization syscalls during infinite canvas pans and image gallery loads.
 
-### Negative / Tradeoffs
 - Video scrubbing over extremely high-latency network tunnels (>5s stall) will trigger a timeout and reconnect. (Standard HTTP streaming behavior).
+
+---
+
+## Implementation Notes
+
+Implemented in commits `c4285402` and `21c4a93a`:
+1. **Worker Pool Architecture (`apps/tauri/src-tauri/src/commands/media/server.rs`):**
+   - Bounded thread pool sized to `std::cmp::max(8, available_parallelism * 2)` worker threads named `media-worker-{i}`.
+   - Decoupled `media-server-accept` thread dispatching bare `TcpStream`s via an internal `mpsc::channel`.
+   - Concurrent worker-side 5-second socket read and write timeouts applied on dequeue, eliminating `setsockopt` serialization bottlenecks on the accept thread.
+2. **Zero-Allocation LRU Cache & Invalidation:**
+   - `PATH_CACHE: LazyLock<parking_lot::Mutex<LruCache<String, PathBuf>>>` (512 entries).
+   - Zero-allocation fast-path lookup via `cache.get(target)` using `&str`.
+   - Canonical vault root memoized in `CANONICAL_ROOT_CACHE`.
+   - Invalidation via `clear_path_cache()` wired into `commands/boot/set_vault.rs`, `commands/boot/perform.rs`, and `commands/assets/reorganize.rs`.
+3. **Automated Verification:**
+   - Unit test `path_cache_caches_resolutions_and_clears_properly` verifying zero-syscall hits and post-switch eviction.
+   - Unit test `socket_timeouts_applied_on_accepted_stream` validating SO_RCVTIMEO and SO_SNDTIMEO duration.
+   - Wire-level protocol tests covering HTTP 200, Range 206, and bodyless 304 responses.
