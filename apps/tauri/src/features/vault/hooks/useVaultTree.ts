@@ -106,7 +106,6 @@ export function useVaultTree(
     return sortFlatTree(treeNodes, sortOrder);
   }, [treeNodes, sortOrder]);
 
-  // Depth-bounded pre-order DFS skip traversal (ADR-071).
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
     return filterVisibleTreeNodes(sortedTreeNodes, openFolders);
   }, [sortedTreeNodes, openFolders]);

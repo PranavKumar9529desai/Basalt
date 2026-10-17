@@ -63,7 +63,7 @@ const visibleNodes = useMemo<FlatTreeNode[]>(() => {
     const node = sortedTreeNodes[i]!;
     visible.push(node);
 
-    // If a folder is closed, skip its entire contiguous descendant block in O(1):
+    // If a folder is closed, skip its entire contiguous descendant block in one pass:
     if (node.kind === "folder" && !openFolders.has(node.path)) {
       const folderDepth = node.depth;
       while (i + 1 < len && sortedTreeNodes[i + 1]!.depth > folderDepth) {
@@ -74,6 +74,8 @@ const visibleNodes = useMemo<FlatTreeNode[]>(() => {
   return visible;
 }, [sortedTreeNodes, openFolders]);
 ```
+
+Per `CONVENTIONS.md` §1.8, the pure filtering logic is housed in `features/vault/lib/visibleNodes.ts` as `filterVisibleTreeNodes`, which `useVaultTree` invokes.
 
 ### Clean Toggle Without Descendant Purging
 `toggleFolder` simplifies to a clean set toggle:

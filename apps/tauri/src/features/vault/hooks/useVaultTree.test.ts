@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import { useVaultTree } from "./useVaultTree";
 import type { BootStageEvent, FlatTreeNode } from "../types";
+import { NESTED_TEST_TREE } from "../lib/visibleNodes.test";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({
@@ -83,49 +84,9 @@ describe("useVaultTree hydrate triggers", () => {
 });
 
 describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => {
-  function createNestedTree(): FlatTreeNode[] {
-    return [
-      {
-        name: "folder-a",
-        path: "folder-a",
-        kind: "folder",
-        depth: 0,
-        childCount: 2,
-      },
-      {
-        name: "folder-b",
-        path: "folder-a/folder-b",
-        kind: "folder",
-        depth: 1,
-        childCount: 1,
-      },
-      {
-        name: "nested.md",
-        path: "folder-a/folder-b/nested.md",
-        kind: "file",
-        depth: 2,
-        childCount: 0,
-      },
-      {
-        name: "child-a.md",
-        path: "folder-a/child-a.md",
-        kind: "file",
-        depth: 1,
-        childCount: 0,
-      },
-      {
-        name: "root.md",
-        path: "root.md",
-        kind: "file",
-        depth: 0,
-        childCount: 0,
-      },
-    ];
-  }
 
   it("shows only depth-0 nodes when all folders are closed", () => {
-    const tree = createNestedTree();
-    const { result } = renderHook(() => useVaultTree(tree));
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
     expect(result.current.visibleNodes.map((n) => n.path)).toEqual([
       "folder-a",
       "root.md",
@@ -133,8 +94,7 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("expands folder children while keeping closed subfolders collapsed", () => {
-    const tree = createNestedTree();
-    const { result } = renderHook(() => useVaultTree(tree));
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
 
     act(() => {
       result.current.toggleFolder("folder-a");
@@ -149,8 +109,7 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("preserves nested folder expansion state across parent close and reopen", () => {
-    const tree = createNestedTree();
-    const { result } = renderHook(() => useVaultTree(tree));
+    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
 
     // Open folder-a and folder-b
     act(() => {
