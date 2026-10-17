@@ -69,7 +69,8 @@ fn to_forward_slash(p: &str) -> String {
 
 #[inline]
 fn relative_virtual_path(path: &str, root: &Path) -> Option<String> {
-    let p = Path::new(path);
+    let p = basalt_types::path_utils::simplified(Path::new(path));
+    let root = basalt_types::path_utils::simplified(root);
     if p.is_absolute() {
         p.strip_prefix(root)
             .ok()

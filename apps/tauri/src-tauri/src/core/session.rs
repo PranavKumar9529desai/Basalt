@@ -85,6 +85,12 @@ impl VaultSession {
     pub(crate) fn cache_graph_snapshot(&self, revision: GraphSnapshotRevision, bytes: Vec<u8>) {
         *self.graph_snapshot_cache.lock() = Some((revision, bytes));
     }
+    pub(crate) fn current_cached_graph_snapshot(&self) -> Option<Vec<u8>> {
+        let vault = self.vault.read();
+        let revision = self.graph_snapshot_revision(&vault);
+        self.cached_graph_snapshot(revision)
+    }
+
     pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
         GraphSnapshotRevision {
             vault: vault.graph_revision(),
@@ -92,14 +98,15 @@ impl VaultSession {
         }
     }
 
-    pub(crate) fn cached_tree_for_session(
+    pub(crate) fn cached_tree(
         &self,
         cache: &Mutex<Option<crate::app_state::CachedTree>>,
+        vault: &Vault,
     ) -> Option<(u64, Vec<u8>)> {
         let guard = cache.lock();
         let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
         if vault_path != self.path.to_string_lossy().as_ref()
-            || self.vault.read().graph_revision() != *source_revision
+            || vault.graph_revision() != *source_revision
         {
             return None;
         }
