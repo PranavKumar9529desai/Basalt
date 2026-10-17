@@ -30,7 +30,7 @@ static SERVER_URL: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new
 
 /// In-memory LRU cache of resolved canonical media paths (ADR-068).
 /// Eliminates 100+ filesystem traversal syscalls per note load.
-static PATH_CACHE: LazyLock<PlMutex<LruCache<(PathBuf, String), PathBuf>>> = LazyLock::new(|| {
+static PATH_CACHE: LazyLock<PlMutex<LruCache<String, PathBuf>>> = LazyLock::new(|| {
     PlMutex::new(LruCache::new(NonZeroUsize::new(PATH_CACHE_CAPACITY).unwrap()))
 });
 
@@ -56,10 +56,6 @@ fn get_canonical_root(vault_root: &Path) -> Option<PathBuf> {
     Some(canonical)
 }
 
-struct MediaJob {
-    stream: TcpStream,
-    app: tauri::AppHandle,
-}
 /// Bind the loopback listener (random free port) and spawn the accept loop.
 /// Idempotent — `media_server_url` can be called repeatedly.
 fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
@@ -83,34 +79,34 @@ fn ensure_server(app: tauri::AppHandle) -> Result<String, AppError> {
         std::thread::available_parallelism().map_or(4, |n| n.get()) * 2,
     );
 
-    let (tx, rx) = mpsc::channel::<MediaJob>();
+    let (tx, rx) = mpsc::channel::<TcpStream>();
     let rx = Arc::new(std::sync::Mutex::new(rx));
 
     for i in 0..num_workers {
         let worker_rx = Arc::clone(&rx);
+        let worker_app = app.clone();
         std::thread::Builder::new()
             .name(format!("media-worker-{i}"))
             .spawn(move || {
-                while let Ok(job) = {
+                while let Ok(stream) = {
                     let guard = worker_rx.lock().unwrap_or_else(|p| p.into_inner());
                     guard.recv()
                 } {
-                    let _ = handle_connection(job.stream, job.app);
+                    // Apply 5s timeouts concurrently on worker thread prior to I/O (ADR-068)
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
+                    let _ = handle_connection(stream, worker_app.clone());
                 }
             })
             .map_err(|e| AppError::Other(format!("media worker spawn: {e}")))?;
     }
 
-    let handle = app.clone();
     std::thread::Builder::new()
         .name("media-server-accept".into())
         .spawn(move || {
             for conn in listener.incoming() {
                 let Ok(stream) = conn else { continue };
-                // Set 5s read & write timeouts to avoid Head-of-Line video deadlocks (ADR-068)
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
-                let _ = stream.set_write_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECS)));
-                if tx.send(MediaJob { stream, app: handle.clone() }).is_err() {
+                if tx.send(stream).is_err() {
                     break;
                 }
             }
@@ -132,21 +128,22 @@ pub fn media_server_url(app: tauri::AppHandle, _state: State<AppState>) -> AppRe
 
 /// Resolve a canonical vault-relative path to a file for streaming.
 fn resolve_vault_path(target: &str, vault_root: &Path) -> Option<PathBuf> {
-    let root = get_canonical_root(vault_root)?;
-    let cache_key = (root.clone(), target.to_string());
+    // 1. Zero-allocation fast-path probe (ADR-068)
     {
         let mut cache = PATH_CACHE.lock();
-        if let Some(cached) = cache.get(&cache_key) {
+        if let Some(cached) = cache.get(target) {
             return Some(cached.clone());
         }
     }
 
+    // 2. Slow-path resolution on miss
+    let root = get_canonical_root(vault_root)?;
     let relative = VaultPath::new(target).ok()?;
     let candidate = relative.to_fs_path(&root);
     let canonical = basalt_types::path_utils::canonicalize(&candidate).ok()?;
     if canonical.starts_with(&root) && canonical.is_file() {
         let mut cache = PATH_CACHE.lock();
-        cache.put(cache_key, canonical.clone());
+        cache.put(target.to_string(), canonical.clone());
         Some(canonical)
     } else {
         None
@@ -416,23 +413,21 @@ mod tests {
 
     #[test]
     fn path_cache_caches_resolutions_and_clears_properly() {
+        clear_path_cache();
         let root = tempfile::tempdir().unwrap();
-        let canonical_root = basalt_types::path_utils::canonicalize(root.path()).unwrap();
         let img = root.path().join("photo.png");
         std::fs::write(&img, b"fake-png").unwrap();
         let canonical_img = basalt_types::path_utils::canonicalize(&img).unwrap();
 
-        let key = (canonical_root, "photo.png".to_string());
-
         let first = resolve_vault_path("photo.png", root.path());
         assert_eq!(first, Some(canonical_img.clone()));
-        assert_eq!(PATH_CACHE.lock().get(&key), Some(&canonical_img));
+        assert_eq!(PATH_CACHE.lock().get("photo.png"), Some(&canonical_img));
 
         let second = resolve_vault_path("photo.png", root.path());
         assert_eq!(second, Some(canonical_img));
 
         clear_path_cache();
-        assert_eq!(PATH_CACHE.lock().get(&key), None);
+        assert_eq!(PATH_CACHE.lock().get("photo.png"), None);
     }
     #[test]
     fn socket_timeouts_applied_on_accepted_stream() {
