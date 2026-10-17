@@ -69,11 +69,18 @@ pub(super) fn spawn_background_cache_load(
                     );
                     // Sidebar from redb — stale-while-revalidate: the mtime sync
                     // above keeps redb honest, and file-change events refresh it.
-                    let tree = basalt_vault::build_flat_tree(&session.vault.read(), Path::new(&vault_path));
+                    let (tree, graph_revision) = {
+                        let vault = session.vault.read();
+                        (
+                            basalt_vault::build_flat_tree(&vault, Path::new(&vault_path)),
+                            vault.graph_revision(),
+                        )
+                    };
                     state.publish_tree_bytes(
                         &token,
                         &vault_path,
                         basalt_vault::encode_flat_tree_binary(&tree),
+                        graph_revision,
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     state.publish_ready(token.id(), boot);
@@ -99,6 +106,7 @@ pub(super) fn spawn_background_cache_load(
                         &token,
                         &vault_path,
                         basalt_vault::encode_flat_tree_binary(&tree),
+                        session.vault.read().graph_revision(),
                     );
                     crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     // Settle the stage BEFORE the indexer bumps the generation:

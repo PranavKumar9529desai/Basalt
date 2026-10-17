@@ -5,14 +5,14 @@
 //! tag nodes — and `basalt-graph` cannot depend on the vault crate. The app's
 //! `get_graph` command is a thin wrapper over [`build_graph_snapshot`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use basalt_graph::NodeId;
 use basalt_types::LeafKind;
 use serde::Serialize;
 
-use crate::{build_flat_tree, NodeKind, Vault};
+use crate::{FlatTreeNode, NodeKind, Vault};
 
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
@@ -62,26 +62,34 @@ pub struct GraphSnapshot {
     pub edge_weights: Vec<f32>,
 }
 
-/// Build the graph snapshot (nodes + dense edges) from an in-memory `Vault`.
+/// Build the graph snapshot from the in-memory vault and the current flat tree.
 ///
-/// Pure with respect to Tauri state so it can be unit-tested directly; the
-/// `get_graph` command is a thin wrapper over this. Tag-tree semantics:
-/// notes link to their exact tags; nested tags chain parent->child.
+/// The tree is supplied by the caller so graph construction never walks the
+/// filesystem or checks each note path with `exists()`.
 pub fn build_graph_snapshot(
     vault: &Vault,
     vault_path: &Path,
+    flat_tree: &[FlatTreeNode],
 ) -> Result<GraphSnapshot, GraphSnapshotError> {
-    // Every file still on disk is a node. `.md` notes carry tags from the
-    // metadata cache; everything else is an "attachment".
+    let tree_files: HashSet<String> = flat_tree
+        .iter()
+        .filter(|node| node.kind == NodeKind::File)
+        .map(|node| node.path.replace('\\', "/"))
+        .collect();
     let mut paths: Vec<String> = vault
         .notes()
-        .map(|(_, p, _)| p.to_string())
-        .filter(|p| {
-            if Path::new(p).is_absolute() {
-                Path::new(p).exists()
+        .map(|(_, path, _)| path.to_string())
+        .filter(|path| {
+            let path = Path::new(path);
+            let relative = if path.is_absolute() {
+                path.strip_prefix(vault_path)
+                    .ok()
+                    .and_then(Path::to_str)
+                    .map(|path| path.replace('\\', "/"))
             } else {
-                vault_path.join(p).exists()
-            }
+                Some(path.to_string_lossy().replace('\\', "/"))
+            };
+            relative.is_some_and(|path| tree_files.contains(&path))
         })
         .collect();
     paths.sort();
@@ -135,7 +143,6 @@ pub fn build_graph_snapshot(
         dense.insert(id, i as u32);
     }
 
-    let flat_tree = build_flat_tree(vault, root);
     let folder_paths: Vec<String> = flat_tree
         .iter()
         .filter(|node| node.kind == NodeKind::Folder)
@@ -474,7 +481,8 @@ mod tests {
     #[test]
     fn build_graph_snapshot_includes_folder_hierarchy_and_links() {
         let (dir, vault) = make_vault();
-        let snapshot = build_graph_snapshot(&vault, dir.path()).unwrap();
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
         let folder_paths: HashSet<&str> = snapshot
             .nodes
             .iter()
@@ -507,6 +515,26 @@ mod tests {
         assert_eq!(snapshot.node_count as usize, snapshot.nodes.len());
     }
     #[test]
+    fn graph_snapshot_uses_current_tree_files_for_note_membership() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+        fs::write(dir.path().join("present.md"), "present").unwrap();
+        vault.add_note("present.md", "present");
+        vault.add_note("removed.md", "stale cache entry");
+
+        let tree = crate::fast_scan_flat_tree(dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
+
+        let note_paths: HashSet<&str> = snapshot
+            .nodes
+            .iter()
+            .filter(|node| !node.is_folder && !node.is_tag && !node.is_unresolved)
+            .map(|node| node.path.as_str())
+            .collect();
+        assert_eq!(note_paths, HashSet::from(["present.md"]));
+    }
+
+    #[test]
     fn build_graph_snapshot_works_with_relative_paths_outside_cwd() {
         let dir = tempfile::tempdir().unwrap();
         let mut vault = Vault::new();
@@ -517,7 +545,8 @@ mod tests {
         vault.add_note("a.md", "[[b]]");
         vault.add_note("b.md", "");
 
-        let snapshot = build_graph_snapshot(&vault, dir.path()).unwrap();
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
         assert_eq!(snapshot.node_count, 2);
         assert_eq!(snapshot.edges.len(), 2);
         assert_eq!(snapshot.nodes[0].path, "a.md");
@@ -584,7 +613,8 @@ mod tests {
         vault.add_note(a_path.to_str().unwrap(), "Link to [[UnresolvedStub]]");
         vault.add_note(b_path.to_str().unwrap(), "Also links to [[UnresolvedStub]]");
 
-        let snap = build_graph_snapshot(&vault, dir.path()).unwrap();
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snap = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
         // 2 real notes + 1 unresolved node = 3 nodes
         assert_eq!(snap.node_count, 3);
         let unres = snap.nodes.iter().find(|n| n.is_unresolved).unwrap();

@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_vault::fast_scan_flat_tree;
-use tauri::State;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
+use basalt_vault::fast_scan_flat_tree;
+use tauri::State;
 
 /// Full rebuild: walk the vault, then hand the paths to the fused indexer
 /// (parse once → NoteGraph + Tantivy), which owns the generation, the redb
@@ -34,7 +34,12 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
         .name("reindex".into())
         .spawn(move || {
             let session = session_for_thread;
-            if token.is_stale() || session.is_cancelled.load(std::sync::atomic::Ordering::Relaxed) || session.token.is_stale() {
+            if token.is_stale()
+                || session
+                    .is_cancelled
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                || session.token.is_stale()
+            {
                 return;
             }
             let tree = fast_scan_flat_tree(Path::new(&vault_path));
@@ -46,7 +51,12 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             if paths.is_empty() {
                 return;
             }
-            if token.is_stale() || session.is_cancelled.load(std::sync::atomic::Ordering::Relaxed) || session.token.is_stale() {
+            if token.is_stale()
+                || session
+                    .is_cancelled
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                || session.token.is_stale()
+            {
                 return;
             }
             // A rebuild must also SHRINK: drop the notes that are no longer
@@ -97,19 +107,24 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
         let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
         for node in &mut tree {
             if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                node.leaf_kind =
-                    vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
+                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
             }
         }
         tree
     };
+    let source_graph_revision = vault.graph_revision();
     drop(vault);
 
     let bytes = basalt_vault::encode_flat_tree_binary(&tree);
     // Republish so the next refresh serves bytes instead of re-deriving rows
     // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
     // not poison the cache with the old vault's bytes.
-    state.publish_tree_bytes(&session.token, &vault_path, bytes.clone());
+    state.publish_tree_bytes(
+        &session.token,
+        &vault_path,
+        bytes.clone(),
+        source_graph_revision,
+    );
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -127,11 +142,41 @@ pub async fn open_vault_dialog(app: tauri::AppHandle, title: Option<String>) -> 
 }
 
 #[tauri::command]
-pub fn get_graph(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
+pub async fn get_graph(state: State<'_, AppState>) -> AppResult<tauri::ipc::Response> {
     let session = state.session()?;
-    let vault_path = session.path.to_string_lossy().to_string();
-    let vault = session.vault.read();
-    let snapshot = basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
-    let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
-    Ok(tauri::ipc::Response::new(bytes))
+    let tree_cache = Arc::clone(&state.cached_tree);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        if session.token.is_stale() {
+            return Err(AppError::Other("vault changed while loading graph".into()));
+        }
+        let _build = session.graph_snapshot_build.lock();
+        {
+            let vault = session.vault.read();
+            let revision = session.graph_snapshot_revision(&vault);
+            if let Some(bytes) = session.cached_graph_snapshot(revision) {
+                return Ok(tauri::ipc::Response::new(bytes));
+            }
+        }
+
+        let tree = AppState::cached_tree_for_session_from(&tree_cache, &session);
+        let vault = session.vault.read();
+        let revision = session.graph_snapshot_revision(&vault);
+        if let Some(bytes) = session.cached_graph_snapshot(revision) {
+            return Ok(tauri::ipc::Response::new(bytes));
+        }
+
+        let flat_tree = tree
+            .filter(|(tree_revision, _)| *tree_revision == revision.2)
+            .and_then(|(_, bytes)| basalt_vault::decode_flat_tree_binary(&bytes))
+            .unwrap_or_else(|| basalt_vault::build_flat_tree(&vault, &session.path));
+        let snapshot = basalt_vault::build_graph_snapshot(&vault, &session.path, &flat_tree)?;
+        let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
+        if !session.token.is_stale() && session.graph_snapshot_revision(&vault) == revision {
+            session.cache_graph_snapshot(revision, bytes.clone());
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("graph snapshot task failed: {e}")))?
 }

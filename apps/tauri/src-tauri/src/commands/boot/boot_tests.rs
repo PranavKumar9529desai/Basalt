@@ -138,7 +138,7 @@ fn repeat_publish_for_the_same_generation_is_a_no_op() {
 fn tree_bytes_are_a_cache_not_a_handoff() {
     let state = AppState::default();
     let token = state.generation_token();
-    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3]);
+    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
 
     assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![1, 2, 3]));
     assert_eq!(
@@ -153,7 +153,7 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
 fn stale_generation_tree_bytes_are_not_served() {
     let state = AppState::default();
     let token0 = state.generation_token();
-    state.publish_tree_bytes(&token0, "/vault", vec![9]);
+    state.publish_tree_bytes(&token0, "/vault", vec![9], (0, 0));
     let token1 = state.generation_source.bump();
 
     assert_eq!(
@@ -163,10 +163,10 @@ fn stale_generation_tree_bytes_are_not_served() {
     );
 
     // A superseded lane cannot poison the cache for the newer generation.
-    state.publish_tree_bytes(&token0, "/vault", vec![7]);
+    state.publish_tree_bytes(&token0, "/vault", vec![7], (0, 0));
     assert_eq!(state.cached_tree_bytes("/vault"), None);
 
-    state.publish_tree_bytes(&token1, "/vault", vec![8]);
+    state.publish_tree_bytes(&token1, "/vault", vec![8], (0, 0));
     assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![8]));
 }
 
@@ -178,7 +178,10 @@ fn republish_from_indexed_vault_serves_bytes() {
     std::fs::write(root.join("note.md"), "# note").unwrap();
     let note_path = root.join("note.md").to_string_lossy().to_string();
     let state = AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
     session.vault.write().add_note(&note_path, "# note");
     *state.session.write() = Some(session);
     crate::app_state::republish_tree_cache(&state, &root.to_string_lossy());
@@ -221,7 +224,7 @@ fn session_generation_remains_current_across_indexing_jobs() {
     *state.session.write() = Some(session.clone());
 
     // Cache tree is published for the session
-    state.publish_tree_bytes(&session_token, "/test-vault", vec![42]);
+    state.publish_tree_bytes(&session_token, "/test-vault", vec![42], (0, 0));
     assert_eq!(state.cached_tree_bytes("/test-vault"), Some(vec![42]));
 
     // Worker gets initial indexing token
@@ -231,10 +234,16 @@ fn session_generation_remains_current_across_indexing_jobs() {
     // Reindex bumps only the session's indexing source
     let index_token_1 = session.indexing_source.bump();
     assert!(index_token_1.is_current());
-    assert!(index_token_0.is_stale(), "Old indexing job must become stale");
+    assert!(
+        index_token_0.is_stale(),
+        "Old indexing job must become stale"
+    );
 
     // Session token and cached tree must remain intact and valid
-    assert!(session.token.is_current(), "Session token must remain current after reindex");
+    assert!(
+        session.token.is_current(),
+        "Session token must remain current after reindex"
+    );
     assert!(!session.token.is_stale());
     assert_eq!(state.generation_token().id(), session.token.id());
     assert_eq!(
@@ -242,6 +251,24 @@ fn session_generation_remains_current_across_indexing_jobs() {
         Some(vec![42]),
         "Tree cache must remain servable across reindexes"
     );
+}
+
+#[test]
+fn graph_tree_cache_is_rejected_after_vault_graph_changes() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    ));
+    *state.session.write() = Some(session.clone());
+    let source_revision = session.vault.read().graph_revision();
+
+    state.publish_tree_bytes(&token, "/vault", vec![1], source_revision);
+    assert!(AppState::cached_tree_for_session_from(&state.cached_tree, &session).is_some());
+
+    session.vault.write().add_note("new.md", "# new note");
+    assert!(AppState::cached_tree_for_session_from(&state.cached_tree, &session).is_none());
 }
 
 #[test]
@@ -268,7 +295,9 @@ fn vault_switch_invalidates_session_and_cancels_workers() {
     *state.session.write() = Some(session_b.clone());
 
     // Old session is cancelled and its token is stale
-    assert!(session_a.is_cancelled.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(session_a
+        .is_cancelled
+        .load(std::sync::atomic::Ordering::Relaxed));
     assert!(session_a.token.is_stale());
     assert!(session_b.token.is_current());
 }

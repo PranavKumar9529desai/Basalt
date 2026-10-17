@@ -3,14 +3,16 @@
 //! Bundles all resources strictly scoped to an active vault behind fine-grained
 //! inner locks and managed via Atomic Pointer Swap (RCU) on `AppState`.
 
+use basalt_search::SearchState;
+use basalt_types::GenerationToken;
+use basalt_vault::{watcher::VaultWatcher, Vault};
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use basalt_types::GenerationToken;
-use basalt_search::SearchState;
-use basalt_vault::{watcher::VaultWatcher, Vault};
-use parking_lot::{Mutex, RwLock};
+
+pub(crate) type GraphSnapshotRevision = (u64, u64, u64);
 
 pub struct VaultSession {
     pub token: GenerationToken,
@@ -25,6 +27,9 @@ pub struct VaultSession {
     pub indexing_source: basalt_types::GenerationSource,
     pub file_search_seq: std::sync::atomic::AtomicU64,
     pub content_search_seq: std::sync::atomic::AtomicU64,
+    pub graph_tree_revision: std::sync::atomic::AtomicU64,
+    graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
+    pub(crate) graph_snapshot_build: Mutex<()>,
 }
 
 impl VaultSession {
@@ -42,6 +47,9 @@ impl VaultSession {
             indexing_source: basalt_types::GenerationSource::new(0),
             file_search_seq: std::sync::atomic::AtomicU64::new(0),
             content_search_seq: std::sync::atomic::AtomicU64::new(0),
+            graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
+            graph_snapshot_cache: Mutex::new(None),
+            graph_snapshot_build: Mutex::new(()),
         }
     }
 
@@ -64,7 +72,27 @@ impl VaultSession {
     pub fn is_content_search_superseded(&self, seq: u64) -> bool {
         self.content_search_seq.load(Ordering::Relaxed) > seq
     }
+    pub(crate) fn cached_graph_snapshot(&self, revision: GraphSnapshotRevision) -> Option<Vec<u8>> {
+        let cache = self.graph_snapshot_cache.lock();
+        let (cached_revision, bytes) = cache.as_ref()?;
+        (*cached_revision == revision).then(|| bytes.clone())
+    }
 
+    pub(crate) fn cache_graph_snapshot(&self, revision: GraphSnapshotRevision, bytes: Vec<u8>) {
+        *self.graph_snapshot_cache.lock() = Some((revision, bytes));
+    }
+    pub(crate) fn graph_snapshot_revision(&self, vault: &Vault) -> GraphSnapshotRevision {
+        let (notes, assets) = vault.graph_revision();
+        (notes, assets, self.graph_tree_revision())
+    }
+
+    pub(crate) fn graph_tree_revision(&self) -> u64 {
+        self.graph_tree_revision.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn bump_graph_tree_revision(&self) {
+        self.graph_tree_revision.fetch_add(1, Ordering::AcqRel);
+    }
 
     /// Disarm watcher and flag the session as cancelled so background batches exit immediately.
     pub fn cancel(&self) {
@@ -86,5 +114,35 @@ impl VaultSession {
 
     pub fn clear_workspace_db(&self) {
         *self.workspace_db.write() = None;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graph_snapshot_cache_only_serves_matching_revision() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let vault = Vault::new();
+        let revision = session.graph_snapshot_revision(&vault);
+
+        session.cache_graph_snapshot(revision, vec![1, 2, 3]);
+
+        assert_eq!(session.cached_graph_snapshot(revision), Some(vec![1, 2, 3]));
+        session.bump_graph_tree_revision();
+        assert_eq!(
+            session.cached_graph_snapshot(session.graph_snapshot_revision(&vault)),
+            None
+        );
+        session.cache_graph_snapshot(revision, vec![4]);
+        let mut changed_vault = vault;
+        changed_vault.add_note("note.md", "# tag");
+        assert_eq!(
+            session.cached_graph_snapshot(session.graph_snapshot_revision(&changed_vault)),
+            None
+        );
     }
 }

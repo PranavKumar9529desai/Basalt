@@ -114,15 +114,15 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
     let tree = {
         let vault = session.vault.read();
         if vault.note_count() > 0 {
-            Some(basalt_vault::build_flat_tree(
-                &vault,
-                std::path::Path::new(vault_path),
+            Some((
+                basalt_vault::build_flat_tree(&vault, std::path::Path::new(vault_path)),
+                vault.graph_revision(),
             ))
         } else {
             None
         }
     };
-    let Some(tree) = tree else {
+    let Some((tree, graph_revision)) = tree else {
         refresh_folder_suggestions(state, vault_path);
         return;
     };
@@ -130,6 +130,7 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         &session.token,
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
+        graph_revision,
     );
     state
         .folder_suggestions
@@ -137,10 +138,9 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         .refresh_from_tree(std::path::Path::new(vault_path), &tree);
 }
 
-/// Generation-keyed pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes
-/// for instant sidebar hydration (ADR-038 Tier 1, ADR-054): `GenerationKeyed<(vault_path, bytes)>`.
-/// A cache, not a one-shot handoff: served for as long as its generation is current.
-pub type CachedTree = basalt_types::GenerationKeyed<(String, Vec<u8>)>;
+/// Generation-keyed pre-encoded binary flat tree and the vault graph revision
+/// from which its file/folder inventory was derived.
+pub type CachedTree = basalt_types::GenerationKeyed<(String, Vec<u8>, (u64, u64))>;
 
 /// Boot readiness (ADR-054): one generation-stamped state replacing the
 /// `PREBOOT` slot, the one-shot `cached_tree`, the `vault://cache-ready`
@@ -206,7 +206,11 @@ impl AppState {
 
     /// Return the active `VaultSession` pointer in ~15ns, or `AppError::NoVault`.
     pub fn session(&self) -> Result<Arc<VaultSession>, AppError> {
-        self.session.read().as_ref().cloned().ok_or(AppError::NoVault)
+        self.session
+            .read()
+            .as_ref()
+            .cloned()
+            .ok_or(AppError::NoVault)
     }
 
     /// Return the active vault root path, if a vault is open.
@@ -216,7 +220,10 @@ impl AppState {
 
     /// Return the active vault root path string, if a vault is open.
     pub fn vault_path_str(&self) -> Option<String> {
-        self.session.read().as_ref().map(|s| s.path.to_string_lossy().to_string())
+        self.session
+            .read()
+            .as_ref()
+            .map(|s| s.path.to_string_lossy().to_string())
     }
 
     pub fn current_generation(&self) -> u64 {
@@ -236,7 +243,10 @@ impl AppState {
     }
 
     pub fn current_workspace_db(&self) -> Option<crate::workspace::WorkspaceDb> {
-        self.session.read().as_ref().and_then(|s| s.current_workspace_db())
+        self.session
+            .read()
+            .as_ref()
+            .and_then(|s| s.current_workspace_db())
     }
 
     pub fn clear_workspace_db(&self) {
@@ -350,23 +360,50 @@ impl AppState {
         }
     }
 
-    /// Pre-encoded binary flat tree published by the boot / cache-loader / watcher lanes.
-    pub fn publish_tree_bytes(&self, token: &basalt_types::GenerationToken, vault_path: &str, bytes: Vec<u8>) {
+    /// Pre-encoded flat tree and its source revision, published by boot/cache/watcher lanes.
+    pub fn publish_tree_bytes(
+        &self,
+        token: &basalt_types::GenerationToken,
+        vault_path: &str,
+        bytes: Vec<u8>,
+        source_graph_revision: (u64, u64),
+    ) {
         if token.is_stale() {
             return;
         }
         let mut guard = self.cached_tree.lock();
+        if let Some(session) = self
+            .session
+            .read()
+            .as_ref()
+            .filter(|session| session.path == PathBuf::from(vault_path))
+        {
+            session.bump_graph_tree_revision();
+        }
         *guard = Some(basalt_types::GenerationKeyed::new(
             token,
-            (vault_path.to_string(), bytes),
+            (vault_path.to_string(), bytes, source_graph_revision),
         ));
     }
 
+    pub(crate) fn cached_tree_for_session_from(
+        cache: &Mutex<Option<CachedTree>>,
+        session: &crate::core::session::VaultSession,
+    ) -> Option<(u64, Vec<u8>)> {
+        let guard = cache.lock();
+        let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&session.token)?;
+        if vault_path != session.path.to_string_lossy().as_ref()
+            || session.vault.read().graph_revision() != *source_revision
+        {
+            return None;
+        }
+        Some((session.graph_tree_revision(), bytes.clone()))
+    }
     /// Retrieve the pre-encoded flat tree published for the CURRENT generation.
     pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<Vec<u8>> {
         let current_token = self.generation_token();
         let guard = self.cached_tree.lock();
-        let (cached_path, bytes) = guard.as_ref()?.get(&current_token)?;
+        let (cached_path, bytes, _) = guard.as_ref()?.get(&current_token)?;
         if cached_path == vault_path {
             Some(bytes.clone())
         } else {

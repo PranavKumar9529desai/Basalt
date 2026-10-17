@@ -35,9 +35,12 @@ fn warm_switch_from_cache(
     let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app)
         .map_err(|e| AppError::Other(format!("cache load failed: {e}")))?;
     let session = state.session()?;
-    let tree = {
+    let (tree, graph_revision) = {
         let vault = session.vault.read();
-        basalt_vault::build_flat_tree(&vault, Path::new(vault_path))
+        (
+            basalt_vault::build_flat_tree(&vault, Path::new(vault_path)),
+            vault.graph_revision(),
+        )
     };
     // Publish BEFORE `Ready`: `get_vault_tree` serves these bytes, so the
     // stage is truthful the moment it lands.
@@ -45,6 +48,7 @@ fn warm_switch_from_cache(
         token,
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
+        graph_revision,
     );
     crate::app_state::prewarm_folder_suggestions(state, vault_path, &tree);
 
@@ -92,7 +96,10 @@ pub async fn set_vault(
     let vault_path = root.to_string_lossy().to_string();
 
     // 1. Prepare new VaultSession completely
-    let new_session = Arc::new(crate::core::session::VaultSession::new(root.clone(), token.clone()));
+    let new_session = Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        token.clone(),
+    ));
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
@@ -196,6 +203,7 @@ pub async fn set_vault(
                 &token,
                 &vault_path,
                 basalt_vault::encode_flat_tree_binary(&tree),
+                new_session.vault.read().graph_revision(),
             );
             crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
 

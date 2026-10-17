@@ -215,7 +215,7 @@ impl VaultDb {
             let meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
             vault.add_note_metadata(path, meta);
         }
-        vault.graph.prune_orphan_tags();
+        vault.prune_orphan_tags();
         Ok(())
     }
 
@@ -570,18 +570,23 @@ mod tests {
 
         let mut a = FileMetadata::new();
         a.tags = vec!["tag1".into()];
-        db.batch_upsert_notes(&[("A.md", 10u64, &a)]).expect("initial upsert");
+        db.batch_upsert_notes(&[("A.md", 10u64, &a)])
+            .expect("initial upsert");
 
         let mut b = FileMetadata::new();
         b.tags = vec!["tag2".into()];
 
         // Single transaction with both an upsert and a deletion
-        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"]).expect("apply batch changes");
+        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"])
+            .expect("apply batch changes");
 
         assert_eq!(db.get_mtime("A.md").unwrap(), None);
         assert_eq!(db.get_mtime("B.md").unwrap(), Some(20));
         assert_eq!(db.get_notes_with_tag("tag1").unwrap(), Vec::<String>::new());
-        assert_eq!(db.get_notes_with_tag("tag2").unwrap(), vec!["B.md".to_string()]);
+        assert_eq!(
+            db.get_notes_with_tag("tag2").unwrap(),
+            vec!["B.md".to_string()]
+        );
     }
 
     #[test]

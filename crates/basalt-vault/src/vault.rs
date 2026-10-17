@@ -17,9 +17,10 @@ pub struct Vault {
     pub(crate) arena: StringArena,
     pub(crate) graph: NoteGraph,
     /// Asset index — already a self-contained module with its own surface
-    /// (`AssetIndex::{upsert, remove, get, all, audit}`), so the field stays
-    /// public; no internals leak through it.
+    /// (`AssetIndex::{upsert, remove, get, all}`), so the field stays public.
     pub asset_index: AssetIndex,
+    #[serde(skip)]
+    graph_revision: u64,
 }
 
 impl Vault {
@@ -28,6 +29,7 @@ impl Vault {
             arena: StringArena::new(),
             graph: NoteGraph::new(),
             asset_index: AssetIndex::new(),
+            graph_revision: 0,
         }
     }
 
@@ -35,6 +37,7 @@ impl Vault {
         self.asset_index.register_embeds(path, &meta.embeds);
         self.asset_index.register_links(path, &meta.links);
         self.graph.add_note(path, meta, &mut self.arena);
+        self.graph_revision = self.graph_revision.wrapping_add(1);
     }
     pub fn add_note(&mut self, path: &str, content: &str) {
         let mut meta = extract_metadata(content);
@@ -45,6 +48,12 @@ impl Vault {
     pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
         self.graph.remove_note(path, &mut self.arena);
+        self.graph_revision = self.graph_revision.wrapping_add(1);
+    }
+
+    /// Revisions of note graph data and indexed assets used by graph snapshots.
+    pub fn graph_revision(&self) -> (u64, u64) {
+        (self.graph_revision, self.asset_index.revision())
     }
 
     /// (id, path, metadata) for every indexed note — zero-copy borrowed
@@ -67,9 +76,9 @@ impl Vault {
         self.arena.get_string(id).map(String::as_str)
     }
 
-    /// Drop tag nodes no note references anymore (indexing bookkeeping).
     pub fn prune_orphan_tags(&mut self) {
         self.graph.prune_orphan_tags();
+        self.graph_revision = self.graph_revision.wrapping_add(1);
     }
 
     /// All cached document paths — the real files parsed into the graph.
@@ -234,5 +243,30 @@ mod tests {
             ],
             "usage (backlink count) desc, then name asc"
         );
+    }
+
+    #[test]
+    fn graph_revision_tracks_note_and_asset_changes() {
+        let mut vault = Vault::new();
+        let initial = vault.graph_revision();
+
+        vault.add_note("note.md", "# topic\n[[target]]");
+        let after_note = vault.graph_revision();
+        assert_ne!(after_note.0, initial.0);
+        assert_ne!(after_note.1, initial.1);
+
+        vault.asset_index.upsert(crate::asset_index::AssetInfo {
+            path: "image.png".into(),
+            file_name: "image.png".into(),
+            file_type: crate::asset_index::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 0,
+            content_hash: String::new(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        assert_ne!(vault.graph_revision().1, after_note.1);
     }
 }

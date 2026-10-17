@@ -20,24 +20,37 @@ use std::path::Path;
 pub struct AssetIndex {
     /// Keyed by canonical vault-relative path.
     assets: HashMap<String, AssetInfo>,
+    #[serde(skip)]
+    revision: u64,
 }
 
 impl AssetIndex {
     pub fn new() -> Self {
         Self {
             assets: HashMap::new(),
+            revision: 0,
         }
     }
 
-    /// Insert or update an asset entry.  Returns a mutable reference so the
+    /// Revision of indexed assets and their graph relationships.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Insert or update an asset entry. Returns a mutable reference so the
     /// caller can attach embed/link relationships.
     pub fn upsert(&mut self, info: AssetInfo) {
         self.assets.insert(info.path.clone(), info);
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Remove an asset by its vault-relative path.
     pub fn remove(&mut self, path: &str) -> Option<AssetInfo> {
-        self.assets.remove(path)
+        let removed = self.assets.remove(path);
+        if removed.is_some() {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        removed
     }
 
     /// Look up an asset by its vault-relative path.
@@ -91,11 +104,13 @@ impl AssetIndex {
     /// against the asset index by basename and canonical path.
     pub fn register_embeds(&mut self, note_path: &str, targets: &[String]) {
         self.register_relationship(note_path, targets, |a| &mut a.embeds_by);
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Register a note's wikilink targets (non-embed).
     pub fn register_links(&mut self, note_path: &str, targets: &[String]) {
         self.register_relationship(note_path, targets, |a| &mut a.linked_by);
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Clear all embed/link relationships (call before a full re-index).
@@ -104,6 +119,7 @@ impl AssetIndex {
             asset.embeds_by.clear();
             asset.linked_by.clear();
         }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Remove a note from all `embeds_by` / `linked_by` lists (e.g. on
@@ -113,6 +129,7 @@ impl AssetIndex {
             asset.embeds_by.retain(|p| p != note_path);
             asset.linked_by.retain(|p| p != note_path);
         }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Rename a note in all `embeds_by` / `linked_by` lists.
@@ -129,6 +146,7 @@ impl AssetIndex {
                 }
             }
         }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Build a consistency audit report.

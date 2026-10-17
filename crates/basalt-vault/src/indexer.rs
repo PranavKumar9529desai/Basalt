@@ -191,7 +191,7 @@ pub fn index_directory(path: &Path) -> Vault {
     for note in prepared {
         vault.add_note_metadata(&note.path, note.resolved_metadata());
     }
-    vault.graph.prune_orphan_tags();
+    vault.prune_orphan_tags();
 
     vault
 }
