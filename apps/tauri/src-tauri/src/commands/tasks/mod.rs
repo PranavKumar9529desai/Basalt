@@ -129,12 +129,13 @@ pub async fn get_tasks(
 pub async fn toggle_task(
     path: String,
     line_number: usize,
+    expected_line: Option<String>,
     status_sequence: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> AppResult<String> {
     let st = WriteState::from_state(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        toggle_task_blocking(path, line_number, status_sequence, st)
+        toggle_task_blocking(path, line_number, expected_line, status_sequence, st)
     })
     .await
     .map_err(|e| AppError::Io(format!("task toggle task failed: {e}")))?
@@ -143,6 +144,7 @@ pub async fn toggle_task(
 fn toggle_task_blocking(
     path: String,
     line_number: usize,
+    expected_line: Option<String>,
     status_sequence: Option<Vec<String>>,
     st: WriteState,
 ) -> AppResult<String> {
@@ -151,6 +153,13 @@ fn toggle_task_blocking(
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
     let line = line_at(&content, line_number)?;
+    if let Some(expected) = &expected_line {
+        if line.trim() != expected.trim() {
+            return Err(AppError::Validation(
+                "task line changed on disk; please refresh tasks".into(),
+            ));
+        }
+    }
     let parsed = parse_task_line(line)
         .ok_or_else(|| AppError::Validation("line is not a task checkbox".into()))?;
 

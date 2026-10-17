@@ -46,10 +46,14 @@ class EditorControllerRegistry {
     this.controllers.forEach((controller, paneId) => fn(controller, paneId));
   }
 
-  syncFileRestored(path: string): void {
+  reloadPath(path: string): void {
     this.controllers.forEach((controller) => {
       controller.reloadTabContent(path);
     });
+  }
+
+  syncFileRestored(path: string): void {
+    this.reloadPath(path);
   }
 
   /**

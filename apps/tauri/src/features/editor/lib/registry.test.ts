@@ -186,15 +186,19 @@ describe("editorControllerRegistry", () => {
     expect(executeSave).toHaveBeenCalled();
   });
 
-  it("syncFileRestored notifies all controllers to reloadTabContent", () => {
+  it("reloadPath and syncFileRestored notify all controllers to reloadTabContent", () => {
     const a = { reloadTabContent: vi.fn() } as unknown as EditorController;
     const b = { reloadTabContent: vi.fn() } as unknown as EditorController;
 
     editorControllerRegistry.register("pane-a", a);
     editorControllerRegistry.register("pane-b", b);
 
-    editorControllerRegistry.syncFileRestored("note.md");
+    editorControllerRegistry.reloadPath("note.md");
     expect(a.reloadTabContent).toHaveBeenCalledWith("note.md");
     expect(b.reloadTabContent).toHaveBeenCalledWith("note.md");
+
+    editorControllerRegistry.syncFileRestored("note2.md");
+    expect(a.reloadTabContent).toHaveBeenCalledWith("note2.md");
+    expect(b.reloadTabContent).toHaveBeenCalledWith("note2.md");
   });
 });

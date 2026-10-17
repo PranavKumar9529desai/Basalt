@@ -87,28 +87,31 @@ export function useViewServices(ws: AppContextValue): ViewServices {
     });
   }, []);
 
-  const onToggleTask = useCallback(async (path: string, line: number) => {
-    await editorControllerRegistry.flushPathIfDirty(path);
+  const onToggleTask = useCallback(
+    async (path: string, line: number, expectedLine?: string) => {
+      await editorControllerRegistry.flushPathIfDirty(path);
 
-    const configuredSequence = getSetting("tasksStatusSequence")
-      .split(",")
-      .map((status) => status.trim())
-      .filter(Boolean);
-    const statusSequence =
-      configuredSequence.length > 0
-        ? configuredSequence
-        : ["in_progress", "done"];
-    const next = await toggleTaskRow(path, line, statusSequence);
-    if (next) {
-      editorControllerRegistry.syncFileRestored(path);
+      const configuredSequence = getSetting("tasksStatusSequence")
+        .split(",")
+        .map((status) => status.trim())
+        .filter(Boolean);
+      const statusSequence =
+        configuredSequence.length > 0
+          ? configuredSequence
+          : ["in_progress", "done"];
+      const next = await toggleTaskRow(path, line, statusSequence, expectedLine);
+      if (next) {
+        editorControllerRegistry.reloadPath(path);
 
-      const { clearTaskQueryCache, refreshTaskQueryWidgets } =
-        await import("@workspace/editor");
-      clearTaskQueryCache();
-      refreshTaskQueryWidgets();
-    }
-    return next;
-  }, []);
+        const { clearTaskQueryCache, refreshTaskQueryWidgets } =
+          await import("@workspace/editor");
+        clearTaskQueryCache();
+        refreshTaskQueryWidgets();
+      }
+      return next;
+    },
+    [],
+  );
 
   const getPluginExtensions = useCallback(() => {
     const rt = pluginRuntime();

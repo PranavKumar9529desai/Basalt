@@ -30,11 +30,13 @@ export async function toggleTaskRow(
   path: string,
   line: number,
   statusSequence?: string[],
+  expectedLine?: string,
 ): Promise<string | null> {
   try {
     return await invoke<string>("toggle_task", {
       path,
       lineNumber: line,
+      expectedLine,
       statusSequence,
     });
   } catch (err) {
