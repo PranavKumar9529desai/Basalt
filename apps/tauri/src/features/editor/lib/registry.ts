@@ -52,9 +52,6 @@ class EditorControllerRegistry {
     });
   }
 
-  syncFileRestored(path: string): void {
-    this.reloadPath(path);
-  }
 
   /**
    * Forward document changes (tr.changes) to all sibling views displaying

@@ -188,7 +188,7 @@ export function Overlays({
     if (!open) useVaultModalStore.getState().closeRecovery();
   }, []);
   const handleRecoveryRestored = useCallback((path: string) => {
-    editorControllerRegistry.syncFileRestored(path);
+    editorControllerRegistry.reloadPath(path);
     void refreshTree();
   }, [refreshTree]);
   const isVaultSwitcherOpen = useVaultModalStore((s) => s.isSwitcherOpen);

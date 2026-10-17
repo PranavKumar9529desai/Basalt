@@ -186,7 +186,7 @@ describe("editorControllerRegistry", () => {
     expect(executeSave).toHaveBeenCalled();
   });
 
-  it("reloadPath and syncFileRestored notify all controllers to reloadTabContent", () => {
+  it("reloadPath notifies all controllers to reloadTabContent", () => {
     const a = { reloadTabContent: vi.fn() } as unknown as EditorController;
     const b = { reloadTabContent: vi.fn() } as unknown as EditorController;
 
@@ -196,9 +196,5 @@ describe("editorControllerRegistry", () => {
     editorControllerRegistry.reloadPath("note.md");
     expect(a.reloadTabContent).toHaveBeenCalledWith("note.md");
     expect(b.reloadTabContent).toHaveBeenCalledWith("note.md");
-
-    editorControllerRegistry.syncFileRestored("note2.md");
-    expect(a.reloadTabContent).toHaveBeenCalledWith("note2.md");
-    expect(b.reloadTabContent).toHaveBeenCalledWith("note2.md");
   });
 });
