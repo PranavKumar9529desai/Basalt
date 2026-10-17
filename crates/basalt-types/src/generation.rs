@@ -28,12 +28,23 @@ impl GenerationSource {
     pub fn token(&self) -> GenerationToken {
         GenerationToken {
             id: self.current.load(Ordering::SeqCst),
+            source: Arc::clone(&self.current),
         }
     }
 
     pub fn bump(&self) -> GenerationToken {
         let next = self.current.fetch_add(1, Ordering::SeqCst) + 1;
-        GenerationToken { id: next }
+        GenerationToken {
+            id: next,
+            source: Arc::clone(&self.current),
+        }
+    }
+
+    pub fn from_raw(&self, id: u64) -> GenerationToken {
+        GenerationToken {
+            id,
+            source: Arc::clone(&self.current),
+        }
     }
 
     pub fn current_atomic(&self) -> Arc<AtomicU64> {
@@ -42,6 +53,10 @@ impl GenerationSource {
 
     pub fn raw(&self) -> u64 {
         self.current.load(Ordering::SeqCst)
+    }
+
+    pub fn validate_raw(&self, id: u64) -> bool {
+        self.current.load(Ordering::Relaxed) == id
     }
 }
 
@@ -52,39 +67,54 @@ impl Default for GenerationSource {
 }
 
 /// The Worker Capability: unforgeable handle passed to background jobs.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+///
+/// Holds its own reference to the authority counter, allowing zero-argument
+/// staleness checks in hot worker loops.
+#[derive(Clone, Debug)]
 pub struct GenerationToken {
     id: u64,
+    source: Arc<AtomicU64>,
 }
 
 impl GenerationToken {
-    /// Construct a token for internal testing or bootstrapping.
-    pub const fn from_raw(id: u64) -> Self {
-        Self { id }
+    /// Construct a standalone token with a fixed or mock source (for testing/bootstrapping).
+    pub fn standalone(id: u64) -> Self {
+        Self {
+            id,
+            source: Arc::new(AtomicU64::new(id)),
+        }
     }
 
     #[inline]
     #[must_use]
-    pub const fn id(self) -> u64 {
+    pub fn from_raw(id: u64) -> Self {
+        Self::standalone(id)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn id(&self) -> u64 {
         self.id
     }
 
+    /// Zero-argument check against the token's authority counter.
     #[inline]
     #[must_use]
-    pub fn is_current(self, source: &AtomicU64) -> bool {
-        source.load(Ordering::Relaxed) == self.id
+    pub fn is_current(&self) -> bool {
+        self.source.load(Ordering::Relaxed) == self.id
     }
 
+    /// Zero-argument check for staleness.
     #[inline]
     #[must_use]
-    pub fn is_stale(self, source: &AtomicU64) -> bool {
-        !self.is_current(source)
+    pub fn is_stale(&self) -> bool {
+        !self.is_current()
     }
 
     /// Idiomatic early return in loops via the `?` operator.
     #[inline]
-    pub fn check(self, source: &AtomicU64) -> Result<(), StaleGenerationError> {
-        if self.is_current(source) {
+    pub fn check(&self) -> Result<(), StaleGenerationError> {
+        if self.is_current() {
             Ok(())
         } else {
             Err(StaleGenerationError)
@@ -100,7 +130,7 @@ pub struct GenerationKeyed<T> {
 }
 
 impl<T> GenerationKeyed<T> {
-    pub fn new(token: GenerationToken, data: T) -> Self {
+    pub fn new(token: &GenerationToken, data: T) -> Self {
         Self {
             generation: token.id,
             data,
@@ -112,7 +142,7 @@ impl<T> GenerationKeyed<T> {
     }
 
     #[must_use]
-    pub fn get(&self, current: GenerationToken) -> Option<&T> {
+    pub fn get(&self, current: &GenerationToken) -> Option<&T> {
         if self.generation == current.id {
             Some(&self.data)
         } else {
@@ -139,39 +169,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_generation_source_and_token() {
+    fn test_generation_source_and_self_checking_token() {
         let source = GenerationSource::new(0);
         let token0 = source.token();
         assert_eq!(token0.id(), 0);
 
-        let atomic = source.current_atomic();
-        assert!(token0.is_current(&atomic));
-        assert!(!token0.is_stale(&atomic));
-        assert!(token0.check(&atomic).is_ok());
+        // Zero-argument checks!
+        assert!(token0.is_current());
+        assert!(!token0.is_stale());
+        assert!(token0.check().is_ok());
 
         let token1 = source.bump();
         assert_eq!(token1.id(), 1);
         assert_eq!(source.raw(), 1);
 
-        assert!(token0.is_stale(&atomic));
-        assert!(!token0.is_current(&atomic));
-        assert!(matches!(token0.check(&atomic), Err(StaleGenerationError)));
+        // Token 0 is now automatically stale without passing any parameters!
+        assert!(token0.is_stale());
+        assert!(!token0.is_current());
+        assert!(matches!(token0.check(), Err(StaleGenerationError)));
 
-        assert!(token1.is_current(&atomic));
-        assert!(!token1.is_stale(&atomic));
-        assert!(token1.check(&atomic).is_ok());
+        // Token 1 is current!
+        assert!(token1.is_current());
+        assert!(!token1.is_stale());
+        assert!(token1.check().is_ok());
     }
 
     #[test]
     fn test_generation_keyed() {
-        let token = GenerationToken::from_raw(42);
-        let keyed = GenerationKeyed::new(token, "payload".to_string());
+        let source = GenerationSource::new(42);
+        let token = source.token();
+        let keyed = GenerationKeyed::new(&token, "payload".to_string());
 
-        assert_eq!(keyed.get(token), Some(&"payload".to_string()));
+        assert_eq!(keyed.get(&token), Some(&"payload".to_string()));
         assert_eq!(keyed.get_raw(42), Some(&"payload".to_string()));
 
-        let stale_token = GenerationToken::from_raw(43);
-        assert_eq!(keyed.get(stale_token), None);
+        let stale_token = source.bump();
+        assert_eq!(keyed.get(&stale_token), None);
         assert_eq!(keyed.get_raw(43), None);
 
         assert_eq!(keyed.into_inner(), "payload");

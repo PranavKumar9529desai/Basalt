@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use basalt_types::GenerationToken;
 use parking_lot::RwLock;
@@ -74,7 +74,6 @@ pub(crate) fn feed_tantivy<F>(
     paths: &[String],
     search_slot: &std::sync::Arc<RwLock<Option<basalt_search::SearchState>>>,
     token: GenerationToken,
-    generation_arc: &std::sync::Arc<AtomicU64>,
     app_handle: &AppHandle,
     vault_root: &Path,
     mut on_batch: F,
@@ -92,7 +91,7 @@ pub(crate) fn feed_tantivy<F>(
 
     while let Some(prepared_batch) = pending.take() {
         // Checked before the batch's work (not before its parse — a cancelled
-        if token.is_stale(generation_arc) {
+        if token.is_stale() {
             return;
         }
 
@@ -213,7 +212,6 @@ pub fn start_fused_indexing(
         Ok(s) => s,
         Err(_) => return,
     };
-    let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
@@ -276,8 +274,7 @@ pub fn start_fused_indexing(
             feed_tantivy(
                 &paths,
                 &search_arc,
-                token,
-                &generation_arc,
+                token.clone(),
                 &app_handle,
                 Path::new(&vault_path),
                 |batch| {
@@ -295,7 +292,7 @@ pub fn start_fused_indexing(
             // feed_tantivy returns early when the generation changed mid-run;
             // the tail below must not run for a cancelled run (matches the old
             // in-loop `return`).
-            if is_cancelled.load(Ordering::Relaxed) || token.is_stale(&generation_arc) {
+            if is_cancelled.load(Ordering::Relaxed) || token.is_stale() {
                 return;
             }
 
@@ -352,7 +349,6 @@ pub fn start_background_mtime_sync(
         Ok(s) => s,
         Err(_) => return,
     };
-    let generation_arc = Arc::clone(&state.indexing_generation);
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
@@ -379,8 +375,7 @@ pub fn start_background_mtime_sync(
                 local: Vec<(String, u64)>,
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
-                generation: u64,
-                generation_arc: Arc<std::sync::atomic::AtomicU64>,
+                token: GenerationToken,
                 vault_root: Arc<std::path::PathBuf>,
                 canonical_root: Arc<std::path::PathBuf>,
             }
@@ -398,7 +393,7 @@ pub fn start_background_mtime_sync(
                     if self.cancelled.load(Ordering::Relaxed) {
                         return WalkState::Quit;
                     }
-                    if self.generation_arc.load(Ordering::Relaxed) != self.generation {
+                    if self.token.is_stale() {
                         self.cancelled.store(true, Ordering::Relaxed);
                         return WalkState::Quit;
                     }
@@ -425,8 +420,7 @@ pub fn start_background_mtime_sync(
             struct MtimeBuilder {
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
-                generation: u64,
-                generation_arc: Arc<std::sync::atomic::AtomicU64>,
+                token: GenerationToken,
                 vault_root: Arc<std::path::PathBuf>,
                 canonical_root: Arc<std::path::PathBuf>,
             }
@@ -436,8 +430,7 @@ pub fn start_background_mtime_sync(
                         local: Vec::new(),
                         shared: Arc::clone(&self.shared),
                         cancelled: Arc::clone(&self.cancelled),
-                        generation: self.generation,
-                        generation_arc: Arc::clone(&self.generation_arc),
+                        token: self.token.clone(),
                         vault_root: Arc::clone(&self.vault_root),
                         canonical_root: Arc::clone(&self.canonical_root),
                     })
@@ -450,8 +443,7 @@ pub fn start_background_mtime_sync(
                 .visit(&mut MtimeBuilder {
                     shared: Arc::clone(&shared),
                     cancelled: Arc::clone(&cancelled),
-                    generation: token.id(),
-                    generation_arc: Arc::clone(&generation_arc),
+                    token: token.clone(),
                     vault_root: Arc::clone(&vault_root_arc),
                     canonical_root: Arc::clone(&canonical_root),
                 });
@@ -559,8 +551,7 @@ pub fn start_background_mtime_sync(
                 feed_tantivy(
                     &tantivy_paths,
                     &search_arc,
-                    token,
-                    &generation_arc,
+                    token.clone(),
                     &app_handle,
                     Path::new(&vault_path),
                     |_batch| {},
@@ -570,7 +561,7 @@ pub fn start_background_mtime_sync(
             // Sync updates to VaultDb (ADR-052)
             if (!stale_paths.is_empty() || has_deletions)
                 && !is_cancelled.load(Ordering::Relaxed)
-                && token.is_current(&generation_arc)
+                && token.is_current()
             {
                 let redb_file = db_path(&app_handle, &vault_path);
                 let db_opt = {
