@@ -1,6 +1,6 @@
 # ADR-078: AppEventBridge — Centralized Tauri IPC Bus, Generation-Aware Filtering, & Coalesced Event Sinks
 
-- **Status:** Proposed / Accepted (2026-10-17)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, React 19 Engine, Tauri 3 CEF Runtime, Concurrency Baseline
 - **Extends:** [ADR-065](065-core-architectural-primitives-and-vault-session.md), [ADR-070](070-coalesced-watcher-batch-sink-and-transaction-choke.md), [ADR-077](077-entry-architecture-and-modern-router-stream.md)

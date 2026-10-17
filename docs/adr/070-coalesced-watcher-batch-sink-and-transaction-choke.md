@@ -1,6 +1,6 @@
 # ADR-070: Coalesced Watcher Batch Sink & Single-Transaction ACID Flush
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Filesystem Watcher, Storage Engine (`redb`), CEF IPC
 
