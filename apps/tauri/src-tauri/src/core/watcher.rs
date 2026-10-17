@@ -10,12 +10,19 @@ use tauri::{Emitter, Manager};
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
 
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum FileChangeKind {
+    Modified,
+    Deleted,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct FileChangeEvent {
-    path: String,
-    kind: String,
-    needs_tree_refresh: bool,
+pub struct FileChangeEvent {
+    pub path: String,
+    pub kind: FileChangeKind,
+    pub needs_tree_refresh: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -71,6 +78,7 @@ pub fn start_watcher(
 
 struct WatcherContext {
     vault_root: PathBuf,
+    vault_arc: Arc<parking_lot::RwLock<basalt_vault::Vault>>,
     self_writes: Arc<parking_lot::Mutex<std::collections::HashSet<PathBuf>>>,
     search_arc: Arc<parking_lot::RwLock<Option<basalt_search::SearchState>>>,
     vault_db_arc: Arc<parking_lot::RwLock<Option<basalt_vault::VaultDb>>>,
@@ -113,17 +121,20 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 }
             }
 
-            let kind = if exists { "modified" } else { "deleted" };
+            let kind = if exists {
+                FileChangeKind::Modified
+            } else {
+                FileChangeKind::Deleted
+            };
             if *needs_tree_refresh {
                 any_needs_tree_refresh = true;
             }
 
             file_change_events.push(FileChangeEvent {
                 path: path_str.to_string(),
-                kind: kind.to_string(),
+                kind,
                 needs_tree_refresh: *needs_tree_refresh,
             });
-
             let event_name = if exists {
                 "vault:modify"
             } else {
@@ -143,6 +154,15 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     };
 
     if !prepared_notes.is_empty() || !removals.is_empty() {
+        {
+            let mut vault = ctx.vault_arc.write();
+            for note in &prepared_notes {
+                vault.add_note_metadata(&note.path, note.resolved_metadata());
+            }
+            for path in &removals {
+                vault.remove_note(path);
+            }
+        }
         let mut guard = ctx.search_arc.write();
         if let Some(search) = &mut *guard {
             for note in &prepared_notes {
@@ -175,7 +195,9 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 })
                 .collect();
             let refs: Vec<&str> = removals.iter().map(String::as_str).collect();
-            let _ = db.apply_batch_changes(&batch_tuples, &refs);
+            if let Err(e) = db.apply_batch_changes(&batch_tuples, &refs) {
+                eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
+            }
         }
     }
 
@@ -206,6 +228,7 @@ pub fn start_watcher_for_session(
 
     let ctx = WatcherContext {
         vault_root: PathBuf::from(vault_path),
+        vault_arc: Arc::clone(&session.vault),
         self_writes: Arc::clone(&session.self_writes),
         search_arc: Arc::clone(&session.search),
         vault_db_arc: Arc::clone(&session.vault_db),
@@ -255,12 +278,12 @@ mod tests {
             changes: vec![
                 FileChangeEvent {
                     path: "notes/one.md".to_string(),
-                    kind: "modified".to_string(),
+                    kind: FileChangeKind::Modified,
                     needs_tree_refresh: false,
                 },
                 FileChangeEvent {
                     path: "notes/two.md".to_string(),
-                    kind: "deleted".to_string(),
+                    kind: FileChangeKind::Deleted,
                     needs_tree_refresh: true,
                 },
             ],
