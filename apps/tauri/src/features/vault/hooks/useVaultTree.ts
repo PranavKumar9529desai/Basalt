@@ -101,26 +101,32 @@ export function useVaultTree(
     }
     onOpenFoldersChange?.(Array.from(openFolders));
   }, [openFolders, onOpenFoldersChange]);
-  // A node is visible when ALL of its ancestor folders are open.
-  // We enforce this invariant on the `openFolders` set itself: when a folder
-  // is closed we remove all its descendants from the set.  That means we only
-  // need to check the immediate parent here, keeping this O(n).
-
   const sortedTreeNodes = useMemo(() => {
     return sortFlatTree(treeNodes, sortOrder);
   }, [treeNodes, sortOrder]);
 
+  // ADR-071: Depth-Bounded Pre-Order DFS Skip Traversal.
+  // Because sortedTreeNodes is a strict pre-order DFS array, all recursive
+  // descendants of a folder at depth `d` immediately follow it and strictly
+  // have `depth > d`. If a folder is closed, we skip its entire contiguous
+  // descendant block in O(1) without any string scanning or heap allocations.
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
-    return sortedTreeNodes.filter((node) => {
-      // Root-level nodes (depth 0) are always visible.
-      if (node.depth === 0) return true;
+    const visible: FlatTreeNode[] = [];
+    const len = sortedTreeNodes.length;
 
-      // Derive the immediate parent's path by dropping the last segment.
-      const lastSlash = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"));
-      const parentRel =
-        lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
-      return openFolders.has(parentRel);
-    });
+    for (let i = 0; i < len; i++) {
+      const node = sortedTreeNodes[i]!;
+      visible.push(node);
+
+      // If a folder is closed, skip its entire contiguous descendant block:
+      if (node.kind === "folder" && !openFolders.has(node.path)) {
+        const folderDepth = node.depth;
+        while (i + 1 < len && sortedTreeNodes[i + 1]!.depth > folderDepth) {
+          i++;
+        }
+      }
+    }
+    return visible;
   }, [sortedTreeNodes, openFolders]);
 
   const expandAll = useCallback(() => {
@@ -134,25 +140,17 @@ export function useVaultTree(
     setOpenFolders(new Set());
   }, []);
 
+  // Clean set toggle: closing a parent folder automatically hides all
+  // descendants via depth-bounded skipping while preserving the expanded
+  // state of nested subfolders when the parent is reopened (ADR-071).
   const toggleFolder = useCallback((relPath: string) => {
     setOpenFolders((prev) => {
-      const isOpen = prev.has(relPath);
       const next = new Set(prev);
-
-      if (isOpen) {
-        // Close: remove this folder AND all descendant folders so that their
-        // children don't stay "visible" even after the parent collapses.
-        const prefix = `${relPath}/`;
-        for (const p of next) {
-          if (p === relPath || p.startsWith(prefix)) {
-            next.delete(p);
-          }
-        }
+      if (next.has(relPath)) {
+        next.delete(relPath);
       } else {
-        // Open: simply add this folder's rel_path.
         next.add(relPath);
       }
-
       return next;
     });
   }, []);
