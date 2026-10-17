@@ -18,6 +18,7 @@ export { useVaultTree } from "./hooks/useVaultTree";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { findLinkTarget } from "./lib/links";
 export { copyPathsAs } from "./lib/copyActions";
+export { filterVisibleTreeNodes } from "./lib/visibleNodes";
 export { sortFlatTree, SORT_OPTIONS } from "./lib/sortTree";
 export type { FileSortOrder, SortOption } from "./lib/sortTree";
 export type {

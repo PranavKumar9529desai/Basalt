@@ -1,18 +1,19 @@
 import { useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, defer } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
-import { ensureMediaServerUrl, useWorkspaceToggleStore } from "../shared";
+import { ensureMediaServerUrl, bootstrapSession } from "../shared";
 import { ttiMark } from "../app-shell/tti";
-import { initWorkspaceSnapshot } from "../shared/workspacePersistence";
-import { Boot, prefetchEditorChunk, shouldPrefetchEditor } from "../app-shell";
-import { initWorkspacePins } from "../features/editor";
-import { initSettings } from "../features/settings";
-import { restoreTabWorkspace, useRecentsStore } from "../features/tabs";
+import {
+  WorkspaceShell,
+  prefetchEditorChunk,
+  shouldPrefetchEditor,
+} from "../app-shell";
 import { decodeBinaryTree } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
-interface LoaderData {
+export interface LoaderData {
   boot: BootResult;
+  treePromise: Promise<FlatTreeNode[]>;
 }
 
 /** Sidebar seed: the loader's `get_vault_tree` bytes, decoded before first
@@ -37,38 +38,28 @@ export const Route = createFileRoute("/")({
   loader: async (): Promise<LoaderData> => {
     ttiMark("loader_start");
     const bootPromise = invoke<BootResult>("boot");
-    const treePromise = loadTreeSeed();
+    const treePromise = defer(loadTreeSeed());
+
     // Fire the loopback media-server fetch in parallel — off the TTI path.
     // Vault embeds use relative paths resolved by the active root on Rust.
     void ensureMediaServerUrl();
+
     const boot = await bootPromise;
-    const tree = await treePromise;
     ttiMark("boot_resolved");
-    // Seed stores BEFORE the first render. Hydrating here makes the first
-    // commit final, avoiding a second pass inside the first-paint window.
-    initSettings(boot.settings);
-    restoreTabWorkspace({ workspace: boot.workspace, vaultPath: boot.vault_path ?? undefined });
-    initWorkspaceSnapshot(boot.workspace);
-    if (boot.vault_path) {
-      useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
-    }
-    const initialPinned = boot.workspace?.pinnedCommands ?? [];
-    useWorkspaceToggleStore.getState().initFromSnapshot({
-      pinnedCommands: initialPinned,
-    });
-    initWorkspacePins(initialPinned, (ids) => {
-      useWorkspaceToggleStore.getState().set("pinnedCommands", ids);
-    });
+
+    // Pure domain hydration (ADR-077) — takes <1ms
+    bootstrapSession(boot);
+
     if (shouldPrefetchEditor(boot)) {
       prefetchEditorChunk();
     }
-    // `boot.tree` ships empty (slim strips the rows to keep megabytes off
-    // the invoke), so hydrate the field here with the loader-decoded seed:
-    // one complete BootResult to the first render, `boot.tree` semantics
-    // unchanged for everything downstream (useVaultTree seeds from it and
-    // skips its post-mount handshake when rows are present).
-    return { boot: { ...boot, tree } };
+
+    return {
+      boot,
+      treePromise,
+    };
   },
+
   pendingComponent: function PendingLoader() {
     // The static HTML splash is replaced by this spinner the moment React
     // mounts — marks the end of "Loading Basalt…" / the start of the visible
@@ -86,8 +77,5 @@ export const Route = createFileRoute("/")({
     );
   },
 
-  component: function RouteComponent() {
-    const { boot } = Route.useLoaderData();
-    return <Boot boot={boot} />;
-  },
+  component: WorkspaceShell,
 });

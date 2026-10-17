@@ -29,3 +29,4 @@ export { useGestures } from "./gestures";
 export { workspaceService } from "./workspaceService";
 export type { WorkspacePort, WorkspaceLeaf } from "./workspaceService";
 export { useWorkspaceToggleStore, useWorkspaceToggle } from "./useWorkspaceToggleStore";
+export { bootstrapSession } from "./session/bootstrapSession";
