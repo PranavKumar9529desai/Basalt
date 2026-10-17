@@ -6,16 +6,18 @@ export interface RibbonProps {
   topItems: RibbonItemData[];
   bottomItems: RibbonItemData[];
   activeId: string | null;
+  className?: string;
 }
 
 export const Ribbon: FC<RibbonProps> = ({
   topItems,
   bottomItems,
   activeId,
+  className,
 }) => {
   const [firstItem, ...restTopItems] = topItems;
   return (
-    <div className="flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
+    <div className={`sat-ribbon flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}>
       {firstItem && (
         <div className="flex h-9 w-full items-center justify-center shrink-0">
           <RibbonItem

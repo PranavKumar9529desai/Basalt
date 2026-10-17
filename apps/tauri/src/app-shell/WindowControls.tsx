@@ -16,6 +16,23 @@ export function isWindowsPlatform(): boolean {
 }
 
 /**
+ * Returns true if the client environment is macOS.
+ */
+export function isMacPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const hasMacPlatform =
+    "platform" in navigator &&
+    typeof navigator.platform === "string" &&
+    navigator.platform.includes("Mac");
+  return (
+    navigator.userAgent.includes("Mac") ||
+    hasMacPlatform ||
+    (typeof document !== "undefined" &&
+      document.documentElement.getAttribute("data-platform") === "macos")
+  );
+}
+
+/**
  * Shell-layer window caption controls.
  *
  * Connects the dumb `UIWindowControls` to Tauri's `@tauri-apps/api/window` methods.

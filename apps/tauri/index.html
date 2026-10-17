@@ -32,6 +32,20 @@
       } catch (e) {
         /* private-mode: provider falls back on mount */
       }
+      try {
+        var __ua = navigator.userAgent || "";
+        var __plat = navigator.platform || "";
+        var __isMac = /Mac|iPhone|iPod|iPad/i.test(__ua) || /Mac/i.test(__plat);
+        if (__isMac) {
+          document.documentElement.setAttribute("data-platform", "macos");
+        } else if (/Win/i.test(__ua) || /Win/i.test(__plat)) {
+          document.documentElement.setAttribute("data-platform", "windows");
+        } else if (/Linux/i.test(__ua) || /Linux/i.test(__plat)) {
+          document.documentElement.setAttribute("data-platform", "linux");
+        }
+      } catch (e) {
+        /* ignore */
+      }
     </script>
     <style>
       html,
