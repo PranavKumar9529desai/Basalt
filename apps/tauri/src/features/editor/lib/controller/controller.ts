@@ -128,16 +128,14 @@ export class EditorController {
           if (!wasDirty) {
             editorControllerRegistry.notifyDirty(activePath, this.paneId);
           }
-        }
-
-        if (
-          activePath &&
-          this.paneId &&
-          editorControllerRegistry.has(this.paneId)
-        ) {
-          editorControllerRegistry.scheduleSave(activePath, this.paneId);
-        } else {
-          this.scheduleSave();
+          if (
+            this.paneId &&
+            editorControllerRegistry.has(this.paneId)
+          ) {
+            editorControllerRegistry.scheduleSave(activePath, this.paneId);
+          } else {
+            this.scheduleSave();
+          }
         }
 
         // Debounce word & character count updates (never per-keystroke in React)
@@ -800,16 +798,22 @@ export class EditorController {
         this.statesRef.set(tabId, this.view.state);
         this.cancelScheduledSave();
       }
-      this.dirtyRef.delete(tabId);
-      this.services.markTabDirty(tabId, false);
-      this.services.emitLifecycleEvent?.("workspace:note-saved", {
-        path,
-      });
-      if (isActive) {
-        this.io.setSaveStatus("saved");
-        void this.io.refreshBacklinks(path);
+      const hasConcurrentEdits =
+        isActive && this.view && this.view.state.doc.toString() !== sent;
+      if (!hasConcurrentEdits) {
+        this.dirtyRef.delete(tabId);
+        this.services.markTabDirty(tabId, false);
+        this.services.emitLifecycleEvent?.("workspace:note-saved", {
+          path,
+        });
+        if (isActive) {
+          this.io.setSaveStatus("saved");
+          void this.io.refreshBacklinks(path);
+        }
+        editorControllerRegistry.notifySaved(path);
+      } else if (isActive) {
+        this.io.setSaveStatus("unsaved");
       }
-      editorControllerRegistry.notifySaved(path);
     } catch (err) {
       console.error("[EditorView] save_file failed:", err);
       this.io.setStatus(`Save error: ${String(err)}`);
@@ -858,14 +862,19 @@ export class EditorController {
         if (this.currentTab?.id !== tabId) {
           const cached = this.statesRef.get(tabId);
           if (cached) {
-            const tr = cached.update({
-              changes,
-              annotations: [
-                Transaction.remote.of(true),
-                Transaction.addToHistory.of(false),
-              ],
-            });
-            this.statesRef.set(tabId, tr.state);
+            try {
+              const tr = cached.update({
+                changes,
+                annotations: [
+                  Transaction.remote.of(true),
+                  Transaction.addToHistory.of(false),
+                ],
+              });
+              this.statesRef.set(tabId, tr.state);
+            } catch {
+              // Version drift or length mismatch: evict so activation reloads cleanly
+              this.statesRef.delete(tabId);
+            }
           }
         }
       }
@@ -919,19 +928,6 @@ export class EditorController {
       if (meta.path === path) return true;
     }
     return false;
-  }
-
-  getCachedDocTextByPath(path: string): string | undefined {
-    if (this.currentTab?.path === path && this.view) {
-      return this.view.state.doc.toString();
-    }
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path) {
-        const cached = this.statesRef.get(tabId);
-        if (cached) return cached.doc.toString();
-      }
-    }
-    return undefined;
   }
 
   getLoadedDocTextForPath(path: string): string | undefined {

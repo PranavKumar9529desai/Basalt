@@ -69,6 +69,15 @@ export const createActivateSlice: StateCreator<
       const targetTab = state.tabs[tabId];
       if (!targetTab) return state;
       const targetPath = targetTab.path;
+      if (!targetPath) {
+        if (targetTab.isDirty === isDirty) return state;
+        return {
+          tabs: {
+            ...state.tabs,
+            [tabId]: { ...targetTab, isDirty },
+          },
+        };
+      }
       let changed = false;
       const nextTabs = { ...state.tabs };
       for (const [id, tab] of Object.entries(state.tabs)) {

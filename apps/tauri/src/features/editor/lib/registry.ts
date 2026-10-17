@@ -22,8 +22,6 @@ class EditorControllerRegistry {
   private listeners = new Set<Listener>();
   private saveTimers = new Map<string, TimerHandle>();
   private inFlightSaves = new Map<string, Promise<void>>();
-  private queuedSaves = new Set<string>();
-
   register(paneId: string, controller: EditorController): void {
     this.controllers.set(paneId, controller);
     this.emit();
@@ -114,23 +112,32 @@ class EditorControllerRegistry {
    */
   savePath(path: string, sourcePaneId?: string): Promise<void> {
     this.cancelScheduledSave(path);
-
     const inFlight = this.inFlightSaves.get(path);
     if (inFlight) {
-      this.queuedSaves.add(path);
       return inFlight;
     }
-
     let targetController: EditorController | undefined;
-    if (sourcePaneId) {
-      const source = this.controllers.get(sourcePaneId);
+
+    // 1. Prefer focused active view displaying this path
+    for (const controller of this.controllers.values()) {
       if (
-        source &&
-        (source.activeTab?.()?.path === path || source.hasDocForPath?.(path))
+        controller.activeTab?.()?.path === path &&
+        controller.getView?.()?.hasFocus
       ) {
+        targetController = controller;
+        break;
+      }
+    }
+
+    // 2. Prefer source pane if it is actively displaying this path
+    if (!targetController && sourcePaneId) {
+      const source = this.controllers.get(sourcePaneId);
+      if (source && source.activeTab?.()?.path === path) {
         targetController = source;
       }
     }
+
+    // 3. Fall back to any active view displaying this path
     if (!targetController) {
       for (const controller of this.controllers.values()) {
         if (controller.activeTab?.()?.path === path) {
@@ -139,6 +146,8 @@ class EditorControllerRegistry {
         }
       }
     }
+
+    // 4. Fall back to background cached doc
     if (!targetController) {
       for (const controller of this.controllers.values()) {
         if (controller.hasDocForPath?.(path)) {
@@ -147,7 +156,6 @@ class EditorControllerRegistry {
         }
       }
     }
-
     if (!targetController?.executeSave) {
       return Promise.resolve();
     }
@@ -157,11 +165,8 @@ class EditorControllerRegistry {
         await targetController.executeSave(path);
       } finally {
         this.inFlightSaves.delete(path);
-        if (this.queuedSaves.has(path)) {
-          this.queuedSaves.delete(path);
-          if (this.isPathDirty(path)) {
-            void this.savePath(path, sourcePaneId);
-          }
+        if (this.isPathDirty(path)) {
+          void this.savePath(path, sourcePaneId);
         }
       }
     })();
@@ -193,9 +198,6 @@ class EditorControllerRegistry {
     });
   }
 
-  /**
-   * Synchronize dirty state across all controllers holding `path`.
-   */
   notifyDirty(path: string, excludePaneId?: string): void {
     this.controllers.forEach((controller, paneId) => {
       if (paneId === excludePaneId) return;
@@ -203,18 +205,17 @@ class EditorControllerRegistry {
     });
   }
 
-  subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   clear(): void {
     for (const timer of this.saveTimers.values()) clearTimeout(timer);
     this.saveTimers.clear();
     this.inFlightSaves.clear();
-    this.queuedSaves.clear();
     this.controllers.clear();
     this.emit();
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   private emit(): void {

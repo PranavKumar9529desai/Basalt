@@ -220,4 +220,43 @@ describe("Multi-Pane Document Synchronization (ADR-066)", () => {
     pane1.controller.destroy();
     pane2.controller.destroy();
   });
+
+  it("preserves dirty state and queues follow-up write when typing occurs during in-flight save", async () => {
+    const { promise: slowSavePromise, resolve: finishSlowSave } =
+      Promise.withResolvers<void>();
+
+    // First save is slow, second save resolves immediately
+    io.saveFile = vi
+      .fn()
+      .mockImplementationOnce(() => slowSavePromise)
+      .mockResolvedValueOnce(undefined);
+
+    const pane1 = createPaneController("pane-1", tab1, io, dirtyTabs);
+    await flushTicks();
+
+    // Start saving initial text
+    const firstSavePromise = pane1.controller.saveTab(tab1.id);
+
+    // User types " (edited mid-flight)" while save is in-flight
+    pane1.view.dispatch({
+      changes: { from: 12, insert: " (edited mid-flight)" },
+    });
+
+    // Complete the first slow save
+    finishSlowSave();
+    await firstSavePromise;
+    await flushTicks();
+
+    // Because concurrent edits arrived, the controller did not wipe dirty state
+    // and a second save was triggered to persist the newer document
+    expect(io.saveFile).toHaveBeenCalledTimes(2);
+    expect(io.saveFile).toHaveBeenNthCalledWith(1, notePath, "Initial text");
+    expect(io.saveFile).toHaveBeenNthCalledWith(
+      2,
+      notePath,
+      "Initial text (edited mid-flight)",
+    );
+
+    pane1.controller.destroy();
+  });
 });
