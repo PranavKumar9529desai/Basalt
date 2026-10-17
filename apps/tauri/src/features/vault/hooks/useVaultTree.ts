@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { startTransition, useCallback, useEffect, useMemo, useOptimistic, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import type { FlatTreeNode, OptimisticTreeAction } from "../types";
 import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
@@ -73,7 +73,6 @@ export function useVaultTree(
   initialTree: FlatTreeNode[],
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
-  onOpenFoldersChange?: (folders: string[]) => void,
 ): UseVaultTreeReturn {
   const [sortOrder, setSortOrder] = useState<FileSortOrder>(initialSortOrder);
 
@@ -91,27 +90,20 @@ export function useVaultTree(
   const openFolderStore = useVaultTreeStore((s) => s.openFolder);
 
   const didInitRef = useRef(false);
-  if (!didInitRef.current) {
-    didInitRef.current = true;
-    if (initialTree.length > 0 && treeNodes.length === 0) {
-      useVaultTreeStore.getState().setTreeNodes(initialTree);
+  useLayoutEffect(() => {
+    if (!didInitRef.current) {
+      didInitRef.current = true;
+      if (initialTree.length > 0 && treeNodes.length === 0) {
+        useVaultTreeStore.getState().setTreeNodes(initialTree);
+      }
+      if (initialOpenFolders && openFolders.size === 0) {
+        useVaultTreeStore.getState().setOpenFolders(initialOpenFolders);
+      }
     }
-    if (initialOpenFolders && openFolders.size === 0) {
-      useVaultTreeStore.getState().setOpenFolders(initialOpenFolders);
-    }
-  }
+  }, [initialTree, initialOpenFolders, treeNodes.length, openFolders.size]);
 
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);
-  const isInitialMountRef = useRef(true);
-
-  useEffect(() => {
-    if (isInitialMountRef.current) {
-      isInitialMountRef.current = false;
-      return;
-    }
-    onOpenFoldersChange?.(Array.from(openFolders));
-  }, [openFolders, onOpenFoldersChange]);
 
   const [optimisticTreeNodes, setOptimisticTreeNodes] = useOptimistic(
     treeNodes,

@@ -36,6 +36,7 @@ async function loadTreeSeed(): Promise<FlatTreeNode[]> {
 export const Route = createFileRoute("/")({
   loader: async (): Promise<LoaderData> => {
     ttiMark("loader_start");
+    useVaultTreeStore.getState().resetTree();
     const bootPromise = invoke<BootResult>("boot");
     const treePromise = defer(loadTreeSeed());
 

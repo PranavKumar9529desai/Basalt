@@ -15,7 +15,6 @@ import {
   useEffect,
   useMemo,
 } from "react";
-import { setWorkspaceTreeExpandedFolders } from "./workspacePersistence";
 import { startDeletedFilePurgeScheduler } from "./deletedFilePurge";
 import { useAppEvent } from "./events";
 
@@ -30,7 +29,6 @@ function useWorkspaceState(
     initialTree,
     initialOpenFolders,
     fileSortOrder,
-    setWorkspaceTreeExpandedFolders,
   );
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { segmentsOf } from "@workspace/ui";
 import type {
   FlatTreeNode,
   IndexingCompletePayload,
@@ -109,7 +110,6 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
 
 export interface VaultTreeState {
   treeNodes: FlatTreeNode[];
-  isTreeLoaded: boolean;
   openFolders: Set<string>;
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   setOpenFolders: (folders: string[] | Set<string>) => void;
@@ -120,10 +120,9 @@ export interface VaultTreeState {
 
 export const useVaultTreeStore = create<VaultTreeState>((set) => ({
   treeNodes: [],
-  isTreeLoaded: false,
   openFolders: new Set<string>(),
 
-  setTreeNodes: (treeNodes) => set({ treeNodes, isTreeLoaded: true }),
+  setTreeNodes: (treeNodes) => set({ treeNodes }),
 
   setOpenFolders: (folders) =>
     set({
@@ -145,7 +144,7 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
   openFolder: (path) =>
     set((state) => {
       if (!path) return state;
-      const parts = path.split("/").filter(Boolean);
+      const parts = segmentsOf(path);
       const next = new Set(state.openFolders);
       let acc = "";
       for (const part of parts) {
@@ -155,6 +154,5 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
       return { openFolders: next };
     }),
 
-  resetTree: () =>
-    set({ treeNodes: [], isTreeLoaded: false, openFolders: new Set() }),
+  resetTree: () => set({ treeNodes: [], openFolders: new Set() }),
 }));

@@ -118,13 +118,14 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
       "root.md",
     ]);
   });
-  beforeEach(() => {
-    useVaultTreeStore.getState().resetTree();
-  });
 
 });
 
 describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
+  beforeEach(() => {
+    useVaultTreeStore.getState().resetTree();
+  });
+
   async function runWithPendingTransition(
     trigger: () => void,
     assert: () => void,

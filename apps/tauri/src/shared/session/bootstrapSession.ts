@@ -43,7 +43,5 @@ export function bootstrapSession(boot: BootResult): void {
   appEventBridge.setSession(boot.vault_path);
 
   // 7. Initialize open folders in vault tree store
-  if (boot.workspace?.treeExpandedFolders) {
-    useVaultTreeStore.getState().setOpenFolders(boot.workspace.treeExpandedFolders);
-  }
+  useVaultTreeStore.getState().setOpenFolders(boot.workspace?.treeExpandedFolders ?? []);
 }
