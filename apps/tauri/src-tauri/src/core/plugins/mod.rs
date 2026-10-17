@@ -182,6 +182,24 @@ pub fn plugins_dir(vault_path: &str) -> PathBuf {
     Path::new(vault_path).join(".basalt").join("plugins")
 }
 
+/// Wasmtime compilation-cache config (ADR-075 §6): one shared cache under the
+/// app cache dir, not per vault. Returns the config-file path when the file is
+/// in place; callers fall back to `PluginConfig::default()` when it is not.
+fn wasm_cache_config(app: &tauri::AppHandle) -> Option<PathBuf> {
+    use tauri::Manager;
+    let cache_dir = app.path().app_cache_dir().ok()?.join("wasm_cache");
+    std::fs::create_dir_all(&cache_dir).ok()?;
+    let config_path = cache_dir.join("wasmtime.toml");
+    if !config_path.exists() {
+        // Forward slashes keep the TOML basic string valid on Windows, where
+        // display() would emit backslash escapes.
+        let dir_toml = cache_dir.to_string_lossy().replace('\\', "/");
+        let toml = format!("[cache]\ndirectory = \"{dir_toml}\"\n");
+        std::fs::write(&config_path, toml).ok()?;
+    }
+    Some(config_path)
+}
+
 /// Severity-prefixed plugin log lines to the `tauri dev` terminal. Host crate
 /// noise (boot failures, per-plugin init results) is already prefixed with the
 /// plugin id; a `[plugin]` banner keeps it greppable while the app owns no log
@@ -237,7 +255,12 @@ static BOOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// store the result under its vault key. Runs on a blocking thread; the host
 /// slot's guard stays short (ports re-enter it from guest calls) — the long
 /// critical section is `BOOT_LOCK` above.
-fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) -> AppResult<()> {
+fn boot_blocking(
+    plugins: HostSlot,
+    vault_path: &str,
+    mut ports: PluginPorts,
+    cache_config_path: Option<PathBuf>,
+) -> AppResult<()> {
     ports.plugins = plugins.clone();
     // Held across the whole boot so a concurrent boot for the same vault waits
     // here and then takes the idempotency path below instead of compiling.
@@ -262,9 +285,13 @@ fn boot_blocking(plugins: HostSlot, vault_path: &str, mut ports: PluginPorts) ->
     let dir = plugins_dir(vault_path);
     std::fs::create_dir_all(&dir).map_err(AppError::from)?;
     let started = Instant::now();
+    let plugin_cfg = PluginConfig {
+        cache_config_path,
+        ..PluginConfig::default()
+    };
     let host = PluginHost::boot(
         Arc::new(build_context(&dir, vault_path, &ports)),
-        &PluginConfig::default(),
+        &plugin_cfg,
     )
     .map_err(AppError::from)?;
     eprintln!(
@@ -289,10 +316,11 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
     let plugins = state.plugins.clone();
     let vault_path = vault_path.to_string();
     let ports = PluginPorts::from_state(state);
+    let cache_config_path = state.app_handle.read().as_ref().and_then(wasm_cache_config);
     let _ = std::thread::Builder::new()
         .name("plugins-boot".into())
         .spawn(move || {
-            if let Err(e) = boot_blocking(plugins, &vault_path, ports) {
+            if let Err(e) = boot_blocking(plugins, &vault_path, ports, cache_config_path) {
                 eprintln!("[plugin] boot failed: {e}");
             }
         });
@@ -313,9 +341,12 @@ pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
         }
     };
     let ports = PluginPorts::from_state(state);
-    tauri::async_runtime::spawn_blocking(move || boot_blocking(slots, &vault_path, ports))
-        .await
-        .map_err(|e| AppError::Other(format!("plugin boot task panicked: {e}")))??;
+    let cache_config_path = state.app_handle.read().as_ref().and_then(wasm_cache_config);
+    tauri::async_runtime::spawn_blocking(move || {
+        boot_blocking(slots, &vault_path, ports, cache_config_path)
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("plugin boot task panicked: {e}")))??;
     Ok(())
 }
 

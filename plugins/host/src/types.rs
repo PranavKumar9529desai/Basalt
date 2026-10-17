@@ -474,6 +474,8 @@ pub struct PluginConfig {
     pub api_version: String,
     /// Enable on-disk compilation caching in wasmtime.
     pub cache_enabled: bool,
+    /// Explicit path to wasmtime cache configuration TOML file.
+    pub cache_config_path: Option<std::path::PathBuf>,
     /// Cap on each plugin's wasm linear memory (bytes). A component whose
     /// allocation exceeds this traps and is marked `Failed` (T18 vector 4).
     /// `0` = wasmtime default (4 GiB), no ceiling from this host.
@@ -489,6 +491,7 @@ impl Default for PluginConfig {
             app_version: CURRENT_BASALT_VERSION.to_string(),
             api_version: CURRENT_API_VERSION.to_string(),
             cache_enabled: true,
+            cache_config_path: None,
             max_wasm_memory_bytes: 64 * 1024 * 1024,
         }
     }

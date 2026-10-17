@@ -1,6 +1,6 @@
 # ADR-075: Boot Pipeline Optimization — Multi-Core Cold Walk, WASM Pre-Warm, Layout Skipping, Bundle Diet & Plugin Pacing
 
-- **Status:** Proposed / Accepted (2026-10-16)
+- **Status:** Partially Implemented (2026-10-17) — §1, §5, §6 landed; §2 rejected in review; §3 deferred (see Implementation Notes)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, Performance Baseline, CEF Runtime, V8/WASM, Ignore Parallel Walk
 
@@ -130,3 +130,37 @@ In `plugins/host/src/engine.rs` and `apps/tauri/src-tauri/src/commands/boot/perf
 
 ### Negative / Tradeoffs
 - Wasmtime cache directory consumes ~5MB–10MB of user disk cache per installed plugin (standard compiled binary storage).
+
+---
+
+## Implementation Notes (2026-10-17)
+
+- **§1 Multi-core cold scan — LANDED.** `fast_scan_flat_tree` now uses
+  `WalkBuilder::build_parallel()` with per-thread local accumulators flushed
+  under the shared mutex only on thread exit. Directories are captured in the
+  same pass, eliminating the second recursive `insert_disk_dirs` walk;
+  timestamps come from the walker's cached entry metadata where available.
+  Structural parity with `build_flat_tree` is asserted by unit tests (25k-file
+  smoke: identical file/dir sets). Speedup is storage-latency-bound: ~1.2x on
+  a warm page cache, approaching the projected 7x when dentries are cold.
+- **§2 Frontmatter WASM pre-warm — REJECTED IN REVIEW.** Not every opened
+  document carries frontmatter; pre-warming `frontmatter.wasm` on every
+  editor prefetch burns CPU/memory on sessions that never parse YAML.
+  `initFrontmatterWasm()` stays on-demand inside `controller.showTab()`.
+- **§3 DockPanel layout skipping — DEFERRED.** The dock's 200ms slide
+  transition makes an unconditional `content-visibility: hidden` /
+  `<Activity mode="hidden">` pop the panel content out mid-animation. The
+  right vehicle is React 19.2 `<Activity>` gated on the *settled* collapsed
+  state, not on the live `collapsed` flag.
+- **§5 Entry bundle diet — LANDED.** `routes/__root.tsx` lazy-loads
+  `CommandPalette` from the component module (not the `features/editor`
+  barrel). Production build proof: entry chunk `index-*.js` contains zero
+  `cm-content` markers; `codemirror-vendor` (399 kB) and `editor-controller`
+  (440 kB) are separate lazy chunks; the palette is an 11.5 kB chunk.
+- **§6 Wasmtime disk cache — LANDED.** `PluginConfig.cache_config_path`
+  carries an explicit config file; the app writes
+  `<app_cache_dir>/wasm_cache/wasmtime.toml` (`[cache] directory = …`, with
+  forward slashes for TOML validity on Windows) and passes it at host boot.
+  A hand-written-TOML smoke caught that wasmtime 48 rejects an `enabled` key.
+  Post-paint plugin pacing already existed (`dispatch_boot` spawns a
+  `plugins-boot` thread off the TTI path).

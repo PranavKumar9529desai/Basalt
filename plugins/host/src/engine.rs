@@ -92,7 +92,7 @@ impl EngineHost {
             cfg.epoch_interruption(true);
         }
         if config.cache_enabled {
-            if let Ok(cache) = wasmtime::Cache::from_file(None) {
+            if let Ok(cache) = wasmtime::Cache::from_file(config.cache_config_path.as_deref()) {
                 cfg.cache(Some(cache));
             }
         }
