@@ -248,24 +248,26 @@ pub fn start_fused_indexing(
             // mtime map to consult, so the INDEX is the authority on what is
             // stale — it is queried, not guessed at.
             // Must run AFTER ensure_search_installed rebuilds the SearchState.
-            let mut search_guard = search_arc.write();
-            if let Some(search) = &mut *search_guard {
-                let on_disk: std::collections::HashSet<&str> =
-                    paths.iter().map(String::as_str).collect();
-                let ghosts: Vec<String> = search
-                    .indexed_paths()
-                    .into_iter()
-                    .filter(|path| !on_disk.contains(path.as_str()))
-                    .collect();
-                for path in &ghosts {
-                    let _ = search.remove_document(path);
-                }
-                if !ghosts.is_empty() {
-                    let _ = search.commit();
-                    eprintln!(
-                        "[search] purged {} ghost doc(s) deleted while closed",
-                        ghosts.len()
-                    );
+            {
+                let mut search_guard = search_arc.write();
+                if let Some(search) = &mut *search_guard {
+                    let on_disk: std::collections::HashSet<&str> =
+                        paths.iter().map(String::as_str).collect();
+                    let ghosts: Vec<String> = search
+                        .indexed_paths()
+                        .into_iter()
+                        .filter(|path| !on_disk.contains(path.as_str()))
+                        .collect();
+                    for path in &ghosts {
+                        let _ = search.remove_document(path);
+                    }
+                    if !ghosts.is_empty() {
+                        let _ = search.commit();
+                        eprintln!(
+                            "[search] purged {} ghost doc(s) deleted while closed",
+                            ghosts.len()
+                        );
+                    }
                 }
             }
             if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
