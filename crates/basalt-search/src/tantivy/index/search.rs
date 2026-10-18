@@ -16,9 +16,9 @@ const MAX_MATCHES_PER_FILE: usize = 30;
 const CONTEXT_LINES: usize = 4;
 
 impl TantivyIndex {
-    /// Extract the stemmed root using the index's "basalt_text" tokenizer.
+    /// Extract the stemmed root using the index's "en_stem" tokenizer.
     fn stem_word(&self, word: &str) -> Option<String> {
-        let mut analyzer = self.index.tokenizers().get("basalt_text")?;
+        let mut analyzer = self.index.tokenizers().get("en_stem")?;
         let mut stream = analyzer.token_stream(word);
         if stream.advance() {
             let stemmed = stream.token().text.clone();

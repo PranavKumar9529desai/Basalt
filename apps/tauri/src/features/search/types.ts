@@ -75,10 +75,10 @@ export interface FileResult {
 export interface PreviewDeps {
   /** Parse YAML frontmatter into a typed model (the WASM-backed parser). */
   parseFrontmatter: (text: string) => FrontmatterModel | null;
-  /** Execute a DQL query for ```dql blocks (optional; skipped for read-only preview panes). */
-  runQuery?: (dql: string) => Promise<QueryResult>;
-  /** Execute a task query for ```tasks blocks (optional; skipped for read-only preview panes). */
-  runTasksQuery?: (query: TaskQuery) => Promise<QueryResult>;
+  /** Execute a DQL query for ```dql blocks. */
+  runQuery: (dql: string) => Promise<QueryResult>;
+  /** Execute a task query for ```tasks blocks (renders rows in preview/PDF). */
+  runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null. */
   resolveAsset: (target: string) => string | null;
   /** Render a saved drawing to SVG for `![[drawing]]` embeds, or null. */

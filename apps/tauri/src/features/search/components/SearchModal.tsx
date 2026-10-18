@@ -9,7 +9,11 @@ import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
-import type { PreviewDeps } from "../types";
+import type {
+  FileMatch,
+  LineMatch,
+  PreviewDeps,
+} from "../types";
 
 /** Centered placeholder for an empty pane. */
 function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
@@ -70,29 +74,30 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [activeQuery, setActiveQuery] = useState("");
-  // 1 card per matching file (deduplicated document list).
+  // Flatten matching lines directly into a virtualized model (25k-vault safe, 1:1 match index).
   const flatItems = useMemo(() => {
-    return searchResults.map((file, gi) => {
-      const primaryMatch = file.matches[0];
-      const extraMatchCount = file.matches.length > 1 ? file.matches.length - 1 : 0;
-      return {
-        file,
-        primaryMatch,
-        extraMatchCount,
-        gi,
-      };
-    });
+    const items: Array<{
+      file: FileMatch;
+      match: LineMatch;
+      gi: number;
+    }> = [];
+    let gi = 0;
+    for (const file of searchResults) {
+      for (const m of file.matches) {
+        items.push({ file, match: m, gi });
+        gi += 1;
+      }
+    }
+    return items;
   }, [searchResults]);
 
-  const selectedItem = flatItems[searchSelectedIndex];
-  const selectedFile = selectedItem?.file;
-  const selectedMatch = selectedItem?.primaryMatch;
+  const selectedMatch = flatItems[searchSelectedIndex];
 
-  const selectedViewType = selectedFile
-    ? selectedFile.leafKind && selectedFile.leafKind !== "markdown"
-      ? selectedFile.leafKind
-      : (viewRegistry.viewTypeForPath(selectedFile.path) ??
-        selectedFile.leafKind ??
+  const selectedViewType = selectedMatch
+    ? selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
+      ? selectedMatch.file.leafKind
+      : (viewRegistry.viewTypeForPath(selectedMatch.file.path) ??
+        selectedMatch.file.leafKind ??
         "markdown")
     : "markdown";
   const customPreview = previewRegistry.get(selectedViewType);
@@ -110,16 +115,32 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     }
   }, [searchSelectedIndex, flatItems.length, virtualizer]);
 
-  // Immediate preview load with zero artificial debouncing.
-  // PreviewGuard in store.ts drops superseded responses.
+  const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
+    undefined,
+  );
+
   useEffect(() => {
-    const targetPath = selectedFile?.path;
+    const targetPath = selectedMatch?.file.path;
     if (!targetPath) return;
 
     if (previewPath === targetPath && previewText !== null) return;
 
-    void loadPreview(targetPath);
-  }, [selectedFile?.path, previewPath, previewText, loadPreview]);
+    const isCached =
+      useSearchStore.getState().previewCache[targetPath] !== undefined;
+    if (isCached) {
+      void loadPreview(targetPath);
+      return;
+    }
+
+    clearTimeout(previewDebounceRef.current);
+    previewDebounceRef.current = setTimeout(() => {
+      void loadPreview(targetPath);
+    }, 70);
+
+    return () => {
+      clearTimeout(previewDebounceRef.current);
+    };
+  }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 
   useEffect(() => {
     if (isSearchOpen) {
@@ -150,14 +171,14 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
 
   const openSelected = useCallback(
     (split = false) => {
-      if (!selectedFile) return;
-      onOpen(selectedFile.path, {
-        line: selectedMatch?.lineNumber ?? 1,
+      if (!selectedMatch) return;
+      onOpen(selectedMatch.file.path, {
+        line: selectedMatch.match.lineNumber,
         split,
       });
       closeSearch();
     },
-    [selectedFile, selectedMatch, onOpen, closeSearch],
+    [selectedMatch, onOpen, closeSearch],
   );
 
   // Stable row handler passed to memoized rows
@@ -289,10 +310,9 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                   const item = flatItems[vi.index];
                   return (
                     <MatchRow
-                      key={item.file.path}
+                      key={`${item.file.path}:${item.match.lineNumber}`}
                       file={item.file}
-                      match={item.primaryMatch}
-                      extraMatchCount={item.extraMatchCount}
+                      match={item.match}
                       selected={item.gi === searchSelectedIndex}
                       top={vi.start}
                       optionId={`search-result-${item.gi}`}
@@ -309,16 +329,16 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             {/* Preview Header Bar with breadcrumbs and action buttons */}
             <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
               <div className="flex items-center gap-1.5 text-[12px] text-[var(--sat-text-muted)] truncate min-w-0">
-                {selectedFile && (
+                {selectedMatch && (
                   <LeafIcon
-                    path={selectedFile.path}
-                    leafKind={selectedFile.leafKind}
+                    path={selectedMatch.file.path}
+                    leafKind={selectedMatch.file.leafKind}
                     className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
                   />
                 )}
                 <span className="truncate">
-                  {selectedFile
-                    ? selectedFile.path
+                  {selectedMatch
+                    ? selectedMatch.file.path
                         .replace(/\.md$/, "")
                         .split("/")
                         .join(" / ")
@@ -366,13 +386,13 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                   icon={<IconFileSearch className="size-8" />}
                   text={previewError}
                 />
-              ) : !selectedFile ? (
+              ) : !selectedMatch ? (
                 <EmptyPane
                   icon={<IconFileSearch className="size-8" />}
-                  text="Select a note to preview"
+                  text="Select a match to preview"
                 />
               ) : isPreviewLoading ||
-                previewPath !== selectedFile.path ||
+                previewPath !== selectedMatch.file.path ||
                 previewText === null ? (
                 <EmptyPane
                   icon={<IconFileSearch className="size-8" />}
@@ -390,20 +410,20 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                       }
                     >
                       <customPreview.component
-                        key={selectedFile.path}
-                        path={selectedFile.path}
+                        key={selectedMatch.file.path}
+                        path={selectedMatch.file.path}
                         query={inputRef.current?.value ?? ""}
-                        matchLine={selectedMatch?.lineNumber ?? 1}
-                        matchText={selectedMatch?.text ?? ""}
+                        matchLine={selectedMatch.match.lineNumber}
+                        matchText={selectedMatch.match.text}
                         rawContent={previewText}
                       />
                     </Suspense>
                   ) : (
                     <PreviewView
                       text={previewText}
-                      path={selectedFile.path}
-                      matchLine={selectedMatch?.lineNumber ?? 1}
-                      highlights={selectedMatch?.highlights ?? []}
+                      path={selectedMatch.file.path}
+                      matchLine={selectedMatch.match.lineNumber}
+                      highlights={selectedMatch.match.highlights}
                       deps={previewDeps}
                     />
                   )}

@@ -20,23 +20,10 @@ pub struct SchemaFields {
     pub tags: Field,
     pub leaf_kind: Field,
 }
-/// Algolia / Meilisearch dynamic typo tolerance rule:
-/// - 1 to 4 chars (e.g. "cr", "arc", "rust"): 0 typos allowed (strict prefix matching).
-///   Prevents 2-letter queries from matching half the dictionary.
-/// - 5 to 8 chars (e.g. "cropia", "fastapi"): 1 typo allowed (Levenshtein distance 1).
-/// - 9+ chars (e.g. "architecture"): 2 typos allowed (Levenshtein distance 2).
-#[inline]
-pub fn typo_distance_for_word(word_len: usize) -> u8 {
-    match word_len {
-        0..=4 => 0,
-        5..=8 => 1,
-        _ => 2,
-    }
-}
 
 /// Build multi-tiered clauses for a single full-text query word:
 /// - Tier 1: Exact whole-term matches on title and body (elevated boost)
-/// - Tier 2: Search-as-you-type prefix match (with typo tolerance scaled to word length)
+/// - Tier 2: Search-as-you-type prefix match (with typo tolerance for 4+ char words)
 /// - Tier 3: Stemmed variant fallback
 pub fn build_word_clauses(
     fields: SchemaFields,
@@ -104,8 +91,9 @@ pub fn build_word_clauses(
         ));
 
         // TIER 2: Search-as-you-type prefix match
-        // Dynamic typo tolerance: 1-4 chars = 0 typos; 5-8 chars = 1 typo; 9+ chars = 2 typos.
-        let dist = typo_distance_for_word(word.chars().count());
+        // Typo tolerance: 4+ char words get edit distance 1 (e.g. "borow" -> "borrow")
+        let dist = if word.chars().count() >= 4 { 1 } else { 0 };
+
         field_clauses.push((
             Occur::Should,
             Box::new(BoostQuery::new(
@@ -217,7 +205,7 @@ pub fn build_tag_clauses(
                 IndexRecordOption::WithFreqsAndPositions,
             ))
         } else {
-            let dist = typo_distance_for_word(tag.chars().count());
+            let dist = if tag.chars().count() >= 4 { 1 } else { 0 };
             Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true))
         };
         clauses.push((Occur::Must, tag_q));

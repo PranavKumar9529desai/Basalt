@@ -12,8 +12,10 @@
  * stable module fn and the rest are stable callbacks, so the bag identity is
  * stable across renders.
  */
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMemo } from "react";
+import type { QueryResult, TaskQuery } from "@workspace/editor";
 import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../features/editor";
 import type { PreviewDeps } from "../features/search";
@@ -26,10 +28,15 @@ export function usePreviewDeps(
   return useMemo<PreviewDeps>(
     () => ({
       parseFrontmatter,
-      // Skip live database query execution in read-only preview panes (packages/editor/src/editor-groups.ts:142).
-      // Renders ```dql and ```tasks blocks as fast, clean syntax-highlighted code fences without IPC blocking.
-      runQuery: undefined,
-      runTasksQuery: undefined,
+      runQuery: (dql: string) =>
+        invoke<QueryResult>("run_query", {
+          dql,
+          path: "",
+        }),
+      runTasksQuery: (query: TaskQuery) =>
+        invoke<QueryResult>("get_tasks", {
+          query,
+        }),
       resolveAsset: viewServices.resolveAsset ?? (() => null),
       getDrawingSvg: viewServices.getDrawingSvg,
       onOpenLink: (name: string) => {

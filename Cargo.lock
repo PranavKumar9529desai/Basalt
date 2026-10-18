@@ -487,6 +487,7 @@ dependencies = [
  "nucleo-matcher",
  "regex",
  "serde",
+ "serde_json",
  "tantivy",
  "tempfile",
  "thiserror 2.0.20",

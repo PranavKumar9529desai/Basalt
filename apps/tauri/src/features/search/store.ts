@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import {
   canCreateSwitcher,
+  countMatches,
   createSeqGuard,
   openFileForPreview,
   searchContent,
@@ -210,7 +211,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       fetch: (q) => searchContent(q, 20, get().searchOptions),
       selection: {
         field: "searchSelectedIndex",
-        count: (s) => s.searchResults.length,
+        count: (s) => countMatches(s.searchResults),
         mode: "cycle",
       },
       onSkip: () => ({
@@ -355,7 +356,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       });
       try {
         const text = await openFileForPreview(path);
-        // Cache the text even if superseded so subsequent visits hit in-memory cache instantly
+        if (!previewGuard.isCurrent(seq)) return;
         set((s) => {
           const keys = Object.keys(s.previewCache);
           const nextCache =
@@ -365,15 +366,12 @@ export const useSearchStore = create<SearchStore>((set, get) => {
                 )
               : { ...s.previewCache };
           nextCache[path] = text;
-          return { previewCache: nextCache };
-        });
-
-        if (!previewGuard.isCurrent(seq)) return;
-        set({
-          previewPath: path,
-          previewText: text,
-          isPreviewLoading: false,
-          previewError: null,
+          return {
+            previewCache: nextCache,
+            previewPath: path,
+            previewText: text,
+            isPreviewLoading: false,
+          };
         });
       } catch (err) {
         if (!previewGuard.isCurrent(seq)) return;

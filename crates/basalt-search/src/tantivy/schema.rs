@@ -13,7 +13,7 @@ pub fn build_schema() -> (
     let stored_text = TextOptions::default()
         .set_indexing_options(
             TextFieldIndexing::default()
-                .set_tokenizer("basalt_text")
+                .set_tokenizer("en_stem")
                 .set_index_option(IndexRecordOption::WithFreqsAndPositions),
         )
         .set_stored();
