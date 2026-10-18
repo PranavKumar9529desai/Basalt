@@ -45,7 +45,7 @@ function GuidelineLinesInner({
             y1={0}
             x2={screenX}
             y2="100%"
-            stroke="var(--sat-accent-primary, #6366f1)"
+            stroke="var(--sat-accent-primary)"
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />
@@ -60,7 +60,7 @@ function GuidelineLinesInner({
             y1={screenY}
             x2="100%"
             y2={screenY}
-            stroke="var(--sat-accent-primary, #6366f1)"
+            stroke="var(--sat-accent-primary)"
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />

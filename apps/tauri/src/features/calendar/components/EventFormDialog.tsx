@@ -4,6 +4,7 @@
  */
 
 import { Button } from "@workspace/ui/components/ui/button";
+import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -43,10 +44,10 @@ export const EMPTY_FORM: EventFormState = {
 /** Event chips paint `--sat-*` tokens, never raw hex (ADR-001). */
 export const EVENT_COLORS: { id: string; label: string; token: string }[] = [
   { id: "accent", label: "Accent", token: "var(--sat-accent-primary)" },
-  { id: "teal", label: "Teal", token: "var(--sat-state-success, #3ba55c)" },
-  { id: "rose", label: "Rose", token: "var(--sat-state-danger, #d9534f)" },
-  { id: "amber", label: "Amber", token: "var(--sat-state-warning, #d9a441)" },
-  { id: "violet", label: "Violet", token: "var(--sat-state-info, #8b7fd4)" },
+  { id: "teal", label: "Teal", token: "var(--sat-state-success)" },
+  { id: "rose", label: "Rose", token: "var(--sat-state-danger)" },
+  { id: "amber", label: "Amber", token: "var(--sat-state-warning)" },
+  { id: "violet", label: "Violet", token: "var(--sat-state-info)" },
 ];
 
 export interface EventFormDialogProps {
@@ -103,14 +104,15 @@ export function EventFormDialog({
             }
           />
           <div className="event-calendar-row">
-            <input
+            <Checkbox.Root
               id="event-allday"
-              type="checkbox"
               checked={form.allDay}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, allDay: e.target.checked }))
+              onCheckedChange={(checked: boolean) =>
+                setForm((f) => ({ ...f, allDay: checked }))
               }
-            />
+            >
+              <Checkbox.Indicator />
+            </Checkbox.Root>
             <Label htmlFor="event-allday">All day</Label>
           </div>
           <Label>Color</Label>

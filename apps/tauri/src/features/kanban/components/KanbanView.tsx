@@ -38,7 +38,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
 
   if (!isLoaded) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--sat-surface-1,#121110)] text-[13px] text-[var(--sat-text-secondary)]">
+      <div className="flex h-full items-center justify-center bg-[var(--sat-surface-1)] text-[13px] text-[var(--sat-text-secondary)]">
         Loading board…
       </div>
     );
@@ -46,7 +46,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
 
   if (!board) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--sat-surface-1,#121110)] text-[13px] text-[var(--sat-text-secondary)]">
+      <div className="flex h-full items-center justify-center bg-[var(--sat-surface-1)] text-[13px] text-[var(--sat-text-secondary)]">
         This note is not a kanban board.
       </div>
     );
@@ -100,7 +100,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[var(--sat-surface-1,#121110)]">
+    <div className="relative flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]">
       <div className="min-h-0 flex-1">
         <Board
           board={board}

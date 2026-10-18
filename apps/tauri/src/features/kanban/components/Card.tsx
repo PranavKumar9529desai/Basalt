@@ -81,8 +81,8 @@ export function Card({
       {...listeners}
       style={{ transform: transformString(transform), transition }}
       className={cn(
-        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-primary)] hover:shadow-md active:cursor-grabbing",
-        done && "bg-[var(--sat-surface-2,#171512)]",
+        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-primary)] hover:shadow-md active:cursor-grabbing",
+        done && "bg-[var(--sat-surface-2)]",
         isDragging && "opacity-40 saturate-50",
         isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}
@@ -157,7 +157,7 @@ export function Card({
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary,#2563eb)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary,#2563eb)]"
+                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>

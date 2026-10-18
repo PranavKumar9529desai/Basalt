@@ -17,7 +17,7 @@ function CardHandlesInner({ borderColor, selected }: CardHandlesProps) {
   const highlightColor =
     borderColor && borderColor !== "var(--sat-layout-border)"
       ? borderColor
-      : "var(--sat-accent-primary, #6366f1)";
+      : "var(--sat-accent-primary)";
 
   return (
     <>

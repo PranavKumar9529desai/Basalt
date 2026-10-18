@@ -114,17 +114,17 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           connectionMode={ConnectionMode.Loose}
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{
-            stroke: "var(--sat-accent-primary, #6366f1)",
+            stroke: "var(--sat-accent-primary)",
             strokeWidth: 2,
           }}
           defaultEdgeOptions={{
             type: "bezier",
             markerEnd: {
               type: MarkerType.ArrowClosed,
-              color: "var(--sat-accent-primary, #6366f1)",
+              color: "var(--sat-accent-primary)",
             },
             style: {
-              stroke: "var(--sat-accent-primary, #6366f1)",
+              stroke: "var(--sat-accent-primary)",
               strokeWidth: 2,
             },
           }}

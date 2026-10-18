@@ -26,7 +26,7 @@ export function KanbanArchive({
   const count = cardCount(archive.entries);
 
   return (
-    <div className="shrink-0 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)]">
+    <div className="shrink-0 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
       <Button
         type="button"
         variant="ghost"

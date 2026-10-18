@@ -86,7 +86,7 @@ export function Board({
   return (
     <div
       ref={scrollRef}
-      className="h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-1,#121110)]"
+      className="h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-1)]"
     >
       <DndContext sensors={dnd.sensors} {...dnd.dndProps}>
         <SortableContext

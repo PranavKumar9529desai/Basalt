@@ -42,7 +42,7 @@ export function Host({ initialState, onReady, className = "" }: HostProps) {
 
   return (
     <div
-      className={`flex h-full min-h-0 w-full flex-col bg-[var(--sat-editor-background,#0f172a)] ${className}`}
+      className={`flex h-full min-h-0 w-full flex-col bg-[var(--sat-editor-background)] ${className}`}
     >
       <div
         ref={parentRef}

@@ -45,7 +45,7 @@ const CANVAS_CARD_THEME = EditorView.theme({
     lineHeight: "1.5",
   },
   ".cm-cursor": {
-    borderLeftColor: "var(--sat-accent-primary, #6366f1)",
+    borderLeftColor: "var(--sat-accent-primary)",
   },
 });
 

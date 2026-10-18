@@ -36,7 +36,7 @@ function CanvasEdgeInner({
     (style?.stroke as string) ||
     (data?.color
       ? resolveCanvasColor(data.color as string)
-      : "var(--sat-accent-primary, #6366f1)");
+      : "var(--sat-accent-primary)");
 
   return (
     <>

@@ -68,7 +68,7 @@ export function AddLane({ onAdd, laneWidth }: AddLaneProps) {
           }
         }}
         onBlur={commit}
-        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)] text-[13px] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
+        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] text-[13px] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
       />
     </div>
   );

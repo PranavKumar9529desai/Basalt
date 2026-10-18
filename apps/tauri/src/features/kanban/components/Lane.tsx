@@ -82,7 +82,7 @@ export function Lane({
         transition,
       }}
       className={cn(
-        "group flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1,#121110)]",
+        "group flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]",
         isDragging && "relative z-10 opacity-40",
         isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
       )}

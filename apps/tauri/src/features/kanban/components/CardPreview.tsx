@@ -21,7 +21,7 @@ export function CardPreview({ card, hideDates, hideTags }: CardPreviewProps) {
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
   return (
-    <div className="w-64 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2,#1e1c1a)] px-2.5 py-2 shadow-xl">
+    <div className="w-64 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-2 shadow-xl">
       <div className="flex items-start gap-2">
         <span
           aria-hidden="true"
@@ -62,7 +62,7 @@ export function CardPreview({ card, hideDates, hideTags }: CardPreviewProps) {
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary,#2563eb)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary,#2563eb)]"
+                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px text-[11px] text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>
