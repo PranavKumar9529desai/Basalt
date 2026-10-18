@@ -103,6 +103,28 @@ use commands::{
 use commands::copy_attachment_from_path;
 use tauri_runtime_cef::WebviewWindowBuilderCefExt;
 
+
+#[cfg(debug_assertions)]
+fn start_deadlock_detector() -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("deadlock-detector".into())
+        .spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let deadlocks = parking_lot::deadlock::check_deadlock();
+            if !deadlocks.is_empty() {
+                eprintln!("!!! DEADLOCK DETECTED ({} thread cycles) !!!", deadlocks.len());
+                for (i, threads) in deadlocks.iter().enumerate() {
+                    eprintln!("Deadlock #{i}:");
+                    for t in threads {
+                        eprintln!("  Thread ID: {:?}", t.thread_id());
+                        eprintln!("{:#?}", t.backtrace());
+                    }
+                }
+                panic!("Application aborted due to deadlock detection");
+            }
+        })?;
+    Ok(())
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Anchor the spawn clock before any platform init so every `rust:*` mark
@@ -319,26 +341,7 @@ pub fn run() {
                     .spawn(move || commands::boot::run_preboot(handle))?;
             }
             #[cfg(debug_assertions)]
-            {
-                std::thread::Builder::new()
-                    .name("deadlock-detector".into())
-                    .spawn(|| loop {
-                        std::thread::sleep(std::time::Duration::from_secs(3));
-                        let deadlocks = parking_lot::deadlock::check_deadlock();
-                        if !deadlocks.is_empty() {
-                            eprintln!("!!! DEADLOCK DETECTED ({} thread cycles) !!!", deadlocks.len());
-                            for (i, threads) in deadlocks.iter().enumerate() {
-                                eprintln!("Deadlock #{i}:");
-                                for t in threads {
-                                    eprintln!("  Thread ID: {:?}", t.thread_id());
-                                    eprintln!("{:#?}", t.backtrace());
-                                }
-                            }
-                            panic!("Application aborted due to deadlock detection");
-                        }
-                    })
-                    .expect("failed to spawn deadlock detector thread");
-            }
+            start_deadlock_detector()?;
             let _ = SETUP_EXIT.set(std::time::Instant::now());
             Ok(())
         })
