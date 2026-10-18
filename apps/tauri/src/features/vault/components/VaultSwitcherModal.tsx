@@ -16,16 +16,12 @@ export interface VaultSwitcherModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentVaultPath?: string;
-  onSwitchVault?: (path: string) => Promise<boolean>;
-  onOpenFolder?: () => Promise<boolean>;
 }
 
 export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
   open,
   onOpenChange,
   currentVaultPath,
-  onSwitchVault,
-  onOpenFolder,
 }) => {
   const {
     vaults,
@@ -40,21 +36,13 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
       onOpenChange(false);
       return;
     }
-    onOpenChange(false);
-    if (onSwitchVault) {
-      await onSwitchVault(path);
-    } else {
-      await switchVault(path);
-    }
+    const ok = await switchVault(path);
+    if (ok) onOpenChange(false);
   };
 
   const handleOpenFolder = async () => {
-    onOpenChange(false);
-    if (onOpenFolder) {
-      await onOpenFolder();
-    } else {
-      await openFolderDialog();
-    }
+    const ok = await openFolderDialog();
+    if (ok) onOpenChange(false);
   };
 
   const handleRemove = async (e: React.MouseEvent, id: string) => {

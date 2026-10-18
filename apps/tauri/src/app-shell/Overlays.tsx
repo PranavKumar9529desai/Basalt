@@ -27,12 +27,7 @@ import {
 import { IndexingProgressToast, useVaultModalStore } from "../features/vault";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
-import {
-  CommunityPluginProvider,
-  pickAndSwitchVault,
-  switchVaultWithTransition,
-  useAppContext,
-} from "../shared";
+import { CommunityPluginProvider, useAppContext } from "../shared";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
@@ -284,8 +279,6 @@ export function Overlays({
             open={isVaultSwitcherOpen}
             onOpenChange={closeVaultSwitcher}
             currentVaultPath={vaultPath}
-            onSwitchVault={switchVaultWithTransition}
-            onOpenFolder={pickAndSwitchVault}
           />
         )}
       </Suspense>

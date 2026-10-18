@@ -11,8 +11,7 @@ import { useEffect } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
-import { VaultTransitionOverlay } from "@workspace/ui/components/vault-transition";
-import { AppProvider, pickAndSwitchVault, useVaultTransitionStore } from "../shared";
+import { AppProvider } from "../shared";
 import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { scheduleDeferredPreloads } from "./deferred";
@@ -80,13 +79,11 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
     };
   }, [boot]);
 
-  const isSwitchingVault = useVaultTransitionStore((s) => s.isSwitching);
-  const switchingVaultName = useVaultTransitionStore((s) => s.vaultName);
-
   const mutations = useVaultMutations();
   const {
     isIndexing,
     status,
+    pickAndSetVault,
     createNewVault,
     getDefaultVaultParent,
     pickVaultParent,
@@ -94,38 +91,26 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
 
   if (!boot || !boot.vault_path) {
     return (
-      <>
-        <VaultSplash
-          isIndexing={isIndexing}
-          status={status}
-          onOpenVault={pickAndSwitchVault}
-          onCreateVaultSubmit={createNewVault}
-          onPickParentPath={pickVaultParent}
-          getDefaultParentPath={getDefaultVaultParent}
-        />
-        <VaultTransitionOverlay
-          isOpen={isSwitchingVault}
-          vaultName={switchingVaultName}
-        />
-      </>
+      <VaultSplash
+        isIndexing={isIndexing}
+        status={status}
+        onOpenVault={pickAndSetVault}
+        onCreateVaultSubmit={createNewVault}
+        onPickParentPath={pickVaultParent}
+        getDefaultParentPath={getDefaultVaultParent}
+      />
     );
   }
 
   return (
-    <>
-      <AppProvider
-        key={boot.vault_path}
-        vaultPath={boot.vault_path}
-        initialTree={boot.tree ?? EMPTY_TREE}
-        initialOpenFolders={boot.workspace?.treeExpandedFolders}
-        mutations={mutations}
-      >
-        <WorkspaceLayout />
-      </AppProvider>
-      <VaultTransitionOverlay
-        isOpen={isSwitchingVault}
-        vaultName={switchingVaultName}
-      />
-    </>
+    <AppProvider
+      key={boot.vault_path}
+      vaultPath={boot.vault_path}
+      initialTree={boot.tree ?? EMPTY_TREE}
+      initialOpenFolders={boot.workspace?.treeExpandedFolders}
+      mutations={mutations}
+    >
+      <WorkspaceLayout />
+    </AppProvider>
   );
 }
