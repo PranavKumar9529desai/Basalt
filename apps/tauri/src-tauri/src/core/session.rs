@@ -57,34 +57,6 @@ impl VaultSession {
         }
     }
 
-    /// Executes `f` with shared read access to SearchState, guaranteeing lock release on scope exit.
-    #[inline]
-    pub(crate) fn with_search<R>(&self, f: impl FnOnce(&Option<SearchState>) -> R) -> R {
-        let guard = self.search.read();
-        f(&*guard)
-    }
-
-    /// Executes `f` with exclusive write access to SearchState, guaranteeing lock release on scope exit.
-    #[inline]
-    pub(crate) fn with_search_mut<R>(&self, f: impl FnOnce(&mut Option<SearchState>) -> R) -> R {
-        let mut guard = self.search.write();
-        f(&mut *guard)
-    }
-
-    /// Executes `f` with shared read access to Vault, guaranteeing lock release on scope exit.
-    #[inline]
-    pub(crate) fn with_vault<R>(&self, f: impl FnOnce(&Vault) -> R) -> R {
-        let guard = self.vault.read();
-        f(&*guard)
-    }
-
-    /// Executes `f` with exclusive write access to Vault, guaranteeing lock release on scope exit.
-    #[inline]
-    pub(crate) fn with_vault_mut<R>(&self, f: impl FnOnce(&mut Vault) -> R) -> R {
-        let mut guard = self.vault.write();
-        f(&mut *guard)
-    }
-
     #[inline]
     pub fn next_file_search_seq(&self) -> u64 {
         self.file_search_seq.fetch_add(1, Ordering::Relaxed) + 1

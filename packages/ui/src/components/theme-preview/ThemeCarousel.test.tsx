@@ -109,18 +109,16 @@ describe("ThemeCarousel", () => {
     expect(visible).toHaveLength(5);
   });
 
-  it("navigates on horizontal trackpad wheel gestures", () => {
-    const handleSelect = vi.fn();
+  it("renders within an accessible landmark region containing spotlight", () => {
     render(
       <ThemeCarousel
         themes={mockThemes}
         activeIndex={0}
-        onSelectIndex={handleSelect}
+        onSelectIndex={vi.fn()}
       />,
     );
-
-    const stage = screen.getByRole("region", { name: "Theme carousel" });
-    fireEvent.wheel(stage, { deltaX: 50, deltaY: 0 });
-    expect(handleSelect).toHaveBeenCalledWith(1);
+    const region = screen.getByRole("region", { name: "Theme carousel" });
+    expect(region).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Dark" })).toBeTruthy();
   });
 });

@@ -25,7 +25,7 @@ export interface UseThemePickerNavigationOptions {
  * already slower than this floor.
  */
 export const REPEAT_STEP_INTERVAL_MS = 120;
-
+export const WHEEL_STEP_THRESHOLD_PX = 30;
 /**
  * useThemePickerNavigation — Keyboard & gesture input engine for the Theme Carousel (T4).
  *
@@ -50,6 +50,7 @@ export function useThemePickerNavigation({
   wrap = true,
 }: UseThemePickerNavigationOptions): void {
   const lastStepAtRef = useRef(0);
+  const wheelAccumulatorRef = useRef(0);
   const optionsRef = useRef({
     themes,
     activeIndex,
@@ -169,13 +170,55 @@ export function useThemePickerNavigation({
     }
   }, []);
 
+  const onWheel = useCallback((e: WheelEvent) => {
+    // Only respond to horizontal gestures where horizontal delta dominates.
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Math.abs(e.deltaX) < 6) {
+      return;
+    }
+
+    const now = performance.now();
+    if (now - lastStepAtRef.current < REPEAT_STEP_INTERVAL_MS) {
+      return;
+    }
+
+    wheelAccumulatorRef.current += e.deltaX;
+    if (Math.abs(wheelAccumulatorRef.current) < WHEEL_STEP_THRESHOLD_PX) {
+      return;
+    }
+
+    const {
+      themes: currentThemes,
+      activeIndex: currentActiveIndex,
+      onSelectIndex: handleSelect,
+      wrap: shouldWrap,
+    } = optionsRef.current;
+
+    const count = currentThemes.length;
+    if (count <= 1) return;
+
+    const direction = wheelAccumulatorRef.current > 0 ? 1 : -1;
+    wheelAccumulatorRef.current = 0;
+    lastStepAtRef.current = now;
+
+    let targetIndex = currentActiveIndex + direction;
+    if (shouldWrap) {
+      targetIndex = (targetIndex + count) % count;
+    } else {
+      targetIndex = Math.max(0, Math.min(count - 1, targetIndex));
+    }
+
+    if (targetIndex !== currentActiveIndex) {
+      handleSelect(targetIndex);
+    }
+  }, []);
+
   useEffect(() => {
     if (!enabled) return;
-
-    const listener = (e: KeyboardEvent) => onKeyDown(e);
-    window.addEventListener("keydown", listener, { capture: true });
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
     return () => {
-      window.removeEventListener("keydown", listener, { capture: true });
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("wheel", onWheel);
     };
-  }, [enabled, onKeyDown]);
+  }, [enabled, onKeyDown, onWheel]);
 }
