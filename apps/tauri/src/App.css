@@ -50,3 +50,10 @@
 [data-platform="macos"] .sat-header-band {
   padding-left: 78px;
 }
+
+/* Native View Transitions (theme change wipe): disable cross-fade so clip-path animates smoothly */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

@@ -301,10 +301,52 @@ export function runThemeTransition(
   if (modalEl) {
     modalEl.style.display = "none";
   }
+  if (supportsReducedMotion) {
+    onComplete();
+    return;
+  }
 
+  // 1. Native Chromium CEF View Transitions API (Zero DOM cloning)
+  type ViewTransitionDoc = Document & {
+    startViewTransition?: (callback: () => Promise<void> | void) => {
+      ready?: Promise<void>;
+      finished?: Promise<void>;
+    };
+  };
+  const vtDoc =
+    typeof document !== "undefined"
+      ? (document as unknown as ViewTransitionDoc)
+      : null;
+  if (vtDoc && typeof vtDoc.startViewTransition === "function") {
+    try {
+      if (shape === "circle") {
+        triggerCircularThemeReveal(themeId, { x, y });
+      }
+      const transition = vtDoc.startViewTransition(() => {
+        onComplete();
+      });
+      transition.ready
+        ?.then(() => {
+          document.documentElement.animate(
+            [{ clipPath: startClip }, { clipPath: endClip }],
+            {
+              duration,
+              easing,
+              pseudoElement: "::view-transition-new(root)",
+            },
+          );
+        })
+        .catch(() => {});
+      return;
+    } catch {
+      onComplete();
+      return;
+    }
+  }
+
+  // 2. DOM-cloning Fallback (for environments without startViewTransition, e.g. jsdom)
   if (supportsAnimate && rootEl) {
     try {
-      // Clone the live workspace in its current state (safe DOM snapshot without WebKitGTK ViewTransition freezes).
       const clone = rootEl.cloneNode(true) as HTMLElement;
       clone.id = "basalt-theme-reveal-clone";
       applyThemeAttributes(clone, themeId);
