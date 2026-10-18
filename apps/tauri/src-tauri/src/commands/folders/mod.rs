@@ -71,6 +71,14 @@ pub fn create_folder(
 
     relative_vault_path(&folder_path, &vault_root)
 }
+fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) -> bool {
+    if abs.is_dir() {
+        return true;
+    }
+    let prefix = format!("{rel}/");
+    vault.note_paths().iter().any(|p| p.starts_with(&prefix))
+        || vault.asset_index.all().iter().any(|a| a.path.starts_with(&prefix))
+}
 
 #[tauri::command]
 pub fn delete_file(path: String, state: State<AppState>) -> AppResult<()> {
@@ -106,7 +114,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
         let vault = session.vault.read();
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;
-            let is_dir = abs.is_dir() || !vault.paths_under(&rel).is_empty();
+            let is_dir = is_target_dir(abs, &rel, &vault);
             let mut note_paths = if is_dir {
                 vault.paths_under(&rel)
             } else if abs.extension().and_then(|ext| ext.to_str()) == Some("md") {
@@ -145,7 +153,8 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
     }
     if !deleted_notes.is_empty() {
         if let Some(db) = state.current_workspace_db() {
-            let _ = db.record_deleted_files(&deleted_notes);
+            db.record_deleted_files(&deleted_notes)
+                .map_err(|error| AppError::Other(error.to_string()))?;
         }
     }
     if !self_write_paths.is_empty() {
@@ -156,10 +165,15 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
     delete_order.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
     for abs in &delete_order {
         if abs.symlink_metadata().is_ok() {
-            if abs.is_dir() {
-                let _ = std::fs::remove_dir_all(abs);
+            let res = if abs.is_dir() {
+                std::fs::remove_dir_all(abs)
             } else {
-                let _ = std::fs::remove_file(abs);
+                std::fs::remove_file(abs)
+            };
+            if let Err(e) = res {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(AppError::Io(format!("failed to delete '{}': {e}", abs.display())));
+                }
             }
         }
     }
@@ -170,7 +184,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
 
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;
-            if abs.is_dir() || !vault.paths_under(&rel).is_empty() {
+            if is_target_dir(abs, &rel, &vault) {
                 for path in vault.paths_under(&rel) {
                     vault.remove_note(&path);
                 }

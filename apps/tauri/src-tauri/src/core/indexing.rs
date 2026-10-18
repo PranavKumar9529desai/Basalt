@@ -634,12 +634,20 @@ pub fn start_background_mtime_sync(
                     }
                 }
             }
-            if !stale_paths.is_empty() || has_deletions {
+            if (!stale_paths.is_empty() || has_deletions)
+                && !is_cancelled.load(Ordering::Relaxed)
+                && token.is_current()
+                && session_token.is_current()
+            {
                 let state = app_handle.state::<AppState>();
                 crate::app_state::republish_tree_cache(&state, &vault_path);
             }
 
-            if !tantivy_paths.is_empty() || has_deletions {
+            if (!tantivy_paths.is_empty() || has_deletions)
+                && !is_cancelled.load(Ordering::Relaxed)
+                && token.is_current()
+                && session_token.is_current()
+            {
                 let _ = app_handle.emit(
                     "vault://indexing-complete",
                     IndexingCompletePayload {
