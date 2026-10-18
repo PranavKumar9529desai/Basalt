@@ -7,7 +7,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() {
     #[cfg(debug_assertions)]
     {
-        // Guardrail 1: Background deadlock detector in debug builds
+        // Background deadlock detector in debug builds
         std::thread::Builder::new()
             .name("deadlock-detector".into())
             .spawn(|| loop {

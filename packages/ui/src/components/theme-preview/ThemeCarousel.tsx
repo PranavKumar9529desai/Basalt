@@ -1,5 +1,6 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { useMemo } from "react";
+import { Badge } from "../ui/badge";
 import { ThemePreviewCard } from "./ThemePreviewCard";
 
 export interface ThemeCarouselProps {
@@ -92,7 +93,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     <div
       className={`relative w-full flex flex-col items-center justify-center select-none overflow-visible py-4 ${className}`}
     >
-      {/* ── 3D Perspective Stage with Chromium GPU Layering ── */}
+      {/* 3D Perspective Stage */}
       <div
         className="relative w-full h-[400px] sm:h-[470px] md:h-[510px] flex items-center justify-center"
         style={{
@@ -100,7 +101,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           transformStyle: "preserve-3d",
         }}
       >
-        {/* ── Dynamic Ambient Aura (GPU bloom behind active card) ── */}
+        {/* Dynamic Ambient Aura (GPU bloom behind active card) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center -z-10 overflow-visible"
@@ -109,7 +110,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
             className="w-[640px] sm:w-[720px] h-[400px] rounded-full blur-3xl opacity-30 transition-all duration-300 ease-out"
             style={{
               background:
-                "radial-gradient(ellipse at center, var(--sat-accent-primary, #6366f1) 0%, color-mix(in srgb, var(--sat-accent-primary, #6366f1) 35%, transparent) 45%, transparent 70%)",
+                "radial-gradient(ellipse at center, var(--sat-accent-primary) 0%, color-mix(in srgb, var(--sat-accent-primary) 35%, transparent) 45%, transparent 70%)",
               transform: "translateZ(-30px)",
             }}
           />
@@ -169,16 +170,19 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           );
         })}
       </div>
-      {/* ── Active Theme Spotlight: Bold theme name + mode badge ── */}
+      {/* Active Theme Spotlight */}
       {activeTheme && (
         <div className="mt-8 flex flex-col items-center text-center gap-1.5">
           <div className="flex items-center gap-2.5">
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
               {activeTheme.label}
             </h2>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium tracking-wide uppercase bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)]">
+            <Badge
+              variant="outline"
+              className="text-[11px] uppercase tracking-wide font-medium bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] border-[var(--sat-layout-border)]"
+            >
               {activeTheme.mode}
-            </span>
+            </Badge>
           </div>
           {activeTheme.description && (
             <p className="text-xs text-[var(--sat-text-muted)] max-w-sm select-none">

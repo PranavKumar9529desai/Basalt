@@ -215,20 +215,29 @@ impl TantivyIndex {
 
             let mut matches = matches_fn(body);
 
-            // Prepend title match if the title contains query terms and the body
-            // does not already have an identical line-1 title match.
-            let title_matches = matches_fn(&title);
-            if let Some(mut title_match) = title_matches.into_iter().next() {
-                title_match.line_number = 1;
-                title_match.heading = Some("Title".to_string());
-                let already_has_title = matches.first().is_some_and(|m| {
-                    m.line_number <= 1
-                        && m.text
-                            .trim_start_matches('#')
+            // Check if the body already contains a match corresponding to the note title.
+            // If present, promote it to index 0 with its genuine line number and highlights.
+            let body_title_idx = matches.iter().position(|m| {
+                let clean = m.text.trim_start_matches('#').trim();
+                clean.eq_ignore_ascii_case(title.trim())
+                    || (m.text.trim_start().starts_with("title:")
+                        && m.text.trim_start()[6..]
                             .trim()
-                            .eq_ignore_ascii_case(title.trim())
-                });
-                if !already_has_title {
+                            .eq_ignore_ascii_case(title.trim()))
+            });
+
+            if let Some(idx) = body_title_idx {
+                if idx > 0 {
+                    let m = matches.remove(idx);
+                    matches.insert(0, m);
+                }
+            } else {
+                // When the title is not in the body (e.g. drawings, canvases, or title-only notes),
+                // prepend a title match entry if the title matches query terms.
+                let title_matches = matches_fn(&title);
+                if let Some(mut title_match) = title_matches.into_iter().next() {
+                    title_match.line_number = 1;
+                    title_match.heading = Some("Title".to_string());
                     matches.insert(0, title_match);
                 }
             }
