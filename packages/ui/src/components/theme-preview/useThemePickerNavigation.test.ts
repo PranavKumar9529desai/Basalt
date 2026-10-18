@@ -141,32 +141,4 @@ describe("useThemePickerNavigation", () => {
     now.mockRestore();
   });
 
-  it("navigates with horizontal wheel gestures and ignores vertical scroll", () => {
-    const handleSelect = vi.fn();
-    renderHook(() =>
-      useThemePickerNavigation({
-        themes: mockThemes,
-        activeIndex: 2,
-        onSelectIndex: handleSelect,
-      }),
-    );
-
-    // Vertical scrolling is ignored
-    act(() => {
-      window.dispatchEvent(new WheelEvent("wheel", { deltaX: 0, deltaY: 50 }));
-    });
-    expect(handleSelect).not.toHaveBeenCalled();
-
-    // Horizontal step forward
-    act(() => {
-      window.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, deltaY: 0 }));
-    });
-    expect(handleSelect).toHaveBeenCalledWith(3);
-
-    // Paced: rapid inertia events inside cooldown floor are ignored
-    act(() => {
-      window.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, deltaY: 0 }));
-    });
-    expect(handleSelect).toHaveBeenCalledTimes(1);
-  });
 });

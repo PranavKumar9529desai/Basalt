@@ -1,6 +1,5 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { useMemo } from "react";
-import { Badge } from "../ui/badge";
 import { ThemePreviewCard } from "./ThemePreviewCard";
 
 export interface ThemeCarouselProps {
@@ -174,23 +173,10 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
       </div>
       {/* Active Theme Spotlight */}
       {activeTheme && (
-        <div className="mt-8 flex flex-col items-center text-center gap-1.5">
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
-              {activeTheme.label}
-            </h2>
-            <Badge
-              variant="outline"
-              className="text-[11px] uppercase tracking-wide font-medium bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] border-[var(--sat-layout-border)]"
-            >
-              {activeTheme.mode}
-            </Badge>
-          </div>
-          {activeTheme.description && (
-            <p className="text-xs text-[var(--sat-text-muted)] max-w-sm select-none">
-              {activeTheme.description}
-            </p>
-          )}
+        <div className="mt-8 flex flex-col items-center text-center">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
+            {activeTheme.label}
+          </h2>
         </div>
       )}
     </section>
