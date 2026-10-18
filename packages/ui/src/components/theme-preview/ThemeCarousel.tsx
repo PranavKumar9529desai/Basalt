@@ -43,6 +43,25 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   onSelectRef.current = onSelectIndex;
   const onConfirmRef = React.useRef(onConfirm);
   onConfirmRef.current = onConfirm;
+  const wheelAccumulatorRef = React.useRef(0);
+  const handleWheel = React.useCallback(
+    (e: React.WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 8) {
+        wheelAccumulatorRef.current += e.deltaX;
+        const threshold = 40;
+        if (wheelAccumulatorRef.current > threshold) {
+          wheelAccumulatorRef.current = 0;
+          const next = (activeIndex + 1) % themes.length;
+          onSelectRef.current(next);
+        } else if (wheelAccumulatorRef.current < -threshold) {
+          wheelAccumulatorRef.current = 0;
+          const prev = (activeIndex - 1 + themes.length) % themes.length;
+          onSelectRef.current(prev);
+        }
+      }
+    },
+    [activeIndex, themes.length],
+  );
 
   const handleCardClick = React.useCallback(
     (
@@ -94,8 +113,10 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
       className={`relative w-full flex flex-col items-center justify-center select-none overflow-visible py-4 ${className}`}
     >
       {/* 3D Perspective Stage */}
-      <div
-        className="relative w-full h-[400px] sm:h-[470px] md:h-[510px] flex items-center justify-center"
+      <section
+        aria-label="Theme carousel"
+        onWheel={handleWheel}
+        className="relative w-full h-[400px] sm:h-[470px] md:h-[510px] flex items-center justify-center outline-none"
         style={{
           perspective: "1200px",
           transformStyle: "preserve-3d",
@@ -169,7 +190,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
             </div>
           );
         })}
-      </div>
+      </section>
       {/* Active Theme Spotlight */}
       {activeTheme && (
         <div className="mt-8 flex flex-col items-center text-center gap-1.5">

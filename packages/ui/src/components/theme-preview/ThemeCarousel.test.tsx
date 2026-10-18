@@ -108,4 +108,19 @@ describe("ThemeCarousel", () => {
     );
     expect(visible).toHaveLength(5);
   });
+
+  it("navigates on horizontal trackpad wheel gestures", () => {
+    const handleSelect = vi.fn();
+    render(
+      <ThemeCarousel
+        themes={mockThemes}
+        activeIndex={0}
+        onSelectIndex={handleSelect}
+      />,
+    );
+
+    const stage = screen.getByRole("region", { name: "Theme carousel" });
+    fireEvent.wheel(stage, { deltaX: 50, deltaY: 0 });
+    expect(handleSelect).toHaveBeenCalledWith(1);
+  });
 });
