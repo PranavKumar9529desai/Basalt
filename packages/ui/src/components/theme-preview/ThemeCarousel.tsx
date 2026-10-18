@@ -21,8 +21,7 @@ export interface ThemeCarouselProps {
 // into place and pays its mount cost inside the band.
 const VISIBLE_HALF = 2;
 const MOUNT_HALF = VISIBLE_HALF + 1;
-const EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
-
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 /**
  * ThemeCarousel — Omarchy-inspired 3D perspective coverflow stage (T2).
  *
@@ -93,7 +92,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
     <div
       className={`relative w-full flex flex-col items-center justify-center select-none overflow-visible py-4 ${className}`}
     >
-      {/* ── 3D Perspective Stage ── */}
+      {/* ── 3D Perspective Stage with Chromium GPU Layering ── */}
       <div
         className="relative w-full h-[400px] sm:h-[470px] md:h-[510px] flex items-center justify-center"
         style={{
@@ -101,6 +100,20 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           transformStyle: "preserve-3d",
         }}
       >
+        {/* ── Dynamic Ambient Aura (GPU bloom behind active card) ── */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center -z-10 overflow-visible"
+        >
+          <div
+            className="w-[640px] sm:w-[720px] h-[400px] rounded-full blur-3xl opacity-30 transition-all duration-300 ease-out"
+            style={{
+              background:
+                "radial-gradient(ellipse at center, var(--sat-accent-primary, #6366f1) 0%, color-mix(in srgb, var(--sat-accent-primary, #6366f1) 35%, transparent) 45%, transparent 70%)",
+              transform: "translateZ(-30px)",
+            }}
+          />
+        </div>
         {visibleCards.map(({ theme, index, offset, absOffset }) => {
           const isSelected = offset === 0;
           const sign = Math.sign(offset);
@@ -122,13 +135,18 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
             <div
               key={theme.id}
               style={{
-                transform: `translateX(${translateX}px) translateZ(${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
+                transform: `translate3d(${translateX}px, 0, ${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
+                filter: staged
+                  ? "none"
+                  : absOffset > 0
+                    ? `blur(${Math.min(absOffset * 0.7, 2)}px)`
+                    : "none",
                 opacity: staged ? 0 : opacity,
                 zIndex,
                 // Staged: hold `visibility` until the fade-out finishes, so a
                 // departing card fades instead of blinking away. Visible: no
                 // delay, so an arriving card is lit from its first frame.
-                transition: `transform 150ms ${EASE}, opacity 150ms ${EASE}, visibility 0s${staged ? " 150ms" : ""}`,
+                transition: `transform 180ms ${EASE}, opacity 180ms ${EASE}, filter 180ms ${EASE}, visibility 0s${staged ? " 180ms" : ""}`,
                 backfaceVisibility: "hidden",
                 WebkitBackfaceVisibility: "hidden",
                 willChange: "transform, opacity",
@@ -151,13 +169,22 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           );
         })}
       </div>
-
-      {/* ── Active Theme Spotlight: Bold theme name ── */}
+      {/* ── Active Theme Spotlight: Bold theme name + mode badge ── */}
       {activeTheme && (
-        <div className="mt-8 flex flex-col items-center text-center">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
-            {activeTheme.label}
-          </h2>
+        <div className="mt-8 flex flex-col items-center text-center gap-1.5">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
+              {activeTheme.label}
+            </h2>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium tracking-wide uppercase bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)]">
+              {activeTheme.mode}
+            </span>
+          </div>
+          {activeTheme.description && (
+            <p className="text-xs text-[var(--sat-text-muted)] max-w-sm select-none">
+              {activeTheme.description}
+            </p>
+          )}
         </div>
       )}
     </div>
