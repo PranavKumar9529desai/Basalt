@@ -532,4 +532,39 @@ Token gamma_hit is in storage.
         assert_eq!(notes[0].path, "arch.md");
         assert_eq!(notes[0].leaf_kind, basalt_types::LeafKind::Markdown);
     }
+
+    #[test]
+    fn test_title_match_prepended_when_query_matches_title() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+
+        idx.update_document(
+            "cropia.drawing",
+            "CroPia new Agent Architecture",
+            "visualSeverity == \"critical\"",
+            "",
+            &basalt_types::LeafKind::Drawing,
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (results, total) = idx
+            .search_with_options(":d cr", 10, Default::default())
+            .unwrap();
+
+        assert_eq!(total, 1);
+        assert_eq!(results.len(), 1);
+        let doc = &results[0];
+        assert_eq!(doc.title, "CroPia new Agent Architecture");
+        assert!(doc.matches.len() >= 2, "expected title match and body match");
+
+        // Match 0 MUST be the Title match
+        assert_eq!(doc.matches[0].heading.as_deref(), Some("Title"));
+        assert_eq!(doc.matches[0].text, "CroPia new Agent Architecture");
+        assert_eq!(doc.matches[0].line_number, 1);
+        assert!(!doc.matches[0].highlights.is_empty());
+
+        // Match 1 is the secondary body match
+        assert_eq!(doc.matches[1].text, "visualSeverity == \"critical\"");
+    }
 }

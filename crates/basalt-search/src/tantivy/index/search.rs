@@ -213,7 +213,25 @@ impl TantivyIndex {
                 .unwrap_or("")
                 .to_string();
 
-            let matches = matches_fn(body);
+            let mut matches = matches_fn(body);
+
+            // Prepend title match if the title contains query terms and the body
+            // does not already have an identical line-1 title match.
+            let title_matches = matches_fn(&title);
+            if let Some(mut title_match) = title_matches.into_iter().next() {
+                title_match.line_number = 1;
+                title_match.heading = Some("Title".to_string());
+                let already_has_title = matches.first().is_some_and(|m| {
+                    m.line_number <= 1
+                        && m.text
+                            .trim_start_matches('#')
+                            .trim()
+                            .eq_ignore_ascii_case(title.trim())
+                });
+                if !already_has_title {
+                    matches.insert(0, title_match);
+                }
+            }
 
             // Read the kind stored at index time. Re-classifying here would
             // use the extracted body, not the file, and miss the frontmatter

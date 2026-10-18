@@ -251,7 +251,11 @@ mod result {
         assert_eq!(results[0].path, "pack.md");
 
         // The surviving highlight is the whole word, not a substring.
-        let line = &results[0].matches[0];
+        let line = results[0]
+            .matches
+            .iter()
+            .find(|m| m.text == "Pack the bags.")
+            .expect("body match exists");
         let h = &line.highlights[0];
         let highlighted: String = line
             .text
