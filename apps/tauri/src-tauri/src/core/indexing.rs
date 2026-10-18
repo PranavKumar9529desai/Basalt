@@ -10,7 +10,8 @@ use basalt_types::{is_note_path, mtime_secs, VaultPath};
 use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+use crate::app_state::AppState;
 use crate::cache::{db_path, search_index_dir};
 use crate::core::session::VaultSession;
 
@@ -633,8 +634,12 @@ pub fn start_background_mtime_sync(
                     }
                 }
             }
+            if !stale_paths.is_empty() || has_deletions {
+                let state = app_handle.state::<AppState>();
+                crate::app_state::republish_tree_cache(&state, &vault_path);
+            }
 
-            if !tantivy_paths.is_empty() {
+            if !tantivy_paths.is_empty() || has_deletions {
                 let _ = app_handle.emit(
                     "vault://indexing-complete",
                     IndexingCompletePayload {

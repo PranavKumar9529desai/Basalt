@@ -74,26 +74,20 @@ pub fn create_folder(
 
 #[tauri::command]
 pub fn delete_file(path: String, state: State<AppState>) -> AppResult<()> {
-    apply_delete_paths(vec![path], state)
+    apply_delete_paths(vec![path], &state)
 }
 
-fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResult<()> {
+fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()> {
     if raw_paths.is_empty() {
         return Err(AppError::Validation("no paths provided".to_string()));
     }
 
-    let vault_root = canonical_vault_path(&state)?;
+    let vault_root = canonical_vault_path(state)?;
 
     let mut canonical: Vec<PathBuf> = Vec::new();
     for raw in raw_paths {
-        let abs = resolve_vault_path(&raw, &state)
+        let abs = resolve_vault_path(&raw, state)
             .map_err(|e| AppError::Io(format!("invalid path '{raw}': {e}")))?;
-        if !abs.exists() {
-            return Err(AppError::Validation(format!(
-                "path does not exist: {}",
-                abs.display()
-            )));
-        }
         canonical.push(abs);
     }
 
@@ -111,54 +105,62 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
         let session = state.session()?;
         let vault = session.vault.read();
         for abs in &targets {
-            self_write_paths.push(abs.clone());
             let rel = relative_vault_path(abs, &vault_root)?;
-            let mut note_paths = if abs.is_dir() {
+            let is_dir = abs.is_dir() || !vault.paths_under(&rel).is_empty();
+            let mut note_paths = if is_dir {
                 vault.paths_under(&rel)
             } else if abs.extension().and_then(|ext| ext.to_str()) == Some("md") {
                 vec![rel.clone()]
             } else {
                 Vec::new()
             };
-            if abs.is_dir() {
+            if is_dir {
                 let prefix = format!("{rel}/");
                 for asset in vault.asset_index.all() {
                     if asset.path == rel || asset.path.starts_with(&prefix) {
-                        self_write_paths.push(vault_root.join(&asset.path));
+                        let asset_abs = vault_root.join(&asset.path);
+                        if asset_abs.symlink_metadata().is_ok() {
+                            self_write_paths.push(asset_abs);
+                        }
                     }
                 }
             }
+            if abs.symlink_metadata().is_ok() {
+                self_write_paths.push(abs.clone());
+            }
             for path in &note_paths {
-                self_write_paths.push(vault_root.join(path));
+                let note_abs = vault_root.join(path);
+                if note_abs.symlink_metadata().is_ok() {
+                    self_write_paths.push(note_abs);
+                }
             }
             note_paths.retain(|path| path.ends_with(".md"));
             for path in note_paths {
-                let content = std::fs::read_to_string(vault_root.join(&path)).map_err(|error| {
-                    AppError::Io(format!("failed to read note before deletion: {error}"))
-                })?;
                 deleted_md_paths.push(path.clone());
-                deleted_notes.push((path, content));
+                if let Ok(content) = std::fs::read_to_string(vault_root.join(&path)) {
+                    deleted_notes.push((path, content));
+                }
             }
         }
     }
     if !deleted_notes.is_empty() {
-        let db = state
-            .current_workspace_db()
-            .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
-        db.record_deleted_files(&deleted_notes)
-            .map_err(|error| AppError::Other(error.to_string()))?;
+        if let Some(db) = state.current_workspace_db() {
+            let _ = db.record_deleted_files(&deleted_notes);
+        }
     }
-    register_self_writes(&state, &self_write_paths);
+    if !self_write_paths.is_empty() {
+        register_self_writes(state, &self_write_paths);
+    }
 
     let mut delete_order = targets.clone();
     delete_order.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
     for abs in &delete_order {
-        if abs.is_dir() {
-            std::fs::remove_dir_all(abs)
-                .map_err(|e| AppError::Io(format!("failed to delete directory: {e}")))?;
-        } else {
-            std::fs::remove_file(abs)
-                .map_err(|e| AppError::Io(format!("failed to delete file: {e}")))?;
+        if abs.symlink_metadata().is_ok() {
+            if abs.is_dir() {
+                let _ = std::fs::remove_dir_all(abs);
+            } else {
+                let _ = std::fs::remove_file(abs);
+            }
         }
     }
 
@@ -168,7 +170,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;
-            if abs.is_dir() {
+            if abs.is_dir() || !vault.paths_under(&rel).is_empty() {
                 for path in vault.paths_under(&rel) {
                     vault.remove_note(&path);
                 }
@@ -192,7 +194,8 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
     // The watcher is suppressed for self-deletes — take over its index duty.
     for path in &deleted_md_paths {
-        index_remove(&state, path);
+        index_remove(state, path);
+        state.remove_note_from_db(path);
     }
 
     Ok(())
@@ -200,7 +203,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: State<AppState>) -> AppResu
 
 #[tauri::command]
 pub fn delete_paths(paths: Vec<String>, state: State<AppState>) -> AppResult<()> {
-    apply_delete_paths(paths, state)
+    apply_delete_paths(paths, &state)
 }
 
 #[cfg(test)]
@@ -262,5 +265,28 @@ mod tests {
 
         let valid_deep = "a".repeat(255);
         assert!(resolve_creation_path(&vault, None, &valid_deep, false).is_ok());
+    }
+
+    #[test]
+    fn test_delete_nonexistent_files_succeeds_and_purges_in_memory_vault() {
+        use std::sync::Arc;
+        let dir = tempfile::tempdir().unwrap();
+        let vault_root = dir.path().to_path_buf();
+        let state = Arc::new(crate::app_state::AppState::default());
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            vault_root.clone(),
+            state.generation_token(),
+        ));
+        session.vault.write().add_note("bench-000.md", "content");
+        assert!(session.vault.read().metadata("bench-000.md").is_some());
+
+        *state.session.write() = Some(session.clone());
+
+        // The file does not exist on disk in vault_root.
+        assert!(!vault_root.join("bench-000.md").exists());
+
+        let result = super::apply_delete_paths(vec!["bench-000.md".to_string()], &state);
+        assert!(result.is_ok(), "delete of ghost file must succeed idempotently");
+        assert!(session.vault.read().metadata("bench-000.md").is_none(), "in-memory vault must purge the ghost note");
     }
 }

@@ -98,8 +98,11 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
 
-    if let Some(bytes) = state.cached_tree_bytes(&vault_path) {
-        return Ok(tauri::ipc::Response::new(bytes));
+    {
+        let vault = session.vault.read();
+        if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault) {
+            return Ok(tauri::ipc::Response::new(bytes));
+        }
     }
 
     let vault = session.vault.read();

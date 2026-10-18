@@ -93,16 +93,16 @@ export function useDeleteFlow({
       } else {
         await invoke("delete_paths", { paths });
       }
-      setDeleteConfirmOpen(false);
-      setPendingDeletePaths([]);
-      setPendingDeleteNames([]);
-      setPendingDeletePath(null);
-      setPendingDeleteName(null);
       return true;
     } catch (err) {
       setError(String(err));
       return false;
     } finally {
+      setDeleteConfirmOpen(false);
+      setPendingDeletePaths([]);
+      setPendingDeleteNames([]);
+      setPendingDeletePath(null);
+      setPendingDeleteName(null);
       setIsLoading(false);
     }
   }, [pendingDeletePath, pendingDeletePaths, setIsLoading, setError]);
