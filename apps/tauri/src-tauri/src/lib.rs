@@ -160,6 +160,10 @@ pub fn run() {
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
     }
+    #[cfg(debug_assertions)]
+    {
+        runtime = runtime.command_line_arg("remote-debugging-port", Some("9222"));
+    }
     tauri::Builder::default()
         .runtime(runtime)
         .plugin(tauri_plugin_opener::init())
