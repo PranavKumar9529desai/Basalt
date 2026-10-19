@@ -81,9 +81,12 @@ export function usePersistedGraphState(
     controlsOpen,
   } = values;
   const [stateReady, setStateReady] = useState(false);
+  const skipNextSaveRef = useRef(true);
 
   // Read the stored snapshot once per tab path, then surface the controls.
   useEffect(() => {
+    skipNextSaveRef.current = true;
+    setStateReady(false);
     const saved = onRead(tabPath);
     if (saved && typeof saved === "object") {
       const state = saved as PersistedGraphState;
@@ -98,6 +101,10 @@ export function usePersistedGraphState(
   // Debounced snapshot write whenever a control or the camera changes.
   useEffect(() => {
     if (!stateReady) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
     const state = buildPersistedState(
       {
         query,

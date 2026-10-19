@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EngineContext } from "./context";
-import { advanceCamera } from "./camera";
+import { advanceCamera, fit } from "./camera";
 
 function makeContext(scale = 1, ox = 0, oy = 0): EngineContext {
   return {
@@ -39,5 +39,58 @@ describe("advanceCamera", () => {
       ox: 120,
       oy: -80,
     });
+  });
+});
+
+describe("fit", () => {
+  it("does not mark fitted if canvas clientWidth or clientHeight is 0", () => {
+    const view = { scale: 1, ox: 0, oy: 0, fitted: false };
+    const ctx = {
+      viewRef: { current: view },
+      frameRef: { current: { positions: new Float32Array([0, 0, 10, 10]), nodeCount: 2, alpha: 1 } },
+      activeMapRef: { current: [0, 1] },
+      glRef: { current: { clientWidth: 0, clientHeight: 0 } },
+      cameraMotionRef: { current: null },
+      dirtyRef: { current: false },
+    } as unknown as EngineContext;
+
+    fit(ctx);
+    expect(view.fitted).toBe(false);
+    expect(ctx.dirtyRef.current).toBe(false);
+  });
+  it("does not mark fitted or compute NaN when frame positions are empty", () => {
+    const view = { scale: 1, ox: 0, oy: 0, fitted: false };
+    const ctx = {
+      viewRef: { current: view },
+      frameRef: { current: { positions: new Float32Array(0), nodeCount: 0, alpha: 0 } },
+      activeMapRef: { current: [0, 1] },
+      glRef: { current: { clientWidth: 800, clientHeight: 600 } },
+      cameraMotionRef: { current: null },
+      dirtyRef: { current: false },
+    } as unknown as EngineContext;
+
+    fit(ctx);
+    expect(view.fitted).toBe(false);
+    expect(Number.isNaN(view.ox)).toBe(false);
+    expect(Number.isNaN(view.oy)).toBe(false);
+  });
+
+
+  it("fits view and marks fitted when valid dimensions and frame are present", () => {
+    const view = { scale: 1, ox: 0, oy: 0, fitted: false };
+    const ctx = {
+      viewRef: { current: view },
+      frameRef: { current: { positions: new Float32Array([-100, -100, 100, 100]), nodeCount: 2, alpha: 1 } },
+      activeMapRef: { current: [0, 1] },
+      glRef: { current: { clientWidth: 800, clientHeight: 600 } },
+      cameraMotionRef: { current: null },
+      dirtyRef: { current: false },
+    } as unknown as EngineContext;
+
+    fit(ctx);
+    expect(view.fitted).toBe(true);
+    expect(ctx.dirtyRef.current).toBe(true);
+    expect(view.ox).toBe(400);
+    expect(view.oy).toBe(300);
   });
 });

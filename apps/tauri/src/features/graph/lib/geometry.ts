@@ -98,6 +98,7 @@ export function fitView(
   width: number,
   height: number,
 ): void {
+  if (!positions || positions.length < count * 2 || count === 0) return;
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -110,13 +111,21 @@ export function fitView(
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) {
+    return;
+  }
   const pad = 40;
   const bw = Math.max(1e-6, maxX - minX);
   const bh = Math.max(1e-6, maxY - minY);
   const s = Math.min((width - pad * 2) / bw, (height - pad * 2) / bh);
-  view.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
-  view.ox = width / 2 - ((minX + maxX) / 2) * view.scale;
-  view.oy = height / 2 - ((minY + maxY) / 2) * view.scale;
+  const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, s));
+  const ox = width / 2 - ((minX + maxX) / 2) * scale;
+  const oy = height / 2 - ((minY + maxY) / 2) * scale;
+  if (Number.isFinite(scale) && Number.isFinite(ox) && Number.isFinite(oy)) {
+    view.scale = scale;
+    view.ox = ox;
+    view.oy = oy;
+  }
 }
 
 /** Snap the camera to center a world point at a readable scale. */

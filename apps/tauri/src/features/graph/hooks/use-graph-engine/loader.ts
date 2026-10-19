@@ -27,7 +27,6 @@ export function initLoader(ctx: EngineContext): Loader {
   if (worker) worker.onmessage = (e: MessageEvent) => {
     const data = e.data;
     if ("action" in data) {
-      // The only union member with `action` is the error message.
       ctx.setError(data.message);
       emitGraphError(data.message);
       return;

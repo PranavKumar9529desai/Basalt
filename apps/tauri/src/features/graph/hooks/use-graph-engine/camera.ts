@@ -57,32 +57,45 @@ export function advanceCamera(ctx: EngineContext): boolean {
 export function fit(ctx: EngineContext): void {
   const f = ctx.frameRef.current;
   const count = ctx.activeMapRef.current.length;
-  if (!f || count === 0) return;
   const canvas = ctx.glRef.current;
+  const width = canvas?.clientWidth ?? 0;
+  const height = canvas?.clientHeight ?? 0;
+  if (
+    !f ||
+    !f.positions ||
+    f.positions.length < count * 2 ||
+    count === 0 ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return;
+  }
   fitView(
     ctx.viewRef.current,
     f.positions,
     count,
-    canvas?.clientWidth || 800,
-    canvas?.clientHeight || 600,
+    width,
+    height,
   );
   ctx.viewRef.current.fitted = true;
   syncCameraMotion(ctx);
   ctx.dirtyRef.current = true;
 }
-
 /** Fly the camera to a node (snap): center it and zoom to a readable scale. */
 export function centerOn(ctx: EngineContext, full: number): void {
   const f = ctx.frameRef.current;
   const sub = ctx.activeMapRef.current.indexOf(full);
   if (!f || sub < 0 || sub * 2 + 1 >= f.positions.length) return;
   const canvas = ctx.glRef.current;
+  const width = canvas?.clientWidth ?? 0;
+  const height = canvas?.clientHeight ?? 0;
+  if (width <= 0 || height <= 0) return;
   centerView(
     ctx.viewRef.current,
     f.positions[sub * 2],
     f.positions[sub * 2 + 1],
-    canvas?.clientWidth || 800,
-    canvas?.clientHeight || 600,
+    width,
+    height,
   );
   syncCameraMotion(ctx);
   ctx.dirtyRef.current = true;
