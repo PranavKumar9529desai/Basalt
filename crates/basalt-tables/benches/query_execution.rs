@@ -64,6 +64,40 @@ const AGGREGATION_QUERIES: &[(&str, &str)] = &[
     ),
 ];
 
+
+fn populate_vault_with_dates(size: usize) -> Vault {
+    let mut vault = Vault::new();
+    for i in 0..size {
+        let path = format!("notes/note-{i}.md");
+        let due = format!(
+            "20{:02}-{:02}-{:02}",
+            23 + (i % 3),
+            (i % 12) + 1,
+            (i % 28) + 1
+        );
+        let content = format!("---\ndue: {due}\n---\n# Note {i}\n\nSome content.\n");
+        vault.add_note(&path, &content);
+    }
+    vault
+}
+
+const DATE_SORT_QUERIES: &[(&str, &str)] = &[
+    ("sort_date_asc", "TABLE file.name, due SORT due ASC LIMIT 20"),
+    ("sort_date_desc", "TABLE file.name, due SORT due DESC LIMIT 20"),
+];
+
+fn bench_date_sort(c: &mut Criterion) {
+    let mut group = c.benchmark_group("date_sort");
+    for size in [5_000, 25_000] {
+        let vault = populate_vault_with_dates(size);
+        for &(name, query) in DATE_SORT_QUERIES {
+            group.bench_with_input(BenchmarkId::new(name, size), &vault, |b, v| {
+                b.iter(|| execute_query(v, query).unwrap());
+            });
+        }
+    }
+    group.finish();
+}
 fn bench_table_query(c: &mut Criterion) {
     let mut group = c.benchmark_group("query_execution");
     for size in [1_000, 5_000, 25_000] {
@@ -90,5 +124,5 @@ fn bench_aggregation(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_table_query, bench_aggregation);
+criterion_group!(benches, bench_table_query, bench_aggregation, bench_date_sort);
 criterion_main!(benches);

@@ -83,6 +83,15 @@ impl WorkRow {
     }
 }
 
+fn row_path(row: &WorkRow) -> &str {
+    match row {
+        WorkRow::Page(page) => &page.path,
+        WorkRow::Group { members, .. } => {
+            members.iter().map(|m| m.path.as_str()).min().unwrap_or("")
+        }
+    }
+}
+
 /// Helper node for bounded Heap in Top-K selection.
 struct TopKNode {
     key: TypedValue,
@@ -92,7 +101,7 @@ struct TopKNode {
 
 impl PartialEq for TopKNode {
     fn eq(&self, other: &Self) -> bool {
-        compare_typed(&self.key, &other.key) == Ordering::Equal
+        self.cmp(other) == Ordering::Equal
     }
 }
 impl Eq for TopKNode {}
@@ -105,12 +114,9 @@ impl PartialOrd for TopKNode {
 
 impl Ord for TopKNode {
     fn cmp(&self, other: &Self) -> Ordering {
-        let cmp = compare_typed(&self.key, &other.key);
-        if self.desc {
-            cmp.reverse()
-        } else {
-            cmp
-        }
+        let key = compare_typed(&self.key, &other.key);
+        let key = if self.desc { key.reverse() } else { key };
+        key.then_with(|| row_path(&self.row).cmp(row_path(&other.row)))
     }
 }
 
@@ -120,27 +126,16 @@ fn select_top_k(rows: Vec<WorkRow>, expr: &Expr, k: usize, desc: bool) -> Vec<Wo
         let key = eval_to_typed(expr, &row.ctx());
         if heap.len() < k {
             heap.push(TopKNode { key, row, desc });
-        } else if let Some(top) = heap.peek() {
-            let keep = if desc {
-                compare_typed(&key, &top.key) == Ordering::Greater
-            } else {
-                compare_typed(&key, &top.key) == Ordering::Less
-            };
-            if keep {
-                heap.pop();
-                heap.push(TopKNode { key, row, desc });
-            }
+            continue;
+        }
+        let candidate = TopKNode { key, row, desc };
+        if heap.peek().is_some_and(|top| candidate.cmp(top) == Ordering::Less) {
+            heap.pop();
+            heap.push(candidate);
         }
     }
     let mut nodes: Vec<TopKNode> = heap.into_vec();
-    nodes.sort_by(|a, b| {
-        let cmp = compare_typed(&a.key, &b.key);
-        if desc {
-            cmp.reverse()
-        } else {
-            cmp
-        }
-    });
+    nodes.sort();
     nodes.into_iter().map(|n| n.row).collect()
 }
 
@@ -163,7 +158,7 @@ fn sort_rows_schwartzian(
         })
         .collect();
 
-    sort_keys.sort_by(|(ka, _), (kb, _)| {
+    sort_keys.sort_by(|(ka, ia), (kb, ib)| {
         for (f, (va, vb)) in fields.iter().zip(ka.iter().zip(kb.iter())) {
             let mut cmp = compare_typed(va, vb);
             if f.direction == SortDirection::Desc {
@@ -173,7 +168,7 @@ fn sort_rows_schwartzian(
                 return cmp;
             }
         }
-        Ordering::Equal
+        row_path(&rows[*ia]).cmp(row_path(&rows[*ib]))
     });
 
     if let Some(k) = limit {
@@ -298,6 +293,10 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     // Data commands execute in written order (Dataview semantics): each
     // transforms the current row set, so `LIMIT 5 SORT ...` limits before
     // sorting and a mid-chain GROUP BY is legal.
+
+    if !plan.commands.iter().any(|c| matches!(c, DataCommand::Sort(_))) {
+        rows.sort_by(|a, b| row_path(a).cmp(row_path(b)));
+    }
     let mut total = rows.len();
     let mut seen_limit = false;
     let mut cmd_idx = leading_where_count;

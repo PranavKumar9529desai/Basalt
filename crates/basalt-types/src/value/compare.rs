@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{parse_date_ts, parse_datetime_ts, TypedValue};
+use super::{date_utils::is_iso_date_str, parse_date_ts, parse_datetime_ts, TypedValue};
 
 /// Canonical discriminant tier for cross-type comparison.
 ///
@@ -57,7 +57,9 @@ pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering {
         (TypedValue::Checkbox { value: a }, TypedValue::Checkbox { value: b }) => a.cmp(b),
         (TypedValue::Number { value: a }, TypedValue::Number { value: b }) => a.total_cmp(b),
         (TypedValue::Date { value: a }, TypedValue::Date { value: b }) => {
-            if let (Some(ts_a), Some(ts_b)) = (parse_date_ts(a), parse_date_ts(b)) {
+            if is_iso_date_str(a) && is_iso_date_str(b) {
+                a.cmp(b)
+            } else if let (Some(ts_a), Some(ts_b)) = (parse_date_ts(a), parse_date_ts(b)) {
                 ts_a.cmp(&ts_b)
             } else {
                 a.cmp(b)
@@ -129,6 +131,43 @@ mod tests {
                 &TypedValue::Text { value: "b".into() }
             ),
             Ordering::Less
+        );
+    }
+    #[test]
+    fn iso_dates_compare_chronologically() {
+        assert_eq!(
+            compare_typed(
+                &TypedValue::Date {
+                    value: "2024-01-02".into()
+                },
+                &TypedValue::Date {
+                    value: "2024-01-01".into()
+                }
+            ),
+            Ordering::Greater
+        );
+    }
+
+    #[test]
+    fn identical_iso_dates_are_equal() {
+        let value = TypedValue::Date {
+            value: "2024-01-01".into(),
+        };
+        assert_eq!(compare_typed(&value, &value), Ordering::Equal);
+    }
+
+    #[test]
+    fn invalid_calendar_date_falls_back_to_string_order() {
+        assert_eq!(
+            compare_typed(
+                &TypedValue::Date {
+                    value: "2024-02-30".into()
+                },
+                &TypedValue::Date {
+                    value: "2024-01-01".into()
+                }
+            ),
+            Ordering::Greater
         );
     }
 }

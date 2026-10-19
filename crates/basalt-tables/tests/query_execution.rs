@@ -136,6 +136,41 @@ fn rows_names(result: &QueryResult) -> Vec<&str> {
     result.rows.iter().map(|r| row_label(&r[0])).collect()
 }
 
+
+#[test]
+fn unsorted_query_returns_path_order() {
+    let mut vault = Vault::new();
+    vault.add_note("other/b.md", "# B\n\n#work\n");
+    vault.add_note("notes/c.md", "# C\n\n#work\n");
+    vault.add_note("notes/a.md", "# A\n\n#work\n");
+
+    let result = execute_query(&vault, "TABLE file.name FROM #work").unwrap();
+    assert_eq!(rows_names(&result), vec!["a", "c", "b"]);
+}
+
+#[test]
+fn sort_ties_break_by_path() {
+    let mut vault = Vault::new();
+    vault.add_note("other/b.md", "---\npriority: 1\n---\n# B\n");
+    vault.add_note("notes/c.md", "---\npriority: 1\n---\n# C\n");
+    vault.add_note("notes/a.md", "---\npriority: 1\n---\n# A\n");
+
+    let sorted = execute_query(&vault, "TABLE file.name SORT priority ASC").unwrap();
+    assert_eq!(rows_names(&sorted), vec!["a", "c", "b"]);
+    let top_two = execute_query(&vault, "TABLE file.name SORT priority ASC LIMIT 2").unwrap();
+    assert_eq!(rows_names(&top_two), vec!["a", "c"]);
+}
+
+#[test]
+fn unsorted_group_query_is_deterministic() {
+    let mut vault = Vault::new();
+    vault.add_note("other/z.md", "---\npriority: 2\n---\n# Z\n");
+    vault.add_note("notes/a.md", "---\npriority: 1\n---\n# A\n");
+
+    let result = execute_query(&vault, "TABLE priority, count(rows) GROUP BY priority").unwrap();
+    assert_eq!(result.rows[0][0], TypedValue::Number { value: 1.0 });
+    assert_eq!(result.rows[1][0], TypedValue::Number { value: 2.0 });
+}
 #[test]
 fn group_by_count_rows() {
     let vault = vault_with_frontmatter();
