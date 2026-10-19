@@ -186,6 +186,24 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
         !c_after.contains("_attachments/b/logo"),
         "old embed removed: {c_after}"
     );
+
+    // ADR-063 regression: the rewritten referring note is a self-write and its
+    // cached embeds follow, not just its on-disk content.
+    let session = state.session().unwrap();
+    assert!(
+        session.self_writes.lock().contains(&root.join("c.md")),
+        "rewritten note registered as a self-write"
+    );
+    assert!(
+        session
+            .vault
+            .read()
+            .metadata(&c_str)
+            .unwrap()
+            .embeds
+            .contains(&"_attachments/renamedB/logo".to_string()),
+        "cached embeds follow the rewritten embed"
+    );
 }
 
 #[test]

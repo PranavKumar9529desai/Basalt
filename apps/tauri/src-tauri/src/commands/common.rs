@@ -20,6 +20,7 @@ use crate::error::{AppError, AppResult};
 pub(crate) use crate::core::write_choke::{
     index_remove_on, index_upsert_on, register_self_writes_on,
 };
+use crate::core::write_choke::rollback_self_write_on;
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
     if let Ok(session) = state.session() {
@@ -58,6 +59,106 @@ pub(super) fn index_remove(state: &AppState, path_str: &str) {
     if let Ok(session) = state.session() {
         index_remove_on(&session.search, path_str);
     }
+}
+
+/// Rewrite `![[old]]` embeds to their moved asset paths across every note that
+/// references one, under the ADR-063 choke point: self-write markers BEFORE the
+/// disk write, rollback on failure, then vault cache + search index + VaultDb.
+///
+/// `moved` holds `(old, new)` vault-relative asset paths and is shared by the
+/// bulk reorganize and single-note rename flows. Returns the number of notes
+/// rewritten.
+pub(super) fn rewrite_moved_asset_embeds(
+    state: &AppState,
+    vault_root: &Path,
+    moved: &[(String, String)],
+) -> AppResult<u32> {
+    use basalt_parser::link_rewrite::{rewrite_wikilinks_asset, AssetRename};
+
+    let session = state.session()?;
+    let candidates: Vec<String> = session
+        .vault
+        .read()
+        .note_paths()
+        .into_iter()
+        .filter(|p| p.ends_with(".md"))
+        .collect();
+
+    // A note referencing several moved assets is visited once per asset; keep
+    // only the latest content so the cache/index see a single write.
+    let mut rewritten: Vec<(String, String)> = Vec::new();
+    for (old_path, new_path) in moved {
+        let old_target = strip_asset_ext(Path::new(old_path));
+        let new_target = strip_asset_ext(Path::new(new_path));
+        let needle = format!("![[{}", old_target);
+        for note_path in &candidates {
+            let note_fs = match VaultPath::new(note_path) {
+                Ok(vp) => vp.to_fs_path(vault_root),
+                Err(_) => PathBuf::from(note_path),
+            };
+            let Ok(content) = std::fs::read_to_string(&note_fs) else {
+                continue;
+            };
+            if !content.contains(&needle) {
+                continue;
+            }
+            let next = rewrite_wikilinks_asset(
+                &content,
+                &AssetRename::new(old_target.as_ref(), new_target.as_ref()),
+            );
+            if next == content {
+                continue;
+            }
+            if let Some(entry) = rewritten.iter_mut().find(|(p, _)| p == note_path) {
+                entry.1 = next;
+            } else {
+                rewritten.push((note_path.clone(), next));
+            }
+        }
+    }
+
+    if rewritten.is_empty() {
+        return Ok(0);
+    }
+
+    let paths: Vec<PathBuf> = rewritten
+        .iter()
+        .map(|(p, _)| match VaultPath::new(p) {
+            Ok(vp) => vp.to_fs_path(vault_root),
+            Err(_) => PathBuf::from(p),
+        })
+        .collect();
+
+    // 1. Self-write markers BEFORE the disk I/O.
+    register_self_writes_on(&session.self_writes, &paths);
+    // 2. Disk writes; roll back markers on any failure.
+    for (idx, (note_path, next)) in rewritten.iter().enumerate() {
+        if let Err(e) = std::fs::write(&paths[idx], next) {
+            for p in &paths {
+                rollback_self_write_on(&session.self_writes, p);
+            }
+            return Err(AppError::Io(format!("failed to update '{note_path}': {e}")));
+        }
+    }
+
+    // 3. Vault cache + search index + VaultDb follow the write.
+    {
+        let mut vault = session.vault.write();
+        for (note_path, next) in &rewritten {
+            vault.add_note(note_path, next);
+        }
+    }
+    for (note_path, next) in &rewritten {
+        index_upsert_on(&session.search, note_path, next);
+    }
+    let vault = session.vault.read();
+    for (idx, (note_path, _)) in rewritten.iter().enumerate() {
+        if let Some(meta) = vault.metadata(note_path).cloned() {
+            state.sync_note_to_db(note_path, &paths[idx], &meta);
+        }
+    }
+
+    Ok(rewritten.len() as u32)
 }
 
 pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {

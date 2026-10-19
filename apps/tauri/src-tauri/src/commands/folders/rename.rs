@@ -236,10 +236,12 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         }
     }
 
-    // 6. Sync updated notes to VaultDb.
+    // 6. Sync updated notes to VaultDb: moved documents change key, so drop
+    //    the old one and upsert the new; external rewrites keep their key.
     if let Ok(session) = state.session() {
         let vault = session.vault.read();
-        for (_, new_d, _) in &contents {
+        for (old_d, new_d, _) in &contents {
+            state.remove_note_from_db(old_d);
             if let Some(meta) = vault.metadata(new_d).cloned() {
                 let abs = match VaultPath::new(new_d) {
                     Ok(vp) => vp.to_fs_path(&vault_root),
