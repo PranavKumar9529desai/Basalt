@@ -1,37 +1,38 @@
 # basalt-parser — Metadata Scanning & Structured Parsing
 
 Scans markdown **without building an AST**: extracts frontmatter, links,
-embeds, tags, headings, block IDs, and task lines straight from raw bytes
-(ADR-034 zero-AST scanner), parses typed YAML frontmatter with UTF-16 span
-annotation (ADR-015), performs surgical wikilink/path rewriting for note,
-folder, and asset renames (ADR-016), and provides the DQL query grammar
-(ADR-020/028). There is no CommonMark renderer here — this crate never
-produces a `MarkdownNode` AST or HTML.
+embeds, tags, and task lines straight from raw bytes (ADR-034 zero-AST
+scanner), parses typed YAML frontmatter with UTF-16 span annotation (ADR-015),
+performs surgical wikilink/path rewriting for note, folder, and asset renames
+(ADR-016), and provides the DQL query grammar (ADR-020/028). There is no
+CommonMark renderer here — this crate never produces a `MarkdownNode` AST or
+HTML.
 
-Every scanner ships as an ASCII fast path (byte offsets = UTF-16 code units;
-SIMD + memchr, zero allocation) and a Unicode fallback that streams a
-`SpanCursor` for byte↔UTF-16 translation. The duplication is deliberate — the
-ASCII tier must stay a clean hot loop (ADR-034).
+The body scan is a single byte-offset pass using `memchr`; fenced code blocks
+are skipped, because example text in a snippet is not metadata. The old
+ASCII/Unicode tier split existed only to produce editor spans, which were
+write-only and were removed (ADR-079) — `SpanCursor` survives only for
+frontmatter spans, which the editor does consume.
 
-Dependencies: `basalt-types`, `ropey`, `memchr`, `serde_yaml_ng`, `nom`,
-`thiserror`, `chrono`. Pure native Rust (no wasm); consumed by `basalt-vault`
-(indexing), `basalt-tables` (DQL execution), the Tauri backend (frontmatter
-commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
+Dependencies: `basalt-types`, `memchr`, `serde_yaml_ng`, `nom`, `thiserror`,
+`chrono`. Pure native Rust (no wasm); consumed by `basalt-vault` (indexing),
+`basalt-tables` (DQL execution), the Tauri backend (frontmatter commands,
+asset reorganize), and `frontmatter-wasm` (wasm bridge).
 
 | Module         | Provides                                                                                                    |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links (including local inline Markdown `.md` destinations), embeds, tags, headings, block IDs, and tasks, in ASCII/Unicode tiers |
+| `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links (including local inline Markdown `.md` destinations), embeds, tags, and tasks, in one byte-offset pass that skips fenced code blocks |
 | `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter with diagnostics + UTF-16 spans (ADR-015); internal `walk::collect_frontmatter_refs` promotes frontmatter links/tags/aliases to graph refs |
 | `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks`, `normalize_target` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-016) |
 | `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-040 Phase 1). The module is `pub`, its functions are `pub(crate)` |
-| `utf16`        | `SpanCursor` — zero-allocation streaming byte→UTF-16 cursor for the Unicode scan tier; `TextDocument` — ropey-backed byte↔UTF-16 conversion |
+| `utf16`        | `SpanCursor` — zero-allocation streaming byte→UTF-16 cursor for frontmatter spans. Internal (`mod`, not `pub mod`) |
 | `query`        | DQL grammar — nom parser → `QueryPlan` + full AST (ADR-020, ADR-021)                                        |
 
 ## Public API
 
 - `extract_metadata` — fast **zero-AST** extraction of `FileMetadata`
-  (frontmatter, tags, links, embeds, headings, block IDs, tasks) — the
-  indexing hot path for `basalt-vault`
+  (frontmatter, tags, links, embeds, tasks) — the indexing hot path for
+  `basalt-vault`
 - `parse_frontmatter` — typed YAML frontmatter with diagnostics + UTF-16 spans
 - `parse_query` — DQL grammar → `QueryPlan` (ADR-020); `query` re-exports the
   full AST (`Expr`, `DataCommand`, `SourceFilter`, …) consumed by
@@ -44,8 +45,7 @@ commands, asset reorganize), and `frontmatter-wasm` (wasm bridge).
   reused by the frontmatter walker and matching the graph resolver's
   normalized link forms
 - `scan_markdown_link` / `markdown_note_target` — inline Markdown note destination scanning used by linked mentions
-- `TextDocument`, `SpanCursor` — byte↔UTF-16 offset conversion (span
-  correctness for CodeMirror)
+- `SpanCursor` — byte→UTF-16 offset conversion, internal to frontmatter span generation
 
 ## Benchmarks
 

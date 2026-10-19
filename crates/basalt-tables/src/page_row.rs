@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use basalt_parser::query::SourceFilter;
-use basalt_types::{inline_str_to_typed, yaml_to_typed, CompactString, TypedValue};
+use basalt_types::{inline_str_to_typed, yaml_to_typed, CompactString, InlineFields, TypedValue};
 use basalt_vault::Vault;
 
 #[derive(Clone)]
@@ -116,7 +116,7 @@ fn push_inline_entry(
 /// collision; multiple inline fields sharing a key collapse into `TypedValue::List`.
 pub fn merge_inline_fields(
     frontmatter_vals: &mut Vec<(String, TypedValue)>,
-    inline_fields: &[(CompactString, CompactString)],
+    inline_fields: &InlineFields,
     projected: Option<&HashSet<String>>,
 ) {
     if let Some(set) = projected {
@@ -206,12 +206,12 @@ pub fn build_page_rows_projected(
         pages.push(PageRow {
             path: rel_path.to_string(),
             tags: if needs_tags {
-                meta.tags.iter().map(|s| s.to_string()).collect()
+                basalt_types::to_string_vec(&meta.tags)
             } else {
                 Vec::new()
             },
             links: if needs_links {
-                meta.links.iter().map(|s| s.to_string()).collect()
+                basalt_types::to_string_vec(&meta.links)
             } else {
                 Vec::new()
             },

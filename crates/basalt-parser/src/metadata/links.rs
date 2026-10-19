@@ -1,7 +1,7 @@
 //! Wikilink and embed scanning (`[[Note]]`, `![[image.png]]`).
 //!
-//! Sibling `headings_tags.rs` holds the tag/heading token kind; the parent
-//! module runs the dispatch loop.
+//! Sibling `tags.rs` holds the tag token kind; the parent module runs the
+//! dispatch loop.
 
 use basalt_types::{wikilink_target, CompactString, FileMetadata};
 
@@ -19,6 +19,24 @@ pub(crate) fn find_closing_brackets(bytes: &[u8], from: usize) -> Option<usize> 
     None
 }
 
+/// Whether the byte before `i` is an `!` that activates embed syntax.
+///
+/// `\![[image.png]]` is the documented way to write a literal embed, so an
+/// odd number of backslashes before the `!` means it is escaped and the
+/// `[[...]]` is an ordinary wikilink.
+#[inline]
+fn has_unescaped_bang(bytes: &[u8], i: usize) -> bool {
+    if i == 0 || bytes[i - 1] != b'!' {
+        return false;
+    }
+    let backslashes = bytes[..i - 1]
+        .iter()
+        .rev()
+        .take_while(|&&b| b == b'\\')
+        .count();
+    backslashes % 2 == 0
+}
+
 /// Scan `[[...]]` / `![[...]]` at `i` (pointing at the first `[`), pushing the
 /// target into `links` or `embeds`. Returns the byte index just past the
 /// closing `]]`.
@@ -33,7 +51,7 @@ pub(crate) fn scan_wikilink_or_embed(
         return None;
     }
 
-    let is_embed = i > 0 && bytes[i - 1] == b'!';
+    let is_embed = has_unescaped_bang(bytes, i);
     let content_start = i + 2;
 
     let close_i = find_closing_brackets(bytes, content_start)?;

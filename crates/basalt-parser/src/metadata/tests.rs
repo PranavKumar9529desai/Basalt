@@ -52,6 +52,47 @@ fn test_deduplication_in_place() {
 }
 
 #[test]
+fn fenced_code_blocks_are_not_metadata() {
+    let input = "Real #tag and [[Real]].\n```md\n- [ ] from docs #fake\n[[Fake]] ![[fake.png]]\n```\n~~~\n#alsonotatag [[AlsoFake]]\n~~~\nDone.";
+    let meta = extract_metadata(input);
+
+    assert_eq!(meta.tags, vec!["tag"]);
+    assert_eq!(meta.links, vec!["Real"]);
+    assert!(meta.embeds.is_empty());
+    assert!(meta.tasks.is_empty());
+}
+
+#[test]
+fn links_and_tags_inside_headings_are_metadata() {
+    let input = "# See [[Note]] and #topic\n## Sub [[Other]] #topic";
+    let meta = extract_metadata(input);
+
+    assert_eq!(meta.links, vec!["Note", "Other"]);
+    assert_eq!(meta.tags, vec!["topic"]);
+    // The heading marker itself is still not a tag.
+    assert!(!meta
+        .tags
+        .contains(&basalt_types::CompactString::from("See")));
+}
+
+#[test]
+fn nested_tag_keeps_its_slash_in_prose_and_tasks() {
+    let input = "prose #project/alpha end\n- [ ] Work #project/alpha";
+    let meta = extract_metadata(input);
+
+    assert_eq!(meta.tags, vec!["project/alpha"]);
+}
+
+#[test]
+fn escaped_embed_is_a_plain_link() {
+    let input = r"\![[image.png]] but ![[real.png]] and \\![[other.png]]";
+    let meta = extract_metadata(input);
+
+    assert_eq!(meta.embeds, vec!["real.png", "other.png"]);
+    assert_eq!(meta.links, vec!["image.png"]);
+}
+
+#[test]
 fn markdown_note_links_are_metadata_links() {
     let input = "😀 [Target](Target.md#heading) and [web](https://example.com/Target.md)";
     let meta = extract_metadata(input);

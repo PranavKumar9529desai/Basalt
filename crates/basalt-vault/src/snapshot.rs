@@ -99,8 +99,7 @@ pub fn build_graph_snapshot(
         .notes()
         .map(|(_, path, _)| path.to_string())
         .filter(|path| {
-            relative_virtual_path(path, vault_path)
-                .is_some_and(|rel| tree_files.contains(&rel))
+            relative_virtual_path(path, vault_path).is_some_and(|rel| tree_files.contains(&rel))
         })
         .collect();
     paths.sort();
@@ -138,7 +137,7 @@ pub fn build_graph_snapshot(
         }
         let tags = vault
             .metadata(p)
-            .map(|m| m.tags.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+            .map(|m| basalt_types::to_string_vec(&m.tags))
             .unwrap_or_default();
         let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind.clone());
         nodes.push(GraphNodeMeta {

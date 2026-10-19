@@ -196,11 +196,13 @@ fn text_after_the_last_signifier_is_preserved() {
 }
 
 #[test]
-fn inner_wikilinks_stay_in_the_description() {
+fn inner_wikilinks_stay_in_the_description_and_still_link() {
     let meta = extract_metadata("- [ ] See [[Note]]");
     assert_eq!(meta.tasks.len(), 1);
     assert_eq!(meta.tasks[0].description, "See [[Note]]");
-    assert!(meta.links.is_empty());
+    // The description keeps the literal text, but the link still reaches the
+    // graph so the note shows up in Note's backlinks.
+    assert_eq!(meta.links.as_slice(), ["Note"]);
 }
 
 #[test]

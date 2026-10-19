@@ -4,7 +4,7 @@ pub mod markdown_links;
 pub mod metadata;
 pub mod query;
 pub mod task_scan;
-pub mod utf16;
+mod utf16;
 
 pub use frontmatter::parse_frontmatter;
 pub use link_rewrite::{
@@ -14,4 +14,3 @@ pub use link_rewrite::{
 pub use markdown_links::{markdown_note_target, scan_markdown_link, MarkdownLinkSpec};
 pub use metadata::extract_metadata;
 pub use query::{parse_query, ParseError};
-pub use utf16::{SpanCursor, TextDocument};

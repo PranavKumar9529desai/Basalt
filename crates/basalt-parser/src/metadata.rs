@@ -10,15 +10,15 @@ use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use crate::task_scan::{is_task_checkbox, scan_task_line};
 use basalt_types::{CompactString, FileMetadata, StringList};
 
-mod headings_tags;
 mod inline_fields;
 mod links;
+mod tags;
 #[cfg(test)]
 mod tests;
 
-use headings_tags::scan_heading_or_tag;
 use inline_fields::scan_inline_fields;
 use links::scan_wikilink_or_embed;
+use tags::scan_tag;
 
 /// Consume YAML frontmatter between `---` fences, extracting its properties
 /// as first-class graph/backlink edges. Returns the body byte offset (past
@@ -52,6 +52,39 @@ fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> usize {
     frontmatter_body_offset(input)
 }
 
+/// Byte ranges `(start, end)` of fenced code blocks (```` ``` ```` or `~~~`,
+/// the same toggle `inline_fields` uses). Example text inside a fence is not
+/// metadata: without this, a `- [ ] from docs` line in a snippet becomes a
+/// real task and `[[Fake]]` in a code sample becomes a backlink.
+///
+/// `shortcut:` single-line code spans (`` `#tag` ``) are still scanned; only
+/// whole fences are skipped. Upgrade if inline code starts producing phantom
+/// tags or links.
+fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
+    let bytes = input.as_bytes();
+    // Cheap guard: the common note has no backtick or tilde at all.
+    if memchr::memchr2(b'`', b'~', bytes).is_none() {
+        return Vec::new();
+    }
+    let mut ranges = Vec::new();
+    let mut open: Option<usize> = None;
+    let mut offset = 0;
+    for line in input.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            match open.take() {
+                Some(start) => ranges.push((start, offset + line.len())),
+                None => open = Some(offset),
+            }
+        }
+        offset += line.len();
+    }
+    if let Some(start) = open {
+        ranges.push((start, input.len()));
+    }
+    ranges
+}
+
 /// Scan the markdown body for links, embeds, tags, and task lines,
 /// populating `meta` in place.
 ///
@@ -61,6 +94,8 @@ fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> usize {
 /// (O(T × L) per file for T task lines).
 fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
     let bytes = input.as_bytes();
+    let fences = fence_ranges(input);
+    let mut fence_idx = 0;
     let mut i = start;
     // 1-based line of the current byte; seeded from any frontmatter lines
     // before the body start. Invariant: equals the number of `\n` before
@@ -75,6 +110,25 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
         };
         line_no += memchr::memchr_iter(b'\n', &bytes[i..i + rel]).count() as u32;
         i += rel;
+
+        // Fenced code blocks are examples, not metadata. Checked after the
+        // jump because the token search can land past a fence opener.
+        let mut skipped_fence = false;
+        while let Some(&(open, close)) = fences.get(fence_idx) {
+            if i < open {
+                break;
+            }
+            if i < close {
+                line_no += memchr::memchr_iter(b'\n', &bytes[i..close]).count() as u32;
+                i = close;
+                skipped_fence = true;
+            }
+            fence_idx += 1;
+        }
+        // `i` now sits just past a fence, which is not necessarily a token.
+        if skipped_fence || i >= bytes.len() {
+            continue;
+        }
 
         match bytes[i] {
             b'[' => {
@@ -107,7 +161,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 }
             }
             b'#' => {
-                if let Some(next_i) = scan_heading_or_tag(input, bytes, i, meta) {
+                if let Some(next_i) = scan_tag(input, bytes, i, meta) {
                     line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                     i = next_i;
                     continue;

@@ -93,20 +93,30 @@ indexing, their bincode bytes on every persist, and their deserialisation at
 warm boot; and the metadata scanner is now one loop instead of two near-identical
 dispatchers, with no per-token UTF-16 cursor work.
 
-**Format change.** B alters the struct shape, so the local redb cache is
-invalidated once (one-time reindex on next boot). A and C do not.
+**Format change.** B alters the struct shape, so on-disk `bincode` records no
+longer line up with the struct. `VaultDb::DB_VERSION` is bumped 3 → 4
+(`crates/basalt-vault/src/db.rs`) so the version gate rejects the old file and
+recreates it — one-time reindex on next boot. A and C do not change the layout.
+
+The bump is load-bearing, not belt-and-braces: `bincode::deserialize` runs with
+`allow_trailing_bytes`, so a stale record does not necessarily fail — a note
+with no body tag or wikilink decoded into `Ok(FileMetadata { tasks: [],
+leaf_kind: None })`, i.e. silently dropped tasks and leaf classification rather
+than a clean cache miss.
 
 ---
 
 ## Implementation Notes
 
 Files touched: `crates/basalt-types/{src/metadata.rs, src/task.rs, src/lib.rs,
-Cargo.toml}`, `crates/basalt-parser/{src/metadata.rs, src/metadata/{links.rs,
-headings_tags.rs, inline_fields.rs, tests.rs}, src/task_scan.rs,
-src/task_scan/{signifiers.rs, tests.rs}, src/frontmatter/walk.rs, src/lib.rs}`
-(deleted `src/metadata/block_ids.rs`, `src/sections.rs`), and consumer
-adjustments in `basalt-vault`, `basalt-graph`, `basalt-tables`, `basalt-task`,
-and `apps/tauri/src-tauri`.
+src/path_utils.rs, Cargo.toml}` (the `VaultPath::new` single-allocation rewrite
+rode along), `crates/basalt-parser/{src/metadata.rs, src/metadata/{links.rs,
+tags.rs, inline_fields.rs, tests.rs}, src/task_scan.rs,
+src/task_scan/{signifiers.rs, tests.rs}, src/frontmatter/walk.rs, src/lib.rs,
+src/utf16.rs, Cargo.toml}` (deleted `src/metadata/block_ids.rs`,
+`src/metadata/headings_tags.rs`, `src/sections.rs`), and consumer adjustments in
+`basalt-vault`, `basalt-graph`, `basalt-tables`, `basalt-task`, and
+`apps/tauri/src-tauri`.
 
 Verified: `std::mem::size_of` measurements; bincode and JSON round-trips;
 `cargo clippy --workspace -D warnings`; the full workspace test suite; `oxlint`;
@@ -118,7 +128,29 @@ Design notes for a future reader:
   is ever wanted, reintroduce it scanning headings directly rather than
   re-deriving them through `FileMetadata`.
 - `CompactString` does **not** shrink `LeafKind` (24 B today; `Arc<str>` is a fat
-  16-byte pointer and buys nothing). See the audit notes in
-  `docs/basalt-types-optimization.md`.
-- The tag charset in the scanner still excludes `/`, so `#a/b` is captured as
-  `a` — this predates this ADR and is unchanged.
+  16-byte pointer and buys nothing).
+- The scanner tag charset now delegates to `basalt_types::task::is_tag_name_byte`
+  (the `basalt-task` predicate), so `#a/b` is `a/b` in prose as well as on task
+  lines. Before the follow-up below, the body scanner had its own charset that
+  dropped `/`.
+
+---
+
+## Follow-up fixes (same commit)
+
+A four-way review of this change surfaced behaviour bugs in the same scan path.
+They are fixed here because they are the same loop:
+
+- **Fenced code blocks were scanned as note text** — a `- [ ] from docs` line
+  inside a snippet became a real task, `[[Fake]]` became a backlink. The body
+  scan now skips fence ranges (`fence_ranges`). Single-line code spans are still
+  scanned (noted in code).
+- **Links in task lines were dropped** — `- [ ] Ping [[Alice]]` produced no
+  backlink. `scan_task_line` now resumes at the description.
+- **Links and tags in headings were dropped** — `# See [[Note]]` lost its edge.
+  The heading special case is gone; tags are not produced from a `#` run
+  followed by a space anyway, so the line is scanned normally.
+- **`\![[x]]` was indexed as an embed** — an odd number of preceding backslashes
+  now means the `!` is escaped and the target is a plain link.
+- **`TextDocument` was dead code** and the only user of the `ropey` dependency;
+  both are gone, and the `utf16` module is now private.

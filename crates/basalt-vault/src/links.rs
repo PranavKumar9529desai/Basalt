@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
 use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
-use basalt_types::{stem_lower, CompactString, StringList, VaultPath};
+use basalt_types::{stem_lower, CompactString, VaultPath};
 use serde::Serialize;
 
 use crate::vault::Vault;
@@ -69,10 +69,8 @@ impl Vault {
         let Some(stem) = stem_lower(path) else {
             return Vec::new();
         };
-        let aliases: StringList = self
-            .metadata(path)
-            .map(|m| m.aliases.clone())
-            .unwrap_or_default();
+        let meta = self.metadata(path);
+        let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
 
         let mut ids: HashSet<NodeId> = HashSet::new();
         for (id, s) in self.arena.all_strings().enumerate() {
@@ -110,10 +108,8 @@ impl Vault {
         path: &str,
         vault_root: Option<&Path>,
     ) -> Vec<BacklinkContext> {
-        let aliases: StringList = self
-            .metadata(path)
-            .map(|m| m.aliases.clone())
-            .unwrap_or_default();
+        let meta = self.metadata(path);
+        let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
 
         self.backlink_sources(path)
             .into_iter()
@@ -125,7 +121,7 @@ impl Vault {
                 let content = std::fs::read_to_string(&fs_path)
                     .or_else(|_| std::fs::read_to_string(&src))
                     .ok()?;
-                let mentions = mention_lines(&content, path, &aliases);
+                let mentions = mention_lines(&content, path, aliases);
                 let name = Path::new(&src)
                     .file_name()
                     .and_then(|n| n.to_str())

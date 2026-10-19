@@ -1,5 +1,3 @@
-use ropey::Rope;
-
 /// A streaming dual-cursor for translating monotonic byte offsets to CodeMirror UTF-16 code units (ADR-034).
 ///
 /// Pure ASCII spans advance 1:1 using SIMD `is_ascii()`. Non-ASCII spans advance using `char.len_utf16()`.
@@ -54,94 +52,9 @@ impl SpanCursor {
     }
 }
 
-pub struct TextDocument {
-    rope: Option<Rope>,
-    is_ascii: bool,
-    byte_len: usize,
-}
-
-impl TextDocument {
-    pub fn new(text: &str) -> Self {
-        if text.is_ascii() {
-            Self {
-                rope: None,
-                is_ascii: true,
-                byte_len: text.len(),
-            }
-        } else {
-            Self {
-                rope: Some(Rope::from_str(text)),
-                is_ascii: false,
-                byte_len: text.len(),
-            }
-        }
-    }
-
-    /// Converts a CodeMirror UTF-16 offset into a Rust UTF-8 byte offset.
-    /// Returns `None` if the offset is out of bounds. Kept test-only: no
-    /// production path converts in this direction today.
-    #[cfg(test)]
-    pub fn utf16_to_byte_offset(&self, utf16_offset: usize) -> Option<usize> {
-        if self.is_ascii {
-            if utf16_offset > self.byte_len {
-                return None;
-            }
-            return Some(utf16_offset);
-        }
-
-        let rope = self.rope.as_ref().unwrap();
-        let max_utf16 = rope.len_utf16_cu();
-        if utf16_offset > max_utf16 {
-            return None;
-        }
-
-        let char_idx = rope.utf16_cu_to_char(utf16_offset);
-        Some(rope.char_to_byte(char_idx))
-    }
-
-    /// Converts a Rust UTF-8 byte offset into a CodeMirror UTF-16 offset.
-    /// Returns `None` if the offset is out of bounds.
-    pub fn byte_offset_to_utf16(&self, byte_offset: usize) -> Option<usize> {
-        if byte_offset > self.byte_len {
-            return None;
-        }
-        if self.is_ascii {
-            return Some(byte_offset);
-        }
-
-        let rope = self.rope.as_ref().unwrap();
-        let char_idx = rope.byte_to_char(byte_offset);
-        Some(rope.char_to_utf16_cu(char_idx))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_emoji_offset() {
-        let doc = TextDocument::new("Hello 🚀 World");
-        // 'H', 'e', 'l', 'l', 'o', ' ' = 6 code units
-        // '🚀' = 2 code units
-        // UTF-16 offset 8 should point exactly after the emoji.
-        let byte_offset = doc.utf16_to_byte_offset(8).unwrap();
-        assert_eq!(byte_offset, 10); // 6 bytes for "Hello " + 4 bytes for 🚀 = 10
-
-        // Reverse
-        let utf16_offset = doc.byte_offset_to_utf16(10).unwrap();
-        assert_eq!(utf16_offset, 8);
-    }
-
-    #[test]
-    fn test_ascii_offset() {
-        let doc = TextDocument::new("Hello World");
-        let byte_offset = doc.utf16_to_byte_offset(6).unwrap();
-        assert_eq!(byte_offset, 6);
-
-        let utf16_offset = doc.byte_offset_to_utf16(6).unwrap();
-        assert_eq!(utf16_offset, 6);
-    }
 
     #[test]
     fn test_span_cursor_ascii() {

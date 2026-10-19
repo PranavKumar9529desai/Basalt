@@ -1,7 +1,4 @@
-use basalt_types::{CompactString, ThinVec};
-
-/// `(key, value)` inline-field pairs, compactly stored.
-pub(crate) type InlineFields = ThinVec<(CompactString, CompactString)>;
+use basalt_types::{CompactString, InlineFields};
 
 pub(crate) fn scan_inline_fields(input: &str) -> InlineFields {
     if memchr::memmem::find(input.as_bytes(), b"::").is_none() {
@@ -120,7 +117,8 @@ fn find_double_colon(bytes: &[u8]) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{scan_inline_fields, InlineFields};
+    use super::scan_inline_fields;
+    use basalt_types::InlineFields;
 
     /// Flatten the compact fields into plain `(String, String)` for assertions.
     fn plain(fields: InlineFields) -> Vec<(String, String)> {

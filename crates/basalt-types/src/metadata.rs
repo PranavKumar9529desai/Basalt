@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::leaf_kind::LeafKind;
 use crate::task::TaskData;
-use crate::{CompactString, StringList, ThinVec};
+use crate::{InlineFields, StringList, ThinVec};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Span {
@@ -27,7 +27,7 @@ pub struct FileMetadata {
     /// note names). Extracted from the parsed YAML so the app can surface them.
     pub aliases: StringList,
     #[serde(default)]
-    pub inline_fields: ThinVec<(CompactString, CompactString)>,
+    pub inline_fields: InlineFields,
 
     /// Tasks extracted from markdown checkbox lines during the same scan pass.
     /// `#[serde(default)]` keeps old bincode caches (written before this
@@ -145,5 +145,19 @@ mod frontmatter_serde {
             }
             None => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::FileMetadata;
+
+    /// Every note in the vault holds one of these in memory, so the byte
+    /// count is a product decision (ADR-079), not an implementation detail:
+    /// 80 B × 25k notes ≈ 2 MB. If a new field pushes this up, decide
+    /// deliberately whether it belongs here or behind a `Box`.
+    #[test]
+    fn file_metadata_stays_80_bytes() {
+        assert_eq!(std::mem::size_of::<FileMetadata>(), 80);
     }
 }

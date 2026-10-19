@@ -61,6 +61,6 @@ impl MetadataPort for AppMetadataPort {
         let Some(meta) = vault.metadata(path) else {
             return Vec::new();
         };
-        meta.links.iter().map(|s| s.to_string()).collect()
+        basalt_types::to_string_vec(&meta.links)
     }
 }

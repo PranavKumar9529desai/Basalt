@@ -1,13 +1,11 @@
 pub mod frontmatter;
+pub mod generation;
 pub mod leaf_kind;
 pub mod metadata;
 pub mod search;
 pub mod task;
-pub mod generation;
 
-pub use generation::{
-    GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError,
-};
+pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 
 pub use frontmatter::{
     FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
@@ -38,6 +36,16 @@ pub use thin_vec::ThinVec;
 
 /// A `FileMetadata` string list: compact container of compact strings.
 pub type StringList = ThinVec<CompactString>;
+
+/// `(key, value)` pairs parsed from `key:: value` inline-field lines.
+pub type InlineFields = ThinVec<(CompactString, CompactString)>;
+
+/// Owned `Vec<String>` copy of a metadata list, for the boundaries that still
+/// hand out plain strings (IPC payloads, the plugin port, the graph snapshot).
+#[must_use]
+pub fn to_string_vec(list: &StringList) -> Vec<String> {
+    list.iter().map(ToString::to_string).collect()
+}
 
 pub use path_utils::{
     is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, is_note_path,

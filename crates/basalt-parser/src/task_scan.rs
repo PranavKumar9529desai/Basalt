@@ -57,8 +57,12 @@ pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
 ///
 /// `i` points at the checkbox `[`. Byte offsets only — task spans are no
 /// longer recorded, so there is no Unicode tier. Returns the byte index just
-/// past the line (consuming it whole, so inner `[[links]]` stay part of the
-/// task description), or `None` if the line is not a valid task.
+/// past the `[x]` marker, or `None` if the line is not a valid task.
+///
+/// Resuming at the marker (rather than the line end) lets the caller continue
+/// scanning the description, so `- [ ] Ping [[Alice]]` still registers its
+/// link. Tags are pushed twice on such a line (once by the signifier scan,
+/// once by the body scan) and collapsed by `extract_metadata`'s sort+dedup.
 pub(crate) fn scan_task_line(
     input: &str,
     bytes: &[u8],
@@ -69,7 +73,7 @@ pub(crate) fn scan_task_line(
     let end = line_end(bytes, i);
     let task = parse_task_line(input, bytes, line_no, i, end)?;
     push_task(meta, task);
-    Some(end)
+    Some(i + 3)
 }
 
 /// Byte index of the end of the line containing byte `i` (exclusive of the

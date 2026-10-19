@@ -304,6 +304,13 @@ mod tests {
     use super::{TaskPriority, TaskStatus};
     use chrono::NaiveDate;
 
+    /// Task lists live inside `FileMetadata`, so this rides along in every
+    /// note's footprint (ADR-079).
+    #[test]
+    fn task_data_stays_160_bytes() {
+        assert_eq!(std::mem::size_of::<super::TaskData>(), 160);
+    }
+
     #[test]
     fn priority_rank_order_matches_display_levels() {
         assert_eq!(TaskPriority::Highest.numeric(), 0);

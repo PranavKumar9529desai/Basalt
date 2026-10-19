@@ -14,7 +14,16 @@ use redb::{
 };
 use thiserror::Error;
 
-pub const DB_VERSION: u32 = 3;
+/// On-disk schema version for the vault cache.
+///
+/// Bump whenever the *serialised shape* of a stored type changes. bincode is
+/// positional and (in 1.3) tolerant of trailing bytes, so a stale cache read
+/// with a changed struct can decode into wrong values instead of erroring —
+/// the version gate is what forces a clean rebuild.
+///
+/// 4: `FileMetadata` dropped five span fields and re-ordered the list fields
+///    (ADR-079).
+pub const DB_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalGraph {
