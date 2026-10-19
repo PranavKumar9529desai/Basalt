@@ -39,7 +39,7 @@ pub(crate) fn from_plan(plan: &QueryPlan) -> Result<DqlPlanParts, TaskQueryError
                     });
                 }
             }
-            DataCommand::Limit(n) => limit = Some(*n as usize),
+            DataCommand::Limit(n) => limit = Some(usize::try_from(*n).unwrap_or(usize::MAX)),
             DataCommand::GroupBy { .. } => return err("GROUP BY is not supported in TASK queries"),
             DataCommand::Flatten { .. } => return err("FLATTEN is not supported in TASK queries"),
         }

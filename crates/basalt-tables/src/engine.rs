@@ -316,7 +316,7 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
 
                 // Check if immediately followed by LIMIT k (Top-K Heap Selection optimization)
                 let next_limit = match plan.commands.get(cmd_idx + 1) {
-                    Some(DataCommand::Limit(k)) => Some(*k as usize),
+                    Some(DataCommand::Limit(k)) => Some(usize::try_from(*k).unwrap_or(usize::MAX)),
                     _ => None,
                 };
 
@@ -415,7 +415,7 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
             DataCommand::Limit(n) => {
                 total = rows.len();
                 seen_limit = true;
-                rows.truncate(*n as usize);
+                rows.truncate(usize::try_from(*n).unwrap_or(usize::MAX));
                 cmd_idx += 1;
             }
         }

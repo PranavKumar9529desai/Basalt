@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use nom::{
     branch::alt,
     bytes::complete::{tag, tag_no_case, take_while1},
@@ -29,8 +31,43 @@ fn is_keyword(s: &str) -> bool {
 }
 
 /// An identifier: alphanumeric, underscore, hyphen. No dots — dots are field separators.
-fn is_ident_char(c: char) -> bool {
+pub(super) fn is_ident_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '-'
+}
+
+/// Max expression nesting depth. Far beyond any real query, and small enough
+/// that the recursive descent cannot exhaust the ~2 MB blocking-thread stack.
+const MAX_EXPR_DEPTH: u32 = 64;
+
+thread_local! {
+    static EXPR_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// RAII recursion counter: `Drop` restores the depth on every early return,
+/// including nom's backtracking paths.
+struct DepthGuard;
+
+impl DepthGuard {
+    fn enter(input: &str) -> Result<Self, nom::Err<nom::error::Error<&str>>> {
+        EXPR_DEPTH.with(|d| {
+            let next = d.get() + 1;
+            if next > MAX_EXPR_DEPTH {
+                Err(nom::Err::Failure(nom::error::Error::new(
+                    input,
+                    nom::error::ErrorKind::TooLarge,
+                )))
+            } else {
+                d.set(next);
+                Ok(Self)
+            }
+        })
+    }
+}
+
+impl Drop for DepthGuard {
+    fn drop(&mut self) {
+        EXPR_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +121,7 @@ fn fn_name(input: &str) -> IResult<&str, String> {
 /// Arguments are expressions, so calls nest. Names are normalized to
 /// lowercase so engine dispatch is case-stable.
 fn call(input: &str) -> IResult<&str, Expr> {
+    let _guard = DepthGuard::enter(input)?;
     map(
         pair(
             fn_name,
@@ -232,6 +270,7 @@ fn keyword_with_ws<'a>(input: &'a str, kw: &'a str) -> IResult<&'a str, (&'a str
 }
 
 fn where_not(input: &str) -> IResult<&str, Expr> {
+    let _guard = DepthGuard::enter(input)?;
     let trimmed = input.trim_start();
     if let Ok((rest, _)) = keyword_with_ws(trimmed, "NOT") {
         let (rest, expr) = where_not(rest)?;
@@ -274,6 +313,7 @@ fn compare_clause(input: &str) -> IResult<&str, (CompareOp, Expr)> {
 /// A parenthesized expression: `(expr)` — the shape needed for computed
 /// GROUP BY / FLATTEN keys, usable anywhere a simple expression is valid.
 fn paren_expr(input: &str) -> IResult<&str, Expr> {
+    let _guard = DepthGuard::enter(input)?;
     delimited(
         preceded(char('('), multispace0),
         where_expr,

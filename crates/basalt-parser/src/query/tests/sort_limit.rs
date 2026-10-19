@@ -80,3 +80,38 @@ fn parse_task_query() {
     let plan = parse_query("TASK FROM #project").unwrap();
     assert_eq!(plan.query_type, QueryType::Task);
 }
+
+#[test]
+fn sort_without_direction_then_limit() {
+    let plan = parse_query("TABLE file.name SORT file.name LIMIT 5").unwrap();
+    assert_eq!(plan.commands.len(), 2);
+    assert!(matches!(
+        &plan.commands[0],
+        DataCommand::Sort(fields)
+            if fields.len() == 1 && fields[0].direction == SortDirection::Asc
+    ));
+    assert_eq!(plan.commands[1], DataCommand::Limit(5));
+}
+
+#[test]
+fn sort_without_direction_then_where() {
+    let plan = parse_query("TABLE file.name SORT file.name WHERE file.name = \"a\"").unwrap();
+    assert_eq!(plan.commands.len(), 2);
+    assert!(matches!(plan.commands[1], DataCommand::Where(_)));
+}
+
+#[test]
+fn multi_column_sort_then_limit() {
+    let plan = parse_query("TABLE SORT file.folder ASC, file.name LIMIT 3").unwrap();
+    assert_eq!(plan.commands.len(), 2);
+    assert!(matches!(
+        &plan.commands[0],
+        DataCommand::Sort(fields) if fields.len() == 2
+    ));
+    assert_eq!(plan.commands[1], DataCommand::Limit(3));
+}
+
+#[test]
+fn sort_direction_requires_a_boundary() {
+    assert!(parse_query("TABLE SORT file.name DESCENDING").is_err());
+}

@@ -66,6 +66,18 @@ fn sort_orders_by_field() {
 }
 
 #[test]
+fn sort_without_direction_then_limit_executes() {
+    let mut vault = Vault::new();
+    vault.add_note("notes/alpha.md", "# Alpha\n\n#work\n");
+    vault.add_note("notes/beta.md", "# Beta\n\n#work\n");
+
+    let result =
+        execute_query(&vault, "TABLE file.name FROM #work SORT file.name LIMIT 1").unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0][0], TypedValue::Text { value: "alpha".into() });
+}
+
+#[test]
 fn where_contains_filters_pages() {
     let vault = vault_with_docs();
     let result = execute_query(

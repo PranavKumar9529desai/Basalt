@@ -1,11 +1,11 @@
 use super::ast::*;
-use super::expr::{quoted_string, simple_expr, where_expr};
+use super::expr::{is_ident_char, quoted_string, simple_expr, where_expr};
 use super::source::from_clause;
 use nom::{
     branch::alt,
     bytes::complete::tag_no_case,
     character::complete::{char, digit1, multispace0, multispace1},
-    combinator::{map, opt, value},
+    combinator::{map, map_res, opt, value},
     multi::{separated_list0, separated_list1},
     sequence::{pair, preceded, tuple},
     IResult,
@@ -50,16 +50,27 @@ fn query_field(input: &str) -> IResult<&str, QueryField> {
 }
 
 fn sort_direction(input: &str) -> IResult<&str, SortDirection> {
-    alt((
+    let (rest, dir) = alt((
         value(SortDirection::Desc, tag_no_case("DESC")),
         value(SortDirection::Asc, tag_no_case("ASC")),
-    ))(input)
+    ))(input)?;
+    // `DESCENDING` must fail as a direction, not parse as `DESC` + trailing text.
+    if rest.chars().next().is_some_and(is_ident_char) {
+        return Err(nom::Err::Error(nom::error::Error::new(
+            input,
+            nom::error::ErrorKind::Tag,
+        )));
+    }
+    Ok((rest, dir))
 }
 
 fn sort_field(input: &str) -> IResult<&str, SortField> {
     map(
-        tuple((simple_expr, multispace0, opt(sort_direction))),
-        |(expr, _, dir)| SortField {
+        // The whitespace belongs to the direction, not the field: a trailing
+        // `multispace0` swallows the separator before the next command, which
+        // made `SORT x LIMIT 5` unparseable.
+        pair(simple_expr, opt(preceded(multispace1, sort_direction))),
+        |(expr, dir)| SortField {
             expr,
             direction: dir.unwrap_or(SortDirection::Asc),
         },
@@ -98,7 +109,7 @@ fn data_command(input: &str) -> IResult<&str, DataCommand> {
         ),
         preceded(
             tuple((tag_no_case("LIMIT"), multispace1)),
-            map(digit1, |s: &str| DataCommand::Limit(s.parse().unwrap_or(0))),
+            map(map_res(digit1, |s: &str| s.parse::<u64>()), DataCommand::Limit),
         ),
     ))(input)
 }
