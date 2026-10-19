@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Span, TypedValue};
@@ -186,6 +188,12 @@ pub enum FrontmatterDecodeError {
     #[error("unsupported frontmatter blob version {0}")]
     VersionMismatch(u8),
 }
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecodedFrontmatterProperty {
+    pub key_id: Option<u32>,
+    pub key: String,
+    pub value: TypedValue,
+}
 
 fn put_u32(out: &mut ThinVec<u8>, n: u32) {
     out.extend_from_slice(&n.to_le_bytes());
@@ -284,14 +292,19 @@ impl<'a> Cursor<'a> {
             Err(FrontmatterDecodeError::IdOutOfBounds { id, pool_len })
         }
     }
-    fn string(&mut self, pool: &FrontmatterPool) -> Result<String, FrontmatterDecodeError> {
+    fn string_ref<'p>(
+        &mut self,
+        pool: &'p FrontmatterPool,
+    ) -> Result<&'p str, FrontmatterDecodeError> {
         let id = self.u32()?;
         pool.get_str(id)
-            .map(str::to_owned)
             .ok_or(FrontmatterDecodeError::IdOutOfBounds {
                 id,
                 pool_len: pool.len() as u32,
             })
+    }
+    fn string(&mut self, pool: &FrontmatterPool) -> Result<String, FrontmatterDecodeError> {
+        self.string_ref(pool).map(str::to_owned)
     }
     fn skip_value(&mut self, pool_len: u32) -> Result<(), FrontmatterDecodeError> {
         match self.u8()? {
@@ -366,21 +379,60 @@ fn check_version(c: &mut Cursor<'_>) -> Result<(), FrontmatterDecodeError> {
     }
 }
 
-pub fn decode_frontmatter_pairs(
+pub fn decode_frontmatter_properties_projected(
     bytes: &[u8],
     pool: &FrontmatterPool,
-) -> Result<Vec<(String, TypedValue)>, FrontmatterDecodeError> {
+    projected_ids: Option<&HashSet<u32>>,
+) -> Result<Vec<DecodedFrontmatterProperty>, FrontmatterDecodeError> {
     let mut c = Cursor { bytes, pos: 0 };
     check_version(&mut c)?;
     let count = c.u32()? as usize;
-    let mut pairs = Vec::with_capacity(count.min(bytes.len().saturating_sub(c.pos) / 5));
+    let capacity = projected_ids.map_or(count.min(bytes.len().saturating_sub(c.pos) / 5), |ids| {
+        ids.len().min(count)
+    });
+    let mut properties = Vec::with_capacity(capacity);
     for _ in 0..count {
-        pairs.push((c.string(pool)?, c.value(pool)?));
+        let key_id = c.u32()?;
+        let key = pool
+            .get_str(key_id)
+            .ok_or(FrontmatterDecodeError::IdOutOfBounds {
+                id: key_id,
+                pool_len: pool.len() as u32,
+            })?;
+        if projected_ids.is_some_and(|ids| !ids.contains(&key_id)) {
+            c.skip_value(pool.len() as u32)?;
+        } else {
+            properties.push(DecodedFrontmatterProperty {
+                key_id: Some(key_id),
+                key: key.to_owned(),
+                value: c.value(pool)?,
+            });
+        }
     }
     if c.pos != bytes.len() {
         return Err(FrontmatterDecodeError::Truncated);
     }
-    Ok(pairs)
+    Ok(properties)
+}
+
+pub fn decode_frontmatter_pairs_projected(
+    bytes: &[u8],
+    pool: &FrontmatterPool,
+    projected_ids: Option<&HashSet<u32>>,
+) -> Result<Vec<(String, TypedValue)>, FrontmatterDecodeError> {
+    Ok(
+        decode_frontmatter_properties_projected(bytes, pool, projected_ids)?
+            .into_iter()
+            .map(|property| (property.key, property.value))
+            .collect(),
+    )
+}
+
+pub fn decode_frontmatter_pairs(
+    bytes: &[u8],
+    pool: &FrontmatterPool,
+) -> Result<Vec<(String, TypedValue)>, FrontmatterDecodeError> {
+    decode_frontmatter_pairs_projected(bytes, pool, None)
 }
 
 pub fn validate_blob(bytes: &[u8], pool_len: u32) -> Result<(), FrontmatterDecodeError> {
@@ -460,5 +512,41 @@ mod blob_tests {
             ),
             Err(FrontmatterDecodeError::IdOutOfBounds { id: 1, pool_len: 1 })
         ));
+    }
+
+    #[test]
+    fn projected_decode_skips_values_and_reports_malformed_blob() {
+        let values = vec![
+            (
+                "skip".into(),
+                TypedValue::List {
+                    items: vec![TypedValue::Text {
+                        value: "nested".into(),
+                    }],
+                },
+            ),
+            (
+                "keep".into(),
+                TypedValue::Text {
+                    value: "value".into(),
+                },
+            ),
+        ];
+        let mut pool = FrontmatterPool::new();
+        let blob = encode_typed_pairs(&values, &mut pool);
+        let projected = HashSet::from([pool.get("keep").unwrap()]);
+        assert_eq!(
+            decode_frontmatter_pairs_projected(blob.as_slice(), &pool, Some(&projected)).unwrap(),
+            vec![values[1].clone()]
+        );
+        let empty = HashSet::new();
+        assert!(
+            decode_frontmatter_pairs_projected(blob.as_slice(), &pool, Some(&empty))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            decode_frontmatter_pairs_projected(&[BLOB_VERSION, 1, 0, 0, 0], &pool, None).is_err()
+        );
     }
 }

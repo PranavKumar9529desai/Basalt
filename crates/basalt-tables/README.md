@@ -60,12 +60,10 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
     exists, plus the status semantics `done`/`not_done`
   - `TaskSort { field, reverse }` — fields: due, priority, urgency, status,
     description, path, scheduled, start, happens, created, line
-  - `TaskQueryError` (thiserror, `Runtime(String)`)
+  - `TaskQueryError` (thiserror, `Unsupported(String)`)
   - Entry points: `execute_task_query(vault, Option<&TaskQuery>)`,
-    `collect_tasks(vault)`, `collect_matching_tasks(vault, &[TaskFilter])`
-    (fused collect + filter push-down), `execute_collected_tasks(...)` and
-    `execute_collected_tasks_filtered(...)` (run the filter → sort → limit →
-    row pipeline over already-collected tasks without touching the vault)
+    `TaskPlan::from_query`/`from_dql`, `collect_matching_tasks(vault, &TaskPlan)`,
+    `execute_collected_tasks(...)` and `execute_dql_task_query(...)`
 
 ## Modules
 
@@ -74,8 +72,8 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 | `engine`    | `execute_query`, `DqlError` — pipeline + TABLE/LIST/TASK dispatch         |
 | `query`     | `QueryColumn`, `QueryColumnType`, `QueryResult` — wire-result types for the frontend |
 | `expr`      | internal — `eval_expr`, `eval_to_typed`, `field_value`, `collect_expr_fields`, `collect_query_projection`, `EvalCtx` |
-| `page_row`  | internal — `PageRow` (path/tags/links/frontmatter, `name()`/`folder()`), `build_page_rows_projected`, `matches_source_raw`, `extract_projected_frontmatter` |
-| `task_query`| Task query execution — `execute_task_query`, `collect_tasks`, `collect_matching_tasks`, `execute_collected_tasks`, `execute_collected_tasks_filtered`, `TaskQuery`, `TaskFilter`, `TaskSort`, `TaskQueryError` |
+| `page_row`  | internal — `PageRow` (path/tags/links/frontmatter), `build_page_rows_projected`, `matches_source_raw` |
+| `task_query`| Task query execution — `TaskPlan`, `execute_task_query`, `execute_dql_task_query`, `collect_matching_tasks`, `execute_collected_tasks`, wire types |
 | `output`    | `execute_table_query`, `execute_list_query` — internal TABLE/LIST rendering |
 | `grouping`  | `group_rows` — internal GROUP BY bucketing                        |
 
@@ -84,14 +82,12 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
 The `task_query` module (src/task_query/) is the only crate in the workspace
 that reads the vault for task data (ADR-040 §4). Key behaviors:
 
-- **Vault lock is scoped to collection only** — `collect_tasks` /
-  `collect_matching_tasks` are the only vault-touching phases; the IPC layer
-  drops the lock before running `execute_collected_tasks` off-thread
-  (ADR-038).
-- **Fused collect + filter** (`collect_matching_tasks`, ADR-037 §1 (Predicate & Source Push-Down)):
-  filters evaluate against *borrowed* tasks during iteration; `TaskData`
-  clones are created only for survivors. Degenerates to `collect_tasks` with
-  no filters.
+- **Vault lock is scoped to collection only** — `collect_matching_tasks` reads
+  vault metadata; the IPC layer drops the lock before running
+  `execute_collected_tasks` off-thread (ADR-038).
+- **One typed predicate plan** serves both the wire `TaskQuery` path and DQL.
+  Unsupported fields/operators and unrepresentable DQL commands return errors
+  instead of silently widening or emptying results.
 - **Status matching by enum name** — `TaskStatus::name()` yields the serde
   `snake_case` wire names (`in_progress`, `on_hold`, `non_task`); the parser
   emits dedicated `done`/`not_done` ops backed by `is_done()`/`is_todo()`, so

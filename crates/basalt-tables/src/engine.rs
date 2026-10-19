@@ -1,18 +1,20 @@
 use crate::output::execute_calendar_query;
 use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use crate::task_query::{execute_task_query, plan_to_task_query, TaskQueryError};
+use crate::task_query::{execute_dql_task_query, TaskQueryError};
 use basalt_parser::query::{DataCommand, Expr, QueryType, SortDirection, SortField};
-use basalt_types::{compare_typed, TypedValue};
+use basalt_types::{compare_typed, DecodedFrontmatterProperty, TypedValue};
 use basalt_vault::Vault;
 
 use crate::query::QueryResult;
 
-use crate::expr::{collect_query_projection, eval_expr, eval_to_typed, EvalCtx};
+use crate::expr::{
+    collect_filter_frontmatter_keys, collect_query_projection, eval_expr, eval_to_typed, EvalCtx,
+};
 use crate::grouping::group_rows;
 use crate::output::{execute_list_query, execute_table_query, expr_text};
-use crate::page_row::{build_page_rows_projected, PageRow};
+use crate::page_row::{build_page_row, build_page_rows_projected, matches_source_raw, PageRow};
 
 /// Runtime errors during DQL query execution.
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +32,9 @@ pub enum DqlError {
     /// [`DqlError::Runtime`].
     #[error(transparent)]
     Task(#[from] TaskQueryError),
+    /// Frontmatter blob failed to decode for one note.
+    #[error(transparent)]
+    PageRow(#[from] crate::page_row::PageRowError),
 }
 
 /// Maximum working rows generated during query pipeline expansion (e.g. FLATTEN).
@@ -58,6 +63,21 @@ impl WorkRow {
                 key,
                 members,
                 group_by_path: group_by_path.as_deref(),
+            },
+        }
+    }
+    pub(crate) fn ctx_with_key_ids<'a>(&'a self, key_ids: &'a HashMap<String, u32>) -> EvalCtx<'a> {
+        match self {
+            WorkRow::Page(page) => EvalCtx::PageWithKeyIds { page, key_ids },
+            WorkRow::Group {
+                key,
+                members,
+                group_by_path,
+            } => EvalCtx::GroupWithKeyIds {
+                key,
+                members,
+                group_by_path: group_by_path.as_deref(),
+                key_ids,
             },
         }
     }
@@ -174,34 +194,118 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     let plan = basalt_parser::parse_query(dql)?;
 
     if plan.query_type == QueryType::Task {
-        let task_query = plan_to_task_query(&plan);
-        return execute_task_query(vault, Some(&task_query)).map_err(DqlError::from);
+        return execute_dql_task_query(vault, &plan).map_err(DqlError::from);
     }
 
     // 1. Column projection analysis & predicate push-down
     let (projected_keys, needs_tags, needs_links) = collect_query_projection(&plan);
-    let mut rows: Vec<WorkRow> = build_page_rows_projected(
-        vault,
-        plan.from.as_ref(),
-        projected_keys.as_ref(),
-        needs_tags,
-        needs_links,
-    )
-    .into_iter()
-    .map(WorkRow::Page)
-    .collect();
+    let frontmatter_key_ids: HashMap<String, u32> = projected_keys
+        .as_ref()
+        .into_iter()
+        .flat_map(|keys| keys.iter())
+        .filter_map(|key| {
+            vault
+                .frontmatter_pool()
+                .get(key)
+                .map(|id| (key.clone(), id))
+        })
+        .collect();
+    let projected_ids: Option<HashSet<u32>> = projected_keys
+        .as_ref()
+        .map(|_| frontmatter_key_ids.values().copied().collect());
+    let leading_where_count = plan
+        .commands
+        .iter()
+        .take_while(|command| matches!(command, DataCommand::Where(_)))
+        .count();
+    let leading_where: Vec<&Expr> = plan.commands[..leading_where_count]
+        .iter()
+        .filter_map(|command| match command {
+            DataCommand::Where(expr) => Some(expr),
+            _ => None,
+        })
+        .collect();
+    let filter_keys = collect_filter_frontmatter_keys(&leading_where);
+    let filter_ids: HashSet<u32> = filter_keys
+        .iter()
+        .filter_map(|key| frontmatter_key_ids.get(key).copied())
+        .collect();
+    let mut rows = Vec::with_capacity(if plan.from.is_some() {
+        64
+    } else {
+        vault.note_count()
+    });
+    if leading_where.is_empty() {
+        rows.extend(
+            build_page_rows_projected(
+                vault,
+                plan.from.as_ref(),
+                projected_keys.as_ref(),
+                projected_ids.as_ref(),
+                needs_tags,
+                needs_links,
+            )?
+            .into_iter()
+            .map(WorkRow::Page),
+        );
+    } else {
+        for (_node_id, path, meta) in vault.notes() {
+            let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+            if plan
+                .from
+                .as_ref()
+                .is_some_and(|source| !matches_source_raw(folder, &meta.tags, &meta.links, source))
+            {
+                continue;
+            }
+            let candidate = build_page_row(
+                vault,
+                path,
+                meta,
+                Some(&filter_keys),
+                Some(&filter_ids),
+                needs_tags,
+                needs_links,
+            )?;
+            if !leading_where.iter().all(|expr| {
+                eval_expr(
+                    expr,
+                    &EvalCtx::PageWithKeyIds {
+                        page: &candidate,
+                        key_ids: &frontmatter_key_ids,
+                    },
+                )
+            }) {
+                continue;
+            }
+            let page = if projected_keys.as_ref() == Some(&filter_keys) {
+                candidate
+            } else {
+                build_page_row(
+                    vault,
+                    path,
+                    meta,
+                    projected_keys.as_ref(),
+                    projected_ids.as_ref(),
+                    needs_tags,
+                    needs_links,
+                )?
+            };
+            rows.push(WorkRow::Page(page));
+        }
+    }
 
     // Data commands execute in written order (Dataview semantics): each
     // transforms the current row set, so `LIMIT 5 SORT ...` limits before
     // sorting and a mid-chain GROUP BY is legal.
     let mut total = rows.len();
     let mut seen_limit = false;
-    let mut cmd_idx = 0;
+    let mut cmd_idx = leading_where_count;
 
     while cmd_idx < plan.commands.len() {
         match &plan.commands[cmd_idx] {
             DataCommand::Where(expr) => {
-                rows.retain(|r| eval_expr(expr, &r.ctx()));
+                rows.retain(|r| eval_expr(expr, &r.ctx_with_key_ids(&frontmatter_key_ids)));
                 cmd_idx += 1;
             }
             DataCommand::Sort(fields) => {
@@ -261,7 +365,11 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                                 TypedValue::List { items } if !items.is_empty() => {
                                     for item in items {
                                         let mut clone = p.clone();
-                                        clone.frontmatter.push((flat_name.clone(), item));
+                                        clone.frontmatter.push(DecodedFrontmatterProperty {
+                                            key_id: frontmatter_key_ids.get(&flat_name).copied(),
+                                            key: flat_name.clone(),
+                                            value: item,
+                                        });
                                         new_rows.push(WorkRow::Page(clone));
                                         if new_rows.len() > MAX_EXPANDED_ROWS {
                                             return Err(DqlError::EvaluationLimitExceeded(
@@ -275,7 +383,11 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                                 }
                                 _ => {
                                     let mut page = p;
-                                    page.frontmatter.push((flat_name.clone(), val));
+                                    page.frontmatter.push(DecodedFrontmatterProperty {
+                                        key_id: frontmatter_key_ids.get(&flat_name).copied(),
+                                        key: flat_name.clone(),
+                                        value: val,
+                                    });
                                     new_rows.push(WorkRow::Page(page));
                                     if new_rows.len() > MAX_EXPANDED_ROWS {
                                         return Err(DqlError::EvaluationLimitExceeded(format!(

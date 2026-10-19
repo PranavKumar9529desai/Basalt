@@ -41,7 +41,6 @@ impl GenerationSource {
         }
     }
 
-
     pub fn raw(&self) -> u64 {
         self.current.load(Ordering::SeqCst)
     }
@@ -137,7 +136,6 @@ impl<T> GenerationKeyed<T> {
         &self.token
     }
 
-
     #[must_use]
     pub fn get(&self, current: &GenerationToken) -> Option<&T> {
         if self.token == *current && current.is_current() {
@@ -146,7 +144,6 @@ impl<T> GenerationKeyed<T> {
             None
         }
     }
-
 
     pub fn into_inner(self) -> T {
         self.data
@@ -190,7 +187,6 @@ mod tests {
 
         assert_eq!(keyed.get(&token), Some(&"payload".to_string()));
 
-
         let stale_token = source.bump();
         assert_eq!(keyed.get(&stale_token), None);
 
@@ -208,7 +204,10 @@ mod tests {
 
         assert_eq!(token_a.id(), 0);
         assert_eq!(token_b.id(), 0);
-        assert_ne!(token_a, token_b, "Tokens from distinct sources must not compare equal");
+        assert_ne!(
+            token_a, token_b,
+            "Tokens from distinct sources must not compare equal"
+        );
 
         let mut set = std::collections::HashSet::new();
         set.insert(token_a.clone());
@@ -236,6 +235,10 @@ mod tests {
         // When authoring authority advances, both original token and new token fail to serve
         let token_a_next = source_a.bump();
         assert_eq!(keyed.get(&token_a), None, "Old token is now stale");
-        assert_eq!(keyed.get(&token_a_next), None, "New token ID does not match cache generation");
+        assert_eq!(
+            keyed.get(&token_a_next),
+            None,
+            "New token ID does not match cache generation"
+        );
     }
 }

@@ -724,7 +724,9 @@ mod tests {
             .frontmatter
             .as_ref()
             .expect("hydrated frontmatter blob");
-        let pairs = restored.frontmatter_pairs(blob);
+        let pairs = restored
+            .frontmatter_pairs(blob)
+            .expect("decode hydrated frontmatter");
         assert_eq!(
             pairs[0],
             (

@@ -1,4 +1,8 @@
-use super::filter::matches_filter;
+fn matches_filter(path: &str, task: &TaskData, filter: &TaskFilter) -> bool {
+    super::from_wire::from_filters(std::slice::from_ref(filter))
+        .expect("test filter must parse")
+        .matches(path, task, None)
+}
 use super::sort::sort_tasks;
 use super::*;
 use basalt_types::{TaskData, TaskPriority, TaskStatus};

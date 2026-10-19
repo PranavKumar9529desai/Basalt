@@ -39,14 +39,15 @@ impl MetadataPort for AppMetadataPort {
         let Some(meta) = vault.metadata(path) else {
             return Err(format!("note not found: {path}"));
         };
-        let pairs = meta
-            .frontmatter
-            .as_ref()
-            .map(|blob| vault.frontmatter_pairs(blob))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(key, value)| (key, format_typed_value(&value)))
-            .collect();
+        let pairs = match &meta.frontmatter {
+            Some(blob) => vault
+                .frontmatter_pairs(blob)
+                .map_err(|error| error.to_string())?,
+            None => Vec::new(),
+        }
+        .into_iter()
+        .map(|(key, value)| (key, format_typed_value(&value)))
+        .collect();
         Ok(pairs)
     }
 

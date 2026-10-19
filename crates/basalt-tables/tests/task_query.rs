@@ -2,7 +2,9 @@
 
 use basalt_tables::execute_query;
 use basalt_tables::QueryResult;
-use basalt_tables::{execute_task_query, TaskFilter, TaskQuery, TaskSort};
+use basalt_tables::{
+    execute_task_query, DqlError, TaskFilter, TaskQuery, TaskQueryError, TaskSort,
+};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 
@@ -268,6 +270,102 @@ fn dql_task_query_filters_and_limits() {
     assert_eq!(result_limit.rows.len(), 2);
     assert_total(&result_limit, 5);
 }
+
+#[test]
+fn dql_task_or_returns_union() {
+    let vault = vault_with_tasks(today());
+    let result = execute_query(
+        &vault,
+        r#"TASK WHERE priority = "high" OR priority = "low""#,
+    )
+    .unwrap();
+    assert_total(&result, 2);
+    let descriptions: std::collections::HashSet<_> =
+        result.rows.iter().map(|row| first_row_desc(row)).collect();
+    assert_eq!(
+        descriptions,
+        std::collections::HashSet::from(["Plan trip".to_string(), "Water plants".to_string()])
+    );
+}
+
+#[test]
+fn dql_task_not_wraps_comparison() {
+    let vault = vault_with_tasks(today());
+    let result = execute_query(&vault, r#"TASK WHERE NOT (priority = "high")"#).unwrap();
+    assert_total(&result, 4);
+}
+
+#[test]
+fn dql_task_in_list() {
+    let vault = vault_with_tasks(today());
+    let result = execute_query(&vault, r#"TASK WHERE priority IN ["high", "low"]"#).unwrap();
+    assert_total(&result, 2);
+}
+
+#[test]
+fn dql_task_from_uses_note_tags() {
+    let mut vault = Vault::new();
+    vault.add_note("a.md", "---\ntags: [work]\n---\n- [ ] Alpha\n");
+    vault.add_note("b.md", "- [ ] Beta\n");
+    let result = execute_query(&vault, "TASK FROM #work").unwrap();
+    assert_total(&result, 1);
+    assert_eq!(first_row_desc(&result.rows[0]), "Alpha");
+}
+
+#[test]
+fn dql_task_from_or_matches_either_tag() {
+    let mut vault = Vault::new();
+    vault.add_note("a.md", "---\ntags: [work]\n---\n- [ ] Alpha\n");
+    vault.add_note("b.md", "- [ ] Beta\n");
+    vault.add_note("c.md", "---\ntags: [personal]\n---\n- [ ] Gamma\n");
+    let result = execute_query(&vault, "TASK FROM #work OR #personal").unwrap();
+    assert_total(&result, 2);
+    let descriptions: std::collections::HashSet<_> =
+        result.rows.iter().map(|row| first_row_desc(row)).collect();
+    assert_eq!(
+        descriptions,
+        std::collections::HashSet::from(["Alpha".to_string(), "Gamma".to_string()])
+    );
+}
+
+#[test]
+fn dql_task_group_by_is_rejected() {
+    let vault = vault_with_tasks(today());
+    assert!(matches!(
+        execute_query(&vault, r#"TASK FROM "/" GROUP BY status"#),
+        Err(DqlError::Task(TaskQueryError::Unsupported(_)))
+    ));
+}
+
+#[test]
+fn task_filter_unknown_op_is_rejected() {
+    let vault = vault_with_tasks(today());
+    let query = TaskQuery {
+        filters: vec![TaskFilter {
+            field: "due".into(),
+            op: "bogus".into(),
+            value: "2026-01-01".into(),
+        }],
+        sorts: vec![],
+        groups: vec![],
+        limit: None,
+    };
+    assert!(matches!(
+        execute_task_query(&vault, Some(&query)),
+        Err(TaskQueryError::Unsupported(_))
+    ));
+}
+#[test]
+fn dql_task_text_not_equals_negates_equality() {
+    let vault = vault_with_tasks(today());
+    let result = execute_query(&vault, r#"TASK WHERE description != "Buy groceries""#).unwrap();
+    assert_total(&result, 4);
+    assert!(!result
+        .rows
+        .iter()
+        .any(|row| first_row_desc(row) == "Buy groceries"));
+}
+
 #[test]
 fn task_query_filters_by_blocked_and_blocking() {
     let mut vault = Vault::new();

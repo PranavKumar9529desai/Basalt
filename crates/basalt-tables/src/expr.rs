@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use basalt_parser::query::{CompareOp, Expr, FieldRef, Literal, QueryPlan};
 use basalt_types::{compare_typed, TypedValue};
@@ -11,6 +11,10 @@ use crate::page_row::PageRow;
 /// in scope).
 pub enum EvalCtx<'a> {
     Page(&'a PageRow),
+    PageWithKeyIds {
+        page: &'a PageRow,
+        key_ids: &'a HashMap<String, u32>,
+    },
     Group {
         key: &'a TypedValue,
         members: &'a [PageRow],
@@ -18,6 +22,12 @@ pub enum EvalCtx<'a> {
         /// it was a simple field reference. `None` for computed GROUP BY
         /// expressions where only `key` resolves to the group value.
         group_by_path: Option<&'a [String]>,
+    },
+    GroupWithKeyIds {
+        key: &'a TypedValue,
+        members: &'a [PageRow],
+        group_by_path: Option<&'a [String]>,
+        key_ids: &'a HashMap<String, u32>,
     },
 }
 
@@ -146,7 +156,9 @@ pub fn eval_to_typed(expr: &Expr, ctx: &EvalCtx) -> TypedValue {
             }
         }
         Expr::Func { name, args } => {
-            if matches!(ctx, EvalCtx::Group { .. }) && is_aggregate(name) {
+            if matches!(ctx, EvalCtx::Group { .. } | EvalCtx::GroupWithKeyIds { .. })
+                && is_aggregate(name)
+            {
                 return eval_aggregate(name, args, ctx);
             }
             if name == "contains" {
@@ -167,8 +179,12 @@ pub fn eval_to_typed(expr: &Expr, ctx: &EvalCtx) -> TypedValue {
 /// Resolve a field reference against a row context.
 pub fn field_value(field: &FieldRef, ctx: &EvalCtx) -> TypedValue {
     match ctx {
-        EvalCtx::Page(page) => page_field_value(field, page),
+        EvalCtx::Page(page) => page_field_value(field, page, None),
+        EvalCtx::PageWithKeyIds { page, key_ids } => page_field_value(field, page, Some(key_ids)),
         EvalCtx::Group {
+            key, group_by_path, ..
+        }
+        | EvalCtx::GroupWithKeyIds {
             key, group_by_path, ..
         } => {
             // After GROUP BY only `key` and the original GROUP BY field resolve
@@ -209,12 +225,29 @@ pub(crate) fn extract_iso_date(s: &str) -> Option<String> {
 }
 
 /// Resolve a field against a single page (the pre-group row shape).
-fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
+fn page_frontmatter_property<'a>(
+    page: &'a PageRow,
+    key: &str,
+    key_ids: Option<&HashMap<String, u32>>,
+) -> Option<&'a basalt_types::DecodedFrontmatterProperty> {
+    match key_ids.and_then(|ids| ids.get(key)) {
+        Some(id) => page
+            .frontmatter
+            .iter()
+            .find(|property| property.key_id == Some(*id)),
+        None => page.frontmatter.iter().find(|property| property.key == key),
+    }
+}
+
+fn page_field_value(
+    field: &FieldRef,
+    page: &PageRow,
+    key_ids: Option<&HashMap<String, u32>>,
+) -> TypedValue {
     if field.0.is_empty() {
         return TypedValue::Null;
     }
 
-    // 1. Strict `file.` namespace: built-in file metadata cannot be shadowed by frontmatter
     if field.0[0] == "file" {
         if field.0.len() == 2 {
             match field.0[1].as_str() {
@@ -234,12 +267,12 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                     }
                 }
                 "day" => {
-                    if let Some(d) = extract_iso_date(page.name()) {
-                        return TypedValue::Date { value: d };
+                    if let Some(date) = extract_iso_date(page.name()) {
+                        return TypedValue::Date { value: date };
                     }
-                    for (k, v) in &page.frontmatter {
-                        if k == "date" || k == "day" {
-                            match v {
+                    for key in ["date", "day"] {
+                        if let Some(property) = page_frontmatter_property(page, key, key_ids) {
+                            match &property.value {
                                 TypedValue::Date { value } => {
                                     return TypedValue::Date {
                                         value: value.clone(),
@@ -251,8 +284,8 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                                     };
                                 }
                                 TypedValue::Text { value } => {
-                                    if let Some(d) = extract_iso_date(value) {
-                                        return TypedValue::Date { value: d };
+                                    if let Some(date) = extract_iso_date(value) {
+                                        return TypedValue::Date { value: date };
                                     }
                                 }
                                 _ => {}
@@ -266,11 +299,11 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                         items: page
                             .tags
                             .iter()
-                            .map(|t| TypedValue::Text {
-                                value: if t.starts_with('#') {
-                                    t.clone()
+                            .map(|tag| TypedValue::Text {
+                                value: if tag.starts_with('#') {
+                                    tag.clone()
                                 } else {
-                                    format!("#{}", t)
+                                    format!("#{tag}")
                                 },
                             })
                             .collect(),
@@ -281,7 +314,9 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
                         items: page
                             .links
                             .iter()
-                            .map(|l| TypedValue::Text { value: l.clone() })
+                            .map(|link| TypedValue::Text {
+                                value: link.clone(),
+                            })
                             .collect(),
                     };
                 }
@@ -291,94 +326,77 @@ fn page_field_value(field: &FieldRef, page: &PageRow) -> TypedValue {
         return TypedValue::Null;
     }
 
-    // 2. Explicit `frontmatter.` namespace
-    if field.0[0] == "frontmatter" {
-        if field.0.len() == 2 {
-            let key = &field.0[1];
-            return page
-                .frontmatter
-                .iter()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-                .unwrap_or(TypedValue::Null);
-        }
-        let key = field.0[1..].join(".");
-        return page
-            .frontmatter
-            .iter()
-            .find(|(k, _)| k == &key)
-            .map(|(_, v)| v.clone())
-            .unwrap_or(TypedValue::Null);
+    let key = if field.0[0] == "frontmatter" {
+        field.0[1..].join(".")
+    } else {
+        field.0.join(".")
+    };
+    if let Some(property) = page_frontmatter_property(page, &key, key_ids) {
+        return property.value.clone();
+    }
+    if field.0[0] == "frontmatter" || field.0.len() > 1 {
+        return TypedValue::Null;
     }
 
-    // 3. User property access: check frontmatter first (so custom properties match)
-    if field.0.len() == 1 {
-        let key = &field.0[0];
-        if let Some((_, v)) = page.frontmatter.iter().find(|(k, _)| k == key) {
-            return v.clone();
-        }
-
-        // 4. Built-in convenience fallbacks for unprefixed file properties
-        match key.as_str() {
-            "name" => TypedValue::Text {
-                value: page.name().to_string(),
-            },
-            "path" => TypedValue::Text {
-                value: page.path.clone(),
-            },
-            "folder" => TypedValue::Text {
-                value: page.folder().to_string(),
-            },
-            "tags" => TypedValue::List {
-                items: page
-                    .tags
-                    .iter()
-                    .map(|t| TypedValue::Text {
-                        value: if t.starts_with('#') {
-                            t.clone()
-                        } else {
-                            format!("#{}", t)
-                        },
-                    })
-                    .collect(),
-            },
-            "links" => TypedValue::List {
-                items: page
-                    .links
-                    .iter()
-                    .map(|l| TypedValue::Text { value: l.clone() })
-                    .collect(),
-            },
-            _ => TypedValue::Null,
-        }
-    } else {
-        let key = field.0.join(".");
-        if let Some((_, v)) = page.frontmatter.iter().find(|(k, _)| k == &key) {
-            return v.clone();
-        }
-        TypedValue::Null
+    match key.as_str() {
+        "name" => TypedValue::Text {
+            value: page.name().to_string(),
+        },
+        "path" => TypedValue::Text {
+            value: page.path.clone(),
+        },
+        "folder" => TypedValue::Text {
+            value: page.folder().to_string(),
+        },
+        "tags" => TypedValue::List {
+            items: page
+                .tags
+                .iter()
+                .map(|tag| TypedValue::Text {
+                    value: if tag.starts_with('#') {
+                        tag.clone()
+                    } else {
+                        format!("#{tag}")
+                    },
+                })
+                .collect(),
+        },
+        "links" => TypedValue::List {
+            items: page
+                .links
+                .iter()
+                .map(|link| TypedValue::Text {
+                    value: link.clone(),
+                })
+                .collect(),
+        },
+        _ => TypedValue::Null,
     }
 }
 
 /// Evaluate an aggregate function (`count`, `length`, `sum`, `avg`/`average`,
 /// `min`, `max`) over a group's members.
 fn eval_aggregate(name: &str, args: &[Expr], ctx: &EvalCtx) -> TypedValue {
-    let members = match ctx {
-        EvalCtx::Group { members, .. } => members,
+    let (members, key_ids) = match ctx {
+        EvalCtx::Group { members, .. } => (members, None),
+        EvalCtx::GroupWithKeyIds {
+            members, key_ids, ..
+        } => (members, Some(*key_ids)),
         _ => return TypedValue::Null,
     };
     if args.len() != 1 {
         return TypedValue::Null;
     }
     let arg = &args[0];
-    // count(rows) / length(rows): the group size.
     if matches!(name, "count" | "length") && is_rows_ref(arg) {
         return TypedValue::Number {
             value: members.len() as f64,
         };
     }
-    // The argument's value per member (`rows.X` resolves to `X` per member).
-    let values: Vec<TypedValue> = members.iter().map(|m| eval_member_arg(arg, m)).collect();
+    let values: Vec<TypedValue> = members
+        .iter()
+        .map(|member| eval_member_arg(arg, member, key_ids))
+        .collect();
     match name {
         "count" | "length" => TypedValue::Number {
             value: values
@@ -451,16 +469,30 @@ fn extremum(values: &[TypedValue], want: Ordering) -> TypedValue {
 
 /// Evaluate an aggregate argument against a single member page, stripping a
 /// leading `rows.` prefix so `rows.priority` resolves to `priority`.
-fn eval_member_arg(arg: &Expr, member: &PageRow) -> TypedValue {
+fn eval_member_arg(
+    arg: &Expr,
+    member: &PageRow,
+    key_ids: Option<&HashMap<String, u32>>,
+) -> TypedValue {
     match arg {
         Expr::Field(FieldRef(parts)) => {
-            if parts.first().map(String::as_str) == Some("rows") {
-                page_field_value(&FieldRef(parts[1..].to_vec()), member)
+            let parts = if parts.first().map(String::as_str) == Some("rows") {
+                &parts[1..]
             } else {
-                page_field_value(&FieldRef(parts.clone()), member)
-            }
+                parts
+            };
+            page_field_value(&FieldRef(parts.to_vec()), member, key_ids)
         }
-        other => eval_to_typed(other, &EvalCtx::Page(member)),
+        other => match key_ids {
+            Some(key_ids) => eval_to_typed(
+                other,
+                &EvalCtx::PageWithKeyIds {
+                    page: member,
+                    key_ids,
+                },
+            ),
+            None => eval_to_typed(other, &EvalCtx::Page(member)),
+        },
     }
 }
 
@@ -507,6 +539,31 @@ pub fn collect_expr_fields(expr: &Expr, fields: &mut Vec<FieldRef>) {
         }
         Expr::Literal(_) => {}
     }
+}
+/// Frontmatter keys needed by WHERE expressions that can run before row transforms.
+pub(crate) fn collect_filter_frontmatter_keys(expressions: &[&Expr]) -> HashSet<String> {
+    let mut fields = Vec::new();
+    for expression in expressions {
+        collect_expr_fields(expression, &mut fields);
+    }
+    let mut keys = HashSet::new();
+    for field in fields {
+        match field.0.first().map(String::as_str) {
+            Some("frontmatter") if field.0.len() > 1 => {
+                keys.insert(field.0[1..].join("."));
+            }
+            Some("file") if field.0.get(1).is_some_and(|key| key == "day") => {
+                keys.insert("date".to_string());
+                keys.insert("day".to_string());
+            }
+            Some("file" | "rows") => {}
+            Some(_) => {
+                keys.insert(field.0.join("."));
+            }
+            None => {}
+        }
+    }
+    keys
 }
 
 /// Analyze the full QueryPlan to determine the minimal projection needed from the vault:

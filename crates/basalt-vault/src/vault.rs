@@ -83,10 +83,12 @@ impl Vault {
     pub fn frontmatter_pool_mut(&mut self) -> &mut FrontmatterPool {
         &mut self.frontmatter_pool
     }
-    pub fn frontmatter_pairs(&self, blob: &FrontmatterBlob) -> Vec<(String, TypedValue)> {
-        decode_frontmatter_pairs(blob.as_slice(), &self.frontmatter_pool).unwrap_or_default()
+    pub fn frontmatter_pairs(
+        &self,
+        blob: &FrontmatterBlob,
+    ) -> Result<Vec<(String, TypedValue)>, basalt_types::FrontmatterDecodeError> {
+        decode_frontmatter_pairs(blob.as_slice(), &self.frontmatter_pool)
     }
-
     pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
         if let Some(id) = self.arena.get_id(path) {
@@ -252,6 +254,14 @@ mod tests {
             .expect("b.md should have forward links");
         assert!(fwd_b.contains(&id_a), "b.md should link to a.md");
         assert!(fwd_b.contains(&id_c), "b.md should link to c.md");
+    }
+
+    #[test]
+    fn frontmatter_pairs_returns_corrupt_blob_error() {
+        let vault = Vault::new();
+        assert!(vault
+            .frontmatter_pairs(&FrontmatterBlob::default())
+            .is_err());
     }
 
     #[test]

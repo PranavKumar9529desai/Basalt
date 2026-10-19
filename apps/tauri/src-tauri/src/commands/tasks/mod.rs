@@ -6,12 +6,9 @@
 //! maps) lives in `basalt-task`; the query engine lives in `basalt-tables`
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
-use std::sync::Arc;
 use crate::core::write_choke::WriteState;
 use basalt_tables::QueryResult;
-use basalt_tables::{
-    collect_matching_tasks, execute_collected_tasks_filtered, TaskFilter, TaskQuery,
-};
+use basalt_tables::{collect_matching_tasks, execute_collected_tasks, TaskPlan, TaskQuery};
 use basalt_task::{
     build_task_line, next_in_cycle, next_recurrence_due, parse_task_line, priority_from_name,
     status_from_name, status_symbol, OwnedSignifiers, TaskLineParts, TaskOverrides,
@@ -20,6 +17,7 @@ use basalt_task::{
 use basalt_types::TaskStatus;
 use serde::Deserialize;
 use std::path::Path;
+use std::sync::Arc;
 use tauri::State;
 
 use crate::app_state::AppState;
@@ -85,9 +83,7 @@ pub struct UpdateTaskInput {
 /// sorted by urgency descending.
 ///
 /// Runs off the main thread (ADR-038: sync `#[tauri::command]` fns block the
-/// WebView renderer). The vault read lock is scoped to [`collect_tasks`] —
-/// the clone is dropped before filtering/sorting, so background indexing
-/// (which needs the write lock) is never stalled for the query duration.
+/// WebView renderer). The vault read lock is scoped to [`collect_matching_tasks`].
 #[tauri::command]
 pub async fn get_tasks(
     query: Option<TaskQuery>,
@@ -96,16 +92,13 @@ pub async fn get_tasks(
     let session = state.session()?;
     let vault = Arc::clone(&session.vault);
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = vault.read();
-        // Fused collect+filter (ADR-037 push-down): filters are evaluated
-        // against borrowed tasks under the lock; only matching tasks are
-        // cloned. The clone is dropped before sorting, so background
-        // indexing never stalls for the query duration.
-        let filters: &[TaskFilter] = query.as_ref().map(|q| q.filters.as_slice()).unwrap_or(&[]);
-        let tasks = collect_matching_tasks(&guard, filters);
-        drop(guard);
-        execute_collected_tasks_filtered(tasks, query.as_ref())
-            .map_err(|e| AppError::Query(e.to_string()))
+        let plan =
+            TaskPlan::from_query(query.as_ref()).map_err(|e| AppError::Query(e.to_string()))?;
+        let tasks = {
+            let guard = vault.read();
+            collect_matching_tasks(&guard, &plan)
+        };
+        execute_collected_tasks(tasks, &plan).map_err(|e| AppError::Query(e.to_string()))
     })
     .await
     .map_err(|e| AppError::Io(format!("task query task failed: {e}")))?

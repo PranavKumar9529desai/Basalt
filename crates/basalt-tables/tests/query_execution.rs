@@ -102,6 +102,16 @@ fn vault_with_frontmatter() -> Vault {
     vault
 }
 
+#[test]
+fn leading_where_filters_by_interned_frontmatter_key_before_projection() {
+    let vault = vault_with_frontmatter();
+    let result = execute_query(&vault, "TABLE priority WHERE status = \"done\"").unwrap();
+
+    assert_total(&result, 1);
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0][0], TypedValue::Number { value: 1.0 });
+}
+
 fn row_label(v: &TypedValue) -> &str {
     match v {
         TypedValue::Text { value } => value.as_str(),

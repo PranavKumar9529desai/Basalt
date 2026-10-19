@@ -108,7 +108,7 @@ pub(crate) fn field_cmp(
 /// Compare two key buffers by the full sort spec list (applied in reverse
 /// order — the last `sort by` line is the primary key, matching the previous
 /// stable sequential sorts). A final `(path, line)` tie-break keeps output
-/// deterministic even though `collect_tasks` iterates a HashMap and its
+/// deterministic even though `collect_matching_tasks` iterates a HashMap and its
 /// input order is not stable across runs.
 pub(crate) fn compare_keys(
     a: &TaskSortKey<'_>,

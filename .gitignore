@@ -15,6 +15,11 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 # Local scratch vaults (test data, not part of the repo)
 /local/
 
+# Agent scratch workspace: measurement probes and one-off harnesses that back
+# the ADRs. Lives on disk (not /tmp) so it survives tmpfs cleanup, but stays
+# out of git so it never becomes product code.
+/scratch/
+
 # Throwaway wasmtime plugin-host bench (T5) — still cited in docs/research
 /tmp-bench/
 plugins/**/ui/dist/

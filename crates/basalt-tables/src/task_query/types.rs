@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-/// Errors produced while executing a task query.
+/// Errors produced while constructing or executing a task plan.
 #[derive(Debug, thiserror::Error)]
 pub enum TaskQueryError {
-    /// Runtime error during execution.
+    /// The query used a construct the task engine cannot represent.
     #[error("{0}")]
-    Runtime(String),
+    Unsupported(String),
 }
 
 /// A single filter predicate for task queries.

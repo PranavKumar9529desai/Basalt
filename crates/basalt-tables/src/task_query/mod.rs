@@ -21,20 +21,21 @@
 //! - **`sort by happens` keeps undated tasks last** in both directions
 //!   (`date_field_cmp`), consistent with the other date sorts.
 
-pub mod deps;
-mod dql;
+mod deps;
 mod exec;
-mod filter;
+mod from_dql;
+mod from_wire;
+mod plan;
+mod predicate;
 mod rows;
 mod sort;
 mod types;
 
 pub use deps::TaskDepIndex;
-pub use dql::plan_to_task_query;
 pub use exec::{
-    collect_matching_tasks, collect_tasks, execute_collected_tasks,
-    execute_collected_tasks_filtered, execute_task_query,
+    collect_matching_tasks, execute_collected_tasks, execute_dql_task_query, execute_task_query,
 };
+pub use plan::TaskPlan;
 pub use types::{TaskFilter, TaskQuery, TaskQueryError, TaskSort};
 
 #[cfg(test)]

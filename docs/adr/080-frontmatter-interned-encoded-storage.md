@@ -1,6 +1,8 @@
 # ADR-080: Frontmatter Storage — Interned, Encoded Properties Instead of a Resident YAML DOM
 
-- **Status:** Proposed (2026-10-19) — design only, no code written
+- **Status:** Partially Implemented — storage, persistence, projected decoding,
+  and DQL filtering are in place; fixture parity, memory, and crash-window
+  checks remain.
 - **Deciders:** Basalt Core
 - **Consulted:** `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`, `basalt-tables`, `apps/tauri`
 - **Extends:** ADR-079 (which shrank the `FileMetadata` struct; this addresses the heap behind one of its fields)
@@ -10,11 +12,10 @@
 
 ## Context and Problem Statement
 
-`FileMetadata` is held **in memory for every note simultaneously**
-(`basalt-graph/src/graph.rs:32`, `metadata_cache: HashMap<NodeId, FileMetadata>`).
-ADR-079 got the struct itself down to 80 B/note. That work is complete — and
-irrelevant to the actual cost, because one of its fields owns a heap tree far
-larger than the struct:
+Before this storage change, `FileMetadata` was held in the `Vault`'s in-memory
+metadata map for every note simultaneously. The graph stores relationships,
+not metadata. ADR-079 reduced the struct to 80 B/note, but one field still
+owned a heap tree far larger than the struct:
 
 ```rust
 #[serde(default, with = "frontmatter_serde")]
@@ -114,20 +115,20 @@ one-struct-per-note access pattern are unchanged.
 
 ### 3. Write path — one ingestion point
 
-The ingestion path already exists; the pool is added *inside* it, not beside it.
+The ingestion path adds the pool at the `Vault` boundary:
 
 ```
 core::write_choke.rs          self-write marker -> disk write -> rollback on failure
-        └─► Vault::add_note (vault.rs:58)
-              ├─► NoteGraph::add_note(id, meta, arena)   (graph.rs:44)    -> RAM
-              └─► VaultDb::upsert_note                   (db.rs:269)
-                    └─► apply_batch_changes              (db.rs:301)    -> disk, 1 txn
+        └─► Vault::add_note (vault.rs)
+              ├─► encode/intern frontmatter and store metadata -> RAM
+              ├─► NoteGraph::add_note(id, &meta, arena) -> graph edges
+              └─► VaultDb::upsert_note -> apply_batch_changes -> disk, 1 txn
 ```
 
-`NoteGraph::add_note` already threads a `&mut StringArena`; the pool rides the
-same parameter. Encoding (and therefore interning) happens before the
-transaction; the transaction writes the blob rows **and any pool entries
-appended during this batch**.
+`Vault` owns both the metadata map and `FrontmatterPool`. The graph only needs
+metadata fields used to build graph relationships; it does not receive or
+thread the pool. Encoding happens before persistence; the transaction writes
+the blob rows and any pool entries appended during that batch.
 
 ### 4. Pool invariants
 
@@ -139,15 +140,17 @@ appended during this batch**.
    and it is reindexed. Fail loud and self-heal; never decode past the end.
 4. The pool is mutated only through the ingestion path above.
 
-### 5. Read path
-
 Decode is lazy and projected:
 
-- A DQL filter over a property resolves the key string to a key id once per
-  query, then compares interned ids — integer comparison, not string.
-- Only rows that match are decoded fully. Non-matching notes are never expanded.
-- `extract_projected_frontmatter` and `yaml_to_typed_pairs` keep their exact
-  output; their input becomes `(&blob, &pool)`.
+- Projected property names resolve to pool ids once per query. Blob decoding
+  selects properties by numeric id rather than comparing key strings per row.
+- Consecutive leading DQL `WHERE` clauses decode only their referenced
+  properties first; rows that fail are discarded before full projection.
+  Filters after query transformations remain in the normal pipeline.
+- Predicate values are still decoded to `TypedValue` for DQL comparison; the
+  implementation avoids decoding unrelated properties, not all value decoding.
+- The page-row and plugin-port output contracts are intended to remain stable;
+  fixture-wide byte-for-byte parity remains unverified.
 
 ### 6. Malformed frontmatter
 
@@ -166,11 +169,15 @@ one-time reindex — exactly the mechanism ADR-079 established.
 
 ## Consequences
 
+The following figures are prototype measurements from the original design,
+not a remeasurement of the current implementation. Current fixture evidence
+and its limitations are recorded under Verification.
+
 | representation | total RSS | per note |
 |---|---|---|
-| raw `serde_yaml_ng` DOM (today) | 53.3 MB | 2556 B |
-| flattened `Vec<(String, TypedValue)>` | 16.4 MB | 785 B |
-| **interned + encoded blob** | **3.3 MB** | **161 B** |
+| raw `serde_yaml_ng` DOM (original baseline) | 53.3 MB | 2556 B |
+| flattened `Vec<(String, TypedValue)>` (prototype) | 16.4 MB | 785 B |
+| interned + encoded blob (prototype) | **3.3 MB** | **161 B** |
 
 Those three come from a single measurement pass (so the comparison between them
 is apples-to-apples). The DOM reads 55.5 MB when measured by the method in
@@ -179,7 +186,7 @@ any conclusion here.
 
 The encoded total decomposes as ~2.3 MB of blobs + 0.1 MB value pool (2,803
 strings) + ~0.0 MB key pool (15 keys) + per-note struct headers. **16× smaller
-than today**, and ~1.7× the `FileMetadata` structs rather than ~30×.
+than the original baseline, and ~1.7× the `FileMetadata` structs rather than ~30×.
 
 Verified lossless: all 21,865 notes encoded and decoded, compared to the
 flattened form — **0 mismatches**.
@@ -190,28 +197,26 @@ Beyond RAM:
   once at index time into `TypedValue`s, encoded, and the DOM dropped.
 - `TypedValue` (48 B) becomes **transient** — it exists only while decoding a
   row being rendered, not for 25k notes.
-- Filters compare integers instead of strings.
-- Warm boot stops rebuilding a DOM. Today `frontmatter_serde` stores the
-  frontmatter as a JSON **string** per note, so loading the cache parses 21,865
-  JSON strings and reconstructs a 72 B-per-node YAML tree for each — ~55 MB of
-  allocation before the first frame. Under this design it loads bytes. (Expected,
-  not measured.)
+- DQL resolves property keys to pool ids once per query and locates serialized
+  keys by id. Predicate values are still decoded to `TypedValue`.
+- Before this change, `frontmatter_serde` persisted a JSON string per note;
+  warm loading rebuilt a YAML DOM from 21,865 strings. The new path loads
+  encoded bytes instead. A current warm-hydration smoke measured 84 ms; it is
+  one run, not a comparative benchmark.
 
-### On-disk (redb cache) — measured, and *not* where the win is
+### On-disk (redb cache) — original prototype figures
 
 | store for the 25k vault | total | per note |
 |---|---|---|
-| today: JSON string per note (`frontmatter_serde`) | 3.3 MB | 157 B |
-| proposed: blob per note + one pool | **2.1 MB** | 99 B |
+| before change: JSON string per note (`frontmatter_serde`) | 3.3 MB | 157 B |
+| prototype: blob per note + one pool | **2.1 MB** | 99 B |
 
-Only **1.6×** smaller, because the cache already stores frontmatter as compact
-JSON text — the 72 B-per-node DOM is a *decompressed* form that only ever exists
-in RAM. Measured with the `ondisk` probe, including bincode framing
-(1 option-tag byte + 8 length bytes per note; pool as `Vec<String>` = 8 + 8 per
-string) and the pool itself (0.1 MB for 15 keys + 2,806 values).
+The original probe reported a smaller frontmatter storage figure, but its scope
+is not documented enough to compare with the current full `VaultDb::persist_vault`
+file size. Do not treat these numbers as a complete-database comparison.
 
-**The 16× win is RAM-only.** The on-disk saving is ~1.2 MB on this vault, and
-is not on its own a reason to do this work.
+The original prototype estimated a 16× RAM reduction. The current run did not
+measure an apples-to-apples memory delta, so that estimate is not yet confirmed.
 
 Costs, stated plainly:
 
@@ -254,51 +259,52 @@ Costs, stated plainly:
 
 ## Implementation Notes
 
-Expected surface:
+Implemented surface:
 
-- `basalt-types`: `FrontmatterPool`, blob encode/decode, `BLOB_VERSION`;
-  `FileMetadata::frontmatter` changes type.
-- `basalt-parser`: `extract_metadata` keeps producing a transient DOM; no
-  change to signifier/link/tag/charset behaviour.
-- `basalt-vault`: pool ownership, `apply_batch_changes` writes the pool tail
-  in-transaction, load-time id validation.
-- `basalt-graph`: `add_note` threads `&mut FrontmatterPool`.
-- `basalt-tables` / plugin port: decode helpers take `(&blob, &pool)`; output
-  shape unchanged.
-- `VaultDb`: `DB_VERSION` bump plus a pool table.
+- `basalt-types`: `FrontmatterPool`, blob encode/decode, projected decoding,
+  and `BLOB_VERSION`; `FileMetadata::frontmatter` stores encoded blobs.
+- `basalt-parser`: extraction parses frontmatter to typed values; the
+  `Vault`-owned pool interns strings during encoding. YAML parsing behavior
+  remains unchanged.
+- `basalt-vault`: `Vault` owns metadata and the pool; `VaultDb` persists the
+  pool with metadata and validates ids on load.
+- `basalt-graph`: graph construction does not depend on or thread the pool.
+- `basalt-tables` / plugin port: shared decoder is used and decode errors
+  propagate; DQL key lookup uses ids and leading filters decode only referenced
+  properties before full projection.
+- `VaultDb`: schema version 5 and a pool table.
 
 Verification required before this is marked Implemented:
 
-1. Round-trip every note in the 25k fixture — encode, decode, compare to the
-   flattened form. **Already done in prototype: 0 mismatches.**
-2. Byte-for-byte parity of `page_row` and plugin-port output against today, on
-   the fixture vault.
-3. RSS delta measured on the same vault (expect ~53 MB → ~3 MB).
-4. Warm-boot time (expect the DOM reconstruction to disappear) and redb file
-   size (expect ~1.6×, not more — the cache already holds JSON text).
-5. Crash-window test: kill between intern and commit; confirm the load-time
-   guard reindexes exactly the affected notes and never decodes out of bounds.
+1. Round-trip every note in the 25k fixture — **measured in a release probe:
+   21,865/21,865 frontmatter-bearing notes matched `yaml_to_typed_pairs` with
+   zero mismatches.**
+2. Byte-for-byte parity of `page_row` and plugin-port output: **not run**.
+   Typed-pair parity does not prove final output formatting parity.
+3. RSS delta (expected ~53 MB → ~3 MB): **not verified**. The release probe
+   sampled a 304.1 MiB process peak across indexing, parity reads, DQL, and
+   redb work; this is process-wide, sampled every 50 ms, and not comparable to
+   the frontmatter-only allocator delta in the original measurement.
+4. Warm boot and redb size: **smoke-measured** at 84 ms hydration and
+   67,907,584 bytes for the whole populated redb file. This is not comparable
+   to the earlier frontmatter-only size estimate. The same probe measured
+   1,972,910 blob bytes and 33,980 pool string bytes; these exclude allocator
+   and container overhead. One run only; not a benchmark distribution.
+5. Crash-window test: **not run**. Kill between intern and commit; confirm the
+   load-time guard reindexes exactly the affected notes and never decodes out
+   of bounds.
+
+Additional DQL smoke evidence: the release probe ran
+`TABLE file.name WHERE cssclass = "journal"` in 13 ms and returned the expected
+3,610 rows. One fixture-selected query; not a performance distribution.
 
 ---
 
 ## Measurement fixtures
 
-The harnesses that produced every number in this ADR live **outside the repo**,
-in the shared agent scratch workspace at `/tmp/basalt` (see its `README.md` for
-the full index). They are throwaway, depend on the real crates by absolute path,
-and each bin reproduces one table above:
-
-| want to reproduce | command |
-|---|---|
-| per-type `size_of` + `FileMetadata` / `TaskData` field-by-field layout | `cd /tmp/basalt/size-report && cargo run --release --bin size-report` |
-| the Context table (real vault, counting allocator) | `cargo run --release --bin vault -- /home/pranav/Documents/temp_vault_1` |
-| the Consequences table + the lossless round-trip | `cargo run --release --bin compact -- /home/pranav/Documents/temp_vault_1` |
-| the on-disk (redb) store for both representations | `cargo run --release --bin ondisk -- /home/pranav/Documents/temp_vault_1` |
-| `TypedValue`'s `Link` variant cost | `cargo run --release --bin typed` |
-
-`/tmp` is volatile. If the workspace is gone, recreate it from the method
-described here: a counting `GlobalAlloc` wrapper around `System` that tracks live
-bytes, with each measurement taken as the *delta* across the operation being
-measured. Do not substitute `size_of`-plus-container-capacity estimates — an
-early version of this probe did, and overstated the flattened figure by 75%
-(28.4 MB vs the true 16.4 MB).
+The prior prototype harnesses were under `/tmp/basalt`; that directory was
+unavailable during implementation. A temporary release probe against
+`/home/pranav/Documents/temp_vault_1` was used for the measurements above and
+removed afterward. It indexed 25,029 notes from the fixture's 25,019 Markdown
+files. The probe was a one-off and is not a reproducible checked-in benchmark;
+the 304.1 MiB process RSS is a sampled peak, not an allocator delta.
