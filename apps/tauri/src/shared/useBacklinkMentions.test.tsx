@@ -59,4 +59,16 @@ describe("useBacklinkMentions", () => {
     expect(openNote).toHaveBeenCalledWith(source.path, mention.line);
     expect(result.current.unlinkedMentions).toEqual([]);
   });
+
+  it("skips mentions for synthetic view tabs", () => {
+    renderHook(() =>
+      useBacklinkMentions({
+        targetPath: "view://graph",
+        treeNodes: [],
+        openNote: vi.fn(),
+      }),
+    );
+
+    expect(invoke).not.toHaveBeenCalled();
+  });
 });

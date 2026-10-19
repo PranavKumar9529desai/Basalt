@@ -22,7 +22,7 @@ export function useBacklinkMentions({
   const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
 
   useEffect(() => {
-    if (!targetPath) {
+    if (!targetPath || targetPath.startsWith("view://")) {
       setUnlinkedMentions([]);
       return;
     }
