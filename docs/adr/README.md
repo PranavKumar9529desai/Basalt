@@ -81,6 +81,7 @@ the full ADR only for rationale, alternatives, and consequences.
 | [077](077-entry-architecture-and-modern-router-stream.md) | Entry architecture modernization: session hydrator, trampoline collapse, and streaming router seed |
 | [078](078-app-event-bridge-centralized-ipc-bus-and-event-coalescing.md) | AppEventBridge: centralized Tauri IPC hub, generation-aware filtering, and coalesced event batching |
 | [079](079-filemetadata-layout-and-write-only-span-removal.md) | `FileMetadata` layout: drop write-only spans, box frontmatter, compact containers (360 → 80 B/note) |
+| [080](080-frontmatter-interned-encoded-storage.md) | Frontmatter storage: append-only interned pool + per-note encoded blob instead of a resident YAML DOM (**proposed — not implemented**) |
 
 **Note:** the sequence is contiguous `001`–`057`. It was renumbered on
 2026-10-09: the historical gaps (001, 006, 012–016) never existed and were
