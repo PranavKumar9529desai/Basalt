@@ -23,6 +23,10 @@ pub use types::{Archive, Card, CardMetadata, KanbanBoard, Lane, LaneEntry};
 /// confidence. Anything else (plain note, malformed frontmatter, lanes after
 /// the archive) fails soft → the router opens it as markdown (ADR-042 §2.7).
 pub fn is_kanban_content(content: &str) -> bool {
+    // A marker is necessary, but structural parsing remains authoritative.
+    if !content.contains("kanban-plugin:") {
+        return false;
+    }
     match parse_kanban(content) {
         Ok(board) => board.has_kanban_marker(),
         Err(_) => false,
@@ -71,5 +75,17 @@ Some prose.
         // No frontmatter → plain markdown even with card-shaped lines.
         let bare = "- [ ] not a board\n";
         assert!(!is_kanban_content(bare));
+    }
+
+    #[test]
+    fn markerless_note_is_not_kanban() {
+        assert!(!is_kanban_content("# Note\n\nplain body\n"));
+    }
+
+    #[test]
+    fn marker_outside_frontmatter_is_not_kanban() {
+        assert!(!is_kanban_content(
+            "---\ntitle: x\n---\n# Note\n\nkanban-plugin: board\n"
+        ));
     }
 }
