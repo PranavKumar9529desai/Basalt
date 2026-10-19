@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
 use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
-use basalt_types::{stem_lower, VaultPath};
+use basalt_types::{stem_lower, CompactString, StringList, VaultPath};
 use serde::Serialize;
 
 use crate::vault::Vault;
@@ -69,7 +69,7 @@ impl Vault {
         let Some(stem) = stem_lower(path) else {
             return Vec::new();
         };
-        let aliases: Vec<String> = self
+        let aliases: StringList = self
             .metadata(path)
             .map(|m| m.aliases.clone())
             .unwrap_or_default();
@@ -110,7 +110,7 @@ impl Vault {
         path: &str,
         vault_root: Option<&Path>,
     ) -> Vec<BacklinkContext> {
-        let aliases: Vec<String> = self
+        let aliases: StringList = self
             .metadata(path)
             .map(|m| m.aliases.clone())
             .unwrap_or_default();
@@ -149,7 +149,7 @@ impl Vault {
             let mut file_unresolved = std::collections::HashMap::new();
             for link in &meta.links {
                 if !self.resolves_to_note(link) {
-                    *file_unresolved.entry(link.clone()).or_insert(0) += 1;
+                    *file_unresolved.entry(link.to_string()).or_insert(0) += 1;
                 }
             }
             if !file_unresolved.is_empty() {
@@ -186,7 +186,7 @@ impl Vault {
 
         let mut terms = vec![stem.to_string()];
         if let Some(meta) = self.metadata(path) {
-            terms.extend(meta.aliases.iter().cloned());
+            terms.extend(meta.aliases.iter().map(|s| s.to_string()));
         }
         terms.retain(|term| !term.is_empty());
         terms.sort_unstable();
@@ -249,7 +249,7 @@ impl Vault {
 
 /// True when a raw wikilink target (as written inside `[[...]]`, before any
 /// `|` alias or `#` anchor) resolves to the note at absolute `path`.
-fn target_resolves_to(target: &str, path: &str, aliases: &[String]) -> bool {
+fn target_resolves_to(target: &str, path: &str, aliases: &[CompactString]) -> bool {
     let norm = normalize_target(target);
     let Some(stem) = stem_lower(path) else {
         return false;
@@ -276,7 +276,7 @@ fn excerpt_around(line: &str, from: usize, to: usize) -> String {
 }
 
 /// Collect the lines of `content` that mention `path`, up to `MENTION_CAP`.
-fn mention_lines(content: &str, path: &str, aliases: &[String]) -> Vec<BacklinkMention> {
+fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<BacklinkMention> {
     // YAML frontmatter is metadata, not prose — a `[[link]]` inside a
     // property still forms a graph edge (backlink_sources), but never
     // surfaces as mention context (mirrors `fm_bounds` delimiters).

@@ -17,7 +17,7 @@ fn synthetic_graph(n: usize, links_per_node: usize) -> crate::graph::NoteGraph {
         let path = format!("note-{:05}.md", i);
         let mut meta = FileMetadata::new();
         meta.links = (0..links_per_node)
-            .map(|_| format!("note-{:05}.md", (rng() as usize) % n))
+            .map(|_| basalt_types::CompactString::from(format!("note-{:05}.md", (rng() as usize) % n)))
             .collect();
         graph.add_note(&path, meta, &mut arena);
     }
@@ -74,7 +74,7 @@ fn layout_graph_tags_marked_as_tag_nodes() {
     let mut graph = crate::graph::NoteGraph::new();
     let mut arena = StringArena::new();
     let meta = FileMetadata {
-        tags: vec!["area/sub".to_string()],
+        tags: vec!["area/sub".into()].into(),
         ..FileMetadata::new()
     };
     graph.add_note("note.md", meta, &mut arena);

@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
+use basalt_types::CompactString;
+
 /// In-memory index of every non-markdown file in the vault.
 ///
 /// Built during the vault walk (`indexer.rs`) and kept up-to-date by
@@ -80,7 +82,7 @@ impl AssetIndex {
         self.assets.is_empty()
     }
 
-    fn register_relationship<F>(&mut self, note_path: &str, targets: &[String], field: F)
+    fn register_relationship<F>(&mut self, note_path: &str, targets: &[CompactString], field: F)
     where
         F: Fn(&mut AssetInfo) -> &mut Vec<String>,
     {
@@ -102,13 +104,13 @@ impl AssetIndex {
 
     /// Register a note's embed targets.  Each `target` string is resolved
     /// against the asset index by basename and canonical path.
-    pub fn register_embeds(&mut self, note_path: &str, targets: &[String]) {
+    pub fn register_embeds(&mut self, note_path: &str, targets: &[CompactString]) {
         self.register_relationship(note_path, targets, |a| &mut a.embeds_by);
         self.revision = self.revision.wrapping_add(1);
     }
 
     /// Register a note's wikilink targets (non-embed).
-    pub fn register_links(&mut self, note_path: &str, targets: &[String]) {
+    pub fn register_links(&mut self, note_path: &str, targets: &[CompactString]) {
         self.register_relationship(note_path, targets, |a| &mut a.linked_by);
         self.revision = self.revision.wrapping_add(1);
     }

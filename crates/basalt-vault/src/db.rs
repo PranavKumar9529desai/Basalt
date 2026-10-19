@@ -499,8 +499,8 @@ mod tests {
 
         let mut meta = FileMetadata::new();
         meta.leaf_kind = Some(LeafKind::Markdown);
-        meta.tags = vec!["rust".into(), "code".into()];
-        meta.links = vec!["TargetNote.md".into()];
+        meta.tags = vec!["rust".into(), "code".into()].into();
+        meta.links = vec!["TargetNote.md".into()].into();
 
         // Insert
         db.upsert_note("Source.md", 1700000000, &meta)
@@ -569,12 +569,12 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
 
         let mut a = FileMetadata::new();
-        a.tags = vec!["tag1".into()];
+        a.tags = vec!["tag1".into()].into();
         db.batch_upsert_notes(&[("A.md", 10u64, &a)])
             .expect("initial upsert");
 
         let mut b = FileMetadata::new();
-        b.tags = vec!["tag2".into()];
+        b.tags = vec!["tag2".into()].into();
 
         // Single transaction with both an upsert and a deletion
         db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"])
@@ -595,9 +595,9 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
 
         let mut a = FileMetadata::new();
-        a.links = vec!["B.md".into()];
+        a.links = vec!["B.md".into()].into();
         let mut b = FileMetadata::new();
-        b.links = vec!["C.md".into()];
+        b.links = vec!["C.md".into()].into();
         let c = FileMetadata::new();
 
         let batch = vec![("A.md", 1u64, &a), ("B.md", 2u64, &b), ("C.md", 3u64, &c)];

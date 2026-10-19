@@ -91,7 +91,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
             .metadata(&a_str)
             .unwrap()
             .embeds
-            .contains(&"_attachments/a/logo".to_string()),
+            .contains(&basalt_types::CompactString::from("_attachments/a/logo")),
         "cached embeds follow the rewritten embed"
     );
 }

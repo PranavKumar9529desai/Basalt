@@ -219,11 +219,19 @@ impl<'de> serde::Deserialize<'de> for VaultPath {
 impl VaultPath {
     /// Create and validate a `VaultPath` from a relative path string.
     pub fn new(raw: &str) -> Result<Self, PathError> {
-        let normalized = raw.replace('\\', "/");
+        // Avoid the `replace` allocation unless a backslash is actually present
+        // (paths arrive forward-slashed internally, so this is the common case).
+        let normalized: std::borrow::Cow<'_, str> = if raw.contains('\\') {
+            std::borrow::Cow::Owned(raw.replace('\\', "/"))
+        } else {
+            std::borrow::Cow::Borrowed(raw)
+        };
         if normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':') {
             return Err(PathError::EscapesRoot);
         }
-        let mut segments = Vec::new();
+        // Build the normalized path directly — one allocation instead of a
+        // `Vec<&str>` plus a final `join`.
+        let mut out = String::with_capacity(normalized.len());
         for segment in normalized.split('/').filter(|part| !part.is_empty()) {
             if segment == "." || segment == ".." {
                 return Err(PathError::EscapesRoot);
@@ -237,12 +245,15 @@ impl VaultPath {
             {
                 return Err(PathError::InvalidChars(segment.to_string()));
             }
-            segments.push(segment);
+            if !out.is_empty() {
+                out.push('/');
+            }
+            out.push_str(segment);
         }
-        if segments.is_empty() {
+        if out.is_empty() {
             return Err(PathError::EmptyName);
         }
-        Ok(Self(segments.join("/")))
+        Ok(Self(out))
     }
 
     #[inline]

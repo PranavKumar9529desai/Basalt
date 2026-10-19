@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use basalt_parser::query::SourceFilter;
-use basalt_types::{inline_str_to_typed, yaml_to_typed, TypedValue};
+use basalt_types::{inline_str_to_typed, yaml_to_typed, CompactString, TypedValue};
 use basalt_vault::Vault;
 
 #[derive(Clone)]
@@ -116,7 +116,7 @@ fn push_inline_entry(
 /// collision; multiple inline fields sharing a key collapse into `TypedValue::List`.
 pub fn merge_inline_fields(
     frontmatter_vals: &mut Vec<(String, TypedValue)>,
-    inline_fields: &[(String, String)],
+    inline_fields: &[(CompactString, CompactString)],
     projected: Option<&HashSet<String>>,
 ) {
     if let Some(set) = projected {
@@ -206,12 +206,12 @@ pub fn build_page_rows_projected(
         pages.push(PageRow {
             path: rel_path.to_string(),
             tags: if needs_tags {
-                meta.tags.clone()
+                meta.tags.iter().map(|s| s.to_string()).collect()
             } else {
                 Vec::new()
             },
             links: if needs_links {
-                meta.links.clone()
+                meta.links.iter().map(|s| s.to_string()).collect()
             } else {
                 Vec::new()
             },
@@ -224,8 +224,8 @@ pub fn build_page_rows_projected(
 /// Check if raw note metadata matches a `SourceFilter` without constructing a `PageRow`.
 pub fn matches_source_raw(
     folder: &str,
-    tags: &[String],
-    links: &[String],
+    tags: &[CompactString],
+    links: &[CompactString],
     source: &SourceFilter,
 ) -> bool {
     match source {

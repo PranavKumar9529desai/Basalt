@@ -1,5 +1,7 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+
+use crate::StringList;
 /// Canonical task-signifier emoji (ADR-040 §2.1) — the single Rust source
 /// of truth. The fused scanner (`basalt-parser::task_scan`) and the
 /// line-level grammar (`basalt-task`) both import these instead of
@@ -246,7 +248,7 @@ pub struct TaskData {
     pub recurrence_when_done: bool,
 
     /// Tags found on the task line (e.g. `#work`, `#urgent`).
-    pub tags: Vec<String>,
+    pub tags: StringList,
 
     /// Task ID from `🆔`, for dependency tracking.
     pub id: Option<String>,
@@ -256,10 +258,6 @@ pub struct TaskData {
 
     /// On-completion action from `🏁` ("keep" | "delete").
     pub on_completion: Option<String>,
-
-    /// UTF-16 code-unit span of the full line, for CM6 decoration positioning.
-    pub span_start: u32,
-    pub span_end: u32,
 }
 
 impl TaskData {

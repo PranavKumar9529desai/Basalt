@@ -29,6 +29,16 @@ pub mod value;
 pub mod wikilink;
 pub mod workspace;
 
+/// Compact string type used by metadata lists: ≤24-byte strings (tags,
+/// wikilinks, aliases) are stored inline with no heap allocation.
+pub use compact_str::CompactString;
+/// Compact vector: 8-byte header instead of `Vec`'s 24, so a struct holding
+/// many lists stays small. Serialises byte-identically to `Vec`.
+pub use thin_vec::ThinVec;
+
+/// A `FileMetadata` string list: compact container of compact strings.
+pub type StringList = ThinVec<CompactString>;
+
 pub use path_utils::{
     is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path, is_note_path,
     is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs, parse_frontmatter_timestamps,

@@ -1,8 +1,13 @@
-pub(crate) fn scan_inline_fields(input: &str) -> Vec<(String, String)> {
+use basalt_types::{CompactString, ThinVec};
+
+/// `(key, value)` inline-field pairs, compactly stored.
+pub(crate) type InlineFields = ThinVec<(CompactString, CompactString)>;
+
+pub(crate) fn scan_inline_fields(input: &str) -> InlineFields {
     if memchr::memmem::find(input.as_bytes(), b"::").is_none() {
-        return Vec::new();
+        return InlineFields::new();
     }
-    let mut fields = Vec::new();
+    let mut fields = InlineFields::new();
     let mut in_fence = false;
     for line in input.lines() {
         let trimmed = line.trim_start();
@@ -18,7 +23,7 @@ pub(crate) fn scan_inline_fields(input: &str) -> Vec<(String, String)> {
     fields
 }
 
-fn scan_line(line: &str, fields: &mut Vec<(String, String)>) {
+fn scan_line(line: &str, fields: &mut InlineFields) {
     let bytes = line.as_bytes();
     let mut pos = 0;
     while let Some(rel) = find_double_colon(&bytes[pos..]) {
@@ -43,7 +48,7 @@ fn scan_line(line: &str, fields: &mut Vec<(String, String)>) {
         let value_end = close.unwrap_or(bytes.len());
         let value = line[value_start..value_end].trim();
         if !value.is_empty() {
-            fields.push((key, value.to_string()));
+            fields.push((CompactString::from(key), CompactString::from(value)));
         }
 
         match close {
@@ -115,13 +120,21 @@ fn find_double_colon(bytes: &[u8]) -> Option<usize> {
 }
 #[cfg(test)]
 mod tests {
-    use super::scan_inline_fields;
+    use super::{scan_inline_fields, InlineFields};
+
+    /// Flatten the compact fields into plain `(String, String)` for assertions.
+    fn plain(fields: InlineFields) -> Vec<(String, String)> {
+        fields
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
 
     #[test]
     fn scans_dataview_inline_field_forms() {
-        let fields = scan_inline_fields(
+        let fields = plain(scan_inline_fields(
             "Basic Field:: Value\n**Bold Field**:: Nice!\nYou can write [rating:: 5]; and hide (status:: done).",
-        );
+        ));
         assert_eq!(
             fields,
             vec![
@@ -144,7 +157,7 @@ Ignore `Inline:: Code` here.
 let Ignored::Field = 1;
 ```
 ";
-        let fields = scan_inline_fields(md);
+        let fields = plain(scan_inline_fields(md));
         assert_eq!(
             fields,
             vec![

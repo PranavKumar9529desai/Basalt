@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::leaf_kind::LeafKind;
 use crate::task::TaskData;
+use crate::{CompactString, StringList, ThinVec};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Span {
@@ -11,31 +12,28 @@ pub struct Span {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct FileMetadata {
+    /// Parsed frontmatter. Boxed: `serde_yaml_ng::Value` is 72 B (the largest
+    /// field in this struct) and most notes carry no frontmatter, so the
+    /// indirection is free and the struct shrinks by 64 B per note.
+    /// `Box` is transparent in bincode and JSON, so the redb cache is unaffected.
     #[serde(default, with = "frontmatter_serde")]
-    pub frontmatter: Option<serde_yaml_ng::Value>,
-    pub tags: Vec<String>,
-    pub links: Vec<String>,
+    pub frontmatter: Option<Box<serde_yaml_ng::Value>>,
+    pub tags: StringList,
+    pub links: StringList,
     /// Embed targets (`![[image.png]]`). Separate from `links` (`[[Note]]`)
     /// so consumers can distinguish a note reference from a media embed.
-    pub embeds: Vec<String>,
+    pub embeds: StringList,
     /// Property names declared as `aliases:` in frontmatter (Obsidian alternate
     /// note names). Extracted from the parsed YAML so the app can surface them.
-    pub aliases: Vec<String>,
+    pub aliases: StringList,
     #[serde(default)]
-    pub inline_fields: Vec<(String, String)>,
-
-    // UI tracking data uses UTF-16 code unit offsets for CodeMirror
-    pub tag_locations: Vec<(String, Span)>,
-    pub link_locations: Vec<(String, Span)>,
-    pub embed_locations: Vec<(String, Span)>,
-    pub headings: Vec<(u8, String, Span)>,
-    pub block_ids: Vec<(String, Span)>,
+    pub inline_fields: ThinVec<(CompactString, CompactString)>,
 
     /// Tasks extracted from markdown checkbox lines during the same scan pass.
     /// `#[serde(default)]` keeps old bincode caches (written before this
     /// field existed) deserializable.
     #[serde(default)]
-    pub tasks: Vec<TaskData>,
+    pub tasks: ThinVec<TaskData>,
 
     /// Leaf kind (markdown/drawing/canvas/kanban) — materialized at index
     /// time by `basalt-vault::classify_leaf` (ADR-044). `None` for notes
@@ -120,7 +118,7 @@ mod frontmatter_serde {
         }
     }
 
-    pub fn serialize<S>(val: &Option<Yaml>, serializer: S) -> Result<S::Ok, S::Error>
+    pub fn serialize<S>(val: &Option<Box<Yaml>>, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
@@ -134,7 +132,7 @@ mod frontmatter_serde {
         }
     }
 
-    pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<Yaml>, D::Error>
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<Box<Yaml>>, D::Error>
     where
         D: Deserializer<'de>,
     {
@@ -143,7 +141,7 @@ mod frontmatter_serde {
             Some(json) => {
                 let val: serde_json::Value =
                     serde_json::from_str(&json).map_err(serde::de::Error::custom)?;
-                Ok(Some(json_to_yaml(&val)))
+                Ok(Some(Box::new(json_to_yaml(&val))))
             }
             None => Ok(None),
         }

@@ -1,3 +1,4 @@
+use basalt_types::{CompactString, StringList};
 use serde_yaml_ng::Value;
 
 use crate::scan_wikilinks;
@@ -7,9 +8,9 @@ use crate::scan_wikilinks;
 /// for graph/backlinks/search (ADR-015 rule 1).
 pub(crate) fn collect_frontmatter_refs(
     v: &Value,
-    links: &mut Vec<String>,
-    tags: &mut Vec<String>,
-    aliases: &mut Vec<String>,
+    links: &mut StringList,
+    tags: &mut StringList,
+    aliases: &mut StringList,
 ) {
     match v {
         Value::String(s) => collect_wikilinks(s, links),
@@ -36,19 +37,19 @@ pub(crate) fn collect_frontmatter_refs(
 
 /// Append every `[[...]]` target found in `s` to `out`, reusing the canonical
 /// `scan_wikilinks` scanner (one wikilink grammar for the whole crate).
-fn collect_wikilinks(s: &str, out: &mut Vec<String>) {
+fn collect_wikilinks(s: &str, out: &mut StringList) {
     for spec in scan_wikilinks(s) {
-        out.push(s[spec.target_from..spec.target_to].to_string());
+        out.push(CompactString::from(&s[spec.target_from..spec.target_to]));
     }
 }
 
-fn extract_tag_like(v: &Value, out: &mut Vec<String>) {
+fn extract_tag_like(v: &Value, out: &mut StringList) {
     match v {
-        Value::String(s) => out.push(s.clone()),
+        Value::String(s) => out.push(CompactString::from(s.as_str())),
         Value::Sequence(seq) => {
             for item in seq {
                 if let Value::String(s) = item {
-                    out.push(s.clone());
+                    out.push(CompactString::from(s.as_str()));
                 }
             }
         }

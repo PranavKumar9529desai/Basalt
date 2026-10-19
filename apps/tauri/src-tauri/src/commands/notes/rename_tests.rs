@@ -61,7 +61,7 @@ fn rename_rewrites_links_in_other_notes_and_graph() {
     assert!(has_new, "new path indexed in cache");
     let a_meta = vault.metadata(&a_str).unwrap();
     assert!(
-        a_meta.links.contains(&"renamedB".to_string()),
+        a_meta.links.contains(&basalt_types::CompactString::from("renamedB")),
         "a.md's cached links point at the new stem"
     );
 }
@@ -201,7 +201,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
             .metadata(&c_str)
             .unwrap()
             .embeds
-            .contains(&"_attachments/renamedB/logo".to_string()),
+            .contains(&basalt_types::CompactString::from("_attachments/renamedB/logo")),
         "cached embeds follow the rewritten embed"
     );
 }

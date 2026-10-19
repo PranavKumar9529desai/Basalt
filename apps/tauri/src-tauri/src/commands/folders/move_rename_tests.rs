@@ -75,7 +75,7 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
             .metadata("Docs/a.md")
             .unwrap()
             .links
-            .contains(&"Docs/a.md".to_string()),
+            .contains(&basalt_types::CompactString::from("Docs/a.md")),
         "cached links follow the folder"
     );
     // ADR-063 regression: the external rewritten note (`c.md`) must be a
@@ -91,7 +91,7 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
             .metadata("c.md")
             .unwrap()
             .links
-            .contains(&"Docs/b".to_string()),
+            .contains(&basalt_types::CompactString::from("Docs/b")),
         "external rewritten note's cached links follow the folder"
     );
 }

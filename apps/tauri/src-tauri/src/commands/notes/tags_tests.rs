@@ -49,8 +49,8 @@ fn rename_updates_inline_and_frontmatter() {
         .unwrap()
         .tags
         .clone();
-    assert!(tags.contains(&"new".to_string()));
-    assert!(tags.contains(&"other".to_string()));
+    assert!(tags.contains(&basalt_types::CompactString::from("new")));
+    assert!(tags.contains(&basalt_types::CompactString::from("other")));
 }
 
 #[test]
@@ -134,5 +134,5 @@ fn rename_with_vault_relative_path_keys() {
         .unwrap()
         .tags
         .clone();
-    assert!(tags.contains(&"new".to_string()));
+    assert!(tags.contains(&basalt_types::CompactString::from("new")));
 }

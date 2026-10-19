@@ -18,12 +18,10 @@ fn task(status: TaskStatus, priority: TaskPriority) -> TaskData {
         cancelled: None,
         recurrence: None,
         recurrence_when_done: false,
-        tags: vec![],
+        tags: Default::default(),
         id: None,
         depends_on: vec![],
         on_completion: None,
-        span_start: 0,
-        span_end: 20,
     }
 }
 
@@ -237,7 +235,7 @@ fn top_k_matches_full_sort_then_truncate() {
 #[test]
 fn tags_filter_matches_with_or_without_hash() {
     let mut t = task(TaskStatus::Todo, TaskPriority::None);
-    t.tags = vec!["work".to_string(), "project/alpha".to_string()];
+    t.tags = vec!["work".into(), "project/alpha".into()].into();
     let f = |value: &str| TaskFilter {
         field: "tags".into(),
         op: "includes".into(),

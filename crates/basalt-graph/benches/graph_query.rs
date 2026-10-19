@@ -1,16 +1,17 @@
 use std::hint::black_box;
 
 use basalt_graph::{NodeId, NoteGraph, StringArena};
-use basalt_types::FileMetadata;
+use basalt_types::{CompactString, FileMetadata};
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 
 fn make_metadata(index: usize, total: usize) -> FileMetadata {
     let mut meta = FileMetadata::new();
     meta.links = vec![
-        format!("note-{:04}.md", (index + 1) % total),
-        format!("note-{:04}.md", (index + 7) % total),
-    ];
-    meta.tags = vec!["project".into(), "benchmark".into()];
+        CompactString::from(format!("note-{:04}.md", (index + 1) % total)),
+        CompactString::from(format!("note-{:04}.md", (index + 7) % total)),
+    ]
+    .into();
+    meta.tags = vec!["project".into(), "benchmark".into()].into();
     meta
 }
 

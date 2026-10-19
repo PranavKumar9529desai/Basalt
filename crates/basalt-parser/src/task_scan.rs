@@ -9,7 +9,6 @@
 use basalt_types::{FileMetadata, TaskData, TaskPriority, TaskStatus};
 
 use crate::task_scan::signifiers::scan_signifiers;
-use crate::utf16::SpanCursor;
 
 mod signifiers;
 #[cfg(test)]
@@ -54,11 +53,10 @@ pub(crate) fn is_task_checkbox(bytes: &[u8], i: usize) -> bool {
     basalt_types::task::is_valid_task_marker(bytes, marker, marker_start)
 }
 
-/// Scan a checkbox task line (Tier 1 ASCII path).
+/// Scan a checkbox task line.
 ///
-/// `i` points at the checkbox `[`. Runs only on pure-ASCII input
-/// (`input.is_ascii()`), so byte offsets equal UTF-16 code-unit offsets and
-/// the byte span doubles as the CodeMirror span. Returns the byte index just
+/// `i` points at the checkbox `[`. Byte offsets only — task spans are no
+/// longer recorded, so there is no Unicode tier. Returns the byte index just
 /// past the line (consuming it whole, so inner `[[links]]` stay part of the
 /// task description), or `None` if the line is not a valid task.
 pub(crate) fn scan_task_line(
@@ -68,75 +66,31 @@ pub(crate) fn scan_task_line(
     line_no: u32,
     meta: &mut FileMetadata,
 ) -> Option<usize> {
-    let (line_start, line_end) = line_bounds(bytes, i);
-    let task = parse_task_line(
-        input,
-        bytes,
-        line_no,
-        i,
-        line_end,
-        line_start as u32,
-        line_end as u32,
-    )?;
+    let end = line_end(bytes, i);
+    let task = parse_task_line(input, bytes, line_no, i, end)?;
     push_task(meta, task);
-    Some(line_end)
+    Some(end)
 }
 
-/// Scan a checkbox task line (Tier 2 Unicode path), translating the byte
-/// span to UTF-16 code units via `cursor` for CodeMirror decoration. Same
-/// `line_no` contract as [`scan_task_line`].
-pub(crate) fn scan_task_line_unicode(
-    input: &str,
-    bytes: &[u8],
-    i: usize,
-    line_no: u32,
-    cursor: &mut SpanCursor,
-    meta: &mut FileMetadata,
-) -> Option<usize> {
-    let (line_start, line_end) = line_bounds(bytes, i);
-    cursor.advance_to(line_start, input);
-    let u16_start = cursor.utf16_idx;
-    cursor.advance_to(line_end, input);
-    let u16_end = cursor.utf16_idx;
-    let task = parse_task_line(
-        input,
-        bytes,
-        line_no,
-        i,
-        line_end,
-        u16_start as u32,
-        u16_end as u32,
-    )?;
-    push_task(meta, task);
-    Some(line_end)
-}
-
-/// Byte bounds of the line containing byte `i`. The line NUMBER comes from
-/// the caller's monotonic counter — recomputing it here meant a full
-/// `memchr_iter` rescan of everything before the line for every task line
-/// (O(T × L) file cost for T task lines; see ADR-034 hot path).
-fn line_bounds(bytes: &[u8], i: usize) -> (usize, usize) {
-    let line_start = bytes[..i]
-        .iter()
-        .rposition(|&b| b == b'\n')
-        .map_or(0, |p| p + 1);
-    let line_end = bytes[i..]
+/// Byte index of the end of the line containing byte `i` (exclusive of the
+/// newline). The line NUMBER comes from the caller's monotonic counter —
+/// recomputing it here meant a full `memchr_iter` rescan of everything before
+/// the line for every task line (O(T × L) file cost for T task lines; see
+/// ADR-034 hot path).
+fn line_end(bytes: &[u8], i: usize) -> usize {
+    bytes[i..]
         .iter()
         .position(|&b| b == b'\n')
-        .map_or(bytes.len(), |p| i + p);
-    (line_start, line_end)
+        .map_or(bytes.len(), |p| i + p)
 }
 
-/// Parse the task at `checkbox` (verified by `is_task_checkbox`) into
-/// `TaskData`, with the line's UTF-16 span as `span_start`/`span_end`.
+/// Parse the task at `checkbox` (verified by `is_task_checkbox`) into `TaskData`.
 fn parse_task_line(
     input: &str,
     bytes: &[u8],
     line_no: u32,
     checkbox: usize,
     line_end: usize,
-    span_start: u32,
-    span_end: u32,
 ) -> Option<TaskData> {
     let content_start = checkbox + 3;
     if content_start > line_end {
@@ -155,12 +109,10 @@ fn parse_task_line(
         cancelled: None,
         recurrence: None,
         recurrence_when_done: false,
-        tags: Vec::new(),
+        tags: basalt_types::StringList::new(),
         id: None,
         depends_on: Vec::new(),
         on_completion: None,
-        span_start,
-        span_end,
     };
     scan_signifiers(input, bytes, content_start, line_end, &mut task);
     Some(task)

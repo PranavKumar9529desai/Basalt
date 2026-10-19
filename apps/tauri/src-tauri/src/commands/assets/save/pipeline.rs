@@ -210,9 +210,10 @@ pub(crate) fn save_attachment_impl(
 
         // Register the canonical embed path when a source note is provided.
         if let Some(note) = note_path {
+            let embed = basalt_types::CompactString::from(path.as_str());
             vault
                 .asset_index
-                .register_embeds(note, std::slice::from_ref(&path));
+                .register_embeds(note, std::slice::from_ref(&embed));
         }
     }
 

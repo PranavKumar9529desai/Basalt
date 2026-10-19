@@ -109,7 +109,7 @@ pub(crate) fn task_to_row(task: &TaskData, path: &str, today: NaiveDate) -> Vec<
             items: task
                 .tags
                 .iter()
-                .map(|t| TypedValue::Text { value: t.clone() })
+                .map(|t| TypedValue::Text { value: t.to_string() })
                 .collect(),
         },
         TypedValue::Number {

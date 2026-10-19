@@ -76,7 +76,7 @@ fn test_register_embeds_by_basename() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("assets/image.png"));
 
-    idx.register_embeds("note.md", &["image.png".to_string()]);
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("image.png")]);
 
     let a = idx.get("assets/image.png").unwrap();
     assert_eq!(a.embeds_by, vec!["note.md"]);
@@ -87,7 +87,7 @@ fn test_register_links_by_rel_path() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("docs/diagram.pdf"));
 
-    idx.register_links("note.md", &["docs/diagram.pdf".to_string()]);
+    idx.register_links("note.md", &[basalt_types::CompactString::from("docs/diagram.pdf")]);
 
     let a = idx.get("docs/diagram.pdf").unwrap();
     assert_eq!(a.linked_by, vec!["note.md"]);
@@ -98,7 +98,7 @@ fn test_no_duplicate_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
 
-    idx.register_embeds("note.md", &["a.png".to_string(), "a.png".to_string()]);
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png"), basalt_types::CompactString::from("a.png")]);
 
     let a = idx.get("a.png").unwrap();
     assert_eq!(a.embeds_by.len(), 1);
@@ -108,7 +108,7 @@ fn test_no_duplicate_references() {
 fn test_clear_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.register_embeds("note.md", &["a.png".to_string()]);
+    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png")]);
 
     idx.clear_references();
     let a = idx.get("a.png").unwrap();
@@ -121,8 +121,8 @@ fn test_remove_note_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("b.png"));
-    idx.register_embeds("note1.md", &["a.png".to_string()]);
-    idx.register_embeds("note2.md", &["a.png".to_string(), "b.png".to_string()]);
+    idx.register_embeds("note1.md", &[basalt_types::CompactString::from("a.png")]);
+    idx.register_embeds("note2.md", &[basalt_types::CompactString::from("a.png"), basalt_types::CompactString::from("b.png")]);
 
     idx.remove_note_references("note1.md");
 
@@ -136,7 +136,7 @@ fn test_remove_note_references() {
 fn test_rename_note_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
-    idx.register_embeds("old.md", &["a.png".to_string()]);
+    idx.register_embeds("old.md", &[basalt_types::CompactString::from("a.png")]);
 
     idx.rename_note_references("old.md", "new.md");
 

@@ -7,7 +7,7 @@
 use std::hint::black_box;
 
 use basalt_graph::{ForceGraph, LayoutGraph, NoteGraph, StringArena};
-use basalt_types::FileMetadata;
+use basalt_types::{CompactString, FileMetadata};
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 
 /// Build a synthetic `NoteGraph` with `n` notes, each linking to
@@ -26,7 +26,7 @@ fn synthetic_graph(n: usize, links_per_node: usize) -> NoteGraph {
         let path = format!("note-{:05}.md", i);
         let mut meta = FileMetadata::new();
         meta.links = (0..links_per_node)
-            .map(|_| format!("note-{:05}.md", (rng() as usize) % n))
+            .map(|_| CompactString::from(format!("note-{:05}.md", (rng() as usize) % n)))
             .collect();
         graph.add_note(&path, meta, &mut arena);
     }
@@ -51,13 +51,13 @@ fn synthetic_graph_tagged(n: usize, links_per_node: usize, tags_per_node: usize)
         let path = format!("note-{:05}.md", i);
         let mut meta = FileMetadata::new();
         meta.links = (0..links_per_node)
-            .map(|_| format!("note-{:05}.md", (rng() as usize) % n))
+            .map(|_| CompactString::from(format!("note-{:05}.md", (rng() as usize) % n)))
             .collect();
         meta.tags = (0..tags_per_node)
             .map(|_| {
                 let a = (rng() as usize) % 64;
                 let b = (rng() as usize) % 64;
-                format!("area{a}/sub{b}")
+                CompactString::from(format!("area{a}/sub{b}"))
             })
             .collect();
         graph.add_note(&path, meta, &mut arena);

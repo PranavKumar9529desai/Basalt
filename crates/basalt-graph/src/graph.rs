@@ -272,11 +272,11 @@ mod tests {
         let mut arena = StringArena::new();
 
         let a_meta = FileMetadata {
-            links: vec!["b.md".to_string()],
+            links: vec!["b.md".into()].into(),
             ..FileMetadata::new()
         };
         let b_meta = FileMetadata {
-            links: vec!["a.md".to_string(), "c.md".to_string()],
+            links: vec!["a.md".into(), "c.md".into()].into(),
             ..FileMetadata::new()
         };
         let c_meta = FileMetadata::new();
@@ -320,10 +320,11 @@ mod tests {
         // Duplicate "project/alpha" must be deduped; "standalone" is its own node.
         let meta = FileMetadata {
             tags: vec![
-                "project/alpha".to_string(),
-                "project/alpha".to_string(),
-                "standalone".to_string(),
-            ],
+                "project/alpha".into(),
+                "project/alpha".into(),
+                "standalone".into(),
+            ]
+            .into(),
             ..FileMetadata::new()
         };
         graph.add_note("a.md", meta, &mut arena);
@@ -372,7 +373,7 @@ mod tests {
         let mut graph = NoteGraph::new();
         let mut arena = StringArena::new();
         let meta = FileMetadata {
-            tags: vec!["x/y".to_string()],
+            tags: vec!["x/y".into()].into(),
             ..FileMetadata::new()
         };
         graph.add_note("a.md", meta, &mut arena);
@@ -391,11 +392,11 @@ mod tests {
         let mut graph = NoteGraph::new();
         let mut arena = StringArena::new();
         let ma = FileMetadata {
-            tags: vec!["topic".to_string()],
+            tags: vec!["topic".into()].into(),
             ..FileMetadata::new()
         };
         let mb = FileMetadata {
-            tags: vec!["topic".to_string()],
+            tags: vec!["topic".into()].into(),
             ..FileMetadata::new()
         };
         graph.add_note("a.md", ma, &mut arena);

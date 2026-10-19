@@ -76,12 +76,10 @@ mod tests {
             cancelled: None,
             recurrence: recurrence.map(String::from),
             recurrence_when_done: false,
-            tags: vec![],
+            tags: Default::default(),
             id: None,
             depends_on: vec![],
             on_completion: None,
-            span_start: 0,
-            span_end: 10,
         }
     }
 

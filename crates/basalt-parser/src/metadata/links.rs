@@ -1,9 +1,9 @@
-//! Wikilink and embed scanning (`[[Note]]`, `![[image.png]]`), ASCII and
-//! Unicode tiers. Sibling `block_ids.rs` and `headings_tags.rs` hold the
-//! other token kinds; the parent module runs the dispatch loop.
+//! Wikilink and embed scanning (`[[Note]]`, `![[image.png]]`).
+//!
+//! Sibling `headings_tags.rs` holds the tag/heading token kind; the parent
+//! module runs the dispatch loop.
 
-use crate::utf16::SpanCursor;
-use basalt_types::{wikilink_target, FileMetadata, Span};
+use basalt_types::{wikilink_target, CompactString, FileMetadata};
 
 #[inline]
 pub(crate) fn find_closing_brackets(bytes: &[u8], from: usize) -> Option<usize> {
@@ -18,49 +18,15 @@ pub(crate) fn find_closing_brackets(bytes: &[u8], from: usize) -> Option<usize> 
     }
     None
 }
+
+/// Scan `[[...]]` / `![[...]]` at `i` (pointing at the first `[`), pushing the
+/// target into `links` or `embeds`. Returns the byte index just past the
+/// closing `]]`.
 #[inline]
-pub(crate) fn scan_wikilink_or_embed_ascii(
+pub(crate) fn scan_wikilink_or_embed(
     input: &str,
     bytes: &[u8],
     i: usize,
-    meta: &mut FileMetadata,
-) -> Option<usize> {
-    if i + 1 >= bytes.len() || bytes[i + 1] != b'[' {
-        return None;
-    }
-
-    let is_embed = i > 0 && bytes[i - 1] == b'!';
-    let start_byte = if is_embed { i - 1 } else { i };
-    let content_start = i + 2;
-
-    let close_i = find_closing_brackets(bytes, content_start)?;
-    let end_byte = close_i + 2;
-
-    let link_content = input.get(content_start..close_i).unwrap_or("");
-    let target = wikilink_target(link_content);
-
-    if !target.is_empty() {
-        let span = Span {
-            start: start_byte,
-            end: end_byte,
-        };
-        if is_embed {
-            meta.embeds.push(target.to_string());
-            meta.embed_locations.push((target.to_string(), span));
-        } else {
-            meta.links.push(target.to_string());
-            meta.link_locations.push((target.to_string(), span));
-        }
-    }
-
-    Some(end_byte)
-}
-#[inline]
-pub(crate) fn scan_wikilink_or_embed_unicode(
-    input: &str,
-    bytes: &[u8],
-    i: usize,
-    cursor: &mut SpanCursor,
     meta: &mut FileMetadata,
 ) -> Option<usize> {
     if i + 1 >= bytes.len() || bytes[i + 1] != b'[' {
@@ -77,28 +43,11 @@ pub(crate) fn scan_wikilink_or_embed_unicode(
     let target = wikilink_target(link_content);
 
     if !target.is_empty() {
-        cursor.advance_to(i, input);
-        let u16_start = if is_embed {
-            cursor.utf16_idx - 1
-        } else {
-            cursor.utf16_idx
-        };
-        cursor.advance_to(end_byte, input);
-        let u16_end = cursor.utf16_idx;
-
-        let span = Span {
-            start: u16_start,
-            end: u16_end,
-        };
         if is_embed {
-            meta.embeds.push(target.to_string());
-            meta.embed_locations.push((target.to_string(), span));
+            meta.embeds.push(CompactString::from(target));
         } else {
-            meta.links.push(target.to_string());
-            meta.link_locations.push((target.to_string(), span));
+            meta.links.push(CompactString::from(target));
         }
-    } else {
-        cursor.advance_to(end_byte, input);
     }
 
     Some(end_byte)

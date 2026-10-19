@@ -138,7 +138,7 @@ pub fn build_graph_snapshot(
         }
         let tags = vault
             .metadata(p)
-            .map(|m| m.tags.clone())
+            .map(|m| m.tags.iter().map(|s| s.to_string()).collect::<Vec<_>>())
             .unwrap_or_default();
         let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind.clone());
         nodes.push(GraphNodeMeta {

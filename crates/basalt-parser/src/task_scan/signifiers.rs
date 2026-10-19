@@ -7,7 +7,7 @@ use basalt_types::task::{
     DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW,
     PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
-use basalt_types::{TaskData, TaskPriority};
+use basalt_types::{CompactString, TaskData, TaskPriority};
 use chrono::NaiveDate;
 
 pub(crate) fn scan_signifiers(
@@ -33,7 +33,7 @@ pub(crate) fn scan_signifiers(
             if bytes[j] == b'#' && j + 1 < end {
                 let tag_end = scan_tag(bytes, j + 1, end);
                 if tag_end > j + 1 {
-                    task.tags.push(input[j + 1..tag_end].to_string());
+                    task.tags.push(CompactString::from(&input[j + 1..tag_end]));
                     flush_run(&mut desc, &input[run_start..j]);
                     j = tag_end;
                     run_start = j;

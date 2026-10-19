@@ -21,7 +21,6 @@ fn plain_todo() {
     assert_eq!(t.status, TaskStatus::Todo);
     assert_eq!(t.description, "Buy groceries");
     assert_eq!(t.priority, TaskPriority::None);
-    assert_eq!((t.span_start, t.span_end), (0, 19));
     assert_eq!(t.line, 1);
 }
 
@@ -205,27 +204,9 @@ fn inner_wikilinks_stay_in_the_description() {
 }
 
 #[test]
-fn ascii_line_spans_are_byte_offsets() {
-    let meta = extract_metadata("# H\n- [ ] Task");
-    let t = &meta.tasks[0];
-    assert_eq!((t.span_start, t.span_end), (4, 14));
-}
-
-#[test]
-fn unicode_line_spans_are_utf16_code_units() {
-    // "Intro 🚀\n" = 8 UTF-16 units (🚀 is a surrogate pair); the task
-    // line starts there and runs to EOF.
-    let meta = extract_metadata("Intro 🚀\n- [ ] Task");
-    assert_eq!(meta.tasks.len(), 1);
-    assert_eq!((meta.tasks[0].span_start, meta.tasks[0].span_end), (9, 19));
-}
-
-#[test]
-fn emoji_signifiers_in_unicode_files_set_utf16_spans() {
+fn emoji_signifiers_in_unicode_files() {
     let meta = extract_metadata("- [ ] Launch 🚀 📅 2024-01-07");
     let t = &meta.tasks[0];
     assert_eq!(t.due, Some(date(2024, 1, 7)));
     assert_eq!(t.description, "Launch 🚀");
-    // 29 code units: "- [ ] Launch " (12) + 🚀 (2) + " 📅" (3) + " 2024-01-07" (12)
-    assert_eq!((t.span_start, t.span_end), (0, 29));
 }

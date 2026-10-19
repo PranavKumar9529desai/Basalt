@@ -129,7 +129,7 @@ impl Vault {
         let mut tags: Vec<String> = self
             .graph
             .iter_notes()
-            .flat_map(|(_, meta)| meta.tags.iter().cloned())
+            .flat_map(|(_, meta)| meta.tags.iter().map(|s| s.to_string()))
             .collect();
         tags.sort();
         tags.dedup();
