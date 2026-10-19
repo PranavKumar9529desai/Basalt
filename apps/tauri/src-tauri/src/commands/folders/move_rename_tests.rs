@@ -78,6 +78,22 @@ fn rename_folder_rewrites_path_links_and_moves_docs() {
             .contains(&"Docs/a.md".to_string()),
         "cached links follow the folder"
     );
+    // ADR-063 regression: the external rewritten note (`c.md`) must be a
+    // self-write (watcher stays silent) and its cache entry must carry the
+    // rewritten link, not the pre-rename one.
+    let c_abs = root.join("c.md");
+    assert!(
+        session.self_writes.lock().contains(&c_abs),
+        "external rewritten note registered as a self-write"
+    );
+    assert!(
+        vault
+            .metadata("c.md")
+            .unwrap()
+            .links
+            .contains(&"Docs/b".to_string()),
+        "external rewritten note's cached links follow the folder"
+    );
 }
 
 #[test]

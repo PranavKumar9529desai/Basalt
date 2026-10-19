@@ -408,16 +408,30 @@ fn clearable(input: Option<&str>) -> Option<Option<&str>> {
 
 /// Write content to disk, update vault cache, and re-index.
 fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> AppResult<()> {
-    // Register self-write before touching disk.
+    // 1. Register self-write before touching disk (ADR-063).
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 
-    std::fs::write(abs, content).map_err(|e| AppError::Io(format!("failed to write file: {e}")))?;
+    // 2. Disk write; roll back the marker on failure so external writes to the
+    //    same path are not permanently suppressed.
+    if let Err(e) = std::fs::write(abs, content) {
+        crate::core::write_choke::rollback_self_write_on(&st.self_writes, abs);
+        return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
 
-    // Update vault cache.
-    st.vault.write().add_note(path, content);
+    // 3. Update vault cache; retain metadata for the VaultDb sync.
+    let saved_meta = {
+        let mut vault = st.vault.write();
+        vault.add_note(path, content);
+        vault.metadata(path).cloned()
+    };
 
-    // Update search index.
+    // 4. Update search index.
     index_upsert_on(&st.search, path, content);
+
+    // 5. Sync to VaultDb.
+    if let Some(meta) = saved_meta {
+        st.sync_note_to_db(path, abs, &meta);
+    }
 
     Ok(())
 }

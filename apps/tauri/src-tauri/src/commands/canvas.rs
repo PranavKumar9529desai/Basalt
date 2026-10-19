@@ -46,11 +46,27 @@ pub fn save_canvas(path: String, content: String, state: State<AppState>) -> App
         serde_json::from_str(&content).map_err(|e| AppError::Validation(e.to_string()))?;
     basalt_canvas::validate(&doc).map_err(|e| AppError::Validation(e.to_string()))?;
     let abs = resolve_canvas_path(&path, &state)?;
+    let vault_root = canonical_vault_path(&state)?;
+    let relative_path = relative_vault_path(&abs, &vault_root)?;
 
+    // 1. Self-write marker BEFORE disk (ADR-063).
     register_self_writes(&state, std::slice::from_ref(&abs));
-    if let Err(e) = std::fs::write(&abs, content) {
+    // 2. Disk write; roll back the marker on failure.
+    if let Err(e) = std::fs::write(&abs, &content) {
         rollback_self_write(&state, &abs);
         return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
+
+    // 3. Vault cache + search index + VaultDb follow the write.
+    let session = state.session()?;
+    let saved_meta = {
+        let mut vault = session.vault.write();
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
+    };
+    index_upsert(&state, &relative_path, &content);
+    if let Some(meta) = saved_meta {
+        state.sync_note_to_db(&relative_path, &abs, &meta);
     }
     Ok(())
 }
@@ -88,8 +104,15 @@ pub fn create_untitled_canvas(
     let relative_path = relative_vault_path(&abs_path, &vault_root)?;
 
     let session = state.session()?;
-    session.vault.write().add_note(&relative_path, &content);
+    let saved_meta = {
+        let mut vault = session.vault.write();
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
+    };
     index_upsert(&state, &relative_path, &content);
+    if let Some(meta) = saved_meta {
+        state.sync_note_to_db(&relative_path, &abs_path, &meta);
+    }
 
     Ok(CreateCanvasResult {
         path: relative_path,

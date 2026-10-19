@@ -10,7 +10,7 @@ use crate::error::{AppError, AppResult};
 
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, index_upsert, register_self_writes,
-    rel_prefix, resolve_rename_target_name,
+    rel_prefix, resolve_rename_target_name, rollback_self_write,
 };
 use super::RenamePathResult;
 use basalt_parser::{rewrite_wikilinks_path, PathRename};
@@ -183,8 +183,11 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         };
         let next = rewrite_wikilinks_path(&content, &path_rename);
         if next != content {
-            std::fs::write(&disk_fs, &next)
-                .map_err(|e| AppError::Io(format!("failed to update '{disk}': {e}")))?;
+            register_self_writes(state, std::slice::from_ref(&disk_fs));
+            if let Err(e) = std::fs::write(&disk_fs, &next) {
+                rollback_self_write(state, &disk_fs);
+                return Err(AppError::Io(format!("failed to update '{disk}': {e}")));
+            }
             updated_files.push(disk.clone());
             rewritten.push((disk, next));
         }
@@ -215,12 +218,47 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         for (_, new_d, content) in &contents {
             vault.add_note(new_d, content);
         }
+        for (disk, next) in &rewritten {
+            if !descendants.iter().any(|(_, d)| d == disk) {
+                vault.add_note(disk, next);
+            }
+        }
     }
 
-    // 5. Search index follows every moved document.
+    // 5. Search index follows every moved document and rewritten external note.
     for (old_d, new_d, content) in &contents {
         index_remove(state, old_d);
         index_upsert(state, new_d, content);
+    }
+    for (disk, next) in &rewritten {
+        if !descendants.iter().any(|(_, d)| d == disk) {
+            index_upsert(state, disk, next);
+        }
+    }
+
+    // 6. Sync updated notes to VaultDb.
+    if let Ok(session) = state.session() {
+        let vault = session.vault.read();
+        for (_, new_d, _) in &contents {
+            if let Some(meta) = vault.metadata(new_d).cloned() {
+                let abs = match VaultPath::new(new_d) {
+                    Ok(vp) => vp.to_fs_path(&vault_root),
+                    Err(_) => PathBuf::from(new_d),
+                };
+                state.sync_note_to_db(new_d, &abs, &meta);
+            }
+        }
+        for (disk, _) in &rewritten {
+            if !descendants.iter().any(|(_, d)| d == disk) {
+                if let Some(meta) = vault.metadata(disk).cloned() {
+                    let abs = match VaultPath::new(disk) {
+                        Ok(vp) => vp.to_fs_path(&vault_root),
+                        Err(_) => PathBuf::from(disk),
+                    };
+                    state.sync_note_to_db(disk, &abs, &meta);
+                }
+            }
+        }
     }
 
     Ok(RenamePathResult {

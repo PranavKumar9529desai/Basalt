@@ -75,6 +75,25 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
         !a_after.contains("_attachments/logo"),
         "old flat target gone: {a_after}"
     );
+
+    // ADR-063 regression: reorganized embed rewrites must keep the vault cache
+    // in step with disk (previously the cache kept the stale link) and register
+    // the note as a self-write so the watcher stays silent.
+    let session = state.session().unwrap();
+    assert!(
+        session.self_writes.lock().contains(&root.join("a.md")),
+        "rewritten note registered as a self-write"
+    );
+    assert!(
+        session
+            .vault
+            .read()
+            .metadata(&a_str)
+            .unwrap()
+            .embeds
+            .contains(&"_attachments/a/logo".to_string()),
+        "cached embeds follow the rewritten embed"
+    );
 }
 
 /// Reorganize with no-op settings: already-organized asset stays put.

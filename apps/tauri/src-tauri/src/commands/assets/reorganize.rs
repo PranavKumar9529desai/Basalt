@@ -264,6 +264,8 @@ fn reorganize_assets_impl(
             vault.note_paths()
         };
 
+        // (relative path, new content) for every note whose embeds changed.
+        let mut rewritten: Vec<(String, String)> = Vec::new();
         for (old_path, new_path) in &moved_pairs {
             let old_target = strip_asset_ext(Path::new(old_path));
             let new_target = strip_asset_ext(Path::new(new_path));
@@ -285,9 +287,52 @@ fn reorganize_assets_impl(
                 if next == content {
                     continue;
                 }
-                register_self_writes(state, std::slice::from_ref(&note_fs));
-                if std::fs::write(&note_fs, &next).is_ok() {
-                    embeds_rewritten += 1;
+                // Overlapping asset pairs can touch the same note twice; keep
+                // only the latest content so cache/index see a single write.
+                if let Some(entry) = rewritten.iter_mut().find(|(p, _)| p == note_path) {
+                    entry.1 = next;
+                } else {
+                    rewritten.push((note_path.clone(), next));
+                }
+            }
+        }
+
+        if !rewritten.is_empty() {
+            let rewrite_paths: Vec<PathBuf> = rewritten
+                .iter()
+                .map(|(p, _)| match basalt_types::VaultPath::new(p) {
+                    Ok(vp) => vp.to_fs_path(&vault_root),
+                    Err(_) => PathBuf::from(p),
+                })
+                .collect();
+            // 1. Self-write markers BEFORE the disk I/O.
+            register_self_writes(state, &rewrite_paths);
+
+            // 2. Disk writes; roll back markers on any failure.
+            for (idx, (note_path, next)) in rewritten.iter().enumerate() {
+                if let Err(e) = std::fs::write(&rewrite_paths[idx], next) {
+                    for p in &rewrite_paths {
+                        crate::commands::common::rollback_self_write(state, p);
+                    }
+                    return Err(AppError::Io(format!("failed to update '{note_path}': {e}")));
+                }
+                embeds_rewritten += 1;
+            }
+
+            // 3. Vault cache + search index + VaultDb for every rewritten note.
+            {
+                let mut vault = session.vault.write();
+                for (note_path, next) in &rewritten {
+                    vault.add_note(note_path, next);
+                }
+            }
+            for (note_path, next) in &rewritten {
+                crate::commands::common::index_upsert(state, note_path, next);
+            }
+            let vault = session.vault.read();
+            for (idx, (note_path, _)) in rewritten.iter().enumerate() {
+                if let Some(meta) = vault.metadata(note_path).cloned() {
+                    state.sync_note_to_db(note_path, &rewrite_paths[idx], &meta);
                 }
             }
         }
