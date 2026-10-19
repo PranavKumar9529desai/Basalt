@@ -190,9 +190,28 @@ Beyond RAM:
   once at index time into `TypedValue`s, encoded, and the DOM dropped.
 - `TypedValue` (48 B) becomes **transient** — it exists only while decoding a
   row being rendered, not for 25k notes.
-- The **redb cache shrinks by the same factor**, so warm-boot deserialisation
-  drops proportionally.
 - Filters compare integers instead of strings.
+- Warm boot stops rebuilding a DOM. Today `frontmatter_serde` stores the
+  frontmatter as a JSON **string** per note, so loading the cache parses 21,865
+  JSON strings and reconstructs a 72 B-per-node YAML tree for each — ~55 MB of
+  allocation before the first frame. Under this design it loads bytes. (Expected,
+  not measured.)
+
+### On-disk (redb cache) — measured, and *not* where the win is
+
+| store for the 25k vault | total | per note |
+|---|---|---|
+| today: JSON string per note (`frontmatter_serde`) | 3.3 MB | 157 B |
+| proposed: blob per note + one pool | **2.1 MB** | 99 B |
+
+Only **1.6×** smaller, because the cache already stores frontmatter as compact
+JSON text — the 72 B-per-node DOM is a *decompressed* form that only ever exists
+in RAM. Measured with the `ondisk` probe, including bincode framing
+(1 option-tag byte + 8 length bytes per note; pool as `Vec<String>` = 8 + 8 per
+string) and the pool itself (0.1 MB for 15 keys + 2,806 values).
+
+**The 16× win is RAM-only.** The on-disk saving is ~1.2 MB on this vault, and
+is not on its own a reason to do this work.
 
 Costs, stated plainly:
 
@@ -255,7 +274,8 @@ Verification required before this is marked Implemented:
 2. Byte-for-byte parity of `page_row` and plugin-port output against today, on
    the fixture vault.
 3. RSS delta measured on the same vault (expect ~53 MB → ~3 MB).
-4. Warm-boot time and redb cache size, before/after.
+4. Warm-boot time (expect the DOM reconstruction to disappear) and redb file
+   size (expect ~1.6×, not more — the cache already holds JSON text).
 5. Crash-window test: kill between intern and commit; confirm the load-time
    guard reindexes exactly the affected notes and never decodes out of bounds.
 
@@ -273,6 +293,7 @@ and each bin reproduces one table above:
 | per-type `size_of` + `FileMetadata` / `TaskData` field-by-field layout | `cd /tmp/basalt/size-report && cargo run --release --bin size-report` |
 | the Context table (real vault, counting allocator) | `cargo run --release --bin vault -- /home/pranav/Documents/temp_vault_1` |
 | the Consequences table + the lossless round-trip | `cargo run --release --bin compact -- /home/pranav/Documents/temp_vault_1` |
+| the on-disk (redb) store for both representations | `cargo run --release --bin ondisk -- /home/pranav/Documents/temp_vault_1` |
 | `TypedValue`'s `Link` variant cost | `cargo run --release --bin typed` |
 
 `/tmp` is volatile. If the workspace is gone, recreate it from the method
