@@ -122,6 +122,14 @@ Verified: `std::mem::size_of` measurements; bincode and JSON round-trips;
 `cargo clippy --workspace -D warnings`; the full workspace test suite; `oxlint`;
 `tsc --noEmit`.
 
+The `DB_VERSION` bump is justified by a probe kept outside the repo in the agent
+scratch workspace `/tmp/basalt` — `cache-format-probe/` reconstructs the
+pre-change struct, serialises it with bincode, and deserialises those bytes with
+the post-change struct. Run `cd /tmp/basalt/cache-format-probe && cargo run
+--release`. It demonstrates the silent-mis-decode case described under
+*Format change* above, and `size-report/` reproduces every size in the
+consequences table. See `/tmp/basalt/README.md` for the full index.
+
 Design notes for a future reader:
 
 - `sections.rs` / `extract_sections` had no caller. If a sectioned search index

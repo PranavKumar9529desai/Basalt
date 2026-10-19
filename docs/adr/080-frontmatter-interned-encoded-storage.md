@@ -258,3 +258,26 @@ Verification required before this is marked Implemented:
 4. Warm-boot time and redb cache size, before/after.
 5. Crash-window test: kill between intern and commit; confirm the load-time
    guard reindexes exactly the affected notes and never decodes out of bounds.
+
+---
+
+## Measurement fixtures
+
+The harnesses that produced every number in this ADR live **outside the repo**,
+in the shared agent scratch workspace at `/tmp/basalt` (see its `README.md` for
+the full index). They are throwaway, depend on the real crates by absolute path,
+and each bin reproduces one table above:
+
+| want to reproduce | command |
+|---|---|
+| per-type `size_of` + `FileMetadata` / `TaskData` field-by-field layout | `cd /tmp/basalt/size-report && cargo run --release --bin size-report` |
+| the Context table (real vault, counting allocator) | `cargo run --release --bin vault -- /home/pranav/Documents/temp_vault_1` |
+| the Consequences table + the lossless round-trip | `cargo run --release --bin compact -- /home/pranav/Documents/temp_vault_1` |
+| `TypedValue`'s `Link` variant cost | `cargo run --release --bin typed` |
+
+`/tmp` is volatile. If the workspace is gone, recreate it from the method
+described here: a counting `GlobalAlloc` wrapper around `System` that tracks live
+bytes, with each measurement taken as the *delta* across the operation being
+measured. Do not substitute `size_of`-plus-container-capacity estimates — an
+early version of this probe did, and overstated the flattened figure by 75%
+(28.4 MB vs the true 16.4 MB).
