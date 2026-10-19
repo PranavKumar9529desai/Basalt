@@ -87,6 +87,7 @@ fn row_path(row: &WorkRow) -> &str {
     match row {
         WorkRow::Page(page) => &page.path,
         WorkRow::Group { members, .. } => {
+            // shortcut: scans group members, acceptable for small groups; index the minimum path if group sizes grow.
             members.iter().map(|m| m.path.as_str()).min().unwrap_or("")
         }
     }
