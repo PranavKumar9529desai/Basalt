@@ -151,11 +151,23 @@ pub(super) fn rewrite_moved_asset_embeds(
     for (note_path, next) in &rewritten {
         index_upsert_on(&session.search, note_path, next);
     }
-    let vault = session.vault.read();
-    for (idx, (note_path, _)) in rewritten.iter().enumerate() {
-        if let Some(meta) = vault.metadata(note_path).cloned() {
-            state.sync_note_to_db(note_path, &paths[idx], &meta);
-        }
+    // Collect metadata under the read guard, then sync outside it so the redb
+    // fsync does not hold the vault read lock.
+    let to_sync: Vec<(String, PathBuf, basalt_types::FileMetadata)> = {
+        let vault = session.vault.read();
+        rewritten
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, (note_path, _))| {
+                vault
+                    .metadata(note_path)
+                    .cloned()
+                    .map(|meta| (note_path.clone(), paths[idx].clone(), meta))
+            })
+            .collect()
+    };
+    for (note_path, abs, meta) in &to_sync {
+        state.sync_note_to_db(note_path, abs, meta);
     }
 
     Ok(rewritten.len() as u32)

@@ -238,28 +238,36 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     // 6. Sync updated notes to VaultDb: moved documents change key, so drop
     //    the old one and upsert the new; external rewrites keep their key.
+    //    Metadata is collected under the read guard so the redb fsync below
+    //    does not hold the vault lock.
     if let Ok(session) = state.session() {
-        let vault = session.vault.read();
-        for (old_d, new_d, _) in &contents {
-            state.remove_note_from_db(old_d);
-            if let Some(meta) = vault.metadata(new_d).cloned() {
-                let abs = match VaultPath::new(new_d) {
-                    Ok(vp) => vp.to_fs_path(&vault_root),
-                    Err(_) => PathBuf::from(new_d),
-                };
-                state.sync_note_to_db(new_d, &abs, &meta);
-            }
-        }
-        for (disk, _) in &rewritten {
-            if !descendants.iter().any(|(_, d)| d == disk) {
-                if let Some(meta) = vault.metadata(disk).cloned() {
-                    let abs = match VaultPath::new(disk) {
-                        Ok(vp) => vp.to_fs_path(&vault_root),
-                        Err(_) => PathBuf::from(disk),
-                    };
-                    state.sync_note_to_db(disk, &abs, &meta);
+        let abs_of = |rel: &str| match VaultPath::new(rel) {
+            Ok(vp) => vp.to_fs_path(&vault_root),
+            Err(_) => PathBuf::from(rel),
+        };
+        let sync_plan: Vec<(Option<String>, String, PathBuf, basalt_types::FileMetadata)> = {
+            let vault = session.vault.read();
+            let mut plan = Vec::new();
+            for (old_d, new_d, _) in &contents {
+                if let Some(meta) = vault.metadata(new_d).cloned() {
+                    plan.push((Some(old_d.clone()), new_d.clone(), abs_of(new_d), meta));
                 }
             }
+            for (disk, _) in &rewritten {
+                if descendants.iter().any(|(_, d)| d == disk) {
+                    continue;
+                }
+                if let Some(meta) = vault.metadata(disk).cloned() {
+                    plan.push((None, disk.clone(), abs_of(disk), meta));
+                }
+            }
+            plan
+        };
+        for (old_d, new_d, abs, meta) in &sync_plan {
+            if let Some(old_d) = old_d {
+                state.remove_note_from_db(old_d);
+            }
+            state.sync_note_to_db(new_d, abs, meta);
         }
     }
 
