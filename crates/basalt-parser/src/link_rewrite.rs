@@ -9,6 +9,7 @@
 //! (`metadata::extract_metadata`): measure the raw text, splice replacements
 //! from the end so byte offsets stay valid.
 
+use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use std::path::Path;
 
 /// Strip only the final extension segment of a path-like string, keeping any
@@ -31,8 +32,9 @@ pub fn strip_last_ext(s: &str) -> &str {
 pub struct NoteRename {
     pub old_stem: String,
     pub new_stem: String,
+    old_lower: String,
+    slash_suffix: String,
 }
-
 /// Old/new vault-relative folder path prefixes for a folder rename.
 ///
 /// A folder rename must keep every `[[folder/Note]]`-style link pointing at
@@ -124,17 +126,20 @@ impl PathRename {
 
 impl NoteRename {
     pub fn new(old_stem: &str, new_stem: &str) -> Self {
+        let old_lower = old_stem.to_lowercase();
+        let slash_suffix = format!("/{old_lower}");
         Self {
             old_stem: old_stem.to_string(),
             new_stem: new_stem.to_string(),
+            old_lower,
+            slash_suffix,
         }
     }
 
     /// True when a raw wikilink target resolves to the note being renamed.
     pub fn matches(&self, target: &str) -> bool {
         let norm = normalize_target(target);
-        let old = self.old_stem.to_lowercase();
-        norm == old || norm.ends_with(&format!("/{old}"))
+        norm == self.old_lower || norm.ends_with(&self.slash_suffix)
     }
 
     /// Replacement for a matching target, preserving the folder prefix when
@@ -207,6 +212,8 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
                 i = j + 2;
                 continue;
             }
+            // No closer exists to the right, so no later opener can match.
+            break;
         }
         i += 1;
     }
@@ -220,6 +227,42 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
 /// unchanged when nothing matches.
 pub fn rewrite_wikilinks(text: &str, rename: &NoteRename) -> String {
     splice_wikilinks(text, |target| rename.replacement(target))
+}
+
+/// Rewrite Markdown-style note links whose destination resolves to the renamed note.
+pub fn rewrite_markdown_links(text: &str, rename: &NoteRename) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut cursor = 0;
+    let mut i = 0;
+    while i < text.len() {
+        let Some(spec) = scan_markdown_link(text, i) else {
+            i += 1;
+            continue;
+        };
+        if let Some(replaced) =
+            rewrite_markdown_dest(&text[spec.target_from..spec.target_to], rename)
+        {
+            out.push_str(&text[cursor..spec.target_from]);
+            out.push_str(&replaced);
+            cursor = spec.target_to;
+        }
+        i = spec.link_to;
+    }
+    out.push_str(&text[cursor..]);
+    out
+}
+
+fn rewrite_markdown_dest(dest: &str, rename: &NoteRename) -> Option<String> {
+    let split = dest.find(['#', '?']).unwrap_or(dest.len());
+    let (path, suffix) = dest.split_at(split);
+    let note = markdown_note_target(path)?;
+    let mut out = rename.replacement(note)?;
+    if let Some(ext) = Path::new(note).extension().and_then(|e| e.to_str()) {
+        out.push('.');
+        out.push_str(ext);
+    }
+    out.push_str(suffix);
+    Some(out)
 }
 
 /// Rewrite every wikilink in `text` whose leading path points inside a

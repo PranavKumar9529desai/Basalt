@@ -306,3 +306,26 @@ fn rename_with_relative_vault_paths_rewrites_wikilinks() {
         "wikilink in relative note was rewritten"
     );
 }
+
+#[test]
+fn rename_rewrites_markdown_style_links() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    std::fs::write(root.join("a.md"), "See [b](b.md).\n").unwrap();
+    std::fs::write(root.join("b.md"), "# B\n").unwrap();
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.to_path_buf(),
+        state.generation_token(),
+    ));
+    session.vault.write().add_note("a.md", "See [b](b.md).\n");
+    session.vault.write().add_note("b.md", "# B\n");
+    *state.session.write() = Some(session);
+
+    let result = rename_note_impl("b.md", "renamedB", &state, None).unwrap();
+    assert_eq!(result.name, "renamedB");
+    assert_eq!(
+        std::fs::read_to_string(root.join("a.md")).unwrap(),
+        "See [b](renamedB.md).\n"
+    );
+}

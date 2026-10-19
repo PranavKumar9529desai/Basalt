@@ -234,3 +234,50 @@ fn path_rename_no_match_returns_original() {
     let text = "Nothing points into the folder.";
     assert_eq!(rewrite_wikilinks_path(text, &path_rename()), text);
 }
+
+#[test]
+fn unclosed_wikilink_is_linear_and_unchanged() {
+    let doc = "[[x ".repeat(16_384);
+    let start = std::time::Instant::now();
+    assert!(scan_wikilinks(&doc).is_empty());
+    assert_eq!(rewrite_wikilinks(&doc, &rename()), doc);
+    assert!(start.elapsed() < std::time::Duration::from_millis(50));
+}
+
+#[test]
+fn two_links_are_both_rewritten() {
+    assert_eq!(
+        rewrite_wikilinks("[[Note]] and [[Note|alias]]", &rename()),
+        "[[RenamedNote]] and [[RenamedNote|alias]]"
+    );
+}
+
+#[test]
+fn rewrites_markdown_note_link() {
+    assert_eq!(
+        rewrite_markdown_links("[Note](Note.md)", &rename()),
+        "[Note](RenamedNote.md)"
+    );
+}
+
+#[test]
+fn markdown_link_preserves_prefix_fragment_and_title() {
+    assert_eq!(
+        rewrite_markdown_links("[x](notes/Note.md#Heading \"t\")", &rename()),
+        "[x](notes/RenamedNote.md#Heading \"t\")"
+    );
+}
+
+#[test]
+fn markdown_link_angle_brackets_are_preserved() {
+    assert_eq!(
+        rewrite_markdown_links("[x](<Note.md>)", &rename()),
+        "[x](<RenamedNote.md>)"
+    );
+}
+
+#[test]
+fn markdown_link_leaves_urls_and_other_files() {
+    let text = "[x](https://e.com/Note.md) [y](Note.txt)";
+    assert_eq!(rewrite_markdown_links(text, &rename()), text);
+}

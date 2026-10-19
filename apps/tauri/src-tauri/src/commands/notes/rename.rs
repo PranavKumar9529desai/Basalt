@@ -13,7 +13,7 @@ use crate::commands::common::{
     canonical_vault_path, index_remove, index_upsert, register_self_writes, resolve_md_path,
     validate_name,
 };
-use basalt_parser::{rewrite_wikilinks, NoteRename};
+use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
 use basalt_types::VaultPath;
 
 /// Normalize and validate a user-supplied note name (a stem — no path).
@@ -198,7 +198,7 @@ fn rename_note_impl(
         let Ok(content) = std::fs::read_to_string(&disk) else {
             continue;
         };
-        let next = rewrite_wikilinks(&content, &rename);
+        let next = rewrite_markdown_links(&rewrite_wikilinks(&content, &rename), &rename);
         if next != content {
             std::fs::write(&disk, &next)
                 .map_err(|e| AppError::Io(format!("failed to update '{c}': {e}")))?;

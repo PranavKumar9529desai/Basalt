@@ -112,6 +112,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
         ranges
     };
     let mut fence_idx = 0;
+    let mut wikilinks_exhausted = false;
     let mut i = start;
     // 1-based line of the current byte; seeded from any frontmatter lines
     // before the body start. Invariant: equals the number of `\n` before
@@ -170,10 +171,14 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                         continue;
                     }
                 }
-                if let Some(next_i) = scan_wikilink_or_embed(input, bytes, i, meta) {
-                    line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
-                    i = next_i;
-                    continue;
+                if !wikilinks_exhausted && bytes.get(i + 1) == Some(&b'[') {
+                    if let Some(next_i) = scan_wikilink_or_embed(input, bytes, i, meta) {
+                        line_no +=
+                            memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
+                        i = next_i;
+                        continue;
+                    }
+                    wikilinks_exhausted = true;
                 }
             }
             b'#' => {

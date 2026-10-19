@@ -8,8 +8,8 @@ mod utf16;
 
 pub use frontmatter::parse_frontmatter;
 pub use link_rewrite::{
-    normalize_target, rewrite_wikilinks, rewrite_wikilinks_path, scan_wikilinks, NoteRename,
-    PathRename, WikilinkSpec,
+    normalize_target, rewrite_markdown_links, rewrite_wikilinks, rewrite_wikilinks_path,
+    scan_wikilinks, NoteRename, PathRename, WikilinkSpec,
 };
 pub use markdown_links::{markdown_note_target, scan_markdown_link, MarkdownLinkSpec};
 pub use metadata::{extract_metadata, extract_metadata_with_pool, parse_frontmatter_yaml};
