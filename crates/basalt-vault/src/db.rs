@@ -25,7 +25,9 @@ use thiserror::Error;
 ///    (ADR-079).
 /// 5: `FileMetadata` stores encoded frontmatter blobs; the shared string pool
 ///    is persisted in `frontmatter_pool` (ADR-080).
-pub const DB_VERSION: u32 = 5;
+/// 6: frontmatter tags are stored without a leading `#`; embeds and aliases
+///    are sorted and deduped like links and tags.
+pub const DB_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalGraph {

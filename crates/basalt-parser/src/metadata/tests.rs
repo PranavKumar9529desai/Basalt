@@ -27,7 +27,7 @@ fn test_extract_embeds_and_links() {
     assert_eq!(meta.links, vec!["Link"]);
     assert_eq!(
         meta.embeds,
-        vec!["image.png", "docs/diagram.pdf", "audio.mp3"]
+        vec!["audio.mp3", "docs/diagram.pdf", "image.png"]
     );
 }
 
@@ -96,7 +96,7 @@ fn escaped_embed_is_a_plain_link() {
     let input = r"\![[image.png]] but ![[real.png]] and \\![[other.png]]";
     let meta = extract_metadata(input);
 
-    assert_eq!(meta.embeds, vec!["real.png", "other.png"]);
+    assert_eq!(meta.embeds, vec!["other.png", "real.png"]);
     assert_eq!(meta.links, vec!["image.png"]);
 }
 
@@ -106,4 +106,48 @@ fn markdown_note_links_are_metadata_links() {
     let meta = extract_metadata(input);
 
     assert_eq!(meta.links, vec!["Target.md"]);
+}
+
+#[test]
+fn malformed_yaml_block_is_not_read_as_body() {
+    let meta = extract_metadata("---\nbad: [unclosed\ntitle: \"x #todo [[Ghost]]\"\n---\nbody #real");
+    assert_eq!(meta.tags, vec!["real"]);
+    assert!(meta.links.is_empty());
+}
+
+#[test]
+fn bom_frontmatter_is_parsed() {
+    let meta = extract_metadata("\u{feff}---\ntags: [a]\n---\nbody #b");
+    assert_eq!(meta.tags, vec!["a", "b"]);
+}
+
+#[test]
+fn bom_with_malformed_yaml_skips_the_block() {
+    let meta = extract_metadata("\u{feff}---\nbad: [\n---\nbody #real");
+    assert_eq!(meta.tags, vec!["real"]);
+}
+
+#[test]
+fn fence_inside_frontmatter_does_not_swallow_body() {
+    let meta = extract_metadata("---\nexample: |\n  ```\n---\nbody #realtag [[RealLink]]");
+    assert_eq!(meta.tags, vec!["realtag"]);
+    assert_eq!(meta.links, vec!["RealLink"]);
+}
+
+#[test]
+fn embeds_are_sorted_and_deduped() {
+    let meta = extract_metadata("![[z.png]]\n![[img.png]]\n![[z.png]]\n");
+    assert_eq!(meta.embeds, vec!["img.png", "z.png"]);
+}
+
+#[test]
+fn aliases_are_sorted_and_deduped() {
+    let meta = extract_metadata("---\naliases: [z, a, z]\n---\n");
+    assert_eq!(meta.aliases, vec!["a", "z"]);
+}
+
+#[test]
+fn frontmatter_tag_loses_its_hash() {
+    let meta = extract_metadata("---\ntags: [\"#work\"]\n---\n#work\n");
+    assert_eq!(meta.tags, vec!["work"]);
 }

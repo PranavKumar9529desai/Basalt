@@ -38,7 +38,9 @@ fn consume_frontmatter(
 
     let yaml = match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(frontmatter_str) {
         Ok(v) => v,
-        Err(_) => return 0,
+        // Malformed YAML is still frontmatter: skip the block so the body scan
+        // cannot re-read property text as tags/links. No blob, no refs.
+        Err(_) => return frontmatter_body_offset(input),
     };
     if let Some(pool) = pool {
         meta.frontmatter = Some(encode_frontmatter_value(&yaml, pool));
@@ -100,7 +102,15 @@ fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
 /// (O(T × L) per file for T task lines).
 fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
     let bytes = input.as_bytes();
-    let fences = fence_ranges(input);
+    // Fences are body constructs; frontmatter example fences must not mask body tokens.
+    let fences = {
+        let mut ranges = fence_ranges(&input[start..]);
+        for range in &mut ranges {
+            range.0 += start;
+            range.1 += start;
+        }
+        ranges
+    };
     let mut fence_idx = 0;
     let mut i = start;
     // 1-based line of the current byte; seeded from any frontmatter lines
@@ -199,6 +209,10 @@ fn extract_metadata_inner(input: &str, pool: Option<&mut FrontmatterPool>) -> Fi
     meta.links.dedup();
     meta.tags.sort_unstable();
     meta.tags.dedup();
+    meta.embeds.sort_unstable();
+    meta.embeds.dedup();
+    meta.aliases.sort_unstable();
+    meta.aliases.dedup();
     meta
 }
 

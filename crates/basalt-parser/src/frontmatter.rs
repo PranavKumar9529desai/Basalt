@@ -154,13 +154,16 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
 /// where `open_end` is the first byte of the first frontmatter line and
 /// `close_start` is the byte where the closing `---`/`...` begins.
 pub(crate) fn fm_bounds(input: &str) -> Option<(usize, usize)> {
-    let open = if input.starts_with("---\n") {
+    // Keep offsets absolute so spans and callers continue to index `input`.
+    let bom = if input.starts_with('\u{feff}') { 3 } else { 0 };
+    let body = &input[bom..];
+    let open = (if body.starts_with("---\n") {
         4
-    } else if input.starts_with("---\r\n") {
+    } else if body.starts_with("---\r\n") {
         5
     } else {
         return None;
-    };
+    }) + bom;
 
     let bytes = input.as_bytes();
     let mut search = open;
@@ -348,4 +351,11 @@ mod tests {
         assert_eq!(m.entries.len(), 1);
         assert_eq!(m.entries[0].value, TypedValue::Text { value: "Hi".into() });
     }
+    #[test]
+    fn bom_frontmatter_has_entries() {
+        let m = model("\u{feff}---\na: 1\n---\nbody");
+        assert_eq!(m.entries.len(), 1);
+    }
+
 }
+

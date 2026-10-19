@@ -327,4 +327,11 @@ mod tests {
             after_note.asset_revision
         );
     }
+
+    #[test]
+    fn frontmatter_and_body_tag_yield_one_tag() {
+        let mut vault = Vault::new();
+        vault.add_note("notes/a.md", "---\ntags: [\"#work\"]\n---\n#work\n");
+        assert_eq!(vault.all_tags(), vec!["work".to_string()]);
+    }
 }
