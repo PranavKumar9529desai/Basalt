@@ -53,7 +53,7 @@ fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
         .unwrap_or((None, None))
 }
 
-/// Walk every active document path from `metadata_cache`, build a sorted
+/// Walk every active document path from `Vault` metadata, build a sorted
 /// directory tree in memory, then emit a pre-order DFS flat array.
 ///
 /// Sorting rules (applied at every level):

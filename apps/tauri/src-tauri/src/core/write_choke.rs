@@ -56,6 +56,7 @@ impl WriteState {
         abs: &Path,
         meta: &basalt_types::FileMetadata,
     ) {
+        let vault = self.vault.read();
         sync_note_to_vault_db(
             &self.vault_db,
             &self.app_handle,
@@ -63,9 +64,9 @@ impl WriteState {
             path_str,
             abs,
             meta,
+            vault.frontmatter_pool(),
         );
     }
-
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
         remove_note_from_vault_db(&self.vault_db, &self.app_handle, &self.vault_path, path_str);
     }
@@ -97,13 +98,14 @@ pub(crate) fn sync_note_to_vault_db(
     path_str: &str,
     abs: &Path,
     meta: &basalt_types::FileMetadata,
+    pool: &basalt_types::FrontmatterPool,
 ) {
     if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
         let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
         let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path_str.to_string());
-        if let Err(e) = db.upsert_note(&key, mtime, meta) {
+        if let Err(e) = db.upsert_note(&key, mtime, meta, Some(pool)) {
             eprintln!("[vault-db] incremental note save failed: {e}");
         }
     }

@@ -20,7 +20,8 @@ compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
 ## Public API
 
 - **`NoteGraph`** — `add_note` / `remove_note` / `get_forward_links` /
-  `get_back_links` / `get_metadata`. The canonical backlinks source.
+  `get_back_links`; owns graph edges and tag structure. Note metadata belongs
+  to `basalt-vault`.
 - **`StringArena`** — interns strings to `NodeId`s, reducing graph memory.
 - **`LayoutGraph`** — the immutable structure the simulation runs over:
   `from_note_graph(&NoteGraph)` (or `new`) builds it; `ForceGraph::new` takes

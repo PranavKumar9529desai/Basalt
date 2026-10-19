@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_types::{FileMetadata, VaultPath};
+use basalt_types::{FileMetadata, FrontmatterPool, VaultPath};
 use redb::{
     Database, DatabaseError, MultimapTable, MultimapTableDefinition, ReadableMultimapTable,
     ReadableTable, ReadableTableMetadata, Table, TableDefinition,
@@ -23,7 +23,9 @@ use thiserror::Error;
 ///
 /// 4: `FileMetadata` dropped five span fields and re-ordered the list fields
 ///    (ADR-079).
-pub const DB_VERSION: u32 = 4;
+/// 5: `FileMetadata` stores encoded frontmatter blobs; the shared string pool
+///    is persisted in `frontmatter_pool` (ADR-080).
+pub const DB_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LocalGraph {
@@ -34,6 +36,7 @@ pub struct LocalGraph {
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
+const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 // Edges: src_path -> dst_path (multimap)
 const EDGES_FORWARD_TABLE: MultimapTableDefinition<&str, &str> =
@@ -61,6 +64,8 @@ pub enum VaultDbError {
     Commit(Box<redb::CommitError>),
     #[error("serialization error: {0}")]
     Serialization(#[from] bincode::Error),
+    #[error("frontmatter pool IDs are not contiguous: expected {expected}, found {found}")]
+    FrontmatterPoolGap { expected: u32, found: u32 },
     #[error("incompatible database version: found {found}, expected {expected}")]
     VersionMismatch { found: u32, expected: u32 },
 }
@@ -162,9 +167,9 @@ impl VaultDb {
             let mut version_table = write_txn.open_table(META_VERSION_TABLE)?;
             version_table.insert("version", DB_VERSION)?;
 
-            // Initialize all tables
             let _ = write_txn.open_table(MTIMES_TABLE)?;
             let _ = write_txn.open_table(NOTES_METADATA_TABLE)?;
+            let _ = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
             let _ = write_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
             let _ = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
             let _ = write_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
@@ -217,12 +222,42 @@ impl VaultDb {
     /// Used during warm boot or index reconciliation.
     pub fn populate_vault(&self, vault: &mut crate::Vault) -> Result<(), VaultDbError> {
         let read_txn = self.db.begin_read()?;
+        let mut values = Vec::new();
+        {
+            let pool_table = read_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+            for item in pool_table.iter()? {
+                let (id, value) = item?;
+                let id = id.value();
+                if id != values.len() as u32 {
+                    return Err(VaultDbError::FrontmatterPoolGap {
+                        expected: values.len() as u32,
+                        found: id,
+                    });
+                }
+                values.push(value.value().to_owned());
+            }
+        }
+        vault.frontmatter_pool = FrontmatterPool::from_values(values);
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
+        let mut invalid_paths = Vec::new();
         for item in table.iter()? {
             let (path_guard, meta_bytes) = item?;
             let path = path_guard.value();
-            let meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
+            let mut meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
+            if meta.frontmatter.as_ref().is_some_and(|b| {
+                basalt_types::validate_blob(b.as_slice(), vault.frontmatter_pool.len() as u32)
+                    .is_err()
+            }) {
+                meta.frontmatter = None;
+                invalid_paths.push(path.to_owned());
+            }
             vault.add_note_metadata(path, meta);
+        }
+        drop(table);
+        drop(read_txn);
+        if !invalid_paths.is_empty() {
+            let refs: Vec<&str> = invalid_paths.iter().map(String::as_str).collect();
+            self.delete_notes(&refs)?;
         }
         vault.prune_orphan_tags();
         Ok(())
@@ -256,11 +291,7 @@ impl VaultDb {
             }
         }
 
-        if !stale_paths.is_empty() {
-            self.delete_notes(&stale_paths)?;
-        }
-        self.batch_upsert_notes(&batch)?;
-
+        self.apply_batch_changes(&batch, &stale_paths, Some(&vault.frontmatter_pool))?;
         Ok(())
     }
 
@@ -271,8 +302,9 @@ impl VaultDb {
         path: &str,
         mtime: u64,
         meta: &FileMetadata,
+        pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
-        self.batch_upsert_notes(&[(path, mtime, meta)])
+        self.apply_batch_changes(&[(path, mtime, meta)], &[], pool)
     }
 
     /// Atomically insert or update multiple notes in a single ACID transaction.
@@ -280,12 +312,12 @@ impl VaultDb {
         &self,
         notes: &[(&str, u64, &FileMetadata)],
     ) -> Result<(), VaultDbError> {
-        self.apply_batch_changes(notes, &[])
+        self.apply_batch_changes(notes, &[], None)
     }
 
     /// Atomically delete notes and clean up edges and tags.
     pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
-        self.apply_batch_changes(&[], paths)
+        self.apply_batch_changes(&[], paths, None)
     }
 
     /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
@@ -293,14 +325,22 @@ impl VaultDb {
         &self,
         upserts: &[(&str, u64, &FileMetadata)],
         deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
-        if upserts.is_empty() && deletions.is_empty() {
+        if upserts.is_empty() && deletions.is_empty() && pool.is_none() {
             return Ok(());
         }
 
         let write_txn = self.db.begin_write()?;
         {
             let mut mtimes_table = write_txn.open_table(MTIMES_TABLE)?;
+            if let Some(pool) = pool {
+                let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
+                let db_len = pool_table.len()? as u32;
+                for id in db_len..pool.len() as u32 {
+                    pool_table.insert(id, pool.get_str(id).expect("pool index is valid"))?;
+                }
+            }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let mut fwd_table = write_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
             let mut back_table = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
@@ -485,7 +525,7 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
         let mut source = FileMetadata::new();
         source.links.push("Target.md".into());
-        db.upsert_note("Source.md", 1, &source).unwrap();
+        db.upsert_note("Source.md", 1, &source, None).unwrap();
         drop(db);
 
         let old_db = Database::open(tmp.path()).unwrap();
@@ -512,7 +552,7 @@ mod tests {
         meta.links = vec!["TargetNote.md".into()].into();
 
         // Insert
-        db.upsert_note("Source.md", 1700000000, &meta)
+        db.upsert_note("Source.md", 1700000000, &meta, None)
             .expect("upsert note");
 
         // Read mtime
@@ -586,7 +626,7 @@ mod tests {
         b.tags = vec!["tag2".into()].into();
 
         // Single transaction with both an upsert and a deletion
-        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"])
+        db.apply_batch_changes(&[("B.md", 20u64, &b)], &["A.md"], None)
             .expect("apply batch changes");
 
         assert_eq!(db.get_mtime("A.md").unwrap(), None);
@@ -661,5 +701,95 @@ mod tests {
             Vec::<String>::new()
         );
         assert_eq!(db.get_backlinks("note2.md").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn frontmatter_pool_and_blobs_survive_warm_boot() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
+        let dir = tempfile::tempdir().unwrap();
+        let content = "---\ntitle: Pool persistence\nstatus: ready\n---\nbody";
+        std::fs::write(dir.path().join("note.md"), content).unwrap();
+
+        let mut vault = crate::Vault::new();
+        vault.add_note("note.md", content);
+        db.persist_vault(&vault, dir.path()).expect("persist vault");
+
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).expect("hydrate vault");
+        let meta = restored
+            .metadata("note.md")
+            .expect("hydrated note metadata");
+        let blob = meta
+            .frontmatter
+            .as_ref()
+            .expect("hydrated frontmatter blob");
+        let pairs = restored.frontmatter_pairs(blob);
+        assert_eq!(
+            pairs[0],
+            (
+                "title".into(),
+                basalt_types::TypedValue::Text {
+                    value: "Pool persistence".into()
+                }
+            )
+        );
+        assert_eq!(
+            pairs[1],
+            (
+                "status".into(),
+                basalt_types::TypedValue::Text {
+                    value: "ready".into()
+                }
+            )
+        );
+        assert_eq!(
+            restored.frontmatter_pool().len(),
+            vault.frontmatter_pool().len()
+        );
+    }
+    #[test]
+    fn invalid_frontmatter_id_drops_cache_row_for_reindex() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut pool = FrontmatterPool::new();
+        let mut meta = FileMetadata::new();
+        let mut blob = basalt_types::encode_typed_pairs(
+            &[(
+                "title".into(),
+                basalt_types::TypedValue::Text {
+                    value: "bad".into(),
+                },
+            )],
+            &mut pool,
+        );
+        blob.0[10..14].copy_from_slice(&99u32.to_le_bytes());
+        meta.frontmatter = Some(blob);
+        db.upsert_note("bad.md", 123, &meta, Some(&pool)).unwrap();
+
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).unwrap();
+        assert!(restored.metadata("bad.md").unwrap().frontmatter.is_none());
+        assert_eq!(db.get_mtime("bad.md").unwrap(), None);
+    }
+    #[test]
+    fn non_contiguous_pool_ids_fail_closed_without_large_allocation() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let write_txn = db.db.begin_write().unwrap();
+        {
+            let mut table = write_txn.open_table(FRONTMATTER_POOL_TABLE).unwrap();
+            table.insert(u32::MAX, "corrupt").unwrap();
+        }
+        write_txn.commit().unwrap();
+
+        let error = db.populate_vault(&mut crate::Vault::new()).unwrap_err();
+        assert!(matches!(
+            error,
+            VaultDbError::FrontmatterPoolGap {
+                expected: 0,
+                found: u32::MAX
+            }
+        ));
     }
 }

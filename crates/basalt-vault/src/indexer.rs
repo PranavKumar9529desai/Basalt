@@ -4,10 +4,10 @@ use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
-use basalt_parser::extract_metadata;
+use basalt_parser::{extract_metadata, parse_frontmatter_yaml};
 use basalt_types::{
-    is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path, is_pdf_path,
-    is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind, VaultPath,
+    encode_frontmatter_value, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
+    is_pdf_path, is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -47,11 +47,10 @@ pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo>
 pub struct PreparedNote {
     pub path: String,
     pub meta: Option<FileMetadata>,
+    pub raw_frontmatter: Option<serde_yaml_ng::Value>,
     pub title: String,
     pub content: String,
     pub tags: String,
-    /// Leaf kind decided at index time — `classify_leaf` over content for
-    /// `.md`, extension truth for canvas/drawing.
     pub leaf_kind: LeafKind,
 }
 
@@ -81,6 +80,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
+                    raw_frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -95,6 +95,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
+                    raw_frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -116,6 +117,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
+                    raw_frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -123,28 +125,20 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 })
             } else {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
+                let raw_frontmatter = parse_frontmatter_yaml(&content);
                 let mut meta = extract_metadata(&content);
-                // Single source: the content classification rides both fields,
-                // so the reducers' `meta.leaf_kind = Some(note.leaf_kind)`
-                // overwrite is a no-op instead of a Markdown downgrade.
                 let kind = classify_leaf(path_ref, Some(&content));
                 meta.leaf_kind = Some(kind.clone());
-                // Drawings index their text elements instead of raw markdown,
-                // but they tag exactly like every other kind — frontmatter
-                // first, inline `#hashtag` scan when it declares none.
                 let indexed_content = if kind == LeafKind::Drawing {
                     parse_drawing_content(&content).text_elements.join("\n")
                 } else {
                     content.clone()
                 };
-                // meta.tags is already the authoritative set: extract_metadata
-                // merges declared frontmatter tags with the inline #hashtag scan
-                // (boundary + charset + hex/numeric exclusions), so there is no
-                // separate inline fallback to write here.
                 let tags = meta.tags.join(" ");
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: Some(meta),
+                    raw_frontmatter,
                     title,
                     content: indexed_content,
                     tags,
@@ -189,7 +183,11 @@ pub fn index_directory(path: &Path) -> Vault {
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
     for note in prepared {
-        vault.add_note_metadata(&note.path, note.resolved_metadata());
+        let mut meta = note.resolved_metadata();
+        if let Some(yaml) = &note.raw_frontmatter {
+            meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
+        }
+        vault.add_note_metadata(&note.path, meta);
     }
     vault.prune_orphan_tags();
 
@@ -253,7 +251,11 @@ pub fn apply_incremental_updates(
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-044).
     for note in prepared {
-        vault.add_note_metadata(&note.path, note.resolved_metadata());
+        let mut meta = note.resolved_metadata();
+        if let Some(yaml) = &note.raw_frontmatter {
+            meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
+        }
+        vault.add_note_metadata(&note.path, meta);
     }
 
     // Remove documents that have been deleted since the cache was written.
@@ -292,36 +294,28 @@ pub fn apply_incremental_updates(
 /// Atomically updates only the modified and deleted rows in <0.5ms.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
+    vault: &Vault,
     prepared: &[PreparedNote],
     new_mtimes: &HashMap<String, u64>,
     cached_mtimes: &HashMap<String, u64>,
 ) -> Result<(), crate::VaultDbError> {
-    // 1. Batch upsert prepared notes
-    let metadata_items: Vec<FileMetadata> =
-        prepared.iter().map(|n| n.resolved_metadata()).collect();
-    let batch: Vec<(&str, u64, &FileMetadata)> = prepared
+    let upserts: Vec<(&str, u64, &FileMetadata)> = prepared
         .iter()
-        .zip(metadata_items.iter())
-        .map(|(note, meta)| {
-            let mtime = new_mtimes.get(&note.path).copied().unwrap_or(0);
-            (note.path.as_str(), mtime, meta)
+        .filter_map(|note| {
+            let meta = vault.metadata(&note.path)?;
+            Some((
+                note.path.as_str(),
+                new_mtimes.get(&note.path).copied().unwrap_or(0),
+                meta,
+            ))
         })
         .collect();
-    db.batch_upsert_notes(&batch)?;
-
-    // 2. Identify deletions
-    let mut deleted_paths = Vec::new();
-    for cached_path in cached_mtimes.keys() {
-        if !new_mtimes.contains_key(cached_path) {
-            deleted_paths.push(cached_path.as_str());
-        }
-    }
-
-    if !deleted_paths.is_empty() {
-        db.delete_notes(&deleted_paths)?;
-    }
-
-    Ok(())
+    let deletions: Vec<&str> = cached_mtimes
+        .keys()
+        .filter(|path| !new_mtimes.contains_key(*path))
+        .map(String::as_str)
+        .collect();
+    db.apply_batch_changes(&upserts, &deletions, Some(vault.frontmatter_pool()))
 }
 
 #[cfg(test)]

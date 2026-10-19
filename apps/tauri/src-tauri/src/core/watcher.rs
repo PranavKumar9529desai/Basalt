@@ -140,7 +140,11 @@ fn classify_batch_paths(
             needs_tree_refresh: *refresh,
         });
 
-        let event_name = if exists { "vault:modify" } else { "vault:delete" };
+        let event_name = if exists {
+            "vault:modify"
+        } else {
+            "vault:delete"
+        };
         plugin_events.push((
             event_name.to_string(),
             serde_json::json!({ "path": path_str }).to_string(),
@@ -157,8 +161,8 @@ fn classify_batch_paths(
 }
 
 fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
-    let classified = classify_batch_paths(&ctx.write_state, batch);
-
+    let mut classified = classify_batch_paths(&ctx.write_state, batch);
+    classified.upsert_paths.sort_unstable();
     let prepared_notes = if !classified.upsert_paths.is_empty() {
         basalt_vault::prepare_note_batch(&classified.upsert_paths, &ctx.write_state.vault_path)
     } else {
@@ -169,7 +173,14 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         {
             let mut vault = ctx.write_state.vault.write();
             for note in &prepared_notes {
-                vault.add_note_metadata(&note.path, note.resolved_metadata());
+                let mut meta = note.resolved_metadata();
+                if let Some(yaml) = &note.raw_frontmatter {
+                    meta.frontmatter = Some(basalt_types::encode_frontmatter_value(
+                        yaml,
+                        vault.frontmatter_pool_mut(),
+                    ));
+                }
+                vault.add_note_metadata(&note.path, meta);
             }
             for path in &classified.removals {
                 vault.remove_note(path);
@@ -195,19 +206,20 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
-            let metadata_items: Vec<FileMetadata> =
-                prepared_notes.iter().map(|n| n.resolved_metadata()).collect();
+            let vault = ctx.write_state.vault.read();
             let batch_tuples: Vec<(&str, u64, &FileMetadata)> = prepared_notes
                 .iter()
-                .zip(metadata_items.iter())
-                .map(|(note, meta)| {
+                .filter_map(|note| {
+                    let meta = vault.metadata(&note.path)?;
                     let abs = ctx.write_state.vault_path.join(&note.path);
                     let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
-                    (note.path.as_str(), mtime, meta)
+                    Some((note.path.as_str(), mtime, meta))
                 })
                 .collect();
             let refs: Vec<&str> = classified.removals.iter().map(String::as_str).collect();
-            if let Err(e) = db.apply_batch_changes(&batch_tuples, &refs) {
+            if let Err(e) =
+                db.apply_batch_changes(&batch_tuples, &refs, Some(vault.frontmatter_pool()))
+            {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
             }
         }

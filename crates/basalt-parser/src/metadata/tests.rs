@@ -1,14 +1,22 @@
-use super::extract_metadata;
+use super::{extract_metadata, extract_metadata_with_pool, parse_frontmatter_yaml};
+use basalt_types::{decode_frontmatter_pairs, FrontmatterPool};
 
 #[test]
 fn test_extract_metadata() {
     let input = "---\ntitle: Test\n---\n# My Heading\nHere is a #tag and a [[Link|Alias]] formatting. ^block-1";
-    let meta = extract_metadata(input);
+    let mut pool = FrontmatterPool::new();
+    let meta = extract_metadata_with_pool(input, &mut pool);
 
     assert!(meta.frontmatter.is_some());
+    assert_eq!(
+        decode_frontmatter_pairs(meta.frontmatter.as_ref().unwrap().as_slice(), &pool).unwrap()[0]
+            .0,
+        "title"
+    );
     assert_eq!(meta.tags, vec!["tag"]);
     assert_eq!(meta.links, vec!["Link"]);
     assert!(meta.embeds.is_empty());
+    assert!(parse_frontmatter_yaml(input).is_some());
 }
 
 #[test]

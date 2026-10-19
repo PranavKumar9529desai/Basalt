@@ -29,7 +29,6 @@ pub struct NoteGraph {
     forward_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
     /// Target → sorted sources (inverse of `forward_links`).
     back_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
-    metadata_cache: HashMap<NodeId, FileMetadata>,
     /// Every tag node currently present in the graph (parent and leaf nodes of
     /// the tag tree). Used to type nodes and to anchor pruning.
     #[serde(default)]
@@ -41,7 +40,12 @@ impl NoteGraph {
         Default::default()
     }
 
-    pub fn add_note(&mut self, id: &str, metadata: FileMetadata, arena: &mut StringArena) {
+    pub fn add_note(
+        &mut self,
+        id: &str,
+        metadata: &FileMetadata,
+        arena: &mut StringArena,
+    ) -> NodeId {
         let doc_id = arena.get_or_insert(id);
 
         // Remove old forward links for this document (incl. prior tag edges)
@@ -112,20 +116,17 @@ impl NoteGraph {
         new_links.sort_unstable();
         new_links.dedup();
         self.forward_links.insert(doc_id, new_links);
-        self.metadata_cache.insert(doc_id, metadata);
 
         // Drop tag nodes that are no longer anchored to any note.
         // Only run if an existing note was updated; adding a fresh note can never orphan tags.
         if had_old_links {
             self.prune_orphan_tags();
         }
+        doc_id
     }
 
     pub fn remove_note(&mut self, id: &str, arena: &mut StringArena) {
         if let Some(doc_id) = arena.get_id(id) {
-            // 1. Remove from metadata cache
-            self.metadata_cache.remove(&doc_id);
-
             // 2. Remove forward links: cleanup targets' back_links to us
             if let Some(links) = self.forward_links.remove(&doc_id) {
                 for link_id in links {
@@ -225,30 +226,18 @@ impl NoteGraph {
             .get(&target)
             .is_some_and(|links| links.binary_search(&src).is_ok())
     }
-
-    pub fn get_metadata(&self, id: NodeId) -> Option<&FileMetadata> {
-        self.metadata_cache.get(&id)
-    }
-
-    /// Iterate every forward-link edge as `(source, targets)`. Zero-copy;
-    /// the `SmallVec` storage stays internal.
+    /// Iterate every forward-link edge as `(source, targets)`. Zero-copy.
     pub fn iter_forward_links(&self) -> impl Iterator<Item = (NodeId, &[NodeId])> {
-        self.forward_links.iter().map(|(&k, v)| (k, v.as_slice()))
+        self.forward_links
+            .iter()
+            .map(|(&id, links)| (id, links.as_slice()))
     }
 
     /// Iterate every back-link edge as `(target, sources)`. Zero-copy.
     pub fn iter_back_links(&self) -> impl Iterator<Item = (NodeId, &[NodeId])> {
-        self.back_links.iter().map(|(&k, v)| (k, v.as_slice()))
-    }
-
-    /// Iterate every note with its metadata. Zero-copy.
-    pub fn iter_notes(&self) -> impl Iterator<Item = (NodeId, &FileMetadata)> {
-        self.metadata_cache.iter().map(|(k, v)| (*k, v))
-    }
-
-    /// Number of cached notes.
-    pub fn note_count(&self) -> usize {
-        self.metadata_cache.len()
+        self.back_links
+            .iter()
+            .map(|(&id, links)| (id, links.as_slice()))
     }
 
     /// Whether `id` is a tag node (vs a note/asset node).
@@ -281,9 +270,9 @@ mod tests {
         };
         let c_meta = FileMetadata::new();
 
-        graph.add_note("a.md", a_meta.clone(), &mut arena);
-        graph.add_note("b.md", b_meta.clone(), &mut arena);
-        graph.add_note("c.md", c_meta.clone(), &mut arena);
+        graph.add_note("a.md", &a_meta, &mut arena);
+        graph.add_note("b.md", &b_meta, &mut arena);
+        graph.add_note("c.md", &c_meta, &mut arena);
 
         let id_a = arena.get_id("a.md").unwrap();
         let id_b = arena.get_id("b.md").unwrap();
@@ -292,13 +281,10 @@ mod tests {
         // Ensure links are present
         assert!(graph.get_forward_links(id_a).unwrap().contains(&id_b));
         assert!(graph.get_back_links(id_b).unwrap().contains(&id_a));
-        assert!(graph.get_metadata(id_a).is_some());
 
         // Remove document B
         graph.remove_note("b.md", &mut arena);
 
-        // B's metadata should be gone
-        assert!(graph.get_metadata(id_b).is_none());
         assert!(graph.get_forward_links(id_b).is_none());
         assert!(graph.get_back_links(id_b).is_none());
 
@@ -307,9 +293,6 @@ mod tests {
 
         // C's back_links pointing to B should be cleaned up
         assert!(!graph.get_back_links(id_c).unwrap().contains(&id_b));
-
-        // A shouldn't have been removed
-        assert!(graph.get_metadata(id_a).is_some());
     }
 
     #[test]
@@ -327,7 +310,7 @@ mod tests {
             .into(),
             ..FileMetadata::new()
         };
-        graph.add_note("a.md", meta, &mut arena);
+        graph.add_note("a.md", &meta, &mut arena);
 
         let id_a = arena.get_id("a.md").unwrap();
         let id_proj = arena.get_id("#project").unwrap();
@@ -376,7 +359,7 @@ mod tests {
             tags: vec!["x/y".into()].into(),
             ..FileMetadata::new()
         };
-        graph.add_note("a.md", meta, &mut arena);
+        graph.add_note("a.md", &meta, &mut arena);
         assert_eq!(graph.tag_nodes.len(), 2, "both #x and #x/y present");
 
         // Removing the only note using the x/ subtree must drop the whole tree.
@@ -399,8 +382,8 @@ mod tests {
             tags: vec!["topic".into()].into(),
             ..FileMetadata::new()
         };
-        graph.add_note("a.md", ma, &mut arena);
-        graph.add_note("b.md", mb, &mut arena);
+        graph.add_note("a.md", &ma, &mut arena);
+        graph.add_note("b.md", &mb, &mut arena);
 
         let id_topic = arena.get_id("#topic").unwrap();
         let id_a = arena.get_id("a.md").unwrap();

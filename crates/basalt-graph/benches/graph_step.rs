@@ -28,7 +28,7 @@ fn synthetic_graph(n: usize, links_per_node: usize) -> NoteGraph {
         meta.links = (0..links_per_node)
             .map(|_| CompactString::from(format!("note-{:05}.md", (rng() as usize) % n)))
             .collect();
-        graph.add_note(&path, meta, &mut arena);
+        graph.add_note(&path, &meta, &mut arena);
     }
     graph
 }
@@ -60,7 +60,7 @@ fn synthetic_graph_tagged(n: usize, links_per_node: usize, tags_per_node: usize)
                 CompactString::from(format!("area{a}/sub{b}"))
             })
             .collect();
-        graph.add_note(&path, meta, &mut arena);
+        graph.add_note(&path, &meta, &mut arena);
     }
     graph
 }

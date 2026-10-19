@@ -55,23 +55,24 @@ impl PluginPorts {
     }
 
     pub fn from_state(state: &crate::app_state::AppState) -> Self {
-        let (vault, self_writes, search, vault_path, vault_db) = if let Ok(session) = state.session() {
-            (
-                Arc::clone(&session.vault),
-                Arc::clone(&session.self_writes),
-                Arc::clone(&session.search),
-                session.path.clone(),
-                Arc::clone(&session.vault_db),
-            )
-        } else {
-            (
-                Arc::new(RwLock::new(Vault::new())),
-                Arc::new(Mutex::new(HashSet::new())),
-                Arc::new(RwLock::new(None)),
-                PathBuf::new(),
-                Arc::new(RwLock::new(None)),
-            )
-        };
+        let (vault, self_writes, search, vault_path, vault_db) =
+            if let Ok(session) = state.session() {
+                (
+                    Arc::clone(&session.vault),
+                    Arc::clone(&session.self_writes),
+                    Arc::clone(&session.search),
+                    session.path.clone(),
+                    Arc::clone(&session.vault_db),
+                )
+            } else {
+                (
+                    Arc::new(RwLock::new(Vault::new())),
+                    Arc::new(Mutex::new(HashSet::new())),
+                    Arc::new(RwLock::new(None)),
+                    PathBuf::new(),
+                    Arc::new(RwLock::new(None)),
+                )
+            };
         Self {
             vault,
             self_writes,
@@ -90,6 +91,7 @@ impl PluginPorts {
         abs: &std::path::Path,
         meta: &basalt_types::FileMetadata,
     ) {
+        let vault = self.vault.read();
         crate::core::write_choke::sync_note_to_vault_db(
             &self.vault_db,
             &self.app_handle,
@@ -97,9 +99,9 @@ impl PluginPorts {
             path_str,
             abs,
             meta,
+            vault.frontmatter_pool(),
         );
     }
-
     /// Run `f` with the app handle if a window is available; `None` otherwise.
     /// Guards are dropped before `f` returns, so no lock is held across work.
     pub fn with_handle<T>(&self, f: impl FnOnce(&tauri::AppHandle) -> T) -> Option<T> {

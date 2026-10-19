@@ -1,19 +1,19 @@
+use basalt_types::GenerationToken;
+use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use basalt_types::GenerationToken;
-use parking_lot::RwLock;
 use std::time::{Duration, Instant};
 
+use crate::app_state::AppState;
+use crate::cache::{db_path, search_index_dir};
+use crate::core::session::VaultSession;
 use basalt_types::{is_note_path, mtime_secs, VaultPath};
 use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use crate::app_state::AppState;
-use crate::cache::{db_path, search_index_dir};
-use crate::core::session::VaultSession;
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -210,7 +210,8 @@ pub fn start_fused_indexing(
         return;
     }
 
-    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale() {
+    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale()
+    {
         return;
     }
 
@@ -223,7 +224,8 @@ pub fn start_fused_indexing(
     std::thread::Builder::new()
         .name("fused-indexer".to_string())
         .spawn(move || {
-            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
+            {
                 return;
             }
             let total = paths.len();
@@ -238,7 +240,8 @@ pub fn start_fused_indexing(
                 return;
             }
 
-            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
+            {
                 return;
             }
             // Purge ghost docs (files deleted while the app was closed). The
@@ -271,7 +274,8 @@ pub fn start_fused_indexing(
                     }
                 }
             }
-            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
+            {
                 return;
             }
 
@@ -296,11 +300,14 @@ pub fn start_fused_indexing(
                 |batch| {
                     let mut vault_guard = vault_arc.write();
                     for note in batch {
-                        if let Some(m) = &note.meta {
-                            vault_guard.add_note_metadata(&note.path, m.clone());
-                        } else {
-                            vault_guard.add_note(&note.path, "");
+                        let mut meta = note.resolved_metadata();
+                        if let Some(yaml) = &note.raw_frontmatter {
+                            meta.frontmatter = Some(basalt_types::encode_frontmatter_value(
+                                yaml,
+                                vault_guard.frontmatter_pool_mut(),
+                            ));
                         }
+                        vault_guard.add_note_metadata(&note.path, meta);
                     }
                 },
             );
@@ -308,7 +315,8 @@ pub fn start_fused_indexing(
             // feed_tantivy returns early when the generation changed mid-run;
             // the tail below must not run for a cancelled run (matches the old
             // in-loop `return`).
-            if is_cancelled.load(Ordering::Relaxed) || token.is_stale() || session_token.is_stale() {
+            if is_cancelled.load(Ordering::Relaxed) || token.is_stale() || session_token.is_stale()
+            {
                 return;
             }
 
@@ -361,7 +369,8 @@ pub fn start_background_mtime_sync(
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
 ) {
-    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale() {
+    if token.is_stale() || session.is_cancelled.load(Ordering::Relaxed) || session.token.is_stale()
+    {
         return;
     }
 
@@ -375,7 +384,8 @@ pub fn start_background_mtime_sync(
     std::thread::Builder::new()
         .name("mtime-sync".to_string())
         .spawn(move || {
-            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
+            if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
+            {
                 return;
             }
             let vault_root = Path::new(&vault_path);
@@ -412,7 +422,9 @@ pub fn start_background_mtime_sync(
             }
             impl ParallelVisitor for MtimeCollector {
                 fn visit(&mut self, entry: Result<ignore::DirEntry, ignore::Error>) -> WalkState {
-                    if self.cancelled.load(Ordering::Relaxed) || self.is_cancelled.load(Ordering::Relaxed) {
+                    if self.cancelled.load(Ordering::Relaxed)
+                        || self.is_cancelled.load(Ordering::Relaxed)
+                    {
                         return WalkState::Quit;
                     }
                     if self.token.is_stale() || self.session_token.is_stale() {
@@ -496,6 +508,7 @@ pub fn start_background_mtime_sync(
                     disk_mtimes.insert(path_str.clone(), *current_mtime);
                 }
             }
+            stale_paths.sort_unstable();
 
             let has_deletions = cached_mtimes.keys().any(|k| !disk_mtimes.contains_key(k));
 
@@ -624,8 +637,10 @@ pub fn start_background_mtime_sync(
                     }
                 };
                 if let Some(db) = db_opt {
+                    let vault_guard = vault_arc.read();
                     if let Err(e) = sync_incremental_updates_to_db(
                         &db,
+                        &vault_guard,
                         &prepared_for_sync,
                         &disk_mtimes,
                         &cached_mtimes,

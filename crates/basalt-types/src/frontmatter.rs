@@ -83,3 +83,382 @@ pub struct FrontmatterModel {
     /// reparses to the frontmatter region (ADR-015 rule 3).
     pub block_span: Option<Span>,
 }
+use std::collections::HashMap;
+use thin_vec::ThinVec;
+
+/// Version of the compact per-note frontmatter encoding.
+pub const BLOB_VERSION: u8 = 1;
+pub const TAG_NULL: u8 = 0;
+pub const TAG_TEXT: u8 = 1;
+pub const TAG_NUMBER: u8 = 2;
+pub const TAG_DATE: u8 = 3;
+pub const TAG_DATETIME: u8 = 4;
+pub const TAG_CHECKBOX: u8 = 5;
+pub const TAG_LINK: u8 = 6;
+pub const TAG_LIST: u8 = 7;
+
+/// Append-only string dictionary shared by a vault's encoded frontmatter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FrontmatterPool {
+    values: Vec<String>,
+    #[serde(skip)]
+    ids: HashMap<Box<str>, u32>,
+}
+
+impl<'de> Deserialize<'de> for FrontmatterPool {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<String>::deserialize(deserializer).map(Self::from_values)
+    }
+}
+
+impl Default for FrontmatterPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FrontmatterPool {
+    pub fn new() -> Self {
+        Self {
+            values: Vec::new(),
+            ids: HashMap::new(),
+        }
+    }
+
+    pub fn from_values(values: Vec<String>) -> Self {
+        let mut ids = HashMap::with_capacity(values.len());
+        for (i, value) in values.iter().enumerate() {
+            ids.entry(value.as_str().into()).or_insert(i as u32);
+        }
+        Self { values, ids }
+    }
+
+    pub fn get_or_insert(&mut self, s: &str) -> u32 {
+        if let Some(id) = self.ids.get(s) {
+            return *id;
+        }
+        let id = self.values.len() as u32;
+        self.values.push(s.to_owned());
+        self.ids.insert(s.into(), id);
+        id
+    }
+
+    pub fn get(&self, s: &str) -> Option<u32> {
+        self.ids.get(s).copied()
+    }
+    pub fn get_str(&self, id: u32) -> Option<&str> {
+        self.values.get(id as usize).map(String::as_str)
+    }
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+    pub fn values(&self) -> &[String] {
+        &self.values
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct FrontmatterBlob(pub ThinVec<u8>);
+
+impl FrontmatterBlob {
+    pub fn as_slice(&self) -> &[u8] {
+        &self.0
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum FrontmatterDecodeError {
+    #[error("truncated frontmatter blob")]
+    Truncated,
+    #[error("invalid frontmatter tag {0}")]
+    InvalidTag(u8),
+    #[error("frontmatter pool id {id} exceeds pool length {pool_len}")]
+    IdOutOfBounds { id: u32, pool_len: u32 },
+    #[error("unsupported frontmatter blob version {0}")]
+    VersionMismatch(u8),
+}
+
+fn put_u32(out: &mut ThinVec<u8>, n: u32) {
+    out.extend_from_slice(&n.to_le_bytes());
+}
+fn put_pool(out: &mut ThinVec<u8>, pool: &mut FrontmatterPool, s: &str) {
+    put_u32(out, pool.get_or_insert(s));
+}
+
+fn encode_value(out: &mut ThinVec<u8>, value: &TypedValue, pool: &mut FrontmatterPool) {
+    match value {
+        TypedValue::Null => out.push(TAG_NULL),
+        TypedValue::Text { value } => {
+            out.push(TAG_TEXT);
+            put_pool(out, pool, value);
+        }
+        TypedValue::Number { value } => {
+            out.push(TAG_NUMBER);
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        TypedValue::Date { value } => {
+            out.push(TAG_DATE);
+            put_pool(out, pool, value);
+        }
+        TypedValue::DateTime { value } => {
+            out.push(TAG_DATETIME);
+            put_pool(out, pool, value);
+        }
+        TypedValue::Checkbox { value } => {
+            out.push(TAG_CHECKBOX);
+            out.push(u8::from(*value));
+        }
+        TypedValue::Link { name, path } => {
+            out.push(TAG_LINK);
+            put_pool(out, pool, name);
+            put_pool(out, pool, path);
+        }
+        TypedValue::List { items } => {
+            out.push(TAG_LIST);
+            put_u32(out, items.len() as u32);
+            for item in items {
+                encode_value(out, item, pool);
+            }
+        }
+    }
+}
+
+pub fn encode_frontmatter_value(
+    value: &serde_yaml_ng::Value,
+    pool: &mut FrontmatterPool,
+) -> FrontmatterBlob {
+    encode_typed_pairs(&crate::yaml_to_typed_pairs(value), pool)
+}
+
+pub fn encode_typed_pairs(
+    pairs: &[(String, TypedValue)],
+    pool: &mut FrontmatterPool,
+) -> FrontmatterBlob {
+    let mut out = ThinVec::new();
+    out.push(BLOB_VERSION);
+    put_u32(&mut out, pairs.len() as u32);
+    for (key, value) in pairs {
+        put_pool(&mut out, pool, key);
+        encode_value(&mut out, value, pool);
+    }
+    FrontmatterBlob(out)
+}
+
+struct Cursor<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+impl<'a> Cursor<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], FrontmatterDecodeError> {
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or(FrontmatterDecodeError::Truncated)?;
+        let bytes = self
+            .bytes
+            .get(self.pos..end)
+            .ok_or(FrontmatterDecodeError::Truncated)?;
+        self.pos = end;
+        Ok(bytes)
+    }
+    fn u8(&mut self) -> Result<u8, FrontmatterDecodeError> {
+        Ok(self.take(1)?[0])
+    }
+    fn u32(&mut self) -> Result<u32, FrontmatterDecodeError> {
+        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+    }
+    fn check_id(&mut self, pool_len: u32) -> Result<(), FrontmatterDecodeError> {
+        let id = self.u32()?;
+        if id < pool_len {
+            Ok(())
+        } else {
+            Err(FrontmatterDecodeError::IdOutOfBounds { id, pool_len })
+        }
+    }
+    fn string(&mut self, pool: &FrontmatterPool) -> Result<String, FrontmatterDecodeError> {
+        let id = self.u32()?;
+        pool.get_str(id)
+            .map(str::to_owned)
+            .ok_or(FrontmatterDecodeError::IdOutOfBounds {
+                id,
+                pool_len: pool.len() as u32,
+            })
+    }
+    fn skip_value(&mut self, pool_len: u32) -> Result<(), FrontmatterDecodeError> {
+        match self.u8()? {
+            TAG_NULL => Ok(()),
+            TAG_TEXT | TAG_DATE | TAG_DATETIME => self.check_id(pool_len),
+            TAG_NUMBER => self.take(8).map(|_| ()),
+            TAG_CHECKBOX => match self.u8()? {
+                0 | 1 => Ok(()),
+                b => Err(FrontmatterDecodeError::InvalidTag(b)),
+            },
+            TAG_LINK => {
+                self.check_id(pool_len)?;
+                self.check_id(pool_len)
+            }
+            TAG_LIST => {
+                let count = self.u32()? as usize;
+                if count > self.bytes.len().saturating_sub(self.pos) {
+                    return Err(FrontmatterDecodeError::Truncated);
+                }
+                for _ in 0..count {
+                    self.skip_value(pool_len)?;
+                }
+                Ok(())
+            }
+            tag => Err(FrontmatterDecodeError::InvalidTag(tag)),
+        }
+    }
+    fn value(&mut self, pool: &FrontmatterPool) -> Result<TypedValue, FrontmatterDecodeError> {
+        Ok(match self.u8()? {
+            TAG_NULL => TypedValue::Null,
+            TAG_TEXT => TypedValue::Text {
+                value: self.string(pool)?,
+            },
+            TAG_NUMBER => TypedValue::Number {
+                value: f64::from_le_bytes(self.take(8)?.try_into().unwrap()),
+            },
+            TAG_DATE => TypedValue::Date {
+                value: self.string(pool)?,
+            },
+            TAG_DATETIME => TypedValue::DateTime {
+                value: self.string(pool)?,
+            },
+            TAG_CHECKBOX => match self.u8()? {
+                0 => TypedValue::Checkbox { value: false },
+                1 => TypedValue::Checkbox { value: true },
+                b => return Err(FrontmatterDecodeError::InvalidTag(b)),
+            },
+            TAG_LINK => TypedValue::Link {
+                name: self.string(pool)?,
+                path: self.string(pool)?,
+            },
+            TAG_LIST => {
+                let count = self.u32()? as usize;
+                let mut items =
+                    Vec::with_capacity(count.min(self.bytes.len().saturating_sub(self.pos)));
+                for _ in 0..count {
+                    items.push(self.value(pool)?);
+                }
+                TypedValue::List { items }
+            }
+            tag => return Err(FrontmatterDecodeError::InvalidTag(tag)),
+        })
+    }
+}
+
+fn check_version(c: &mut Cursor<'_>) -> Result<(), FrontmatterDecodeError> {
+    let version = c.u8()?;
+    if version == BLOB_VERSION {
+        Ok(())
+    } else {
+        Err(FrontmatterDecodeError::VersionMismatch(version))
+    }
+}
+
+pub fn decode_frontmatter_pairs(
+    bytes: &[u8],
+    pool: &FrontmatterPool,
+) -> Result<Vec<(String, TypedValue)>, FrontmatterDecodeError> {
+    let mut c = Cursor { bytes, pos: 0 };
+    check_version(&mut c)?;
+    let count = c.u32()? as usize;
+    let mut pairs = Vec::with_capacity(count.min(bytes.len().saturating_sub(c.pos) / 5));
+    for _ in 0..count {
+        pairs.push((c.string(pool)?, c.value(pool)?));
+    }
+    if c.pos != bytes.len() {
+        return Err(FrontmatterDecodeError::Truncated);
+    }
+    Ok(pairs)
+}
+
+pub fn validate_blob(bytes: &[u8], pool_len: u32) -> Result<(), FrontmatterDecodeError> {
+    let mut c = Cursor { bytes, pos: 0 };
+    check_version(&mut c)?;
+    let count = c.u32()? as usize;
+    if count > bytes.len().saturating_sub(c.pos) / 5 {
+        return Err(FrontmatterDecodeError::Truncated);
+    }
+    for _ in 0..count {
+        c.check_id(pool_len)?;
+        c.skip_value(pool_len)?;
+    }
+    if c.pos != bytes.len() {
+        return Err(FrontmatterDecodeError::Truncated);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod blob_tests {
+    use super::*;
+
+    #[test]
+    fn encoded_values_round_trip_and_validate_ids() {
+        let values = vec![
+            ("null".into(), TypedValue::Null),
+            (
+                "text".into(),
+                TypedValue::Text {
+                    value: "hello".into(),
+                },
+            ),
+            ("number".into(), TypedValue::Number { value: 2.5 }),
+            (
+                "date".into(),
+                TypedValue::Date {
+                    value: "2026-10-19".into(),
+                },
+            ),
+            (
+                "datetime".into(),
+                TypedValue::DateTime {
+                    value: "2026-10-19T10:00".into(),
+                },
+            ),
+            ("checkbox".into(), TypedValue::Checkbox { value: true }),
+            (
+                "link".into(),
+                TypedValue::Link {
+                    name: "Note".into(),
+                    path: "Note.md".into(),
+                },
+            ),
+            (
+                "list".into(),
+                TypedValue::List {
+                    items: vec![TypedValue::Null, TypedValue::Text { value: "x".into() }],
+                },
+            ),
+        ];
+        let mut pool = FrontmatterPool::new();
+        let blob = encode_typed_pairs(&values, &mut pool);
+        assert_eq!(
+            decode_frontmatter_pairs(blob.as_slice(), &pool).unwrap(),
+            values
+        );
+        assert!(validate_blob(blob.as_slice(), pool.len() as u32).is_ok());
+        assert!(matches!(
+            decode_frontmatter_pairs(&[BLOB_VERSION, 1, 0, 0, 0, 99, 0, 0, 0], &pool),
+            Err(FrontmatterDecodeError::IdOutOfBounds { .. })
+        ));
+        assert!(matches!(
+            validate_blob(
+                &[BLOB_VERSION, 1, 0, 0, 0, 0, 0, 0, 0, TAG_TEXT, 1, 0, 0, 0],
+                1
+            ),
+            Err(FrontmatterDecodeError::IdOutOfBounds { id: 1, pool_len: 1 })
+        ));
+    }
+}

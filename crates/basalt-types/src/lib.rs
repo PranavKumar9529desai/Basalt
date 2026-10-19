@@ -8,8 +8,11 @@ pub mod task;
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 
 pub use frontmatter::{
-    FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
-    FrontmatterValue, PropertyType,
+    decode_frontmatter_pairs, encode_frontmatter_value, encode_typed_pairs, validate_blob,
+    FrontmatterBlob, FrontmatterDecodeError, FrontmatterDiagnostic, FrontmatterDiagnosticKind,
+    FrontmatterEntry, FrontmatterModel, FrontmatterPool, FrontmatterValue, PropertyType,
+    BLOB_VERSION, TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER,
+    TAG_TEXT,
 };
 pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};

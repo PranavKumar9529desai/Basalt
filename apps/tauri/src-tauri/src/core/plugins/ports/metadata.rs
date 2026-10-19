@@ -39,12 +39,14 @@ impl MetadataPort for AppMetadataPort {
         let Some(meta) = vault.metadata(path) else {
             return Err(format!("note not found: {path}"));
         };
-        let mut pairs = Vec::new();
-        if let Some(yaml) = &meta.frontmatter {
-            for (k, v) in basalt_types::yaml_to_typed_pairs(yaml) {
-                pairs.push((k, format_typed_value(&v)));
-            }
-        }
+        let pairs = meta
+            .frontmatter
+            .as_ref()
+            .map(|blob| vault.frontmatter_pairs(blob))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(key, value)| (key, format_typed_value(&value)))
+            .collect();
         Ok(pairs)
     }
 

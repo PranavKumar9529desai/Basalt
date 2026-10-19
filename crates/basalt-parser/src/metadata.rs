@@ -8,7 +8,9 @@
 use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
 use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use crate::task_scan::{is_task_checkbox, scan_task_line};
-use basalt_types::{CompactString, FileMetadata, StringList};
+use basalt_types::{
+    encode_frontmatter_value, CompactString, FileMetadata, FrontmatterPool, StringList,
+};
 
 mod inline_fields;
 mod links;
@@ -23,7 +25,11 @@ use tags::scan_tag;
 /// Consume YAML frontmatter between `---` fences, extracting its properties
 /// as first-class graph/backlink edges. Returns the body byte offset (past
 /// the closing fence) or 0 when no frontmatter is present.
-fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> usize {
+fn consume_frontmatter(
+    input: &str,
+    meta: &mut FileMetadata,
+    pool: Option<&mut FrontmatterPool>,
+) -> usize {
     let (open_end, close_start) = match fm_bounds(input) {
         Some(bounds) => bounds,
         None => return 0,
@@ -34,20 +40,20 @@ fn consume_frontmatter(input: &str, meta: &mut FileMetadata) -> usize {
         Ok(v) => v,
         Err(_) => return 0,
     };
-    meta.frontmatter = Some(Box::new(yaml));
+    if let Some(pool) = pool {
+        meta.frontmatter = Some(encode_frontmatter_value(&yaml, pool));
+    }
 
     // Make frontmatter properties first-class: extract wikilinks,
     // tags, and aliases so they reach graph, backlinks and search.
-    if let Some(fm) = &meta.frontmatter {
-        let mut fm_links = StringList::new();
-        let mut fm_tags = StringList::new();
-        let mut fm_aliases = StringList::new();
-        collect_frontmatter_refs(fm, &mut fm_links, &mut fm_tags, &mut fm_aliases);
+    let mut fm_links = StringList::new();
+    let mut fm_tags = StringList::new();
+    let mut fm_aliases = StringList::new();
+    collect_frontmatter_refs(&yaml, &mut fm_links, &mut fm_tags, &mut fm_aliases);
 
-        meta.links.extend(fm_links);
-        meta.tags.extend(fm_tags);
-        meta.aliases.extend(fm_aliases);
-    }
+    meta.links.extend(fm_links);
+    meta.tags.extend(fm_tags);
+    meta.aliases.extend(fm_aliases);
 
     frontmatter_body_offset(input)
 }
@@ -177,8 +183,16 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
 /// Used by `basalt-vault` to index thousands of files without building a full
 /// AST.
 pub fn extract_metadata(input: &str) -> FileMetadata {
+    extract_metadata_inner(input, None)
+}
+
+pub fn extract_metadata_with_pool(input: &str, pool: &mut FrontmatterPool) -> FileMetadata {
+    extract_metadata_inner(input, Some(pool))
+}
+
+fn extract_metadata_inner(input: &str, pool: Option<&mut FrontmatterPool>) -> FileMetadata {
     let mut meta = FileMetadata::new();
-    let body_start = consume_frontmatter(input, &mut meta);
+    let body_start = consume_frontmatter(input, &mut meta, pool);
     scan_body_tokens(input, body_start, &mut meta);
     meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
@@ -186,4 +200,9 @@ pub fn extract_metadata(input: &str) -> FileMetadata {
     meta.tags.sort_unstable();
     meta.tags.dedup();
     meta
+}
+
+pub fn parse_frontmatter_yaml(input: &str) -> Option<serde_yaml_ng::Value> {
+    let (open_end, close_start) = fm_bounds(input)?;
+    serde_yaml_ng::from_str(&input[open_end..close_start]).ok()
 }

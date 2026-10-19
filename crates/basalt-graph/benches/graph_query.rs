@@ -24,7 +24,7 @@ fn populate(size: usize) -> (NoteGraph, StringArena, Vec<NodeId>) {
         let path = format!("note-{:04}.md", i);
         let meta = make_metadata(i, size);
         let id = arena.get_or_insert(&path);
-        graph.add_note(&path, meta, &mut arena);
+        graph.add_note(&path, &meta, &mut arena);
         ids.push(id);
     }
 
@@ -50,14 +50,6 @@ fn bench_graph_query(c: &mut Criterion) {
             b.iter(|| {
                 for id in ids {
                     black_box(graph.get_forward_links(*id));
-                }
-            })
-        });
-
-        group.bench_with_input(BenchmarkId::new("metadata", size), &ids, |b, ids| {
-            b.iter(|| {
-                for id in ids {
-                    black_box(graph.get_metadata(*id));
                 }
             })
         });

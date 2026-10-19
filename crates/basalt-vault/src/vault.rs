@@ -3,9 +3,13 @@ use crate::leaf::classify_leaf;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
-use basalt_parser::extract_metadata;
-use basalt_types::FileMetadata;
+use basalt_parser::extract_metadata_with_pool;
+use basalt_types::{
+    decode_frontmatter_pairs, validate_blob, FileMetadata, FrontmatterBlob, FrontmatterPool,
+    TypedValue,
+};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Revisions of note graph data and indexed assets used by graph snapshots.
@@ -23,7 +27,6 @@ impl From<(u64, u64)> for VaultGraphRevision {
     }
 }
 
-
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Vault {
     /// Note internment + link/tag graph. `pub(crate)`: consumers must go
@@ -37,6 +40,10 @@ pub struct Vault {
     pub asset_index: AssetIndex,
     #[serde(skip)]
     graph_revision: u64,
+    #[serde(default)]
+    pub(crate) frontmatter_pool: FrontmatterPool,
+    #[serde(default)]
+    metadata: HashMap<NodeId, FileMetadata>,
 }
 
 impl Vault {
@@ -45,24 +52,46 @@ impl Vault {
             arena: StringArena::new(),
             graph: NoteGraph::new(),
             asset_index: AssetIndex::new(),
+            frontmatter_pool: FrontmatterPool::new(),
+            metadata: HashMap::new(),
             graph_revision: 0,
         }
     }
 
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
+        debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
+            blob.as_slice(),
+            self.frontmatter_pool.len() as u32
+        )
+        .is_ok()));
         self.asset_index.register_embeds(path, &meta.embeds);
         self.asset_index.register_links(path, &meta.links);
-        self.graph.add_note(path, meta, &mut self.arena);
+        let id = self.graph.add_note(path, &meta, &mut self.arena);
+        self.metadata.insert(id, meta);
         self.graph_revision = self.graph_revision.wrapping_add(1);
     }
+
     pub fn add_note(&mut self, path: &str, content: &str) {
-        let mut meta = extract_metadata(content);
+        let mut meta = extract_metadata_with_pool(content, &mut self.frontmatter_pool);
         meta.leaf_kind = Some(classify_leaf(Path::new(path), Some(content)));
         self.add_note_metadata(path, meta);
     }
 
+    pub fn frontmatter_pool(&self) -> &FrontmatterPool {
+        &self.frontmatter_pool
+    }
+    pub fn frontmatter_pool_mut(&mut self) -> &mut FrontmatterPool {
+        &mut self.frontmatter_pool
+    }
+    pub fn frontmatter_pairs(&self, blob: &FrontmatterBlob) -> Vec<(String, TypedValue)> {
+        decode_frontmatter_pairs(blob.as_slice(), &self.frontmatter_pool).unwrap_or_default()
+    }
+
     pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
+        if let Some(id) = self.arena.get_id(path) {
+            self.metadata.remove(&id);
+        }
         self.graph.remove_note(path, &mut self.arena);
         self.graph_revision = self.graph_revision.wrapping_add(1);
     }
@@ -74,18 +103,15 @@ impl Vault {
             asset_revision: self.asset_index.revision(),
         }
     }
-
-    /// (id, path, metadata) for every indexed note — zero-copy borrowed
-    /// iterator. The single place the arena + graph cache are walked
-    /// together; every `metadata_cache` key is interned by `add_note`, so
-    /// the path lookup cannot miss.
+    /// (id, path, metadata) for every indexed note — the Vault-owned metadata
+    /// map defines note membership, and each ID has its canonical path interned.
     pub fn notes(&self) -> impl Iterator<Item = (NodeId, &str, &FileMetadata)> {
-        self.graph.iter_notes().map(|(id, meta)| {
+        self.metadata.iter().map(|(&id, meta)| {
             let path = self
                 .arena
                 .get_string(id)
-                .map(String::as_str)
-                .expect("every cached note path is interned");
+                .expect("metadata note ID is interned")
+                .as_str();
             (id, path, meta)
         })
     }
@@ -104,9 +130,9 @@ impl Vault {
     /// Tag nodes and dangling wikilink targets are interned in the arena but
     /// never land here, so this is the authoritative "which notes exist" list.
     pub fn note_paths(&self) -> Vec<String> {
-        self.graph
-            .iter_notes()
-            .filter_map(|(id, _)| self.arena.get_string(id).cloned())
+        self.metadata
+            .keys()
+            .filter_map(|id| self.arena.get_string(*id).cloned())
             .collect()
     }
 
@@ -122,24 +148,25 @@ impl Vault {
     }
 
     pub fn note_count(&self) -> usize {
-        self.graph.note_count()
+        self.metadata.len()
     }
 
     pub fn all_tags(&self) -> Vec<String> {
         let mut tags: Vec<String> = self
-            .graph
-            .iter_notes()
-            .flat_map(|(_, meta)| meta.tags.iter().map(|s| s.to_string()))
+            .metadata
+            .values()
+            .flat_map(|meta| meta.tags.iter().map(|s| s.to_string()))
             .collect();
         tags.sort();
         tags.dedup();
         tags
     }
+
     /// Every tag with the number of notes carrying it, sorted by count
     /// descending then name — feeds the Tags pane.
     pub fn tag_counts(&self) -> Vec<(String, u64)> {
-        let mut counts: std::collections::HashMap<&str, u64> = std::collections::HashMap::new();
-        for (_, meta) in self.graph.iter_notes() {
+        let mut counts: HashMap<&str, u64> = HashMap::new();
+        for meta in self.metadata.values() {
             for tag in &meta.tags {
                 *counts.entry(tag.as_str()).or_insert(0) += 1;
             }
@@ -153,8 +180,7 @@ impl Vault {
     }
 
     pub fn metadata(&self, path: &str) -> Option<&FileMetadata> {
-        let id = self.arena.get_id(path)?;
-        self.graph.get_metadata(id)
+        self.metadata.get(&self.arena.get_id(path)?)
     }
 
     /// Note names + paths whose filename starts with `prefix`, ranked by usage
@@ -286,6 +312,9 @@ mod tests {
             embeds_by: Vec::new(),
             linked_by: Vec::new(),
         });
-        assert_ne!(vault.graph_revision().asset_revision, after_note.asset_revision);
+        assert_ne!(
+            vault.graph_revision().asset_revision,
+            after_note.asset_revision
+        );
     }
 }
