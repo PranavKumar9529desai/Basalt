@@ -1,5 +1,5 @@
 // Plain-text excerpt for hover preview (ADR-031 §3 graph split): drop
-import { splitLeadingFrontmatter } from "@workspace/editor";
+import { splitLeadingFrontmatter } from "@workspace/editor/pure";
 // frontmatter, strip common markdown markers, collapse whitespace, cap length.
 // Keeps the preview cheap (no CM6).
 const EXCERPT_MAX = 600;

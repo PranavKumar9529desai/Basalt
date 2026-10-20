@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { EditorView } from "@codemirror/view";
-import { buildTaskLine, findActiveMarkdownEditor } from "@workspace/editor";
+import { buildTaskLine } from "@workspace/editor/pure";
+import { findActiveMarkdownEditor } from "@workspace/editor";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Dialog,

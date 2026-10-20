@@ -37,8 +37,3 @@ export const yamlFrontmatterExtension: MarkdownConfig = {
   ],
 };
 
-
-export {
-  hasLeadingFrontmatter,
-  splitLeadingFrontmatter,
-} from "../pure/frontmatter";

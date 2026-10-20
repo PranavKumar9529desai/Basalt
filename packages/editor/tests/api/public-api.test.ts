@@ -24,7 +24,6 @@ const EXPECTED_VALUE_EXPORTS = [
   "activeNoteTitle",
   "attachScrollHeader",
   "buildPluginExtensions",
-  "buildTaskLine",
   "clearEditorCaches",
   "clearQueryCache",
   "clearTaskQueryCache",
@@ -33,7 +32,6 @@ const EXPECTED_VALUE_EXPORTS = [
   "createEditorExtensions",
   "findActiveMarkdownEditor",
   "handleTagsInLine",
-  "hasLeadingFrontmatter",
   "parsePluginExtension",
   "pluginBlockWidgetSpec",
   "readingExtensions",
@@ -43,9 +41,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
-  "splitLeadingFrontmatter",
   "targetFromWikiLinkNode",
- ].sort();
+].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {
   it("exports exactly the value surface consumers import", () => {
@@ -62,7 +59,6 @@ describe("@workspace/editor barrel — consumer contract", () => {
 
   it("exposes the live-preview and editor-surface entry points", () => {
     expect(editor.attachScrollHeader).toBeTypeOf("function");
-    expect(editor.buildTaskLine).toBeTypeOf("function");
     expect(editor.findActiveMarkdownEditor).toBeTypeOf("function");
     expect(editor.requestPreviewRebuild).toBeTypeOf("function");
   });
@@ -88,6 +84,17 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expectTypeOf(editor.sanitizeHtml).toEqualTypeOf<(raw: string) => string>();
     expectTypeOf(editor.handleTagsInLine).toBeFunction();
     expectTypeOf(editor.createEditorExtensions).toBeFunction();
+  });
+});
+import * as pure from "../../src/pure/index";
+
+describe("@workspace/editor/pure subpath — consumer contract", () => {
+  it("exposes pure text helpers without CodeMirror dependencies", () => {
+    expect(pure.hasLeadingFrontmatter).toBeTypeOf("function");
+    expect(pure.splitLeadingFrontmatter).toBeTypeOf("function");
+    expect(pure.buildTaskLine).toBeTypeOf("function");
+    expect(pure.statusToCheckboxChar).toBeTypeOf("function");
+    expect(pure.statusFromCheckboxChar).toBeTypeOf("function");
   });
 });
 

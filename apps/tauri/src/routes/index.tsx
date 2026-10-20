@@ -22,9 +22,12 @@ export interface LoaderData {
  * ~2.6 s, invoke ~9.2 s), so this is a ~17 ms IPC round trip; on a cold
  * vault the same invoke walks. */
 async function loadTreeSeed(
+  bootPromise: Promise<BootResult>,
   earlyRawPromise?: Promise<ArrayBuffer | null>,
 ): Promise<FlatTreeNode[]> {
   try {
+    const boot = await bootPromise;
+    if (!boot.vault_path) return [];
     const raw = earlyRawPromise
       ? (await earlyRawPromise) ?? (await invoke<ArrayBuffer>("get_vault_tree"))
       : await invoke<ArrayBuffer>("get_vault_tree");
@@ -56,7 +59,7 @@ export const Route = createFileRoute("/")({
     const bootPromise = early?.bootPromise
       ? early.bootPromise.then((res) => res ?? invoke<BootResult>("boot"))
       : invoke<BootResult>("boot");
-    const treePromise = defer(loadTreeSeed(early?.treePromise));
+    const treePromise = defer(loadTreeSeed(bootPromise, early?.treePromise));
 
     const boot = await bootPromise;
     ttiMark("boot_resolved");

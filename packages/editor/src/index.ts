@@ -40,7 +40,6 @@ export type {
 
 export { requestPreviewRebuild } from "./preview/live-preview";
 
-export { buildTaskLine } from "./lib/task-line";
 
 export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";
 
@@ -48,10 +47,6 @@ export { attachScrollHeader } from "./scroll-header";
 
 export { sanitizeHtml } from "./preview/html-sanitize";
 
-export {
-  hasLeadingFrontmatter,
-  splitLeadingFrontmatter,
-} from "./syntax/frontmatter";
 
 export { handleTagsInLine } from "./preview/inline-marks";
 
