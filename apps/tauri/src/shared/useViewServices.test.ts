@@ -1,24 +1,40 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
-  convertFileSrc: vi.fn((path: string) => `asset://localhost/${encodeURIComponent(path)}`),
+  convertFileSrc: vi.fn((path: string) => `asset://localhost/${path}`),
 }));
 
-import { convertFileSrc } from "@tauri-apps/api/core";
 import type { FlatTreeNode } from "../features/vault";
-import {
-  stemMatch,
-  resolveEmbedTarget,
-  getAssetUrl,
-  assetUrlCache,
-} from "./useViewServices";
+import type { AppContextValue } from "./AppProvider";
+import { useViewServices } from "./useViewServices";
 
-describe("asset resolution & embed matching", () => {
+function createMockAppContext(overrides: Partial<AppContextValue> = {}): AppContextValue {
+  return {
+    vaultPath: "/home/user/vault",
+    treeNodes: [],
+    openNote: vi.fn(),
+    activeNote: null,
+    renameNote: vi.fn(),
+    findLinkTarget: vi.fn(),
+    revealFolder: vi.fn(),
+    ...overrides,
+  } as unknown as AppContextValue;
+}
+
+describe("useViewServices - resolveAsset", () => {
   const treeNodes: FlatTreeNode[] = [
     {
       path: "_attachments/photo.png",
       name: "photo.png",
+      kind: "file",
+      depth: 1,
+      childCount: 0,
+    },
+    {
+      path: "notes/photo.png.md",
+      name: "photo.png.md",
       kind: "file",
       depth: 1,
       childCount: 0,
@@ -38,75 +54,77 @@ describe("asset resolution & embed matching", () => {
       childCount: 0,
     },
     {
-      path: "other/duplicate.jpg",
-      name: "duplicate.jpg",
+      path: "other/duplicate.png",
+      name: "duplicate.png",
       kind: "file",
       depth: 1,
       childCount: 0,
     },
   ];
 
-  beforeEach(() => {
-    assetUrlCache.clear();
-    vi.mocked(convertFileSrc).mockClear();
+  it("is undefined when vaultPath is empty", () => {
+    const ws = createMockAppContext({ vaultPath: "" });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset).toBeUndefined();
   });
 
-  describe("stemMatch", () => {
-    it("matches exact filename with extension across directories", () => {
-      const match = stemMatch(treeNodes, "photo.png");
-      expect(match?.path).toBe("_attachments/photo.png");
-    });
-
-    it("matches filename stem without extension", () => {
-      const match = stemMatch(treeNodes, "diagram");
-      expect(match?.path).toBe("_attachments/diagram.svg");
-    });
-
-    it("returns null on ambiguous stem matches", () => {
-      const match = stemMatch(treeNodes, "duplicate");
-      expect(match).toBeNull();
-    });
-
-    it("returns null when node is not found", () => {
-      const match = stemMatch(treeNodes, "nonexistent.png");
-      expect(match).toBeNull();
-    });
+  it("resolves direct vault-relative paths to convertFileSrc asset URLs", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    const url = result.current.resolveAsset?.("_attachments/photo.png");
+    expect(url).toBe("asset://localhost//home/user/vault/_attachments/photo.png");
   });
 
-  describe("resolveEmbedTarget", () => {
-    it("resolves wikilink filename to vault-relative path via tree nodes", () => {
-      expect(resolveEmbedTarget("photo.png", treeNodes)).toBe("_attachments/photo.png");
-    });
-
-    it("normalizes Windows backslashes", () => {
-      expect(resolveEmbedTarget("_attachments\\photo.png", treeNodes)).toBe(
-        "_attachments/photo.png",
-      );
-    });
-
-    it("rejects traversal paths", () => {
-      expect(resolveEmbedTarget("../secret.png", treeNodes)).toBeNull();
-      expect(resolveEmbedTarget("sub/../../secret.png", treeNodes)).toBeNull();
-    });
-
-    it("rejects absolute paths", () => {
-      expect(resolveEmbedTarget("/etc/shadow", treeNodes)).toBeNull();
-      expect(resolveEmbedTarget("C:/Windows/System32/cmd.exe", treeNodes)).toBeNull();
-    });
-
-    it("falls back to path if no match in tree", () => {
-      expect(resolveEmbedTarget("unindexed/file.png", treeNodes)).toBe(
-        "unindexed/file.png",
-      );
-    });
+  it("resolves filename with extension via tree nodes", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    const url = result.current.resolveAsset?.("photo.png");
+    expect(url).toBe("asset://localhost//home/user/vault/_attachments/photo.png");
   });
 
-  describe("getAssetUrl and caching", () => {
-    it("calls convertFileSrc and caches result for identical paths", () => {
-      const url1 = getAssetUrl("/vault/_attachments/photo.png");
-      const url2 = getAssetUrl("/vault/_attachments/photo.png");
-      expect(url1).toBe(url2);
-      expect(convertFileSrc).toHaveBeenCalledTimes(1);
+  it("resolves filename stem without extension to matching asset", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    const url = result.current.resolveAsset?.("diagram");
+    expect(url).toBe("asset://localhost//home/user/vault/_attachments/diagram.svg");
+  });
+
+  it("normalizes Windows-style backslashes in vaultPath and targets", () => {
+    const ws = createMockAppContext({
+      vaultPath: "C:\\Users\\alice\\vault\\",
+      treeNodes,
     });
+    const { result } = renderHook(() => useViewServices(ws));
+    const url = result.current.resolveAsset?.("_attachments\\photo.png");
+    expect(url).toBe("asset://localhost/C:/Users/alice/vault/_attachments/photo.png");
+  });
+
+  it("returns null for non-media file extensions", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("notes/photo.png.md")).toBeNull();
+    expect(result.current.resolveAsset?.("document.txt")).toBeNull();
+  });
+
+  it("falls back to target path when stem match is ambiguous", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("duplicate.png")).toBe(
+      "asset://localhost//home/user/vault/duplicate.png",
+    );
+  });
+
+  it("rejects path traversal attempts", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("../secret.png")).toBeNull();
+    expect(result.current.resolveAsset?.("sub/../../secret.png")).toBeNull();
+  });
+
+  it("rejects absolute paths", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("/etc/shadow.png")).toBeNull();
+    expect(result.current.resolveAsset?.("C:/Windows/logo.png")).toBeNull();
   });
 });

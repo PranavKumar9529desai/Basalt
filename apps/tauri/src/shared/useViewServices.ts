@@ -22,25 +22,38 @@ import type { FlatTreeNode } from "../features/vault";
 import { getWorkspaceGraphState, setWorkspaceGraphState } from "./workspacePersistence";
 import type { AppContextValue } from "./AppProvider";
 
-export function stemMatch(
+function stemMatch(
   treeNodes: FlatTreeNode[] | undefined,
   stem: string,
 ): FlatTreeNode | null {
   if (!treeNodes) return null;
   const wanted = stem.toLowerCase();
-  let match: FlatTreeNode | null = null;
+  let exactMatch: FlatTreeNode | null = null;
+  let exactCount = 0;
+  let stemMatch: FlatTreeNode | null = null;
+  let stemCount = 0;
+
   for (const node of treeNodes) {
     if (node.kind !== "file") continue;
     const dot = node.name.lastIndexOf(".");
     const nodeStem = dot > 0 ? node.name.slice(0, dot) : node.name;
-    if (node.name.toLowerCase() !== wanted && nodeStem.toLowerCase() !== wanted) continue;
-    if (match) return null;
-    match = node;
+
+    if (node.name.toLowerCase() === wanted) {
+      exactMatch = node;
+      exactCount++;
+    } else if (nodeStem.toLowerCase() === wanted) {
+      stemMatch = node;
+      stemCount++;
+    }
   }
-  return match;
+
+  if (exactCount === 1) return exactMatch;
+  if (exactCount > 1) return null;
+  if (stemCount === 1) return stemMatch;
+  return null;
 }
 
-export function resolveEmbedTarget(
+function resolveEmbedTarget(
   target: string,
   treeNodes: FlatTreeNode[] | undefined,
 ): string | null {
@@ -56,9 +69,9 @@ export function resolveEmbedTarget(
   return stemMatch(treeNodes, path)?.path ?? path;
 }
 
-export const assetUrlCache = new Map<string, string>();
+const assetUrlCache = new Map<string, string>();
 
-export function getAssetUrl(absPath: string): string {
+function getAssetUrl(absPath: string): string {
   let cached = assetUrlCache.get(absPath);
   if (!cached) {
     cached = convertFileSrc(absPath);

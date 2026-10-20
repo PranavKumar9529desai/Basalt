@@ -1,5 +1,4 @@
 import type { ViewProps } from "@workspace/views";
-import { normalizePath } from "@workspace/ui";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useTabsStore } from "../features/tabs";
@@ -98,8 +97,8 @@ export function PluginIframeLeaf({
   const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    // Normalizing converts Windows backslashes so marker search and file URLs are uniform
-    const normalizedDir = normalizePath(uiDir);
+    // Normalize Windows backslashes while preserving POSIX root slashes
+    const normalizedDir = uiDir.replace(/\\/g, "/").replace(/\/+$/, "");
     setEntryUrl(convertFileSrc(`${normalizedDir}/index.html`));
   }, [uiDir]);
   useEffect(() => {
