@@ -52,6 +52,7 @@ pub struct PreparedNote {
     pub content: String,
     pub tags: String,
     pub leaf_kind: LeafKind,
+    pub mtime: Option<u64>,
 }
 
 impl PreparedNote {
@@ -73,6 +74,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
             let abs_path = vault_root.join(path);
             let path_ref = abs_path.as_path();
+            let mtime = mtime_secs(path_ref);
             if is_canvas_path(path_ref) {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
                 let extracted = extract_text_from_json(&content);
@@ -85,6 +87,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     content,
                     tags: String::new(),
                     leaf_kind: LeafKind::Canvas,
+                    mtime,
                 })
             } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
                 // Standalone `.excalidraw` — tracked as a note (tree/graph),
@@ -100,6 +103,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     content,
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
+                    mtime,
                 })
             } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
                 // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
@@ -122,6 +126,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     content,
                     tags: String::new(),
                     leaf_kind: LeafKind::Markdown,
+                    mtime,
                 })
             } else {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
@@ -143,6 +148,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     content: indexed_content,
                     tags,
                     leaf_kind: kind,
+                    mtime,
                 })
             }
         })
@@ -186,6 +192,9 @@ pub fn index_directory(path: &Path) -> Vault {
         let mut meta = note.resolved_metadata();
         if let Some(yaml) = &note.raw_frontmatter {
             meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
+        }
+        if let Some(mtime) = note.mtime {
+            vault.set_mtime(&note.path, mtime);
         }
         vault.add_note_metadata(&note.path, meta);
     }
@@ -255,10 +264,15 @@ pub fn apply_incremental_updates(
         if let Some(yaml) = &note.raw_frontmatter {
             meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
         }
+        if let Some(mtime) = note.mtime {
+            vault.set_mtime(&note.path, mtime);
+        }
         vault.add_note_metadata(&note.path, meta);
     }
 
-    // Remove documents that have been deleted since the cache was written.
+    for (path, mtime) in new_mtimes {
+        vault.set_mtime(path, *mtime);
+    }
     for cached_path in cached_mtimes.keys() {
         if !new_mtimes.contains_key(cached_path) && is_searchable_path(Path::new(cached_path)) {
             vault.remove_note(cached_path);

@@ -94,7 +94,11 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
             continue;
         }
 
-        let (mtime, ctime) = path_timestamps(&vault_path.to_fs_path(vault_root));
+        let (mtime, ctime) = if let Some(m) = vault.get_mtime(rel_str).or_else(|| vault.get_mtime(abs_path)) {
+            (Some(m), None)
+        } else {
+            path_timestamps(&vault_path.to_fs_path(vault_root))
+        };
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
         let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
         insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
@@ -259,7 +263,6 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
-        let (mtime, ctime) = path_timestamps(&entry.path());
         let child = node
             .children
             .entry(name.clone())
@@ -267,16 +270,10 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
                 name: name.clone(),
                 is_file: false,
                 leaf_kind: None,
-                mtime,
-                ctime,
+                mtime: None,
+                ctime: None,
                 children: BTreeMap::new(),
             });
-        if child.mtime.is_none() {
-            child.mtime = mtime;
-        }
-        if child.ctime.is_none() {
-            child.ctime = ctime;
-        }
         insert_disk_dirs(child, &entry.path());
     }
 }
@@ -509,5 +506,13 @@ mod tests {
             via_disk,
             "fast scan matches vault flat tree structure for nested directories and assets"
         );
+    }
+    #[test]
+    fn build_flat_tree_uses_cached_mtimes() {
+        let (dir, mut vault) = make_vault(&["cached.md"]);
+        vault.set_mtime("cached.md", 999888777);
+        let tree = build_flat_tree(&vault, dir.path());
+        let node = tree.iter().find(|n| n.name == "cached.md").unwrap();
+        assert_eq!(node.mtime, Some(999888777));
     }
 }

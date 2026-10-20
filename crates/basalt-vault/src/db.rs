@@ -6,12 +6,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-
 use basalt_types::{FileMetadata, FrontmatterPool, VaultPath};
-use redb::{
-    Database, DatabaseError, MultimapTable, MultimapTableDefinition, ReadableMultimapTable,
-    ReadableTable, ReadableTableMetadata, Table, TableDefinition,
-};
+use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
 use thiserror::Error;
 
 /// On-disk schema version for the vault cache.
@@ -27,29 +23,16 @@ use thiserror::Error;
 ///    is persisted in `frontmatter_pool` (ADR-080).
 /// 6: frontmatter tags are stored without a leading `#`; embeds and aliases
 ///    are sorted and deduped like links and tags.
-pub const DB_VERSION: u32 = 6;
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LocalGraph {
-    pub nodes: std::collections::HashSet<String>,
-    pub edges: Vec<(String, String)>,
-}
+/// 7: dropped dead multimap tables (EDGES_FORWARD_TABLE, EDGES_BACK_TABLE,
+///    TAGS_DOCS_TABLE) in favor of in-memory graph reconstruction from
+///    `FileMetadata` (ADR-081/vault-optimization-plan).
+pub const DB_VERSION: u32 = 7;
 
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
-// Edges: src_path -> dst_path (multimap)
-const EDGES_FORWARD_TABLE: MultimapTableDefinition<&str, &str> =
-    MultimapTableDefinition::new("edges_forward");
-// Backlinks: dst_path -> src_path (multimap)
-const EDGES_BACK_TABLE: MultimapTableDefinition<&str, &str> =
-    MultimapTableDefinition::new("edges_back");
-// Tag index: tag -> doc_path (multimap)
-const TAGS_DOCS_TABLE: MultimapTableDefinition<&str, &str> =
-    MultimapTableDefinition::new("tags_docs");
-
 #[derive(Debug, Error)]
 pub enum VaultDbError {
     #[error("io error: {0}")]
@@ -168,13 +151,9 @@ impl VaultDb {
         {
             let mut version_table = write_txn.open_table(META_VERSION_TABLE)?;
             version_table.insert("version", DB_VERSION)?;
-
             let _ = write_txn.open_table(MTIMES_TABLE)?;
             let _ = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let _ = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
-            let _ = write_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-            let _ = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
-            let _ = write_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
         }
         write_txn.commit()?;
 
@@ -256,6 +235,13 @@ impl VaultDb {
             vault.add_note_metadata(path, meta);
         }
         drop(table);
+        {
+            let mtimes_table = read_txn.open_table(MTIMES_TABLE)?;
+            for item in mtimes_table.iter()? {
+                let (path_guard, mtime) = item?;
+                vault.set_mtime(path_guard.value(), mtime.value());
+            }
+        }
         drop(read_txn);
         if !invalid_paths.is_empty() {
             let refs: Vec<&str> = invalid_paths.iter().map(String::as_str).collect();
@@ -279,11 +265,13 @@ impl VaultDb {
 
         for (_id, path, meta) in vault.notes() {
             active_set.insert(path);
-            let fs_path = match VaultPath::new(path) {
-                Ok(vp) => vp.to_fs_path(vault_root),
-                Err(_) => vault_root.join(path),
-            };
-            let mtime = basalt_types::mtime_secs(&fs_path).unwrap_or(0);
+            let mtime = vault.get_mtime(path).unwrap_or_else(|| {
+                let fs_path = match VaultPath::new(path) {
+                    Ok(vp) => vp.to_fs_path(vault_root),
+                    Err(_) => vault_root.join(path),
+                };
+                basalt_types::mtime_secs(&fs_path).unwrap_or(0)
+            });
             batch.push((path, mtime, meta));
         }
         let mut stale_paths = Vec::new();
@@ -344,175 +332,22 @@ impl VaultDb {
                 }
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
-            let mut fwd_table = write_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-            let mut back_table = write_txn.open_multimap_table(EDGES_BACK_TABLE)?;
-            let mut tags_table = write_txn.open_multimap_table(TAGS_DOCS_TABLE)?;
 
             for &(path, mtime, meta) in upserts {
                 mtimes_table.insert(path, mtime)?;
-                clear_note_tags(&meta_table, &mut tags_table, path)?;
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
-                clear_multimap_pair(&mut fwd_table, &mut back_table, path)?;
-                for link in &meta.links {
-                    fwd_table.insert(path, link.as_str())?;
-                    back_table.insert(link.as_str(), path)?;
-                }
-                for embed in &meta.embeds {
-                    fwd_table.insert(path, embed.as_str())?;
-                    back_table.insert(embed.as_str(), path)?;
-                }
-                for tag in &meta.tags {
-                    tags_table.insert(tag.as_str(), path)?;
-                }
             }
 
             for &path in deletions {
                 mtimes_table.remove(path)?;
-                clear_note_tags(&meta_table, &mut tags_table, path)?;
                 meta_table.remove(path)?;
-                clear_multimap_pair(&mut fwd_table, &mut back_table, path)?;
-                clear_multimap_pair(&mut back_table, &mut fwd_table, path)?;
             }
         }
         write_txn.commit()?;
 
         Ok(())
     }
-
-    fn get_multimap_values(
-        &self,
-        table_def: MultimapTableDefinition<&str, &str>,
-        key: &str,
-    ) -> Result<Vec<String>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_multimap_table(table_def)?;
-        let mut results = Vec::new();
-        for item in table.get(key)? {
-            results.push(item?.value().to_string());
-        }
-        Ok(results)
-    }
-
-    /// Retrieve all forward links for a note.
-    pub fn get_forward_links(&self, path: &str) -> Result<Vec<String>, VaultDbError> {
-        self.get_multimap_values(EDGES_FORWARD_TABLE, path)
-    }
-
-    /// Retrieve all backlinks pointing to a note.
-    pub fn get_backlinks(&self, path: &str) -> Result<Vec<String>, VaultDbError> {
-        self.get_multimap_values(EDGES_BACK_TABLE, path)
-    }
-
-    /// Retrieve all documents tagged with a specific tag.
-    pub fn get_notes_with_tag(&self, tag: &str) -> Result<Vec<String>, VaultDbError> {
-        self.get_multimap_values(TAGS_DOCS_TABLE, tag)
-    }
-
-    /// Retrieve all edges as (source, destination) pairs directly from the database.
-    /// Fast sequential iteration over the B-Tree without in-memory graph overhead.
-    pub fn get_all_edges(&self) -> Result<Vec<(String, String)>, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-        let mut edges = Vec::new();
-        for item in table.iter()? {
-            let (src, dst_iter) = item?;
-            let src_str = src.value().to_string();
-            for dst in dst_iter {
-                edges.push((src_str.clone(), dst?.value().to_string()));
-            }
-        }
-        Ok(edges)
-    }
-
-    /// Retrieve a local neighborhood graph centered on `root_path` up to `depth` hops.
-    /// Executes via index lookup in <0.05ms without traversing unrelated nodes.
-    pub fn get_local_graph(&self, root_path: &str, depth: u8) -> Result<LocalGraph, VaultDbError> {
-        let read_txn = self.db.begin_read()?;
-        let fwd_table = read_txn.open_multimap_table(EDGES_FORWARD_TABLE)?;
-        let back_table = read_txn.open_multimap_table(EDGES_BACK_TABLE)?;
-
-        let mut visited_nodes = std::collections::HashSet::new();
-        let mut collected_edges = std::collections::HashSet::new();
-        let mut current_frontier = std::collections::HashSet::new();
-
-        visited_nodes.insert(root_path.to_string());
-        current_frontier.insert(root_path.to_string());
-
-        for _ in 0..depth {
-            if current_frontier.is_empty() {
-                break;
-            }
-            let mut next_frontier = std::collections::HashSet::new();
-
-            for node in &current_frontier {
-                // Forward links
-                if let Ok(iter) = fwd_table.get(node.as_str()) {
-                    for item in iter {
-                        let dst = item?.value().to_string();
-                        collected_edges.insert((node.clone(), dst.clone()));
-                        if visited_nodes.insert(dst.clone()) {
-                            next_frontier.insert(dst);
-                        }
-                    }
-                }
-
-                // Back links
-                if let Ok(iter) = back_table.get(node.as_str()) {
-                    for item in iter {
-                        let src = item?.value().to_string();
-                        collected_edges.insert((src.clone(), node.clone()));
-                        if visited_nodes.insert(src.clone()) {
-                            next_frontier.insert(src);
-                        }
-                    }
-                }
-            }
-
-            current_frontier = next_frontier;
-        }
-
-        Ok(LocalGraph {
-            nodes: visited_nodes,
-            edges: collected_edges.into_iter().collect(),
-        })
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Internal Transaction Mutation Helpers
-// ---------------------------------------------------------------------------
-
-fn clear_note_tags(
-    meta_table: &Table<&str, &[u8]>,
-    tags_table: &mut MultimapTable<&str, &str>,
-    path: &str,
-) -> Result<(), VaultDbError> {
-    if let Some(val) = meta_table.get(path)? {
-        if let Ok(meta) = bincode::deserialize::<FileMetadata>(val.value()) {
-            for tag in &meta.tags {
-                tags_table.remove(tag.as_str(), path)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn clear_multimap_pair(
-    from_table: &mut MultimapTable<&str, &str>,
-    to_table: &mut MultimapTable<&str, &str>,
-    key: &str,
-) -> Result<(), VaultDbError> {
-    let mut targets = Vec::new();
-    let iter = from_table.get(key)?;
-    for item in iter {
-        targets.push(item?.value().to_string());
-    }
-    for target in targets {
-        to_table.remove(target.as_str(), key)?;
-    }
-    from_table.remove_all(key)?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -540,7 +375,7 @@ mod tests {
         drop(old_db);
 
         let rebuilt = VaultDb::open_or_create(tmp.path()).unwrap();
-        assert!(rebuilt.get_backlinks("Target.md").unwrap().is_empty());
+        assert!(rebuilt.get_note_metadata("Source.md").unwrap().is_none());
     }
 
     #[test]
@@ -565,30 +400,12 @@ mod tests {
         let retrieved = db.get_note_metadata("Source.md").unwrap().unwrap();
         assert_eq!(retrieved.leaf_kind, Some(LeafKind::Markdown));
         assert_eq!(retrieved.tags, vec!["rust", "code"]);
-
-        // Query links
-        let fwd = db.get_forward_links("Source.md").unwrap();
-        assert_eq!(fwd, vec!["TargetNote.md"]);
-
-        let back = db.get_backlinks("TargetNote.md").unwrap();
-        assert_eq!(back, vec!["Source.md"]);
-
-        // Query tags
-        let tag_notes = db.get_notes_with_tag("rust").unwrap();
-        assert_eq!(tag_notes, vec!["Source.md"]);
+        assert_eq!(retrieved.links, vec!["TargetNote.md"]);
 
         // Delete
         db.delete_notes(&["Source.md"]).expect("delete note");
         assert_eq!(db.get_mtime("Source.md").unwrap(), None);
         assert_eq!(db.get_note_metadata("Source.md").unwrap(), None);
-        assert_eq!(
-            db.get_forward_links("Source.md").unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            db.get_backlinks("TargetNote.md").unwrap(),
-            Vec::<String>::new()
-        );
     }
 
     #[test]
@@ -632,45 +449,10 @@ mod tests {
             .expect("apply batch changes");
 
         assert_eq!(db.get_mtime("A.md").unwrap(), None);
+        assert_eq!(db.get_note_metadata("A.md").unwrap(), None);
         assert_eq!(db.get_mtime("B.md").unwrap(), Some(20));
-        assert_eq!(db.get_notes_with_tag("tag1").unwrap(), Vec::<String>::new());
-        assert_eq!(
-            db.get_notes_with_tag("tag2").unwrap(),
-            vec!["B.md".to_string()]
-        );
-    }
-
-    #[test]
-    fn test_vault_db_edges_and_local_graph() {
-        let tmp = NamedTempFile::new().unwrap();
-        let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
-
-        let mut a = FileMetadata::new();
-        a.links = vec!["B.md".into()].into();
-        let mut b = FileMetadata::new();
-        b.links = vec!["C.md".into()].into();
-        let c = FileMetadata::new();
-
-        let batch = vec![("A.md", 1u64, &a), ("B.md", 2u64, &b), ("C.md", 3u64, &c)];
-        db.batch_upsert_notes(&batch).expect("batch upsert");
-
-        let all_edges = db.get_all_edges().expect("get all edges");
-        assert_eq!(all_edges.len(), 2);
-
-        // Local graph from A with depth 1
-        let graph_1 = db.get_local_graph("A.md", 1).expect("depth 1");
-        assert!(graph_1.nodes.contains("A.md"));
-        assert!(graph_1.nodes.contains("B.md"));
-        assert_eq!(graph_1.nodes.len(), 2);
-        assert_eq!(graph_1.edges.len(), 1);
-
-        // Local graph from A with depth 2
-        let graph_2 = db.get_local_graph("A.md", 2).expect("depth 2");
-        assert!(graph_2.nodes.contains("A.md"));
-        assert!(graph_2.nodes.contains("B.md"));
-        assert!(graph_2.nodes.contains("C.md"));
-        assert_eq!(graph_2.nodes.len(), 3);
-        assert_eq!(graph_2.edges.len(), 2);
+        let retrieved = db.get_note_metadata("B.md").unwrap().unwrap();
+        assert_eq!(retrieved.tags, vec!["tag2"]);
     }
 
     #[test]
@@ -689,20 +471,21 @@ mod tests {
         assert_eq!(db.note_count().unwrap(), 2);
         assert!(db.get_mtime("note1.md").unwrap().unwrap() > 0);
         assert!(db.get_mtime("note2.md").unwrap().unwrap() > 0);
-        assert_eq!(db.get_forward_links("note1.md").unwrap(), vec!["note2.md"]);
-        assert_eq!(db.get_backlinks("note2.md").unwrap(), vec!["note1.md"]);
+
+        let mut restored = crate::Vault::new();
+        db.populate_vault(&mut restored).expect("hydrate vault");
+        assert_eq!(restored.backlink_sources("note2.md"), vec!["note1.md"]);
+        assert!(restored.tag_counts().iter().any(|(t, _)| t == "tag1"));
+        assert!(restored.tag_counts().iter().any(|(t, _)| t == "tag2"));
         // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
-        // and its links to note2 must be removed.
         vault.remove_note("note1.md");
-        db.persist_vault(&vault, dir.path())
-            .expect("persist updated vault");
+        db.persist_vault(&vault, dir.path()).expect("persist updated vault");
         assert_eq!(db.note_count().unwrap(), 1);
         assert_eq!(db.get_note_metadata("note1.md").unwrap(), None);
-        assert_eq!(
-            db.get_forward_links("note1.md").unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(db.get_backlinks("note2.md").unwrap(), Vec::<String>::new());
+
+        let mut restored2 = crate::Vault::new();
+        db.populate_vault(&mut restored2).expect("hydrate updated vault");
+        assert!(restored2.backlink_sources("note2.md").is_empty());
     }
 
     #[test]

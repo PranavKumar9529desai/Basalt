@@ -232,3 +232,37 @@ fn test_resolve_asset_stem_prefers_file_name_when_possible() {
     let resolved = idx.resolve_asset("photo.png").unwrap();
     assert_eq!(resolved.path, "_attachments/photo.png");
 }
+
+#[test]
+fn test_resolve_asset_scoped_prefers_local_directory() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("folder_a/diagram.png"));
+    idx.upsert(sample_asset("diagram.png"));
+
+    // Scoped to folder_a: resolves to the sibling asset in folder_a
+    let scoped = idx.resolve_asset_scoped("diagram.png", Some("folder_a")).unwrap();
+    assert_eq!(scoped.path, "folder_a/diagram.png");
+
+    // Scoped with stem only: resolves to the sibling asset in folder_a
+    let scoped_stem = idx.resolve_asset_scoped("diagram", Some("folder_a")).unwrap();
+    assert_eq!(scoped_stem.path, "folder_a/diagram.png");
+
+    // Unscoped: shortest path wins ("diagram.png")
+    let unscoped = idx.resolve_asset("diagram.png").unwrap();
+    assert_eq!(unscoped.path, "diagram.png");
+}
+
+#[test]
+fn test_register_embeds_scoped_to_source_folder() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("folder/doc.pdf"));
+    idx.upsert(sample_asset("doc.pdf"));
+
+    idx.register_embeds("folder/note.md", &[basalt_types::CompactString::from("doc.pdf")]);
+
+    assert_eq!(
+        idx.get("folder/doc.pdf").unwrap().embeds_by,
+        vec!["folder/note.md".to_string()]
+    );
+    assert!(idx.get("doc.pdf").unwrap().embeds_by.is_empty());
+}

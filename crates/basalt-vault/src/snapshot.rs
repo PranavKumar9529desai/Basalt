@@ -13,6 +13,63 @@ use basalt_types::LeafKind;
 use serde::Serialize;
 
 use crate::{FlatTreeNode, NodeKind, Vault};
+#[derive(Default)]
+struct FastHasher(u64);
+
+impl std::hash::Hasher for FastHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = self.0.rotate_left(5) ^ (byte as u64);
+        }
+    }
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        const K: u64 = 0x517cc1b727220a95;
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(K);
+    }
+}
+
+type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
+type FastHashMap<K, V> = std::collections::HashMap<K, V, FastBuildHasher>;
+
+struct LowerScratch {
+    buf: [u8; 256],
+    fallback: String,
+}
+
+impl LowerScratch {
+    fn new() -> Self {
+        Self {
+            buf: [0u8; 256],
+            fallback: String::with_capacity(256),
+        }
+    }
+
+    #[inline]
+    fn lower<'a>(&'a mut self, s: &str) -> &'a str {
+        if s.len() <= 256 && s.is_ascii() {
+            let b = &mut self.buf[..s.len()];
+            b.copy_from_slice(s.as_bytes());
+            b.make_ascii_lowercase();
+            // SAFETY: s is verified ASCII, so lowercased bytes are guaranteed valid UTF-8.
+            unsafe { std::str::from_utf8_unchecked(b) }
+        } else {
+            self.fallback.clear();
+            for c in s.chars() {
+                for lc in c.to_lowercase() {
+                    self.fallback.push(lc);
+                }
+            }
+            &self.fallback
+        }
+    }
+}
+
 
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
@@ -202,8 +259,9 @@ pub fn build_graph_snapshot(
     }
 
     // Build edges
-    let mut pair_counts: HashMap<u64, u32> = HashMap::new();
+    let mut pair_counts: FastHashMap<u64, u32> = FastHashMap::default();
     let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
+    let mut scratch = LowerScratch::new();
 
     // Note-to-note/tag/unresolved edges
     for (src_id, targets) in vault.graph.iter_forward_links() {
@@ -214,46 +272,48 @@ pub fn build_graph_snapshot(
             let v = if let Some(&idx) = dense.get(t) {
                 Some(idx)
             } else if let Some(raw) = vault.arena.get_string(*t) {
-                let lc = raw.to_lowercase();
-                resolver
-                    .get(&lc)
-                    .copied()
-                    .or_else(|| {
-                        resolver
-                            .get(&raw.trim_end_matches(".md").to_lowercase())
-                            .copied()
-                    })
-                    .or_else(|| {
-                        Path::new(raw.as_str())
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .and_then(|b| resolver.get(&b.to_lowercase()).copied())
-                    })
-                    .or_else(|| {
-                        // Unresolved wikilink: allocate a ghost node so graph view can render it
-                        let clean = raw.trim_start_matches('#').trim();
-                        if clean.is_empty() {
-                            return None;
-                        }
-                        let key = clean.to_lowercase();
-                        if let Some(&existing) = unresolved_dense.get(&key) {
-                            Some(existing)
-                        } else {
-                            let unres_idx = nodes.len() as u32;
-                            unresolved_dense.insert(key, unres_idx);
-                            nodes.push(GraphNodeMeta {
-                                path: clean.to_string(),
-                                tags: vec![],
-                                is_attachment: false,
-                                is_tag: false,
-                                is_folder: false,
-                                is_unresolved: true,
-                                cluster: 0,
-                                leaf_kind: None,
-                            });
-                            Some(unres_idx)
-                        }
-                    })
+                let s1 = scratch.lower(raw);
+                if let Some(&idx) = resolver.get(s1) {
+                    Some(idx)
+                } else {
+                    let no_ext = raw.trim_end_matches(".md");
+                    let s2 = scratch.lower(no_ext);
+                    if let Some(&idx) = resolver.get(s2) {
+                        Some(idx)
+                    } else if let Some(base) =
+                        Path::new(raw.as_str()).file_stem().and_then(|s| s.to_str())
+                    {
+                        let s3 = scratch.lower(base);
+                        resolver.get(s3).copied()
+                    } else {
+                        None
+                    }
+                }
+                .or_else(|| {
+                    // Unresolved wikilink: allocate a ghost node so graph view can render it
+                    let clean = raw.trim_start_matches('#').trim();
+                    if clean.is_empty() {
+                        return None;
+                    }
+                    let key = scratch.lower(clean).to_string();
+                    if let Some(&existing) = unresolved_dense.get(&key) {
+                        Some(existing)
+                    } else {
+                        let unres_idx = nodes.len() as u32;
+                        unresolved_dense.insert(key, unres_idx);
+                        nodes.push(GraphNodeMeta {
+                            path: clean.to_string(),
+                            tags: vec![],
+                            is_attachment: false,
+                            is_tag: false,
+                            is_folder: false,
+                            is_unresolved: true,
+                            cluster: 0,
+                            leaf_kind: None,
+                        });
+                        Some(unres_idx)
+                    }
+                })
             } else {
                 None
             };

@@ -17,19 +17,41 @@ use basalt_types::CompactString;
 /// Built during the vault walk (`indexer.rs`) and kept up-to-date by
 /// incremental re-indexing.  The index maps vault-relative paths to
 /// [`AssetInfo`] and provides methods to populate the bidirectional
-/// `embeds_by` / `linked_by` relationships.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct AssetIndex {
     /// Keyed by canonical vault-relative path.
     assets: HashMap<String, AssetInfo>,
+    /// Lowercase canonical path -> canonical path.
+    #[serde(skip)]
+    path_lookup: HashMap<String, String>,
+    /// Lowercase file_name -> candidates (canonical paths), sorted by length then path.
+    #[serde(skip)]
+    name_lookup: HashMap<String, Vec<String>>,
+    /// Lowercase stem -> candidates (canonical paths), sorted by length then path.
+    #[serde(skip)]
+    stem_lookup: HashMap<String, Vec<String>>,
     #[serde(skip)]
     revision: u64,
+}
+
+fn insert_candidate(vec: &mut Vec<String>, path: String) {
+    if !vec.contains(&path) {
+        vec.push(path);
+        vec.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    }
+}
+
+fn remove_candidate(vec: &mut Vec<String>, path: &str) {
+    vec.retain(|p| p != path);
 }
 
 impl AssetIndex {
     pub fn new() -> Self {
         Self {
             assets: HashMap::new(),
+            path_lookup: HashMap::new(),
+            name_lookup: HashMap::new(),
+            stem_lookup: HashMap::new(),
             revision: 0,
         }
     }
@@ -39,17 +61,63 @@ impl AssetIndex {
         self.revision
     }
 
-    /// Insert or update an asset entry. Returns a mutable reference so the
-    /// caller can attach embed/link relationships.
+    /// Insert or update an asset entry.
     pub fn upsert(&mut self, info: AssetInfo) {
-        self.assets.insert(info.path.clone(), info);
+        let path = info.path.clone();
+        let path_lower = path.to_ascii_lowercase();
+        let name_lower = info.file_name.to_ascii_lowercase();
+        let stem_lower = basalt_types::stem_of(&info.file_name)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+
+        if let Some(old) = self.assets.get(&path) {
+            let old_name_lower = old.file_name.to_ascii_lowercase();
+            let old_stem_lower = basalt_types::stem_of(&old.file_name)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if old_name_lower != name_lower {
+                if let Some(c) = self.name_lookup.get_mut(&old_name_lower) {
+                    remove_candidate(c, &path);
+                }
+            }
+            if old_stem_lower != stem_lower {
+                if let Some(c) = self.stem_lookup.get_mut(&old_stem_lower) {
+                    remove_candidate(c, &path);
+                }
+            }
+        }
+
+        self.path_lookup.insert(path_lower, path.clone());
+        insert_candidate(self.name_lookup.entry(name_lower).or_default(), path.clone());
+        if !stem_lower.is_empty() {
+            insert_candidate(self.stem_lookup.entry(stem_lower).or_default(), path.clone());
+        }
+
+        self.assets.insert(path, info);
         self.revision = self.revision.wrapping_add(1);
     }
 
     /// Remove an asset by its vault-relative path.
     pub fn remove(&mut self, path: &str) -> Option<AssetInfo> {
         let removed = self.assets.remove(path);
-        if removed.is_some() {
+        if let Some(info) = &removed {
+            self.path_lookup.remove(&path.to_ascii_lowercase());
+            let name_lower = info.file_name.to_ascii_lowercase();
+            if let Some(c) = self.name_lookup.get_mut(&name_lower) {
+                remove_candidate(c, path);
+                if c.is_empty() {
+                    self.name_lookup.remove(&name_lower);
+                }
+            }
+            let stem_lower = basalt_types::stem_of(&info.file_name)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if let Some(c) = self.stem_lookup.get_mut(&stem_lower) {
+                remove_candidate(c, path);
+                if c.is_empty() {
+                    self.stem_lookup.remove(&stem_lower);
+                }
+            }
             self.revision = self.revision.wrapping_add(1);
         }
         removed
@@ -89,8 +157,9 @@ impl AssetIndex {
         if self.assets.is_empty() || targets.is_empty() {
             return;
         }
+        let source_dir = Path::new(note_path).parent().and_then(|p| p.to_str());
         for target in targets {
-            if let Some(asset) = self.resolve_asset(target) {
+            if let Some(asset) = self.resolve_asset_scoped(target.as_str(), source_dir) {
                 let asset_path = asset.path.clone();
                 if let Some(a) = self.assets.get_mut(&asset_path) {
                     let list = field(a);
@@ -183,65 +252,96 @@ impl AssetIndex {
             assets: self.all(),
         }
     }
-
-    /// Resolve a wikilink/embed target string to an asset in the index.
-    ///
-    /// Tries, in order:
-    /// 1. Exact match on `path` (case-insensitive)
-    /// 2. Bare filename match (basename only, case-insensitive)
-    /// 3. Stem match, preferring the shortest path when several files share a stem.
-    ///
-    /// Stem matching is what lets extension-less embeds be counted as
-    /// referenced — without it every `![[image]]` looks orphaned.
-    pub fn resolve_asset(&self, target: &str) -> Option<&AssetInfo> {
+    /// Resolve a wikilink/embed target string to an asset in the index,
+    /// prioritizing assets in `source_dir` if provided (Obsidian link resolution contract).
+    pub fn resolve_asset_scoped(&self, target: &str, source_dir: Option<&str>) -> Option<&AssetInfo> {
         let target = target.trim();
         if self.assets.is_empty() || target.is_empty() {
             return None;
         }
 
         // 1. Exact path match (case-insensitive)
-        for asset in self.assets.values() {
-            if asset.path.eq_ignore_ascii_case(target) {
+        if let Some(dir) = source_dir {
+            let trimmed = dir.trim_matches('/');
+            if !trimmed.is_empty() {
+                let candidate = format!("{}/{}", trimmed, target).to_ascii_lowercase();
+                if let Some(path) = self.path_lookup.get(&candidate) {
+                    if let Some(asset) = self.assets.get(path) {
+                        return Some(asset);
+                    }
+                }
+            }
+        }
+
+        let target_lower = target.to_ascii_lowercase();
+        if let Some(path) = self.path_lookup.get(&target_lower) {
+            if let Some(asset) = self.assets.get(path) {
                 return Some(asset);
             }
         }
 
         // 2. Bare filename match
-        if let Some(target_name) = Path::new(target).file_name().and_then(|n| n.to_str()) {
-            for asset in self.assets.values() {
-                if asset.file_name.eq_ignore_ascii_case(target_name) {
+        let target_name = Path::new(target)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(target);
+        let name_lower = target_name.to_ascii_lowercase();
+        if let Some(candidates) = self.name_lookup.get(&name_lower) {
+            if !candidates.is_empty() {
+                if let Some(dir) = source_dir {
+                    let dir_prefix = dir.trim_matches('/');
+                    if !dir_prefix.is_empty() {
+                        if let Some(path) = candidates.iter().find(|p| {
+                            p.strip_prefix(dir_prefix)
+                                .map(|rem| rem.starts_with('/') && !rem[1..].contains('/'))
+                                .unwrap_or(false)
+                        }) {
+                            if let Some(asset) = self.assets.get(path) {
+                                return Some(asset);
+                            }
+                        }
+                    }
+                }
+                if let Some(asset) = self.assets.get(&candidates[0]) {
                     return Some(asset);
                 }
             }
         }
 
-        // 3. Stem match — `![[image]]` (no extension) → `image.png`.
-        let target_stem = basalt_types::stem_of(target);
-        if let Some(stem) = target_stem {
+        // 3. Stem match: `![[image]]` (no extension) -> `image.png`
+        if let Some(stem) = basalt_types::stem_of(target) {
             if !stem.is_empty() {
-                let mut best: Option<&AssetInfo> = None;
-                for asset in self.assets.values() {
-                    let file_stem = basalt_types::stem_of(&asset.file_name).unwrap_or("");
-                    if file_stem.eq_ignore_ascii_case(stem) {
-                        let better = match best {
-                            None => true,
-                            Some(cur) => {
-                                asset.path.len() < cur.path.len()
-                                    || (asset.path.len() == cur.path.len() && asset.path < cur.path)
+                let stem_lower = stem.to_ascii_lowercase();
+                if let Some(candidates) = self.stem_lookup.get(&stem_lower) {
+                    if !candidates.is_empty() {
+                        if let Some(dir) = source_dir {
+                            let dir_prefix = dir.trim_matches('/');
+                            if !dir_prefix.is_empty() {
+                                if let Some(path) = candidates.iter().find(|p| {
+                                    p.strip_prefix(dir_prefix)
+                                        .map(|rem| rem.starts_with('/') && !rem[1..].contains('/'))
+                                        .unwrap_or(false)
+                                }) {
+                                    if let Some(asset) = self.assets.get(path) {
+                                        return Some(asset);
+                                    }
+                                }
                             }
-                        };
-                        if better {
-                            best = Some(asset);
+                        }
+                        if let Some(asset) = self.assets.get(&candidates[0]) {
+                            return Some(asset);
                         }
                     }
-                }
-                if best.is_some() {
-                    return best;
                 }
             }
         }
 
         None
+    }
+
+    /// Resolve a wikilink/embed target string to an asset in the index.
+    pub fn resolve_asset(&self, target: &str) -> Option<&AssetInfo> {
+        self.resolve_asset_scoped(target, None)
     }
 }
 

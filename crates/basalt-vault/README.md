@@ -26,7 +26,7 @@ crate.
 | -------------- | -------------------------------------------------------------------------- |
 | `vault`        | `Vault { arena: StringArena, graph: NoteGraph, asset_index: AssetIndex }` — note repository |
 | `indexer`      | `prepare_note_batch` (fused parallel read+extract kernel), `index_directory`, `incremental_reindex`, `PreparedNote` |
-| `db`           | `VaultDb` (redb: note metadata, mtimes, forward/back edges, tag docs) — `open_or_create`, `upsert_note`, `batch_upsert_notes`, `get_local_graph` (ADR-052) |
+| `db`           | `VaultDb` (redb: note metadata, mtimes, frontmatter string pool) — `open_or_create`, `populate_vault`, `persist_vault`, `upsert_note`, `batch_upsert_notes`, `delete_notes` |
 | `watcher`      | `VaultWatcher::watch(...)` — notify-based, debounced on 100ms of silence   |
 | `tree`         | `build_flat_tree`, `fast_scan_flat_tree`, `FlatTreeNode`, `NodeKind`       |
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
@@ -51,9 +51,8 @@ crate.
 - **`VaultDb`** — `is_valid_database(path)` / `open_or_create(path)`; an
   embedded ACID `redb` store keyed by path: `get_note_metadata`,
   `populate_vault` (boot hydration), `persist_vault`, `upsert_note`,
-  `batch_upsert_notes`, `delete_notes`, `get_forward_links` / `get_backlinks` /
-  `get_notes_with_tag` / `get_all_edges`, `get_mtime` / `get_all_mtimes`, and
-  `get_local_graph` (1-hop / 2-hop neighborhood in <0.05 ms) (ADR-052).
+  `batch_upsert_notes`, `delete_notes`, and `get_mtime` / `get_all_mtimes`.
+  Graph edges and tags are hydrated directly into in-memory `Vault`.
   Incompatible cache versions are discarded and rebuilt from vault files; note content is untouched.
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after

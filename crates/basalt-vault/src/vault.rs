@@ -44,6 +44,8 @@ pub struct Vault {
     pub(crate) frontmatter_pool: FrontmatterPool,
     #[serde(default)]
     metadata: HashMap<NodeId, FileMetadata>,
+    #[serde(default)]
+    mtimes: HashMap<NodeId, u64>,
 }
 
 impl Vault {
@@ -54,10 +56,10 @@ impl Vault {
             asset_index: AssetIndex::new(),
             frontmatter_pool: FrontmatterPool::new(),
             metadata: HashMap::new(),
+            mtimes: HashMap::new(),
             graph_revision: 0,
         }
     }
-
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
             blob.as_slice(),
@@ -93,12 +95,22 @@ impl Vault {
         self.asset_index.remove_note_references(path);
         if let Some(id) = self.arena.get_id(path) {
             self.metadata.remove(&id);
+            self.mtimes.remove(&id);
         }
         self.graph.remove_note(path, &mut self.arena);
         self.graph_revision = self.graph_revision.wrapping_add(1);
     }
 
-    /// Revisions of note graph data and indexed assets used by graph snapshots.
+    pub fn get_mtime(&self, path: &str) -> Option<u64> {
+        self.arena
+            .get_id(path)
+            .and_then(|id| self.mtimes.get(&id).copied())
+    }
+
+    pub fn set_mtime(&mut self, path: &str, mtime: u64) {
+        let id = self.arena.get_or_insert(path);
+        self.mtimes.insert(id, mtime);
+    }
     pub fn graph_revision(&self) -> VaultGraphRevision {
         VaultGraphRevision {
             note_revision: self.graph_revision,
