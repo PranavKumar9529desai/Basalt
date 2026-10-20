@@ -113,6 +113,13 @@ describe("useViewServices - resolveAsset", () => {
       "asset://localhost//home/user/vault/duplicate.png",
     );
   });
+  it("falls back to direct vault path when target media file is unindexed", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("missing.png")).toBe(
+      "asset://localhost//home/user/vault/missing.png",
+    );
+  });
 
   it("rejects path traversal attempts", () => {
     const ws = createMockAppContext({ treeNodes });

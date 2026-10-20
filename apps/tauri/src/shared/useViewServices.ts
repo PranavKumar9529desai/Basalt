@@ -8,7 +8,7 @@ import {
   type ExtensionSpec,
 } from "../features/editor";
 import { commandService } from "@workspace/commands";
-import { classifyMediaExtension, extensionOf } from "@workspace/ui";
+import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
 
 import { resolveViewType } from "./resolveViewType";
 import { usePluginsStore, pluginEventBus } from "../features/plugins";
@@ -30,26 +30,25 @@ function stemMatch(
   const wanted = stem.toLowerCase();
   let exactMatch: FlatTreeNode | null = null;
   let exactCount = 0;
-  let stemMatch: FlatTreeNode | null = null;
+  let matchedByStem: FlatTreeNode | null = null;
   let stemCount = 0;
 
   for (const node of treeNodes) {
     if (node.kind !== "file") continue;
-    const dot = node.name.lastIndexOf(".");
-    const nodeStem = dot > 0 ? node.name.slice(0, dot) : node.name;
+    const nodeStem = stemOf(node.name);
 
     if (node.name.toLowerCase() === wanted) {
       exactMatch = node;
       exactCount++;
     } else if (nodeStem.toLowerCase() === wanted) {
-      stemMatch = node;
+      matchedByStem = node;
       stemCount++;
     }
   }
 
   if (exactCount === 1) return exactMatch;
   if (exactCount > 1) return null;
-  if (stemCount === 1) return stemMatch;
+  if (stemCount === 1) return matchedByStem;
   return null;
 }
 
