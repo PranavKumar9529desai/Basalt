@@ -54,8 +54,6 @@ pub(super) struct QuadTree {
     reorder: Vec<usize>,
     /// Reusable BFS traversal order.
     order: Vec<usize>,
-    /// Reusable BFS queue.
-    queue: std::collections::VecDeque<usize>,
 }
 
 impl QuadTree {
@@ -66,7 +64,6 @@ impl QuadTree {
             quads: Vec::with_capacity(n * 2),
             reorder: Vec::new(),
             order: Vec::new(),
-            queue: std::collections::VecDeque::new(),
         }
     }
 
@@ -223,19 +220,20 @@ impl QuadTree {
         self.reorder.clear();
         self.reorder.resize(count, UNPLACED);
         self.order.clear();
-        self.queue.clear();
-        self.queue.push_back(0);
-
-        while let Some(old) = self.queue.pop_front() {
+        self.order.push(0);
+        let mut head = 0;
+        let mut next_index = 0;
+        while head < self.order.len() {
+            let old = self.order[head];
+            head += 1;
             if self.reorder[old] != UNPLACED {
                 continue;
             }
-            let ni = self.order.len();
-            self.reorder[old] = ni;
-            self.order.push(old);
+            self.reorder[old] = next_index;
+            next_index += 1;
             for &c in &self.build_quads[old].children {
                 if c != EMPTY {
-                    self.queue.push_back(c as usize);
+                    self.order.push(c as usize);
                 }
             }
         }
@@ -307,8 +305,8 @@ impl QuadTree {
                 let inv_d2 = repulsion * q.mass / dist2.max(1.0);
                 fx += inv_d2 * dx;
                 fy += inv_d2 * dy;
-                let dist = dist2.sqrt();
-                if is_leaf && dist < 60.0 {
+                if is_leaf && dist2 < 3600.0 {
+                    let dist = dist2.sqrt();
                     let overlap = (60.0 - dist) / dist;
                     fx += dx * overlap * 8.0;
                     fy += dy * overlap * 8.0;

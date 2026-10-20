@@ -33,21 +33,48 @@ impl LayoutGraph {
         ids.sort_unstable();
         ids.dedup();
 
-        let remap: HashMap<NodeId, u32> = ids
-            .iter()
-            .enumerate()
-            .map(|(i, id)| (*id, i as u32))
-            .collect();
-
         let mut degree = vec![0u32; ids.len()];
-        let mut edges = Vec::new();
-        for (src, targets) in g.iter_forward_links() {
-            let u = remap[&src];
-            for t in targets {
-                if let Some(&v) = remap.get(t) {
-                    edges.push((u, v));
-                    degree[u as usize] += 1;
-                    degree[v as usize] += 1;
+        let edge_capacity = g
+            .iter_forward_links()
+            .map(|(_, targets)| targets.len())
+            .sum();
+        let mut edges = Vec::with_capacity(edge_capacity);
+        let max_id = ids.last().map_or(0, |id| id.0 as usize);
+
+        if !ids.is_empty() && max_id < ids.len().saturating_mul(4) {
+            let mut remap = vec![u32::MAX; max_id + 1];
+            for (dense_id, id) in ids.iter().enumerate() {
+                remap[id.0 as usize] = dense_id as u32;
+            }
+            for (src, targets) in g.iter_forward_links() {
+                let u = remap[src.0 as usize];
+                for target in targets {
+                    let Some(&v) = remap.get(target.0 as usize) else {
+                        continue;
+                    };
+                    if v != u32::MAX {
+                        edges.push((u, v));
+                        degree[u as usize] += 1;
+                        degree[v as usize] += 1;
+                    }
+                }
+            }
+        } else {
+            let remap: HashMap<NodeId, u32> = ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (*id, i as u32))
+                .collect();
+            for (src, targets) in g.iter_forward_links() {
+                let Some(&u) = remap.get(&src) else {
+                    continue;
+                };
+                for target in targets {
+                    if let Some(&v) = remap.get(target) {
+                        edges.push((u, v));
+                        degree[u as usize] += 1;
+                        degree[v as usize] += 1;
+                    }
                 }
             }
         }

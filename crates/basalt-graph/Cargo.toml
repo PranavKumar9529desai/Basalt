@@ -7,10 +7,12 @@ edition = "2021"
 basalt-types = { path = "../basalt-types" }
 serde = { version = "1", features = ["derive"] }
 smallvec = { version = "1.16", features = ["serde"] }
+hashbrown = "0.15"
 
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
+serde_json = "1"
 
 [[bench]]
 name = "graph_insert"

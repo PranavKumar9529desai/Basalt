@@ -6,7 +6,7 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Through
 fn bench_arena_growth(c: &mut Criterion) {
     let mut group = c.benchmark_group("arena_growth");
 
-    for size in [1000usize, 5000, 10_000] {
+    for size in [1000usize, 5000, 10_000, 25_000] {
         group.throughput(Throughput::Elements(size as u64));
         group.bench_with_input(BenchmarkId::new("insert", size), &size, |b, &s| {
             b.iter(|| {

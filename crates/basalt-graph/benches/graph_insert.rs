@@ -18,7 +18,7 @@ fn make_metadata(index: usize, total: usize) -> FileMetadata {
 fn bench_graph_insert(c: &mut Criterion) {
     let mut group = c.benchmark_group("graph_insert");
 
-    for size in [1000usize, 5000] {
+    for size in [1000usize, 5000, 25_000] {
         let mut arena = StringArena::new();
         let mut graph = NoteGraph::new();
         let docs: Vec<_> = (0..size)

@@ -5,9 +5,10 @@ intern strings (`StringArena`), and a Barnes-Hut force-directed physics
 simulation (`ForceGraph` / `LayoutGraph`) that remaps the sparse graph to
 flat `f32` position arrays for zero-copy rendering.
 
-Depends on `basalt-types`, `serde`, and `smallvec`. Pure native logic (no wasm on its own) — it is
-compiled to wasm when consumed through the `graph-wasm` bridge. Backs the
-≥25k-node perf gate (ADR-014).
+Depends on `basalt-types`, `hashbrown`, `serde`, and `smallvec`. Pure native
+logic (no wasm on its own) — it is compiled to wasm through the `graph-wasm`
+bridge. Backs the ≥25k-node perf gate (ADR-014); default Barnes-Hut `theta` is
+`2.0` to meet that gate.
 
 ## Modules
 

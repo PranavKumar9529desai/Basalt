@@ -38,6 +38,47 @@ fn layout_graph_remaps_dense_and_preserves_edges() {
 }
 
 #[test]
+fn layout_graph_remaps_sparse_ids_after_removal() {
+    let mut graph = crate::graph::NoteGraph::new();
+    let mut arena = StringArena::new();
+    graph.add_note("removed.md", &FileMetadata::new(), &mut arena);
+    graph.remove_note("removed.md", &mut arena);
+
+    let linked = FileMetadata {
+        links: vec!["target.md".into()].into(),
+        ..FileMetadata::new()
+    };
+    graph.add_note("source.md", &linked, &mut arena);
+
+    let layout = LayoutGraph::from_note_graph(&graph);
+    assert_eq!(layout.node_count, 2);
+    assert_eq!(layout.edges, vec![(0, 1)]);
+}
+
+#[test]
+fn layout_graph_handles_empty_graph() {
+    let layout = LayoutGraph::from_note_graph(&crate::graph::NoteGraph::new());
+    assert_eq!(layout.node_count, 0);
+    assert!(layout.edges.is_empty());
+}
+
+#[test]
+fn layout_graph_falls_back_for_highly_sparse_ids() {
+    let mut graph = crate::graph::NoteGraph::new();
+    let mut arena = StringArena::new();
+    for i in 0..10 {
+        graph.add_note(&format!("note-{i}.md"), &FileMetadata::new(), &mut arena);
+    }
+    for i in 0..9 {
+        graph.remove_note(&format!("note-{i}.md"), &mut arena);
+    }
+
+    let layout = LayoutGraph::from_note_graph(&graph);
+    assert_eq!(layout.node_count, 1);
+    assert!(layout.edges.is_empty());
+}
+
+#[test]
 fn graph_stays_finite_and_bounded() {
     let g = synthetic_graph(500, 3);
     let lg = LayoutGraph::from_note_graph(&g);
@@ -86,4 +127,9 @@ fn layout_graph_tags_marked_as_tag_nodes() {
     assert_eq!(lg.node_count, 3);
     assert!(lg.node_types.contains(&1), "expected a tag node");
     assert!(lg.node_types.contains(&0), "expected a note node");
+}
+
+#[test]
+fn default_theta_matches_large_graph_frame_budget_configuration() {
+    assert_eq!(GraphParams::default().theta, 2.0);
 }
