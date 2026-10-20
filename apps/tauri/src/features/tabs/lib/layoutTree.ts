@@ -216,6 +216,7 @@ export function splitLeaf(
   if (root.type === "leaf") {
     if (root.id !== targetId) return { root, newLeafId: targetId };
     const newLeaf = createLeaf(newTabIds);
+    newLeaf.tabGroup.isStacked = root.tabGroup.isStacked;
     const split = createSplit(direction, root, newLeaf);
     // createSplit orders [existing, new]; "before" drag directions (left/top)
     // need [new, existing]. Each child carries its own size, so a plain swap

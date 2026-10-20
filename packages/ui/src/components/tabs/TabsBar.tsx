@@ -28,6 +28,8 @@ export interface TabsBarProps {
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
   className?: string;
+  isStacked?: boolean;
+  onToggleStacked?: () => void;
 }
 
 // TabItemCell wraps TabItem with a stable elementRef callback so that
@@ -106,6 +108,8 @@ export function TabsBar({
   leftSlot,
   rightSlot,
   className,
+  isStacked,
+  onToggleStacked,
 }: TabsBarProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -198,7 +202,10 @@ export function TabsBar({
       {/* Tab strip — overflow hidden keeps every tab inside one row */}
       <div
         ref={containerRef}
-        className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden"
+        className={cn(
+          "relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden",
+          isStacked && "hidden",
+        )}
       >
         <div className="flex h-full items-end gap-0 px-3">
           {tabs.map((tab, index) => (
@@ -298,6 +305,8 @@ export function TabsBar({
           tabs={tabs}
           visibleTabCount={visibleTabCount}
           onSelectTab={onSelectTab}
+          isStacked={isStacked}
+          onToggleStacked={onToggleStacked}
         />
         {rightSlot ? (
           <>

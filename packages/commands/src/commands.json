@@ -1,5 +1,11 @@
 [
   {
+    "id": "tabs:toggle-stacked",
+    "name": "Toggle stacked tabs",
+    "category": "Tabs",
+    "icon": "IconLayoutColumns"
+  },
+  {
     "id": "app:new-file",
     "name": "Create New Note",
     "category": "File",

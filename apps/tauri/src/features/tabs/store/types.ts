@@ -91,6 +91,9 @@ export interface TabsState {
     direction: "horizontal" | "vertical",
     placement?: "before" | "after",
   ) => void;
+  /** Set a pane's stacked-tabs display mode; omitted pane targets the active pane. */
+  setStackedTabs: (stacked: boolean, paneId?: PaneId) => void;
+  toggleStackedTabs: (paneId?: PaneId) => void;
   /** Repoint open tabs after files/folders moved on disk. Ids are STABLE:
    * only path/title change, so leaf caches keyed by id survive the move
    * and dirty state is preserved. */

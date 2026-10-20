@@ -14,12 +14,16 @@ export interface OverflowMenuProps {
   /** How many tabs are visible in the strip; the rest live in this menu. */
   visibleTabCount: number;
   onSelectTab?: (tabId: string) => void;
+  isStacked?: boolean;
+  onToggleStacked?: () => void;
 }
 
 export function OverflowMenu({
   tabs,
   visibleTabCount,
   onSelectTab,
+  isStacked,
+  onToggleStacked,
 }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
 
@@ -43,6 +47,21 @@ export function OverflowMenu({
         }
       />
       <PopoverContent align="end" sideOffset={4} className="w-72 overflow-hidden rounded-lg p-1">
+        {onToggleStacked && (
+          <div className="border-b border-[var(--sat-layout-border)] p-1 mb-1">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                onToggleStacked();
+                setOpen(false);
+              }}
+              className="w-full justify-start cursor-pointer text-xs"
+            >
+              {isStacked ? "Unstack tabs" : "Stack tabs"}
+            </Button>
+          </div>
+        )}
         {tabs.length > 0 ? tabs.map((tab) => (
           <Button
             key={tab.id}

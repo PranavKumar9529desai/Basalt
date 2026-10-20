@@ -43,17 +43,22 @@ export function TabsBar({
   // per selector call, defeating useSyncExternalStore's snapshot caching and
   // causing an infinite render loop ("Maximum depth reached"). The tab
   // reference list is derived below in a useMemo instead.
-  const { tabIds, tabsRef, activeTabId, storeActivePaneId } = useTabsStore(
+  const { tabIds, tabsRef, activeTabId, isStacked, storeActivePaneId } = useTabsStore(
     useShallow((s) => {
       const leaf = findLeaf(s.root, paneId ?? s.activePaneId);
       return {
         tabIds: leaf?.tabGroup.tabIds ?? [],
         tabsRef: s.tabs,
         activeTabId: leaf?.tabGroup.activeTabId ?? null,
+        isStacked: Boolean(leaf?.tabGroup.isStacked),
         storeActivePaneId: s.activePaneId,
       };
     }),
   );
+  const toggleStackedTabs = useTabsStore((s) => s.toggleStackedTabs);
+  const onToggleStacked = useCallback(() => {
+    toggleStackedTabs(paneId);
+  }, [toggleStackedTabs, paneId]);
   const resolvedPaneId = paneId ?? storeActivePaneId;
   const tabDnD = useTabDnD();
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
@@ -137,6 +142,8 @@ export function TabsBar({
       onTabPointerDown={onTabPointerDown}
       leftSlot={leftSlot}
       rightSlot={rightSlot}
+      isStacked={isStacked}
+      onToggleStacked={onToggleStacked}
     />
   );
 }

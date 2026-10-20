@@ -21,6 +21,12 @@ import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
 import { resolveActiveTab } from "../activeEditor";
 
 commandService.registerCommand(
+  "tabs:toggle-stacked",
+  () => useTabsStore.getState().toggleStackedTabs(),
+  () => Boolean(useTabsStore.getState().root),
+);
+
+commandService.registerCommand(
   "tabs:close-active",
   () => {
     const tab = resolveActiveTab();

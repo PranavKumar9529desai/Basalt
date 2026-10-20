@@ -80,6 +80,19 @@ describe("tabs persistence", () => {
     expect(serialized).toHaveProperty("viewType", "markdown");
   });
 
+  it("persists stacked mode in the layout tree", () => {
+    store.getState().openPinned({ path: "stacked.md" });
+    store.getState().toggleStackedTabs();
+    const snapshot = store.getState().toWorkspaceSnapshot();
+    if (snapshot.version !== 2) throw new Error("Expected v2 workspace snapshot");
+    expect(snapshot.root.type).toBe("leaf");
+    if (snapshot.root.type === "leaf") {
+      expect(snapshot.root.tabGroup.isStacked).toBe(true);
+    }
+    store.getState().reset();
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    expect(activeGroup(store)?.isStacked).toBe(true);
+  });
   it("round-trips: snapshot -> reset -> hydrate restores state", () => {
     const a = store
       .getState()

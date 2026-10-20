@@ -78,6 +78,8 @@ export interface TabGroup {
   tabIds: TabId[];
   activeTabId: TabId | null;
   previewTabId: TabId | null;
+  /** Whether this group uses sliding stacked tabs. */
+  isStacked?: boolean;
 }
 
 export interface SplitNode {
@@ -131,6 +133,8 @@ export interface SerializedTabGroup {
   tabIds: TabId[];
   activeTabId: TabId | null;
   previewTabId: TabId | null;
+  /** Whether this group uses sliding stacked tabs. */
+  isStacked?: boolean;
 }
 
 export interface SerializedSplitNode {

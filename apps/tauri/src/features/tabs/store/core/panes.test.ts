@@ -282,4 +282,16 @@ describe("panes slice", () => {
       }
     });
   });
+  it("keeps stacked mode independent per pane and inherits it on split", () => {
+    const firstTab = store.getState().openPinned({ path: "a.md" });
+    const firstPane = store.getState().activePaneId;
+    store.getState().toggleStackedTabs();
+    store.getState().splitActivePane("horizontal");
+    const leaves = collectLeaves(store.getState().root);
+    expect(leaves.find((leaf) => leaf.id === firstPane)?.tabGroup.isStacked).toBe(true);
+    expect(leaves.find((leaf) => leaf.tabGroup.activeTabId !== firstTab)?.tabGroup.isStacked).toBe(true);
+    const second = leaves.find((leaf) => leaf.id !== firstPane)!;
+    store.getState().setStackedTabs(false, second.id);
+    expect(collectLeaves(store.getState().root).map((leaf) => leaf.tabGroup.isStacked)).toEqual([true, false]);
+  });
 });

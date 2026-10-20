@@ -28,6 +28,8 @@ export interface PanesSlice {
   moveTabWithinPane: TabsState["moveTabWithinPane"];
   moveTabToPane: TabsState["moveTabToPane"];
   moveTabToNewPane: TabsState["moveTabToNewPane"];
+  setStackedTabs: TabsState["setStackedTabs"];
+  toggleStackedTabs: TabsState["toggleStackedTabs"];
   splitActivePane: TabsState["splitActivePane"];
   closePane: TabsState["closePane"];
   activatePane: TabsState["activatePane"];
@@ -38,6 +40,25 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
   set,
   get,
 ) => ({
+  setStackedTabs: (stacked, paneId) => {
+    set((state) => {
+      const targetId = paneId ?? state.activePaneId;
+      const leaf = findLeaf(state.root, targetId);
+      if (!leaf || Boolean(leaf.tabGroup.isStacked) === stacked) return state;
+      return {
+        root: mapLeaf(state.root, targetId, (current) => ({
+          ...current,
+          tabGroup: { ...current.tabGroup, isStacked: stacked },
+        })),
+        persistVersion: state.persistVersion + 1,
+      };
+    });
+  },
+  toggleStackedTabs: (paneId) => {
+    const state = get();
+    const leaf = findLeaf(state.root, paneId ?? state.activePaneId);
+    if (leaf) state.setStackedTabs(!leaf.tabGroup.isStacked, leaf.id);
+  },
   moveTabWithinPane: (fromIndex, toIndex, paneId) => {
     set((state) => {
       const targetId = paneId ?? state.activePaneId;

@@ -85,8 +85,86 @@ export function WorkspaceLayout() {
   }, [activePath]);
   const previewDeps = usePreviewDeps(ws, viewServices);
 
+  const renderTopBar = useCallback(
+    (paneId: string) => (
+      <div className="relative min-w-0 shrink-0">
+        <TabsBar
+          paneId={paneId}
+          onSelectTab={handleTabSelect}
+          onCloseTab={handleTabClose}
+          onPinToggle={handleTabPinToggle}
+          leftSlot={
+            isMacPlatform() && leftCollapsed ? (
+              <div
+                className="w-[34px] shrink-0"
+                data-tauri-drag-region=""
+                aria-hidden="true"
+              />
+            ) : null
+          }
+          rightSlot={
+            <div className="flex items-center">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="sat-ghost"
+                      size="icon"
+                      onClick={() =>
+                        dockSetCollapsed("right", !rightCollapsed)
+                      }
+                      aria-label="Toggle right dock"
+                      aria-pressed={!rightCollapsed}
+                      className="h-8 w-8 self-center"
+                    >
+                      {rightCollapsed ? (
+                        <IconLayoutSidebarRightExpand
+                          size={16}
+                          stroke={1.5}
+                        />
+                      ) : (
+                        <IconLayoutSidebarRightCollapse
+                          size={16}
+                          stroke={1.5}
+                        />
+                      )}
+                    </Button>
+                  }
+                />
+                <TooltipContent side="bottom">
+                  <span>
+                    {rightCollapsed
+                      ? "Expand right dock"
+                      : "Collapse right dock"}
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+              {isWindowsPlatform() && rightCollapsed ? (
+                <div className="w-[138px] shrink-0" aria-hidden="true" />
+              ) : null}
+            </div>
+          }
+        />
+        <HeaderBandRule className="absolute inset-x-0 bottom-0" />
+      </div>
+    ),
+    [
+      handleTabSelect,
+      handleTabClose,
+      handleTabPinToggle,
+      leftCollapsed,
+      rightCollapsed,
+      dockSetCollapsed,
+    ],
+  );
+
   const renderView = useCallback(
     (ctx: ViewRenderContext) => {
+      if (ctx.isStackedHeaderOnly) {
+        return renderTopBar(ctx.paneId);
+      }
+
       const tab = ctx.activeTab;
       if (!tab) return null;
 
@@ -102,63 +180,7 @@ export function WorkspaceLayout() {
 
       return (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="relative min-w-0 shrink-0">
-            <TabsBar
-              paneId={ctx.paneId}
-              onSelectTab={handleTabSelect}
-              onCloseTab={handleTabClose}
-              onPinToggle={handleTabPinToggle}
-              leftSlot={
-                isMacPlatform() && leftCollapsed ? (
-                  <div className="w-[34px] shrink-0" data-tauri-drag-region="" aria-hidden="true" />
-                ) : null
-              }
-              rightSlot={
-                <div className="flex items-center">
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="sat-ghost"
-                          size="icon"
-                          onClick={() =>
-                            dockSetCollapsed("right", !rightCollapsed)
-                          }
-                          aria-label="Toggle right dock"
-                          aria-pressed={!rightCollapsed}
-                          className="h-8 w-8 self-center"
-                        >
-                          {rightCollapsed ? (
-                            <IconLayoutSidebarRightExpand
-                              size={16}
-                              stroke={1.5}
-                            />
-                          ) : (
-                            <IconLayoutSidebarRightCollapse
-                              size={16}
-                              stroke={1.5}
-                            />
-                          )}
-                        </Button>
-                      }
-                    />
-                    <TooltipContent side="bottom">
-                      <span>
-                        {rightCollapsed
-                          ? "Expand right dock"
-                          : "Collapse right dock"}
-                      </span>
-                    </TooltipContent>
-                  </Tooltip>
-                  {isWindowsPlatform() && rightCollapsed ? (
-                    <div className="w-[138px] shrink-0" aria-hidden="true" />
-                  ) : null}
-                </div>
-              }
-            />
-            <HeaderBandRule className="absolute inset-x-0 bottom-0" />
-          </div>
+          {!ctx.isStackedContent && renderTopBar(ctx.paneId)}
           <LeafHeader
             tab={tab}
             canRename={Boolean(activeView?.canRename)}
@@ -216,12 +238,7 @@ export function WorkspaceLayout() {
       viewServices,
       ws.renameNote,
       ws.revealFolder,
-      handleTabSelect,
-      handleTabClose,
-      handleTabPinToggle,
-      leftCollapsed,
-      rightCollapsed,
-      dockSetCollapsed,
+      renderTopBar,
     ],
   );
 

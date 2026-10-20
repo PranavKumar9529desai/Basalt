@@ -1,0 +1,67 @@
+import { Fragment, useRef } from "react";
+import type { ReactNode } from "react";
+import type { PaneId, TabId, TabModel } from "../types";
+import { useSlidingTabs } from "../hooks/useSlidingTabs";
+import { StackedTabSpine } from "./StackedTabSpine";
+
+interface StackedTabsContainerProps {
+  paneId: PaneId;
+  tabIds: TabId[];
+  activeTabId: TabId | null;
+  tabs: Record<TabId, TabModel>;
+  renderTab: (tab: TabModel, activeTabId: TabId | null) => ReactNode;
+  onSelectTab: (tabId: TabId) => void;
+  onCloseTab: (tabId: TabId) => void;
+  header?: ReactNode;
+}
+
+export function StackedTabsContainer({
+  paneId,
+  tabIds,
+  activeTabId,
+  tabs,
+  renderTab,
+  onSelectTab,
+  onCloseTab,
+  header,
+}: StackedTabsContainerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sliding = useSlidingTabs(tabIds, activeTabId, containerRef);
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {header}
+      <div
+        ref={containerRef}
+        className="sat-stacked-tabs-container mod-stacked relative flex flex-row min-h-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden w-full h-full"
+        data-pane-id={paneId}
+        onScroll={sliding.onScroll}
+        onWheel={sliding.onWheel}
+      >
+        {tabIds.map((tabId) => {
+          const tab = tabs[tabId];
+          if (!tab) return null;
+          return (
+            <Fragment key={tabId}>
+              <StackedTabSpine
+                tab={{
+                  id: tab.id,
+                  title: tab.title,
+                  isDirty: tab.isDirty,
+                  isPinned: tab.isPinned,
+                  isActive: tabId === activeTabId,
+                }}
+                paneId={paneId}
+                onSelect={onSelectTab}
+                onClose={onCloseTab}
+              />
+              <div className="sat-stacked-leaf relative h-full shrink-0 [contain:strict] bg-[var(--sat-editor-background)] shadow-[-8px_0_16px_0_rgba(0,0,0,0.08)] [&.is-hidden]:pointer-events-none [&.is-hidden>*]:!hidden" data-stacked-pane="" data-stacked-tab-id={tabId}>
+                {renderTab(tab, activeTabId)}
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -5,12 +5,15 @@ import { useTabsStore } from "../store";
 import { useTabDnD } from "../hooks/useTabDnD";
 import { SplitPane } from "./SplitPane";
 import { EdgeDropZones } from "./EdgeDropZones";
+import { StackedTabsContainer } from "./StackedTabsContainer";
 
 export interface ViewRenderContext {
   paneId: PaneId;
   activeTabId: string | null;
   activeTab: ViewTabInfo | null;
   markTabDirty: (tabId: string, dirty: boolean) => void;
+  isStackedContent?: boolean;
+  isStackedHeaderOnly?: boolean;
 }
 
 export interface PaneRendererProps {
@@ -60,6 +63,10 @@ function LeafPane({
 }) {
   const markTabDirty = useTabsStore((state) => state.markTabDirty);
   const activatePane = useTabsStore((state) => state.activatePane);
+  const activateTab = useTabsStore((state) => state.activateTab);
+  const closeTab = useTabsStore((state) => state.closeTab);
+  const tabs = useTabsStore((state) => state.tabs);
+  const isStacked = Boolean(node.tabGroup.isStacked);
   const activeTabId = node.tabGroup.activeTabId;
   const activeTab = useTabsStore((state) =>
     activeTabId ? (state.tabs[activeTabId] ?? null) : null,
@@ -96,7 +103,34 @@ function LeafPane({
       }}
       onDrop={(e) => tabDnD.handlePaneBodyDrop(node.id, e)}
     >
-      {renderView(ctx)}
+      {isStacked && node.tabGroup.tabIds.length > 0 ? (
+        <StackedTabsContainer
+          paneId={node.id}
+          tabIds={node.tabGroup.tabIds}
+          activeTabId={activeTabId}
+          tabs={tabs}
+          header={renderView({
+            paneId: node.id,
+            activeTabId,
+            activeTab: null,
+            markTabDirty,
+            isStackedHeaderOnly: true,
+          })}
+          renderTab={(tab) =>
+            renderView({
+              paneId: node.id,
+              activeTabId,
+              activeTab: tab,
+              markTabDirty,
+              isStackedContent: true,
+            })
+          }
+          onSelectTab={activateTab}
+          onCloseTab={(id) => closeTab(id, { force: true })}
+        />
+      ) : (
+        renderView(ctx)
+      )}
       <EdgeDropZones paneId={node.id} tabDnD={tabDnD} />
     </section>
   );
