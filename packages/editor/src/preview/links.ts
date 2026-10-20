@@ -56,7 +56,7 @@ export function readingLinkHandler(): Extension {
         const text = wikiLinkTargetAt(view, event) ?? "";
         if (text) {
           const onOpenLink = view.state.facet(openLinkFacet);
-          onOpenLink?.(text);
+          onOpenLink?.(text, { split: event.ctrlKey || event.metaKey });
           return true;
         }
       }

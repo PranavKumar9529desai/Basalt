@@ -19,11 +19,20 @@ const note: FlatTreeNode = {
 };
 
 describe("findLinkTarget", () => {
-  it("prefers folders over notes", () => {
-    expect(findLinkTarget([note, folder], "Active")?.type).toBe("folder");
+  it("prefers notes over folders for standard links", () => {
+    expect(findLinkTarget([note, folder], "Active")?.type).toBe("note");
+    expect(findLinkTarget([note, folder], "Active")?.path).toBe("Active.md");
   });
 
-  it("matches path-qualified links case-insensitively", () => {
+  it("targets folder when trailing slash is present", () => {
+    expect(findLinkTarget([note, folder], "Active/")?.type).toBe("folder");
+    expect(findLinkTarget([note, folder], "Projects/Active/")?.path).toBe(
+      "Projects/Active",
+    );
+  });
+
+  it("falls back to folders when no matching note exists", () => {
+    expect(findLinkTarget([folder], "Active")?.type).toBe("folder");
     expect(findLinkTarget([folder], "projects/active")?.path).toBe(
       "Projects/Active",
     );

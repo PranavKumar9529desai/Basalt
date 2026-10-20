@@ -18,6 +18,8 @@
 import { selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
   IconClipboard,
@@ -48,6 +50,28 @@ import { clipboardService } from "../clipboardService";
 export function getActiveView(): EditorView | null {
   return resolveActiveController()?.getView() ?? null;
 }
+function followLinkUnderCursor(split = false): boolean {
+  const controller = resolveActiveController();
+  const view = controller?.getView();
+  if (!controller || !view) return false;
+  const head = view.state.selection.main.head;
+  const tree =
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000) ??
+    syntaxTree(view.state);
+  let node = tree.resolveInner(head, 1);
+  if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
+    node = node.parent;
+  }
+  if (node.name === "WikiLink") {
+    const text = targetFromWikiLinkNode(view.state, node);
+    if (text) {
+      controller.handleOpenLink(text, { split });
+      return true;
+    }
+  }
+  return false;
+}
+
 
 /** Route the OS clipboard through the CM6 paste pipeline (pasteExtension).
  *  Builds a DataTransfer from the clipboard and dispatches a synthetic paste
@@ -253,6 +277,24 @@ const editorCommands = [
     callback: () => {
       const view = getActiveView();
       if (view) wrapSelection(view, "[", "](url)");
+    },
+  },
+  {
+    id: "editor:follow-link",
+    name: "Follow link under cursor",
+    category: "Editor",
+    icon: <IconLink size={16} />,
+    callback: () => {
+      followLinkUnderCursor(false);
+    },
+  },
+  {
+    id: "editor:open-link-in-new-split",
+    name: "Open link under cursor in new split",
+    category: "Editor",
+    icon: <IconExternalLink size={16} />,
+    callback: () => {
+      followLinkUnderCursor(true);
     },
   },
   {

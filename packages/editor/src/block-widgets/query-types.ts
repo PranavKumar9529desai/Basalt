@@ -19,4 +19,4 @@ export interface QueryResult {
 }
 
 /** Open a note by name (resolved to a path by the feature layer). */
-export type OpenLinkFn = (name: string) => void;
+export type OpenLinkFn = (name: string, options?: { split?: boolean }) => void;

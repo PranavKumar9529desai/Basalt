@@ -248,9 +248,12 @@ export class EditorController {
     });
   }
 
-  handleOpenLink = (linkName: string) => {
-    openLinkedNote(linkName, this.services, (status) =>
-      this.io.setStatus(status),
+  handleOpenLink = (linkName: string, options?: { split?: boolean }) => {
+    openLinkedNote(
+      linkName,
+      this.services,
+      (status) => this.io.setStatus(status),
+      options,
     );
   };
 

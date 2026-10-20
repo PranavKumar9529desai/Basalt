@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "@workspace/editor";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
 import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../activeEditor";
@@ -44,6 +44,8 @@ describe("editor:find / editor:replace", () => {
     editorControllerRegistry.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
   });
 
   it("editor:find opens the search panel on the active editor", () => {
@@ -138,5 +140,49 @@ describe("editor:find / editor:replace", () => {
     expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
 
     innerInput.remove();
+  });
+  it("editor:follow-link triggers handleOpenLink for link under cursor", () => {
+    const handleOpenLink = vi.fn();
+    editorControllerRegistry.unregister("search-test-pane");
+    view.destroy();
+
+    view = mountActiveEditor("check [[MyTargetNote]] here");
+    const fakeController = {
+      getView: () => view,
+      handleOpenLink,
+    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
+    editorControllerRegistry.register("search-test-pane", fakeController);
+
+    view.focus();
+    view.dispatch({ selection: { anchor: 10, head: 10 } });
+    commandService.execute("editor:follow-link");
+    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", { split: false });
+  });
+
+  it("editor:open-link-in-new-split triggers handleOpenLink with split: true", () => {
+    const handleOpenLink = vi.fn();
+    editorControllerRegistry.unregister("search-test-pane");
+    view.destroy();
+
+    view = mountActiveEditor("check [[MyTargetNote]] here");
+    const fakeController = {
+      getView: () => view,
+      handleOpenLink,
+    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
+    editorControllerRegistry.register("search-test-pane", fakeController);
+    view.focus();
+    view.dispatch({ selection: { anchor: 10, head: 10 } });
+    commandService.execute("editor:open-link-in-new-split");
+    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", { split: true });
+  });
+
+  it("keybinding manifest: Alt+Enter → follow-link, CmdOrCtrl+Alt+Enter → split", () => {
+    const follow = keybindingService.bindingForCommand("editor:follow-link");
+    expect(follow?.key).toBe("Alt+Enter");
+    expect(follow?.when).toBe("editorFocused");
+
+    const split = keybindingService.bindingForCommand("editor:open-link-in-new-split");
+    expect(split?.key).toBe("CmdOrCtrl+Alt+Enter");
+    expect(split?.when).toBe("editorFocused");
   });
 });

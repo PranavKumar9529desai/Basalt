@@ -2,6 +2,7 @@ import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { RunQueryFn } from "./block-widgets/dql-types";
 export type { RunQueryFn } from "./block-widgets/dql-types";
+import type { OpenLinkFn } from "./block-widgets/query-types";
 export type { OpenLinkFn } from "./block-widgets/query-types";
 import type {
   RunTasksQueryFn,
@@ -151,7 +152,7 @@ export type OpenExternalLinkFn = (url: string) => void;
 export interface EditorConfig {
   onFetchLinks?: FetchLinksFn;
   onFetchTags?: FetchTagsFn;
-  onOpenLink?: (link: string) => void;
+  onOpenLink?: OpenLinkFn;
   /** Fetch preview text for a note when hovering over a [[WikiLink]]. */
   onFetchPreview?: (target: string) => Promise<string | null>;
   /** Called when a `#tag` pill is clicked — the feature layer opens search

@@ -44,7 +44,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "requestPreviewRebuild",
   "sanitizeHtml",
   "splitLeadingFrontmatter",
-].sort();
+  "targetFromWikiLinkNode",
+ ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {
   it("exports exactly the value surface consumers import", () => {

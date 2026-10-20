@@ -120,14 +120,20 @@ export function targetFromWikiLinkNode(
  * Adds an event listener to the editor that detects clicks on WikiLinks.
  * When a user clicks a WikiLink, it extracts the note name and calls `onOpenLink`.
  */
-export function clickableLinksPlugin(onOpenLink?: (link: string) => void) {
+export function clickableLinksPlugin(
+  onOpenLink?: (link: string, options?: { split?: boolean }) => void,
+) {
   return EditorView.domEventHandlers({
     click(event, view) {
       if (!onOpenLink) return false;
 
-      // ADR-061: Navigation requires primary single-click with collapsed selection
+      // Navigation requires primary click with collapsed selection (detail > 1 is double-click)
       if (event.button !== 0) return false;
       if (!view.state.selection.main.empty || event.detail > 1) return false;
+
+      const target = event.target as HTMLElement | null;
+      if (!target) return false;
+      if (target.closest?.("video, audio, input, textarea")) return false;
 
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos === null) return false;
@@ -143,21 +149,27 @@ export function clickableLinksPlugin(onOpenLink?: (link: string) => void) {
 
       if (node.name === "WikiLink") {
         const isModifier = event.ctrlKey || event.metaKey;
-        const line = view.state.doc.lineAt(pos);
-        const curLine = view.state.doc.lineAt(view.state.selection.main.head);
-        const isActiveLine = line.number === curLine.number;
+        const isRendered = Boolean(target.closest?.(".cm-live-wikilink"));
 
-        // ADR-061: In edit mode (live), raw Markdown link text under an active caret
-        // remains selectable and editable. Direct navigation requires Ctrl/Cmd+Click.
-        if (isActiveLine && !isModifier) {
+        // Live Preview link navigation (Obsidian parity):
+        // - Rendered link (hidden brackets): plain click navigates, modifier navigates in split.
+        // - Raw link (caret inside, brackets visible): plain click allows caret positioning for editing;
+        //   Ctrl/Cmd+Click navigates.
+        if (!isRendered && !isModifier) {
           return false;
         }
 
-        // Slice the `[[`/`]]` off via the syntax span (never plain textContent —
-        // the brackets would leak into the lookup).
-        const text = targetFromWikiLinkNode(view.state, node);
+        // Slice the `[[`/`]]` off via the syntax span
+        let text = targetFromWikiLinkNode(view.state, node);
+        if (!text) {
+          const raw = target.textContent ?? "";
+          text = normalizeWikiLinkTarget(
+            raw.replace(/^\[\[/, "").replace(/\]\]$/, ""),
+          );
+        }
         if (!text) return false;
-        onOpenLink(text);
+
+        onOpenLink(text, { split: isModifier });
         // Prevent default cursor movement if we are actually navigating
         event.preventDefault();
         return true;

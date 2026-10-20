@@ -57,6 +57,8 @@ export { handleTagsInLine } from "./preview/inline-marks";
 
 export { renderModeReading } from "./preview/render-mode";
 
+export { targetFromWikiLinkNode } from "./syntax/wiki-links";
+
 export {
   buildPluginExtensions,
   parsePluginExtension,

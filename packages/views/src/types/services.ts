@@ -25,7 +25,10 @@ export interface ViewLinkTarget {
  */
 export interface ViewServices {
   /** Open a note by path (preview tab) — wikilinks, backlinks, search. */
-  openNote: (path: string) => void;
+  openNote: (
+    path: string,
+    lineOrOptions?: number | { line?: number; split?: boolean },
+  ) => void;
   /** Flip a tab's dirty flag in the tabs store. */
   markTabDirty: (tabId: string, dirty: boolean) => void;
   /** Resolve a link target (note or folder) by name. Folders take precedence. */

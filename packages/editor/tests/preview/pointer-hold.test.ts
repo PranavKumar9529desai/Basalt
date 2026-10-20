@@ -139,6 +139,73 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     view.destroy();
     parent.remove();
   });
+  it("navigates on plain single-click when clicking a rendered wikilink span", () => {
+    const onOpen = vi.fn();
+    const doc = "[[TargetNote]]";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 2, head: 2 },
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableLinksPlugin(onOpen),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    view.posAtCoords = () => 5;
+
+    const linkSpan = document.createElement("span");
+    linkSpan.className = "cm-live-wikilink";
+    linkSpan.textContent = "TargetNote";
+    view.contentDOM.appendChild(linkSpan);
+
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      button: 0,
+      detail: 1,
+    });
+    linkSpan.dispatchEvent(event);
+
+    expect(onOpen).toHaveBeenCalledWith("TargetNote", { split: false });
+    view.destroy();
+    parent.remove();
+  });
+
+  it("navigates with split: true on Ctrl/Cmd+Click", () => {
+    const onOpen = vi.fn();
+    const doc = "[[TargetNote]]";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: 2, head: 2 },
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: basaltMarkdownExtensions }),
+        clickableLinksPlugin(onOpen),
+      ],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    view.posAtCoords = () => 5;
+
+    const linkSpan = document.createElement("span");
+    linkSpan.className = "cm-live-wikilink";
+    linkSpan.textContent = "TargetNote";
+    view.contentDOM.appendChild(linkSpan);
+
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      button: 0,
+      detail: 1,
+      ctrlKey: true,
+    });
+    linkSpan.dispatchEvent(event);
+
+    expect(onOpen).toHaveBeenCalledWith("TargetNote", { split: true });
+    view.destroy();
+    parent.remove();
+  });
+
 
   it("blocks tag navigation when selection is non-empty (Invariant 4)", () => {
     const onOpenTag = vi.fn();

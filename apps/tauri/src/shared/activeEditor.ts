@@ -28,6 +28,7 @@ export function resolveActiveController(): EditorController | null {
 /** The active pane's active tab, or null when there's no open note. */
 export function resolveActiveTab(): TabModel | null {
   const { root, activePaneId, tabs } = useTabsStore.getState();
+  if (!root || !activePaneId) return null;
   const leaf = findLeaf(root, activePaneId);
   if (!leaf) return null;
   const activeTabId = leaf.tabGroup.activeTabId;

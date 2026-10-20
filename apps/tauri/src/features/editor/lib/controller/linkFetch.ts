@@ -5,6 +5,7 @@ export function openLinkedNote(
   linkName: string,
   services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
   setStatus: (status: string | null) => void,
+  options?: { split?: boolean },
 ): void {
   const target = services.findLinkTarget(linkName);
   if (!target) {
@@ -12,7 +13,7 @@ export function openLinkedNote(
     return;
   }
   if (target.type === "folder") services.revealFolder(target.path);
-  else services.openNote(target.path);
+  else services.openNote(target.path, options);
 }
 
 /** Open an external http(s) link in the system browser (Tauri opener plugin) —
