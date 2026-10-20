@@ -7,7 +7,7 @@
  * is delegated to DockTab so sibling updates don't rerender expensive views.
  */
 import { viewRegistry, type ViewSide } from "@workspace/views";
-import { DockGroupStrip, DockToggleButton } from "@workspace/ui/components/dock";
+import { DockGroupStrip } from "@workspace/ui/components/dock";
 import type {
   DockGroupTabItem,
   DockTabMenuEntry,
@@ -40,7 +40,7 @@ export function DockGroup({
   const dockSplitGroup = useTabsStore((s) => s.dockSplitGroup);
   const dockMergeTab = useTabsStore((s) => s.dockMergeTab);
   const dockOpenInPane = useTabsStore((s) => s.dockOpenInPane);
-  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+
   if (group.tabIds.length === 0) return null;
 
   const groupLabel = (g: DockGroupState): string => {
@@ -124,19 +124,14 @@ export function DockGroup({
   const ActiveActions = activeView?.headerActions;
 
   const isTopRightGroup =
-    side === "right" && dock.groups.indexOf(group) === 0;
+    side === "right" &&
+    dock.groups.indexOf(group) === 0 &&
+    isWindowsPlatform();
 
   const stripActions = (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center">
       {ActiveActions ? <ActiveActions /> : null}
       {isTopRightGroup ? (
-        <DockToggleButton
-          side="right"
-          collapsed={false}
-          onToggle={() => dockSetCollapsed("right", true)}
-        />
-      ) : null}
-      {isTopRightGroup && isWindowsPlatform() ? (
         <div className="w-[138px] shrink-0" aria-hidden="true" />
       ) : null}
     </div>

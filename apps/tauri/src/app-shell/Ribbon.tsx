@@ -3,6 +3,8 @@ import {
   IconCalendarMonth,
   IconLayoutBoardSplit,
   IconLayoutKanban,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconLink,
   IconPencil,
   IconPlug,
@@ -12,7 +14,6 @@ import {
   IconTag,
   IconTemplate,
 } from "@tabler/icons-react";
-import { DockToggleIcon } from "@workspace/ui/components/dock";
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
@@ -40,14 +41,14 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const openGraph = useTabsStore((s) => s.openView);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
 
-  const DockIcon = (
-    <DockToggleIcon side="left" collapsed={!dockOpen} className="h-5 w-5" />
-  );
+  const DockToggleIcon = dockOpen
+    ? IconLayoutSidebarLeftCollapse
+    : IconLayoutSidebarLeftExpand;
 
   const topItems = [
     {
       id: "file-tree",
-      icon: DockIcon,
+      icon: <DockToggleIcon size={20} stroke={1.5} />,
       label: dockOpen ? "Collapse file tree" : "Expand file tree",
       onClick: onToggleDock,
     },

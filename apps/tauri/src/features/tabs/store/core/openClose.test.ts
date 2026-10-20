@@ -202,20 +202,4 @@ describe("openClose slice", () => {
     expect(leaf?.tabGroup.tabIds).toContain(id);
     expect(leaf?.tabGroup.activeTabId).toBe(id);
   });
-
-  it("closeAllTabs preserves dirty tabs and closes clean unpinned tabs", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
-    const b = store.getState().openInPreview({ path: "b.md" });
-    const c = store.getState().openPinned({ path: "c.md" });
-    store.getState().unpinTab(c);
-    store.getState().markTabDirty(b, true);
-
-    store.getState().closeAllTabs();
-
-    const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toEqual([a, b]);
-    expect(leaf?.tabGroup.activeTabId).toBe(b);
-    expect(store.getState().tabs[b]?.isDirty).toBe(true);
-    expect(store.getState().tabs[c]).toBeUndefined();
-  });
 });

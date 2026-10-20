@@ -66,7 +66,6 @@ export interface TabsState {
   closeTab: (tabId: TabId, options?: CloseTabOptions) => void;
   closeOtherTabs: (tabId: TabId) => void;
   closeTabsToRight: (tabId: TabId) => void;
-  closeAllTabs: (paneId?: PaneId) => void;
   /** Reorder tabs within a pane's group (`paneId` defaults to the active pane). */
   moveTabWithinPane: (
     fromIndex: number,
