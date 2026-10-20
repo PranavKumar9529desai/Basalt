@@ -98,20 +98,25 @@ End-to-end breakdown: read IPC + parse + mount + CM setDoc + first paint.
 
 ## 8. Boot & TTI (`tti-report.md`)
 
-Target: < 800ms TTI (AGENTS.md)
+Target: < 800ms TTI (AGENTS.md)  
+Latest run: `2026-10-20T12:17:36.327Z` (ADR-081 Zero-Leak Entry & Early Zero-Wait IPC)  
+Environment: Linux x86_64, Chrome/152.0.0.0 (Tauri CEF runtime), 900 notes
 
-| Phase / Metric | Duration (ms) |
-|---|---|
-| Rust boot total | 44.32 |
-| Rust workspace DB open | 22.87 |
-| Rust cache header check | 21.11 |
-| Webview nav → JS entry (bundle fetch + eval) | 222.60 |
-| React boot resolved → Shell committed | 150.70 |
-| Window: Shell committed → first painted frame | 1,498.30 |
-| Loader visible: splash → painted | 1,958.50 |
-| **TTI (webview): nav start → painted** | **2,092.60** |
-| **TTI (process est.): spawn → painted** | **2,994.70** |
-
+| Phase / Metric | Historical (Oct 14) | Pre-Opt Baseline (Oct 20) | Optimized (ADR-081) | Delta vs Baseline |
+|---|---|---|---|---|
+| Rust boot total | 44.32 ms | 76.90 ms | 347.05 ms | +270.15 ms (vault DB check) |
+| Rust workspace DB open | 22.87 ms | — | 220.25 ms | — |
+| Rust cache header check | 21.11 ms | — | 126.20 ms | — |
+| **`invoke("boot")` IPC round-trip** | — | **79.70 ms** | **1.30 ms** | **-78.40 ms (-98.4%)** |
+| Webview nav → JS entry (fetch + eval) | 222.60 ms | 160.70 ms | 314.60 ms | +153.90 ms (debug unbundled assets) |
+| React boot resolved → Shell committed | 150.70 ms | 131.50 ms | 143.50 ms | +12.00 ms (includes CSS parse wait) |
+| Window: Shell committed → first painted frame | 1,498.30 ms | 34.10 ms | 33.20 ms | -0.90 ms |
+| **Frame 1 $\to$ 2 inter-arrival** | — | **45.00 ms** | **15.60 ms** | **-29.40 ms (-65.3%)** (60fps) |
+| **Frame 2 $\to$ 3 inter-arrival** | — | **267.00 ms** | **16.70 ms** | **-250.30 ms (-93.7%)** (60fps) |
+| Frame 3 $\to$ 4 inter-arrival (editor mount) | — | 27.60 ms | 190.20 ms | +162.60 ms (isolated editor commit) |
+| Loader visible: splash → painted | 1,958.50 ms | 436.30 ms | 518.20 ms | +81.90 ms |
+| **TTI (webview): nav start → painted** | **2,092.60 ms** | **570.20 ms** | **650.10 ms** | +79.90 ms |
+| **TTI (process est.): spawn → painted** | **2,994.70 ms** | **1,096.30 ms** | **723.00 ms** | **-373.30 ms (-34.0%)** (Target Met) |
 ---
 
 ## 9. Main-Thread Watchdog (`watchdog-report.md`)
