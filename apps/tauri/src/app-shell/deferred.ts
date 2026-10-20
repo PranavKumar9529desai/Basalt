@@ -37,6 +37,6 @@ export function scheduleDeferredPreloads(): void {
   };
 
   if (typeof window !== "undefined") {
-    setTimeout(run, 150);
+    setTimeout(run, 800);
   }
 }
