@@ -40,7 +40,7 @@ pub async fn get_graph_impl(
                 .cached_tree(&tree_cache, &vault)
                 .filter(|(tree_revision, _)| *tree_revision == revision.tree_revision)
                 .and_then(|(_, bytes)| basalt_vault::decode_flat_tree_binary(&bytes))
-                .unwrap_or_else(|| basalt_vault::build_flat_tree(&vault, &session.path));
+                .unwrap_or_else(|| basalt_vault::build_flat_tree_warm(&vault, &session.path));
             let snapshot = basalt_vault::build_graph_snapshot(&vault, &session.path, &flat_tree)?;
             (snapshot, revision)
         };

@@ -72,7 +72,7 @@ pub(super) fn spawn_background_cache_load(
                     let (tree, graph_revision) = {
                         let vault = session.vault.read();
                         (
-                            basalt_vault::build_flat_tree(&vault, Path::new(&vault_path)),
+                            basalt_vault::build_flat_tree_warm(&vault, Path::new(&vault_path)),
                             vault.graph_revision(),
                         )
                     };

@@ -88,6 +88,8 @@ struct WatcherContext {
 struct ClassifiedBatch {
     upsert_paths: Vec<String>,
     removals: Vec<String>,
+    asset_upserts: Vec<(String, PathBuf)>,
+    asset_removals: Vec<String>,
     plugin_events: Vec<(String, String)>,
     file_change_events: Vec<FileChangeEvent>,
     needs_tree_refresh: bool,
@@ -99,6 +101,8 @@ fn classify_batch_paths(
 ) -> ClassifiedBatch {
     let mut upsert_paths = Vec::new();
     let mut removals = Vec::new();
+    let mut asset_upserts = Vec::new();
+    let mut asset_removals = Vec::new();
     let mut plugin_events = Vec::new();
     let mut file_change_events = Vec::new();
     let mut needs_tree_refresh = false;
@@ -123,6 +127,10 @@ fn classify_batch_paths(
             } else {
                 removals.push(path_str.to_string());
             }
+        } else if exists {
+            asset_upserts.push((path_str.to_string(), abs_path));
+        } else {
+            asset_removals.push(path_str.to_string());
         }
 
         let kind = if exists {
@@ -154,6 +162,8 @@ fn classify_batch_paths(
     ClassifiedBatch {
         upsert_paths,
         removals,
+        asset_upserts,
+        asset_removals,
         plugin_events,
         file_change_events,
         needs_tree_refresh,
@@ -169,7 +179,10 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         Vec::new()
     };
 
-    if !prepared_notes.is_empty() || !classified.removals.is_empty() {
+    let has_notes = !prepared_notes.is_empty() || !classified.removals.is_empty();
+    let has_assets = !classified.asset_upserts.is_empty() || !classified.asset_removals.is_empty();
+
+    if has_notes || has_assets {
         {
             let mut vault = ctx.write_state.vault.write();
             for note in &prepared_notes {
@@ -180,26 +193,41 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                         vault.frontmatter_pool_mut(),
                     ));
                 }
+                if note.mtime.is_some() || note.ctime.is_some() {
+                    vault.set_timestamps(&note.path, note.mtime, note.ctime);
+                }
                 vault.add_note_metadata(&note.path, meta);
+            }
+            for (_rel_path, abs_path) in &classified.asset_upserts {
+                if let Some(info) =
+                    basalt_vault::build_asset_info(abs_path, &ctx.write_state.vault_path)
+                {
+                    vault.asset_index.upsert(info);
+                }
             }
             for path in &classified.removals {
                 vault.remove_note(path);
             }
+            for path in &classified.asset_removals {
+                vault.asset_index.remove(path);
+            }
         }
-        let mut guard = ctx.write_state.search.write();
-        if let Some(search) = &mut *guard {
-            for note in &prepared_notes {
-                let _ = search.update_document(&note.path, &note.content, &note.tags);
+        if has_notes {
+            let mut guard = ctx.write_state.search.write();
+            if let Some(search) = &mut *guard {
+                for note in &prepared_notes {
+                    let _ = search.update_document(&note.path, &note.content, &note.tags);
+                }
+                for path in &classified.removals {
+                    let _ = search.remove_document(path);
+                }
+                let _ = search.flush_if_due();
             }
-            for path in &classified.removals {
-                let _ = search.remove_document(path);
-            }
-            let _ = search.flush_if_due();
         }
     }
 
     // Atomically commit all upserts and deletions to VaultDb in exactly 1 write transaction / 1 fsync.
-    if !prepared_notes.is_empty() || !classified.removals.is_empty() {
+    if has_notes {
         let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
             &ctx.write_state.vault_db,
             &ctx.write_state.app_handle,
@@ -207,19 +235,26 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         );
         if let Some(db) = &db_opt {
             let vault = ctx.write_state.vault.read();
-            let batch_tuples: Vec<(&str, u64, &FileMetadata)> = prepared_notes
+            let batch_tuples: Vec<(&str, u64, Option<u64>, &FileMetadata)> = prepared_notes
                 .iter()
                 .filter_map(|note| {
                     let meta = vault.metadata(&note.path)?;
-                    let abs = ctx.write_state.vault_path.join(&note.path);
-                    let mtime = basalt_types::mtime_secs(&abs).unwrap_or(0);
-                    Some((note.path.as_str(), mtime, meta))
+                    let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(&note.path) {
+                        (m.unwrap_or(0), c)
+                    } else {
+                        let abs = ctx.write_state.vault_path.join(&note.path);
+                        let (m, c) = basalt_vault::tree::path_timestamps(&abs);
+                        (m.unwrap_or(0), c)
+                    };
+                    Some((note.path.as_str(), mtime, ctime, meta))
                 })
                 .collect();
             let refs: Vec<&str> = classified.removals.iter().map(String::as_str).collect();
-            if let Err(e) =
-                db.apply_batch_changes(&batch_tuples, &refs, Some(vault.frontmatter_pool()))
-            {
+            if let Err(e) = db.apply_batch_changes_with_ctimes(
+                &batch_tuples,
+                &refs,
+                Some(vault.frontmatter_pool()),
+            ) {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
             }
         }

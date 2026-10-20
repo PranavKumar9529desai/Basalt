@@ -115,7 +115,7 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         let vault = session.vault.read();
         if vault.note_count() > 0 {
             Some((
-                basalt_vault::build_flat_tree(&vault, std::path::Path::new(vault_path)),
+                basalt_vault::build_flat_tree_warm(&vault, std::path::Path::new(vault_path)),
                 vault.graph_revision(),
             ))
         } else {

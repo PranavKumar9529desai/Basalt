@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::Vault;
-use basalt_types::{is_searchable_path, VaultPath};
+use basalt_types::VaultPath;
 
 /// Whether a notify event kind can change vault contents. Everything else
 /// — access reads, attribute churn, metadata-only updates — is noise that
@@ -127,7 +127,7 @@ impl VaultWatcher {
     {
         let mut changed: Vec<(PathBuf, bool)> = Vec::with_capacity(files.len());
         {
-            let mut vault = vault_arc.write();
+            let vault = vault_arc.read();
 
             for path in files {
                 let Ok(relative) = VaultPath::from_fs_path(base_path, &path) else {
@@ -136,21 +136,8 @@ impl VaultWatcher {
                 let key = relative.as_str();
                 let was_indexed =
                     vault.arena.get_id(key).is_some() || vault.asset_index.get(key).is_some();
-
-                if path.exists() {
-                    if is_searchable_path(&path) {
-                        if let Ok(content) = std::fs::read_to_string(&path) {
-                            vault.add_note(key, &content);
-                        }
-                    } else if let Some(info) = crate::build_asset_info(&path, base_path) {
-                        vault.asset_index.upsert(info);
-                    }
-                } else {
-                    vault.remove_note(key);
-                    vault.asset_index.remove(key);
-                }
                 let needs_refresh = needs_tree_refresh(was_indexed, path.exists());
-                changed.push((PathBuf::from(relative.as_str()), needs_refresh));
+                changed.push((PathBuf::from(key), needs_refresh));
             }
         }
 
@@ -245,9 +232,8 @@ mod tests {
         // window) still triggers a refresh — the tree may never have shown it.
         assert!(needs_tree_refresh(false, false));
     }
-
     #[test]
-    fn process_files_indexes_and_emits_vault_relative_paths() {
+    fn process_files_emits_vault_relative_paths() {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(root.path().join("notes")).unwrap();
         std::fs::write(root.path().join("notes/a.md"), "# A").unwrap();
@@ -260,13 +246,11 @@ mod tests {
             &vault,
             &move |batch| {
                 if let Ok(mut lock) = emitted_clone.lock() {
-                    lock.extend(batch.iter().map(|(path, _)| path.clone()));
+                    lock.extend(batch.iter().map(|(path, refresh)| (path.clone(), *refresh)));
                 }
             },
         );
-        let indexed = vault.read().note_paths();
-        assert_eq!(indexed, vec!["notes/a.md"]);
         let recorded = emitted.lock().map(|l| l.clone()).unwrap_or_default();
-        assert_eq!(recorded, vec![PathBuf::from("notes/a.md")]);
+        assert_eq!(recorded, vec![(PathBuf::from("notes/a.md"), true)]);
     }
 }

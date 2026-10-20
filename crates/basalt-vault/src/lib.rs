@@ -22,8 +22,8 @@ pub use snapshot::{
     GraphSnapshotError,
 };
 pub use tree::{
-    build_flat_tree, decode_flat_tree_binary, encode_flat_tree_binary, fast_scan_flat_tree,
-    FlatTreeNode, NodeKind,
+    build_flat_tree, build_flat_tree_warm, decode_flat_tree_binary, encode_flat_tree_binary,
+    fast_scan_flat_tree, FlatTreeNode, NodeKind,
 };
 
 pub use vault::{Vault, VaultGraphRevision};
