@@ -6287,7 +6287,6 @@ dependencies = [
  "basalt-vault",
  "chrono",
  "font-kit",
- "http-range",
  "ignore",
  "image",
  "lru",

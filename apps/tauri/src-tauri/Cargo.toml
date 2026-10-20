@@ -44,8 +44,6 @@ redb = "2"
 thiserror = "2"
 parking_lot = { version = "0.12", features = ["deadlock_detection"] }
 lru = "0.12"
-# a transitive dep of tauri; promoted to allow direct use.
-http-range = "0.1"
 # RGBA → PNG encoding for pinned clipboard images (ADR-041): the clipboard
 # plugin only ever returns raw RGBA pixels + size, so we re-encode at the save
 # boundary. Already a transitive dep (via tauri/arboard); `png` keeps the

@@ -89,7 +89,7 @@ use commands::{
     get_nav_marks, get_system_fonts, get_tag_counts, get_task_line, get_tasks, get_tti_marks,
     get_unlinked_mentions, get_unresolved_links, get_vault_tree, get_workspace_snapshot,
     list_all_deleted_file_paths, list_deleted_files, list_named_workspaces, list_plugins,
-    list_templates, list_vaults, load_bookmarks, load_named_workspace, media_server_url,
+    list_templates, list_vaults, load_bookmarks, load_named_workspace,
     move_paths, open_canvas, open_daily_note, open_note, open_vault_dialog, parse_drawing,
     plugin_ui_prompt_result, purge_expired_deleted_files, read_calendar, read_drawing, read_kanban,
     read_template, reindex_vault, remove_vault, rename_note, rename_path, reorganize_assets,
@@ -434,7 +434,6 @@ pub fn run() {
             toggle_task,
             update_task,
             get_task_line,
-            media_server_url,
         ])
         // A failed runtime init is a reportable failure, never an abort: with
         // `panic = "abort"` an `.expect()` here turns it into SIGABRT with a

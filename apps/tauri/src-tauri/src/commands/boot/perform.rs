@@ -110,7 +110,6 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     phase(&mut timings, "rust:workspace_db_open", t);
 
     *state.session.write() = Some(session);
-    crate::commands::media::clear_path_cache();
 
     let mut app_handle_guard = state.app_handle.write();
     if app_handle_guard.is_none() {

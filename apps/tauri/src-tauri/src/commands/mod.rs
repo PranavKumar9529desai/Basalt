@@ -13,7 +13,6 @@ pub mod folders;
 pub mod fonts;
 pub mod kanban;
 pub mod links;
-pub mod media;
 pub mod notes;
 pub mod plugins;
 pub mod query;
@@ -58,7 +57,6 @@ pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar}
 pub use fonts::get_system_fonts;
 pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
 pub use links::{get_unlinked_mentions, get_unresolved_links};
-pub use media::media_server_url;
 pub use recovery::{
     get_deleted_file, list_all_deleted_file_paths, list_deleted_files, purge_expired_deleted_files,
     restore_deleted_file,

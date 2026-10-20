@@ -59,7 +59,6 @@ src/
 │   ├── AppProvider.tsx       # Workspace provider; exports useAppContext()
 │   ├── useLeafServices.ts    # LeafProps services bag → feature hooks
 │   ├── activeEditor.ts       # Active editor controller state tracking
-│   ├── mediaServer.ts        # ADR-027 loopback HTTP server for embed media on Linux
 │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
 │   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-041)
 │   ├── resolveLeafType.ts    # Path/frontmatter → leaf type (ADR-044/057)
@@ -206,7 +205,6 @@ commands/
   templates/      list_templates, read_template
   dailies/ + calendar/  open_daily_note, calendar_activity
   assets/         get_assets, asset audit + cleanup, reorganize, save/copy attachment
-  media/          media_server_url (ADR-027 loopback server)
   plugins.rs      list_plugins, set_plugin_enabled, run_plugin_command, dispatch_plugin_event
   query.rs        run_query (DQL — basalt-tables, ADR-020/045)
   frontmatter.rs  parse_frontmatter (backend twin of the in-editor WASM parser)

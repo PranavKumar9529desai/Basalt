@@ -261,10 +261,6 @@ fn reorganize_assets_impl(
     } else {
         crate::commands::common::rewrite_moved_asset_embeds(state, &vault_root, &moved_pairs)?
     };
-    if files_moved > 0 {
-        // Invalidate media server canonical path cache when assets move (ADR-068)
-        crate::commands::media::clear_path_cache();
-    }
 
     Ok(ReorganizeResult {
         files_moved,

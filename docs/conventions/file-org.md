@@ -23,7 +23,6 @@ apps/tauri/src/
 │   ├── useLeafServices.ts         # LeafProps services bag consumed by feature hooks
 │   ├── LeafHeader.tsx             # Per-leaf chrome band
 │   ├── activeEditor.ts            # Active editor controller tracking
-│   ├── mediaServer.ts             # ADR-027 loopback HTTP server for embed media
 │   ├── clipboardService.ts        # Session clipboard: OS read/write, rich paste (ADR-041/055)
 │   ├── resolveLeafType.ts         # Path + frontmatter → leaf type (ADR-044/057)
 │   ├── pluginEventBus.ts, usePluginBridge.tsx, PluginLeafHost.tsx   # Plugin seams (ADR-048/057)

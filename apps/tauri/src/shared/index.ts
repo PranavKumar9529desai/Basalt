@@ -12,12 +12,6 @@ export { CommunityPluginProvider } from "./CommunityPluginProvider";
 export { useViewServices } from "./useViewServices";
 export { useShellCommands } from "./useShellCommands";
 export { LeafHeader } from "./LeafHeader";
-export {
-  ensureMediaServerUrl,
-  isLinux,
-  mediaUrlFor,
-  mediaUrlForMemo,
-} from "./mediaServer";
 export { useCalendar } from "./useCalendar";
 export { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 export {

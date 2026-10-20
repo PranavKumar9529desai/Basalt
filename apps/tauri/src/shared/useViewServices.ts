@@ -1,5 +1,5 @@
 import type { PastedImageData, ViewServices } from "@workspace/views";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { useCallback, useMemo } from "react";
 
 import {
@@ -19,11 +19,10 @@ import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { appEventBridge } from "./events";
 import type { FlatTreeNode } from "../features/vault";
-import { mediaUrlForMemo } from "./mediaServer";
 import { getWorkspaceGraphState, setWorkspaceGraphState } from "./workspacePersistence";
 import type { AppContextValue } from "./AppProvider";
 
-function stemMatch(
+export function stemMatch(
   treeNodes: FlatTreeNode[] | undefined,
   stem: string,
 ): FlatTreeNode | null {
@@ -34,14 +33,14 @@ function stemMatch(
     if (node.kind !== "file") continue;
     const dot = node.name.lastIndexOf(".");
     const nodeStem = dot > 0 ? node.name.slice(0, dot) : node.name;
-    if (nodeStem.toLowerCase() !== wanted) continue;
+    if (node.name.toLowerCase() !== wanted && nodeStem.toLowerCase() !== wanted) continue;
     if (match) return null;
     match = node;
   }
   return match;
 }
 
-function resolveEmbedTarget(
+export function resolveEmbedTarget(
   target: string,
   treeNodes: FlatTreeNode[] | undefined,
 ): string | null {
@@ -55,6 +54,17 @@ function resolveEmbedTarget(
     return null;
   }
   return stemMatch(treeNodes, path)?.path ?? path;
+}
+
+export const assetUrlCache = new Map<string, string>();
+
+export function getAssetUrl(absPath: string): string {
+  let cached = assetUrlCache.get(absPath);
+  if (!cached) {
+    cached = convertFileSrc(absPath);
+    assetUrlCache.set(absPath, cached);
+  }
+  return cached;
 }
 
 export function useViewServices(ws: AppContextValue): ViewServices {
@@ -174,7 +184,9 @@ export function useViewServices(ws: AppContextValue): ViewServices {
             if (classifyMediaExtension(extensionOf(path)) === "other") {
               return null;
             }
-            return mediaUrlForMemo(path);
+            const normalizedVault = ws.vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
+            const absPath = `${normalizedVault}/${path}`;
+            return getAssetUrl(absPath);
           }
         : undefined,
       getDrawingSvg: async (path: string): Promise<string | null> => {

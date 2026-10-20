@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createFileRoute, defer } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
-import { ensureMediaServerUrl, bootstrapSession } from "../shared";
+import { bootstrapSession } from "../shared";
 import { ttiMark } from "../app-shell/tti";
 import {
   WorkspaceShell,
@@ -40,9 +40,6 @@ export const Route = createFileRoute("/")({
     const bootPromise = invoke<BootResult>("boot");
     const treePromise = defer(loadTreeSeed());
 
-    // Fire the loopback media-server fetch in parallel — off the TTI path.
-    // Vault embeds use relative paths resolved by the active root on Rust.
-    void ensureMediaServerUrl();
 
     const boot = await bootPromise;
     ttiMark("boot_resolved");
