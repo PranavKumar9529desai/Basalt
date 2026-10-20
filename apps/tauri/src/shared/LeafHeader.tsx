@@ -286,7 +286,7 @@ export function LeafHeader({
         </ContextMenu>
       </div>
 
-      <div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2 before:pointer-events-none before:absolute before:left-0 before:top-0 before:z-10 before:h-full before:w-5 before:bg-gradient-to-r before:from-[var(--sat-surface-base)] before:to-transparent after:pointer-events-none after:absolute after:right-0 after:top-0 after:z-10 after:h-full after:w-5 after:bg-gradient-to-l after:from-[var(--sat-surface-base)] after:to-transparent">
+      <div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
         <LeafHeaderTitle
           tab={tab}
           breadcrumbs={breadcrumbs}

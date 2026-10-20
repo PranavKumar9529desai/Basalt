@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
+import { isMarkdownPath } from "@workspace/ui";
 import { type ViewTabInfo, type RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../features/editor";
 import { resolveActiveController } from "./activeEditor";
@@ -35,10 +36,8 @@ export function LeafHeaderTitle({
   renameNote,
   onRevealFolder,
 }: LeafHeaderTitleProps) {
-// Inline title rename for file-backed leaves. Shell gates canEdit (off
-  // for graph + markdown — markdown owns its InlineTitle, so one F2 never
-  // opens two editors). Commit mirrors InlineTitle: Enter commits, Esc
-  // cancels, blur commits when changed.
+// Inline title rename for file-backed leaves. Markdown leaves allow header rename
+  // on direct click, while F2 routes to InlineTitle so dual editors never open simultaneously.
   const [mode, setMode] = useState<"display" | "edit">("display");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -76,12 +75,13 @@ export function LeafHeaderTitle({
   );
   useEffect(() => {
     if (!canEdit) return;
+    if (isMarkdownPath(tab.path)) return;
     if (renameEpoch > mountedEpochRef.current) {
       mountedEpochRef.current = renameEpoch;
       startEdit(nameStem);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renameEpoch, canEdit]);
+  }, [renameEpoch, canEdit, tab.path]);
 
   // Select-all whenever the input enters edit mode.
   useLayoutEffect(() => {
@@ -106,7 +106,7 @@ export function LeafHeaderTitle({
     }
     if (next === sourceStemRef.current) {
       exitEdit();
-      if (focusEditor) {
+      if (focusEditor && isMarkdownPath(tab.path) && isActive) {
         resolveActiveController()?.focusBody();
       }
       return;
@@ -134,7 +134,10 @@ export function LeafHeaderTitle({
       exitEdit();
     } else if (e.key === "ArrowDown") {
       const target = e.currentTarget;
-      if (target.selectionEnd === target.value.length) {
+      if (
+        target.selectionStart === target.value.length &&
+        target.selectionEnd === target.value.length
+      ) {
         e.preventDefault();
         void commit(true);
       }
@@ -190,7 +193,7 @@ export function LeafHeaderTitle({
                     {crumb.name}
                   </Button>
                   <span
-                    className="text-[11px] text-[var(--sat-text-muted)] opacity-60 select-none"
+                    className="text-[11px] text-[var(--sat-text-faint)] select-none"
                     aria-hidden="true"
                   >
                     /
