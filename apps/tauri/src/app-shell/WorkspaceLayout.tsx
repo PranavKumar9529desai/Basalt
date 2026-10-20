@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useState, Suspense } from "react";
 import type { ComponentType } from "react";
-import {
-  IconLayoutSidebarRightCollapse,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
+import { DockToggleButton } from "@workspace/ui/components/dock";
 import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import type { ViewProps } from "@workspace/views";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@workspace/ui/components/ui/tooltip";
 import { CatchBoundary } from "@tanstack/react-router";
 
 import {
@@ -108,6 +100,7 @@ export function WorkspaceLayout() {
               onSelectTab={handleTabSelect}
               onCloseTab={handleTabClose}
               onPinToggle={handleTabPinToggle}
+              onNewTab={() => void ws.controller.createNoteInstant()}
               leftSlot={
                 isMacPlatform() && leftCollapsed ? (
                   <div className="w-[34px] shrink-0" data-tauri-drag-region="" aria-hidden="true" />
@@ -115,42 +108,13 @@ export function WorkspaceLayout() {
               }
               rightSlot={
                 <div className="flex items-center">
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="sat-ghost"
-                          size="icon"
-                          onClick={() =>
-                            dockSetCollapsed("right", !rightCollapsed)
-                          }
-                          aria-label="Toggle right dock"
-                          aria-pressed={!rightCollapsed}
-                          className="h-8 w-8 self-center"
-                        >
-                          {rightCollapsed ? (
-                            <IconLayoutSidebarRightExpand
-                              size={16}
-                              stroke={1.5}
-                            />
-                          ) : (
-                            <IconLayoutSidebarRightCollapse
-                              size={16}
-                              stroke={1.5}
-                            />
-                          )}
-                        </Button>
-                      }
+                  {rightCollapsed ? (
+                    <DockToggleButton
+                      side="right"
+                      collapsed={true}
+                      onToggle={() => dockSetCollapsed("right", false)}
                     />
-                    <TooltipContent side="bottom">
-                      <span>
-                        {rightCollapsed
-                          ? "Expand right dock"
-                          : "Collapse right dock"}
-                      </span>
-                    </TooltipContent>
-                  </Tooltip>
+                  ) : null}
                   {isWindowsPlatform() && rightCollapsed ? (
                     <div className="w-[138px] shrink-0" aria-hidden="true" />
                   ) : null}
@@ -214,6 +178,7 @@ export function WorkspaceLayout() {
     [
       viewServices,
       ws.renameNote,
+      ws.controller,
       handleTabSelect,
       handleTabClose,
       handleTabPinToggle,
