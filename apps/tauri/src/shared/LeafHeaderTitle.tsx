@@ -1,25 +1,39 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { cn } from "@workspace/ui/lib/utils";
 import { type ViewTabInfo, type RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../features/editor";
+import { resolveActiveController } from "./activeEditor";
 
-interface LeafHeaderTitleProps {
+export interface BreadcrumbItem {
+  name: string;
+  path: string;
+}
+
+export interface LeafHeaderTitleProps {
   tab: ViewTabInfo;
+  breadcrumbs?: BreadcrumbItem[];
   nameStem: string;
   displayTitle: string;
-  /** Shell gates rename off for graph + markdown (markdown owns its own InlineTitle). */
+  /** Whether inline rename is enabled for this leaf. */
   canEdit: boolean;
+  /** Whether this leaf is the active tab in the active pane. */
+  isActive?: boolean;
   renameNote?: (info: { id: string; path: string }, next: string) => Promise<RenameResult>;
+  onRevealFolder?: (relPath: string) => void;
 }
 
 /** Centered leaf title that doubles as the inline rename surface (F2 / click). */
 export function LeafHeaderTitle({
   tab,
+  breadcrumbs,
   nameStem,
   displayTitle,
   canEdit,
+  isActive = true,
   renameNote,
+  onRevealFolder,
 }: LeafHeaderTitleProps) {
 // Inline title rename for file-backed leaves. Shell gates canEdit (off
   // for graph + markdown — markdown owns its InlineTitle, so one F2 never
@@ -82,7 +96,7 @@ export function LeafHeaderTitle({
     setError(null);
   };
 
-  const commit = async () => {
+  const commit = async (focusEditor = false) => {
     if (pending || !renameNote) return;
     const next = value.trim();
     if (!next) {
@@ -92,6 +106,9 @@ export function LeafHeaderTitle({
     }
     if (next === sourceStemRef.current) {
       exitEdit();
+      if (focusEditor) {
+        resolveActiveController()?.focusBody();
+      }
       return;
     }
     setPending(true);
@@ -100,6 +117,9 @@ export function LeafHeaderTitle({
     if (result.ok) {
       sourceStemRef.current = next;
       exitEdit();
+      if (focusEditor) {
+        resolveActiveController()?.focusBody();
+      }
     } else {
       setError(result.error);
       inputRef.current?.select();
@@ -107,11 +127,17 @@ export function LeafHeaderTitle({
   };
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" || e.key === "Tab") {
       e.preventDefault();
-      void commit();
+      void commit(true);
     } else if (e.key === "Escape") {
       exitEdit();
+    } else if (e.key === "ArrowDown") {
+      const target = e.currentTarget;
+      if (target.selectionEnd === target.value.length) {
+        e.preventDefault();
+        void commit(true);
+      }
     }
   };
   const handleTitleBlur = () => {
@@ -139,7 +165,7 @@ export function LeafHeaderTitle({
             disabled={pending}
             spellCheck={false}
             aria-label="Note title"
-            className="h-6 max-w-[40vw] bg-transparent px-1 py-0 text-center text-sm font-medium"
+            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-center text-[13px] font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
           />
           {error && (
             <div className="pt-0.5 text-center text-xs text-[var(--sat-state-danger,var(--sat-accent-primary))]">
@@ -147,21 +173,61 @@ export function LeafHeaderTitle({
             </div>
           )}
         </div>
-      ) : canEdit ? (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => startEdit(nameStem)}
-          title="Click to rename"
-          aria-label={`Rename ${displayTitle}`}
-          className="h-auto max-w-full cursor-text truncate border-none bg-transparent p-0 text-sm font-medium text-[var(--sat-text-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
-        >
-          <span className="truncate">{displayTitle}</span>
-        </Button>
       ) : (
-        <span className="pointer-events-none truncate text-sm font-medium text-[var(--sat-text-primary)]">
-          {displayTitle}
-        </span>
+        <div className="flex max-w-full items-center justify-center gap-1 overflow-hidden">
+          {breadcrumbs && breadcrumbs.length > 0 && (
+            <div className="flex shrink-0 items-center gap-0.5 overflow-hidden">
+              {breadcrumbs.map((crumb) => (
+                <span key={crumb.path} className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => onRevealFolder?.(crumb.path)}
+                    title={`Reveal "${crumb.name}" in file explorer`}
+                    aria-label={`Folder ${crumb.name}`}
+                    className="h-auto max-w-[140px] cursor-pointer truncate border-none bg-transparent px-1 py-0.5 text-[13px] font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                  >
+                    {crumb.name}
+                  </Button>
+                  <span
+                    className="text-[11px] text-[var(--sat-text-muted)] opacity-60 select-none"
+                    aria-hidden="true"
+                  >
+                    /
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => startEdit(nameStem)}
+              title="Click to rename"
+              aria-label={`Rename ${displayTitle}`}
+              className={cn(
+                "h-auto max-w-full cursor-text truncate border-none bg-transparent px-1.5 py-0.5 text-[13px] font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+                isActive
+                  ? "text-[var(--sat-text-primary)]"
+                  : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+              )}
+            >
+              <span className="truncate">{nameStem}</span>
+            </Button>
+          ) : (
+            <span
+              className={cn(
+                "truncate text-[13px] font-normal px-1 py-0.5",
+                isActive
+                  ? "text-[var(--sat-text-primary)]"
+                  : "text-[var(--sat-text-muted)]",
+              )}
+            >
+              {nameStem}
+            </span>
+          )}
+        </div>
       )}
     </>
   );

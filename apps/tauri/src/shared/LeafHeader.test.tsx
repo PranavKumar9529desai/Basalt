@@ -21,8 +21,9 @@ describe("LeafHeader", () => {
     });
   });
 
-  it("renders the header controls and centered title", () => {
-    render(<LeafHeader tab={tab} canRename />);
+  it("renders the header controls, breadcrumbs, and title", () => {
+    const onRevealFolder = vi.fn();
+    render(<LeafHeader tab={tab} canRename onRevealFolder={onRevealFolder} />);
 
     expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Forward" })).toBeInTheDocument();
@@ -32,8 +33,12 @@ describe("LeafHeader", () => {
     expect(
       screen.getByRole("button", { name: "View actions" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("DSA / Binary Search")).toBeInTheDocument();
-    expect(screen.queryByText("Source mode")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Folder Notes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Folder DSA" })).toBeInTheDocument();
+    expect(screen.getByText("Binary Search")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Folder DSA" }));
+    expect(onRevealFolder).toHaveBeenCalledWith("Notes/DSA");
   });
 
   it("hides the drawing extension in the title (.excalidraw.md → base name)", () => {
@@ -43,10 +48,8 @@ describe("LeafHeader", () => {
       title: "Drawing 2026-09-06 18.21.42.excalidraw.md",
     };
     render(<LeafHeader tab={drawTab} canRename />);
-
-    expect(
-      screen.getByText("Excalidraw / Drawing 2026-09-06 18.21.42"),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Folder Excalidraw" })).toBeInTheDocument();
+    expect(screen.getByText("Drawing 2026-09-06 18.21.42")).toBeInTheDocument();
   });
 
   it("enters title edit mode on click and commits a rename on Enter", async () => {
@@ -75,7 +78,7 @@ describe("LeafHeader", () => {
     expect(input).toHaveValue("Whiteboard");
     fireEvent.change(input, { target: { value: "Renamed" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    await screen.findByText("Board / Whiteboard");
+    await screen.findByRole("button", { name: "Rename Board / Whiteboard" });
     expect(renameNote).toHaveBeenCalledWith(
       {
         id: "tab:Board/Whiteboard.canvas",
@@ -85,12 +88,45 @@ describe("LeafHeader", () => {
     );
   });
 
+
+  it("allows markdown notes to be renamed directly from the header title", async () => {
+    const renameNote = vi.fn().mockResolvedValue({
+      ok: true as const,
+      path: "Notes/DSA/Dijkstra.md",
+    });
+    render(
+      <LeafHeader
+        tab={tab}
+        canRename
+        renameNote={renameNote}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Rename Notes / DSA / Binary Search" }),
+    );
+    const input = screen.getByRole("textbox", { name: "Note title" });
+    expect(input).toHaveValue("Binary Search");
+    fireEvent.change(input, { target: { value: "Dijkstra" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByRole("button", { name: "Rename Notes / DSA / Binary Search" });
+    expect(renameNote).toHaveBeenCalledWith(
+      {
+        id: "tab:Notes/DSA/Binary Search.md",
+        path: "Notes/DSA/Binary Search.md",
+      },
+      "Dijkstra",
+    );
+  });
+
   it("stays display-only without canRename (Shell gates markdown/graph)", () => {
     render(<LeafHeader tab={tab} canRename={false} />);
     expect(
-      screen.queryByRole("button", { name: "Rename DSA / Binary Search" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("DSA / Binary Search")).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Rename Notes / DSA / Binary Search" }),
+    ).toBeNull();
+    expect(screen.getByText("Binary Search")).toBeInTheDocument();
+    expect(screen.getByText("Notes")).toBeInTheDocument();
+    expect(screen.getByText("DSA")).toBeInTheDocument();
   });
 
   it("handles back and forward navigation clicks when history is present", () => {

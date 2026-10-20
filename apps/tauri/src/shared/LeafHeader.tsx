@@ -30,10 +30,9 @@ import {
   type RenameResult,
 } from "@workspace/views";
 import { LeafHeaderTitle } from "./LeafHeaderTitle";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRenameSignalStore } from "../features/editor";
-import { collectLeaves, findLeafByTab, useTabsStore } from "../features/tabs";
-
+import { collectLeaves, findLeaf, findLeafByTab, useTabsStore } from "../features/tabs";
 /**
  * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
  * workbench pane gets (Obsidian's tab header actions). Generic by design:
@@ -54,6 +53,7 @@ export function LeafHeader({
   canRename,
   canToggleMode = true,
   renameNote,
+  onRevealFolder,
 }: {
   tab: ViewTabInfo;
   canRename: boolean;
@@ -62,6 +62,7 @@ export function LeafHeader({
     tab: { id: string; path: string },
     newName: string,
   ) => Promise<RenameResult>;
+  onRevealFolder?: (relPath: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
@@ -74,6 +75,9 @@ export function LeafHeader({
   const isPinned = useTabsStore((s) => s.tabs[tab.id]?.isPinned ?? false);
   const viewMode = useTabsStore((s) => s.tabs[tab.id]?.viewMode ?? "edit");
   const liveTab = useTabsStore((s) => s.tabs[tab.id]);
+  const isActive = useTabsStore(
+    (s) => findLeaf(s.root, s.activePaneId)?.tabGroup.activeTabId === tab.id,
+  );
   const hasMultiplePanes = useTabsStore(
     (s) => collectLeaves(s.root).length > 1,
   );
@@ -92,24 +96,38 @@ export function LeafHeader({
     .slice(historyIndex + 1)
     .map((entry, idx) => ({ entry, actualIndex: historyIndex + 1 + idx }));
 
-  // stemOf hides the full storage extension (`.md`, `.excalidraw.md`,
-  // `.excalidraw`, `.canvas`) — a drawing shows its base name only.
-  const titleParts = (() => {
-    if (tab.path === "view://graph") return ["Graph view"];
+  // Parse breadcrumbs (parent folders) and note name stem
+  const { breadcrumbs, nameStem, displayTitle } = useMemo(() => {
+    if (tab.path === "view://graph") {
+      return { breadcrumbs: [], nameStem: "Graph view", displayTitle: "Graph view" };
+    }
     if (tab.path.startsWith("view://")) {
       const viewType = tab.path.slice("view://".length);
       const reg = viewRegistry.get(viewType);
-      return [reg?.name ?? tab.title ?? viewType];
+      const name = reg?.name ?? tab.title ?? viewType;
+      return { breadcrumbs: [], nameStem: name, displayTitle: name };
     }
-    return segmentsOf(tab.path);
-  })();
-  const lastPart = titleParts[titleParts.length - 1] ?? "";
-  const nameStem = stemOf(lastPart) || lastPart;
-  const displayTitle =
-    titleParts.length >= 2
-      ? `${titleParts[titleParts.length - 2]} / ${nameStem}`
-      : nameStem;
-
+    const segments = segmentsOf(tab.path);
+    if (segments.length === 0) {
+      return { breadcrumbs: [], nameStem: tab.title, displayTitle: tab.title };
+    }
+    const folderSegments = segments.slice(0, -1);
+    const crumbs = folderSegments.map((seg, idx) => ({
+      name: seg,
+      path: folderSegments.slice(0, idx + 1).join("/"),
+    }));
+    const lastPart = segments[segments.length - 1] ?? "";
+    const stem = stemOf(lastPart) || lastPart;
+    const fullDisplay =
+      crumbs.length > 0
+        ? `${crumbs.map((c) => c.name).join(" / ")} / ${stem}`
+        : stem;
+    return {
+      breadcrumbs: crumbs,
+      nameStem: stem,
+      displayTitle: fullDisplay,
+    };
+  }, [tab.path, tab.title]);
   const close = () => setOpen(false);
 
   const copyText = (text: string) => {
@@ -134,8 +152,8 @@ export function LeafHeader({
   };
 
   return (
-    <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-2">
-      <div className="flex items-center gap-1">
+    <div className="relative flex h-10 shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-surface-base)] px-3 text-[var(--sat-text-primary)]">
+      <div className="flex shrink-0 items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
           <Tooltip>
             <TooltipTrigger
@@ -268,17 +286,20 @@ export function LeafHeader({
         </ContextMenu>
       </div>
 
-      <div className="absolute left-1/2 flex max-w-[42vw] -translate-x-1/2 items-center justify-center">
+      <div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2 before:pointer-events-none before:absolute before:left-0 before:top-0 before:z-10 before:h-full before:w-5 before:bg-gradient-to-r before:from-[var(--sat-surface-base)] before:to-transparent after:pointer-events-none after:absolute after:right-0 after:top-0 after:z-10 after:h-full after:w-5 after:bg-gradient-to-l after:from-[var(--sat-surface-base)] after:to-transparent">
         <LeafHeaderTitle
           tab={tab}
+          breadcrumbs={breadcrumbs}
           nameStem={nameStem}
           displayTitle={displayTitle}
           canEdit={canRename && !!renameNote}
+          isActive={isActive}
           renameNote={renameNote}
+          onRevealFolder={onRevealFolder}
         />
       </div>
 
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         {canToggleMode && (
           <Tooltip>
             <TooltipTrigger

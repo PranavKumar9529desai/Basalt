@@ -164,6 +164,7 @@ export function WorkspaceLayout() {
             canRename={Boolean(activeView?.canRename)}
             canToggleMode={Boolean(activeView?.canToggleMode)}
             renameNote={ws.renameNote}
+            onRevealFolder={ws.revealFolder}
           />
           <div
             className="relative flex min-h-0 flex-1 flex-col"
@@ -214,6 +215,7 @@ export function WorkspaceLayout() {
     [
       viewServices,
       ws.renameNote,
+      ws.revealFolder,
       handleTabSelect,
       handleTabClose,
       handleTabPinToggle,
