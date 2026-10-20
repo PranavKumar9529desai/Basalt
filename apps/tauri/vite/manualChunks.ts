@@ -14,7 +14,7 @@ export function manualChunks(id: string) {
   // remains (verify with: grep -oE 'from"\\./[a-zA-Z0-9_-]+\\.js"'
   // on the emitted index-*.js).
   if (
-    /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache|saveManager|pasteAsPicker)/.test(
+    /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache)/.test(
       id,
     )
   )
@@ -32,7 +32,8 @@ export function manualChunks(id: string) {
     /[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts/.test(
       id,
     ) ||
-    /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm))/.test(
+    /[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]/.test(id) ||
+    /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))/.test(
       id,
     ) ||
     /[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]/.test(

@@ -1,7 +1,6 @@
-import { useEffect } from "react";
 import { createFileRoute, defer } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
-import { bootstrapSession } from "../shared";
+import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { ttiMark } from "../app-shell/tti";
 import {
   WorkspaceShell,
@@ -22,9 +21,14 @@ export interface LoaderData {
  * those bytes seconds before the invoke arrives (TTI report: bytes ready
  * ~2.6 s, invoke ~9.2 s), so this is a ~17 ms IPC round trip; on a cold
  * vault the same invoke walks. */
-async function loadTreeSeed(): Promise<FlatTreeNode[]> {
+async function loadTreeSeed(
+  earlyRawPromise?: Promise<ArrayBuffer | null>,
+): Promise<FlatTreeNode[]> {
   try {
-    const raw = await invoke<ArrayBuffer>("get_vault_tree");
+    const raw = earlyRawPromise
+      ? (await earlyRawPromise) ?? (await invoke<ArrayBuffer>("get_vault_tree"))
+      : await invoke<ArrayBuffer>("get_vault_tree");
+    if (!raw) return [];
     const tree = decodeBinaryTree(raw);
     useVaultTreeStore.getState().setTreeNodes(tree);
     return tree;
@@ -37,9 +41,22 @@ export const Route = createFileRoute("/")({
   loader: async (): Promise<LoaderData> => {
     ttiMark("loader_start");
     useVaultTreeStore.getState().resetTree();
-    const bootPromise = invoke<BootResult>("boot");
-    const treePromise = defer(loadTreeSeed());
 
+    const early = (
+      window as unknown as {
+        __BASALT_EARLY_IPC__?: {
+          bootPromise: Promise<BootResult | null>;
+          treePromise: Promise<ArrayBuffer | null>;
+        };
+      }
+    ).__BASALT_EARLY_IPC__;
+    delete (window as unknown as { __BASALT_EARLY_IPC__?: unknown })
+      .__BASALT_EARLY_IPC__;
+
+    const bootPromise = early?.bootPromise
+      ? early.bootPromise.then((res) => res ?? invoke<BootResult>("boot"))
+      : invoke<BootResult>("boot");
+    const treePromise = defer(loadTreeSeed(early?.treePromise));
 
     const boot = await bootPromise;
     ttiMark("boot_resolved");
@@ -55,23 +72,6 @@ export const Route = createFileRoute("/")({
       boot,
       treePromise,
     };
-  },
-
-  pendingComponent: function PendingLoader() {
-    // The static HTML splash is replaced by this spinner the moment React
-    // mounts — marks the end of "Loading Basalt…" / the start of the visible
-    // "Loading vault…" interval.
-    useEffect(() => {
-      ttiMark("pending_shown");
-    }, []);
-    return (
-      <div className="flex flex-col items-center justify-center flex-1 gap-3 text-[var(--sat-text-muted)]">
-        <div className="w-5 h-5 border-2 border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)] rounded-full animate-spin" />
-        <span className="text-sm text-[var(--sat-text-primary)]">
-          Loading vault…
-        </span>
-      </div>
-    );
   },
 
   component: WorkspaceShell,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, Suspense } from "react";
 import type { ComponentType } from "react";
 import {
   IconLayoutSidebarRightCollapse,
@@ -45,6 +45,10 @@ import { UnavailableView } from "./UnavailableView";
 
 export function WorkspaceLayout() {
   useLayoutEffect(() => ttiMark("shell_committed"), []);
+  const [mountOverlays, setMountOverlays] = useState(false);
+  useEffect(() => {
+    setMountOverlays(true);
+  }, []);
   const ws = useAppContext();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
@@ -249,19 +253,21 @@ export function WorkspaceLayout() {
         </RenderProbe>
       </div>
 
-      <Overlays
-        contextMenu={ws.contextMenu}
-        mutations={ws.mutations}
-        controller={ws.controller}
-        onConfirmDelete={ws.handleConfirmDeleteWithTabs}
-        onSearchOpen={ws.openNote}
-        onCreateNote={ws.createNoteFromQuery}
-        previewDeps={previewDeps}
-        taskModal={{
-          getActivePath: () => ws.activeNote?.path ?? null,
-        }}
-        vaultPath={ws.vaultPath}
-      />
+      {mountOverlays && (
+        <Overlays
+          contextMenu={ws.contextMenu}
+          mutations={ws.mutations}
+          controller={ws.controller}
+          onConfirmDelete={ws.handleConfirmDeleteWithTabs}
+          onSearchOpen={ws.openNote}
+          onCreateNote={ws.createNoteFromQuery}
+          previewDeps={previewDeps}
+          taskModal={{
+            getActivePath: () => ws.activeNote?.path ?? null,
+          }}
+          vaultPath={ws.vaultPath}
+        />
+      )}
 
       <TabDragGhost />
       <StatusBar />

@@ -9,7 +9,7 @@
  * text (ADR-015 research point 3: "the `---` must be byte-0").
  */
 import type { SplitTemplate } from "../types";
-import { splitLeadingFrontmatter } from "@workspace/editor";
+import { splitLeadingFrontmatter } from "@workspace/editor/pure";
 
 export function splitTemplateFrontmatter(template: string): SplitTemplate {
   const { frontmatter, body } = splitLeadingFrontmatter(template);

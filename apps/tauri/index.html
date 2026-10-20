@@ -46,6 +46,22 @@
       } catch (e) {
         /* ignore */
       }
+      try {
+        var __inv =
+          (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) ||
+          (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+        if (__inv) {
+          var __bp = __inv("boot").catch(function() { return null; });
+          window.__BASALT_EARLY_IPC__ = {
+            bootPromise: __bp,
+            treePromise: __bp.then(function(res) {
+              return res && res.vault_path ? __inv("get_vault_tree") : null;
+            }).catch(function() { return null; }),
+          };
+        }
+      } catch (e) {
+        /* ignore fallback */
+      }
     </script>
     <style>
       html,

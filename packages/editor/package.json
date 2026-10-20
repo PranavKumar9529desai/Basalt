@@ -19,7 +19,8 @@
     "./types": "./src/types.ts",
     "./test-utils": "./src/test-utils.ts",
     "./active-editor": "./src/lib/active-editor.ts",
-    "./plugin-runtime": "./src/plugin-runtime.ts"
+    "./plugin-runtime": "./src/plugin-runtime.ts",
+    "./pure": "./src/pure/index.ts"
   },
   "scripts": {
     "dev": "tsc --watch",

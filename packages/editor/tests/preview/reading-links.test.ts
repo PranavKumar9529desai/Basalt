@@ -168,7 +168,7 @@ describe("reading-mode link clicks (ADR-027 part D)", () => {
       span.className = "cm-live-wikilink";
       span.textContent = "[[Rust]]";
       clickOn(view, span);
-      expect(onOpenLink).toHaveBeenCalledWith("Rust");
+      expect(onOpenLink).toHaveBeenCalledWith("Rust", { split: false });
       expect(onOpenLink.mock.calls[0][0]).not.toContain("[");
     } finally {
       view.destroy();

@@ -4,7 +4,7 @@
  * Pure content inspection — no DOM, no store, no IPC — so the dialog's
  * enable/disable rules are testable directly.
  */
-import { hasLeadingFrontmatter } from "@workspace/editor";
+import { hasLeadingFrontmatter } from "@workspace/editor/pure";
 
 import type { ContentFeatures } from "../types";
 
