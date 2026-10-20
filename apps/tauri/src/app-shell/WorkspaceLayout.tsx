@@ -12,6 +12,7 @@ import {
   TabsBar,
   PaneRenderer,
   TabDragGhost,
+  collectLeaves,
 } from "../features/tabs";
 import type { ViewRenderContext } from "../features/tabs";
 
@@ -76,11 +77,47 @@ export function WorkspaceLayout() {
     setTaskContext({ getActivePath: () => activePath });
   }, [activePath]);
   const previewDeps = usePreviewDeps(ws, viewServices);
+  const root = useTabsStore((s) => s.root);
+  const leaves = collectLeaves(root);
+  const rightmostPaneId = leaves[leaves.length - 1]?.id;
 
   const renderView = useCallback(
     (ctx: ViewRenderContext) => {
       const tab = ctx.activeTab;
-      if (!tab) return null;
+      const paneHeader = (
+        <div className="relative min-w-0 shrink-0">
+          <TabsBar
+            paneId={ctx.paneId}
+            onSelectTab={handleTabSelect}
+            onCloseTab={handleTabClose}
+            onPinToggle={handleTabPinToggle}
+            onNewTab={() => void ws.controller.createNoteInstant()}
+            leftSlot={
+              isMacPlatform() && leftCollapsed ? (
+                <div className="w-[34px] shrink-0" data-tauri-drag-region="" aria-hidden="true" />
+              ) : null
+            }
+            rightSlot={
+              rightCollapsed && ctx.paneId === rightmostPaneId ? (
+                <div className="flex items-center">
+                  <DockToggleButton
+                    side="right"
+                    collapsed={true}
+                    onToggle={() => dockSetCollapsed("right", false)}
+                  />
+                  {isWindowsPlatform() ? (
+                    <div className="w-[138px] shrink-0" aria-hidden="true" />
+                  ) : null}
+                </div>
+              ) : null
+            }
+          />
+          <HeaderBandRule className="absolute inset-x-0 bottom-0" />
+        </div>
+      );
+      if (!tab) {
+        return <div className="flex h-full min-h-0 flex-col">{paneHeader}</div>;
+      }
 
       const view = viewRegistry.get(tab.viewType || "markdown");
       const isUnknownCustom =
@@ -94,35 +131,7 @@ export function WorkspaceLayout() {
 
       return (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="relative min-w-0 shrink-0">
-            <TabsBar
-              paneId={ctx.paneId}
-              onSelectTab={handleTabSelect}
-              onCloseTab={handleTabClose}
-              onPinToggle={handleTabPinToggle}
-              onNewTab={() => void ws.controller.createNoteInstant()}
-              leftSlot={
-                isMacPlatform() && leftCollapsed ? (
-                  <div className="w-[34px] shrink-0" data-tauri-drag-region="" aria-hidden="true" />
-                ) : null
-              }
-              rightSlot={
-                <div className="flex items-center">
-                  {rightCollapsed ? (
-                    <DockToggleButton
-                      side="right"
-                      collapsed={true}
-                      onToggle={() => dockSetCollapsed("right", false)}
-                    />
-                  ) : null}
-                  {isWindowsPlatform() && rightCollapsed ? (
-                    <div className="w-[138px] shrink-0" aria-hidden="true" />
-                  ) : null}
-                </div>
-              }
-            />
-            <HeaderBandRule className="absolute inset-x-0 bottom-0" />
-          </div>
+          {paneHeader}
           <LeafHeader
             tab={tab}
             canRename={Boolean(activeView?.canRename)}
@@ -185,10 +194,10 @@ export function WorkspaceLayout() {
       leftCollapsed,
       rightCollapsed,
       dockSetCollapsed,
+      rightmostPaneId,
     ],
   );
 
-  const root = useTabsStore((s) => s.root);
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">

@@ -1,9 +1,7 @@
 import {
-  IconBookmark,
   IconCheck,
   IconChevronDown,
   IconFileText,
-  IconStack2,
   IconX,
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -26,27 +24,17 @@ export interface TabGroupMenuProps {
   tabs: TabItemData[];
   onSelectTab?: (tabId: string) => void;
   onCloseAllTabs?: () => void;
-  onBookmarkTabs?: () => void;
-  onToggleStack?: () => void;
-  isStacked?: boolean;
   className?: string;
 }
 
 /**
- * TabGroupMenu — Obsidian-style tab group menu (ADR-025 parity).
- * Triggered by the chevron-down icon on the tab bar. Provides:
- * - Stack / Unstack tabs
- * - Bookmark tabs
- * - Close all (non-pinned tabs)
- * - Full list of open tabs with checkmark on the active tab
+ * TabGroupMenu — tab-list menu for the active pane.
+ * Shows all open tabs and closes unpinned tabs as a group.
  */
 export function TabGroupMenu({
   tabs,
   onSelectTab,
   onCloseAllTabs,
-  onBookmarkTabs,
-  onToggleStack,
-  isStacked = false,
   className,
 }: TabGroupMenuProps) {
   return (
@@ -60,7 +48,7 @@ export function TabGroupMenu({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Tab list and group actions"
+                  aria-label="Tab list"
                   className={cn(
                     "h-6 w-6 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
                     className,
@@ -73,36 +61,14 @@ export function TabGroupMenu({
           }
         />
         <TooltipContent side="bottom">
-          <span>Tab list and actions</span>
+          <span>Tab list</span>
         </TooltipContent>
       </Tooltip>
 
       <DropdownMenuContent align="end" className="w-64 max-h-80 overflow-y-auto p-1">
-        <DropdownMenuItem
-          onClick={() => onToggleStack?.()}
-          className="flex items-center gap-2"
-        >
-          <IconStack2 size={14} stroke={1.5} />
-          <span>{isStacked ? "Unstack tabs" : "Stack tabs"}</span>
-        </DropdownMenuItem>
-
-        {onBookmarkTabs ? (
+        {onCloseAllTabs && tabs.some((tab) => !tab.isPinned && !tab.isDirty) ? (
           <DropdownMenuItem
-            onClick={() => onBookmarkTabs()}
-            className="flex items-center gap-2"
-          >
-            <IconBookmark size={14} stroke={1.5} />
-            <span>
-              {tabs.length > 1
-                ? `Bookmark ${tabs.length} tabs...`
-                : "Bookmark tab..."}
-            </span>
-          </DropdownMenuItem>
-        ) : null}
-
-        {onCloseAllTabs ? (
-          <DropdownMenuItem
-            onClick={() => onCloseAllTabs()}
+            onClick={onCloseAllTabs}
             className="flex items-center gap-2"
           >
             <IconX size={14} stroke={1.5} />
@@ -148,6 +114,3 @@ export function TabGroupMenu({
   );
 }
 
-// Backward-compatible alias for existing imports
-export { TabGroupMenu as OverflowMenu };
-export type { TabGroupMenuProps as OverflowMenuProps };

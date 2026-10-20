@@ -21,8 +21,6 @@ export function useTabChrome(
   tabs: TabItemData[],
   containerRef: RefObject<HTMLDivElement | null>,
   tabRefs: RefObject<Map<string, HTMLDivElement>>,
-  visibleTabCount?: number,
-  visibleTabStart = 0,
 ) {
   const [chrome, setChrome] = useState<TabsChromeLayout>({
     activeLeft: null,
@@ -53,33 +51,16 @@ export function useTabChrome(
     const containerRect = container.getBoundingClientRect();
     const activeEl = activeTabId ? tabRefs.current.get(activeTabId) : null;
 
-    const visibleCount = visibleTabCount ?? tabs.length;
+    const activeLeft = activeEl
+      ? activeEl.getBoundingClientRect().left - containerRect.left
+      : null;
+    const activeWidth = activeEl
+      ? activeEl.getBoundingClientRect().width
+      : 0;
 
-    // Only draw the active-tab corner nubs when the active tab is actually
-    // visible (not overflowed into the dropdown).
-    const activeIndex = activeTabId
-      ? tabs.findIndex((t) => t.id === activeTabId)
-      : -1;
-    const isActiveVisible =
-      activeIndex >= visibleTabStart &&
-      activeIndex < visibleTabStart + visibleCount;
-
-    const activeLeft =
-      activeEl && isActiveVisible
-        ? activeEl.getBoundingClientRect().left - containerRect.left
-        : null;
-    const activeWidth =
-      activeEl && isActiveVisible ? activeEl.getBoundingClientRect().width : 0;
-
-    // Separators only between visible tabs, skipping any pair adjacent to the
-    // active tab (Chrome draws no divider there).
+    // Separators skip pairs adjacent to the active tab.
     const separatorXs: number[] = [];
-    const firstSeparator = visibleTabStart;
-    const lastSeparator = Math.min(
-      tabs.length - 1,
-      visibleTabStart + visibleCount - 1,
-    );
-    for (let i = firstSeparator; i < lastSeparator; i += 1) {
+    for (let i = 0; i < tabs.length - 1; i += 1) {
       const current = tabs[i];
       const next = tabs[i + 1];
       if (current.isActive || next.isActive) continue;
@@ -105,14 +86,7 @@ export function useTabChrome(
       }
       return { activeLeft, activeWidth, separatorXs };
     });
-  }, [
-    activeTabId,
-    tabs,
-    visibleTabCount,
-    visibleTabStart,
-    containerRef,
-    tabRefs,
-  ]);
+  }, [activeTabId, tabs, containerRef, tabRefs]);
 
   // Layout effect on mount/change
   useLayoutEffect(() => {
@@ -137,5 +111,6 @@ export function useTabChrome(
     tabRefs,
     chrome,
     setTabRef,
+    recalcChrome,
   };
 }

@@ -170,7 +170,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       const tabs = { ...state.tabs };
       const ephemeralStates = { ...state.ephemeralStates };
       const unpinnedIds = leaf.tabGroup.tabIds.filter(
-        (id) => !tabs[id]?.isPinned,
+        (id) => !tabs[id]?.isPinned && !tabs[id]?.isDirty,
       );
       if (unpinnedIds.length === 0) return state;
 
@@ -180,7 +180,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       }
 
       const remainingIds = leaf.tabGroup.tabIds.filter(
-        (id) => tabs[id]?.isPinned,
+        (id) => tabs[id]?.isPinned || tabs[id]?.isDirty,
       );
       const leaves = collectLeaves(state.root);
       const isLastInPane = remainingIds.length === 0;
@@ -204,11 +204,20 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
         };
       }
 
+      const activeIndex = leaf.tabGroup.activeTabId
+        ? leaf.tabGroup.tabIds.indexOf(leaf.tabGroup.activeTabId)
+        : 0;
       const activeTabId =
         leaf.tabGroup.activeTabId &&
         remainingIds.includes(leaf.tabGroup.activeTabId)
           ? leaf.tabGroup.activeTabId
-          : (remainingIds[0] ?? null);
+          : (remainingIds[Math.min(activeIndex, remainingIds.length - 1)] ??
+            null);
+      const previewTabId =
+        leaf.tabGroup.previewTabId &&
+        remainingIds.includes(leaf.tabGroup.previewTabId)
+          ? leaf.tabGroup.previewTabId
+          : null;
 
       return {
         ephemeralStates,
@@ -219,7 +228,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
             ...l.tabGroup,
             tabIds: remainingIds,
             activeTabId,
-            previewTabId: null,
+            previewTabId,
           },
         })),
         persistVersion: state.persistVersion + 1,

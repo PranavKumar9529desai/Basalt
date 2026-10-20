@@ -53,7 +53,6 @@ export function TabsBar({
         tabsRef: s.tabs,
         activeTabId: leaf?.tabGroup.activeTabId ?? null,
         storeActivePaneId: s.activePaneId,
-        closeAllTabs: s.closeAllTabs,
       };
     }),
   );

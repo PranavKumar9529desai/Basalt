@@ -7,6 +7,55 @@ import {
 } from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 
+export function DockToggleIcon({
+  side,
+  collapsed,
+  className,
+}: {
+  side: "left" | "right";
+  collapsed: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cn(
+        "transition-transform duration-150",
+        side === "right" && "-scale-x-100",
+        className,
+      )}
+    >
+      <rect
+        x="2"
+        y="3"
+        width="20"
+        height="18"
+        rx="3.5"
+        fill="none"
+        stroke="currentColor"
+      />
+      <rect
+        x="5"
+        y="6"
+        width={collapsed ? 2.5 : 5.5}
+        height="12"
+        rx="1.25"
+        fill="currentColor"
+        stroke="none"
+        className="transition-all duration-150"
+      />
+    </svg>
+  );
+}
 export interface DockToggleButtonProps {
   side: "left" | "right";
   collapsed: boolean;
@@ -52,44 +101,7 @@ export const DockToggleButton = memo(function DockToggleButton({
               className,
             )}
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className={cn(
-                "transition-transform duration-150",
-                side === "right" && "-scale-x-100",
-              )}
-            >
-              {/* Outer frame */}
-              <rect
-                x="2"
-                y="3"
-                width="20"
-                height="18"
-                rx="3.5"
-                fill="none"
-                stroke="currentColor"
-              />
-              {/* Inner dock strip: width changes when open vs collapsed */}
-              <rect
-                x="5"
-                y="6"
-                width={collapsed ? 2.5 : 5.5}
-                height="12"
-                rx="1.25"
-                fill="currentColor"
-                stroke="none"
-                className="transition-all duration-150"
-              />
-            </svg>
+            <DockToggleIcon side={side} collapsed={collapsed} />
           </Button>
         }
       />

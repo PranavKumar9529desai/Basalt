@@ -35,9 +35,6 @@ export interface TabsBarProps {
   className?: string;
   onNewTab?: () => void;
   onCloseAllTabs?: () => void;
-  onBookmarkTabs?: () => void;
-  onToggleStack?: () => void;
-  isStacked?: boolean;
 }
 
 // TabItemCell wraps TabItem with a stable elementRef callback so that
@@ -118,31 +115,23 @@ export function TabsBar({
   className,
   onNewTab,
   onCloseAllTabs,
-  onBookmarkTabs,
-  onToggleStack,
-  isStacked,
 }: TabsBarProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  const { chrome, setTabRef } = useTabChrome(
+  const { chrome, setTabRef, recalcChrome } = useTabChrome(
     tabs,
     containerRef,
     tabRefs,
-    tabs.length,
-    0,
   );
 
   // Horizontal mouse wheel scrolling for overflowing tabs (Obsidian algorithm)
   const handleWheel = useCallback((e: WheelEvent<HTMLDivElement>) => {
-    if (e.deltaY) {
+    if (e.deltaX || e.deltaY) {
       const el = e.currentTarget;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        el.scrollLeft += e.deltaX;
-      } else {
-        el.scrollLeft += e.deltaY;
-      }
+      el.scrollLeft +=
+        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       e.preventDefault();
     }
   }, []);
@@ -231,9 +220,10 @@ export function TabsBar({
       <div
         ref={containerRef}
         onWheel={handleWheel}
-        className="relative flex h-[calc(100%+2px)] flex-0 shrink min-w-0 max-w-full items-end overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={recalcChrome}
+        className="relative flex h-[calc(100%+2px)] flex-[0_1_auto] shrink min-w-0 max-w-full items-end overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
-        <div className="flex h-full items-end gap-0 px-2 min-w-0">
+        <div className="flex h-full w-max min-w-full items-end gap-0 px-2">
           {tabs.map((tab) => (
             <TabItemCell
               key={tab.id}
@@ -258,8 +248,7 @@ export function TabsBar({
             />
           ))}
         </div>
-
-        {/* Chrome — separators between inactive tabs */}
+        {/* Chrome — tab separators and active-tab melt */}
         <div className="pointer-events-none absolute inset-0 z-20">
           {chrome.separatorXs.map((x, idx) => (
             <span
@@ -269,6 +258,13 @@ export function TabsBar({
               style={{ left: `${x}px` }}
             />
           ))}
+          {chrome.activeLeft !== null && chrome.activeWidth > 0 ? (
+            <span
+              aria-hidden="true"
+              className="absolute bottom-0 h-[1.5px] bg-[var(--sat-editor-background)]"
+              style={{ left: chrome.activeLeft, width: chrome.activeWidth }}
+            />
+          ) : null}
         </div>
       </div>
 
@@ -302,6 +298,29 @@ export function TabsBar({
         data-tauri-drag-region=""
         className="flex-1 min-w-[8px] h-full"
         aria-hidden="true"
+        onDragOver={(event) => {
+          const last = tabs[tabs.length - 1];
+          if (!last || !event.dataTransfer.types.includes("application/x-basalt-tab")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const indicator = dropIndicatorRef.current;
+          if (indicator?.tabId !== last.id || indicator?.edge !== "right") {
+            setDropIndicatorBoth({ tabId: last.id, edge: "right" });
+          }
+        }}
+        onDrop={(event) => {
+          const last = tabs[tabs.length - 1];
+          if (
+            !last ||
+            !event.dataTransfer.types.includes("application/x-basalt-tab")
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          setDropIndicatorBoth(null);
+          onTabDrop?.(last.id, event as unknown as DragEvent<HTMLElement>, "right");
+        }}
       />
 
       {/* End controls: TabGroupMenu chevron dropdown + rightSlot */}
@@ -313,9 +332,6 @@ export function TabsBar({
           tabs={tabs}
           onSelectTab={onSelectTab}
           onCloseAllTabs={onCloseAllTabs}
-          onBookmarkTabs={onBookmarkTabs}
-          onToggleStack={onToggleStack}
-          isStacked={isStacked}
         />
         {rightSlot ? (
           <>
