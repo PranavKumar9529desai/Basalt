@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use basalt_vault::{classify_leaf, Vault};
 
 use crate::error::SearchError;
-use crate::nucleo_scorer::NucleoScorer;
+use crate::switcher::QuickSwitcherIndex;
 use crate::tantivy::TantivyIndex;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
@@ -34,7 +34,7 @@ const PATH_FORMAT_MARKER: &str = ".vault-relative-paths-v1";
 /// [`SearchState::flush_pending`] (forced before queries).
 pub struct SearchState {
     tantivy: TantivyIndex,
-    nucleo: NucleoScorer,
+    nucleo: QuickSwitcherIndex,
     /// Uncommitted in-memory updates exist.
     pending: bool,
     /// When the last pending update was made.
@@ -273,7 +273,7 @@ impl SearchState {
     /// (`⌘O`) and UI interaction without waiting for content indexing to finish.
     pub fn open_fast(index_dir: &Path, vault_root: &Path, paths: Vec<String>) -> Result<Self> {
         let tantivy = open_relative_index(index_dir, vault_root, &paths)?;
-        let nucleo = NucleoScorer::new(paths);
+        let nucleo = QuickSwitcherIndex::new(paths);
         Ok(Self {
             tantivy,
             nucleo,

@@ -104,7 +104,9 @@ interface ChannelConfig<R> {
   fetch: (q: string) => Promise<R>;
   /** Selection behavior; omit for channels without selection (dock). */
   selection?: SelectionConfig;
-  /** Partial applied when the query is too short (< 2 chars). */
+  /** Minimum query length to trigger fetch (defaults to 2). */
+  minQueryLength?: number;
+  /** Partial applied when the query is too short. */
   onSkip: (q: string) => Partial<SearchStore>;
   /** Partial applied before the await. */
   onStart: () => Partial<SearchStore>;
@@ -127,7 +129,8 @@ function createResultChannel<R>(
   const run = async (query: string): Promise<void> => {
     const seq = guard.next();
     const q = query.trim();
-    if (q.length < 2) {
+    const minLen = config.minQueryLength ?? 2;
+    if (q.length < minLen) {
       // Selection resets to 0 on skip if the channel has one.
       const selReset = config.selection ? { [config.selection.field]: 0 } : {};
       set({ ...config.onSkip(q), ...selReset });
@@ -267,6 +270,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     get,
     {
       fetch: (q) => searchFiles(q, 20),
+      minQueryLength: 1,
       selection: {
         field: "switcherSelectedIndex",
         count: (s) => s.switcherResults.length + (s.switcherCanCreate ? 1 : 0),

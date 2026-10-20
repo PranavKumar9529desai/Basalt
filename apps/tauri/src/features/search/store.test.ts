@@ -215,6 +215,17 @@ describe("useSearchStore", () => {
       ]);
       expect(useSearchStore.getState().switcherSelectedIndex).toBe(0);
     });
+    it("runSwitcher invokes search_files for single-character queries", async () => {
+      vi.mocked(invoke).mockResolvedValue([file("r.md", "Rust")]);
+      await useSearchStore.getState().runSwitcher("r");
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_files", {
+        query: "r",
+        limit: 20,
+      });
+      expect(useSearchStore.getState().switcherResults).toEqual([
+        file("r.md", "Rust"),
+      ]);
+    });
 
     it("runSwitcher keeps results on error", async () => {
       useSearchStore.setState({ switcherResults: [file("old.md", "Old")] });
