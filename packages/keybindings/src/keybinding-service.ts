@@ -37,17 +37,6 @@ export class KeybindingService {
   private customBindings = new Map<string, string>();
   /** Commands whose keybinding is explicitly removed. */
   private unbound = new Set<string>();
-  /**
-   * Combos whose keydown already fired this physical press (CEF workaround).
-   *
-   * Under CEF, the initial keydown of a registered Chromium accelerator
-   * (e.g. Ctrl+Shift+T = "reopen closed tab") is consumed by the browser
-   * process before the page sees it — only key-auto-repeat events leak
-   * through. `keyup` is never an accelerator, so a combo swallowed on
-   * keydown is recovered on keyup. This set dedupes the two paths so a
-   * normal combo (fired on keydown) is not fired again on its keyup.
-   */
-  private firedCombos = new Set<string>();
 
   constructor() {
     this.bindings = KEYBINDINGS.map((b) => ({ ...b }));
@@ -287,28 +276,8 @@ export class KeybindingService {
     }
   }
 
-  /**
-   * Canonical identity of the combo an event represents, used to dedupe the
-   * keydown/keyup pair across the CEF accelerator-swallow workaround.
-   * Matches the same modifiers `resolve` checks, plus the (lowercased) key.
-   */
-  private comboId(event: KeyboardEvent): string {
-    return [
-      event.ctrlKey || event.metaKey ? "mod" : "",
-      event.shiftKey ? "shift" : "",
-      event.altKey ? "alt" : "",
-      event.key.toLowerCase(),
-    ].join("+");
-  }
-
   handleKeydown(event: KeyboardEvent): boolean {
-    const id = this.comboId(event);
-    // Suppress repeated executions when a hotkey is held.
-    // However, if the initial keydown was swallowed by CEF as a browser
-    // accelerator, the first event the renderer receives while holding is an
-    // auto-repeat (event.repeat === true). Allow that first auto-repeat to
-    // fire so holding triggers immediately without waiting for key release.
-    if (event.repeat && this.firedCombos.has(id)) return false;
+    if (event.repeat) return false;
 
     const binding = this.resolve(event);
     if (import.meta.env.DEV) {
@@ -318,45 +287,52 @@ export class KeybindingService {
     }
     if (!binding) return false;
     event.preventDefault();
-    this.firedCombos.add(id);
     this.execute(binding);
     return true;
   }
 
   /**
-   * Keyup counterpart to `handleKeydown`. Two jobs:
-   *
-   * 1. Dedupe — if this combo already fired on its keydown, clear the latch
-   *    and do nothing (the normal, non-accelerator path).
-   * 2. Recover — if the keydown never arrived (CEF swallowed it as a browser
-   *    accelerator, so only auto-repeat leaked through and was suppressed
-   *    above), fire the binding now. `keyup` is never an accelerator, so it
-   *    always reaches the page.
-   *
-   * Returns `true` when it fired (or deduped) a binding, matching the
-   * `handleKeydown` contract.
+   * Dispatches a key combination intercepted by the host CEF runtime
+   * (e.g. CmdOrCtrl+Shift+T, which Chromium consumes as a browser accelerator).
    */
-  handleKeyup(event: KeyboardEvent): boolean {
-    const id = this.comboId(event);
-    const alreadyFired = this.firedCombos.has(id);
-    this.firedCombos.delete(id);
-    if (alreadyFired) {
-      if (import.meta.env.DEV) {
-        console.log(`[kb-svc] keyup key=${event.key} => deduped (fired on keydown)`);
+  handleAccelerated(comboKey: string): boolean {
+    const target = parseHotkey(comboKey);
+    const candidates: PreparedBinding[] = [];
+
+    for (const binding of this.prepared) {
+      if (
+        binding.parsed.key !== target.key ||
+        binding.parsed.cmdOrCtrl !== target.cmdOrCtrl ||
+        binding.parsed.shift !== target.shift ||
+        binding.parsed.alt !== target.alt
+      ) {
+        continue;
       }
-      return true;
+      if (binding.broken) continue;
+      if (
+        binding.original.command &&
+        !commandService.hasCommand(binding.original.command)
+      )
+        continue;
+      if (binding.original.action && !this.actions.has(binding.original.action))
+        continue;
+
+      candidates.push(binding);
     }
 
-    const binding = this.resolve(event);
-    if (import.meta.env.DEV) {
-      console.log(
-        `[kb-svc] keyup key=${event.key} ctrl=${event.ctrlKey} shift=${event.shiftKey} => ${binding ? "FIRE " + (binding.command ?? binding.action) : "no-match"}`,
-      );
+    for (const binding of candidates) {
+      if (binding.evaluate && binding.evaluate(this.context)) {
+        this.execute(binding.original);
+        return true;
+      }
     }
-    if (!binding) return false;
-    event.preventDefault();
-    this.execute(binding);
-    return true;
+    for (const binding of candidates) {
+      if (!binding.evaluate) {
+        this.execute(binding.original);
+        return true;
+      }
+    }
+    return false;
   }
 }
 

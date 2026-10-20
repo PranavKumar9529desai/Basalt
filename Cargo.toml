@@ -27,3 +27,6 @@ lto = "fat" # Full Link-Time Optimization across all crates and dependencies
 codegen-units = 1 # Single unit = better cross-crate inlining and optimization
 strip = true # Strip debug symbols from the final binary
 panic = "abort" # Removes stack-unwinding code, saves size and branch overhead
+
+[patch.crates-io]
+tauri-runtime-cef = { path = "patches/tauri-runtime-cef" }

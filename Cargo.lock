@@ -6539,8 +6539,6 @@ dependencies = [
 [[package]]
 name = "tauri-runtime-cef"
 version = "3.0.0-alpha.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "814c3d7ebd221f89fb737f30f2c0a5468c6867fdd6243cb821218fdc7e3a7594"
 dependencies = [
  "base64 0.22.1",
  "cef",

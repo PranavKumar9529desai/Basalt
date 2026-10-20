@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
 import type { BatchedFileChangeEvent } from "./types";
+import { keybindingService } from "@workspace/keybindings";
 
+let capturedListeners: Record<string, (event: { payload: unknown }) => void> = {};
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn().mockResolvedValue(() => {}),
+  listen: vi.fn((event: string, handler: (event: { payload: unknown }) => void) => {
+    capturedListeners[event] = handler;
+    return Promise.resolve(() => {});
+  }),
+}));
+vi.mock("@workspace/keybindings", () => ({
+  keybindingService: {
+    handleAccelerated: vi.fn(),
+  },
 }));
 
 describe("AppEventBridge", () => {
@@ -184,5 +194,14 @@ describe("AppEventBridge", () => {
     vi.advanceTimersByTime(20);
 
     expect(batch).toBeNull();
+  });
+
+  it("dispatches app://accelerator to keybindingService.handleAccelerated", async () => {
+    await bridge.init("/my-vault");
+
+    const handler = capturedListeners["app://accelerator"];
+    expect(handler).toBeDefined();
+    handler({ payload: "CmdOrCtrl+Shift+T" });
+    expect(keybindingService.handleAccelerated).toHaveBeenCalledWith("CmdOrCtrl+Shift+T");
   });
 });

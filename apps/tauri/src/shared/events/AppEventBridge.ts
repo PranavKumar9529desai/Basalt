@@ -14,6 +14,7 @@ import type {
 } from "../../features/vault/types";
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
+import { keybindingService } from "@workspace/keybindings";
 
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;
@@ -91,6 +92,13 @@ export class AppEventBridge {
           this.emit("vault:indexing-complete", event.payload);
         },
       ),
+    );
+
+    // 5. Host-accelerated keybindings
+    this.tauriUnlisteners.push(
+      await listen<string>("app://accelerator", (event) => {
+        keybindingService.handleAccelerated(event.payload);
+      }),
     );
   }
 

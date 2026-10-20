@@ -15,6 +15,7 @@
 pub mod app_state;
 pub mod cache;
 pub mod config;
+pub mod keyboard;
 pub mod indexing;
 pub mod plugins;
 pub mod session;

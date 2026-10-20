@@ -12,7 +12,7 @@
   { "key": "CmdOrCtrl+O", "command": "switcher:open" },
   { "key": "CmdOrCtrl+,", "command": "app:open-settings" },
   { "key": "CmdOrCtrl+G", "command": "graph:open" },
-  { "key": "CmdOrCtrl+Alt+T", "command": "theme:open-picker" },
+  { "key": "CmdOrCtrl+Shift+T", "command": "theme:open-picker" },
   { "key": "CmdOrCtrl+E", "command": "editor:toggle-view-mode" },
   { "key": "CmdOrCtrl+B", "command": "editor:bold", "when": "editorFocused" },
   { "key": "CmdOrCtrl+B", "command": "dock:toggle-left", "when": "!editorFocused" },

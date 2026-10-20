@@ -249,10 +249,14 @@ pub fn run() {
                     .find(|w| w.label == "main")
                     .cloned();
                 if let Some(config) = config {
+                    let key_app_handle = app.handle().clone();
                     tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
                         .background_color(tauri::utils::config::Color(
                             splash_r, splash_g, splash_b, 0xff,
                         ))
+                        .on_pre_key_event(move |event| {
+                            core::keyboard::handle_pre_key(event, &key_app_handle)
+                        })
                         // TTI instrumentation (ADR-017): the earliest real
                         // app-navigation signal. `PAGE_LOAD_STARTED` is CEF's
                         // OnLoadStart, which lands after the renderer already
