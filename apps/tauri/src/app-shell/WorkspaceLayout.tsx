@@ -31,6 +31,7 @@ import {
   LeafHeader,
   startEditorContextSync,
 } from "../shared";
+import { markInitialMountComplete } from "../shared/routerInvalidator";
 import { DeferredView } from "./DeferredView";
 import { usePreviewDeps } from "../shared/usePreviewDeps";
 import { ttiMark } from "./tti";
@@ -44,7 +45,10 @@ import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 
 export function WorkspaceLayout() {
-  useLayoutEffect(() => ttiMark("shell_committed"), []);
+  useLayoutEffect(() => {
+    ttiMark("shell_committed");
+    markInitialMountComplete();
+  }, []);
   const [mountOverlays, setMountOverlays] = useState(false);
   useEffect(() => {
     setMountOverlays(true);

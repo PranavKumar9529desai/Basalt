@@ -63,11 +63,33 @@ console.log(
 );
 
 import { routeTree } from "./routeTree.gen";
-import { registerRouterInvalidator } from "./shared/routerInvalidator";
+import {
+  registerRouterInvalidator,
+  isInitialMountComplete,
+} from "./shared/routerInvalidator";
 
 const router = createRouter({ routeTree });
 registerRouterInvalidator(() => router.invalidate());
 
+let routerTransitionFn: ((fn: () => void) => void) | null = null;
+Object.defineProperty(router, "startTransition", {
+  configurable: true,
+  enumerable: true,
+  get() {
+    return (fn: () => void) => {
+      if (!isInitialMountComplete()) {
+        fn();
+      } else if (routerTransitionFn) {
+        routerTransitionFn(fn);
+      } else {
+        React.startTransition(fn);
+      }
+    };
+  },
+  set(fn: (cb: () => void) => void) {
+    routerTransitionFn = fn;
+  },
+});
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;

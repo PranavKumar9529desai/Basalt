@@ -2,11 +2,7 @@ import { createFileRoute, defer } from "@tanstack/react-router";
 import { invoke } from "@tauri-apps/api/core";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { ttiMark } from "../app-shell/tti";
-import {
-  WorkspaceShell,
-  prefetchEditorChunk,
-  shouldPrefetchEditor,
-} from "../app-shell";
+import { WorkspaceShell } from "../app-shell";
 import { decodeBinaryTree, useVaultTreeStore } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
@@ -67,9 +63,6 @@ export const Route = createFileRoute("/")({
     // Pure domain hydration (ADR-077) — takes <1ms
     bootstrapSession(boot);
 
-    if (shouldPrefetchEditor(boot)) {
-      prefetchEditorChunk();
-    }
 
     return {
       boot,
