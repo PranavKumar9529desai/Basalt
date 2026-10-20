@@ -272,19 +272,19 @@ pub fn build_graph_snapshot(
             let v = if let Some(&idx) = dense.get(t) {
                 Some(idx)
             } else if let Some(raw) = vault.arena.get_string(*t) {
-                let s1 = scratch.lower(raw);
-                if let Some(&idx) = resolver.get(s1) {
+                let raw_lower = scratch.lower(raw);
+                if let Some(&idx) = resolver.get(raw_lower) {
                     Some(idx)
                 } else {
                     let no_ext = raw.trim_end_matches(".md");
-                    let s2 = scratch.lower(no_ext);
-                    if let Some(&idx) = resolver.get(s2) {
+                    let no_ext_lower = scratch.lower(no_ext);
+                    if let Some(&idx) = resolver.get(no_ext_lower) {
                         Some(idx)
                     } else if let Some(base) =
                         Path::new(raw.as_str()).file_stem().and_then(|s| s.to_str())
                     {
-                        let s3 = scratch.lower(base);
-                        resolver.get(s3).copied()
+                        let stem_lower = scratch.lower(base);
+                        resolver.get(stem_lower).copied()
                     } else {
                         None
                     }

@@ -34,7 +34,7 @@ impl DirEntry {
     }
 }
 
-fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
+pub fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
     path.metadata()
         .ok()
         .map(|m| {
@@ -94,8 +94,11 @@ pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
             continue;
         }
 
-        let (mtime, ctime) = if let Some(m) = vault.get_mtime(rel_str).or_else(|| vault.get_mtime(abs_path)) {
-            (Some(m), None)
+        let (mtime, ctime) = if let Some((m, c)) = vault
+            .get_timestamps(rel_str)
+            .or_else(|| vault.get_timestamps(abs_path))
+        {
+            (m, c)
         } else {
             path_timestamps(&vault_path.to_fs_path(vault_root))
         };
@@ -508,11 +511,12 @@ mod tests {
         );
     }
     #[test]
-    fn build_flat_tree_uses_cached_mtimes() {
+    fn build_flat_tree_uses_cached_timestamps() {
         let (dir, mut vault) = make_vault(&["cached.md"]);
-        vault.set_mtime("cached.md", 999888777);
+        vault.set_timestamps("cached.md", Some(999888777), Some(111222333));
         let tree = build_flat_tree(&vault, dir.path());
         let node = tree.iter().find(|n| n.name == "cached.md").unwrap();
         assert_eq!(node.mtime, Some(999888777));
+        assert_eq!(node.ctime, Some(111222333));
     }
 }

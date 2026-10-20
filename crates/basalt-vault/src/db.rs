@@ -28,9 +28,16 @@ use thiserror::Error;
 ///    `FileMetadata` (ADR-081/vault-optimization-plan).
 pub const DB_VERSION: u32 = 7;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LocalGraph {
+    pub nodes: std::collections::HashSet<String>,
+    pub edges: Vec<(String, String)>,
+}
+
 // Table Definitions
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
+const CTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("ctimes");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 #[derive(Debug, Error)]
@@ -152,6 +159,7 @@ impl VaultDb {
             let mut version_table = write_txn.open_table(META_VERSION_TABLE)?;
             version_table.insert("version", DB_VERSION)?;
             let _ = write_txn.open_table(MTIMES_TABLE)?;
+            let _ = write_txn.open_table(CTIMES_TABLE)?;
             let _ = write_txn.open_table(NOTES_METADATA_TABLE)?;
             let _ = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
         }
@@ -172,6 +180,25 @@ impl VaultDb {
     pub fn get_all_mtimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
         let read_txn = self.db.begin_read()?;
         let table = read_txn.open_table(MTIMES_TABLE)?;
+        let mut map = HashMap::new();
+        for item in table.iter()? {
+            let (k, v) = item?;
+            map.insert(k.value().to_string(), v.value());
+        }
+        Ok(map)
+    }
+
+    /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
+    pub fn get_ctime(&self, path: &str) -> Result<Option<u64>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(CTIMES_TABLE)?;
+        Ok(table.get(path)?.map(|v| v.value()))
+    }
+
+    /// Read all recorded ctimes across the entire vault.
+    pub fn get_all_ctimes(&self) -> Result<HashMap<String, u64>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(CTIMES_TABLE)?;
         let mut map = HashMap::new();
         for item in table.iter()? {
             let (k, v) = item?;
@@ -241,8 +268,13 @@ impl VaultDb {
                 let (path_guard, mtime) = item?;
                 vault.set_mtime(path_guard.value(), mtime.value());
             }
+            if let Ok(ctimes_table) = read_txn.open_table(CTIMES_TABLE) {
+                for item in ctimes_table.iter()? {
+                    let (path_guard, ctime) = item?;
+                    vault.set_ctime(path_guard.value(), ctime.value());
+                }
+            }
         }
-        drop(read_txn);
         if !invalid_paths.is_empty() {
             let refs: Vec<&str> = invalid_paths.iter().map(String::as_str).collect();
             self.delete_notes(&refs)?;
@@ -265,14 +297,17 @@ impl VaultDb {
 
         for (_id, path, meta) in vault.notes() {
             active_set.insert(path);
-            let mtime = vault.get_mtime(path).unwrap_or_else(|| {
+            let (mtime, ctime) = if let Some((m, c)) = vault.get_timestamps(path) {
+                (m.unwrap_or(0), c)
+            } else {
                 let fs_path = match VaultPath::new(path) {
                     Ok(vp) => vp.to_fs_path(vault_root),
                     Err(_) => vault_root.join(path),
                 };
-                basalt_types::mtime_secs(&fs_path).unwrap_or(0)
-            });
-            batch.push((path, mtime, meta));
+                let (m, c) = crate::tree::path_timestamps(&fs_path);
+                (m.unwrap_or(0), c)
+            };
+            batch.push((path, mtime, ctime, meta));
         }
         let mut stale_paths = Vec::new();
         for existing_path in existing.keys() {
@@ -281,7 +316,7 @@ impl VaultDb {
             }
         }
 
-        self.apply_batch_changes(&batch, &stale_paths, Some(&vault.frontmatter_pool))?;
+        self.apply_batch_changes_with_ctimes(&batch, &stale_paths, Some(&vault.frontmatter_pool))?;
         Ok(())
     }
 
@@ -309,11 +344,10 @@ impl VaultDb {
     pub fn delete_notes(&self, paths: &[&str]) -> Result<(), VaultDbError> {
         self.apply_batch_changes(&[], paths, None)
     }
-
-    /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
-    pub fn apply_batch_changes(
+    /// Atomically insert, update, and delete notes with optional creation times (exactly 1 fsync).
+    pub fn apply_batch_changes_with_ctimes(
         &self,
-        upserts: &[(&str, u64, &FileMetadata)],
+        upserts: &[(&str, u64, Option<u64>, &FileMetadata)],
         deletions: &[&str],
         pool: Option<&FrontmatterPool>,
     ) -> Result<(), VaultDbError> {
@@ -324,6 +358,7 @@ impl VaultDb {
         let write_txn = self.db.begin_write()?;
         {
             let mut mtimes_table = write_txn.open_table(MTIMES_TABLE)?;
+            let mut ctimes_table = write_txn.open_table(CTIMES_TABLE)?;
             if let Some(pool) = pool {
                 let mut pool_table = write_txn.open_table(FRONTMATTER_POOL_TABLE)?;
                 let db_len = pool_table.len()? as u32;
@@ -333,20 +368,38 @@ impl VaultDb {
             }
             let mut meta_table = write_txn.open_table(NOTES_METADATA_TABLE)?;
 
-            for &(path, mtime, meta) in upserts {
+            for &(path, mtime, ctime, meta) in upserts {
                 mtimes_table.insert(path, mtime)?;
+                if let Some(c) = ctime {
+                    ctimes_table.insert(path, c)?;
+                }
                 let meta_bytes = bincode::serialize(meta)?;
                 meta_table.insert(path, meta_bytes.as_slice())?;
             }
 
             for &path in deletions {
                 mtimes_table.remove(path)?;
+                ctimes_table.remove(path)?;
                 meta_table.remove(path)?;
             }
         }
         write_txn.commit()?;
 
         Ok(())
+    }
+
+    /// Atomically insert, update, and delete notes in a single ACID transaction (exactly 1 fsync).
+    pub fn apply_batch_changes(
+        &self,
+        upserts: &[(&str, u64, &FileMetadata)],
+        deletions: &[&str],
+        pool: Option<&FrontmatterPool>,
+    ) -> Result<(), VaultDbError> {
+        let expanded: Vec<(&str, u64, Option<u64>, &FileMetadata)> = upserts
+            .iter()
+            .map(|&(p, m, meta)| (p, m, None, meta))
+            .collect();
+        self.apply_batch_changes_with_ctimes(&expanded, deletions, pool)
     }
 }
 

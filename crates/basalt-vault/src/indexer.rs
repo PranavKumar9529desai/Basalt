@@ -53,6 +53,7 @@ pub struct PreparedNote {
     pub tags: String,
     pub leaf_kind: LeafKind,
     pub mtime: Option<u64>,
+    pub ctime: Option<u64>,
 }
 
 impl PreparedNote {
@@ -74,7 +75,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
             let title = stem_of(path).unwrap_or(path.as_str()).to_string();
             let abs_path = vault_root.join(path);
             let path_ref = abs_path.as_path();
-            let mtime = mtime_secs(path_ref);
+            let (mtime, ctime) = crate::tree::path_timestamps(path_ref);
             if is_canvas_path(path_ref) {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
                 let extracted = extract_text_from_json(&content);
@@ -88,6 +89,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     tags: String::new(),
                     leaf_kind: LeafKind::Canvas,
                     mtime,
+                    ctime,
                 })
             } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
                 // Standalone `.excalidraw` — tracked as a note (tree/graph),
@@ -104,6 +106,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     tags: String::new(),
                     leaf_kind: LeafKind::Drawing,
                     mtime,
+                    ctime,
                 })
             } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
                 // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
@@ -127,6 +130,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     tags: String::new(),
                     leaf_kind: LeafKind::Markdown,
                     mtime,
+                    ctime,
                 })
             } else {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
@@ -149,6 +153,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     tags,
                     leaf_kind: kind,
                     mtime,
+                    ctime,
                 })
             }
         })
@@ -193,8 +198,8 @@ pub fn index_directory(path: &Path) -> Vault {
         if let Some(yaml) = &note.raw_frontmatter {
             meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
         }
-        if let Some(mtime) = note.mtime {
-            vault.set_mtime(&note.path, mtime);
+        if note.mtime.is_some() || note.ctime.is_some() {
+            vault.set_timestamps(&note.path, note.mtime, note.ctime);
         }
         vault.add_note_metadata(&note.path, meta);
     }
@@ -264,8 +269,8 @@ pub fn apply_incremental_updates(
         if let Some(yaml) = &note.raw_frontmatter {
             meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
         }
-        if let Some(mtime) = note.mtime {
-            vault.set_mtime(&note.path, mtime);
+        if note.mtime.is_some() || note.ctime.is_some() {
+            vault.set_timestamps(&note.path, note.mtime, note.ctime);
         }
         vault.add_note_metadata(&note.path, meta);
     }

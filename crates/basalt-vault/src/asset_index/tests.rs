@@ -175,8 +175,8 @@ fn test_resolve_case_insensitive() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("Assets/Photo.PNG"));
 
-    assert!(idx.resolve_asset("assets/photo.png").is_some());
-    assert!(idx.resolve_asset("Assets/Photo.PNG").is_some());
+    assert!(idx.resolve_asset("assets/photo.png", None).is_some());
+    assert!(idx.resolve_asset("Assets/Photo.PNG", None).is_some());
 }
 #[test]
 fn test_resolve_asset_stem_match() {
@@ -184,13 +184,13 @@ fn test_resolve_asset_stem_match() {
     idx.upsert(sample_asset("_attachments/image.png"));
 
     // Extension-less target resolves via stem match
-    assert!(idx.resolve_asset("image").is_some());
+    assert!(idx.resolve_asset("image", None).is_some());
     // With extension resolves via exact file_name (pass 2)
-    assert!(idx.resolve_asset("image.png").is_some());
+    assert!(idx.resolve_asset("image.png", None).is_some());
     // Fully-qualified rel_path resolves (pass 1)
-    assert!(idx.resolve_asset("_attachments/image.png").is_some());
+    assert!(idx.resolve_asset("_attachments/image.png", None).is_some());
     // Non-existent name
-    assert!(idx.resolve_asset("video.mp4").is_none());
+    assert!(idx.resolve_asset("video.mp4", None).is_none());
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn test_resolve_asset_stem_deterministic_tiebreak() {
     idx.upsert(sample_asset("z/image.png"));
     idx.upsert(sample_asset("a/image.png"));
 
-    let resolved = idx.resolve_asset("image").unwrap();
+    let resolved = idx.resolve_asset("image", None).unwrap();
     assert_eq!(resolved.path, "a/image.png");
 }
 
@@ -229,7 +229,7 @@ fn test_resolve_asset_stem_prefers_file_name_when_possible() {
 
     // Pass 2 (exact file_name) fires before pass 3 (stem) — file_name
     // "photo.png" == target "photo.png" matches the first asset directly.
-    let resolved = idx.resolve_asset("photo.png").unwrap();
+    let resolved = idx.resolve_asset("photo.png", None).unwrap();
     assert_eq!(resolved.path, "_attachments/photo.png");
 }
 
@@ -240,15 +240,15 @@ fn test_resolve_asset_scoped_prefers_local_directory() {
     idx.upsert(sample_asset("diagram.png"));
 
     // Scoped to folder_a: resolves to the sibling asset in folder_a
-    let scoped = idx.resolve_asset_scoped("diagram.png", Some("folder_a")).unwrap();
+    let scoped = idx.resolve_asset("diagram.png", Some("folder_a")).unwrap();
     assert_eq!(scoped.path, "folder_a/diagram.png");
 
     // Scoped with stem only: resolves to the sibling asset in folder_a
-    let scoped_stem = idx.resolve_asset_scoped("diagram", Some("folder_a")).unwrap();
+    let scoped_stem = idx.resolve_asset("diagram", Some("folder_a")).unwrap();
     assert_eq!(scoped_stem.path, "folder_a/diagram.png");
 
     // Unscoped: shortest path wins ("diagram.png")
-    let unscoped = idx.resolve_asset("diagram.png").unwrap();
+    let unscoped = idx.resolve_asset("diagram.png", None).unwrap();
     assert_eq!(unscoped.path, "diagram.png");
 }
 
@@ -265,4 +265,18 @@ fn test_register_embeds_scoped_to_source_folder() {
         vec!["folder/note.md".to_string()]
     );
     assert!(idx.get("doc.pdf").unwrap().embeds_by.is_empty());
+}
+
+#[test]
+fn test_asset_index_deserialization_rebuilds_indices() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("nested/document.pdf"));
+
+    let json = serde_json::to_string(&idx).unwrap();
+    let deserialized: AssetIndex = serde_json::from_str(&json).unwrap();
+
+    // Ensure secondary lookups work immediately after deserialization
+    assert!(deserialized.resolve_asset("nested/document.pdf", None).is_some());
+    assert!(deserialized.resolve_asset("document.pdf", None).is_some());
+    assert!(deserialized.resolve_asset("document", None).is_some());
 }

@@ -45,7 +45,7 @@ pub struct Vault {
     #[serde(default)]
     metadata: HashMap<NodeId, FileMetadata>,
     #[serde(default)]
-    mtimes: HashMap<NodeId, u64>,
+    timestamps: HashMap<NodeId, (Option<u64>, Option<u64>)>,
 }
 
 impl Vault {
@@ -56,7 +56,7 @@ impl Vault {
             asset_index: AssetIndex::new(),
             frontmatter_pool: FrontmatterPool::new(),
             metadata: HashMap::new(),
-            mtimes: HashMap::new(),
+            timestamps: HashMap::new(),
             graph_revision: 0,
         }
     }
@@ -95,21 +95,41 @@ impl Vault {
         self.asset_index.remove_note_references(path);
         if let Some(id) = self.arena.get_id(path) {
             self.metadata.remove(&id);
-            self.mtimes.remove(&id);
+            self.timestamps.remove(&id);
         }
         self.graph.remove_note(path, &mut self.arena);
         self.graph_revision = self.graph_revision.wrapping_add(1);
     }
 
-    pub fn get_mtime(&self, path: &str) -> Option<u64> {
+    pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {
         self.arena
             .get_id(path)
-            .and_then(|id| self.mtimes.get(&id).copied())
+            .and_then(|id| self.timestamps.get(&id).copied())
+    }
+
+    pub fn set_timestamps(&mut self, path: &str, mtime: Option<u64>, ctime: Option<u64>) {
+        let id = self.arena.get_or_insert(path);
+        self.timestamps.insert(id, (mtime, ctime));
+    }
+
+    pub fn get_mtime(&self, path: &str) -> Option<u64> {
+        self.get_timestamps(path).and_then(|(m, _)| m)
+    }
+
+    pub fn get_ctime(&self, path: &str) -> Option<u64> {
+        self.get_timestamps(path).and_then(|(_, c)| c)
     }
 
     pub fn set_mtime(&mut self, path: &str, mtime: u64) {
         let id = self.arena.get_or_insert(path);
-        self.mtimes.insert(id, mtime);
+        let ctime = self.timestamps.get(&id).and_then(|(_, c)| *c);
+        self.timestamps.insert(id, (Some(mtime), ctime));
+    }
+
+    pub fn set_ctime(&mut self, path: &str, ctime: u64) {
+        let id = self.arena.get_or_insert(path);
+        let mtime = self.timestamps.get(&id).and_then(|(m, _)| *m);
+        self.timestamps.insert(id, (mtime, Some(ctime)));
     }
     pub fn graph_revision(&self) -> VaultGraphRevision {
         VaultGraphRevision {
