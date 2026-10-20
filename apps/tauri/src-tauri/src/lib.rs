@@ -49,6 +49,43 @@ pub static PAGE_LOAD_FINISHED: std::sync::OnceLock<std::time::Instant> = std::sy
 pub static WINDOW_MAPPED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 /// First Focused(true) — the window is on screen (visible=true + compositor ack).
 pub static WINDOW_SHOWN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// CEF settings + command-line args configured — splits spawn→setup into
+/// pre-runtime work vs `Builder::build` (CEF initialize).
+pub static RUNTIME_CONFIGURED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// Plugins and the invoke handler registered, immediately before
+/// `Builder::run` — the last mark the app controls before CEF initialize.
+pub static BUILDER_READY: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// Wall-clock epoch (ms since UNIX) captured with PROCESS_START, so the
+/// webview can map its `performance.now()` marks onto the spawn timeline
+/// instead of guessing with an IPC duration.
+pub static PROCESS_EPOCH_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+/// exec → `run()` in ms (Linux procfs, ±10 ms). PROCESS_START is set inside
+/// `run`, so loader/libc time before `main` was previously unmeasurable.
+pub static EXEC_TO_MAIN_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// Time between exec and now, from procfs. USER_HZ is fixed at 100 on Linux
+/// regardless of CONFIG_HZ; `/proc/uptime` carries 10 ms resolution, which is
+/// the stated precision of the resulting gap.
+#[cfg(target_os = "linux")]
+fn process_age_ms() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    // Fields after the comm terminator start at field 3; starttime is field 22.
+    let fields = stat.rsplit_once(')')?.1;
+    let start_ticks: u64 = fields.split_whitespace().nth(19)?.parse().ok()?;
+    let uptime_s: f64 = std::fs::read_to_string("/proc/uptime")
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let uptime_ms = (uptime_s * 1000.0) as u64;
+    Some(uptime_ms.saturating_sub(start_ticks * 10))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_age_ms() -> Option<u64> {
+    None
+}
 
 /// Spawn-relative µs for a stamp Instant (boot report rows).
 pub fn since_spawn(at: &std::time::Instant) -> Option<u64> {
@@ -97,7 +134,7 @@ use commands::{
     save_bookmarks, save_calendar, save_canvas, save_drawing, save_kanban, save_named_workspace,
     save_note, save_workspace_snapshot, search_content, search_files, serialize_drawing,
     set_plugin_enabled, set_setting, set_vault, tag_delete, tag_rename, toggle_task, update_task,
-    write_dev_report,
+    write_dev_report, get_clock_anchor,
 };
 
 use commands::copy_attachment_from_path;
@@ -131,6 +168,14 @@ pub fn run() {
     // is measured from true process start — `platform::init()` does hybrid
     // graphics sysfs detection that otherwise lands outside the clock.
     let _ = PROCESS_START.set(std::time::Instant::now());
+    // Wall-clock pair for the webview's clock conversion, plus the exec→run
+    // gap that PROCESS_START itself cannot see.
+    if let Ok(epoch) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        let _ = PROCESS_EPOCH_MS.set(epoch.as_millis() as u64);
+    }
+    if let Some(age) = process_age_ms() {
+        let _ = EXEC_TO_MAIN_MS.set(age);
+    }
 
     // Claim the single-instance slot before anything else starts a thread or
     // touches a global allocator: Tauri constructs the CEF runtime (and its
@@ -186,7 +231,8 @@ pub fn run() {
     {
         runtime = runtime.command_line_arg("remote-debugging-port", Some("9222"));
     }
-    tauri::Builder::default()
+    let _ = RUNTIME_CONFIGURED.set(std::time::Instant::now());
+    let app = tauri::Builder::default()
         .runtime(runtime)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -357,6 +403,7 @@ pub fn run() {
             set_setting,
             get_system_fonts,
             get_tti_marks,
+            get_clock_anchor,
             reindex_vault,
             get_vault_tree,
             open_vault_dialog,
@@ -434,7 +481,10 @@ pub fn run() {
             toggle_task,
             update_task,
             get_task_line,
-        ])
+        ]);
+    // Last mark under app control: the next call performs CEF initialize.
+    let _ = BUILDER_READY.set(std::time::Instant::now());
+    app
         // A failed runtime init is a reportable failure, never an abort: with
         // `panic = "abort"` an `.expect()` here turns it into SIGABRT with a
         // coredump and, launched from a desktop entry, no message at all. CEF

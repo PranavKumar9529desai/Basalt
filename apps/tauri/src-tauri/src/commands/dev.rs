@@ -33,6 +33,31 @@ pub fn get_nav_marks() -> std::collections::HashMap<String, u64> {
     crate::collect_nav_marks().into_iter().collect()
 }
 
+/// Clock bridge for the TTI report: wall-clock epoch captured at
+/// PROCESS_START, current spawn-relative uptime, and the exec→run gap.
+///
+/// The webview converts a `performance.now()` mark to spawn-relative ms as
+/// `timeOrigin + mark - process_epoch_ms`. Calling this twice and comparing
+/// the residuals measures clock skew + IPC latency, so the report can say
+/// how much to trust a cross-domain subtraction instead of silently mixing
+/// two clocks (which produced a 46-minute "TTI" and a bogus 127 ms gap).
+#[derive(serde::Serialize)]
+pub struct ClockAnchor {
+    process_epoch_ms: u64,
+    uptime_ms: u64,
+    /// None off Linux (procfs only).
+    exec_to_main_ms: Option<u64>,
+}
+
+#[tauri::command]
+pub fn get_clock_anchor() -> ClockAnchor {
+    ClockAnchor {
+        process_epoch_ms: crate::PROCESS_EPOCH_MS.get().copied().unwrap_or(0),
+        uptime_ms: crate::process_uptime_ms().unwrap_or(0),
+        exec_to_main_ms: crate::EXEC_TO_MAIN_MS.get().copied(),
+    }
+}
+
 /// Print a webview console message to Rust stdout so agents/logs can read it
 /// without opening devtools (WebKitGTK has no CDP so we can't attach from the
 /// shell otherwise). Debug-build-only; no stdout spam in release.

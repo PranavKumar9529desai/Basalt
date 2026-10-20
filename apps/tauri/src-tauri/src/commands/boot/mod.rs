@@ -216,6 +216,8 @@ pub fn collect_ui_marks() -> Vec<(String, u64)> {
     for (key, mark) in [
         ("rust:setup_enter", &crate::SETUP_ENTER),
         ("rust:setup_exit", &crate::SETUP_EXIT),
+        ("rust:runtime_configured", &crate::RUNTIME_CONFIGURED),
+        ("rust:builder_ready", &crate::BUILDER_READY),
         ("rust:window_ready", &crate::WINDOW_READY),
         ("rust:page_load_started", &crate::PAGE_LOAD_STARTED),
         ("rust:page_load_finished", &crate::PAGE_LOAD_FINISHED),

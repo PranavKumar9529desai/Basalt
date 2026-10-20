@@ -28,7 +28,7 @@ pub mod workspace;
 pub use bookmarks::{load_bookmarks, save_bookmarks};
 pub use boot::set_vault::set_vault;
 pub use boot::{boot, create_new_vault, get_default_vault_parent, get_tti_marks};
-pub use dev::{dev_console, get_nav_marks, write_dev_report};
+pub use dev::{dev_console, get_clock_anchor, get_nav_marks, write_dev_report};
 pub use query::run_query;
 
 pub use files::{open_note, save_note};
