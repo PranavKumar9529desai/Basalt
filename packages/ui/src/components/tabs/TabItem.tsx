@@ -1,6 +1,6 @@
 import "./tab-chrome.css";
 
-import { IconX } from "@tabler/icons-react";
+import { IconPin, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -69,7 +69,7 @@ export const TabItem = memo(function TabItem({
             data-preview={tab.isPreview ? "true" : "false"}
             style={hidden ? { display: "none" } : undefined}
             className={cn(
-              "group/item relative flex h-[34px] min-w-[70px] max-w-[280px] flex-1 shrink items-center gap-1 rounded-t-[6px] px-2 transition-colors select-none",
+              "group/item relative flex h-[34px] min-w-0 max-w-[320px] w-[200px] flex-1 shrink items-center gap-1 rounded-t-[6px] px-2 transition-colors select-none",
               tab.isActive
                 ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
                 : "z-10 border-transparent bg-transparent text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70",
@@ -124,6 +124,14 @@ export const TabItem = memo(function TabItem({
               <span className="truncate text-xs min-w-0 flex-1">
                 {tab.title}
               </span>
+              {tab.isPinned ? (
+                <span
+                  aria-label="Pinned"
+                  className="shrink-0 text-[var(--sat-accent-primary)]"
+                >
+                  <IconPin size={12} stroke={1.5} />
+                </span>
+              ) : null}
               {tab.isDirty ? (
                 <span
                   aria-hidden="true"
@@ -132,14 +140,14 @@ export const TabItem = memo(function TabItem({
               ) : null}
             </div>
 
-            {canClose ? (
+            {canClose && !tab.isPinned ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 draggable={false}
                 className={cn(
-                  "relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
+                  "relative z-10 shrink-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
                   !tab.isActive && "invisible group-hover/item:visible",
                 )}
                 onClick={(event) => {

@@ -1,13 +1,18 @@
+import { IconPlus } from "@tabler/icons-react";
+import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
-import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
-import { memo, useCallback, useRef } from "react";
+import type { DragEvent, MouseEvent, PointerEvent, ReactNode, WheelEvent } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
+import { TabGroupMenu } from "./TabGroupMenu";
 import { TabItem } from "./TabItem";
 import type { TabItemData } from "./types";
 import { useTabChrome } from "./useTabChrome";
 import { useTabDragDrop } from "./useTabDragDrop";
-import { useTabOverflow } from "./useTabOverflow";
-import { OverflowMenu } from "./OverflowMenu";
-
 export interface TabsBarProps {
   tabs: TabItemData[];
   onSelectTab?: (tabId: string) => void;
@@ -28,6 +33,8 @@ export interface TabsBarProps {
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
   className?: string;
+  onNewTab?: () => void;
+  onCloseAllTabs?: () => void;
 }
 
 // TabItemCell wraps TabItem with a stable elementRef callback so that
@@ -106,24 +113,38 @@ export function TabsBar({
   leftSlot,
   rightSlot,
   className,
+  onNewTab,
+  onCloseAllTabs,
 }: TabsBarProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  // Extract overflow computation so the visible window is known before
-  // computing chrome (which only draws for visible tabs). Also owns the
-  // container/tab refs shared with useTabChrome.
-  const { containerRef, tabRefs, visibleTabCount, visibleTabStart } =
-    useTabOverflow(tabs, dropdownWrapperRef);
-
-  // Use the extracted useTabChrome hook with visibleTabCount so chrome is
-  // only computed for tabs that aren't hidden
-  const { chrome, setTabRef } = useTabChrome(
+  const { chrome, setTabRef, recalcChrome } = useTabChrome(
     tabs,
     containerRef,
     tabRefs,
-    visibleTabCount,
-    visibleTabStart,
   );
+
+  // Horizontal mouse wheel scrolling for overflowing tabs (Obsidian algorithm)
+  const handleWheel = useCallback((e: WheelEvent<HTMLDivElement>) => {
+    if (e.deltaX || e.deltaY) {
+      const el = e.currentTarget;
+      el.scrollLeft +=
+        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      e.preventDefault();
+    }
+  }, []);
+
+  // Keep active tab smoothly scrolled into view when switching tabs
+  const activeTabId = tabs.find((t) => t.isActive)?.id;
+  useEffect(() => {
+    if (!activeTabId) return;
+    const el = tabRefs.current.get(activeTabId);
+    if (el) {
+      el.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
+  }, [activeTabId]);
 
   const {
     dropIndicator,
@@ -195,13 +216,15 @@ export function TabsBar({
     >
       {leftSlot ? <div className="shrink-0">{leftSlot}</div> : null}
 
-      {/* Tab strip — overflow hidden keeps every tab inside one row */}
+      {/* Tab strip: horizontal wheel scrolling, auto-fit tabs */}
       <div
         ref={containerRef}
-        className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden"
+        onWheel={handleWheel}
+        onScroll={recalcChrome}
+        className="relative flex h-[calc(100%+2px)] flex-[0_1_auto] shrink min-w-0 max-w-full items-end overflow-x-auto overflow-y-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
-        <div className="flex h-full items-end gap-0 px-3">
-          {tabs.map((tab, index) => (
+        <div className="flex h-full w-max min-w-full items-end gap-0 px-2">
+          {tabs.map((tab) => (
             <TabItemCell
               key={tab.id}
               tab={tab}
@@ -222,45 +245,10 @@ export function TabsBar({
                   ? dropIndicator.edge
                   : undefined)
               }
-              hidden={
-                index < visibleTabStart ||
-                index >= visibleTabStart + visibleTabCount
-              }
             />
           ))}
-          {/* Explicit end drop zone */}
-          {tabs.length > 0 && visibleTabCount > 0 && (
-            <div
-              aria-hidden="true"
-              className="h-full flex-1 min-w-0"
-              onDragOver={(e) => {
-                e.preventDefault();
-                const last = tabs[visibleTabStart + visibleTabCount - 1];
-                if (!last) return;
-                if (
-                  dropIndicatorRef.current?.tabId === last.id &&
-                  dropIndicatorRef.current.edge === "right"
-                )
-                  return;
-                setDropIndicatorBoth({ tabId: last.id, edge: "right" });
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const last = tabs[visibleTabStart + visibleTabCount - 1];
-                if (!last) return;
-                setDropIndicatorBoth(null);
-                onTabDrop?.(
-                  last.id,
-                  e as unknown as DragEvent<HTMLElement>,
-                  "right",
-                );
-              }}
-            />
-          )}
         </div>
-
-        {/* Chrome — separators + active-tab corner nubs */}
+        {/* Chrome — tab separators and active-tab melt */}
         <div className="pointer-events-none absolute inset-0 z-20">
           {chrome.separatorXs.map((x, idx) => (
             <span
@@ -270,10 +258,6 @@ export function TabsBar({
               style={{ left: `${x}px` }}
             />
           ))}
-
-          {/* Melt: erase the bottom separator beneath the active tab so it
-              blends straight into the editor pane (Obsidian-style). The corner
-              concave fillets are drawn directly on the active tab via .sat-tab-active. */}
           {chrome.activeLeft !== null && chrome.activeWidth > 0 ? (
             <span
               aria-hidden="true"
@@ -284,24 +268,74 @@ export function TabsBar({
         </div>
       </div>
 
-      {/* End controls: overflow dropdown trigger + rightSlot in one
-          container, grouped at the right edge of the tab bar. */}
+      {/* "+" New tab button, immediately adjacent to the tabs */}
+      {onNewTab ? (
+        <div className="shrink-0 flex items-center self-center px-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={onNewTab}
+                  aria-label="New tab"
+                  className="h-6 w-6 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                >
+                  <IconPlus size={14} stroke={2} />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>New tab</span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      ) : null}
+
+      {/* Spacer: flex-grow fills all empty space, drag region */}
+      <div
+        data-tauri-drag-region=""
+        className="flex-1 min-w-[8px] h-full"
+        aria-hidden="true"
+        onDragOver={(event) => {
+          const last = tabs[tabs.length - 1];
+          if (!last || !event.dataTransfer.types.includes("application/x-basalt-tab")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const indicator = dropIndicatorRef.current;
+          if (indicator?.tabId !== last.id || indicator?.edge !== "right") {
+            setDropIndicatorBoth({ tabId: last.id, edge: "right" });
+          }
+        }}
+        onDrop={(event) => {
+          const last = tabs[tabs.length - 1];
+          if (
+            !last ||
+            !event.dataTransfer.types.includes("application/x-basalt-tab")
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          setDropIndicatorBoth(null);
+          onTabDrop?.(last.id, event as unknown as DragEvent<HTMLElement>, "right");
+        }}
+      />
+
+      {/* End controls: TabGroupMenu chevron dropdown + rightSlot */}
       <div
         ref={dropdownWrapperRef}
-        // No opaque background: it would chop the HeaderBandRule hairline
-        // short of the right edge.
-        // self-stretch overrides the root's items-end so buttons center
-        // vertically in the h-9 bar (tabs stay bottom-aligned).
-        className="shrink-0 self-stretch flex items-center"
+        className="shrink-0 self-stretch flex items-center gap-1 pl-1"
       >
-        <OverflowMenu
+        <TabGroupMenu
           tabs={tabs}
-          visibleTabCount={visibleTabCount}
           onSelectTab={onSelectTab}
+          onCloseAllTabs={onCloseAllTabs}
         />
         {rightSlot ? (
           <>
-            <div className="w-px h-5 self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
+            <div className="w-px h-4 self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
             <div className="shrink-0 self-stretch flex items-center">
               {rightSlot}
             </div>

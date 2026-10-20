@@ -18,6 +18,7 @@ export interface TabsBarProps {
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onPinToggle: (tabId: string) => void;
+  onNewTab?: () => void;
   /** Extra content rendered at the far left of the tab bar (e.g. platform traffic light spacer). */
   leftSlot?: ReactNode;
   /** Extra content rendered at the far right of the tab bar (overflow + this). */
@@ -32,6 +33,7 @@ export function TabsBar({
   onSelectTab,
   onCloseTab,
   onPinToggle,
+  onNewTab,
   leftSlot,
   rightSlot,
 }: TabsBarProps) {
@@ -54,6 +56,7 @@ export function TabsBar({
       };
     }),
   );
+  const closeAllTabs = useTabsStore((s) => s.closeAllTabs);
   const resolvedPaneId = paneId ?? storeActivePaneId;
   const tabDnD = useTabDnD();
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
@@ -101,6 +104,10 @@ export function TabsBar({
     (tabId: string) => onPinToggle(tabId),
     [onPinToggle],
   );
+  const onCloseAll = useCallback(
+    () => closeAllTabs(resolvedPaneId),
+    [closeAllTabs, resolvedPaneId],
+  );
   const onTabDragStart = useCallback(
     (tabId: string, event: DragEvent<HTMLElement>) =>
       tabDnD.handleTabDragStart(tabId, event),
@@ -137,6 +144,8 @@ export function TabsBar({
       onTabPointerDown={onTabPointerDown}
       leftSlot={leftSlot}
       rightSlot={rightSlot}
+      onNewTab={onNewTab}
+      onCloseAllTabs={onCloseAll}
     />
   );
 }
