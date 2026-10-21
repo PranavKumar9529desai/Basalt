@@ -33,10 +33,10 @@ export function StackedTabsContainer({
       {header}
       <div
         ref={containerRef}
-        className="sat-stacked-tabs-container mod-stacked relative flex flex-row min-h-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden w-full h-full"
+        className="sat-stacked-tabs-container mod-stacked relative flex flex-row min-h-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:!hidden [&::-webkit-scrollbar]:!h-0 [&::-webkit-scrollbar]:!w-0 w-full h-full"
+        style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         data-pane-id={paneId}
         onScroll={sliding.onScroll}
-        onWheel={sliding.onWheel}
       >
         {tabIds.map((tabId) => {
           const tab = tabs[tabId];
@@ -50,10 +50,12 @@ export function StackedTabsContainer({
                   isDirty: tab.isDirty,
                   isPinned: tab.isPinned,
                   isActive: tabId === activeTabId,
+                  viewType: tab.viewType,
                 }}
                 paneId={paneId}
                 onSelect={onSelectTab}
                 onClose={onCloseTab}
+                onWheel={sliding.onWheel}
               />
               <div className="sat-stacked-leaf relative h-full shrink-0 [contain:strict] bg-[var(--sat-editor-background)] shadow-[-8px_0_16px_0_rgba(0,0,0,0.08)] [&.is-hidden]:pointer-events-none [&.is-hidden>*]:!hidden" data-stacked-pane="" data-stacked-tab-id={tabId}>
                 {renderTab(tab, activeTabId)}
