@@ -212,11 +212,11 @@ fn rename_note_impl(
             rewritten.push((key, next));
         }
     }
-    // 5. Rename attachments when `renameAttachmentsWithNote` + `by_note` org.
+    // 5. Rename attachments when `renameAttachmentsWithNote` is on.
     //    Run BEFORE the vault cache update so the old note's embeds_by
     //    references are still present in the asset index. Updates index paths;
     //    step 6 re-registers references against the renamed note.
-    rename_attachments_for_note(state, settings, &old_abs, &new_abs, old_stem, &new_stem)?;
+    rename_attachments_for_note(state, settings, &old_abs, &new_abs)?;
 
     // 6. Vault cache: drop the old node, (re)insert rewritten contents.
     {

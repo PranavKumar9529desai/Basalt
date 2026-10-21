@@ -35,3 +35,7 @@ tempfile = "3"
 [[bench]]
 name = "index_walk"
 harness = false
+
+[[bench]]
+name = "asset_lookup"
+harness = false

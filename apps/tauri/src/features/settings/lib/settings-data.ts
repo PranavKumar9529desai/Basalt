@@ -55,6 +55,21 @@ const DEFAULTS = {
     | "{original_name}"
     | "{note_name}-{n}"
     | "{date}-{original_name}",
+  /** Token template for the attachment folder. Empty = use attachmentOrganization. */
+  attachmentPathTemplate: "" as string,
+  /** Token template for the attachment file name (no extension). Empty = use attachmentNaming. */
+  attachmentNameTemplate: "" as string,
+  /** Format for bare `${date}` inside attachment templates. */
+  attachmentDateFormat: "YYYYMMDD" as string,
+  /** Per-note / per-folder template overrides, keyed by vault-relative path. */
+  attachmentOverrides: {} as Record<
+    string,
+    { pathTemplate?: string; nameTemplate?: string; dateFormat?: string }
+  >,
+  /** Folder prefixes whose notes always use the global templates. */
+  attachmentExcludePaths: [] as string[],
+  /** Extensions saved under their original name (lowercase, no dot). */
+  attachmentExcludeExtensions: [] as string[],
   /** Auto-rename attachments when the parent note is renamed. */
   renameAttachmentsWithNote: true as boolean,
   /** Relative folder containing template notes (Templates plugin). */

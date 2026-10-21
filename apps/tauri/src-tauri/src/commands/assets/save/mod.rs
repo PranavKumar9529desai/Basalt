@@ -20,7 +20,29 @@ use pipeline::{read_external, save_attachment_impl};
 mod tests {
     use super::*;
 
+    use crate::commands::assets::AttachmentSettings;
     use crate::commands::common::tests::temp_vault;
+
+    /// Build settings from legacy keys — the same shape the settings UI has
+    /// always written, which also exercises the legacy template mapping.
+    fn legacy(organization: &str, naming: &str) -> AttachmentSettings {
+        let map = [
+            ("attachmentOrganization", organization),
+            ("attachmentNaming", naming),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+        .collect();
+        AttachmentSettings::from_map(&map)
+    }
+
+    fn with_path_template(pairs: &[(&str, &str)]) -> AttachmentSettings {
+        let map = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+            .collect();
+        AttachmentSettings::from_map(&map)
+    }
 
     #[test]
     fn current_date_returns_plausible_values() {
@@ -48,48 +70,21 @@ mod tests {
     fn save_impl_writes_then_dedups_on_content_hash() {
         let (root, state) = temp_vault();
         let bytes = b"same-bytes-every-time";
+        let settings = legacy("flat", "{original_name}");
 
-        let first = save_attachment_impl(
-            "pic.png",
-            bytes,
-            None,
-            "_attachments",
-            "flat",
-            "{original_name}",
-            &root,
-            &state,
-        )
-        .unwrap();
+        let first = save_attachment_impl("pic.png", bytes, None, &settings, &root, &state).unwrap();
         assert_eq!(first.path, "_attachments/pic.png");
         assert!(root.join("_attachments/pic.png").exists());
 
         // Same content → dedup returns the existing path rather than pic-1.png.
-        let second = save_attachment_impl(
-            "pic.png",
-            bytes,
-            None,
-            "_attachments",
-            "flat",
-            "{original_name}",
-            &root,
-            &state,
-        )
-        .unwrap();
+        let second = save_attachment_impl("pic.png", bytes, None, &settings, &root, &state).unwrap();
         assert_eq!(second.path, "_attachments/pic.png");
         assert!(!root.join("_attachments/pic-1.png").exists());
 
         // Different bytes → collision counter kicks in.
-        let third = save_attachment_impl(
-            "pic.png",
-            b"different-bytes",
-            None,
-            "_attachments",
-            "flat",
-            "{original_name}",
-            &root,
-            &state,
-        )
-        .unwrap();
+        let third =
+            save_attachment_impl("pic.png", b"different-bytes", None, &settings, &root, &state)
+                .unwrap();
         assert_eq!(third.path, "_attachments/pic-1.png");
     }
 
@@ -101,9 +96,7 @@ mod tests {
             "scan.pdf",
             b"%PDF-1.7",
             Some("projects/report.md"),
-            "_attachments",
-            "by_note",
-            "{original_name}",
+            &legacy("by_note", "{original_name}"),
             &root,
             &state,
         )
@@ -120,9 +113,7 @@ mod tests {
             "report.png",
             &[1u8, 2, 3],
             Some("notes/report.md"),
-            "_attachments",
-            "same_folder",
-            "{original_name}",
+            &legacy("same_folder", "{original_name}"),
             &root,
             &state,
         )
@@ -134,14 +125,13 @@ mod tests {
     #[test]
     fn save_impl_subfolder_places_under_the_notes_folder() {
         let (root, state) = temp_vault();
+        let settings = legacy("subfolder", "{original_name}");
 
         let res = save_attachment_impl(
             "report.png",
             &[1u8, 2, 3],
             Some("projects/report.md"),
-            "_attachments",
-            "subfolder",
-            "{original_name}",
+            &settings,
             &root,
             &state,
         )
@@ -155,9 +145,7 @@ mod tests {
             "cover.png",
             &[4u8, 5, 6],
             Some("index.md"),
-            "_attachments",
-            "subfolder",
-            "{original_name}",
+            &settings,
             &root,
             &state,
         )
@@ -173,15 +161,51 @@ mod tests {
             "photo.png",
             b"PNGDATA",
             None,
-            "_attachments",
-            "vault_root",
-            "{original_name}",
+            &legacy("vault_root", "{original_name}"),
             &root,
             &state,
         )
         .unwrap();
         assert_eq!(res.path, "photo.png");
         assert!(root.join("photo.png").exists());
+    }
+
+    #[test]
+    fn save_impl_templates_override_legacy_keys() {
+        let (root, state) = temp_vault();
+
+        let res = save_attachment_impl(
+            "screenshot.png",
+            &[9u8, 9, 9],
+            Some("projects/report.md"),
+            &with_path_template(&[
+                ("attachmentOrganization", "flat"),
+                ("attachmentPathTemplate", "${attachmentfolder}/${notename}"),
+                ("attachmentNameTemplate", "${notename}-${date:YYYY}"),
+            ]),
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.path, "_attachments/report/report-2026.png");
+        assert!(root.join("_attachments/report/report-2026.png").exists());
+    }
+
+    #[test]
+    fn save_impl_dedups_within_the_resolved_folder_only() {
+        let (root, state) = temp_vault();
+        let settings = legacy("by_note", "{original_name}");
+        let bytes = b"identical-screenshot";
+
+        let a = save_attachment_impl("pic.png", bytes, Some("a.md"), &settings, &root, &state)
+            .unwrap();
+        let b = save_attachment_impl("pic.png", bytes, Some("b.md"), &settings, &root, &state)
+            .unwrap();
+
+        assert_eq!(a.path, "_attachments/a/pic.png");
+        assert_eq!(b.path, "_attachments/b/pic.png");
+        assert!(root.join("_attachments/a/pic.png").exists());
+        assert!(root.join("_attachments/b/pic.png").exists());
     }
 
     #[test]
@@ -224,9 +248,7 @@ mod tests {
             "pasted-image.png",
             &png,
             None,
-            "_attachments",
-            "flat",
-            "{original_name}",
+            &legacy("flat", "{original_name}"),
             &root,
             &state,
         )
@@ -250,9 +272,7 @@ mod tests {
             "mislabeled.png",
             &jpeg,
             None,
-            "_attachments",
-            "flat",
-            "{original_name}",
+            &legacy("flat", "{original_name}"),
             &root,
             &state,
         )

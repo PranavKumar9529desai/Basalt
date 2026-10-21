@@ -3,10 +3,10 @@ use std::path::Path;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::commands::assets::SaveAttachmentResult;
+use crate::commands::assets::{AttachmentSettings, SaveAttachmentResult};
 use crate::error::{AppError, AppResult};
 
-use super::pipeline::{attachment_policy, read_external, save_attachment_impl};
+use super::pipeline::{read_external, save_attachment_impl};
 
 /// Optional pixel dimensions for a pasted image delivered as raw RGBA bytes
 /// (Tauri clipboard plugin). When present, `data` is re-encoded to PNG before
@@ -21,19 +21,14 @@ pub struct RgbaSize {
 
 /// Save a binary attachment (pasted/dropped image, PDF, etc.) to the vault.
 ///
-/// Organization rules (from settings):
-/// - `flat`: all in `{attachments_dir}/`
-/// - `by_note`: in `{attachments_dir}/{note_stem}/`
-/// - `by_type`: in `{attachments_dir}/{type}/` (images/, audio/, etc.)
-/// - `by_date`: in `{attachments_dir}/{YYYY-MM}/`
+/// Placement and naming come from the attachment policy: `pathTemplate` /
+/// `nameTemplate` when set, otherwise the legacy `attachmentOrganization` /
+/// `attachmentNaming` keys they map onto. Tokens: `${notepath}`, `${notename}`,
+/// `${parent}`, `${originalname}`, `${date}`, `${date:FORMAT}`, `${md5}`,
+/// `${extension}`, `${filetype}`, `${attachmentfolder}`.
 ///
-/// Naming templates:
-/// - `{original_name}`: the original filename
-/// - `{note_name}-{n}`: note stem + counter
-/// - `{date}-{original_name}`: date prefix + original
-///
-/// Dedup: before writing, checks `content_hash` against existing assets —
-/// returns the existing file's path if a match is found.
+/// Dedup: an asset with the same content hash already in the resolved folder
+/// is reused instead of writing a copy.
 #[tauri::command]
 pub fn save_attachment(
     name: String,
@@ -44,7 +39,7 @@ pub fn save_attachment(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let (attachments_dir, organization, naming) = attachment_policy(&state);
+    let settings = AttachmentSettings::from_map(&state.config.read().settings);
     // Pinned RGBA pixels (plugin path) are re-encoded to PNG before the save
     // pipeline sees them, so naming/dedup/ext inference operate on a real file.
     let data = match rgba {
@@ -55,9 +50,7 @@ pub fn save_attachment(
         &name,
         &data,
         note_path.as_deref(),
-        &attachments_dir,
-        &organization,
-        &naming,
+        &settings,
         Path::new(&vault_root),
         &state,
     )
@@ -94,16 +87,14 @@ pub fn copy_attachment_from_path(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let (attachments_dir, organization, naming) = attachment_policy(&state);
+    let settings = AttachmentSettings::from_map(&state.config.read().settings);
 
     let (name, data) = read_external(&source_path)?;
     save_attachment_impl(
         &name,
         &data,
         note_path.as_deref(),
-        &attachments_dir,
-        &organization,
-        &naming,
+        &settings,
         Path::new(&vault_root),
         &state,
     )
