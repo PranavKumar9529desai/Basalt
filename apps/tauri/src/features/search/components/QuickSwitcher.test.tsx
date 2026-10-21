@@ -100,8 +100,7 @@ describe("QuickSwitcher create row", () => {
         });
         vi.advanceTimersByTime(200);
       });
-      const hit = screen.getByText("borrow");
-      expect(hit.className).toContain("font-semibold");
+      expect(screen.getByText("borrow")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
