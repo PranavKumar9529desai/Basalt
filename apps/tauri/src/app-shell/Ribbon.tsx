@@ -39,7 +39,30 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const openSearch = useSearchStore((s) => s.openSearch);
   const openSettings = useSettingsModalStore((s) => s.open);
   const openGraph = useTabsStore((s) => s.openView);
-  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
+  const rightDock = useTabsStore((s) => s.docks.right);
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+  const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const rightCollapsed = rightDock?.collapsed ?? true;
+
+  // Active right-dock view (e.g. "tags", "backlinks", "calendar") — the
+  // ribbon highlights the item matching it, and re-clicking it collapses
+  // the dock (Obsidian parity). Structural: derives viewType from the
+  // dock's own activeTabId, never from a hardcoded view name.
+  const activeRightViewType = (() => {
+    if (rightCollapsed || !rightDock) return null;
+    for (const group of rightDock.groups) {
+      const tab = group.activeTabId ? rightDock.tabs[group.activeTabId] : null;
+      if (tab) return tab.viewType;
+    }
+    return null;
+  })();
+  const toggleRightDockView = (viewType: "backlinks" | "tags" | "calendar") => {
+    if (!rightCollapsed && activeRightViewType === viewType) {
+      dockSetCollapsed("right", true);
+      return;
+    }
+    dockOpenView("right", viewType, { expand: true });
+  };
 
   const DockToggleIcon = dockOpen
     ? IconLayoutSidebarLeftCollapse
@@ -56,13 +79,13 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       id: "backlinks",
       icon: <IconLink size={20} stroke={1.5} />,
       label: "Backlinks",
-      onClick: () => commandService.execute("dock:open-backlinks"),
+      onClick: () => toggleRightDockView("backlinks"),
     },
     {
       id: "tags",
       icon: <IconTag size={20} stroke={1.5} />,
       label: "Tags",
-      onClick: () => commandService.execute("dock:open-tags"),
+      onClick: () => toggleRightDockView("tags"),
     },
     {
       id: "search",
@@ -98,7 +121,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
       id: "calendar",
       icon: <IconCalendarMonth size={20} stroke={1.5} />,
       label: "Open calendar",
-      onClick: () => commandService.execute("dock:open-calendar"),
+      onClick: () => toggleRightDockView("calendar"),
     },
     {
       id: "drawing",
@@ -146,7 +169,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
   ];
 
-  const activeId = rightCollapsed ? null : "backlinks";
+  const activeId = activeRightViewType;
 
   return (
     <RibbonUI

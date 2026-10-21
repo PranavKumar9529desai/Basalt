@@ -1,4 +1,4 @@
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown, IconStack2 } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -6,6 +6,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
+import { FileIcon } from "@workspace/ui/components/file-tree";
 import { cn } from "@workspace/ui/lib/utils";
 import type { TabItemData } from "./types";
 
@@ -58,6 +59,7 @@ export function OverflowMenu({
               }}
               className="w-full justify-start cursor-pointer text-xs"
             >
+              <IconStack2 size={14} stroke={1.75} />
               {isStacked ? "Unstack tabs" : "Stack tabs"}
             </Button>
           </div>
@@ -76,7 +78,10 @@ export function OverflowMenu({
               tab.isActive && "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)]",
             )}
           >
-            <span className="truncate flex-1 text-sm text-left">{tab.title}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-left">
+              <FileIcon />
+              <span className="truncate">{tab.title}</span>
+            </span>
             {tab.isDirty && <span aria-hidden="true" className="ml-2 inline-block h-1.5 w-1.5 rounded-full shrink-0 bg-[var(--sat-accent-primary)]" />}
           </Button>
         )) : (

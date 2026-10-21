@@ -1,27 +1,12 @@
-import {
-  IconPhoto,
-  IconVideo,
-  IconMusic,
-  IconFileText,
-  IconPaperclip,
-  type TablerIcon,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatSize } from "@workspace/ui";
+import { FileIcon } from "@workspace/ui/components/file-tree";
 import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
-import type { AssetInfo, AssetType } from "../types";
-
-const TYPE_ICONS: Record<AssetType, TablerIcon> = {
-  image: IconPhoto,
-  video: IconVideo,
-  audio: IconMusic,
-  document: IconFileText,
-  other: IconPaperclip,
-};
+import type { AssetInfo } from "../types";
 
 interface AssetRowProps {
   asset: AssetInfo;
@@ -31,7 +16,6 @@ interface AssetRowProps {
 export function AssetRow({ asset, onOpen }: AssetRowProps) {
   const totalRefs = asset.embeds_by.length + asset.linked_by.length;
   const isOrphan = totalRefs === 0;
-  const Icon = TYPE_ICONS[asset.file_type] ?? IconPaperclip;
 
   return (
     <Button
@@ -44,10 +28,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
         <TooltipTrigger
           render={
             <span className="flex items-center shrink-0">
-              <Icon
-                size={14}
-                className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)] shrink-0"
-              />
+              <FileIcon />
             </span>
           }
         />
