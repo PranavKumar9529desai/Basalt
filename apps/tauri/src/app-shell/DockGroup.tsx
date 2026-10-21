@@ -124,18 +124,14 @@ export function DockGroup({
   const ActiveActions = activeView?.headerActions;
 
   const isTopRightGroup =
-    side === "right" &&
-    dock.groups.indexOf(group) === 0 &&
-    isWindowsPlatform();
+    side === "right" && dock.groups.indexOf(group) === 0;
+  const rightPadding = isTopRightGroup
+    ? isWindowsPlatform()
+      ? "pr-[174px]"
+      : "pr-[40px]"
+    : "";
 
-  const stripActions = (
-    <div className="flex items-center">
-      {ActiveActions ? <ActiveActions /> : null}
-      {isTopRightGroup ? (
-        <div className="w-[138px] shrink-0" aria-hidden="true" />
-      ) : null}
-    </div>
-  );
+  const stripActions = ActiveActions ? <ActiveActions /> : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -147,6 +143,7 @@ export function DockGroup({
         caretIndex={caretIndex}
         draggingTabId={draggingTabId ?? undefined}
         actionsAlign={actionsAlign}
+        className={rightPadding}
       />
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];

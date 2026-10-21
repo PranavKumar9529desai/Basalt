@@ -1,4 +1,5 @@
 import { TabsBar as UITabsBar } from "@workspace/ui/components/tabs";
+import { cn } from "@workspace/ui/lib/utils";
 import {
   type DragEvent,
   type PointerEvent,
@@ -22,6 +23,7 @@ export interface TabsBarProps {
   leftSlot?: ReactNode;
   /** Extra content rendered at the far right of the tab bar (overflow + this). */
   rightSlot?: ReactNode;
+  className?: string;
 }
 
 // TabsBar — store→view wiring for a single pane's tab bar. Rendered
@@ -34,6 +36,7 @@ export function TabsBar({
   onPinToggle,
   leftSlot,
   rightSlot,
+  className,
 }: TabsBarProps) {
   // Project only the data each pill needs. The selector picks STABLE
   // references — the pane's `tabIds` array, the `tabs` map, and its
@@ -129,7 +132,7 @@ export function TabsBar({
 
   return (
     <UITabsBar
-      className="min-w-0 shrink-0"
+      className={cn("min-w-0 shrink-0", className)}
       tabs={tabsBarTabs}
       onSelectTab={onSelect}
       onCloseTab={onClose}

@@ -21,7 +21,7 @@ import {
   PaneRenderer,
   TabDragGhost,
 } from "../features/tabs";
-import type { ViewRenderContext } from "../features/tabs";
+import type { ViewRenderContext, PaneId } from "../features/tabs";
 
 import {
   useAppContext,
@@ -89,10 +89,17 @@ export function WorkspaceLayout() {
     (paneId: string) => (
       <div className="relative min-w-0 shrink-0">
         <TabsBar
-          paneId={paneId}
+          paneId={paneId as PaneId}
           onSelectTab={handleTabSelect}
           onCloseTab={handleTabClose}
           onPinToggle={handleTabPinToggle}
+          className={
+            rightCollapsed
+              ? isWindowsPlatform()
+                ? "pr-[174px]"
+                : "pr-[40px]"
+              : ""
+          }
           leftSlot={
             isMacPlatform() && leftCollapsed ? (
               <div
@@ -101,49 +108,6 @@ export function WorkspaceLayout() {
                 aria-hidden="true"
               />
             ) : null
-          }
-          rightSlot={
-            <div className="flex items-center">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="sat-ghost"
-                      size="icon"
-                      onClick={() =>
-                        dockSetCollapsed("right", !rightCollapsed)
-                      }
-                      aria-label="Toggle right dock"
-                      aria-pressed={!rightCollapsed}
-                      className="h-8 w-8 self-center"
-                    >
-                      {rightCollapsed ? (
-                        <IconLayoutSidebarRightExpand
-                          size={16}
-                          stroke={1.5}
-                        />
-                      ) : (
-                        <IconLayoutSidebarRightCollapse
-                          size={16}
-                          stroke={1.5}
-                        />
-                      )}
-                    </Button>
-                  }
-                />
-                <TooltipContent side="bottom">
-                  <span>
-                    {rightCollapsed
-                      ? "Expand right dock"
-                      : "Collapse right dock"}
-                  </span>
-                </TooltipContent>
-              </Tooltip>
-              {isWindowsPlatform() && rightCollapsed ? (
-                <div className="w-[138px] shrink-0" aria-hidden="true" />
-              ) : null}
-            </div>
           }
         />
         <HeaderBandRule className="absolute inset-x-0 bottom-0" />
@@ -155,7 +119,6 @@ export function WorkspaceLayout() {
       handleTabPinToggle,
       leftCollapsed,
       rightCollapsed,
-      dockSetCollapsed,
     ],
   );
 
@@ -246,7 +209,36 @@ export function WorkspaceLayout() {
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
-      <WindowControls />
+      {/* Permanent top-right window chrome (right sidebar toggle + window controls) */}
+      <div className="absolute top-0 right-0 z-30 flex h-9 items-center pr-1 pointer-events-auto">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="sat-ghost"
+                size="icon"
+                onClick={() => dockSetCollapsed("right", !rightCollapsed)}
+                aria-label="Toggle right dock"
+                aria-pressed={!rightCollapsed}
+                className="h-8 w-8 self-center"
+              >
+                {rightCollapsed ? (
+                  <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
+                ) : (
+                  <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
+                )}
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>
+              {rightCollapsed ? "Expand right dock" : "Collapse right dock"}
+            </span>
+          </TooltipContent>
+        </Tooltip>
+        <WindowControls className="h-full flex items-center" />
+      </div>
       <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
         <RenderProbe id="chrome">
           <div className="col-start-1 row-span-full">

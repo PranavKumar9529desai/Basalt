@@ -18,6 +18,7 @@ export { collectRecentPath, classifyRecentPath } from "./lib/recentQuota";
 export type { RecentFileType, RecentQuotas } from "./lib/recentQuota";
 export type {
   TabModel,
+  PaneId,
   DockGroupState,
   DockTabState,
   DockState,

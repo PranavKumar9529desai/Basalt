@@ -39,7 +39,7 @@ export function isMacPlatform(): boolean {
  * Only renders on Windows (frameless window caption controls) or when forced
  * via `VITE_SHOW_WINDOW_CONTROLS=1`.
  */
-export function WindowControls() {
+export function WindowControls({ className }: { className?: string } = {}) {
   const isWindows = isWindowsPlatform();
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -80,7 +80,7 @@ export function WindowControls() {
       onClose={() => {
         void win.close();
       }}
-      className="absolute top-0 right-0 z-30 h-[36px]"
+      className={className ?? "h-[36px]"}
     />
   );
 }

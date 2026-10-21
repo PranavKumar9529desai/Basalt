@@ -70,6 +70,7 @@ export interface DockGroupStripProps {
   draggingTabId?: string;
   /** Keeps left-dock actions beside the active view icon, like Obsidian. */
   actionsAlign?: "start" | "end";
+  className?: string;
 }
 
 const DockTabButton = memo(function DockTabButton({
@@ -184,6 +185,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   caretIndex = null,
   draggingTabId,
   actionsAlign = "end",
+  className,
 }: DockGroupStripProps) {
   const inline = tabs.slice(0, maxVisible);
   const overflow = tabs.slice(maxVisible);
@@ -191,7 +193,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   return (
     <div
       data-dock-group-id={groupId}
-      className="flex h-9 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5"
+      className={cn("flex h-9 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>
