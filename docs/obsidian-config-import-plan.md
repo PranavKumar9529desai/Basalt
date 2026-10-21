@@ -29,7 +29,7 @@ into a global map therefore changes behaviour in vault B, and no per-vault
 dismissal can fix that.
 
 **Decision (ADR-083 §2.1):** settings become `DEFAULTS ⊕ app(config.json) ⊕
-vault(.basalt/settings.json)`, with `scope` declared per setting in the ADR-030
+vault(`WorkspaceDb::vault_settings`)`, with `scope` declared per setting in the ADR-030
 registry. Settings do **not** go into `WorkspaceSnapshot` — `save_workspace_snapshot`
 takes the whole struct from the frontend and every field is `#[serde(default)]`, so
 a snapshot built without them would wipe them on the next tab move.
@@ -46,7 +46,7 @@ land until it exists.
 Ships independently of the import and is what makes every blocked key importable:
 
 1. `SettingItemSpec.scope: "app" | "vault"` in the ADR-030 registry; declare it for every existing spec.
-2. `core/vault_settings.rs`: read/write `.basalt/settings.json` (flat map, atomic tmp+rename), loaded at vault open and cleared on root switch.
+2. `vault_settings` table in `WorkspaceDb` (`redb`), schema v1 → v2 with an in-place migration that creates the table; typed accessor in `core/vault_settings.rs`; loaded at vault open, cleared on root switch.
 3. `initSettings(global, vault)` merges `DEFAULTS ⊕ app ⊕ vault`; `set_setting` routes the write by declared scope.
 4. `theme_from_disk()` resolves `last_vault` from `config.json`, then that vault's overlay, else app tier, else `dark`.
 5. Settings UI marks vault-scoped rows (a badge is enough) so scope is visible.
@@ -168,7 +168,7 @@ commands/onboarding.rs
 ```
 
 - Apply: build plan → split by declared scope → insert into the app tier
-  (`config.settings`) and the vault overlay (`.basalt/settings.json`) only where
+  (`config.settings`) and the vault tier (`WorkspaceDb::vault_settings`) only where
   the effective value is untouched (**absent from both tiers == default**, because
   `initSettings` merges stored values over `DEFAULTS` and `set_setting` only
   inserts written keys) → one flush per tier touched, outside the lock (ADR-067

@@ -1,8 +1,8 @@
 # ADR-083: Obsidian Configuration Import — Rust-Owned, Scope-Correct, After Settle
 
-**Decision (TL;DR):** A pure crate `crates/basalt-onboarding` translates a vault's `.obsidian/` configuration into a validated **plan**; four thin commands in `commands/onboarding.rs` apply it to the settings tier that owns each key. Settings become **two-tier**: app-level in `config.json` and per-vault in a new `.basalt/settings.json`, with `DEFAULTS ⊕ app ⊕ vault` merged at init and `scope` declared per setting in the ADR-030 registry. Import runs only after the vault settles, surfaces as one Apply/Not-now toast, and never writes `.obsidian/` or a note.
+**Decision (TL;DR):** A pure crate `crates/basalt-onboarding` translates a vault's `.obsidian/` configuration into a validated **plan**; four thin commands in `commands/onboarding.rs` apply it to the settings tier that owns each key. Settings are **two-tier per ADR-030 §6**: app-level in `config.json`, per-vault in a new **`vault_settings` table inside `WorkspaceDb`** (not a JSON sidecar — ADR-056 already moved per-vault state to redb), with `DEFAULTS ⊕ app ⊕ vault` merged at init and `scope` declared per setting in the ADR-030 registry. Import runs only after the vault settles, surfaces as one Apply/Not-now toast, and never writes `.obsidian/` or a note.
 
-**Status:** Accepted (2026-10-22). Supersedes the single-tier settings assumption in `core/config.rs`'s header comment.
+**Status:** Accepted (2026-10-22). Implements ADR-030 §6 (Tier 2 vault settings), which was specified in 2026 but never built; its storage backend is amended per ADR-056.
 **Date:** 2026-10-22
 **Extends:** ADR-029 (core plugins), ADR-030 (settings registry), ADR-038 (two-tier boot), ADR-054 (boot-stage readiness), ADR-056 (WorkspaceDb), ADR-057 (vault-relative identity), ADR-067 (in-memory config cache), ADR-082 (path/OS seams)
 **Sources:** Obsidian (vault-scoped `.obsidian/` config + a small app-level store outside vaults), VS Code (User settings ⊕ Workspace settings — same key space, workspace wins)
@@ -19,31 +19,35 @@ Three structural facts decide the design:
 2. **Settings are load-bearing, not cosmetic.** Rust reads them directly: `assets/save/pipeline.rs` (attachment destination), `assets/reorganize.rs`, `notes/rename_attachments.rs`, `templates/mod.rs` (template listing). A value applied from one vault changes file placement in every other vault.
 3. **Persistence is Rust.** `AppState.config: RwLock<AppConfig>` is the in-memory authority (ADR-067). Applying N settings through `set_setting` costs N full `AppConfig` clones plus N whole-file writes — a ~40-key import cannot be a TS loop.
 
-Obsidian itself is two-tier, not vault-only: `%APPDATA%/obsidian/obsidian.json` carries the vault registry and window state outside any vault. The missing primitive in Basalt is the *vault overlay*, not a move of everything into the vault.
+Obsidian itself is two-tier, not vault-only: `%APPDATA%/obsidian/obsidian.json` carries the vault registry and window state outside any vault. The missing primitive in Basalt is the *vault tier*, not a move of everything into the vault.
 
-Boot remains sacred: <800 ms TTI, so no modal and nothing on the boot path beyond one small file read for pre-paint theming.
+Boot remains sacred: <800 ms TTI, so no modal and nothing new on the boot path — appearance stays app-level, so the pre-paint read is the same `config.json` read it is today.
 
 ## 2. Decision
 
 ### 2.1 Settings live in two tiers (prerequisite, built first)
 
+ADR-030 §6 already partitions settings into Tier 1 (global `config.json`), Tier 2 (per-vault), Tier 3 (plugin-private), and names Tier 2's contents: template folder, daily-notes format, attachment folder, enabled core plugins. That partition stands. What ADR-030 got wrong is the **medium** — it named `.basalt/settings.json`, written before ADR-056 moved per-vault state to redb. Its storage column is therefore amended: Tier 2 is a table, not a file.
+
 ```
-effective = DEFAULTS (TS) ⊕ app-level (config.json) ⊕ vault overlay (.basalt/settings.json)
+effective = DEFAULTS (TS) ⊕ app-level (config.json) ⊕ vault tier (WorkspaceDb::vault_settings)
 ```
 
-- **App-level** stays in `config.json`: vault registry, `last_vault`, `language`, `autoUpdates`, `earlyAccess`, and the theme used before a vault is chosen.
-- **Vault overlay** is new: `.basalt/settings.json`, a flat `key → value` map with the same key space as the app tier. Written atomically (tmp + rename), read at vault open, portable with the vault, file-for-file comparable to `.obsidian/appearance.json`.
+- **App-level** stays in `config.json`: vault registry, `last_vault`, `language`, `autoUpdates`, `earlyAccess`, `theme`, `accentColor`, `fontSize`, and the font families. Appearance is app-level because ADR-030 §6 classifies it there ("UI theme, accent color, font size") — which also keeps the pre-paint theme read exactly as it is today.
+- **Vault tier** is new: a dedicated `vault_settings` table in `WorkspaceDb` (`.basalt/workspace.redb`), same key space as the app tier, written one key per transaction. Portable with the vault, ACID, and never silently recreated — the same ownership argument ADR-056 makes for workspace state.
+- **Schema:** `WORKSPACE_DB_VERSION` 1 → 2. `initialize_schema` currently rejects any other version, so the migration must accept v1, create the `vault_settings` table, and write v2 — otherwise every existing vault stops opening.
 - **Scope is declared, not inferred.** `SettingItemSpec` (ADR-030) gains `scope: "app" | "vault"`. Three consumers, one declaration: `set_setting` routes the write, the settings UI groups/marks rows, the importer targets by scope.
 - **Merge at init:** `initSettings()` takes `global` + `vault` maps and merges over `DEFAULTS` in that order. `set_setting` writes the tier its key declares; changing scope is a data change, not a code change in callers.
-- **Pre-paint theme:** `theme_from_disk()` resolves `last_vault` from `config.json`, then reads that vault's overlay, falling back to the app tier. Both are small plain-file reads before the builder — no redb dependency at that stage, which is why the overlay is a JSON file rather than a `WorkspaceDb` table (opening redb pre-paint would put database setup on the splash path).
-- **Why not `WorkspaceSnapshot`:** `save_workspace_snapshot(snapshot)` sends the whole struct from the frontend and every field carries `#[serde(default)]`. A `settings` field there would be defaulted away by any snapshot the frontend constructs without it, and `save_snapshot` overwrites the `live` row wholesale — moving a tab could wipe vault settings. Settings therefore live in their own store with single-key writes.
+- **Pre-paint theme is unchanged.** `theme_from_disk()` keeps reading `config.json`. A vault-scoped theme would put a redb open on the splash path; that is a separate decision to be measured, not a side effect of this one.
+- **Why not `WorkspaceSnapshot`:** `save_workspace_snapshot(snapshot)` sends the whole struct from the frontend and every field carries `#[serde(default)]`. A `settings` field there would be defaulted away by any snapshot the frontend constructs without it, and `save_snapshot` overwrites the `live` row wholesale — moving a tab could wipe vault settings. A separate table has single-key writes and no wholesale overwrite.
+- **Why not a `.basalt/settings.json`:** a second per-vault store outside redb contradicts ADR-056's own rationale (crash safety, atomic writes, no read-modify-write truncation) and splits per-vault state across two durability models.
 
-Follow-up (not this ADR): `save_workspace_snapshot` accepting a partial patch instead of a whole struct. Recorded as a known smell; the settings tier above is deliberately independent of it.
+Follow-up (not this ADR): `save_workspace_snapshot` accepting a partial patch instead of a whole struct. Recorded as a known smell; the vault tier is deliberately independent of it.
 
 ### 2.2 One module, Rust engine + thin commands
 
 - **`crates/basalt-onboarding`** — pure: no Tauri, no `AppState`, no filesystem. Input: a capped byte map of the `.obsidian/` files. Output: a validated plan.
-- **`commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config` / the vault overlay, or writes `WorkspaceDb`. Thin `#[tauri::command]` over `*_impl(&AppState, …)` (rust.md §11.5).
+- **`commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config` or the `vault_settings` table, or writes the import record. Thin `#[tauri::command]` over `*_impl(&AppState, …)` (rust.md §11.5).
 - **`features/onboarding/`** — settle gate, toast, palette commands, summary.
 - **`shared/`** — the one cross-feature step: merge the returned `applied` map into the settings store.
 
@@ -62,7 +66,8 @@ crates/basalt-onboarding/src/
 
 apps/tauri/src-tauri/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
 apps/tauri/src/features/onboarding/               # hook, toast, palette commands, summary
-apps/tauri/src-tauri/src/core/vault_settings.rs   # overlay read/write + atomic save
+apps/tauri/src-tauri/src/core/workspace.rs        # + vault_settings table (schema v2, migration from v1)
+apps/tauri/src-tauri/src/core/vault_settings.rs   # typed accessor over the table (read/write per key)
 apps/tauri/src-tauri/src/core/config.rs           # + app-tier precedence helper
 ```
 
@@ -83,7 +88,7 @@ Dismissal and the applied record live in `WorkspaceDb` under `onboarding.obsidia
 
 ### 2.6 Scope mapping
 
-Every entry carries a scope. `AppSetting` → `config.json`; `VaultSetting` → `.basalt/settings.json`.
+Every entry carries a scope. `AppSetting` → `config.json`; `VaultSetting` → `WorkspaceDb::vault_settings`.
 
 **Vault-scoped (the reason this ADR exists):**
 
@@ -95,14 +100,19 @@ Every entry carries a scope. `AppSetting` → `config.json`; `VaultSetting` → 
 | `app.json` → `readableLineLength`, `strictLineBreaks`, `showLineNumber`, `foldHeading`, `autoPairBrackets`, `vimMode` | same-named keys (`showLineNumber` → `showLineNumbers`) | booleans |
 | `app.json` → `useTab` + `tabSize` | `tabSize` | `useTab` → `"tab"`, else number → `"2"`/`"4"`, else skip — **target is a string union** |
 | `app.json` → `defaultViewMode` | `defaultViewMode` | `source` → `live-preview`, `preview` → `reading` |
-| `appearance.json` → `theme` | `theme` | `obsidian` → `dark`, `moonstone` → `light`, else skip |
-| `appearance.json` → `accentColor`, `baseFontSize` | `accentColor`, `fontSize` | hex-normalise; clamp 12–24 |
-| `appearance.json` → `*FontFamily` | `fontFamily`, `textFontFamily`, `monospaceFontFamily` | first family only, must exist in `get_system_fonts()` |
 | `daily-notes.json` → `folder`, `format`, `template` | `dailyNotesFolder`, `dailyNoteDateFormat`, `dailyNoteTemplate` | moment tokens are identical in both products |
 | `templates.json` → `folder` | `templateFolder` | folder only |
 | `core-plugins.json` | native leaf visibility | ids Basalt implements |
 
-**App-scoped:** none of the above. Kept app-level deliberately: `language`, `autoUpdates`, `earlyAccess`, `last_vault`.
+**App-scoped (ADR-030 §6 classifies these as Tier 1):**
+
+| Obsidian source | Basalt key | Decode |
+|---|---|---|
+| `appearance.json` → `theme` | `theme` | `obsidian` → `dark`, `moonstone` → `light`, else skip |
+| `appearance.json` → `accentColor`, `baseFontSize` | `accentColor`, `fontSize` | hex-normalise; clamp 12–24 |
+| `appearance.json` → `*FontFamily` | `fontFamily`, `textFontFamily`, `monospaceFontFamily` | first family only, must exist in `get_system_fonts()` |
+
+Appearance is app-level in Basalt even though Obsidian scopes it per vault: ADR-030 §6 lists "UI theme, accent color, font size" under Tier 1, and a vault-scoped theme would force a redb open onto the pre-paint splash path. This is a deliberate deviation, recorded here rather than hidden in the importer.
 
 **Rejected field — `newLinkFormat` (Obsidian's):** it is a *path* style (`shortest`/`relative`/`absolute`), while Basalt's `newLinkFormat` is link *style* (`wikilink`/`markdown`). Copying it writes a value link generation cannot consume, i.e. malformed links written into notes. Link style comes from `useMarkdownLinks`.
 
@@ -125,8 +135,8 @@ Every entry passes `validate_target(key, value)` before entering a plan: key mus
 
 ### 2.9 Applying is non-destructive and single-write per tier
 
-- **Only default keys are written.** A key is applied when its effective value is untouched: absent from the vault overlay, and absent from the app tier. Absence means default because `initSettings` merges stored values over `DEFAULTS` and `set_setting` only inserts written keys.
-- **One write per tier touched.** Insert under the config/overlay lock, clone, flush outside the lock (ADR-067 discipline); the overlay flush is one atomic file write.
+- **Only default keys are written.** A key is applied when its effective value is untouched: absent from the vault tier, and absent from the app tier. Absence means default because `initSettings` merges stored values over `DEFAULTS` and `set_setting` only inserts written keys.
+- **One write per tier touched.** App tier: insert under the config lock, clone, flush outside the lock (ADR-067 discipline). Vault tier: one `vault_settings` transaction for the whole batch.
 - **Revert is deletion** of the recorded keys in the tier that received them — deleting restores the default exactly, since the plan never overwrites a non-default value.
 - **Ordering:** write the `WorkspaceDb` record before committing values, roll the record back if the flush fails. A crash in between leaves a record for unwritten keys (revert deletes nothing — harmless); the reverse could double-apply.
 
@@ -157,13 +167,13 @@ Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dism
 | crate unit | `validate_target` rejects the complement of each declared set |
 | crate unit | regression lock: Obsidian `newLinkFormat` never produces a target; attachments decode table |
 | parity (vitest) | Rust `IMPORT_KEYS`/sets == `settings-data.ts` keys and unions; scope table matches `SettingItemSpec.scope` |
-| settings tier | merge order `DEFAULTS ⊕ app ⊕ vault`; write routing by scope; overlay survives restart; pre-paint theme reads the last vault's overlay; snapshot save does not touch the overlay |
+| settings tier | merge order `DEFAULTS ⊕ app ⊕ vault`; write routing by scope; vault tier survives restart; v1 → v2 schema migration opens existing vaults; pre-paint theme still reads `config.json`; snapshot save does not touch `vault_settings` |
 | command | one flush per tier; default-only writes; revert restores defaults per tier; `.obsidian/` bytes unchanged; symlinked `.obsidian/` refused |
 | state | `Dismissed`/`Applied` produce no toast; `force` bypasses; crash ordering cannot double-apply |
 
 ## 3. What does NOT change
 
-- **Boot path** beyond one small overlay read for pre-paint theming.
+- **Boot path.** Appearance stays app-level, so pre-paint theming is unchanged.
 - **The vault.** No note created, moved, renamed, or rewritten; a new `attachmentFolder` affects future attachments only.
 - **`.obsidian/`.** Byte-identical before and after.
 - **`basalt-parser`.** No JSON added to a markdown crate.
@@ -173,9 +183,9 @@ Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dism
 ## 4. Consequences and risks
 
 - **Two stores, one key space.** Scope drift would send a key to the wrong tier. Mitigated by declaring scope once in `SettingItemSpec` and asserting it in the parity test.
-- **Pre-paint theme now depends on the last vault's overlay.** A missing/unreadable overlay must fall back to the app tier, then to `dark` — same failure shape as today's `theme_from_disk`.
+- **Two tiers, one schema version bump.** `WorkspaceDb` v1 → v2 must migrate in place; a rejected version means existing vaults stop opening, so the migration is part of the first slice, not a follow-up.
 - **Settings UI must show scope**, or users will not understand why a change followed (or did not follow) them across vaults.
-- **Migration:** existing `config.json` values become app-level values for every vault. No vault overlays exist yet, so behaviour is unchanged; a user-level "copy app-level to this vault" action is not included.
+- **Migration:** existing `config.json` values become app-level values for every vault. No vault tier values exist yet, so behaviour is unchanged; a user-level "copy app-level to this vault" action is not included.
 - **Deferred rows become cheap later** because the scope mechanism exists; they are still decisions, not backlog items.
 - **Silent-ish by design:** nothing is previewed, so a wrong decode is felt later. Mitigations: default-only writes, exact revert, per-key summary.
 
@@ -185,7 +195,7 @@ Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dism
 |---|---|
 | Keep settings global; import only appearance | Appearance is vault-scoped in Obsidian too; it would still repaint the wrong vault, and vault-scoped keys stay unimportable forever. |
 | Put settings in `WorkspaceSnapshot` | Whole-struct writes from the frontend plus `#[serde(default)]` would default them away and overwrite `live` wholesale. |
-| Vault settings in a `WorkspaceDb` table | Correct, but pre-paint theming would open redb before the builder; a small JSON is the cheaper pre-paint read and mirrors `.obsidian/appearance.json`. |
+| Vault settings in a `.basalt/settings.json` sidecar (ADR-030's original medium) | A second durability model for per-vault state next to redb (ADR-056); superseded by the `vault_settings` table. |
 | Move all settings into the vault | App-level state (vault registry, `last_vault`, language, pre-vault splash theme) exists before any vault. Obsidian also keeps an app-level store. |
 | TS-side translation with per-key `set_setting` | N config clones + N whole-file writes, no atomic apply, duplicated path seam, stale pre-paint theme. |
 | Translation inside `basalt-parser` | Wrong domain: markdown/frontmatter/DQL scanner, no JSON, no hot path. |

@@ -148,11 +148,21 @@ Users must be able to find any setting instantly without knowing which tab conta
 
 Settings are partitioned into three clean tiers of persistence:
 
-| Tier               | Scope                | Storage Backend                  | IPC Methods                               | Canonical Examples                                                           |
-| ------------------ | -------------------- | -------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| **Tier 1: Global** | App-wide (Machine)   | `config.json` in OS app-data     | `get_settings`, `set_setting`             | UI theme, accent color, font size, update check, hardware acceleration       |
-| **Tier 2: Vault**  | Per-vault workspace  | `.basalt/settings.json` in vault | `get_vault_settings`, `set_vault_setting` | Template folder, daily notes format, attachment folder, enabled core plugins |
-| **Tier 3: Plugin** | Plugin private state | `.basalt/plugins/<id>/data.json` | Plugin storage APIs                       | Plugin-specific cache, custom query presets                                  |
+| Tier               | Scope                | Storage Backend                        | IPC Methods                               | Canonical Examples                                                           |
+| ------------------ | -------------------- | -------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------- |
+| **Tier 1: Global** | App-wide (Machine)   | `config.json` in OS app-data           | `get_settings`, `set_setting`             | UI theme, accent color, font size, update check, hardware acceleration       |
+| **Tier 2: Vault**  | Per-vault workspace  | `WorkspaceDb::vault_settings` table ¹  | `get_vault_settings`, `set_vault_setting` | Template folder, daily notes format, attachment folder, enabled core plugins |
+| **Tier 3: Plugin** | Plugin private state | `.basalt/plugins/<id>/data.json`       | Plugin storage APIs                       | Plugin-specific cache, custom query presets                                  |
+
+¹ **Amended 2026-10-22 (ADR-083).** This table originally named
+`.basalt/settings.json`. ADR-056 subsequently moved per-vault state into
+`WorkspaceDb` (`redb`) for crash safety and atomic writes, so a JSON sidecar
+would be a second durability model for the same vault. Tier 2 is now a
+`vault_settings` table (`WorkspaceDb` schema v2); the tier partition, ownership,
+and IPC names are unchanged. Tier 1 examples above are authoritative: appearance
+(theme, accent, font size) is app-level, so the pre-paint `theme_from_disk()`
+read stays a plain `config.json` read.
+
 
 #### Reactivity Contract
 

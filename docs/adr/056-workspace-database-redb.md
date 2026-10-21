@@ -48,6 +48,23 @@ app cache/<vault-hash>.redb  derived VaultDb index/cache
 
 `WorkspaceDb` owns only workspace state. `VaultDb` continues to own note metadata, mtimes, graph edges, and tag indexes.
 
+**Amended 2026-10-22 (ADR-083).** `WorkspaceDb` also owns the **`vault_settings`
+table** — the per-vault settings tier that ADR-030 §6 defined but never
+implemented (it named a `.basalt/settings.json` sidecar, written before this ADR
+chose redb for per-vault state). That table is keyed by setting name and written
+one key per transaction. Settings are deliberately **not** a field of
+`WorkspaceSnapshot`: `save_workspace_snapshot` takes the whole struct from the
+frontend with `#[serde(default)]` fields, so a snapshot built without them would
+default them away and overwrite the live record. Formally:
+
+```text
+.basalt/workspace.redb
+  meta · live_workspace · recovery · named_workspaces · vault_settings
+```
+
+The schema version therefore moves 1 → 2; `initialize_schema` must accept v1,
+create `vault_settings`, and write v2 rather than rejecting existing vaults.
+
 ### 2.2 Initial schema
 
 The first schema stays deliberately small:
@@ -55,6 +72,7 @@ The first schema stays deliberately small:
 - `meta`: schema version and current vault identity;
 - `live_workspace`: one typed record under `current` containing the versioned live snapshot;
 - `recovery`: last-known-good live snapshot metadata or backup record.
+- `vault_settings` (added with ADR-083, schema v2): per-key vault-scoped settings.
 
 The live record is a typed `WorkspaceSnapshot` encoded with the existing binary serialization convention. It includes the layout tree, tabs, active pane, docks, and vault-tree UI state once that state is migrated into the snapshot.
 
