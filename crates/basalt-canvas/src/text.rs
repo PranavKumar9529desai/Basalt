@@ -1,6 +1,38 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 
-use serde_json::Value;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct CanvasProbe<'a> {
+    #[serde(borrow)]
+    nodes: Option<Vec<NodeProbe<'a>>>,
+    #[serde(borrow)]
+    edges: Option<Vec<EdgeProbe<'a>>>,
+}
+
+#[derive(Deserialize)]
+struct NodeProbe<'a> {
+    #[serde(borrow)]
+    text: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    label: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    file: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    subpath: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    url: Option<Cow<'a, str>>,
+    #[serde(default)]
+    #[serde(rename = "isDeleted")]
+    is_deleted: bool,
+}
+
+#[derive(Deserialize)]
+struct EdgeProbe<'a> {
+    #[serde(borrow)]
+    label: Option<Cow<'a, str>>,
+}
 
 /// Extract non-empty text from active nodes and edges in a JSON Canvas v1.0 payload.
 ///
@@ -12,7 +44,7 @@ use serde_json::Value;
 /// Deleted nodes are skipped (future-proofing for potential spec extension).
 /// Deduplicates identical lines while preserving order of first appearance.
 pub fn extract_text_from_json(data_json: &str) -> Vec<String> {
-    let Ok(val) = serde_json::from_str::<Value>(data_json) else {
+    let Ok(probe) = serde_json::from_str::<CanvasProbe>(data_json) else {
         return Vec::new();
     };
 
@@ -20,66 +52,73 @@ pub fn extract_text_from_json(data_json: &str) -> Vec<String> {
     let mut seen = HashSet::new();
 
     // Extract from nodes
-    if let Some(nodes) = val.get("nodes").and_then(|n| n.as_array()) {
+    if let Some(nodes) = probe.nodes {
         for node in nodes {
-            // Skip deleted nodes if the field exists
-            let is_deleted = node
-                .get("isDeleted")
-                .and_then(|d| d.as_bool())
-                .unwrap_or(false);
-            if is_deleted {
+            if node.is_deleted {
                 continue;
             }
 
             // TextNode.text
-            if let Some(text) = node.get("text").and_then(|t| t.as_str()) {
+            if let Some(text) = node.text {
                 for line in text.lines() {
                     let trimmed = line.trim();
-                    if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                        result.push(trimmed.to_string());
+                    if !trimmed.is_empty() && !seen.contains(trimmed) {
+                        let s = trimmed.to_string();
+                        seen.insert(s.clone());
+                        result.push(s);
                     }
                 }
             }
 
             // GroupNode.label
-            if let Some(label) = node.get("label").and_then(|l| l.as_str()) {
+            if let Some(label) = node.label {
                 let trimmed = label.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
+                if !trimmed.is_empty() && !seen.contains(trimmed) {
+                    let s = trimmed.to_string();
+                    seen.insert(s.clone());
+                    result.push(s);
                 }
             }
 
             // FileNode.file and optional subpath
-            if let Some(file) = node.get("file").and_then(|f| f.as_str()) {
+            if let Some(file) = node.file {
                 let trimmed = file.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
+                if !trimmed.is_empty() && !seen.contains(trimmed) {
+                    let s = trimmed.to_string();
+                    seen.insert(s.clone());
+                    result.push(s);
                 }
             }
-            if let Some(subpath) = node.get("subpath").and_then(|s| s.as_str()) {
+            if let Some(subpath) = node.subpath {
                 let trimmed = subpath.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
+                if !trimmed.is_empty() && !seen.contains(trimmed) {
+                    let s = trimmed.to_string();
+                    seen.insert(s.clone());
+                    result.push(s);
                 }
             }
 
             // LinkNode.url
-            if let Some(url) = node.get("url").and_then(|u| u.as_str()) {
+            if let Some(url) = node.url {
                 let trimmed = url.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
+                if !trimmed.is_empty() && !seen.contains(trimmed) {
+                    let s = trimmed.to_string();
+                    seen.insert(s.clone());
+                    result.push(s);
                 }
             }
         }
     }
 
     // Extract from edges
-    if let Some(edges) = val.get("edges").and_then(|e| e.as_array()) {
+    if let Some(edges) = probe.edges {
         for edge in edges {
-            if let Some(label) = edge.get("label").and_then(|l| l.as_str()) {
+            if let Some(label) = edge.label {
                 let trimmed = label.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
+                if !trimmed.is_empty() && !seen.contains(trimmed) {
+                    let s = trimmed.to_string();
+                    seen.insert(s.clone());
+                    result.push(s);
                 }
             }
         }

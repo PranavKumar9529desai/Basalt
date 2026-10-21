@@ -4,7 +4,24 @@
 // terms at the author's explicit request.
 // ---------------------------------------------------------------------------
 
-const KEY_STR_BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+static B64_LUT: [i8; 256] = {
+    let mut table = [-1i8; 256];
+    let src = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+    let mut i = 0;
+    while i < src.len() {
+        table[src[i] as usize] = i as i8;
+        i += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn value_at(input: &[u8], index: usize) -> i64 {
+    match input.get(index) {
+        Some(&b) => B64_LUT[b as usize] as i64,
+        None => -1,
+    }
+}
 
 struct Base64BitReader<'a> {
     input: &'a [u8],
@@ -14,6 +31,7 @@ struct Base64BitReader<'a> {
 }
 
 impl<'a> Base64BitReader<'a> {
+    #[inline(always)]
     fn new(input: &'a [u8]) -> Self {
         Self {
             input,
@@ -24,6 +42,7 @@ impl<'a> Base64BitReader<'a> {
     }
 
     /// Read `n` bits from the stream (5 bits per base64 char).
+    #[inline(always)]
     fn read(&mut self, n: u32) -> i64 {
         let mut bits = 0i64;
         let mut power = 1i64;
@@ -45,12 +64,29 @@ impl<'a> Base64BitReader<'a> {
     }
 }
 
-fn value_at(input: &[u8], index: usize) -> i64 {
-    input
-        .get(index)
-        .and_then(|b| KEY_STR_BASE64.iter().position(|k| k == b))
-        .map(|p| p as i64)
-        .unwrap_or(-1)
+#[derive(Clone, Copy)]
+struct DictEntry {
+    parent: u32,
+    c: u16,
+    first_char: u16,
+    len: u32,
+}
+
+#[inline(always)]
+fn emit_entry(dict: &[DictEntry], mut idx: usize, out: &mut Vec<u16>) {
+    let entry = dict[idx];
+    let start = out.len();
+    out.resize(start + entry.len as usize, 0);
+    let mut cur = out.len() - 1;
+    loop {
+        let e = &dict[idx];
+        out[cur] = e.c;
+        if e.parent == u32::MAX {
+            break;
+        }
+        cur -= 1;
+        idx = e.parent as usize;
+    }
 }
 
 /// LZString `decompressFromBase64`. Returns `None` on malformed input.
@@ -64,12 +100,16 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
     let length = bytes.len();
 
     // Dictionary of code-unit runs, seeded like the reference: 0, 1, 2.
-    let mut dictionary: Vec<Vec<u16>> = vec![vec![0], vec![1], vec![2]];
+    let mut dict: Vec<DictEntry> = Vec::with_capacity(4096);
+    dict.push(DictEntry { parent: 0, c: 0, first_char: 0, len: 1 });
+    dict.push(DictEntry { parent: 0, c: 1, first_char: 1, len: 1 });
+    dict.push(DictEntry { parent: 0, c: 2, first_char: 2, len: 1 });
+
     let mut enlarge_in = 4i64;
     let mut dict_size = 4i64;
     let mut num_bits = 3i64;
-    let mut w: Vec<u16>;
-    let mut result: Vec<u16> = Vec::new();
+    let mut w_idx: usize;
+    let mut result: Vec<u16> = Vec::with_capacity(input.len() * 2);
 
     // Initial code: 2 bits → 8-bit or 16-bit first character.
     let c: u16 = match reader.read(2) {
@@ -77,8 +117,8 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
         1 => reader.read(16) as u16,
         _ => return Some(String::new()),
     };
-    dictionary.push(vec![c]);
-    w = vec![c];
+    dict.push(DictEntry { parent: u32::MAX, c, first_char: c, len: 1 });
+    w_idx = 3;
     result.push(c);
 
     loop {
@@ -89,13 +129,13 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
         let bits = reader.read(num_bits as u32);
         let c: i64 = if bits == 0 {
             let code = reader.read(8) as u16;
-            dictionary.push(vec![code]);
+            dict.push(DictEntry { parent: u32::MAX, c: code, first_char: code, len: 1 });
             dict_size += 1;
             enlarge_in -= 1;
             dict_size - 1
         } else if bits == 1 {
             let code = reader.read(16) as u16;
-            dictionary.push(vec![code]);
+            dict.push(DictEntry { parent: u32::MAX, c: code, first_char: code, len: 1 });
             dict_size += 1;
             enlarge_in -= 1;
             dict_size - 1
@@ -110,29 +150,34 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
             num_bits += 1;
         }
 
-        // LZ77-style dictionary walk.
-        let entry: Vec<u16> = if let Some(e) = dictionary.get(c as usize) {
-            e.clone()
+        let first_char: u16;
+        if (c as usize) < dict.len() {
+            emit_entry(&dict, c as usize, &mut result);
+            first_char = dict[c as usize].first_char;
         } else if c as usize == dict_size as usize {
             // c === dictSize: entry is w + first code unit of w.
-            let mut e = w.clone();
-            if let Some(&first) = w.first() {
-                e.push(first);
-            }
-            e
+            let w_first = dict[w_idx].first_char;
+            emit_entry(&dict, w_idx, &mut result);
+            result.push(w_first);
+            first_char = w_first;
         } else {
             return None;
-        };
-        result.extend_from_slice(&entry);
-
-        let mut next = w.clone();
-        if let Some(&first) = entry.first() {
-            next.push(first);
         }
-        dictionary.push(next);
+
+        let w_len = dict[w_idx].len;
+        let w_first = dict[w_idx].first_char;
+        dict.push(DictEntry {
+            parent: w_idx as u32,
+            c: first_char,
+            first_char: w_first,
+            len: w_len + 1,
+        });
         dict_size += 1;
         enlarge_in -= 1;
-        w = entry;
+        w_idx = c as usize;
+        if c as usize == (dict_size - 1) as usize {
+            w_idx = dict.len() - 1;
+        }
         if enlarge_in == 0 {
             enlarge_in = 1i64 << num_bits;
             num_bits += 1;

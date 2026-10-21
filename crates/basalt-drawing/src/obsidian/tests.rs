@@ -128,7 +128,7 @@ fn test_create_drawing_file_shape() {
     assert!(out.contains("# Excalidraw Data\n## Text Elements\n"));
     assert!(out.contains("Hello\nWorld ^aBc123"));
     assert!(out.contains("%%\n## Drawing\n```json\n"));
-    assert!(out.ends_with("\n```\n"));
+    assert!(out.ends_with("\n```\n%%\n"));
     assert!(!out.contains("compressed-json"));
     assert!(!out.contains("# Drawing Text & Elements"));
 }
@@ -148,4 +148,13 @@ fn test_bullet_text_elements_still_parse() {
     let content = "---\nexcalidraw-plugin: parsed\n---\n# Excalidraw Data\n## Text Elements\n- routes ^Jzdcv7eT\n- First item ^abc\n\n%%\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}\n```\n";
     let parsed = parse_obsidian_excalidraw(content);
     assert_eq!(parsed.text_elements, vec!["routes", "First item"]);
+}
+
+#[test]
+fn test_serialize_obsidian_preserves_opening_comment() {
+    let original = "---\nexcalidraw-plugin: parsed\n---\n# Excalidraw Data\n## Text Elements\n\n## Drawing\n%%\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}\n```\n%%\n";
+    let new_scene = "{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}";
+    let out = serialize_obsidian_markdown(new_scene, original);
+    assert!(out.contains("## Drawing\n%%\n```json\n"));
+    assert!(out.ends_with("%%\n") || out.ends_with("%%\n\n"));
 }

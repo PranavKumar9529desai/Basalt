@@ -60,11 +60,11 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
     let mut i = 0;
 
     while i < raw_lines.len() {
-        let line = raw_lines[i].clone();
-        let trimmed: String = line.trim_end().to_string();
+        let line = &raw_lines[i];
+        let trimmed = line.trim_end();
         // ── Settings codeblock ────────────────────────────────────────────
         if let Some(buf) = &mut settings_buf {
-            buf.push(line);
+            buf.push(line.clone());
             if trimmed == "%%" {
                 board.settings = Some(buf.concat());
                 settings_buf = None;
@@ -75,14 +75,14 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
         if trimmed == "%% kanban:settings" {
             flush_raw_to_tail(&mut board, &mut raw_pending);
             pending_break = false;
-            settings_buf = Some(vec![line]);
+            settings_buf = Some(vec![line.clone()]);
             i += 1;
             continue;
         }
 
         // ── Thematic break ────────────────────────────────────────────────
         if is_thematic_break(&trimmed) {
-            raw_pending.push(line);
+            raw_pending.push(line.clone());
             pending_break = true;
             i += 1;
             continue;
@@ -117,13 +117,13 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
                 board.archive = Some(Archive {
                     marker,
                     prelude: sep,
-                    heading: line,
+                    heading: line.clone(),
                     entries: Vec::new(),
                 });
             } else {
                 let (title, wip_limit) = parse_lane_title(heading_text);
                 board.lanes.push(Lane {
-                    heading: line,
+                    heading: line.clone(),
                     title,
                     wip_limit,
                     should_mark_complete: false,
@@ -174,7 +174,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
                 } else {
                     // Cards before any lane heading are structurally
                     // uncertain — keep them as raw lines so nothing is lost.
-                    raw_pending.push(line);
+                    raw_pending.push(line.clone());
                 }
             }
             i += 1;
@@ -183,24 +183,28 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
 
         // ── Multiline continuation (indented line following a card) ───────
         if line.starts_with(' ') || line.starts_with('\t') {
-            let target = if let Some(archive) = &mut board.archive {
-                archive.entries.last_mut().and_then(card_of_entry_mut)
-            } else {
-                board
-                    .lanes
-                    .last_mut()
-                    .and_then(|lane| lane.entries.last_mut())
-                    .and_then(card_of_entry_mut)
-            };
-            if let Some(card) = target {
-                card.lines.push(line);
-                i += 1;
-                continue;
+            let has_non_blank_pending = raw_pending.iter().any(|l| !l.trim().is_empty());
+            if !has_non_blank_pending {
+                let target = if let Some(archive) = &mut board.archive {
+                    archive.entries.last_mut().and_then(card_of_entry_mut)
+                } else {
+                    board
+                        .lanes
+                        .last_mut()
+                        .and_then(|lane| lane.entries.last_mut())
+                        .and_then(card_of_entry_mut)
+                };
+                if let Some(card) = target {
+                    card.lines.extend(raw_pending.drain(..));
+                    card.lines.push(line.clone());
+                    i += 1;
+                    continue;
+                }
             }
         }
 
         // ── Benign raw line ───────────────────────────────────────────────
-        raw_pending.push(line);
+        raw_pending.push(line.clone());
         i += 1;
     }
     // ── Tail ──────────────────────────────────────────────────────────────

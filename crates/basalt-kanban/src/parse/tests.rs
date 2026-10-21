@@ -184,3 +184,66 @@ kanban-plugin: board
 ";
     assert_eq!(parse_kanban(content), Err(KanbanError::ContentAfterArchive));
 }
+
+#[test]
+fn raw_prose_does_not_attach_indented_lines_to_card() {
+    let content = "\
+---
+kanban-plugin: board
+---
+
+## Lane
+
+- [ ] Card 1
+raw prose line
+  indented block under raw
+";
+    let board = parse_kanban(content).unwrap();
+    let serialized = crate::serialize::serialize_kanban(&board);
+    assert_eq!(serialized, content);
+    let lane = &board.lanes[0];
+    assert_eq!(lane.entries.len(), 4);
+    assert_eq!(lane.entries[0], LaneEntry::Raw("\n".to_string()));
+    match &lane.entries[1] {
+        LaneEntry::Card(c) => assert!(c.lines.is_empty()),
+        _ => panic!("expected card"),
+    }
+    assert_eq!(lane.entries[2], LaneEntry::Raw("raw prose line\n".to_string()));
+    assert_eq!(lane.entries[3], LaneEntry::Raw("  indented block under raw\n".to_string()));
+}
+
+#[test]
+fn loose_card_item_with_blank_lines() {
+    let content = "\
+---
+kanban-plugin: board
+---
+
+## Lane
+
+- [ ] Card 1
+
+  loose continuation paragraph
+";
+    let board = parse_kanban(content).unwrap();
+    let serialized = crate::serialize::serialize_kanban(&board);
+    assert_eq!(serialized, content);
+    let lane = &board.lanes[0];
+    assert_eq!(lane.entries[0], LaneEntry::Raw("\n".to_string()));
+    match &lane.entries[1] {
+        LaneEntry::Card(c) => {
+            assert_eq!(c.lines.len(), 2);
+            assert_eq!(c.lines[0], "\n");
+            assert_eq!(c.lines[1], "  loose continuation paragraph\n");
+        }
+        _ => panic!("expected card"),
+    }
+}
+
+#[test]
+fn kanban_error_display_and_error() {
+    let err: Box<dyn std::error::Error> = Box::new(KanbanError::UnterminatedFrontmatter);
+    assert_eq!(format!("{err}"), "unterminated frontmatter");
+    let err2: Box<dyn std::error::Error> = Box::new(KanbanError::ContentAfterArchive);
+    assert_eq!(format!("{err2}"), "content after archive section");
+}
