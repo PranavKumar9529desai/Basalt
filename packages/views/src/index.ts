@@ -24,7 +24,6 @@ export type {
 } from "./types/index";
 
 export {
-  DOCUMENT_KINDS,
   type AssociationMap,
   type ContentKind,
   type DocumentKind,

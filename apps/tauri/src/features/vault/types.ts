@@ -2,6 +2,7 @@
  * Mirrors Rust structs from basalt_fs::tree and lib.rs. serde(rename_all =
  * "camelCase") is applied on the Rust side — keep both sides in sync.
  */
+import type { DocumentKind } from "@workspace/views";
 import type { TabsWorkspaceSnapshot } from "../tabs/types";
 import type { PersistedGraphState } from "../graph/types";
 
@@ -55,7 +56,7 @@ export interface FlatTreeNode {
   childCount: number;
 
   /** Indexed leaf kind, if available. */
-  leafKind?: string | null;
+  leafKind?: DocumentKind | null;
 
   /** Seconds since UNIX epoch of last modification time, if available. */
   mtime?: number;

@@ -191,7 +191,7 @@ commands/
   boot/         BootStage lane, wait_for_ready (ADR-054), perform, cache_loader, set_vault
   common.rs       Shared IPC helpers (serde payloads, path handling)
   files.rs        THE WRITE CONTRACT + open/save/create/delete/move/rename
-  notes/          rename + attach-rename; create_note, resolve_note_kind, …
+  notes/          rename + attach-rename; create_note, …
   folders/        Folder CRUD + move/rename (create_folder, …)
   vault/          reindex_vault, get_vault_tree, open_vault_dialog, get_graph
                   (ADRs 021/044) — get_backlinks lives in notes/
@@ -206,6 +206,7 @@ commands/
   dailies/ + calendar/  open_daily_note, calendar_activity
   assets/         get_assets, asset audit + cleanup, reorganize, save/copy attachment
   plugins.rs      list_plugins, set_plugin_enabled, run_plugin_command, dispatch_plugin_event
+  entry.rs        classify_entry (content facts), open_in_system (ADR-082)
   query.rs        run_query (DQL — basalt-tables, ADR-020/045)
   frontmatter.rs  parse_frontmatter (backend twin of the in-editor WASM parser)
   dev.rs          write_dev_report → <tempdir>/basalt-reports/

@@ -24,7 +24,7 @@ apps/tauri/src/
 │   ├── LeafHeader.tsx             # Per-leaf chrome band
 │   ├── activeEditor.ts            # Active editor controller tracking
 │   ├── clipboardService.ts        # Session clipboard: OS read/write, rich paste (ADR-041/055)
-│   ├── resolveLeafType.ts         # Path + frontmatter → leaf type (ADR-044/057)
+│   ├── openEntry.ts               # Entry routing: facts → view or OS (ADR-082)
 │   ├── pluginEventBus.ts, usePluginBridge.tsx, PluginLeafHost.tsx   # Plugin seams (ADR-048/057)
 │   ├── PluginIframeLeaf.tsx (sandboxed iframe leaf host, ADR-050)   │
 │   ├── useShellCommands.ts, usePreviewDeps.ts, useDebouncedDocument │

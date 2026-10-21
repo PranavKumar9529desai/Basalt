@@ -71,13 +71,8 @@ pub fn mtime_secs(path: &Path) -> Option<u64> {
 /// True when the path has a Markdown extension (`.md` or `.markdown`,
 /// case-insensitive) — the same set the frontend leaf registry accepts.
 ///
-/// FE seam flag: `apps/tauri/src/shared/resolveLeafType.ts` routes
-/// non-markdown leaf types (drawing/canvas) by extension alone without
-/// consulting Rust content classification (`resolve_note_kind` in
-/// `commands/kanban.rs`). A plain-markdown file named `foo.excalidraw.md`
-/// opens as a drawing there while the vault indexes it as markdown — the
-/// remaining half of the classification alignment (Rust content markers
-/// should stay authoritative for all paths).
+/// `.md` paths are classified by content (ADR-082): a binary or non-UTF-8
+/// `foo.md` has no document surface and never reaches the markdown leaf.
 #[inline]
 pub fn is_md_path(path: &Path) -> bool {
     path.extension()

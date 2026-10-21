@@ -11,6 +11,7 @@ use super::common::{
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
+use basalt_types::is_drawing_path;
 use basalt_drawing::{
     create_drawing_file, is_drawing_content, parse_drawing_content, serialize_drawing_content,
     DrawingPayload, EMPTY_DRAWING_JSON,
@@ -41,23 +42,15 @@ pub struct CreateDrawingResult {
     pub name: String,
 }
 
-/// Fast-path extension check. The frontmatter marker ([`is_drawing_content`])
-/// is the authoritative classifier — a drawing renamed to `carfleet.md` is
-/// still a drawing — so this gate alone is never enough.
-fn is_valid_drawing_extension(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    name.ends_with(".excalidraw.md")
-        || path.extension().and_then(|e| e.to_str()) == Some("excalidraw")
-}
-
 /// May a drawing scene be written to `abs`? An existing file must already be a
 /// drawing by content; the extension only decides for new files.
 fn may_write_drawing(abs: &Path, existing: Option<&str>) -> bool {
     match existing {
         Some(text) => is_drawing_content(text),
-        None => is_valid_drawing_extension(abs),
+        None => is_drawing_path(abs),
     }
 }
+
 
 /// Read a drawing file from disk and return its structured DrawingPayload.
 /// Parse drawing content (`.excalidraw.md` plugin shell or raw `.excalidraw`
@@ -255,12 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn test_valid_drawing_extension() {
-        assert!(is_valid_drawing_extension(Path::new("test.excalidraw.md")));
-        assert!(is_valid_drawing_extension(Path::new("test.excalidraw.md")));
-        assert!(is_valid_drawing_extension(Path::new("test.excalidraw")));
-        assert!(!is_valid_drawing_extension(Path::new("test.md")));
-        assert!(!is_valid_drawing_extension(Path::new("test.canvas")));
+    fn new_drawing_file_is_decided_by_path() {
+        assert!(is_drawing_path(Path::new("test.excalidraw.md")));
+        assert!(is_drawing_path(Path::new("test.drawing.md")));
+        assert!(is_drawing_path(Path::new("test.excalidraw")));
+        assert!(!is_drawing_path(Path::new("test.md")));
+        assert!(!is_drawing_path(Path::new("test.canvas")));
     }
 
     #[test]

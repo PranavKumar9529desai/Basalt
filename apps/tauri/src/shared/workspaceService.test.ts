@@ -17,7 +17,7 @@ describe("workspaceService", () => {
   });
 
   it("opens a leaf and reports it via getLeaves and getActiveLeaf", () => {
-    const id = workspaceService.openLeaf("notes/test.md", { activate: true });
+    const id = workspaceService.openLeaf("notes/test.md", { activate: true, viewType: "markdown" });
     expect(id).toBe("tab:notes/test.md");
 
     const active = workspaceService.getActiveLeaf();
@@ -29,7 +29,7 @@ describe("workspaceService", () => {
   });
 
   it("findLeavesByType filters tabs accurately", () => {
-    workspaceService.openLeaf("notes/a.md", { activate: true, pinned: true });
+    workspaceService.openLeaf("notes/a.md", { activate: true, pinned: true, viewType: "markdown" });
     useTabsStore.getState().openView("graph", { title: "Graph" });
 
     const markdownLeaves = workspaceService.findLeavesByType("markdown");
@@ -40,7 +40,7 @@ describe("workspaceService", () => {
   });
 
   it("sets and persists linkedGroup", () => {
-    const id = workspaceService.openLeaf("notes/a.md", { activate: true });
+    const id = workspaceService.openLeaf("notes/a.md", { activate: true, viewType: "markdown" });
     workspaceService.setLinkedGroup(id, "group-alpha");
 
     const leaf = workspaceService.getActiveLeaf();

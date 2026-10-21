@@ -26,7 +26,6 @@ export type {
 export type { PreviewDescriptor, PreviewRenderProps } from "./preview";
 
 export {
-  DOCUMENT_KINDS,
   type AssociationMap,
   type ContentKind,
   type DocumentKind,

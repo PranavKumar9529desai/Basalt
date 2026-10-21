@@ -1,5 +1,3 @@
-export const DOCUMENT_KINDS: readonly DocumentKind[] = ["markdown", "drawing", "canvas", "kanban", "calendar"];
-
 /** Content-derived document surface (closed set; mirrors Rust `DocumentKind`). */
 export type DocumentKind = "markdown" | "drawing" | "canvas" | "kanban" | "calendar";
 

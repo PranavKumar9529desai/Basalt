@@ -22,7 +22,7 @@ export interface WorkspacePort {
   getLeaves(): WorkspaceLeaf[];
   openLeaf(
     path: string,
-    options?: { activate?: boolean; pinned?: boolean; title?: string },
+    options?: { activate?: boolean; pinned?: boolean; title?: string; viewType?: string },
   ): string;
   splitLeaf(direction: "horizontal" | "vertical"): void;
   closeLeaf(tabId: string): void;
@@ -62,21 +62,15 @@ export const workspaceService: WorkspacePort = {
 
   openLeaf(
     path: string,
-    options?: { activate?: boolean; pinned?: boolean; title?: string },
+    options?: { activate?: boolean; pinned?: boolean; title?: string; viewType?: string },
   ): string {
     const store = useTabsStore.getState();
     const activate = options?.activate;
-    const title = options?.title;
+    const input = { path, title: options?.title, viewType: options?.viewType };
     if (options?.pinned) {
-      return store.openPinned(
-        { path, title },
-        { activate },
-      );
+      return store.openPinned(input, { activate });
     }
-    return store.openInPreview(
-      { path, title },
-      { activate },
-    );
+    return store.openInPreview(input, { activate });
   },
 
   splitLeaf(direction: "horizontal" | "vertical"): void {

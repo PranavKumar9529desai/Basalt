@@ -15,6 +15,19 @@ function nowMs() {
 }
 
 /**
+ * The view for an open. Entry routing (`openNote` → `routeEntry`) always
+ * supplies one; a direct store open with no explicit view and no registry
+ * claim is a bug, so it throws instead of defaulting to markdown.
+ */
+function requiredViewType(note: OpenableTabInput): string {
+  const viewType = note.viewType ?? viewRegistry.viewTypeForPath(note.path);
+  if (!viewType) {
+    throw new Error(`No view claims ${note.path}; open it through openNote`);
+  }
+  return viewType;
+}
+
+/**
  * Resolve the pane a new tab is inserted into. Falls back to the first leaf
  * when `activePaneId` is stale (references a pane no longer in the tree), so
  * `mapLeaf` can never silently no-op and strand a tab in `tabs` without a
@@ -183,8 +196,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         };
       });
 
-      const viewType =
-        note.viewType ?? viewRegistry.viewTypeForPath(note.path) ?? "markdown";
+      const viewType = requiredViewType(note);
       const title = note.title ?? label(note.path);
       const newEntry = {
         path: note.path,
@@ -247,8 +259,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();
-      const viewType =
-        note.viewType ?? viewRegistry.viewTypeForPath(note.path) ?? "markdown";
+      const viewType = requiredViewType(note);
       const title = note.title ?? label(note.path);
       const initialEntry = {
         path: note.path,

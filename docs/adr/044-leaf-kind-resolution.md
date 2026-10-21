@@ -2,7 +2,7 @@
 
 **Decision (TL;DR):** A single Rust classifier (`classify_leaf`) decides what document surface a file opens as. The result is materialized into `FileMetadata.leaf_kind` at index time and carried in the tree and graph payloads; the frontend consumes that value and never derives it from scratch when one is present.
 
-**Status:** Accepted (2026-09-15), revised 2026-10-09 (calendar arm ADR-051, `Custom` arm ADR-049)
+**Status:** Accepted (2026-09-15), revised 2026-10-09 (calendar arm ADR-051, `Custom` arm ADR-049); §2.1 rule 5 and §2.3 step 4 overridden by ADR-082 (2026-10-21)
 **Date:** 2026-09-15
 **Extends:** ADR-008 (instant note creation), ADR-015 (frontmatter engine), ADR-034 (zero-AST scanner), ADR-038 (two-tier boot), ADR-051 (core calendar), ADR-049 (dynamic plugin leaf types)
 **Supersedes:** the extension-authoritative short-circuit for `.md`-suffixed paths; the missing drawing arm of the vault indexer
@@ -38,7 +38,7 @@ Decision table, strictly in order:
    `.excalidraw.md` / `.drawing.md` → `drawing`; `.kanban.md` → `kanban`; `.calendar.md` → `calendar`; else `markdown`.
 3. **`.canvas`** → `canvas`. The format is the extension contract (JSON Canvas); no content sniffing.
 4. **`.excalidraw`** → `drawing`; **`.kanban`** → `kanban`. Same reasoning.
-5. **Anything else** → `markdown`. Attachments have no document leaf.
+5. **Anything else** → no document surface (`None`). Attachments have no document leaf. *(Overridden by ADR-082: the markdown catch-all is removed.)*
 
 `LeafKind` (in `basalt-types`, hand-written serde as a plain string) is:
 
@@ -59,11 +59,11 @@ Markdown | Drawing | Canvas | Kanban | Calendar | Custom(String)
 - `GraphNodeMeta.leaf_kind` (`snapshot.rs:50`) — sourced from `vault.metadata(path)`; absent for tag nodes.
 - `FlatTreeNode.leaf_kind` — the indexed tree sets the truth; the fast scan (no content reads) sets it only for deterministic non-`.md` paths and leaves `.md` null, which forces the frontend to ask the backend rather than trust a markdown guess.
 - The BTRE tree codec encodes the kind (including the `Custom` name) in `tree/binary.rs`.
-- `resolveLeafType(path, leafKind?)` in the frontend, in order:
+- `resolveLeafType(path, leafKind?)` in the frontend, removed by ADR-082, which replaces it with `classify_entry` facts and `viewRegistry.resolve`. Former order:
   1. a provided `leafKind` is returned as-is — the common case, no IPC;
   2. deterministic non-`.md` extension contracts (`.canvas`, `.excalidraw*`, `.kanban*`, `.calendar*`);
   3. `leafRegistry.leafTypeForPath(path)` — plugin-registered extensions (ADR-049);
-  4. backend `resolve_note_kind` for extensionless or unknown files, defaulting to `markdown` on error.
+  4. *(Removed by ADR-082: the backend `resolve_note_kind` markdown default no longer exists; unmatched files route to the OS.)*
 
 The divergence is gone because the indexed kind rides along in the tree/graph payloads; the pure-extension short-circuit in step 2 only runs when no indexed kind is present, and a plain `foo.excalidraw.md` opened from the indexed tree carries `leaf_kind: "markdown"`.
 
@@ -92,4 +92,4 @@ The divergence is gone because the indexed kind rides along in the tree/graph pa
 
 - `classify_leaf` unit tests in `leaf.rs`: plain `.md` → markdown; renamed drawing/board → drawing/kanban; plain `foo.excalidraw.md` → markdown; `.canvas` / raw drawing JSON → canvas/drawing; unindexed `.md` → markdown; marker calendar `.md` → calendar.
 - Indexer tests: `.canvas`, `.excalidraw`, and marker-embedded `.md` files land with the right `PreparedNote.leaf_kind`.
-- Frontend `resolveLeafType.test.ts`: provided kind wins; extensions short-circuit; `resolve_note_kind` invoked for unknown paths; error falls back to markdown.
+- Frontend `resolveLeafType.test.ts`: removed with `resolveLeafType` (ADR-082).

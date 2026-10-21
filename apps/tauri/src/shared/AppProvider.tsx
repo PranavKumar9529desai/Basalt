@@ -80,12 +80,9 @@ function useWorkspaceState(
       path: string,
       lineOrOptions?: number | OpenNoteOptions,
     ): Promise<string | null> => {
-      const line =
-        typeof lineOrOptions === "number" ? lineOrOptions : lineOrOptions?.line;
-      const split =
-        typeof lineOrOptions === "object" ? lineOrOptions.split : false;
-      const mode =
-        typeof lineOrOptions === "object" ? lineOrOptions.mode : "preview";
+      const opts: OpenNoteOptions =
+        typeof lineOrOptions === "number" ? { line: lineOrOptions } : (lineOrOptions ?? {});
+      const { line, split = false, mode = "preview" } = opts;
       const route = await routeEntry(path, treeNodes);
       if (route.kind === "system") {
         await openInSystem(path);

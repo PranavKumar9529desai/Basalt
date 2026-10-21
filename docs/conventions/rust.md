@@ -279,7 +279,7 @@ basalt-vault, basalt-search, basalt-tables
 basalt-wasm (C-ABI wrappers)
 ```
 
-`basalt-vault` sits above the format crates because `classify_leaf` composes
+`basalt-vault` sits above the format crates because `classify_document` composes
 their markers (`is_drawing_content`, `is_kanban_content`, `is_calendar_content`);
 each marker stays in its owning crate (§12.9), and the arrow never points back up.
 

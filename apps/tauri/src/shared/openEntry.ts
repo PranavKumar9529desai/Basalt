@@ -7,7 +7,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { isNotePath } from "@workspace/ui";
 import {
   viewRegistry,
-  type DocumentKind,
   type EntryFacts,
   type Route,
 } from "@workspace/views";
@@ -21,7 +20,7 @@ export async function entryFactsFor(
 ): Promise<EntryFacts> {
   const node = treeNodes.find((n) => n.kind === "file" && n.path === path);
   if (node?.leafKind && isNotePath(path)) {
-    return { document: node.leafKind as DocumentKind, content: "text" };
+    return { document: node.leafKind, content: "text" };
   }
   return invoke<EntryFacts>("classify_entry", { path });
 }

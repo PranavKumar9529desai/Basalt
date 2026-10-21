@@ -24,7 +24,7 @@ crate — it depends on no other `crates/` crate, and is consumed by
 | ------------ | -------------------------------------------------------------------------------------------------------- |
 | `metadata`   | `FileMetadata` + `Span` — tags/links/embeds/aliases, UTF-16 `Span`s (headings, tags, links, block IDs), extracted `tasks`, and the `leaf_kind` wire field |
 | `frontmatter`| `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-023) |
-| `leaf_kind`  | `LeafKind` — the single wire type for leaf-kind classification: `Markdown` / `Drawing` / `Canvas` / `Kanban` / `Calendar` (ADR-044, extended by ADR-051) |
+| `leaf_kind`  | `DocumentKind` — closed document-surface set: `Markdown` / `Drawing` / `Canvas` / `Kanban` / `Calendar` (ADR-044, extended by ADR-051). `ContentKind`, `EntryFacts`, `sniff_content` answer the content-level facts for one path |
 | `task`       | `TaskData`, `TaskStatus`, `TaskPriority` — checkbox task lines with signifiers (ADR-040 Phase 1)          |
 | `value`      | `TypedValue`, `compare_typed`, `type_tier`, `parse_date_ts`, `parse_datetime_ts`, `yaml_to_typed`, `yaml_to_typed_pairs` (ADR-023) |
 | `search`     | `Highlight`, `ContextLine`, `LineMatch`, `FileMatch`, `SearchContentResult`, `FileResult`                 |
@@ -43,10 +43,10 @@ crate — it depends on no other `crates/` crate, and is consumed by
   locations in `FileMetadata`, `FrontmatterEntry`, and diagnostics.
 - **`FileMetadata`** — embeds (`![[image]]`) are separate from links (`[[Note]]`);
   `tasks` and `leaf_kind` are `#[serde(default)]` so old binary caches stay
-  deserializable. `leaf_kind` is materialized by `basalt-vault::classify_leaf`
-  (ADR-044); `None` means classification not computed yet.
-- **`LeafKind`** — the one Rust authority for the frontend `leafType` union
-  (`"markdown" | "drawing" | "canvas" | "kanban"`, serde-lowercase +
+  deserializable. `leaf_kind` is materialized by `basalt-vault::classify_document`
+  (ADR-044); `None` means no document surface (non-document or binary content).
+- **`DocumentKind`** — the one Rust authority for the frontend document union
+  (`"markdown" | "drawing" | "canvas" | "kanban" | "calendar"`, serde-lowercase +
   `as_str()`); the frontend consumes it and never derives it.
 - **`TaskData`** — parsed by `basalt-parser::task_scan` during the ADR-034
   metadata scan; stored in `FileMetadata.tasks`.
@@ -57,7 +57,7 @@ crate — it depends on no other `crates/` crate, and is consumed by
 
 - ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/015-frontmatter-engine.md)
 - ADR-023: [Rust Crates Quality Refactor](../../docs/adr/023-rust-crates-quality-refactor.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
-- ADR-044: [Leaf Kind Resolution](../../docs/adr/044-leaf-kind-resolution.md) — `LeafKind` wire type, `classify_leaf`
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/044-leaf-kind-resolution.md) — `DocumentKind` wire type, `classify_document`
 - ADR-040: [Native Task Management](../../docs/adr/040-native-task-management-system.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
 - ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/034-zero-ast-parser-simd-optimization.md) — data model consumed by the metadata scan
 - ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/006-native-search-architecture.md)

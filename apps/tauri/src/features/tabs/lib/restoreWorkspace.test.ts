@@ -12,7 +12,7 @@ describe("restoreTabWorkspace", () => {
 
   it("restores a v2 (split-pane) snapshot", () => {
     const s = useTabsStore.getState();
-    s.openPinned({ path: "a.md" });
+    s.openPinned({ path: "a.md", viewType: "markdown" });
     s.splitActivePane("vertical");
     const snap = useTabsStore.getState().toWorkspaceSnapshot();
     expect(snap.version).toBe(2);

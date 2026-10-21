@@ -1,4 +1,13 @@
+import type { DocumentKind } from "@workspace/views";
 import type { FlatTreeNode } from "../types";
+
+const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = {
+  1: "markdown",
+  2: "drawing",
+  3: "canvas",
+  4: "kanban",
+  5: "calendar",
+};
 
 /**
  * Decodes the compact binary flat tree ("BTRE" magic) received via binary IPC.
@@ -71,18 +80,8 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
     const relPath = decoder.decode(u8.subarray(offset, offset + relLen));
     offset += relLen;
 
-    let leafKind: string | undefined;
-    if (leafTag === 1) leafKind = "markdown";
-    else if (leafTag === 2) leafKind = "drawing";
-    else if (leafTag === 3) leafKind = "canvas";
-    else if (leafTag === 4) leafKind = "kanban";
-    else if (leafTag === 5) leafKind = "calendar";
-    else if (leafTag === 6) {
-      const customLen = view.getUint16(offset, true);
-      offset += 2;
-      leafKind = decoder.decode(u8.subarray(offset, offset + customLen));
-      offset += customLen;
-    }
+    const leafKind = LEAF_KIND_BY_TAG[leafTag];
+    // Tags 6+ are never written by the Rust encoder; unknown tags decode to undefined.
 
     const slashIdx = Math.max(
       relPath.lastIndexOf("/"),

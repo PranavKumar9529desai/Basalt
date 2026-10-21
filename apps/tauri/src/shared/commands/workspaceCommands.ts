@@ -136,7 +136,7 @@ commandService.registerCommand(
     const tab = resolveActiveTab();
     if (!tab || tab.viewType !== "kanban") return;
     // Reopen the same path with an explicit markdown leaf type, bypassing
-    // `resolve_note_kind` marker routing (ADR-042 §2.2) so the board is
+    // `classify_entry` content routing (ADR-082) so the board is
     // editable as a plain note.
     useTabsStore.getState().openInPreview({
       path: tab.path,

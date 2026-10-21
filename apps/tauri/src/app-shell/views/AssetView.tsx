@@ -14,7 +14,7 @@ export function AssetView({ tab }: ViewProps) {
   const url = services.resolveAsset?.(tab.path) ?? null;
   if (!url || kind === "other" || kind === "pdf") {
     return (
-      <div className="flex h-full items-center justify-center p-8 text-xs text-[var(--text-muted,var(--sat-text-muted))]">
+      <div className="flex h-full items-center justify-center p-8 text-xs text-[var(--sat-text-muted)]">
         This file has no in-app preview.
       </div>
     );

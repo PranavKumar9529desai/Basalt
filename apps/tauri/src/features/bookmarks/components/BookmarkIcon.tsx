@@ -23,7 +23,7 @@ export function BookmarkIcon({
   if (item.type === "heading") {
     return <IconHash className={className} size={14} stroke={1.5} />;
   }
-  const viewType = viewRegistry.viewTypeForPath(item.path) ?? "markdown";
-  const Icon = viewRegistry.get(viewType)?.icon ?? IconFileText;
+  const viewType = viewRegistry.viewTypeForPath(item.path);
+  const Icon = viewType ? (viewRegistry.get(viewType)?.icon ?? IconFileText) : IconFileText;
   return <Icon className={className} size={14} stroke={1.5} />;
 }

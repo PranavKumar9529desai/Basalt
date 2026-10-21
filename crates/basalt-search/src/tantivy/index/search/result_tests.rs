@@ -81,7 +81,7 @@ mod result {
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         // Body is the text-element extraction: no frontmatter, nothing that
-        // `classify_leaf` would read as a drawing.
+        // `classify_document` would read as a drawing.
         idx.update_document(
             "diagram.excalidraw.md",
             "diagram",

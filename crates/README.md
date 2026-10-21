@@ -42,7 +42,7 @@ The **WASM plugin ecosystem does not live here** — it moved to `plugins/`
 
 | Crate | Purpose |
 |---|---|
-| `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `LeafKind`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-015, 030, 041, 048, 052) |
+| `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `DocumentKind` / `EntryFacts`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-015, 030, 041, 048, 052) |
 | `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-034, 022, 023, 027, 028) |
 | `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-014) |
 | `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-040 Phase 1) |

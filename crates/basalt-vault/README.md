@@ -31,7 +31,7 @@ crate.
 | `tree`         | `build_flat_tree`, `fast_scan_flat_tree`, `FlatTreeNode`, `NodeKind`       |
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
 | `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries for wikilinks and Markdown note links |
-| `leaf`         | `classify_leaf` — single leaf-kind classification authority (ADR-044)      |
+| `leaf`         | `classify_document` — single document-surface classification authority (ADR-044) |
 | `asset_index`  | `AssetIndex`, `AssetInfo`, `AssetAuditReport`, `FileType` — asset tracking |
 
 ## Public API
@@ -66,8 +66,8 @@ crate.
   flagged; **`encode_graph_snapshot_binary(snap)`** — compact `"BGRP"`
   binary IPC envelope (ADR-036). Lives here because the snapshot is a
   projection of `Vault` state.
-- **`classify_leaf(path: &Path, content: Option<&str>) -> LeafKind`** — content markers decide for
-  `.md` (drawing → kanban → markdown), extension decides for `.canvas` /
+- **`classify_document(path: &Path, content: Option<&str>) -> Option<DocumentKind>`** — content markers decide for
+  `.md` (drawing → kanban → markdown); `None` for non-document paths. Extension decides for `.canvas` /
   `.excalidraw` (ADR-044).
 - **`Vault::backlink_sources(path)` / `backlink_contexts(path)`** — raw
   `[[target]]` spellings resolved name/path/alias-side against the graph's
