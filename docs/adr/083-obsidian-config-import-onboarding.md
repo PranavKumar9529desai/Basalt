@@ -1,151 +1,114 @@
-# ADR-083: Obsidian Configuration Import — Rust-Owned, Background Onboarding from `.obsidian`
+# ADR-083: Obsidian Configuration Import — Rust-Owned, Scope-Correct, After Settle
 
-**Decision (TL;DR):** A new pure crate `crates/basalt-onboarding` translates an existing vault's `.obsidian/` configuration into a **plan**; four thin Tauri commands in `apps/tauri/src-tauri/src/commands/onboarding.rs` read the files, apply the plan in **one** `AppConfig` write, and persist the per-vault dismissal in `WorkspaceDb`. Detection and translation run **only after the vault settles** (stage `ready`, and indexing complete when indexing ran) — nothing is added to the boot path. The result surfaces as one actionable toast: **Apply** / **Not now**, with a per-vault *"Don't ask again"* checkbox. No pre-apply wizard. `.obsidian/` is never written; notes are never moved or renamed.
+**Decision (TL;DR):** A pure crate `crates/basalt-onboarding` translates a vault's `.obsidian/` configuration into a validated **plan**; four thin commands in `commands/onboarding.rs` apply it to the settings tier that owns each key. Settings become **two-tier**: app-level in `config.json` and per-vault in a new `.basalt/settings.json`, with `DEFAULTS ⊕ app ⊕ vault` merged at init and `scope` declared per setting in the ADR-030 registry. Import runs only after the vault settles, surfaces as one Apply/Not-now toast, and never writes `.obsidian/` or a note.
 
-**Status:** Accepted (2026-10-21).
-**Date:** 2026-10-21
+**Status:** Accepted (2026-10-22). Supersedes the single-tier settings assumption in `core/config.rs`'s header comment.
+**Date:** 2026-10-22
 **Extends:** ADR-029 (core plugins), ADR-030 (settings registry), ADR-038 (two-tier boot), ADR-054 (boot-stage readiness), ADR-056 (WorkspaceDb), ADR-057 (vault-relative identity), ADR-067 (in-memory config cache), ADR-082 (path/OS seams)
-**Sources:** Obsidian (`.obsidian/` config layout, `attachmentFolderPath` conventions, moment-style date formats), VS Code (one-time import prompt that never blocks startup)
+**Sources:** Obsidian (vault-scoped `.obsidian/` config + a small app-level store outside vaults), VS Code (User settings ⊕ Workspace settings — same key space, workspace wins)
 
 ---
 
 ## 1. Context
 
-Basalt natively implements most of what an Obsidian user's configuration describes: attachments and link formatting, editor behavior, daily/periodic notes, templates, calendar, kanban, canvas, drawing, graph, tasks, and themes (including bundled `obsidian-*` ports). A user arriving with an existing vault therefore starts from Basalt defaults that contradict choices they made years ago.
+Basalt natively implements almost everything an Obsidian user's configuration describes. A user arriving with an existing vault therefore starts from Basalt defaults that contradict choices made years ago.
 
-Three facts in the existing codebase decide the shape of this feature:
+Three structural facts decide the design:
 
-1. **Configuration persistence is Rust.** `AppState.config: RwLock<AppConfig>` (`core/app_state.rs`, ADR-067) is the in-memory authority; `core/config.rs::AppConfig` holds `settings: HashMap<String, serde_json::Value>` and `save_config()` rewrites the whole file. `theme_from_disk()` reads it before the window exists.
-2. **The frontend never persists keys it did not change.** `set_setting` (`commands/settings.rs`) only *inserts* written keys, and `initSettings` merges the backend map over TS `DEFAULTS`. Therefore **a key absent from `config.settings` is at the Basalt default** — the import needs no defaults table in Rust.
-3. **Obsidian compatibility already exists per format, not per config.** `commands/bookmarks.rs::load_bookmarks` reads `.obsidian/bookmarks.json` live (with normalization and a `.basalt/bookmarks.json` fallback); canvas, kanban, drawing, and calendar notes are read in place in Obsidian-compatible formats. Configuration import must not duplicate those paths.
+1. **Obsidian's config is vault-scoped; Basalt's is not.** `.obsidian/app.json`, `appearance.json`, `daily-notes.json`, `templates.json`, `graph.json`, `core-plugins.json` all live inside the vault. Basalt keeps every setting in one global map — `AppConfig.settings` (`core/config.rs`), read pre-paint by `theme_from_disk()`, written by `set_setting`. `WorkspaceSnapshot` (`crates/basalt-types/src/workspace.rs`) holds layout/recent state and has **no settings field**. So "this vault's attachment folder" has no destination today.
+2. **Settings are load-bearing, not cosmetic.** Rust reads them directly: `assets/save/pipeline.rs` (attachment destination), `assets/reorganize.rs`, `notes/rename_attachments.rs`, `templates/mod.rs` (template listing). A value applied from one vault changes file placement in every other vault.
+3. **Persistence is Rust.** `AppState.config: RwLock<AppConfig>` is the in-memory authority (ADR-067). Applying N settings through `set_setting` costs N full `AppConfig` clones plus N whole-file writes — a ~40-key import cannot be a TS loop.
 
-Counter-fact, which rejects the obvious cheap implementation: applying N settings through `set_setting` costs N full `AppConfig` clones plus N whole-file writes. A ~40-key import cannot be done from TS without either a new batch command or unacceptable I/O.
+Obsidian itself is two-tier, not vault-only: `%APPDATA%/obsidian/obsidian.json` carries the vault registry and window state outside any vault. The missing primitive in Basalt is the *vault overlay*, not a move of everything into the vault.
 
-Boot is also sacred: <800 ms TTI. No modal, no eager parsing, no waiting on the import for first paint or index readiness.
+Boot remains sacred: <800 ms TTI, so no modal and nothing on the boot path beyond one small file read for pre-paint theming.
 
 ## 2. Decision
 
-### 2.1 Ownership: Rust computes and applies; TS asks and shows
-
-- **`crates/basalt-onboarding`** — pure engine. No Tauri types, no `AppState`, no filesystem access. Input: a capped byte map of the handful of `.obsidian/` files. Output: a plan. This is the `basalt-calendar` / `basalt-kanban` house pattern: a self-contained crate that owns one format's semantics.
-- **`apps/tauri/src-tauri/src/commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config`, or writes `WorkspaceDb`. Every command is a thin wrapper over a `*_impl(&AppState, …)` that is unit-testable without `State` (rust.md §11.5).
-- **`apps/tauri/src/features/onboarding/`** — lifecycle gate, toast, palette commands, summary. Calls `invoke`, holds no vault logic.
-- **`shared/`** — the one cross-feature step: merging the returned `applied` map into the settings store (features never import features).
-
-Applying configuration is not markdown work, so `basalt-parser` is not involved: `.obsidian/` is serde_json over kilobyte files. SIMD scanning would be pure ceremony.
-
-### 2.2 File structure — one job per file
+### 2.1 Settings live in two tiers (prerequisite, built first)
 
 ```
-crates/basalt-onboarding/
-├── Cargo.toml                 # serde, serde_json, thiserror only
-└── src/
-    ├── lib.rs                 # pub mod + pub use only
-    ├── files.rs               # OBSIDIAN_FILES list, size caps, entry caps
-    ├── types.rs               # ObsidianFiles, Plan, PlanEntry, Outcome, Target
-    ├── plan.rs                # plan_import(files, is_default) -> Plan
-    └── sources/
-        ├── app.rs             # links, new-file location, editor flags
-        ├── attachments.rs     # attachmentFolderPath decode (§2.6)
-        ├── appearance.rs      # accent, fonts, base size, light/dark
-        ├── daily_notes.rs     # folder, format, template
-        ├── templates.rs       # folder only
-        ├── graph.rs           # filters + colour groups (structured target)
-        └── core_plugins.rs    # visibility of natively implemented leaves
-
-apps/tauri/src-tauri/src/commands/
-└── onboarding.rs              # read seam + plan/apply/revert/dismiss (+ *_impl, tests)
-
-apps/tauri/src/features/onboarding/
-├── components/ObsidianImportToast.tsx   # connected wrapper over the dumb toast
-├── hooks/useObsidianImport.ts           # settle gate → plan → toast → apply
-└── lib/
-    ├── commands.ts                      # palette: import / summary / revert
-    ├── summary.ts                       # read-only report rows
-    └── types.ts                         # mirrors of the command payloads
+effective = DEFAULTS (TS) ⊕ app-level (config.json) ⊕ vault overlay (.basalt/settings.json)
 ```
 
-Engine surface:
+- **App-level** stays in `config.json`: vault registry, `last_vault`, `language`, `autoUpdates`, `earlyAccess`, and the theme used before a vault is chosen.
+- **Vault overlay** is new: `.basalt/settings.json`, a flat `key → value` map with the same key space as the app tier. Written atomically (tmp + rename), read at vault open, portable with the vault, file-for-file comparable to `.obsidian/appearance.json`.
+- **Scope is declared, not inferred.** `SettingItemSpec` (ADR-030) gains `scope: "app" | "vault"`. Three consumers, one declaration: `set_setting` routes the write, the settings UI groups/marks rows, the importer targets by scope.
+- **Merge at init:** `initSettings()` takes `global` + `vault` maps and merges over `DEFAULTS` in that order. `set_setting` writes the tier its key declares; changing scope is a data change, not a code change in callers.
+- **Pre-paint theme:** `theme_from_disk()` resolves `last_vault` from `config.json`, then reads that vault's overlay, falling back to the app tier. Both are small plain-file reads before the builder — no redb dependency at that stage, which is why the overlay is a JSON file rather than a `WorkspaceDb` table (opening redb pre-paint would put database setup on the splash path).
+- **Why not `WorkspaceSnapshot`:** `save_workspace_snapshot(snapshot)` sends the whole struct from the frontend and every field carries `#[serde(default)]`. A `settings` field there would be defaulted away by any snapshot the frontend constructs without it, and `save_snapshot` overwrites the `live` row wholesale — moving a tab could wipe vault settings. Settings therefore live in their own store with single-key writes.
 
-```rust
-pub struct ObsidianFiles(/* only the keys in OBSIDIAN_FILES, never the directory */);
-pub enum Outcome { Apply, Skip(SkipReason), Lossy(&'static str) }
-pub enum Target { Setting { key: &'static str, value: Value }, Graph(GraphDefaults) }
-pub struct PlanEntry { pub target: Target, pub source: &'static str, pub outcome: Outcome }
-pub fn plan_import(files: &ObsidianFiles, is_default: impl Fn(&str) -> bool) -> Plan;
-pub const IMPORT_KEYS: &[&str];   // the parity contract (§2.9)
+Follow-up (not this ADR): `save_workspace_snapshot` accepting a partial patch instead of a whole struct. Recorded as a known smell; the settings tier above is deliberately independent of it.
+
+### 2.2 One module, Rust engine + thin commands
+
+- **`crates/basalt-onboarding`** — pure: no Tauri, no `AppState`, no filesystem. Input: a capped byte map of the `.obsidian/` files. Output: a validated plan.
+- **`commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config` / the vault overlay, or writes `WorkspaceDb`. Thin `#[tauri::command]` over `*_impl(&AppState, …)` (rust.md §11.5).
+- **`features/onboarding/`** — settle gate, toast, palette commands, summary.
+- **`shared/`** — the one cross-feature step: merge the returned `applied` map into the settings store.
+
+`basalt-parser` is not involved: `.obsidian/` is serde_json over kilobyte files, not markdown scanning.
+
+### 2.3 File structure — one job per file
+
+```
+crates/basalt-onboarding/src/
+├── lib.rs        # pub mod + pub use only
+├── files.rs      # OBSIDIAN_FILES, 1 MiB cap
+├── types.rs      # ObsidianFiles, Plan, PlanEntry, Outcome, Target { AppSetting, VaultSetting }
+├── validate.rs   # per-key declared values (2.6)
+├── plan.rs       # plan_import(files, is_default, scope_of) -> Plan
+└── sources/      # appearance, app, attachments, daily_notes, templates, core_plugins
+
+apps/tauri/src-tauri/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
+apps/tauri/src/features/onboarding/               # hook, toast, palette commands, summary
+apps/tauri/src-tauri/src/core/vault_settings.rs   # overlay read/write + atomic save
+apps/tauri/src-tauri/src/core/config.rs           # + app-tier precedence helper
 ```
 
-`is_default` is injected by the command layer (`|key| !config.settings.contains_key(key)`), so the crate never learns about `AppConfig`. Adding a source = one file under `sources/` + one `OBSIDIAN_FILES` entry; `plan.rs`, the commands, and the toast never grow.
+Adding a source = one `sources/` file + one `OBSIDIAN_FILES` entry. `plan.rs`, the commands, and the toast never grow.
 
-### 2.3 Timing: after settle, pulled by the UI
+### 2.4 Timing: after settle, pulled by the UI
 
-No background thread and no cached plan — the plan is recomputed on demand and costs microseconds.
+1. Frontend invokes `plan_obsidian_import` when stage is `ready` **and** (`BootResult.indexing == false` or `vault://indexing-complete` for the current generation).
+2. No probe before that point; a missing `.obsidian/` returns `NothingToImport` after one `is_dir`.
+3. A generation bump (vault switch, ADR-064) drops the pending plan and re-plans for the new root.
+4. Rust never opens UI. Push events from `publish_ready` were rejected: they would need a cached plan and a readiness handshake for microseconds of work.
 
-1. The frontend already receives `vault::stage` and `vault://indexing-complete`. It invokes `plan_obsidian_import` when stage is `ready` **and** either `BootResult.indexing == false` (cache-loaded, already settled) or `vault://indexing-complete` fired for the current generation.
-2. No probe before that point. If `.obsidian/` is absent, the command returns an empty plan after a single `is_dir`.
-3. A generation bump (vault switch, ADR-064) invalidates a pending plan: the hook drops it and re-plans for the new root. Dismissal is per vault, so the new vault is evaluated on its own.
+### 2.5 Interaction: one toast, no wizard
 
-Rejected: spawning this from `publish_ready`. It would need a push event plus a cached plan, for work that is a few small reads.
+**Apply** writes the plan and confirms counts; **Not now** writes nothing and yields only to the palette (`onboarding:import-obsidian`); **Don't ask for this vault again** is persisted immediately.
 
-### 2.4 Interaction: one toast, no wizard
+Dismissal and the applied record live in `WorkspaceDb` under `onboarding.obsidianImport` (`{ dismissed: bool, applied_keys, applied_at }`). It is vault metadata, not a setting, and is never read pre-paint, so redb is the right home. `save_workspace`/`replace` (the wholesale values-table path) is not invoked from the frontend, so the key is not clobbered.
 
-- **Apply** — writes the plan, then confirms with counts: applied / skipped / not portable.
-- **Not now** — nothing is written. Reachable again from the palette (`onboarding:import-obsidian`); no re-prompt in the same session.
-- **Don't ask for this vault again** — persisted immediately, whichever button was pressed. A dismissed vault is never prompted again; the palette command still works.
+### 2.6 Scope mapping
 
-Dismissal lives in `WorkspaceDb` (`core/workspace.rs`, ADR-056) under one key via the generic `set(key, &Value)`: **no snapshot schema change, no TS mirror change**. The legacy `save_workspace`/`replace` path that rewrites the values table is not invoked from the frontend (workspace state uses the snapshot table), so the key is not clobbered.
+Every entry carries a scope. `AppSetting` → `config.json`; `VaultSetting` → `.basalt/settings.json`.
 
-The toast is a dumb component in `packages/ui` plus a connected wrapper in the feature — the `indexing-toast` precedent, no new primitive.
+**Vault-scoped (the reason this ADR exists):**
 
-### 2.5 Import scope
-
-Everything below is applied only where the current value is the Basalt default (§2.7).
-
-**Tier 1 — v1, direct copy:**
-
-| Obsidian source | Basalt target | Notes |
+| Obsidian source | Basalt key | Decode |
 |---|---|---|
-| `newLinkFormat` | `newLinkFormat` | collapse Obsidian-only variants to `wikilink` / `markdown` |
-| `alwaysUpdateLinks` | `autoUpdateLinks` | same behaviour |
-| `newFileLocation` | `defaultNoteLocation` | `root`/`current`/`folder` → `vault-root`/`same-folder`/`specified-folder` |
-| `attachmentFolderPath` | `attachmentFolder` + `attachmentOrganization` | **decode, not copy** (§2.6) |
-| `defaultViewMode` | `defaultViewMode` | |
-| `readableLineLength`, `strictLineBreaks`, `showLineNumber` | `readableLineLength`, `strictLineBreaks`, `showLineNumbers` | |
-| `foldHeading`, `autoPairBrackets`, `tabSize`, `vimMode` | same-named keys | |
-| `accentColor`, `baseFontSize` | `accentColor`, `fontSize` | |
-| `interfaceFontFamily`, `textFontFamily`, `monospaceFontFamily` | `fontFamily`, `textFontFamily`, `monospaceFontFamily` | |
-| `theme` | `theme` | light/dark only; system-follow is Basalt's own policy |
+| `app.json` → `attachmentFolderPath` | `attachmentFolder` + `attachmentOrganization` | decode, not copy (§2.7) |
+| `app.json` → `useMarkdownLinks` | `newLinkFormat` | `true` → `markdown`, `false` → `wikilink` |
+| `app.json` → `newFileLocation` + `newFileFolderPath` | `defaultNoteLocation` (+ folder path once that setting exists) | `root` → `vault-root`, `current` → `same-folder`; `folder` requires a destination-path setting that does not exist yet → skip with reason |
+| `app.json` → `readableLineLength`, `strictLineBreaks`, `showLineNumber`, `foldHeading`, `autoPairBrackets`, `vimMode` | same-named keys (`showLineNumber` → `showLineNumbers`) | booleans |
+| `app.json` → `useTab` + `tabSize` | `tabSize` | `useTab` → `"tab"`, else number → `"2"`/`"4"`, else skip — **target is a string union** |
+| `app.json` → `defaultViewMode` | `defaultViewMode` | `source` → `live-preview`, `preview` → `reading` |
+| `appearance.json` → `theme` | `theme` | `obsidian` → `dark`, `moonstone` → `light`, else skip |
+| `appearance.json` → `accentColor`, `baseFontSize` | `accentColor`, `fontSize` | hex-normalise; clamp 12–24 |
+| `appearance.json` → `*FontFamily` | `fontFamily`, `textFontFamily`, `monospaceFontFamily` | first family only, must exist in `get_system_fonts()` |
 | `daily-notes.json` → `folder`, `format`, `template` | `dailyNotesFolder`, `dailyNoteDateFormat`, `dailyNoteTemplate` | moment tokens are identical in both products |
-| `templates.json` → `folder` | `templateFolder` | folder only; Basalt has no template-date-format key |
-| `graph.json` → `colorGroups`, `showTags`, `showAttachments`, `hideUnresolved`, `showOrphans`, sizing | graph filters + colour groups | the only non-settings target |
-| `core-plugins.json` | visibility of natively implemented leaves | unknown ids ignored |
+| `templates.json` → `folder` | `templateFolder` | folder only |
+| `core-plugins.json` | native leaf visibility | ids Basalt implements |
 
-**Deliberately not in v1, though earlier drafts listed them:**
+**App-scoped:** none of the above. Kept app-level deliberately: `language`, `autoUpdates`, `earlyAccess`, `last_vault`.
 
-- **Bookmarks** — `load_bookmarks` already reads `.obsidian/bookmarks.json` at runtime. Importing would duplicate a live compat path.
-- **Hotkeys** — overrides persist to `localStorage` (`packages/keybindings/src/keybinding-service.ts`), not Rust config. Rust-side import would invent a second persistence path; command-id mapping is also the lossiest surface in the whole feature. Deferred to a TS-side effort with its own allowlist.
-- **Theme port mapping** (`cssTheme` → bundled `obsidian-*`) — Tier 2 below.
+**Rejected field — `newLinkFormat` (Obsidian's):** it is a *path* style (`shortest`/`relative`/`absolute`), while Basalt's `newLinkFormat` is link *style* (`wikilink`/`markdown`). Copying it writes a value link generation cannot consume, i.e. malformed links written into notes. Link style comes from `useMarkdownLinks`.
 
-**Tier 2 — reserved, NOT in v1 scope.** Documented so a future request has a decided shape, not so it can be half-built. No `sources/` file, no toast row, no summary entry exists for these.
+**Deferred:** graph (`graph_states` is per-view state written by the frontend; defaults belong in a future settings key, not a snapshot write), hotkeys (overrides live in `localStorage`), theme ports (`cssTheme` → bundled port matching), plugin `data.json` for kanban/dataview/excalidraw/calendar, `types.json`, CSS snippets, and bookmarks (`load_bookmarks` already reads `.obsidian/bookmarks.json` live). Each needs its own decision; none is a mapping row.
 
-| Feature | Source | What it would map | Why reserved |
-|---|---|---|---|
-| Bundled Obsidian theme mapping | `appearance.json` → `cssTheme` | exact normalized name → bundled `obsidian-*` port | fuzzy by nature; a wrong guess re-skins the app. Never "closest theme" |
-| Periodic notes (weekly/monthly/quarterly/yearly) | `daily-notes.json` / Periodic Notes plugin `data.json` | folder, format, template per period | enabling periods changes which notes get created |
-| Kanban board defaults | kanban plugin `data.json` | lane width, date format, new-card placement | boards carry their own settings |
-| Dataview defaults | dataview `data.json` | only settings Basalt's native queries honour | no pseudo-DQL porting |
-| Excalidraw defaults | excalidraw `data.json` | font, stroke, grid | most of that data is per-drawing |
-| Calendar settings | calendar plugin `data.json` | week start, show week numbers | Basalt's calendar defaults sanely |
-| Property types | `types.json` | property → type for note properties | needs its own conflict policy |
-| CSS snippets | `snippets/*.css` | inventory + "N snippets not portable" | no CSS injection surface exists |
-| Hotkey overrides | `hotkeys.json` | keybinding overrides | needs a command-id allowlist and a Rust persistence path |
-
-**Never imported:** `workspace.json` / `workspace-mobile.json` (layout, pane sizes, open tabs), `plugins/*/main.js` and `styles.css`, `community-plugins.json` enable-state, `themes/*/theme.css`, `.trash/`, caches, `sync.json`, `publish.json`, and any `data.json` of a plugin Basalt does not implement.
-
-### 2.6 Attachments are a decode, not a copy
-
-Obsidian stores the folder and the organization scheme in one string:
+### 2.7 Attachments are a decode, not a copy
 
 | `attachmentFolderPath` | `attachmentFolder` | `attachmentOrganization` |
 |---|---|---|
@@ -154,60 +117,77 @@ Obsidian stores the folder and the organization scheme in one string:
 | `"./assets"` (subfolder under note's folder) | `assets` | `subfolder` |
 | `"assets"` (specified folder) | `assets` | `flat` |
 
-A literal copy puts `"./assets"` into a folder field and silently loses the organization semantic. Values mixing `$currentFolder` with a subfolder that Basalt cannot express apply the folder, fall back to `flat`, and are reported as lossy.
+Anything mixing `$currentFolder` with a subfolder Basalt cannot express applies the folder, falls back to `flat`, and is reported lossy.
 
-### 2.7 Applying is non-destructive and single-write
+### 2.8 Validation is a first-class requirement
 
-- **Only default keys are written.** The predicate is `!config.settings.contains_key(key)` — absent means default, because the frontend merges stored values over `DEFAULTS` and only writes changed keys. A key the user (or a previous import) set is never overwritten; it is counted as a conflict.
-- **One write.** The command inserts into `AppState.config` under the write lock, clones the config, then calls `save_config` **outside** the lock (the same discipline as `set_setting`, ADR-067). A 40-key import costs one file write, not forty.
-- **Revert is deletion.** Because absent == default, revert removes exactly the recorded keys and the values return to Basalt defaults. No value snapshot is needed.
-- **Provenance.** The applied key list is recorded in `WorkspaceDb` (`onboarding.obsidianImport`) with a timestamp. Applied keys clear from the record on revert; the record is what makes "why is my attachment folder `assets`?" answerable.
-- **No plan cache.** `apply_obsidian_import` recomputes the plan, so a stale plan cannot be applied. The window between plan and apply is a user click, and recomputation is microseconds.
+Every entry passes `validate_target(key, value)` before entering a plan: key must be in `IMPORT_KEYS`; value must be in the target's declared set/type. Out-of-vocabulary values are `Skip(InvalidValue)`, never written. The declared sets are a Rust table mirrored from `settings-data.ts` unions and `specs/*.ts` options, with a vitest asserting equality. This makes the `newLinkFormat`-class bug structurally impossible, not review-dependent.
 
-### 2.8 `.obsidian/` is untrusted input
+### 2.9 Applying is non-destructive and single-write per tier
 
-- Read-only: no file under `.obsidian/` is ever created, modified, or deleted.
-- Reads are confined: canonical vault root + `.obsidian/<name>`, each result checked with `ensure_inside_vault` (`commands/common.rs`). `resolve_vault_path` is **not** used — it performs a `.md` extension fallback and is meant for user-supplied note paths.
-- Defensive parsing: per-file size cap (1 MiB) and entry caps; unknown keys ignored; wrong types treated as absent. A malformed file degrades that group only — no modal error, no failed import.
-- Nothing read is executed, injected as CSS, or echoed as HTML.
-- `.obsidian/` is never watched. The import is one-shot; the palette command is the re-run path.
+- **Only default keys are written.** A key is applied when its effective value is untouched: absent from the vault overlay, and absent from the app tier. Absence means default because `initSettings` merges stored values over `DEFAULTS` and `set_setting` only inserts written keys.
+- **One write per tier touched.** Insert under the config/overlay lock, clone, flush outside the lock (ADR-067 discipline); the overlay flush is one atomic file write.
+- **Revert is deletion** of the recorded keys in the tier that received them — deleting restores the default exactly, since the plan never overwrites a non-default value.
+- **Ordering:** write the `WorkspaceDb` record before committing values, roll the record back if the flush fails. A crash in between leaves a record for unwritten keys (revert deletes nothing — harmless); the reverse could double-apply.
 
-### 2.9 Contract guard and tests
+### 2.10 `.obsidian/` is untrusted input
 
-Moving translation to Rust splits one vocabulary across two languages. Guards:
+Read-only; confined to canonical vault root + `.obsidian/<name>` checked with `ensure_inside_vault` (`commands/common.rs`), **not** `resolve_vault_path` (it has a `.md` fallback and is for note paths). Per-file 1 MiB cap, unknown keys ignored, wrong types treated as absent; a malformed file degrades that group only. Nothing read is executed, injected as CSS, or echoed as HTML. `.obsidian/` is never watched.
 
-- **Key parity (CI):** a vitest reads `IMPORT_KEYS` from the crate source and asserts the set is a subset of `Object.keys(DEFAULTS)` in `settings-data.ts`. Test-time only, no codegen.
-- **Crate unit tests:** fixture JSON per source — every `attachmentFolderPath` row, malformed JSON, oversized file, missing file, unknown keys, Obsidian-only variants collapsing.
-- **Command integration tests:** `tempfile` vault with a real `.obsidian/` (pattern: `core/workspace/persistence.rs::tests`) driving `*_impl` with a real `AppState`, asserting: default-only writes, exactly one `save_config`, revert restores defaults, dismissal survives reopen, `.obsidian/` bytes unchanged, symlinked/escaping `.obsidian/` refused.
-- **Budgets:** rust.md §12.1 — ≤450 loc per file, one concern per `impl`, `pub(crate)` over `pub`, no `Result<T, String>`, `#[must_use]` on fallible public returns.
+### 2.11 State contract
+
+```rust
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ObsidianImportStatus {
+    Pending { plan: PlanReport },
+    Applied  { applied_at: u64, keys: usize },
+    Dismissed,
+    NothingToImport,
+}
+#[tauri::command] fn plan_obsidian_import(state, force: bool) -> AppResult<ObsidianImportStatus>;
+```
+
+Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dismissed → `Dismissed`; record applied → `Applied`; else build → `Pending`/`NothingToImport`. `force = true` (palette) skips the two record arms. One call answers state and plan, so no cached boolean can go stale.
+
+### 2.12 Tests
+
+| Layer | Assertion |
+|---|---|
+| crate unit | every mapping row, both decode branches, `unknown → Skip`, malformed JSON, size cap, missing file |
+| crate unit | `validate_target` rejects the complement of each declared set |
+| crate unit | regression lock: Obsidian `newLinkFormat` never produces a target; attachments decode table |
+| parity (vitest) | Rust `IMPORT_KEYS`/sets == `settings-data.ts` keys and unions; scope table matches `SettingItemSpec.scope` |
+| settings tier | merge order `DEFAULTS ⊕ app ⊕ vault`; write routing by scope; overlay survives restart; pre-paint theme reads the last vault's overlay; snapshot save does not touch the overlay |
+| command | one flush per tier; default-only writes; revert restores defaults per tier; `.obsidian/` bytes unchanged; symlinked `.obsidian/` refused |
+| state | `Dismissed`/`Applied` produce no toast; `force` bypasses; crash ordering cannot double-apply |
 
 ## 3. What does NOT change
 
-- **Boot path.** No new stage, no eager parsing, no dependency from first paint or index readiness.
-- **The vault.** No note is created, moved, renamed, or rewritten. Changing `attachmentFolder` affects future attachments only.
+- **Boot path** beyond one small overlay read for pre-paint theming.
+- **The vault.** No note created, moved, renamed, or rewritten; a new `attachmentFolder` affects future attachments only.
 - **`.obsidian/`.** Byte-identical before and after.
-- **`basalt-parser`.** No JSON addition to a markdown/frontmatter/DQL crate.
-- **Settings schema.** No new keys; no settings section added for this feature.
-- **Write choke-point (ADR-063).** It governs notes and assets; configuration writes go through `config::save_config` and `AppState.config`, as they already do.
+- **`basalt-parser`.** No JSON added to a markdown crate.
+- **`save_workspace_snapshot`.** Untouched; settings are deliberately outside `WorkspaceSnapshot` (2.1). Making that command take a partial patch is a follow-up.
+- **Write choke-point (ADR-063).** Notes/assets only; settings flush through their own store.
 
 ## 4. Consequences and risks
 
-- **Cross-language vocabulary drift** is the price of Rust ownership. Mitigated by the parity test and by keeping `IMPORT_KEYS` the single exported list.
-- **Absent-key semantics are load-bearing.** If the frontend ever starts persisting default values, the import would skip everything as "conflict". The invariant is asserted by a test on `set_setting`, not just documented.
-- **Silent-ish by design.** Nothing is previewed before apply, so a wrong translation is felt later. Mitigations: only defaults are written, revert is one action and exact, the summary attributes every key.
-- **Hotkeys and theme ports are not solved.** They are explicitly deferred rather than approximated; the summary must not imply otherwise.
-- **One-shot.** Later Obsidian changes require the palette command. Accepted — a watcher reintroduces the coupling this ADR avoids.
-- **Tier 2 is a decision ledger, not a backlog.** No speculative `sources/` file, no placeholder toast row, no "coming soon" summary entry.
+- **Two stores, one key space.** Scope drift would send a key to the wrong tier. Mitigated by declaring scope once in `SettingItemSpec` and asserting it in the parity test.
+- **Pre-paint theme now depends on the last vault's overlay.** A missing/unreadable overlay must fall back to the app tier, then to `dark` — same failure shape as today's `theme_from_disk`.
+- **Settings UI must show scope**, or users will not understand why a change followed (or did not follow) them across vaults.
+- **Migration:** existing `config.json` values become app-level values for every vault. No vault overlays exist yet, so behaviour is unchanged; a user-level "copy app-level to this vault" action is not included.
+- **Deferred rows become cheap later** because the scope mechanism exists; they are still decisions, not backlog items.
+- **Silent-ish by design:** nothing is previewed, so a wrong decode is felt later. Mitigations: default-only writes, exact revert, per-key summary.
 
 ## 5. Alternatives considered
 
 | Alternative | Why rejected |
 |---|---|
-| TS-side translation with per-key `set_setting` | N config clones + N whole-file writes, no atomic apply, duplicates the path-safety seam, and `theme_from_disk` lags until the next write. |
-| TS translation with a new batch settings command | Moves the same logic to a language without the persistence authority and still needs the crate's pure tests; keeps the vocabulary split without the single-write win. |
-| Putting the translation in `basalt-parser` | The crate owns markdown/frontmatter/DQL scanning. `.obsidian/` is JSON; there is no hot path, no AST, no SIMD payoff — only scope pollution. |
-| First-run wizard with per-group preview | Stalls the moment the user measures speed and demands ~60 decisions to affect ~8 things. Kept as an opt-in palette command. |
-| Apply automatically without the toast | Config is user intent; silently changing link/attachment behaviour is worse than Basalt defaults. |
-| Runtime reads of `.obsidian/` instead of copying | Buckles the app to a schema it does not own. The only live reads kept are the ones that already exist (bookmarks, note formats). |
-| Generic `plugins/*/data.json` mapping | Unbounded, unversioned, per-plugin semantics. |
-| Modal error on malformed config | A partially corrupted shared vault must degrade and report, not interrupt. |
+| Keep settings global; import only appearance | Appearance is vault-scoped in Obsidian too; it would still repaint the wrong vault, and vault-scoped keys stay unimportable forever. |
+| Put settings in `WorkspaceSnapshot` | Whole-struct writes from the frontend plus `#[serde(default)]` would default them away and overwrite `live` wholesale. |
+| Vault settings in a `WorkspaceDb` table | Correct, but pre-paint theming would open redb before the builder; a small JSON is the cheaper pre-paint read and mirrors `.obsidian/appearance.json`. |
+| Move all settings into the vault | App-level state (vault registry, `last_vault`, language, pre-vault splash theme) exists before any vault. Obsidian also keeps an app-level store. |
+| TS-side translation with per-key `set_setting` | N config clones + N whole-file writes, no atomic apply, duplicated path seam, stale pre-paint theme. |
+| Translation inside `basalt-parser` | Wrong domain: markdown/frontmatter/DQL scanner, no JSON, no hot path. |
+| First-run wizard with per-group preview | Stalls exactly when the user measures speed. Kept as an opt-in palette command. |
+| Apply automatically without the toast | Config is user intent; silently changing attachment/link behaviour is worse than defaults. |
