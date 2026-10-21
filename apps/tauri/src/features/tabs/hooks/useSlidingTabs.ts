@@ -179,25 +179,54 @@ export function useSlidingTabs(
       const container = containerRef.current;
       if (!container) return;
 
-      const index = tabIds.indexOf(tabId);
-      if (index === -1) return;
+      const targetIndex = tabIds.indexOf(tabId);
+      if (targetIndex === -1) return;
 
       const tabCount = tabIds.length;
       const clientWidth = container.clientWidth || 800;
       const spineTotalWidth = tabCount * STACKED_SPINE_WIDTH;
-      const availableWidth = Math.max(STACKED_MIN_PANE_WIDTH, clientWidth - spineTotalWidth);
+      const availableWidth = Math.max(
+        STACKED_MIN_PANE_WIDTH,
+        clientWidth - spineTotalWidth,
+      );
 
-      const maxScroll =
-        container.scrollWidth > clientWidth ? container.scrollWidth - clientWidth : Infinity;
-      const targetScroll = Math.max(0, Math.min(index * availableWidth, maxScroll));
+      // Replicate Obsidian's exact u/h boundary calculation (entry.js:98893-98911)
+      let r = 0; // Cumulative spine widths for tabs <= targetIndex
+      let o = 0; // Cumulative spine widths for tabs > targetIndex
+      let a = 0; // Cumulative offset up to targetIndex
+      for (let s = 0; s < tabCount; s++) {
+        const spineW = STACKED_SPINE_WIDTH;
+        if (s <= targetIndex) {
+          r += spineW;
+          a += spineW;
+          if (s < targetIndex) {
+            a += availableWidth;
+          }
+        } else {
+          o += spineW;
+        }
+      }
 
-      if (typeof container.scrollTo === "function") {
-        container.scrollTo({
-          left: targetScroll,
-          behavior: smooth ? "smooth" : "auto",
-        });
-      } else {
-        container.scrollLeft = targetScroll;
+      const u = a - r;
+      const h = a + availableWidth - clientWidth + o;
+      const p = container.scrollLeft;
+
+      let targetScroll: number | null = null;
+      if (p < h) {
+        targetScroll = h;
+      } else if (p > u) {
+        targetScroll = u;
+      }
+
+      if (targetScroll !== null) {
+        if (typeof container.scrollTo === "function") {
+          container.scrollTo({
+            left: targetScroll,
+            behavior: smooth ? "smooth" : "auto",
+          });
+        } else {
+          container.scrollLeft = targetScroll;
+        }
       }
 
       updateCulling();

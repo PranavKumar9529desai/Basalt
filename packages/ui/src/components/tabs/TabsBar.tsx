@@ -202,12 +202,11 @@ export function TabsBar({
       {/* Tab strip — overflow hidden keeps every tab inside one row */}
       <div
         ref={containerRef}
-        className={cn(
-          "relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden",
-          isStacked && "hidden",
-        )}
+        className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden"
       >
-        <div className="flex h-full items-end gap-0 px-3">
+        {!isStacked && (
+          <>
+            <div className="flex h-full items-end gap-0 px-3">
           {tabs.map((tab, index) => (
             <TabItemCell
               key={tab.id}
@@ -288,7 +287,9 @@ export function TabsBar({
               style={{ left: chrome.activeLeft, width: chrome.activeWidth }}
             />
           ) : null}
-        </div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* End controls: overflow dropdown trigger + rightSlot in one

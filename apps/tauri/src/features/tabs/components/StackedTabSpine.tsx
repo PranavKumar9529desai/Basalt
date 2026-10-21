@@ -1,4 +1,4 @@
-import { IconFileText, IconPin, IconX } from "@tabler/icons-react";
+import { IconFileText, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import {
@@ -62,7 +62,7 @@ export const StackedTabSpine = memo(function StackedTabSpine({
       className={cn(
         "sat-stacked-spine sticky top-0 bottom-0 z-10 w-10 min-w-10 max-w-10 h-full flex flex-col items-center py-2.5 px-1 select-none cursor-pointer border-r border-[var(--sat-layout-border)] transition-colors",
         tab.isActive
-          ? "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)] shadow-[-2px_0_0_0_var(--sat-accent-primary),-8px_0_16px_0_rgba(0,0,0,0.12)] z-20"
+          ? "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border),-8px_0_16px_0_rgba(0,0,0,0.12)] z-20"
           : "bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border)]",
         className,
       )}
@@ -90,36 +90,26 @@ export const StackedTabSpine = memo(function StackedTabSpine({
         <IconFileText size={15} stroke={1.75} aria-hidden="true" />
       </div>
 
-      {/* 3. Vertical Title reading downwards from top */}
-      <div className="flex-1 min-h-0 w-full flex justify-start items-center overflow-hidden my-2">
+      {/* 3. Vertical Title starting near top */}
+      <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start overflow-hidden pt-2 pb-1">
         <span
-          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[13px] font-normal tracking-[0.01em] select-none text-start max-h-full"
+          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[13px] font-normal tracking-[0.01em] select-none text-start"
           title={tab.title}
         >
           {tab.title}
         </span>
       </div>
 
-      {/* 4. Bottom Indicators: Pin / Dirty */}
-      <div className="shrink-0 flex flex-col items-center gap-1.5 pb-1">
-        {tab.isPinned && (
-          <span
-            className="text-[var(--sat-accent-primary)] flex items-center justify-center shrink-0"
-            title="Pinned"
-            aria-label="Pinned tab"
-          >
-            <IconPin size={12} aria-hidden="true" />
-          </span>
-        )}
-
-        {tab.isDirty && (
+      {/* 4. Bottom Dirty Indicator */}
+      {tab.isDirty && (
+        <div className="shrink-0 pb-2 flex items-center justify-center">
           <span
             className="h-1.5 w-1.5 rounded-full bg-[var(--sat-accent-primary)] shrink-0"
             title="Unsaved changes"
             aria-label="Unsaved changes"
           />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 });
