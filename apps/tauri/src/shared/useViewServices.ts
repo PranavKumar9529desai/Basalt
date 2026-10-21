@@ -10,7 +10,6 @@ import {
 import { commandService } from "@workspace/commands";
 import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
 
-import { resolveViewType } from "./resolveViewType";
 import { usePluginsStore, pluginEventBus } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
@@ -188,7 +187,6 @@ export function useViewServices(ws: AppContextValue): ViewServices {
         pastedUrlMode: getSetting("pastedUrlMode"),
       }),
       renameNote: ws.renameNote,
-      resolveViewType,
       resolveAsset: ws.vaultPath
         ? (target: string) => {
             const path = resolveEmbedTarget(target, ws.treeNodes);

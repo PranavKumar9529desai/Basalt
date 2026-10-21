@@ -27,12 +27,14 @@ describe("ViewRegistry", () => {
       type: "markdown",
       name: "Markdown",
       extensions: [".md"],
+      dataMode: "text",
       component: () => null,
     });
     registry.register({
       type: "drawing",
       name: "Drawing",
       extensions: [".excalidraw.md", ".excalidraw"],
+      dataMode: "text",
       component: () => null,
     });
     registry.register({
@@ -72,6 +74,7 @@ describe("ViewRegistry", () => {
       name: "Markdown",
       placement: "pane",
       extensions: [".md"],
+      dataMode: "text",
       component: () => null,
     });
     registry.register({
@@ -80,6 +83,7 @@ describe("ViewRegistry", () => {
       placement: "both",
       side: "right",
       extensions: [".calendar.md"],
+      dataMode: "text",
       component: () => null,
     });
 
@@ -157,5 +161,78 @@ describe("ViewRegistry", () => {
       component: () => null,
     });
     expect(calls).toBe(2);
+  });
+
+  it("routes binary content to a binary-mode view and everything else to the OS", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "asset",
+      name: "Asset",
+      extensions: [".png"],
+      dataMode: "binary",
+      component: () => null,
+    });
+    registry.register({
+      type: "markdown",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      component: () => null,
+    });
+
+    expect(registry.resolve("photo.png", { document: null, content: "binary" })).toEqual({
+      kind: "view",
+      type: "asset",
+    });
+    expect(registry.resolve("note.json", { document: null, content: "text" })).toEqual({
+      kind: "system",
+    });
+    expect(registry.resolve("x.md", { document: null, content: "binary" })).toEqual({
+      kind: "system",
+    });
+  });
+
+  it("ranks association over plugin default over core builtin", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "markdown",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      component: () => null,
+    });
+    registry.register({
+      type: "plugin-md",
+      name: "Plugin Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      priority: "default",
+      pluginId: "com.example.md",
+      component: () => null,
+    });
+    registry.register({ type: "other", name: "Other", component: () => null });
+
+    expect(registry.resolve("x.md", { document: null, content: "text" })).toEqual({
+      kind: "view",
+      type: "plugin-md",
+    });
+    expect(
+      registry.resolve("x.md", { document: null, content: "text" }, { "*.md": "other" }),
+    ).toEqual({ kind: "view", type: "other" });
+  });
+
+  it("ignores an association whose view is not registered", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "markdown",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      component: () => null,
+    });
+
+    expect(
+      registry.resolve("x.md", { document: null, content: "text" }, { "x.md": "ghost" }),
+    ).toEqual({ kind: "view", type: "markdown" });
   });
 });

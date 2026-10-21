@@ -1,5 +1,5 @@
 use crate::asset_index::AssetIndex;
-use crate::leaf::classify_leaf;
+use crate::leaf::classify_document;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
@@ -75,7 +75,7 @@ impl Vault {
 
     pub fn add_note(&mut self, path: &str, content: &str) {
         let mut meta = extract_metadata_with_pool(content, &mut self.frontmatter_pool);
-        meta.leaf_kind = Some(classify_leaf(Path::new(path), Some(content)));
+        meta.leaf_kind = classify_document(Path::new(path), Some(content));
         self.add_note_metadata(path, meta);
     }
 

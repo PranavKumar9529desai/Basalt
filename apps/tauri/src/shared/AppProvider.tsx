@@ -5,7 +5,8 @@ import type { FlatTreeNode } from "../features/vault";
 import { useSetting } from "../features/settings";
 import { useWorkspace } from "./useWorkspace";
 import type { UseVaultMutationsReturn } from "../features/vault";
-import { resolveViewType } from "./resolveViewType";
+import { openInSystem, routeEntry } from "./openEntry";
+import type { OpenNoteOptions } from "@workspace/views";
 import { isMarkdownPath, label } from "@workspace/ui";
 import {
   type ReactNode,
@@ -70,6 +71,45 @@ function useWorkspaceState(
       : null;
   });
 
+  // Open a note by path — the single entry point for wikilinks, backlinks,
+  // search, tree clicks, and any view that needs "open this note". Dispatch:
+  // facts → registry route → registered view in a tab, or the OS default app.
+  // Nothing defaults to markdown. Resolves to the tab id, or null for OS opens.
+  const openNote = useCallback(
+    async (
+      path: string,
+      lineOrOptions?: number | OpenNoteOptions,
+    ): Promise<string | null> => {
+      const line =
+        typeof lineOrOptions === "number" ? lineOrOptions : lineOrOptions?.line;
+      const split =
+        typeof lineOrOptions === "object" ? lineOrOptions.split : false;
+      const mode =
+        typeof lineOrOptions === "object" ? lineOrOptions.mode : "preview";
+      const route = await routeEntry(path, treeNodes);
+      if (route.kind === "system") {
+        await openInSystem(path);
+        return null;
+      }
+      if (split) splitActivePane("vertical");
+      const title = label(path);
+      const input = {
+        path,
+        title,
+        line,
+        focusOnOpen: true,
+        viewType: route.type,
+        renameOnOpen:
+          typeof lineOrOptions === "object" ? lineOrOptions.renameOnOpen : undefined,
+      };
+      const tabId =
+        mode === "pinned" ? openPinned(input) : openInPreview(input);
+      setTabTitle(tabId, title);
+      return tabId;
+    },
+    [splitActivePane, treeNodes, openInPreview, openPinned, setTabTitle],
+  );
+
   const workspace = useWorkspace({
     vaultPath,
     treeNodes,
@@ -77,14 +117,12 @@ function useWorkspaceState(
     openFolder,
     toggleFolder,
     refreshTree,
+    openNote,
     applyOptimisticAction: tree.applyOptimisticAction,
     mutations,
     editor: {
       activeNote,
       activeNoteTab,
-      openInPreview,
-      openPinned,
-      setTabTitle,
       closeTab,
     },
   });
@@ -104,39 +142,6 @@ function useWorkspaceState(
     [dockOpenView, selectNode],
   );
 
-  // Open a note by path — the single entry point for wikilinks, backlinks,
-  // search, and any view that needs "open this note". Title derives from
-  // label(path) to stay in sync with all other openers. Leaf type is
-  // marker-authoritative: a renamed drawing must open as a drawing.
-  const openNote = useCallback(
-    (
-      path: string,
-      lineOrOptions?: number | { line?: number; split?: boolean },
-    ) => {
-      const line =
-        typeof lineOrOptions === "number" ? lineOrOptions : lineOrOptions?.line;
-      const split =
-        typeof lineOrOptions === "object" ? lineOrOptions.split : false;
-      if (split) {
-        splitActivePane("vertical");
-      }
-      const node = treeNodes.find(
-        (n) => n.kind === "file" && n.path === path,
-      );
-      const targetPath = node?.path ?? path;
-      resolveViewType(targetPath, node?.leafKind).then((viewType) => {
-        const tabId = openInPreview({
-          path: targetPath,
-          title: label(targetPath),
-          line,
-          focusOnOpen: true,
-          viewType,
-        });
-        setTabTitle(tabId, label(targetPath));
-      });
-    },
-    [splitActivePane, treeNodes, openInPreview, setTabTitle],
-  );
   const { createNote } = workspace.mutations;
 
   const pushRecent = useRecentsStore((s) => s.pushRecent);

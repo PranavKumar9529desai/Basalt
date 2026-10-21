@@ -23,7 +23,6 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { usePersistedGraphState } from "../lib/persistedState";
-import { label } from "@workspace/ui";
 
 export function Graph({ tab }: ViewProps) {
   const services = useViewServices();
@@ -120,7 +119,6 @@ export function Graph({ tab }: ViewProps) {
     labelRef,
     wrapRef,
     pathsRef,
-    leafKindsRef,
     isFolderRef,
     viewRef,
     hover,
@@ -253,11 +251,7 @@ export function Graph({ tab }: ViewProps) {
     if (isFolderRef.current[full]) return;
     const path = pathsRef.current[full];
     if (!path) return;
-    services
-      .resolveViewType(path, leafKindsRef.current[full])
-      .then((viewType) =>
-        services.openPinned({ path, title: label(path), viewType }),
-      );
+    void services.openNote(path, { mode: "pinned" });
   };
   const handleMenuOpen = (full: number) => {
     const path = pathsRef.current[full];

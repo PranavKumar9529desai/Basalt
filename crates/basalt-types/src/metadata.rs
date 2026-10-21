@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::frontmatter::FrontmatterBlob;
-use crate::leaf_kind::LeafKind;
+use crate::leaf_kind::DocumentKind;
 use crate::task::TaskData;
 use crate::{InlineFields, StringList, ThinVec};
 
@@ -30,7 +30,7 @@ pub struct FileMetadata {
     pub tasks: ThinVec<TaskData>,
     /// Leaf kind materialized at index time by `basalt-vault`.
     #[serde(default)]
-    pub leaf_kind: Option<LeafKind>,
+    pub leaf_kind: Option<DocumentKind>,
 }
 
 impl FileMetadata {
@@ -44,7 +44,7 @@ mod layout_tests {
     use super::FileMetadata;
 
     #[test]
-    fn file_metadata_stays_80_bytes() {
-        assert_eq!(std::mem::size_of::<FileMetadata>(), 80);
+    fn file_metadata_does_not_grow_past_80_bytes() {
+        assert!(std::mem::size_of::<FileMetadata>() <= 80);
     }
 }

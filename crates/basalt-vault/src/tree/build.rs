@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::{is_searchable_path, LeafKind, VaultPath};
+use basalt_types::{DocumentKind, VaultPath};
 use ignore::WalkBuilder;
 
-use crate::leaf::classify_leaf;
+use crate::leaf::classify_document;
 use crate::Vault;
 
 use super::types::{FlatTreeNode, NodeKind};
@@ -15,7 +15,7 @@ struct DirEntry {
     name: String,
     is_file: bool,
     /// Leaf kind for file nodes (ADR-044); `None` for folders.
-    leaf_kind: Option<LeafKind>,
+    leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
     children: BTreeMap<String, DirEntry>,
@@ -124,7 +124,7 @@ fn build_flat_tree_impl(
             (None, None)
         };
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
-        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind.clone());
+        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind);
         insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
     }
     // Include on-disk directories too, so empty folders are visible.
@@ -194,11 +194,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         if ft.is_file() {
             // Fast scan reads no content: classify deterministically by extension
             // (.md -> Markdown, .canvas -> Canvas, .excalidraw/.drawing.md -> Drawing, etc.).
-            let leaf_kind = if is_searchable_path(path) {
-                Some(classify_leaf(path, None))
-            } else {
-                None
-            };
+            let leaf_kind = classify_document(path, None);
             insert_entry(&mut root, &parts, true, leaf_kind, None, None);
         } else if ft.is_dir() {
             insert_entry(&mut root, &parts, false, None, None, None);
@@ -215,7 +211,7 @@ fn insert_entry(
     node: &mut DirEntry,
     parts: &[&str],
     is_file: bool,
-    leaf_kind: Option<LeafKind>,
+    leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
 ) {
@@ -232,7 +228,7 @@ fn insert_entry(
         .or_insert_with(|| DirEntry {
             name: name.to_string(),
             is_file: if is_last { is_file } else { false },
-            leaf_kind: if is_last { leaf_kind.clone() } else { None },
+            leaf_kind: if is_last { leaf_kind } else { None },
             mtime: if is_last { mtime } else { None },
             ctime: if is_last { ctime } else { None },
             children: BTreeMap::new(),
@@ -259,7 +255,7 @@ fn insert_entry(
 fn insert_path(
     node: &mut DirEntry,
     parts: &[&str],
-    leaf_kind: Option<LeafKind>,
+    leaf_kind: Option<DocumentKind>,
     mtime: Option<u64>,
     ctime: Option<u64>,
 ) {
@@ -337,7 +333,7 @@ fn flatten_children(node: &DirEntry, parent_rel: &str, depth: u32, out: &mut Vec
             kind: NodeKind::File,
             depth,
             child_count: 0,
-            leaf_kind: file.leaf_kind.clone(),
+            leaf_kind: file.leaf_kind,
             mtime: file.mtime,
             ctime: file.ctime,
         });

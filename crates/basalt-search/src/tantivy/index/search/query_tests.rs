@@ -12,7 +12,7 @@ mod query {
             "package manager",
             "Install packages with cargo",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -41,7 +41,7 @@ mod query {
             "project plan",
             "Build the plan",
             "project",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -49,7 +49,7 @@ mod query {
             "ideas",
             "project ideas here",
             "project ideas",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -57,7 +57,7 @@ mod query {
             "other",
             "unrelated note",
             "misc",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -142,7 +142,7 @@ mod query {
             "note1",
             "A fast runner and an apple.",
             "a",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -150,7 +150,7 @@ mod query {
             "note2",
             "Another person entirely.",
             "b",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -171,7 +171,7 @@ mod query {
             "borrow",
             "The borrow checker enforces ownership rules.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -202,7 +202,7 @@ mod query {
             ("done-task.md", "done", "- [x] release build"),
             ("plain.md", "plain", "release build without checkbox"),
         ] {
-            idx.update_document(path, title, body, "", &basalt_types::LeafKind::Markdown)
+            idx.update_document(path, title, body, "", Some(basalt_types::DocumentKind::Markdown))
                 .unwrap();
         }
         idx.commit().unwrap();
@@ -262,7 +262,7 @@ mod query {
             "ARC and RwLock",
             "Rust concurrency primitive guide",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -272,7 +272,7 @@ mod query {
             "Vs Code Architecture",
             "System architecture overview",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -282,7 +282,7 @@ mod query {
             "Geometric Math",
             "An arc of a circle is curved",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -315,7 +315,7 @@ mod query {
             "Architecture Guide",
             "Here we discuss server dispatch requests in detail",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -325,7 +325,7 @@ mod query {
             "Other Doc",
             "The server is running. Can we dispatch now? Any requests pending?",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -359,7 +359,7 @@ Another line.
             "Section Test",
             doc_content,
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -396,7 +396,7 @@ Token gamma_hit is in storage.
             "FastAPI Deep Dive",
             content,
             "python backend",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -439,7 +439,7 @@ Token gamma_hit is in storage.
             "Rust Memory Management",
             "Comprehensive guide to Rust memory safety",
             "rust systems",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -448,7 +448,7 @@ Token gamma_hit is in storage.
             "C Memory Management",
             "Comprehensive guide to C manual memory",
             "c systems",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -474,7 +474,7 @@ Token gamma_hit is in storage.
             "Architecture Diagram",
             "Vector diagram of system architecture",
             "",
-            &basalt_types::LeafKind::Drawing,
+            Some(basalt_types::DocumentKind::Drawing),
         )
         .unwrap();
 
@@ -483,7 +483,7 @@ Token gamma_hit is in storage.
             "System Map Canvas",
             "Canvas node describing system architecture",
             "",
-            &basalt_types::LeafKind::Canvas,
+            Some(basalt_types::DocumentKind::Canvas),
         )
         .unwrap();
 
@@ -492,7 +492,7 @@ Token gamma_hit is in storage.
             "Architecture Note",
             "Markdown note describing system architecture",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
 
@@ -512,7 +512,7 @@ Token gamma_hit is in storage.
         assert_eq!(d_total, 1);
         assert_eq!(drawings.len(), 1);
         assert_eq!(drawings[0].path, "arch.drawing");
-        assert_eq!(drawings[0].leaf_kind, basalt_types::LeafKind::Drawing);
+        assert_eq!(drawings[0].leaf_kind, Some(basalt_types::DocumentKind::Drawing));
 
         // 3. Scoped query :c architecture matches ONLY canvas
         let (canvases, c_total) = idx
@@ -521,7 +521,7 @@ Token gamma_hit is in storage.
         assert_eq!(c_total, 1);
         assert_eq!(canvases.len(), 1);
         assert_eq!(canvases[0].path, "arch.canvas");
-        assert_eq!(canvases[0].leaf_kind, basalt_types::LeafKind::Canvas);
+        assert_eq!(canvases[0].leaf_kind, Some(basalt_types::DocumentKind::Canvas));
 
         // 4. Scoped query :m matches ONLY markdown note
         let (notes, m_total) = idx
@@ -530,7 +530,7 @@ Token gamma_hit is in storage.
         assert_eq!(m_total, 1);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].path, "arch.md");
-        assert_eq!(notes[0].leaf_kind, basalt_types::LeafKind::Markdown);
+        assert_eq!(notes[0].leaf_kind, Some(basalt_types::DocumentKind::Markdown));
     }
 
     #[test]
@@ -543,7 +543,7 @@ Token gamma_hit is in storage.
             "CroPia new Agent Architecture",
             "visualSeverity == \"critical\"",
             "",
-            &basalt_types::LeafKind::Drawing,
+            Some(basalt_types::DocumentKind::Drawing),
         )
         .unwrap();
         idx.commit().unwrap();

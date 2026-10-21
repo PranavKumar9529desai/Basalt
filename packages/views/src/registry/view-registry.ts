@@ -1,4 +1,14 @@
-import type { ViewDescriptor, ViewPlacement, ViewSide } from "../types";
+import {
+ type AssociationMap,
+ type EntryFacts,
+ type Route,
+ type ViewDescriptor,
+ type ViewPlacement,
+ type ViewPriority,
+ type ViewSide,
+} from "../types";
+
+const PRIORITY_RANK: Record<ViewPriority, number> = { option: 0, builtin: 1, default: 2 };
 
 /**
  * ViewRegistry — central authoritative registry of workbench views.
@@ -87,6 +97,58 @@ export class ViewRegistry {
       }
     }
     return bestMatch ? bestMatch.type : null;
+  }
+
+  /**
+   * Route a path to exactly one outcome: a registered view, or the OS.
+   * Association > priority among eligible extension claims > system.
+   */
+  resolve(path: string, facts: EntryFacts, associations: AssociationMap = {}): Route {
+    const associated = this.associatedType(path, associations);
+    if (associated) return { kind: "view", type: associated };
+    // Rust's content-derived document surface beats extension claims (marker-embedded kanban/calendar `.md`).
+    if (facts.document && this.views.has(facts.document)) return { kind: "view", type: facts.document };
+
+    const lower = path.toLowerCase();
+    const candidates: { type: string; rank: number; len: number }[] = [];
+    for (const view of this.views.values()) {
+      if (!view.extensions) continue;
+      // Plugins own their file semantics; core views must match the content.
+      const eligible = view.pluginId !== undefined || view.dataMode === facts.content;
+      if (!eligible) continue;
+      let matched = 0;
+      for (const ext of view.extensions) {
+        if (lower.endsWith(ext.toLowerCase())) matched = Math.max(matched, ext.length);
+      }
+      if (matched === 0) continue;
+      candidates.push({ type: view.type, rank: PRIORITY_RANK[view.priority ?? "builtin"], len: matched });
+    }
+    candidates.sort(
+      (a, b) => b.rank - a.rank || b.len - a.len || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
+    );
+    const best = candidates[0];
+    return best ? { kind: "view", type: best.type } : { kind: "system" };
+  }
+
+  /** Winning association (longest pattern, then ascending) if its view is registered. */
+  private associatedType(path: string, associations: AssociationMap): string | null {
+    const lower = path.toLowerCase();
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    let winner: { pattern: string; type: string } | null = null;
+    for (const [pattern, type] of Object.entries(associations)) {
+      const matches = pattern.startsWith("*.")
+        ? lower.endsWith(pattern.slice(1).toLowerCase())
+        : pattern === path || pattern === name;
+      if (!matches) continue;
+      if (
+        !winner ||
+        pattern.length > winner.pattern.length ||
+        (pattern.length === winner.pattern.length && pattern < winner.pattern)
+      ) {
+        winner = { pattern, type };
+      }
+    }
+    return winner && this.views.has(winner.type) ? winner.type : null;
   }
 }
 

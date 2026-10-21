@@ -37,6 +37,8 @@ const DEFAULTS = {
   /** Geometric reveal shape when switching themes. */
   themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
+  /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
+  fileAssociations: {} as Record<string, string>,
   fileSortOrder: "name-asc" as FileSortOrder,
   autoRevealActiveFile: false as boolean,
   /** How attachments are organized under the attachment folder. */

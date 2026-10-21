@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use basalt_graph::NodeId;
-use basalt_types::LeafKind;
+use basalt_types::DocumentKind;
 use serde::Serialize;
 
 use crate::{FlatTreeNode, NodeKind, Vault};
@@ -105,7 +105,7 @@ pub struct GraphNodeMeta {
     /// resolves those through the backend instead of guessing. Skipped when
     /// `None` so the 25k-node JSON stays compact.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub leaf_kind: Option<LeafKind>,
+    pub leaf_kind: Option<DocumentKind>,
 }
 
 #[derive(Serialize)]
@@ -196,7 +196,7 @@ pub fn build_graph_snapshot(
             .metadata(p)
             .map(|m| basalt_types::to_string_vec(&m.tags))
             .unwrap_or_default();
-        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind.clone());
+        let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind);
         nodes.push(GraphNodeMeta {
             path: rel.clone(),
             tags,
@@ -636,7 +636,7 @@ mod tests {
                     is_folder: false,
                     is_unresolved: false,
                     cluster: 0,
-                    leaf_kind: Some(LeafKind::Markdown),
+                    leaf_kind: Some(DocumentKind::Markdown),
                 },
                 GraphNodeMeta {
                     path: "folder".to_string(),

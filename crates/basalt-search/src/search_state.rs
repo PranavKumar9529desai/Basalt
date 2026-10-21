@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use basalt_vault::{classify_leaf, Vault};
+use basalt_vault::{classify_document, Vault};
 
 use crate::error::SearchError;
 use crate::switcher::QuickSwitcherIndex;
@@ -10,7 +10,7 @@ use crate::tantivy::TantivyIndex;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_types::{
-    is_canvas_path, mtime_secs, stem_of, FileResult, LeafKind, SearchContentResult,
+    is_canvas_path, mtime_secs, stem_of, FileResult, DocumentKind, SearchContentResult,
 };
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
@@ -46,14 +46,14 @@ pub struct SearchState {
 }
 
 /// The single place a file is turned into (indexed body, leaf kind) for
-/// search. Both halves come from ONE `classify_leaf` call on the file's real
+/// search. Both halves come from ONE `classify_document` call on the file's real
 /// content, so the text we index and the kind we report can never disagree.
-fn prepare_document_search_body(path: &Path, content: &str) -> (String, LeafKind) {
-    let kind = classify_leaf(path, Some(content));
+fn prepare_document_search_body(path: &Path, content: &str) -> (String, Option<DocumentKind>) {
+    let kind = classify_document(path, Some(content));
     let body = match kind {
-        LeafKind::Canvas => extract_text_from_json(content).join("\n"),
-        LeafKind::Drawing => parse_drawing_content(content).text_elements.join("\n"),
-        LeafKind::Kanban => extract_kanban_text(content),
+        Some(DocumentKind::Canvas) => extract_text_from_json(content).join("\n"),
+        Some(DocumentKind::Drawing) => parse_drawing_content(content).text_elements.join("\n"),
+        Some(DocumentKind::Kanban) => extract_kanban_text(content),
         _ => {
             if content.contains("tldraw-file: true") || content.contains("START_OF_TLDRAW_DATA") {
                 extract_tldraw_text(content)
@@ -178,7 +178,7 @@ fn index_paths_from_disk(
         } else {
             tags_for_index(vault, path, &content)
         };
-        if let Err(error) = tantivy.update_document(path, &title, &body, &tags, &kind) {
+        if let Err(error) = tantivy.update_document(path, &title, &body, &tags, kind) {
             if fail_on_io_error {
                 return Err(error);
             }
@@ -354,7 +354,7 @@ impl SearchState {
         title: &str,
         body: &str,
         tags: &str,
-        leaf_kind: &LeafKind,
+        leaf_kind: Option<DocumentKind>,
     ) -> Result<()> {
         self.tantivy
             .update_document(path, title, body, tags, leaf_kind)?;
@@ -492,7 +492,7 @@ impl SearchState {
         let (body, kind) = prepare_document_search_body(Path::new(path), content);
 
         self.tantivy
-            .update_document(path, &title, &body, tags, &kind)?;
+            .update_document(path, &title, &body, tags, kind)?;
         self.nucleo.add_item(path.to_string(), title);
         self.mark_pending();
         Ok(())
@@ -622,7 +622,7 @@ mod tests {
                 "legacy",
                 "Old content with legacytoken.",
                 "",
-                &LeafKind::Markdown,
+                Some(DocumentKind::Markdown),
             )
             .unwrap();
         legacy.commit().unwrap();
@@ -770,7 +770,7 @@ mod tests {
             .iter()
             .find(|f| f.path.ends_with("diagram.excalidraw.md"))
             .expect("drawing note should match on its text element");
-        assert_eq!(hit.leaf_kind, LeafKind::Drawing);
+        assert_eq!(hit.leaf_kind, Some(DocumentKind::Drawing));
     }
 
     /// Drawings get the same inline `#hashtag` fallback as every other kind.
@@ -862,7 +862,7 @@ mod tests {
                 "architecture",
                 "first arrow\nsecond arrow\ncircle node",
                 "",
-                &LeafKind::Drawing,
+                Some(DocumentKind::Drawing),
             )
             .unwrap();
         state.commit().unwrap();
@@ -874,7 +874,7 @@ mod tests {
         );
         assert_eq!(results.files.len(), 1);
         assert_eq!(results.files[0].path, drawing_path);
-        assert_eq!(results.files[0].leaf_kind, LeafKind::Drawing);
+        assert_eq!(results.files[0].leaf_kind, Some(DocumentKind::Drawing));
     }
 
     #[test]

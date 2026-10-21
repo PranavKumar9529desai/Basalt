@@ -1,3 +1,4 @@
+pub mod entry;
 pub mod frontmatter;
 pub mod generation;
 pub mod leaf_kind;
@@ -6,6 +7,8 @@ pub mod search;
 pub mod task;
 
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
+pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
+pub use leaf_kind::DocumentKind;
 
 pub use frontmatter::{
     decode_frontmatter_pairs, decode_frontmatter_pairs_projected,
@@ -15,7 +18,6 @@ pub use frontmatter::{
     FrontmatterPool, FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE,
     TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
 };
-pub use leaf_kind::LeafKind;
 pub use metadata::{FileMetadata, Span};
 pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,

@@ -17,11 +17,11 @@ pub(super) struct ScopedTerm {
     pub raw: String,
 }
 
-const LEAF_PREFIXES: &[(&str, basalt_types::LeafKind)] = &[
-    (":d", basalt_types::LeafKind::Drawing),
-    (":c", basalt_types::LeafKind::Canvas),
-    (":b", basalt_types::LeafKind::Kanban),
-    (":m", basalt_types::LeafKind::Markdown),
+const LEAF_PREFIXES: &[(&str, basalt_types::DocumentKind)] = &[
+    (":d", basalt_types::DocumentKind::Drawing),
+    (":c", basalt_types::DocumentKind::Canvas),
+    (":b", basalt_types::DocumentKind::Kanban),
+    (":m", basalt_types::DocumentKind::Markdown),
 ];
 
 pub(super) struct ScopedClause {
@@ -32,7 +32,7 @@ pub(super) struct ScopedClause {
 pub(super) struct ParsedQuery {
     pub terms: Vec<(String, String)>,
     clauses: Vec<ScopedClause>,
-    pub leaf_filter: Option<basalt_types::LeafKind>,
+    pub leaf_filter: Option<basalt_types::DocumentKind>,
     pub valid: bool,
 }
 
@@ -44,13 +44,13 @@ impl ParsedQuery {
 
         for &(prefix, ref kind) in LEAF_PREFIXES {
             if trimmed == prefix {
-                leaf_filter = Some(kind.clone());
+                leaf_filter = Some(*kind);
                 query_to_parse = "";
                 break;
             }
             if let Some(rest) = trimmed.strip_prefix(prefix) {
                 if rest.starts_with(' ') {
-                    leaf_filter = Some(kind.clone());
+                    leaf_filter = Some(*kind);
                     query_to_parse = rest.trim_start();
                     break;
                 }

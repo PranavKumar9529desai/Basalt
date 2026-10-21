@@ -15,10 +15,21 @@ export type {
   ViewIconType,
   ViewLinkTarget,
   ViewPlacement,
+  ViewPriority,
   ViewProps,
+  OpenNoteOptions,
   ViewServices,
   ViewSide,
   ViewTabInfo,
+} from "./types/index";
+
+export {
+  DOCUMENT_KINDS,
+  type AssociationMap,
+  type ContentKind,
+  type DocumentKind,
+  type EntryFacts,
+  type Route,
 } from "./types/index";
 
 export {

@@ -7,6 +7,7 @@ pub mod common;
 pub mod dailies;
 pub mod dev;
 pub mod drawing;
+pub mod entry;
 pub mod event_calendar;
 pub mod files;
 pub mod folders;
@@ -50,12 +51,13 @@ pub use assets::{
 pub use calendar::calendar_activity;
 pub use canvas::{create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;
+pub use entry::{classify_entry, open_in_system};
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
 pub use event_calendar::{create_untitled_calendar, read_calendar, save_calendar};
 pub use fonts::get_system_fonts;
-pub use kanban::{create_untitled_kanban, read_kanban, resolve_note_kind, save_kanban};
+pub use kanban::{create_untitled_kanban, read_kanban, save_kanban};
 pub use links::{get_unlinked_mentions, get_unresolved_links};
 pub use recovery::{
     get_deleted_file, list_all_deleted_file_paths, list_deleted_files, purge_expired_deleted_files,

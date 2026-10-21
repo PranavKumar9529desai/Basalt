@@ -17,7 +17,6 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getGraphState: () => undefined,
     activeNote: null,
     openPinned: () => "",
-    resolveViewType: async () => "markdown",
     renameNote: vi
       .fn()
       .mockResolvedValue({ ok: true as const, path: "note.md" }),

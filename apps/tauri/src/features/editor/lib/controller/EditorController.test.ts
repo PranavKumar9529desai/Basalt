@@ -81,7 +81,6 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getGraphState: () => undefined,
     activeNote: null,
     openPinned: () => "",
-    resolveLeafType: async () => "markdown",
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,

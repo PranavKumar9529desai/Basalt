@@ -8,24 +8,28 @@ describe("LeafIcon", () => {
     viewRegistry.register({
       type: "markdown",
       name: "Markdown",
+      dataMode: "text",
       extensions: [".md", ".markdown"],
       component: () => null,
     });
     viewRegistry.register({
       type: "canvas",
       name: "Canvas",
+      dataMode: "text",
       extensions: [".canvas"],
       component: () => null,
     });
     viewRegistry.register({
       type: "drawing",
       name: "Drawing",
+      dataMode: "text",
       extensions: [".excalidraw.md", ".excalidraw"],
       component: () => null,
     });
     viewRegistry.register({
       type: "kanban",
       name: "Kanban",
+      dataMode: "text",
       extensions: [],
       component: () => null,
     });

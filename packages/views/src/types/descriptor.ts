@@ -28,11 +28,10 @@ export type ViewComponent =
   | ComponentType<ViewProps>
   | ComponentType<Record<string, never>>;
 
-/**
- * A registrable workbench view descriptor unifying both dock panels and
- * central tab panes.
- */
-export interface ViewDescriptor {
+/** Resolution priority among views claiming the same path. */
+export type ViewPriority = "builtin" | "default" | "option";
+
+interface ViewDescriptorBase {
   /** Stable unique id, e.g. "markdown", "file-explorer", "backlinks", "canvas". */
   type: string;
   /** Human-readable name shown in tab switchers, tooltips, and headers. */
@@ -43,8 +42,6 @@ export interface ViewDescriptor {
   placement?: ViewPlacement;
   /** Default side dock if placed in a dock. */
   side?: ViewSide;
-  /** File extensions this view handles in the editor pane, e.g. [".md", ".canvas"]. */
-  extensions?: string[];
   /** The view's component. Supports both dock and pane renderers. */
   component: ViewComponent;
   /** Optional actions rendered in the dock header while active. */
@@ -59,8 +56,6 @@ export interface ViewDescriptor {
   canPin?: boolean;
   /** Whether the view's component stays mounted while hidden behind another tab. */
   keepAlive?: boolean;
-  /** Data model handling mode for custom/dynamic views. */
-  dataMode?: "text" | "binary" | "none";
   /** Owning plugin ID if registered dynamically by a plugin. */
   pluginId?: string;
   /** Whether the leaf header chrome should display note rename affordance. */
@@ -68,3 +63,25 @@ export interface ViewDescriptor {
   /** Whether the leaf header chrome should display view/edit mode toggle. */
   canToggleMode?: boolean;
 }
+
+/** A view that claims file extensions; its data mode gates eligibility by content. */
+type FileOwnedView = ViewDescriptorBase & {
+  /** File extensions this view handles in the editor pane, e.g. [".md", ".canvas"]. */
+  extensions: string[];
+  /** Whether the view takes text or binary content. */
+  dataMode: "text" | "binary";
+};
+
+type NonFileOwnedView = ViewDescriptorBase & {
+  extensions?: undefined;
+  dataMode?: "text" | "binary" | "none";
+};
+
+/**
+ * A registrable workbench view descriptor unifying both dock panels and
+ * central tab panes.
+ */
+export type ViewDescriptor = (FileOwnedView | NonFileOwnedView) & {
+  /** Resolution priority. Defaults to "builtin". */
+  priority?: ViewPriority;
+};

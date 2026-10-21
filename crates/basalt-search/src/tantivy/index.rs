@@ -123,7 +123,7 @@ impl TantivyIndex {
     /// `title` is the filename stem. `tags` is space-separated tag tokens.
     ///
     /// `leaf_kind` is the classification of the file ON DISK, produced by
-    /// `classify_leaf` in `basalt-vault`. It is a required argument rather
+    /// `classify_document` in `basalt-vault`. `None` means no document surface. It is a required argument rather
     /// than a default because `body` is the *extracted* text: re-deriving the
     /// kind from it at query time cannot see the frontmatter that decides it
     /// (ADR-044 §2.1 (One classifier, one ordering rule, one place) — content wins over filename).
@@ -133,7 +133,7 @@ impl TantivyIndex {
         title: &str,
         body: &str,
         tags: &str,
-        leaf_kind: &basalt_types::LeafKind,
+        leaf_kind: Option<basalt_types::DocumentKind>,
     ) -> Result<()> {
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         self.writer.delete_term(path_term);
@@ -143,7 +143,7 @@ impl TantivyIndex {
             self.title_field    => title,
             self.body_field     => body,
             self.tags_field     => tags,
-            self.leaf_kind_field => leaf_kind.as_str(),
+            self.leaf_kind_field => leaf_kind.map_or("", |k| k.as_str()),
         ))?;
 
         Ok(())

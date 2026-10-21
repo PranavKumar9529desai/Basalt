@@ -12,6 +12,7 @@ export {
   LEAF_EXTENSIONS,
   type ExtensionLeafKind,
   isCalendarPath,
+  isNotePath,
   isCanvasPath,
   isDrawingPath,
   isKanbanPath,
@@ -22,5 +23,9 @@ export {
   segmentsOf,
   stemOf,
 } from "./lib/paths";
-export { classifyMediaExtension } from "./lib/media";
+export {
+  classifyMediaExtension,
+  ASSET_VIEW_EXTENSIONS,
+  MEDIA_EXTENSION_GROUPS,
+} from "./lib/media";
 export { formatSize } from "./lib/format";

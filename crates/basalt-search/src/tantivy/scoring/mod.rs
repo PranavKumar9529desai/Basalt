@@ -21,7 +21,7 @@ pub fn build_search_query(
     word_pairs: &[(String, String)],
     opts: &SearchOptions,
     has_scopes: bool,
-    leaf_filter: Option<basalt_types::LeafKind>,
+    leaf_filter: Option<basalt_types::DocumentKind>,
     stem_fn: impl Fn(&str) -> Option<String>,
 ) -> Option<Box<dyn Query>> {
     if word_pairs.is_empty() && !has_scopes {

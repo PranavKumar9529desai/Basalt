@@ -43,37 +43,6 @@ pub struct CreateKanbanResult {
     pub name: String,
 }
 
-/// Leaf-kind resolution for the leaf router (ADR-044). The indexed
-/// materialization in `FileMetadata::leaf_kind` is the primary source of
-/// truth; only a file created after the last index pass falls back to a live
-/// content read via `basalt_vault::classify_leaf`. Any error (unreadable,
-/// vanished) soft-fails to `"markdown"`.
-#[tauri::command]
-pub fn resolve_note_kind(path: String, state: State<AppState>) -> String {
-    let Ok(abs) = resolve_vault_path(&path, &state) else {
-        return "markdown".to_string();
-    };
-    let Ok(vault_root) = canonical_vault_path(&state) else {
-        return "markdown".to_string();
-    };
-    let Ok(relative_path) = relative_vault_path(&abs, &vault_root) else {
-        return "markdown".to_string();
-    };
-    let indexed = state
-        .session()
-        .ok()
-        .and_then(|s| s.vault.read().metadata(&relative_path).and_then(|m| m.leaf_kind.clone()));
-    if let Some(kind) = indexed {
-        return kind.as_str().to_string();
-    }
-    let Ok(content) = std::fs::read_to_string(&abs) else {
-        return "markdown".to_string();
-    };
-    basalt_vault::classify_leaf(Path::new(&abs), Some(&content))
-        .as_str()
-        .to_string()
-}
-
 /// Read a board file from disk as the structured model. Classification is
 /// marker-authoritative: a renamed `.md` board opens here, a plain note is
 /// rejected even at a board-looking path.

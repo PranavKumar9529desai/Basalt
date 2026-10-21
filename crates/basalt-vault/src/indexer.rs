@@ -7,14 +7,14 @@ use basalt_drawing::parse_drawing_content;
 use basalt_parser::{extract_metadata, parse_frontmatter_yaml};
 use basalt_types::{
     encode_frontmatter_value, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
-    is_pdf_path, is_searchable_path, mtime_secs, stem_of, FileMetadata, LeafKind, VaultPath,
+    is_pdf_path, is_searchable_path, mtime_secs, stem_of, FileMetadata, DocumentKind, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::leaf::classify_leaf;
+use crate::leaf::classify_document;
 
 /// Build an `AssetInfo` from a filesystem entry without synchronous content hashing.
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
@@ -51,7 +51,7 @@ pub struct PreparedNote {
     pub title: String,
     pub content: String,
     pub tags: String,
-    pub leaf_kind: LeafKind,
+    pub leaf_kind: Option<DocumentKind>,
     pub mtime: Option<u64>,
     pub ctime: Option<u64>,
 }
@@ -60,7 +60,7 @@ impl PreparedNote {
     /// Resolved metadata with the indexed `leaf_kind` injected.
     pub fn resolved_metadata(&self) -> FileMetadata {
         let mut meta = self.meta.clone().unwrap_or_default();
-        meta.leaf_kind = Some(self.leaf_kind.clone());
+        meta.leaf_kind = self.leaf_kind;
         meta
     }
 }
@@ -87,7 +87,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     title,
                     content,
                     tags: String::new(),
-                    leaf_kind: LeafKind::Canvas,
+                    leaf_kind: Some(DocumentKind::Canvas),
                     mtime,
                     ctime,
                 })
@@ -104,7 +104,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     title,
                     content,
                     tags: String::new(),
-                    leaf_kind: LeafKind::Drawing,
+                    leaf_kind: Some(DocumentKind::Drawing),
                     mtime,
                     ctime,
                 })
@@ -128,7 +128,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     title,
                     content,
                     tags: String::new(),
-                    leaf_kind: LeafKind::Markdown,
+                    leaf_kind: Some(DocumentKind::Markdown),
                     mtime,
                     ctime,
                 })
@@ -136,9 +136,9 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 let content = std::fs::read_to_string(&abs_path).ok()?;
                 let raw_frontmatter = parse_frontmatter_yaml(&content);
                 let mut meta = extract_metadata(&content);
-                let kind = classify_leaf(path_ref, Some(&content));
-                meta.leaf_kind = Some(kind.clone());
-                let indexed_content = if kind == LeafKind::Drawing {
+                let kind = classify_document(path_ref, Some(&content));
+                meta.leaf_kind = kind;
+                let indexed_content = if kind == Some(DocumentKind::Drawing) {
                     parse_drawing_content(&content).text_elements.join("\n")
                 } else {
                     content.clone()
@@ -449,7 +449,7 @@ mod tests {
 
         assert_eq!(prepared[0].path, "board.canvas");
         assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, LeafKind::Canvas);
+        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Canvas));
         assert!(prepared[0].content.contains("Hello Canvas"));
         assert!(prepared[0].meta.is_none());
 
@@ -469,7 +469,7 @@ mod tests {
         let prepared = prepare_note_batch(&paths, &temp_dir);
         assert_eq!(prepared[0].path, "sketch.excalidraw");
         assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, LeafKind::Drawing);
+        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Drawing));
         assert!(prepared[0].content.contains("Hello Drawing"));
         assert!(prepared[0].meta.is_none());
 
@@ -480,7 +480,7 @@ mod tests {
         let prepared_md = prepare_note_batch(&paths_md, &temp_dir);
         assert_eq!(prepared_md[0].path, "diagram.excalidraw.md");
         assert_eq!(prepared_md.len(), 1);
-        assert_eq!(prepared_md[0].leaf_kind, LeafKind::Drawing);
+        assert_eq!(prepared_md[0].leaf_kind, Some(DocumentKind::Drawing));
         assert!(prepared_md[0].content.contains("Hello Excalidraw MD"));
         // Ensure raw JSON block is NOT in searchable content
         assert!(!prepared_md[0].content.contains("```json"));
@@ -498,7 +498,7 @@ mod tests {
         let paths = vec!["team.md".to_string()];
         let prepared = prepare_note_batch(&paths, &temp_dir);
         assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, LeafKind::Calendar);
+        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Calendar));
         assert!(prepared[0].content.contains("Team sync"));
         assert!(prepared[0].content.contains("Discuss roadmap"));
         assert!(prepared[0].meta.is_some());

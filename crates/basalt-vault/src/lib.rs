@@ -3,7 +3,7 @@ pub mod db;
 pub mod indexer;
 pub mod leaf;
 pub mod linter;
-pub use leaf::classify_leaf;
+pub use leaf::classify_document;
 pub mod links;
 pub mod snapshot;
 pub mod tree;

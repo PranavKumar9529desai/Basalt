@@ -30,7 +30,6 @@ const makeServices = (): ViewServices => {
     activeNote: null,
     openPinned: () => "",
     renameNote: async () => ({ ok: true, path: "n.md" }),
-    resolveViewType: async () => "markdown",
   };
   return services;
 };

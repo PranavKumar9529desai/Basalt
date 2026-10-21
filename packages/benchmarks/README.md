@@ -136,8 +136,8 @@ effect — covered by the package's unit tests against pure fakes.
   covers the extension-isolation variant the kernel has no entry for.
 - **Services** — `apps/tauri/src/shared/benchmarks/services.ts` provides
   `benchServices`, the only Tauri-touching seam (fixture create/save via
-  vault IPC, tab open/close via `useTabsStore`, leaf-kind via
-  `resolveLeafType`).
+  vault IPC, tab open/close via `useTabsStore`, view routing via
+  `routeEntry`).
 - **Commands** — `dev:bench:<id>` per entry + `dev:bench:all` palette
   commands (`packages/commands`), registered under
   `if (import.meta.env.DEV || __VITE_BENCH__)`. Reports land in

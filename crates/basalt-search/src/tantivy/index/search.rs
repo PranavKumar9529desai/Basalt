@@ -93,7 +93,7 @@ impl TantivyIndex {
             &word_pairs,
             &opts,
             parsed.has_scopes(),
-            parsed.leaf_filter.clone(),
+            parsed.leaf_filter,
             |w| self.stem_word(w),
         ) else {
             return Ok((vec![], 0));
@@ -245,11 +245,10 @@ impl TantivyIndex {
             // Read the kind stored at index time. Re-classifying here would
             // use the extracted body, not the file, and miss the frontmatter
             // that marks a `.excalidraw.md` note as a drawing.
-            let leaf_kind = basalt_types::LeafKind::from_str(
-                doc.get_first(self.leaf_kind_field)
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("markdown"),
-            );
+            let leaf_kind = doc
+                .get_first(self.leaf_kind_field)
+                .and_then(|v| v.as_str())
+                .and_then(basalt_types::DocumentKind::from_wire);
 
             results.push(FileMatch {
                 path,

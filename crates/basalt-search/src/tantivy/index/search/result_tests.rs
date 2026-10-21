@@ -5,7 +5,7 @@ mod result {
 
     #[test]
     fn test_search_reports_leaf_kind() {
-        use basalt_types::LeafKind;
+        use basalt_types::DocumentKind;
 
         let dir = tempdir().unwrap();
         let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
@@ -14,7 +14,7 @@ mod result {
             "drawing",
             "Architecture diagram with camera node",
             "",
-            &LeafKind::Drawing,
+            Some(DocumentKind::Drawing),
         )
         .unwrap();
         idx.update_document(
@@ -22,7 +22,7 @@ mod result {
             "board",
             "Canvas board with cards and ideas",
             "",
-            &LeafKind::Canvas,
+            Some(DocumentKind::Canvas),
         )
         .unwrap();
         idx.update_document(
@@ -30,7 +30,7 @@ mod result {
             "tasks",
             "---\nkanban-plugin: board\n---\n\n## In Progress\n- [ ] Fix auth bug",
             "",
-            &LeafKind::Kanban,
+            Some(DocumentKind::Kanban),
         )
         .unwrap();
         idx.update_document(
@@ -38,7 +38,7 @@ mod result {
             "standard",
             "Plain markdown note with camera review",
             "",
-            &LeafKind::Markdown,
+            Some(DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -51,24 +51,24 @@ mod result {
             .iter()
             .find(|r| r.path.ends_with(".excalidraw"))
             .unwrap();
-        assert_eq!(drawing_res.leaf_kind, LeafKind::Drawing);
+        assert_eq!(drawing_res.leaf_kind, Some(DocumentKind::Drawing));
         let md_res = results
             .iter()
             .find(|r| r.path.ends_with("standard.md"))
             .unwrap();
-        assert_eq!(md_res.leaf_kind, LeafKind::Markdown);
+        assert_eq!(md_res.leaf_kind, Some(DocumentKind::Markdown));
 
         let (kanban_results, _) = idx
             .search_with_options("auth", 10, basalt_types::SearchOptions::default())
             .unwrap();
         assert_eq!(kanban_results.len(), 1);
-        assert_eq!(kanban_results[0].leaf_kind, LeafKind::Kanban);
+        assert_eq!(kanban_results[0].leaf_kind, Some(DocumentKind::Kanban));
 
         let (canvas_results, _) = idx
             .search_with_options("ideas", 10, basalt_types::SearchOptions::default())
             .unwrap();
         assert_eq!(canvas_results.len(), 1);
-        assert_eq!(canvas_results[0].leaf_kind, LeafKind::Canvas);
+        assert_eq!(canvas_results[0].leaf_kind, Some(DocumentKind::Canvas));
     }
 
     /// The bug this field exists to prevent: a drawing's indexed `body` is its
@@ -87,7 +87,7 @@ mod result {
             "diagram",
             "Architecture diagram with camera node",
             "",
-            &basalt_types::LeafKind::Drawing,
+            Some(basalt_types::DocumentKind::Drawing),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -96,7 +96,7 @@ mod result {
             .search_with_options("camera", 10, basalt_types::SearchOptions::default())
             .unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].leaf_kind, basalt_types::LeafKind::Drawing);
+        assert_eq!(results[0].leaf_kind, Some(basalt_types::DocumentKind::Drawing));
     }
     #[test]
     fn test_whole_word_excludes_prefix_and_stem_matches() {
@@ -107,7 +107,7 @@ mod result {
             "pack",
             "Pack the bags.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -115,7 +115,7 @@ mod result {
             "package",
             "The package arrived.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -144,7 +144,7 @@ mod result {
             "borrow",
             "The borrow checker enforces rules.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -152,7 +152,7 @@ mod result {
             "other",
             "Nothing relevant here.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -185,7 +185,7 @@ mod result {
             "upper",
             "Rust is great.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -193,7 +193,7 @@ mod result {
             "lower",
             "rust is great.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -229,7 +229,7 @@ mod result {
             "packs",
             "Packs of bags.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -237,7 +237,7 @@ mod result {
             "pack",
             "Pack the bags.",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -275,7 +275,7 @@ mod result {
             "lower",
             "the rust belt",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.update_document(
@@ -283,7 +283,7 @@ mod result {
             "upper",
             "the Rust belt",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         // "Rusty belt" on its own line, plus a bounded "rust" — the whole-word
@@ -293,7 +293,7 @@ mod result {
             "rusty",
             "a Rusty belt\nplain rust here",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -344,7 +344,7 @@ mod result {
             "Implement Trie (Prefix Tree)",
             "A **prefix tree** (also known as a trie) is a tree data structure.",
             "dsa/trie",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();

@@ -61,7 +61,7 @@ src/
 │   ├── activeEditor.ts       # Active editor controller state tracking
 │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
 │   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-041)
-│   ├── resolveLeafType.ts    # Path/frontmatter → leaf type (ADR-044/057)
+│   ├── openEntry.ts          # Vault path open dispatch: facts → view or OS (ADR-044)
 │   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-048)
 │   ├── usePluginBridge.tsx   # Plugin host ↔ feature seams
 │   ├── PluginLeafHost.tsx    # Dynamic plugin-leaf container (ADR-049)

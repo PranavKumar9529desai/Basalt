@@ -406,7 +406,7 @@ impl VaultDb {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use basalt_types::LeafKind;
+    use basalt_types::DocumentKind;
     use tempfile::NamedTempFile;
 
     #[test]
@@ -437,7 +437,7 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
 
         let mut meta = FileMetadata::new();
-        meta.leaf_kind = Some(LeafKind::Markdown);
+        meta.leaf_kind = Some(DocumentKind::Markdown);
         meta.tags = vec!["rust".into(), "code".into()].into();
         meta.links = vec!["TargetNote.md".into()].into();
 
@@ -451,7 +451,7 @@ mod tests {
 
         // Read metadata
         let retrieved = db.get_note_metadata("Source.md").unwrap().unwrap();
-        assert_eq!(retrieved.leaf_kind, Some(LeafKind::Markdown));
+        assert_eq!(retrieved.leaf_kind, Some(DocumentKind::Markdown));
         assert_eq!(retrieved.tags, vec!["rust", "code"]);
         assert_eq!(retrieved.links, vec!["TargetNote.md"]);
 
@@ -467,9 +467,9 @@ mod tests {
         let db = VaultDb::open_or_create(tmp.path()).expect("open fresh db");
 
         let mut meta1 = FileMetadata::new();
-        meta1.leaf_kind = Some(LeafKind::Markdown);
+        meta1.leaf_kind = Some(DocumentKind::Markdown);
         let mut meta2 = FileMetadata::new();
-        meta2.leaf_kind = Some(LeafKind::Canvas);
+        meta2.leaf_kind = Some(DocumentKind::Canvas);
 
         let batch = vec![
             ("doc1.md", 100u64, &meta1),

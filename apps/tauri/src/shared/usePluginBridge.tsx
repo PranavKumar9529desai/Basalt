@@ -118,6 +118,10 @@ export function usePluginBridge(): void {
         placement: "pane",
         extensions,
         pluginId,
+        // Plugins own their extensions: `default` beats core `builtin` claims.
+        // Plugin claims skip the content-mode filter, so `dataMode` is inert here.
+        priority: "default",
+        dataMode: "text",
         component: ((props: ViewProps) =>
           props.tab && props.paneId ? (
             uiDir ? (

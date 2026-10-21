@@ -117,7 +117,7 @@ pub(crate) fn feed_tantivy<F>(
                             &note.title,
                             &note.content,
                             &note.tags,
-                            &note.leaf_kind,
+                            note.leaf_kind,
                         );
                     }
                     docs_since_commit += prepared_batch.len();

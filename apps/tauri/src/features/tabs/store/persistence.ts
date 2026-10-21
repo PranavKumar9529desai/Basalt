@@ -22,6 +22,7 @@ import {
   collectLeaves,
   pruneEmptyLeaves,
 } from "../lib/layoutTree";
+import { restoredViewType } from "../lib/restoreViewType";
 
 /** Resolve persisted docks for both sides, rebuilding registry defaults for
  * absent sides (upgrade path: old snapshots carry no `docks` field). */
@@ -125,7 +126,7 @@ export const createPersistenceSlice: StateCreator<
     );
     const tabs = Object.fromEntries(
       snapshot.tabs.map((tab) => {
-        const viewType = tab.viewType ?? "markdown";
+        const viewType = restoredViewType(tab.path, tab.viewType ?? "markdown");
         const viewMode =
           tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
         const history = tab.history ?? [

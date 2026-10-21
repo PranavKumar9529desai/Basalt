@@ -108,7 +108,7 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<tauri::ipc::Response>
         let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
         for node in &mut tree {
             if node.kind == basalt_vault::NodeKind::File && node.leaf_kind.is_none() {
-                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind.clone());
+                node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind);
             }
         }
         tree

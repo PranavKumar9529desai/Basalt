@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use basalt_types::LeafKind;
+use basalt_types::DocumentKind;
 
 use super::types::{FlatTreeNode, NodeKind};
 
@@ -16,14 +16,13 @@ pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
 
     for node in tree {
         let is_folder = node.kind == NodeKind::Folder;
-        let (leaf_tag, custom_name) = match &node.leaf_kind {
-            None => (0u8, None),
-            Some(LeafKind::Markdown) => (1u8, None),
-            Some(LeafKind::Drawing) => (2u8, None),
-            Some(LeafKind::Canvas) => (3u8, None),
-            Some(LeafKind::Kanban) => (4u8, None),
-            Some(LeafKind::Calendar) => (5u8, None),
-            Some(LeafKind::Custom(s)) => (6u8, Some(s.as_str())),
+        let leaf_tag = match node.leaf_kind {
+            None => 0u8,
+            Some(DocumentKind::Markdown) => 1u8,
+            Some(DocumentKind::Drawing) => 2u8,
+            Some(DocumentKind::Canvas) => 3u8,
+            Some(DocumentKind::Kanban) => 4u8,
+            Some(DocumentKind::Calendar) => 5u8,
         };
         let flags = (if is_folder { 1u8 } else { 0u8 }) | (leaf_tag << 1);
         buf.push(flags);
@@ -34,11 +33,6 @@ pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
         let path_bytes = node.path.as_bytes();
         buf.extend_from_slice(&(path_bytes.len() as u16).to_le_bytes());
         buf.extend_from_slice(path_bytes);
-        if let Some(custom) = custom_name {
-            let c_bytes = custom.as_bytes();
-            buf.extend_from_slice(&(c_bytes.len() as u16).to_le_bytes());
-            buf.extend_from_slice(c_bytes);
-        }
     }
     buf
 }
@@ -101,27 +95,11 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<Vec<FlatTreeNode>> {
 
         let leaf_kind = match leaf_tag {
             0 => None,
-            1 => Some(LeafKind::Markdown),
-            2 => Some(LeafKind::Drawing),
-            3 => Some(LeafKind::Canvas),
-            4 => Some(LeafKind::Kanban),
-            5 => Some(LeafKind::Calendar),
-            6 => {
-                if offset + 2 > buf.len() {
-                    return None;
-                }
-                let custom_len =
-                    u16::from_le_bytes(buf[offset..offset + 2].try_into().ok()?) as usize;
-                offset += 2;
-                if offset + custom_len > buf.len() {
-                    return None;
-                }
-                let custom = std::str::from_utf8(&buf[offset..offset + custom_len])
-                    .ok()?
-                    .to_string();
-                offset += custom_len;
-                Some(LeafKind::Custom(custom))
-            }
+            1 => Some(DocumentKind::Markdown),
+            2 => Some(DocumentKind::Drawing),
+            3 => Some(DocumentKind::Canvas),
+            4 => Some(DocumentKind::Kanban),
+            5 => Some(DocumentKind::Calendar),
             _ => None,
         };
 
@@ -173,7 +151,7 @@ mod tests {
                 kind: NodeKind::File,
                 depth: 1,
                 child_count: 0,
-                leaf_kind: Some(LeafKind::Markdown),
+                leaf_kind: Some(DocumentKind::Markdown),
                 mtime: Some(1700000100),
                 ctime: Some(1690000100),
             },
@@ -183,7 +161,7 @@ mod tests {
                 kind: NodeKind::File,
                 depth: 0,
                 child_count: 0,
-                leaf_kind: Some(LeafKind::Canvas),
+                leaf_kind: Some(DocumentKind::Canvas),
                 mtime: None,
                 ctime: None,
             },

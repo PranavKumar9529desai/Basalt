@@ -46,7 +46,7 @@ fn populate_index(dir: &std::path::Path, count: usize) -> TantivyIndex {
                 &title,
                 &body,
                 &tags,
-                &basalt_types::LeafKind::Markdown,
+                Some(basalt_types::DocumentKind::Markdown),
             )
             .unwrap();
     }

@@ -1,90 +1,62 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The document surface a file opens as — the single wire type for leaf-kind
-/// classification (ADR-044, ADR-049).
+/// The document surface a file opens as (ADR-044). A closed set: a file either
+/// has one of these surfaces or has none (`Option<DocumentKind>::None`).
 ///
-/// Classification is owned by `basalt-vault::classify_leaf`: extension order
-/// for non-markdown files, frontmatter/content markers for `.md` files, or plugin-registered
-/// dynamic kinds. The frontend consumes this value (from `FileMetadata`, tree, or graph snapshot)
-/// and never derives it.
+/// This type names a **document surface**, never a view type and never a file
+/// class. Which view owns an extension is the frontend view registry's concern.
 ///
-/// Serde is hand-written: a bare `Custom(String)` + `untagged` forces
-/// `deserialize_any`, which bincode rejects — every `VaultCache::load` then
-/// failed and each boot took the cold-reindex path. Plain-string wire keeps
-/// the JSON shape (`"markdown"` / `"tldraw"`) and works with bincode.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
-pub enum LeafKind {
-    #[default]
+/// Classification is owned by `basalt-vault::classify_document`: extension order
+/// for non-markdown files, frontmatter/content markers for `.md` files.
+///
+/// Serde is hand-written as a plain lowercase string so the wire shape stays
+/// `"markdown"` / `"kanban"` / ... and works with bincode (no `deserialize_any`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DocumentKind {
     Markdown,
     Drawing,
     Canvas,
     Kanban,
     Calendar,
-    Custom(String),
 }
 
-impl Serialize for LeafKind {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
-}
-impl<'de> Deserialize<'de> for LeafKind {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(deserializer)?;
-        Ok(match s.as_str() {
-            "markdown" => LeafKind::Markdown,
-            "drawing" => LeafKind::Drawing,
-            "canvas" => LeafKind::Canvas,
-            "kanban" => LeafKind::Kanban,
-            "calendar" => LeafKind::Calendar,
-            _ => LeafKind::Custom(s),
-        })
-    }
-}
+impl DocumentKind {
+    pub const ALL: [DocumentKind; 5] = [
+        Self::Markdown,
+        Self::Drawing,
+        Self::Canvas,
+        Self::Kanban,
+        Self::Calendar,
+    ];
 
-impl LeafKind {
-    /// Serialize to the serde-lowercase string matching the frontend `leafType`
-    /// union (`"markdown" | "drawing" | "canvas" | "kanban" | "calendar"` or
-    /// custom string).
-    pub fn as_str(&self) -> &str {
+    /// Wire string, matching the frontend `DocumentKind` union.
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::Markdown => "markdown",
             Self::Drawing => "drawing",
             Self::Canvas => "canvas",
             Self::Kanban => "kanban",
             Self::Calendar => "calendar",
-            Self::Custom(s) => s.as_str(),
         }
     }
 
-    /// Inverse of [`LeafKind::as_str`] — the wire form is a plain string
-    /// (see the bincode note above), so anything reading a stored or
-    /// indexed kind parses it here. An unrecognised tag is a `Custom` kind:
-    /// a plugin leaf type is data, not an error.
-    #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Self {
-        Self::from(s)
+    /// Inverse of [`DocumentKind::as_str`]. Unknown strings are `None`.
+    pub fn from_wire(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == s)
     }
 }
 
-impl From<&str> for LeafKind {
-    fn from(s: &str) -> Self {
-        match s {
-            "markdown" => Self::Markdown,
-            "drawing" => Self::Drawing,
-            "canvas" => Self::Canvas,
-            "kanban" => Self::Kanban,
-            "calendar" => Self::Calendar,
-            other => Self::Custom(other.to_string()),
-        }
+impl Serialize for DocumentKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
-impl std::str::FromStr for LeafKind {
-    type Err = std::convert::Infallible;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Ok(Self::from(s))
+impl<'de> Deserialize<'de> for DocumentKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        Self::from_wire(&s)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown document kind: {s}")))
     }
 }
 
@@ -93,38 +65,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn as_str_roundtrips() {
-        for (kind, s) in [
-            (LeafKind::Markdown, "markdown"),
-            (LeafKind::Drawing, "drawing"),
-            (LeafKind::Canvas, "canvas"),
-            (LeafKind::Kanban, "kanban"),
-            (LeafKind::Calendar, "calendar"),
-            (LeafKind::Custom("tldraw".into()), "tldraw"),
-            (LeafKind::Custom("threejs-viewer".into()), "threejs-viewer"),
-        ] {
-            assert_eq!(kind.as_str(), s);
-            // serde roundtrip
+    fn wire_roundtrips_for_every_kind() {
+        for kind in DocumentKind::ALL {
+            let s = kind.as_str();
+            assert_eq!(DocumentKind::from_wire(s), Some(kind));
             assert_eq!(serde_json::to_string(&kind).unwrap(), format!("\"{s}\""));
             assert_eq!(
-                serde_json::from_str::<LeafKind>(&format!("\"{s}\"")).unwrap(),
+                serde_json::from_str::<DocumentKind>(&format!("\"{s}\"")).unwrap(),
                 kind
             );
         }
     }
 
     #[test]
-    fn bincode_roundtrips_without_deserialize_any() {
-        for kind in [
-            LeafKind::Markdown,
-            LeafKind::Drawing,
-            LeafKind::Canvas,
-            LeafKind::Kanban,
-            LeafKind::Calendar,
-            LeafKind::Custom("tldraw".into()),
-        ] {
+    fn unknown_and_empty_wire_strings_are_rejected() {
+        assert_eq!(DocumentKind::from_wire("tldraw"), None);
+        assert_eq!(DocumentKind::from_wire(""), None);
+        assert!(serde_json::from_str::<DocumentKind>("\"tldraw\"").is_err());
+    }
+
+    #[test]
+    fn bincode_roundtrips_every_kind() {
+        for kind in DocumentKind::ALL {
             let bytes = bincode::serialize(&kind).unwrap();
-            assert_eq!(bincode::deserialize::<LeafKind>(&bytes).unwrap(), kind);
+            assert_eq!(bincode::deserialize::<DocumentKind>(&bytes).unwrap(), kind);
         }
     }
 }

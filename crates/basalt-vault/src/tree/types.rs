@@ -1,4 +1,4 @@
-use basalt_types::LeafKind;
+use basalt_types::DocumentKind;
 use serde::{Deserialize, Serialize};
 
 /// Discriminates between a file and a directory in the vault tree.
@@ -31,8 +31,9 @@ pub struct FlatTreeNode {
     pub child_count: u32,
 
     /// Leaf kind: extension-first deterministic classification from fast scan.
+    /// `None` for files with no document surface (images, PDFs, binaries).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leaf_kind: Option<LeafKind>,
+    pub leaf_kind: Option<DocumentKind>,
 
     /// Seconds since UNIX epoch of last modification time, if available.
     #[serde(default, skip_serializing_if = "Option::is_none")]

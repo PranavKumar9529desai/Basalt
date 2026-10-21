@@ -18,6 +18,7 @@ vi.mock("../features/vault/hooks/useVaultController", () => ({
 }));
 vi.mock("../features/settings/lib/settings-data", () => ({
   useSetting: vi.fn(),
+  getSetting: vi.fn(() => ({})),
 }));
 vi.mock("../features/tabs", () => ({
   useTabsStore: { getState: vi.fn() },
@@ -130,6 +131,7 @@ function setup(opts: SetupOpts = {}) {
 
   const refreshTree = vi.fn().mockResolvedValue(undefined);
 
+  const openNote = vi.fn().mockResolvedValue(null);
   const { result } = renderHook(() =>
     useWorkspace({
       vaultPath: opts.vaultPath === undefined ? "/vault" : opts.vaultPath,
@@ -139,6 +141,7 @@ function setup(opts: SetupOpts = {}) {
       toggleFolder: vi.fn(),
       refreshTree,
       editor,
+      openNote,
       mutations: { pendingDeletePaths: opts.pendingDeletePaths ?? [] } as unknown as UseVaultMutationsReturn,
     }),
   );
@@ -153,6 +156,7 @@ function setup(opts: SetupOpts = {}) {
     closeTab,
     controllerOpts,
     refreshTree,
+    openNote,
   };
 }
 
@@ -165,46 +169,20 @@ describe("useWorkspace", () => {
   });
 
   describe("loadNote", () => {
-    it("opens in preview then sets the tab title to the note name", () => {
-      const { editor, controllerOpts } = setup();
-      editor.openInPreview.mockReturnValue("tab-1");
+    it("opens through the openNote dispatch with the note path", () => {
+      const { openNote, controllerOpts } = setup();
       controllerOpts.editor.loadNote({ path: "a/b.md", name: "b" });
-      expect(editor.openInPreview).toHaveBeenCalledWith({
-        path: "a/b.md",
-        title: "b",
-      });
-      expect(editor.setTabTitle).toHaveBeenCalledWith("tab-1", "b");
+      expect(openNote).toHaveBeenCalledWith("a/b.md", { renameOnOpen: undefined });
     });
 
-    it("forwards renameOnOpen to openInPreview (note creation)", () => {
-      const { editor, controllerOpts } = setup();
-      editor.openInPreview.mockReturnValue("tab-1");
+    it("forwards renameOnOpen to openNote (note creation)", () => {
+      const { openNote, controllerOpts } = setup();
       controllerOpts.editor.loadNote({
         path: "a/b.md",
         name: "b",
         renameOnOpen: true,
       });
-      expect(editor.openInPreview).toHaveBeenCalledWith({
-        path: "a/b.md",
-        title: "b",
-        renameOnOpen: true,
-      });
-    });
-    it("forwards an explicit viewType to openInPreview (instant-create routing)", () => {
-      const { editor, controllerOpts } = setup();
-      editor.openInPreview.mockReturnValue("tab-1");
-      controllerOpts.editor.loadNote({
-        path: "Untitled.md",
-        name: "Untitled",
-        renameOnOpen: true,
-        viewType: "kanban",
-      });
-      expect(editor.openInPreview).toHaveBeenCalledWith({
-        path: "Untitled.md",
-        title: "Untitled",
-        renameOnOpen: true,
-        viewType: "kanban",
-      });
+      expect(openNote).toHaveBeenCalledWith("a/b.md", { renameOnOpen: true });
     });
   });
 
@@ -251,46 +229,27 @@ describe("useWorkspace", () => {
 
   describe("onFileOpen", () => {
     it("vscode behavior respects the mode arg (pinned)", async () => {
-      const { editor, controllerOpts } = setup({ setting: "vscode" });
+      const { openNote, controllerOpts } = setup({ setting: "vscode" });
       await controllerOpts.onFileOpen(node("x.md", "x"), "pinned");
-      expect(editor.openPinned).toHaveBeenCalledWith({
-        path: "x.md",
-        title: "x",
-        viewType: "markdown",
-      });
-      expect(editor.setTabTitle).toHaveBeenCalledWith("pinned:x.md", "x");
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "pinned" });
     });
 
     it("vscode behavior respects the mode arg (preview)", async () => {
-      const { editor, controllerOpts } = setup({ setting: "vscode" });
+      const { openNote, controllerOpts } = setup({ setting: "vscode" });
       await controllerOpts.onFileOpen(node("x.md", "x"), "preview");
-      expect(editor.openInPreview).toHaveBeenCalledWith({
-        path: "x.md",
-        title: "x",
-        viewType: "markdown",
-      });
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "preview" });
     });
 
     it("preview behavior overrides the mode arg and opens in preview", async () => {
-      const { editor, controllerOpts } = setup({ setting: "preview" });
+      const { openNote, controllerOpts } = setup({ setting: "preview" });
       await controllerOpts.onFileOpen(node("x.md", "x"), "pinned");
-      expect(editor.openInPreview).toHaveBeenCalledWith({
-        path: "x.md",
-        title: "x",
-        viewType: "markdown",
-      });
-      expect(editor.openPinned).not.toHaveBeenCalled();
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "preview" });
     });
 
     it("pinned behavior overrides the mode arg and opens pinned", async () => {
-      const { editor, controllerOpts } = setup({ setting: "pinned" });
+      const { openNote, controllerOpts } = setup({ setting: "pinned" });
       await controllerOpts.onFileOpen(node("x.md", "x"), "preview");
-      expect(editor.openPinned).toHaveBeenCalledWith({
-        path: "x.md",
-        title: "x",
-        viewType: "markdown",
-      });
-      expect(editor.openInPreview).not.toHaveBeenCalled();
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "pinned" });
     });
   });
 

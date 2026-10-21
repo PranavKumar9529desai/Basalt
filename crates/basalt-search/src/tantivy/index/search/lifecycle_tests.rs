@@ -12,7 +12,7 @@ mod lifecycle {
             "hello",
             "Hello World",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -38,7 +38,7 @@ mod lifecycle {
                 "title",
                 "body text",
                 "",
-                &basalt_types::LeafKind::Markdown,
+                Some(basalt_types::DocumentKind::Markdown),
             )
             .unwrap();
         }
@@ -75,7 +75,7 @@ mod lifecycle {
             "alpha",
             "Alpha note body",
             "",
-            &basalt_types::LeafKind::Markdown,
+            Some(basalt_types::DocumentKind::Markdown),
         )
         .unwrap();
         idx.commit().unwrap();
@@ -99,7 +99,7 @@ mod lifecycle {
                 "initial",
                 "Initial text",
                 "",
-                &basalt_types::LeafKind::Markdown,
+                Some(basalt_types::DocumentKind::Markdown),
             )
             .unwrap();
             idx.commit().unwrap();
@@ -123,7 +123,7 @@ mod lifecycle {
                 "new",
                 "Fresh content after recovery",
                 "",
-                &basalt_types::LeafKind::Markdown,
+                Some(basalt_types::DocumentKind::Markdown),
             )
             .unwrap();
         recovered_idx.commit().unwrap();
@@ -144,7 +144,7 @@ mod lifecycle {
                 "test",
                 "hello world",
                 "",
-                &basalt_types::LeafKind::Markdown,
+                Some(basalt_types::DocumentKind::Markdown),
             )
             .unwrap();
             idx.commit().unwrap();

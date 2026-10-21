@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { invoke } from "@tauri-apps/api/core";
 import { IconTag, IconCopy } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -22,7 +21,7 @@ const FILTER_TABS: { key: AssetFilter; label: string }[] = [
   { key: "other", label: "Other" },
 ];
 
-export function AssetsBrowser() {
+export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
   const filter = useAssetsStore((s) => s.filter);
   const search = useAssetsStore((s) => s.search);
   const showDuplicatesOnly = useAssetsStore((s) => s.showDuplicatesOnly);
@@ -46,14 +45,6 @@ export function AssetsBrowser() {
     estimateSize: () => 36,
     overscan: 10,
   });
-
-  const handleOpen = async (path: string) => {
-    try {
-      await invoke("open_vault_path", { path });
-    } catch (err) {
-      console.error("[assets] open failed:", err);
-    }
-  };
 
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
@@ -212,7 +203,7 @@ export function AssetsBrowser() {
                     height: virtualRow.size,
                   }}
                 >
-                  <AssetRow asset={asset} onOpen={handleOpen} />
+                  <AssetRow asset={asset} onOpen={onOpen} />
                 </div>
               );
             })}

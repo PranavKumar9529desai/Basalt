@@ -89,7 +89,7 @@ Required members:
 
 | Member                      | Purpose                                                                                                                 |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `openNote(path)`            | Open a note in a (preview) tab — wikilinks, backlinks, search                                                           |
+| `openNote(path, opts?)`     | Open a vault path through the single dispatch: facts → registered view in a tab, or the OS default app. Resolves to the tab id, or `null` for OS opens |
 | `markTabDirty(id, b)`       | Flip a tab's dirty flag in the tabs store                                                                               |
 | `findNote(name)`            | Resolve a wikilink target / note name to `{name, path}`, or `undefined`                                                 |
 | `getOpenTabIds()`           | Snapshot (`Set`) of every open tab id, across all panes (per-tab cache pruning)                                         |
@@ -104,7 +104,6 @@ Optional members:
 
 | Member                             | Purpose                                                                                                                                                                                   |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolveLeafType(path, leafKind?)` | Resolve the leaf type for a path (`Promise<string>`), ADR-044 — indexed `leafKind` fast path, else extension fast path, backend resolution as judge for `.md`; falls back to `"markdown"` |
 | `resolveAsset(target)`             | Resolve an embed target (`![[target]]`) to a loadable asset URL; `null` when unresolvable                                                                                                 |
 | `openSearch(query)`                | Open search with a pre-filled query                                                                                                                                                       |
 | `getPastePolicy()`                 | Paste policy read at paste time (Files & links settings): `{defaultPasteMode, pastedUrlMode}`                                                                                             |

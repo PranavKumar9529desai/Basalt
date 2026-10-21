@@ -53,7 +53,7 @@ fn bench_search_reindex(c: &mut Criterion) {
                                 title,
                                 body,
                                 tags,
-                                &basalt_types::LeafKind::Markdown,
+                                Some(basalt_types::DocumentKind::Markdown),
                             )
                             .unwrap();
                     }
@@ -68,7 +68,7 @@ fn bench_search_reindex(c: &mut Criterion) {
                                 black_box(title),
                                 black_box(body),
                                 black_box(tags),
-                                &basalt_types::LeafKind::Markdown,
+                                Some(basalt_types::DocumentKind::Markdown),
                             )
                             .unwrap();
                     }

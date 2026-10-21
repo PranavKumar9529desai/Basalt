@@ -46,7 +46,7 @@ fn bench_index_docs(c: &mut Criterion) {
                             black_box(title),
                             black_box(body),
                             black_box(tags),
-                            &basalt_types::LeafKind::Markdown,
+                            Some(basalt_types::DocumentKind::Markdown),
                         )
                         .unwrap();
                 }

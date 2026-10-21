@@ -19,16 +19,22 @@ export interface ViewLinkTarget {
   name: string;
 }
 
+/** Options accepted by `openNote`; `mode` picks a preview (default) or pinned tab. */
+export interface OpenNoteOptions {
+  line?: number;
+  split?: boolean;
+  mode?: "preview" | "pinned";
+  /** Transient: enter the title-rename flow on open (note creation). */
+  renameOnOpen?: boolean;
+}
+
 /**
  * Services a view may need from the workbench. Provided by the shell
  * (ViewServicesProvider) around view content.
  */
 export interface ViewServices {
-  /** Open a note by path (preview tab) — wikilinks, backlinks, search. */
-  openNote: (
-    path: string,
-    lineOrOptions?: number | { line?: number; split?: boolean },
-  ) => void;
+  /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
+  openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
   /** Flip a tab's dirty flag in the tabs store. */
   markTabDirty: (tabId: string, dirty: boolean) => void;
   /** Resolve a link target (note or folder) by name. Folders take precedence. */
@@ -67,8 +73,6 @@ export interface ViewServices {
   getDrawingSvg?: (path: string) => Promise<string | null>;
   /** Open search with a pre-filled query (tag pills, future operators). */
   openSearch?: (query: string) => void;
-  /** View type for a path. */
-  resolveViewType: (path: string, leafKind?: string | null) => Promise<string>;
   /** Paste policy read at paste time. */
   getPastePolicy?: () => {
     defaultPasteMode: "smart" | "keep-formatting" | "plain-text";

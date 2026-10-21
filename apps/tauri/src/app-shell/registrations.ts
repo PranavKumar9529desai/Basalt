@@ -11,8 +11,9 @@ import {
   IconLayoutKanban,
   IconArtboard,
   IconNetwork,
+  IconPhoto,
 } from "@tabler/icons-react";
-import { LEAF_EXTENSIONS } from "@workspace/ui";
+import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
 import {
   previewRegistry,
   viewRegistry,
@@ -116,18 +117,21 @@ const Drawing = lazy(() =>
   import("../features/drawing").then((m) => ({ default: m.DrawingView })),
 );
 // Kanban pulls in the board leaf UI — lazy-load like the other document
-// leaves; the marker route (`kanban-plugin:` frontmatter) is resolved by
-// `shared/resolveLeafType.ts`.
+// leaves; the marker route (`kanban-plugin:` frontmatter) is resolved by the
+// backend document classifier (`classify_entry`, see `shared/openEntry.ts`).
 const Kanban = lazy(() =>
   import("../features/kanban").then((m) => ({ default: m.KanbanView })),
 );
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
-// resolved by `shared/resolveLeafType.ts`.
+// resolved by the backend document classifier (`classify_entry`).
 const EventCalendar = lazy(() =>
   import("../features/calendar").then((m) => ({
     default: m.EventCalendarView,
   })),
+);
+const AssetView = lazy(() =>
+  import("./views/AssetView").then((m) => ({ default: m.AssetView })),
 );
 
 // Import the COMPONENT module, not the feature barrel (same rule and reason
@@ -227,6 +231,7 @@ viewRegistry.register({
   icon: IconFileText,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.markdown],
+  dataMode: "text",
   component: MarkdownLeaf,
   canRename: true,
   canToggleMode: true,
@@ -237,7 +242,6 @@ viewRegistry.register({
   name: "Graph",
   icon: IconNetwork,
   placement: "both",
-  extensions: [],
   component: Graph,
 });
 
@@ -247,6 +251,7 @@ viewRegistry.register({
   icon: IconArtboard,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.canvas],
+  dataMode: "text",
   component: Canvas,
   canRename: true,
 });
@@ -257,8 +262,22 @@ viewRegistry.register({
   icon: IconPencil,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.drawing],
+  dataMode: "text",
   component: Drawing,
   canRename: true,
+});
+
+viewRegistry.register({
+  type: "asset",
+  name: "Asset",
+  icon: IconPhoto,
+  placement: "pane",
+  extensions: [...ASSET_VIEW_EXTENSIONS],
+  dataMode: "binary",
+  priority: "builtin",
+  component: AssetView,
+  canRename: false,
+  canToggleMode: false,
 });
 
 viewRegistry.register({
@@ -267,6 +286,7 @@ viewRegistry.register({
   icon: IconLayoutKanban,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.kanban],
+  dataMode: "text",
   component: Kanban,
   canRename: true,
 });
@@ -278,6 +298,7 @@ viewRegistry.register({
   placement: "both",
   side: "right",
   extensions: [...LEAF_EXTENSIONS.calendar],
+  dataMode: "text",
   component: CalendarUnified,
 });
 // Rich previews for the search modal. Calendar notes are deliberately absent:

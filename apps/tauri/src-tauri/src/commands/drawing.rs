@@ -50,6 +50,15 @@ fn is_valid_drawing_extension(path: &Path) -> bool {
         || path.extension().and_then(|e| e.to_str()) == Some("excalidraw")
 }
 
+/// May a drawing scene be written to `abs`? An existing file must already be a
+/// drawing by content; the extension only decides for new files.
+fn may_write_drawing(abs: &Path, existing: Option<&str>) -> bool {
+    match existing {
+        Some(text) => is_drawing_content(text),
+        None => is_valid_drawing_extension(abs),
+    }
+}
+
 /// Read a drawing file from disk and return its structured DrawingPayload.
 /// Parse drawing content (`.excalidraw.md` plugin shell or raw `.excalidraw`
 /// JSON) into a structured payload. Used by the view-mode toggle to rebuild
@@ -112,12 +121,17 @@ fn save_drawing_blocking(
     raw_markdown: Option<String>,
     st: WriteState,
 ) -> AppResult<()> {
-    // Never let a drawing scene overwrite a plain note: require the drawing
-    // extension fast path or an existing file that actually carries the marker.
-    let existing = std::fs::read_to_string(&abs).ok();
-    let allowed = is_valid_drawing_extension(&abs)
-        || existing.as_deref().map(is_drawing_content).unwrap_or(false);
-    if !allowed {
+    // Never let a drawing scene overwrite a plain note: the guard reads the
+    // existing file (extension decides only for new files), so a prose
+    // `foo.excalidraw.md` is never clobbered.
+    let existing = match std::fs::read_to_string(&abs) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Err(AppError::Io(format!("failed to read drawing file: {e}")));
+        }
+    };
+    if !may_write_drawing(&abs, existing.as_deref()) {
         return Err(AppError::Validation(
             "not a drawing file (missing the Excalidraw plugin marker)".to_string(),
         ));
@@ -247,5 +261,24 @@ mod tests {
         assert!(is_valid_drawing_extension(Path::new("test.excalidraw")));
         assert!(!is_valid_drawing_extension(Path::new("test.md")));
         assert!(!is_valid_drawing_extension(Path::new("test.canvas")));
+    }
+
+    #[test]
+    fn existing_prose_excalidraw_md_is_never_overwritten() {
+        let prose = "# Meeting notes\n\nNot a drawing.\n";
+        assert!(!may_write_drawing(Path::new("foo.excalidraw.md"), Some(prose)));
+    }
+
+    #[test]
+    fn existing_marked_drawing_is_writable_under_any_name() {
+        let shell = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n";
+        assert!(may_write_drawing(Path::new("board.md"), Some(shell)));
+        assert!(may_write_drawing(Path::new("foo.excalidraw.md"), Some(shell)));
+    }
+
+    #[test]
+    fn new_file_is_decided_by_extension() {
+        assert!(may_write_drawing(Path::new("new.excalidraw.md"), None));
+        assert!(!may_write_drawing(Path::new("new.md"), None));
     }
 }

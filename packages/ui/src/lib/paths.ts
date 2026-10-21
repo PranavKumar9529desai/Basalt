@@ -149,6 +149,12 @@ export function isCalendarPath(path: string): boolean {
   return hasLeafExtension(path, "calendar");
 }
 
+/** True when the path can be a document surface (mirror of Rust `is_note_path`). */
+export function isNotePath(path: string): boolean {
+  return isMarkdownPath(path) || isCanvasPath(path) || isDrawingPath(path)
+    || isKanbanPath(path) || isCalendarPath(path);
+}
+
 /**
  * Normalizes a path to forward slashes and strips leading/trailing slashes.
  */

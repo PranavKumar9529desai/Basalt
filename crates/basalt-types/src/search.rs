@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::LeafKind;
+use crate::DocumentKind;
 
 /// A highlighted range within a line's text.
 /// `start`/`end` are CHARACTER offsets (Unicode scalar values) into
@@ -49,9 +49,10 @@ pub struct FileMatch {
     pub path: String,
     /// Filename stem (e.g. `"borrow-checker"` from `rust/borrow-checker.md`).
     pub title: String,
-    /// Document leaf kind (markdown, canvas, drawing, kanban, etc.).
+    /// Document kind (markdown, canvas, drawing, kanban, calendar), or `None`
+    /// for non-document files such as PDFs and images.
     #[serde(default)]
-    pub leaf_kind: LeafKind,
+    pub leaf_kind: Option<DocumentKind>,
     /// BM25 relevance score (higher = better).
     pub score: f32,
     /// Matching lines, in document order.
@@ -123,7 +124,7 @@ mod tests {
         let match_item = FileMatch {
             path: "notes/diagram.excalidraw".to_string(),
             title: "diagram".to_string(),
-            leaf_kind: LeafKind::Drawing,
+            leaf_kind: Some(DocumentKind::Drawing),
             score: 1.5,
             matches: vec![],
         };

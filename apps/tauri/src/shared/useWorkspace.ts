@@ -4,7 +4,7 @@
  * Architecture: This hook owns ALL cross-feature wiring between vault, tabs,
  * editor, and settings. It reads from multiple feature stores and composes
  * their APIs into higher-level operations (e.g., "open a file in the
- * editor" = vault node click → tabs.openInPreview → setTabTitle).
+ * editor" = vault node click → openNote dispatch → registered view or OS).
  *
  * This lives in `shared/` (not `features/`) because it imports from
  * multiple features — vault, tabs, editor, and settings. Features must
@@ -18,14 +18,13 @@
  */
 import { useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { resolveViewType } from "./resolveViewType";
-import type { RenameResult } from "@workspace/views";
+import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import type { FlatTreeNode, OptimisticTreeAction } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
-import { isMarkdownPath, label } from "@workspace/ui";
+import { isMarkdownPath } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
 interface NoteSelection {
@@ -38,18 +37,6 @@ interface NoteSelection {
 interface EditorInterface {
   activeNote: NoteSelection | null;
   activeNoteTab: TabModel | null;
-  openInPreview: (opts: {
-    path: string;
-    title: string;
-    renameOnOpen?: boolean;
-    viewType?: string;
-  }) => string;
-  openPinned: (opts: {
-    path: string;
-    title: string;
-    viewType?: string;
-  }) => string;
-  setTabTitle: (tabId: string, title: string) => void;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
 }
 
@@ -75,6 +62,7 @@ interface Props {
   openFolder: (id: string) => void;
   toggleFolder: (id: string) => void;
   refreshTree: () => Promise<void>;
+  openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
   editor: EditorInterface;
   mutations: UseVaultMutationsReturn;
   applyOptimisticAction?: (action: OptimisticTreeAction) => void;
@@ -87,15 +75,13 @@ export function useWorkspace({
   openFolder,
   toggleFolder,
   refreshTree,
+  openNote,
   editor,
   mutations,
   applyOptimisticAction,
 }: Props) {
   // Destructure stable action references so inline callbacks stay stable.
   const {
-    openInPreview,
-    openPinned,
-    setTabTitle,
     closeTab,
     activeNoteTab,
     activeNote,
@@ -103,24 +89,13 @@ export function useWorkspace({
 
   const tabClickOpenBehavior = useSetting("tabClickOpenBehavior");
 
-  // loadNote only depends on stable store actions — never changes.
+  // loadNote goes through the same openNote dispatch as tree clicks, so no vault
+  // open path can reach a tab without facts → route.
   const loadNote = useCallback(
-    (note: {
-      path: string;
-      name: string;
-      renameOnOpen?: boolean;
-      viewType?: string;
-    }) => {
-      const title = label(note.path);
-      const tabId = openInPreview({
-        path: note.path,
-        title,
-        renameOnOpen: note.renameOnOpen,
-        viewType: note.viewType,
-      });
-      setTabTitle(tabId, title);
+    async (note: NoteSelection) => {
+      await openNote(note.path, { renameOnOpen: note.renameOnOpen });
     },
-    [openInPreview, setTabTitle],
+    [openNote],
   );
 
   // closeNote — single pane, just close the tab directly.
@@ -130,22 +105,16 @@ export function useWorkspace({
     closeTab(tab.id, { force: true });
   }, [activeNoteTab, closeTab]);
 
-  // onFileOpen only depends on stable store actions — never changes.
+  // onFileOpen only forwards to the single openNote dispatch (tree clicks).
   const onFileOpen = useCallback(
     (node: FlatTreeNode, mode: "preview" | "pinned") => {
       const effectiveMode =
         tabClickOpenBehavior === "vscode" ? mode : tabClickOpenBehavior;
-      return resolveViewType(node.path, node.leafKind).then((viewType) => {
-        // Tab label = base name without the storage extension
-        // (`.md` / `.excalidraw.md` / `.excalidraw` / `.canvas`).
-        const displayName = label(node.path);
-        const input = { path: node.path, title: displayName, viewType };
-        const tabId =
-          effectiveMode === "pinned" ? openPinned(input) : openInPreview(input);
-        setTabTitle(tabId, displayName);
-      });
+      void openNote(node.path, {
+        mode: effectiveMode === "pinned" ? "pinned" : "preview",
+      }).catch((err) => console.error("[open] failed:", err));
     },
-    [tabClickOpenBehavior, openPinned, openInPreview, setTabTitle],
+    [openNote, tabClickOpenBehavior],
   );
 
   // Memoize the editor object so it doesn't cause useVaultController to
