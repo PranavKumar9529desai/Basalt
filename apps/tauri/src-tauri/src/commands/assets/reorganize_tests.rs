@@ -277,4 +277,9 @@ fn reorganize_follows_path_and_name_templates() {
         rewritten.contains("![[notes/_attachments/report.png]]"),
         "embed follows the move: {rewritten}"
     );
+
+    // A second pass must be a no-op: renumbering a filed asset would churn
+    // every embed on every reorganize.
+    let again = reorganize_assets_impl(&state, &settings).unwrap();
+    assert_eq!(again.files_moved, 0, "reorganize is idempotent");
 }

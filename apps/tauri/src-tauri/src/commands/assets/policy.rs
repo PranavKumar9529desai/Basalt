@@ -158,8 +158,10 @@ impl AttachmentSettings {
 
 /// Expand a policy's templates into a concrete destination.
 pub(crate) fn resolve(policy: &AttachmentPolicy, ctx: &NamingContext<'_>) -> AppResult<Target> {
+    // `join_segments` drops the empty first segment, so a template of
+    // `${notepath}/x` with no owning note (`""`) resolves to `x`, not `/x`.
     let dir = join_segments(&expand(&policy.path_template, ctx, &policy.date_format));
-    if dir.split('/').any(|segment| segment == "..") {
+    if escapes_vault(&dir) {
         return Err(AppError::Validation(format!(
             "attachment path escapes vault: {}",
             policy.path_template
@@ -169,6 +171,15 @@ pub(crate) fn resolve(policy: &AttachmentPolicy, ctx: &NamingContext<'_>) -> App
     // is always usable.
     let stem = sanitize_segment(&expand(&policy.name_template, ctx, &policy.date_format));
     Ok(Target { dir, stem })
+}
+
+/// A joined directory would escape `vault_root.join(dir)` only as a `..` walk,
+/// a Windows drive path (`C:/x` — absolute there, a plain folder here), or a
+/// UNC share. A leading `/` cannot: `join_segments` produces no leading slash.
+fn escapes_vault(dir: &str) -> bool {
+    dir.starts_with('\\')
+        || dir.as_bytes().get(1) == Some(&b':')
+        || dir.split('/').any(|segment| segment == "..")
 }
 
 /// Legacy `attachmentOrganization` → path template, used while
@@ -401,5 +412,27 @@ mod tests {
         let target = resolve(ok.for_note(None, "png"), &ctx(None)).unwrap();
         assert_eq!(target.dir, "a/b");
         assert_eq!(target.stem, "a-b");
+    }
+
+    #[test]
+    fn resolve_rejects_windows_absolute_directories() {
+        let settings = AttachmentSettings::from_map(&map(&[(
+            "attachmentPathTemplate",
+            "${notepath}".into(),
+        )]));
+
+        let err = resolve(settings.for_note(None, "png"), &ctx(Some("C:/vault/notes/report.md")))
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("escapes vault"),
+            "a drive-absolute template must not resolve outside the vault: {err}"
+        );
+
+        // A Unix-absolute note path is vault-relative once joined (vault paths
+        // carry no leading slash), so it stays inside the vault.
+        let target =
+            resolve(settings.for_note(None, "png"), &ctx(Some("/tmp/vault/notes/report.md")))
+                .unwrap();
+        assert_eq!(target.dir, "tmp/vault/notes");
     }
 }

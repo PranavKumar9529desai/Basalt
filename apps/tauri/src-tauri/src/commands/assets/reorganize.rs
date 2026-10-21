@@ -1,5 +1,6 @@
 //! Bulk-reorganize existing attachments; embed-target rewriting lives in `rewrite`.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, TimeZone};
@@ -55,8 +56,8 @@ fn reorganize_assets_impl(
     let mut claimed: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
     for asset in &all_assets {
         let ext = extension_of(&asset.file_name);
-        let note_path = owning_note(&asset.embeds_by);
-        let policy = settings.for_note(note_path, ext);
+        let note_path = owning_note(&asset.embeds_by, &vault_root);
+        let policy = settings.for_note(note_path.as_deref(), ext);
 
         // `by_date` keeps filing assets by their own mtime; every other policy
         // resolves against the clock.
@@ -66,7 +67,7 @@ fn reorganize_assets_impl(
             Local::now()
         };
         let ctx = NamingContext {
-            note_path,
+            note_path: note_path.as_deref(),
             original_name: &asset.file_name,
             extension: ext,
             md5: &asset.content_hash,
@@ -181,12 +182,21 @@ fn reorganize_assets_impl(
 }
 
 /// Owning note for a `by_note`-style template: the first embedding note by
-/// basename, ties broken by full path so runs stay deterministic.
-fn owning_note(embeds: &[String]) -> Option<&str> {
+/// basename, ties broken by path so runs stay deterministic. Paths are
+/// normalised to vault-relative first — an absolute entry in `embeds_by` would
+/// otherwise resolve to a `tmp/…` mirror of the vault root.
+fn owning_note<'a>(embeds: &'a [String], vault_root: &Path) -> Option<Cow<'a, str>> {
     embeds
         .iter()
+        .map(|path| vault_relative(path, vault_root))
         .min_by(|a, b| file_stem(a).cmp(file_stem(b)).then_with(|| a.cmp(b)))
-        .map(String::as_str)
+}
+
+fn vault_relative<'a>(path: &'a str, vault_root: &Path) -> Cow<'a, str> {
+    match Path::new(path).strip_prefix(vault_root) {
+        Ok(relative) => Cow::Owned(relative.to_string_lossy().replace('\\', "/")),
+        Err(_) => Cow::Borrowed(path),
+    }
 }
 
 fn file_stem(file_name: &str) -> &str {

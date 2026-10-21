@@ -47,7 +47,14 @@ pub(super) fn rename_attachments_for_note(
         vault
             .asset_index
             .iter()
-            .filter(|asset| asset.embeds_by.iter().any(|p| p == &old_note_rel))
+            .filter(|asset| {
+                // `embeds_by` may hold absolute paths; normalise before
+                // comparing so the owning-note check cannot miss.
+                asset
+                    .embeds_by
+                    .iter()
+                    .any(|p| relative_path(&vault_root, Path::new(p)) == old_note_rel)
+            })
             .filter_map(|asset| {
                 let ext = extension_of(&asset.file_name);
                 let now = Local::now();
