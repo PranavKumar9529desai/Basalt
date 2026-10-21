@@ -4,6 +4,7 @@ export interface TabItemData {
   id: string;
   title: string;
   icon?: ReactNode;
+  isFile?: boolean;
   isActive?: boolean;
   isDirty?: boolean;
   isPinned?: boolean;

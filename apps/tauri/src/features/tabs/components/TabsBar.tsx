@@ -78,6 +78,7 @@ export function TabsBar({
         id: tab.id,
         title: tab.title,
         isActive: activeTabId === tab.id,
+        isFile: tab.viewType === "markdown",
         isDirty: tab.isDirty,
         isPinned: tab.isPinned,
         isPreview: tab.isPreview,

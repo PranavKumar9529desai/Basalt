@@ -79,7 +79,7 @@ export function OverflowMenu({
             )}
           >
             <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-left">
-              <FileIcon />
+              {tab.icon ?? (tab.isFile ? <FileIcon /> : null)}
               <span className="truncate">{tab.title}</span>
             </span>
             {tab.isDirty && <span aria-hidden="true" className="ml-2 inline-block h-1.5 w-1.5 rounded-full shrink-0 bg-[var(--sat-accent-primary)]" />}

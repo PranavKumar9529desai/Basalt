@@ -14,6 +14,12 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import type { TagEntry } from "../types";
+import {
+  buildTagTree,
+  flattenTree,
+  type TagNode,
+  type TagTreeSortOrder,
+} from "../lib/tagTree";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -37,91 +43,6 @@ interface TagsViewProps {
   onOpenTag: (tag: string) => void;
 }
 
-interface TagNode {
-  /** Full tag path, e.g. `dsa/array`. */
-  full: string;
-  /** Leaf segment shown when nested, e.g. `array`. */
-  leaf: string;
-  /** Summed count of this node + all descendants. */
-  count: number;
-  /** Direct tag hit (exact tag exists), else pure parent folder. */
-  entry: TagEntry | null;
-  children: TagNode[];
-}
-
-function buildTagTree(
-  tags: TagEntry[],
-  sortOrder: "count-desc" | "count-asc" | "name-asc" | "name-desc" = "count-desc",
-): TagNode[] {
-  const compare = (a: TagNode, b: TagNode) => {
-    if (sortOrder === "count-desc") return b.count - a.count || a.leaf.localeCompare(b.leaf);
-    if (sortOrder === "count-asc") return a.count - b.count || a.leaf.localeCompare(b.leaf);
-    const order = a.leaf.localeCompare(b.leaf);
-    return sortOrder === "name-asc" ? order : -order;
-  };
-  const roots = new Map<string, TagNode>();
-  const byPath = new Map<string, TagNode>();
-  const getOrCreate = (full: string, leaf: string): TagNode => {
-    const hit = byPath.get(full);
-    if (hit) return hit;
-    const node: TagNode = { full, leaf, count: 0, entry: null, children: [] };
-    byPath.set(full, node);
-    const slash = full.lastIndexOf("/");
-    if (slash === -1) {
-      roots.set(full, node);
-    } else {
-      const parentPath = full.slice(0, slash);
-      const parent = getOrCreate(
-        parentPath,
-        parentPath.slice(parentPath.lastIndexOf("/") + 1),
-      );
-      if (!parent.children.some((child) => child.full === node.full)) {
-        parent.children.push(node);
-      }
-    }
-    return node;
-  };
-  for (const entry of tags) {
-    const node = getOrCreate(entry.tag, entry.tag.split("/").pop() ?? entry.tag);
-    node.entry = entry;
-  }
-  const aggregate = (node: TagNode): number => {
-    let total = node.entry?.count ?? 0;
-    for (const child of node.children) total += aggregate(child);
-    node.count = total;
-    node.children.sort(compare);
-    return total;
-  };
-  const out = [...roots.values()];
-  for (const root of out) aggregate(root);
-  out.sort(compare);
-  return out;
-}
-
-interface FlatRow {
-  node: TagNode;
-  depth: number;
-  collapsible: boolean;
-  collapsed: boolean;
-}
-
-function flattenTree(roots: TagNode[], collapsed: Set<string>, filter: string): FlatRow[] {
-  const rows: FlatRow[] = [];
-  const walk = (node: TagNode, depth: number) => {
-    const isCollapsed = collapsed.has(node.full);
-    const collapsible = node.children.length > 0;
-    rows.push({ node, depth, collapsible, collapsed: isCollapsed });
-    if (collapsible && !isCollapsed && !filter) {
-      for (const child of node.children) walk(child, depth + 1);
-    }
-    // While filtering, flatten: matches already include descendants.
-    if (filter) {
-      for (const child of node.children) walk(child, depth + 1);
-    }
-  };
-  for (const root of roots) walk(root, 0);
-  return rows;
-}
 
 /**
  * Right-dock Tags pane. Loads `get_tag_counts` (vault tags + per-tag note
@@ -137,9 +58,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [sortOrder, setSortOrder] = useState<
-    "count-desc" | "count-asc" | "name-asc" | "name-desc"
-  >("count-desc");
+  const [sortOrder, setSortOrder] = useState<TagTreeSortOrder>("count-desc");
   const [showNested, setShowNested] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
 
