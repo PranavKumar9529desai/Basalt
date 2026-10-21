@@ -33,6 +33,38 @@ All import concerns live in a single feature module, `apps/tauri/src/features/on
 
 Applying settings is orchestration and therefore belongs to the `shared/` layer (features never import features). The onboarding feature returns a **plan**; the shared layer writes it. The plan is data, so it is testable without a vault, a store, or a webview.
 
+The module is split by responsibility, one job per file. Importers never touch the filesystem, and the applier is the only writer — so "what did we read" and "what did we change" are never the same code path.
+
+```
+apps/tauri/src/features/onboarding/
+├── components/
+│   └── ObsidianImportToast.tsx   # the only UI: Apply / Not now / don't ask again
+├── hooks/
+│   └── useObsidianImport.ts      # lifecycle only: index-ready → build plan → toast → apply
+├── lib/
+│   ├── plan.ts                   # Plan / PlanEntry / Decision types + builder (no I/O)
+│   ├── apply.ts                  # apply(plan) and revert(); the ONLY writer
+│   ├── dismissal.ts              # per-vault "don't ask again" record (WorkspaceDb, ADR-056)
+│   ├── summary.ts                # read-only report rows for the palette view
+│   ├── commands.ts               # palette commands (import / summary / revert)
+│   └── sources/
+│       ├── index.ts              # source registry: read order + v1 enablement
+│       ├── app.ts                # app.json → links, new-file location, editor flags, attachments
+│       ├── appearance.ts         # appearance.json → accent, fonts, size, light/dark
+│       ├── dailyNotes.ts         # daily-notes.json → folder, format, template
+│       ├── templates.ts          # templates.json → templateFolder (folder only)
+│       ├── graph.ts              # graph.json → filters + color groups
+│       ├── bookmarks.ts          # bookmarks.json → bookmark items
+│       ├── hotkeys.ts            # hotkeys.json → binding overrides behind a command-id allowlist
+│       └── corePlugins.ts        # core-plugins.json → visibility of natively implemented leaves
+├── types.ts                      # source-agnostic plan/result types
+└── index.ts                      # the only legal import surface
+```
+
+Rust owns the single read seam: `apps/tauri/src-tauri/src/commands/onboarding.rs` exposes one command that returns a **size-capped, traversal-checked** map of the handful of config files listed in §2.4. Translation stays in TS because the mapping is UI-shaped (setting keys and option vocabularies), not compute. No feature store is added: settings remain in the settings store and the dismissal flag lives in `WorkspaceDb`. One hook, zero stores, `.obsidian/` read exactly once per vault.
+
+Adding a source means adding one file under `sources/` plus one registry line — never growing `plan.ts`, `apply.ts`, or the toast.
+
 ### 2.2 Timing: after the first index settles — never on the boot path
 
 The trigger is the existing index-ready transition (ADR-038/054), not first paint, not app mount:
@@ -64,6 +96,7 @@ Importable, in order of fidelity. Anything not listed is out of scope by omissio
 | `newLinkFormat` | `newLinkFormat` | `shortest`/`absolute`-style values do not exist in Basalt; collapse to `wikilink`/`markdown` |
 | `alwaysUpdateLinks` | `autoUpdateLinks` | rename → update is the same behavior |
 | `newFileLocation` | `defaultNoteLocation` | `root`/`current`/`folder` → `vault-root`/`same-folder`/`specified-folder` |
+| `attachmentFolderPath` | `attachmentFolder` + `attachmentOrganization` | **decode, do not copy** — see §2.5 |
 | `defaultViewMode` | `defaultViewMode` | |
 | `readableLineLength`, `strictLineBreaks`, `showLineNumber` | `readableLineLength`, `strictLineBreaks`, `showLineNumbers` | `showLineNumber` → `showLineNumbers` |
 | `foldHeading`, `autoPairBrackets`, `tabSize`, `vimMode` | same-named keys | |
@@ -72,30 +105,30 @@ Importable, in order of fidelity. Anything not listed is out of scope by omissio
 | `interfaceFontFamily`, `textFontFamily`, `monospaceFontFamily` | `fontFamily`, `textFontFamily`, `monospaceFontFamily` | |
 | `theme` | `theme` | light/dark only; system-follow is Basalt's own choice, not imported |
 | `daily-notes.json` → `folder`, `format`, `template` | `dailyNotesFolder`, `dailyNoteDateFormat`, `dailyNoteTemplate` | moment tokens are identical in both products |
-| Periodic-notes data (weekly/monthly/quarterly/yearly) | same-named periodic keys | same moment tokens |
 | `templates.json` → `folder` | `templateFolder` | **folder only** — Basalt has no template-date-format setting to receive `dateFormat` |
 | `graph.json` → `colorGroups`, `showTags`, `showAttachments`, `hideUnresolved`, `showOrphans`, node/link sizing | graph filter + color-group state | the only non-settings target in Tier 1 |
 | `bookmarks.json` items | bookmarks feature | file/folder/search/heading kinds only |
 | `core-plugins.json` | native leaf/plugin visibility | only ids Basalt implements; unknown ids ignored |
 | `hotkeys.json` | keybindings overrides | only through a declared command-id map; unmapped bindings are skipped and counted |
 
-**Tier 2 — mapped with translation, applied only on exact match:**
+**Tier 2 — reserved, NOT in v1 scope.** These are documented here so a user request has a decided shape, not so they can be half-built. Nothing below ships in v1: no `sources/` file, no toast row, no summary entry. Each is a small additive importer when requested — never a rewrite of the plan/apply path.
 
-| Obsidian source | Target | Rule |
-|---|---|---|
-| `appearance.json` → `cssTheme` | bundled `obsidian-*` theme ports | normalized name match (e.g. Minimal → `obsidian-minimal-*`); no match ⇒ keep Basalt default, report as not portable |
-| `attachmentFolderPath` | `attachmentFolder` + `attachmentOrganization` | **decode, do not copy** (see 2.5) |
-| Kanban plugin `data.json` | kanban defaults | lane width, date format, new-card placement; unknown keys ignored |
-| Calendar plugin `data.json` | `calendarWeekStart`, `calendarShowWeekNumbers` | |
-| Dataview `data.json` | query defaults Basalt honors | no pseudo-SQL porting |
-| Excalidraw `data.json` | drawing defaults | font, stroke, grid |
-| `types.json` | property type inference | |
+| Feature | Source | What it would map | Why reserved |
+|---|---|---|---|
+| Bundled Obsidian theme mapping | `appearance.json` → `cssTheme` | exact-name match to a bundled `obsidian-*` port (Minimal, AnuPpuccin, Border, Things, Catppuccin, Primary, Composer…) | name↔port matching is fuzzy by nature; a wrong guess re-skins the whole app. Never fall back to a "closest" theme — only an exact normalized match, else skip and report |
+| Periodic notes (weekly/monthly/quarterly/yearly) | `daily-notes.json`, or Periodic Notes plugin `data.json` | folder, format, template for each period | Basalt's periodic keys and moment tokens line up 1:1, but enabling periods changes which notes get created — deferred until the daily path is proven |
+| Kanban board defaults | kanban plugin `data.json` | lane width, date format, new-card placement | board files carry their own settings; global defaults barely matter until boards exist |
+| Dataview defaults | dataview `data.json` | only the settings Basalt's native queries honor | no pseudo-DQL porting; key-by-key review required |
+| Excalidraw defaults | excalidraw `data.json` | font, stroke, grid, export options | most of the plugin's data is per-drawing, not global |
+| Calendar settings | calendar plugin `data.json` | `calendarWeekStart`, `calendarShowWeekNumbers` | small, but Basalt's calendar already defaults sanely |
+| Property types | `types.json` | property → type for note-properties inference | property vocabularies diverge; needs its own conflict policy |
+| CSS snippets | `snippets/*.css` | inventory + "N snippets not portable" in the summary | there is no CSS injection surface; importing the files would be a claim we cannot honor |
 
 **Never imported** (§3 has the reasoning):
 
 - `workspace.json`, `workspace-mobile.json` — layouts, pane sizes, scroll positions, open-tab sets.
 - `plugins/*/main.js`, `styles.css`, `manifest.json`; `community-plugins.json` enable-state.
-- `themes/*/theme.css`, `snippets/*.css` — no CSS injection surface exists, and none will be added for this.
+- `themes/*/theme.css`, `snippets/*.css` — no CSS injection surface exists, and none will be added for this. Snippet **inventory** (counting, not applying) is Tier 2.
 - `.trash/`, caches, `sync.json`, `publish.json`, `app.json` internals tied to Obsidian's runtime (`legacyEditor`, `livePreview` toggles for a different renderer).
 - Any `data.json` of a plugin Basalt does not implement.
 
@@ -145,6 +178,7 @@ The toast carries counts and nothing else. The full report — per-key applied /
 - **Theme name matching is best-effort.** A theme Basalt does not ship stays unapplied; the import must say so rather than approximate with the visually nearest theme.
 - **Hotkeys are the lossiest group.** Command ids differ; the allowlist will be short. That is acceptable — silently porting a conflicting binding is worse than not porting it.
 - **One-shot, not sync.** Users who change Obsidian settings later must re-run the palette command. Accepted: a watcher on `.obsidian/` would reintroduce exactly the coupling this ADR avoids.
+- **The Tier 2 table is a decision ledger, not a backlog.** Unbuilt rows must never leak into v1 behaviour: no speculative `sources/` file, no placeholder toast row, no "coming soon" summary entry. A reserved feature appears only when its own translation and tests exist.
 - **New per-vault state.** The dismissal flag persists in `WorkspaceDb` (ADR-056) and is covered by the existing workspace teardown on root switch (ADR-064).
 
 ## 5. Alternatives considered
