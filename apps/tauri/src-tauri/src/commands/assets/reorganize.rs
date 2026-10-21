@@ -13,7 +13,7 @@ use crate::error::{AppError, AppResult};
 use super::naming::NamingContext;
 use super::policy::resolve;
 use super::save::file_mtime_date;
-use super::{extension_of, AttachmentSettings, ReorganizeResult};
+use super::{extension_of, vault_relative_path, AttachmentSettings, ReorganizeResult};
 
 /// Bulk-reorganize all existing attachments according to the active attachment
 /// policy.
@@ -127,44 +127,59 @@ fn reorganize_assets_impl(
         });
     }
 
-    // Phase 2: Execute moves, update asset index.
+    // Phase 2: Execute moves on disk without holding the vault lock, then
+    // update the asset index in one short write.
+    struct ExecutedMove {
+        old_path: String,
+        updated: basalt_vault::asset_index::AssetInfo,
+    }
+
     let mut files_moved: u32 = 0;
-    let mut moved_pairs: Vec<(String, String)> = Vec::new(); // (old_path, new_path)
+    let mut moved_pairs: Vec<(String, String)> = Vec::new();
+    let mut executed: Vec<ExecutedMove> = Vec::new();
+
+    for mv in &planned {
+        let target_dir = mv.new_abs.parent().unwrap_or(&vault_root);
+        let _ = std::fs::create_dir_all(target_dir);
+
+        let old_abs = vault_root.join(&mv.old_path);
+        register_self_writes(state, std::slice::from_ref(&old_abs));
+
+        if std::fs::rename(&old_abs, &mv.new_abs).is_err() {
+            crate::commands::common::rollback_self_write(state, &old_abs);
+            continue;
+        }
+
+        let old_info = session
+            .vault
+            .read()
+            .asset_index
+            .iter()
+            .find(|a| a.path == mv.old_path)
+            .cloned();
+        let Some(mut updated) = old_info else { continue; };
+        updated.path = mv.new_path.clone();
+        updated.file_name = mv
+            .new_abs
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&updated.file_name)
+            .to_string();
+        updated.file_type = basalt_vault::asset_index::infer_file_type(&updated.file_name);
+        updated.mime_type = basalt_vault::asset_index::infer_mime_type(&updated.file_name).to_string();
+        files_moved += 1;
+        moved_pairs.push((mv.old_path.clone(), mv.new_path.clone()));
+        executed.push(ExecutedMove {
+            old_path: mv.old_path.clone(),
+            updated,
+        });
+    }
 
     {
         let mut vault = session.vault.write();
-
-        for mv in &planned {
-            // Ensure target directory exists.
-            let target_dir = mv.new_abs.parent().unwrap_or(&vault_root);
-            let _ = std::fs::create_dir_all(target_dir);
-
-            let old_abs = vault_root.join(&mv.old_path);
-            register_self_writes(state, std::slice::from_ref(&old_abs));
-
-            if std::fs::rename(&old_abs, &mv.new_abs).is_err() {
-                crate::commands::common::rollback_self_write(state, &old_abs);
-                continue;
-            }
-
-            // Update index: remove old entry, insert updated.
-            if let Some(old_info) = vault.asset_index.remove(&mv.old_path) {
-                let mut updated = old_info;
-                updated.path = mv.new_path.clone();
-                updated.file_name = mv
-                    .new_abs
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or(&updated.file_name)
-                    .to_string();
-                updated.file_type = basalt_vault::asset_index::infer_file_type(&updated.file_name);
-                updated.mime_type =
-                    basalt_vault::asset_index::infer_mime_type(&updated.file_name).to_string();
-                vault.asset_index.upsert(updated);
-            }
-
-            files_moved += 1;
-            moved_pairs.push((mv.old_path.clone(), mv.new_path.clone()));
+        for mv in &executed {
+            vault.asset_index.remove(&mv.old_path);
+            vault.asset_index.upsert(mv.updated.clone());
         }
     }
 
@@ -188,15 +203,8 @@ fn reorganize_assets_impl(
 fn owning_note<'a>(embeds: &'a [String], vault_root: &Path) -> Option<Cow<'a, str>> {
     embeds
         .iter()
-        .map(|path| vault_relative(path, vault_root))
+        .map(|path| vault_relative_path(vault_root, path))
         .min_by(|a, b| file_stem(a).cmp(file_stem(b)).then_with(|| a.cmp(b)))
-}
-
-fn vault_relative<'a>(path: &'a str, vault_root: &Path) -> Cow<'a, str> {
-    match Path::new(path).strip_prefix(vault_root) {
-        Ok(relative) => Cow::Owned(relative.to_string_lossy().replace('\\', "/")),
-        Err(_) => Cow::Borrowed(path),
-    }
 }
 
 fn file_stem(file_name: &str) -> &str {

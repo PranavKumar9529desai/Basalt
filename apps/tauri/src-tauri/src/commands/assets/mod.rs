@@ -18,7 +18,7 @@ mod save;
 pub use reorganize::reorganize_assets;
 pub use save::{copy_attachment_from_path, save_attachment};
 
-pub(crate) use naming::{extension_of, NamingContext};
+pub(crate) use naming::{extension_of, NamingContext, vault_relative_path};
 pub(crate) use policy::{resolve, AttachmentSettings};
 
 #[derive(Serialize)]

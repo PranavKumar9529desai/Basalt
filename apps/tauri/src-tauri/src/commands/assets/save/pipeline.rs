@@ -62,11 +62,15 @@ pub(crate) fn save_attachment_impl(
             .asset_index
             .find_by_hash_in_dir(&content_hash, &target.dir)
         {
-            // Already saved into this folder — reuse it instead of writing a copy.
-            return Ok(SaveAttachmentResult {
-                path: existing.path.clone(),
-                name: existing.file_name.clone(),
-            });
+            // The index claims a byte-identical asset here. Only reuse it when
+            // the file still exists on disk — otherwise fall through and write
+            // a fresh copy (the watcher may have missed an external deletion).
+            if vault_root.join(&existing.path).exists() {
+                return Ok(SaveAttachmentResult {
+                    path: existing.path.clone(),
+                    name: existing.file_name.clone(),
+                });
+            }
         }
     }
 

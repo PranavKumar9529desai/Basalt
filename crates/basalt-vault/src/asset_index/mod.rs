@@ -206,15 +206,6 @@ impl AssetIndex {
         self.assets.is_empty()
     }
 
-    /// First asset with this content hash, or `None`.
-    pub fn find_by_hash(&self, hash: &str) -> Option<&AssetInfo> {
-        if hash.is_empty() {
-            return None;
-        }
-        let path = self.hash_lookup.get(hash)?.first()?;
-        self.assets.get(path)
-    }
-
     /// First asset with this content hash whose parent directory is `dir`
     /// (`""` = vault root). Candidates are ordered by path length then path, so
     /// the shallowest duplicate wins, deterministically.

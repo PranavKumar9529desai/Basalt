@@ -5,6 +5,8 @@
 //! is unit-testable without a vault. `now` is a parameter for that reason.
 
 use chrono::{DateTime, Datelike, Local, Timelike};
+use std::borrow::Cow;
+use std::path::Path;
 
 use basalt_vault::asset_index::infer_file_type_by_ext;
 
@@ -166,6 +168,13 @@ pub(crate) fn extension_of(file_name: &str) -> &str {
 /// Make a string safe as a single path segment on every target OS.
 pub(crate) fn sanitize_segment(segment: &str) -> String {
     const REPLACED: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+    // Windows reserves these names regardless of extension ("con.png" fails to
+    // create on `C:`), and a trailing `-` from illegal-char replacement reads
+    // badly and can collide with the collision counter's separator.
+    const WINDOWS_RESERVED: [&str; 22] = [
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
     let mut out = String::with_capacity(segment.len());
     for ch in segment.chars() {
         if REPLACED.contains(&ch) || ch.is_control() {
@@ -175,8 +184,14 @@ pub(crate) fn sanitize_segment(segment: &str) -> String {
         }
     }
     let trimmed = out.trim_matches(|c: char| c == ' ' || c == '.');
+    let trimmed = trimmed.strip_suffix('-').unwrap_or(trimmed);
     if trimmed.is_empty() {
         "attachment".to_string()
+    } else if WINDOWS_RESERVED
+        .iter()
+        .any(|r| trimmed.eq_ignore_ascii_case(r))
+    {
+        format!("attachment-{trimmed}")
     } else {
         trimmed.to_string()
     }
@@ -190,6 +205,17 @@ pub(crate) fn join_segments(dir_template_expanded: &str) -> String {
         .filter(|segment| !segment.is_empty())
         .collect::<Vec<_>>()
         .join("/")
+}
+
+
+
+/// Normalise an absolute or vault-relative path to a forward-slash path that
+/// is relative to `vault_root` (a `Cow` keeps the borrow when nothing changes).
+pub(crate) fn vault_relative_path<'a>(vault_root: &Path, path: &'a str) -> Cow<'a, str> {
+    match Path::new(path).strip_prefix(vault_root) {
+        Ok(relative) => Cow::Owned(relative.to_string_lossy().replace('\\', "/")),
+        Err(_) => Cow::Borrowed(path),
+    }
 }
 
 #[cfg(test)]
@@ -284,6 +310,13 @@ mod tests {
         assert_eq!(sanitize_segment("  .name.  "), "name");
         assert_eq!(sanitize_segment(""), "attachment");
         assert_eq!(sanitize_segment("..."), "attachment");
+    }
+
+    #[test]
+    fn sanitize_rejects_windows_reserved_names_and_trailing_dash() {
+        assert_eq!(sanitize_segment("con"), "attachment-con");
+        assert_eq!(sanitize_segment("COM1"), "attachment-COM1");
+        assert_eq!(sanitize_segment("logo-"), "logo");
     }
 
     #[test]

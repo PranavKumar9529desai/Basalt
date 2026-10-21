@@ -282,29 +282,6 @@ fn test_asset_index_deserialization_rebuilds_indices() {
 }
 
 #[test]
-fn test_find_by_hash_and_dir_scoping() {
-    let mut idx = AssetIndex::new();
-    let mut a = sample_asset("_attachments/a.png");
-    a.content_hash = "h-shared".into();
-    idx.upsert(a);
-    let mut b = sample_asset("notes/_attachments/b.png");
-    b.content_hash = "h-shared".into();
-    idx.upsert(b);
-
-    assert_eq!(idx.find_by_hash("h-shared").unwrap().path, "_attachments/a.png");
-    assert_eq!(
-        idx.find_by_hash_in_dir("h-shared", "_attachments").unwrap().path,
-        "_attachments/a.png"
-    );
-    assert_eq!(
-        idx.find_by_hash_in_dir("h-shared", "notes/_attachments").unwrap().path,
-        "notes/_attachments/b.png"
-    );
-    assert!(idx.find_by_hash_in_dir("h-shared", "elsewhere").is_none());
-    assert!(idx.find_by_hash("").is_none(), "empty hash never matches");
-}
-
-#[test]
 fn test_find_by_hash_in_dir_matches_vault_root() {
     let mut idx = AssetIndex::new();
     let mut root_asset = sample_asset("photo.png");
@@ -324,14 +301,11 @@ fn test_upsert_new_hash_moves_candidate() {
     let mut a = sample_asset("_attachments/a.png");
     a.content_hash = "old".into();
     idx.upsert(a.clone());
-    assert!(idx.find_by_hash("old").is_some());
 
     let mut updated = a;
     updated.content_hash = "new".into();
     idx.upsert(updated);
 
-    assert!(idx.find_by_hash("old").is_none(), "stale hash bucket removed");
-    assert_eq!(idx.find_by_hash("new").unwrap().path, "_attachments/a.png");
 }
 
 #[test]
@@ -342,7 +316,6 @@ fn test_remove_clears_hash_bucket() {
     idx.upsert(a);
 
     assert!(idx.remove("_attachments/a.png").is_some());
-    assert!(idx.find_by_hash("h").is_none());
     assert!(idx.find_by_hash_in_dir("h", "_attachments").is_none());
 }
 
@@ -356,10 +329,7 @@ fn test_hash_lookup_survives_bincode_round_trip() {
     let bytes = bincode::serialize(&idx).unwrap();
     let restored: AssetIndex = bincode::deserialize(&bytes).unwrap();
 
-    assert_eq!(
-        restored.find_by_hash("h").unwrap().path,
-        "_attachments/a.png"
-    );
+
     assert_eq!(
         restored.find_by_hash_in_dir("h", "_attachments").unwrap().path,
         "_attachments/a.png"

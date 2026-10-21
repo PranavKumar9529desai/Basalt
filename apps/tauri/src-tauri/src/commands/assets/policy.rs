@@ -14,7 +14,7 @@ use super::naming::{
 };
 
 /// The effective placement rules for one note (or for one excluded extension).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct AttachmentPolicy {
     pub path_template: String,
     pub name_template: String,

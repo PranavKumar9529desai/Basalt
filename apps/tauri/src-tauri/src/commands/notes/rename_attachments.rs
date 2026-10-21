@@ -7,7 +7,7 @@ use std::path::Path;
 use chrono::Local;
 
 use crate::app_state::AppState;
-use crate::commands::assets::{extension_of, resolve, AttachmentSettings, NamingContext};
+use crate::commands::assets::{extension_of, resolve, vault_relative_path, AttachmentSettings, NamingContext};
 use crate::commands::common::{register_self_writes, rollback_self_write};
 use crate::error::AppResult;
 
@@ -37,8 +37,8 @@ pub(super) fn rename_attachments_for_note(
 
     let session = state.session()?;
     let vault_root = session.path.clone();
-    let old_note_rel = relative_path(&vault_root, old_note_abs);
-    let new_note_rel = relative_path(&vault_root, new_note_abs);
+    let old_note_rel = vault_relative_path(&vault_root, &old_note_abs.to_string_lossy()).to_string();
+    let new_note_rel = vault_relative_path(&vault_root, &new_note_abs.to_string_lossy()).to_string();
 
     // Collect assets the old note embeds whose resolved folder moves. The read
     // lock is held only for this scan; filesystem work happens outside it.
@@ -53,7 +53,7 @@ pub(super) fn rename_attachments_for_note(
                 asset
                     .embeds_by
                     .iter()
-                    .any(|p| relative_path(&vault_root, Path::new(p)) == old_note_rel)
+                    .any(|p| vault_relative_path(&vault_root, p) == old_note_rel)
             })
             .filter_map(|asset| {
                 let ext = extension_of(&asset.file_name);
@@ -110,7 +110,7 @@ pub(super) fn rename_attachments_for_note(
         }
         moved.push((
             asset.path.clone(),
-            relative_path(&vault_root, &new_abs),
+            vault_relative_path(&vault_root, &new_abs.to_string_lossy()).to_string(),
             asset.clone(),
         ));
     }
@@ -139,9 +139,3 @@ pub(super) fn rename_attachments_for_note(
     Ok(())
 }
 
-fn relative_path(vault_root: &Path, abs: &Path) -> String {
-    abs.strip_prefix(vault_root)
-        .unwrap_or(abs)
-        .to_string_lossy()
-        .replace('\\', "/")
-}
