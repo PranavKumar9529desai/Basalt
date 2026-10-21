@@ -27,10 +27,15 @@ async function osReadText(): Promise<string> {
       return await plugin.readText();
     } catch {
       // Image-only clipboard (e.g. an OS screenshot) has no selectable text
-      // and the plugin rejects. That's not an error — fall through so image
-      // reads stay possible. NEVER reject from a clipboard read.
+      // and the plugin rejects. That's not an error, and it is NOT a reason to
+      // fall back to `navigator.clipboard.readText()`: Chromium gates async
+      // clipboard reads behind `clipboard-read` and CEF shows the native
+      // "allow clipboard" bubble inside the app window. NEVER reject from a
+      // clipboard read.
+      return "";
     }
   }
+  // Browser-only fallback (plugin module unavailable).
   try {
     return await navigator.clipboard.readText();
   } catch {
@@ -77,7 +82,25 @@ export type ReadImageResult =
   | { kind: "rgba"; data: Uint8Array; width: number; height: number };
 
 async function osReadImage(): Promise<ReadImageResult | null> {
-  // Primary: async clipboard API gives raw encoded bytes (PNG/JPEG/GIF/BMP/TIFF).
+  // Primary: Tauri native clipboard plugin. It normalizes to raw RGBA pixels
+  // on every platform (v2.0.2+); the dimensions + RGBA are passed to
+  // `save_attachment`, which encodes a real PNG at the save boundary.
+  // `navigator.clipboard.read()` must never be the first attempt: Chromium
+  // gates async clipboard reads behind `clipboard-read`, so CEF pops the
+  // "allow clipboard" bubble inside the app window.
+  const plugin = await importPlugin();
+  if (plugin) {
+    try {
+      const img = await plugin.readImage();
+      const [data, size] = await Promise.all([img.rgba(), img.size()]);
+      return { kind: "rgba", data, width: size.width, height: size.height };
+    } catch {
+      // Text-only clipboard: the plugin rejects. Not a reason to prompt.
+      return null;
+    }
+  }
+  // Browser-only fallback (plugin module unavailable): encoded bytes straight
+  // from Chromium (PNG/JPEG/GIF/BMP/TIFF).
   try {
     const items = await navigator.clipboard.read();
     const item = items[0];
@@ -96,19 +119,6 @@ async function osReadImage(): Promise<ReadImageResult | null> {
         mime,
         data: new Uint8Array(await blob.arrayBuffer()),
       };
-    }
-  } catch {
-    // Fall through to plugin.
-  }
-  // Fallback: Tauri native clipboard plugin. It normalizes to raw RGBA pixels
-  // on every platform (v2.0.2+); the dimensions + RGBA are passed to
-  // `save_attachment`, which encodes a real PNG at the save boundary.
-  try {
-    const plugin = await importPlugin();
-    if (plugin) {
-      const img = await plugin.readImage();
-      const [data, size] = await Promise.all([img.rgba(), img.size()]);
-      return { kind: "rgba", data, width: size.width, height: size.height };
     }
   } catch {
     // Unavailable.

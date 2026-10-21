@@ -187,16 +187,32 @@ describe("readPastePayload", () => {
     },
   };
 
-  it("reads text, image, and uris from the OS reader when no event data", async () => {
+  it("reads text and image from the OS reader and skips the uri probe", async () => {
     const withImage: PasteOsReader = {
       ...os,
       async readImage() {
-        return new Uint8Array([1, 2, 3]);
+        return { bytes: new Uint8Array([1, 2, 3]), size: { width: 2, height: 1 } };
       },
     };
     const payload = await readPastePayload(null, withImage);
     expect(payload.text).toBe("fallback text");
     expect(payload.image?.bytes).toEqual(new Uint8Array([1, 2, 3]));
+    expect(payload.image?.size).toEqual({ width: 2, height: 1 });
+    // text/uri-list needs the async Clipboard API (a permission prompt), so it
+    // is only probed when nothing else was on the clipboard.
+    expect(payload.uris).toEqual([]);
+  });
+
+  it("probes uri-list only for a clipboard with neither text nor image", async () => {
+    const fileCopy: PasteOsReader = {
+      ...os,
+      async readText() {
+        return "";
+      },
+    };
+    const payload = await readPastePayload(null, fileCopy);
+    expect(payload.image).toBeNull();
+    expect(payload.text).toBe("");
     expect(payload.uris).toEqual(["file:///tmp/one.md"]);
   });
 

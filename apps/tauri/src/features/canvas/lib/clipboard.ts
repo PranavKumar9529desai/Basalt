@@ -109,8 +109,13 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export interface PastePayload {
-  /** First image on the clipboard (raw encoded bytes). */
-  image: { bytes: Uint8Array; name: string } | null;
+  /** First image on the clipboard. `size` is set only when the bytes are raw
+   *  RGBA pixels (native plugin path); encoded images carry their own. */
+  image: {
+    bytes: Uint8Array;
+    name: string;
+    size?: { width: number; height: number };
+  } | null;
   /** `file://` URIs or OS file paths (file-manager copies). */
   uris: string[];
   /** Plain text, for smart URL → link / path → file / else text card. */
@@ -120,14 +125,74 @@ export interface PastePayload {
 /** Test seam — how the feature reads the OS clipboard. */
 export interface PasteOsReader {
   readText(): Promise<string>;
-  readImage(): Promise<Uint8Array | null>;
+  readImage(): Promise<{
+    bytes: Uint8Array;
+    size?: { width: number; height: number };
+  } | null>;
   readUriList(): Promise<string[]>;
 }
 
-/** Browser/Tauri default reader: `navigator.clipboard.read()` covers images
- *  and `text/uri-list`; readText covers plain text. */
-const navigatorPasteOsReader: PasteOsReader = {
+/** Web clipboard image: encoded bytes (PNG/JPEG/…). */
+async function webReadImage(): Promise<{ bytes: Uint8Array } | null> {
+  try {
+    const items = await navigator.clipboard.read();
+    const mime = [
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/tiff",
+      "image/bmp",
+    ].find((t) => items[0]?.types.includes(t));
+    if (mime) {
+      const blob = await items[0].getType(mime);
+      return { bytes: new Uint8Array(await blob.arrayBuffer()) };
+    }
+  } catch {
+    // Unavailable; caller falls back to an empty payload.
+  }
+  return null;
+}
+
+/** `text/uri-list` exists only on the async Clipboard API; there is no native
+ *  equivalent, so this is the one read that still goes through Chromium and
+ *  can raise its permission bubble. `readPastePayload` only calls it when the
+ *  clipboard held neither text nor an image (i.e. a file-manager copy). */
+async function webReadUriList(): Promise<string[]> {
+  try {
+    const items = await navigator.clipboard.read();
+    if (items[0]?.types.includes("text/uri-list")) {
+      const blob = await items[0].getType("text/uri-list");
+      const raw = new TextDecoder().decode(await blob.arrayBuffer());
+      return raw
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("file://"));
+    }
+  } catch {
+    // Unavailable.
+  }
+  return [];
+}
+
+/** Tauri clipboard plugin, loaded once. `null` in a plain browser (no IPC),
+ *  which is the only case where the web reads below are used. */
+const pluginModule = import("@tauri-apps/plugin-clipboard-manager").catch(
+  () => null,
+);
+
+/** Native-first reader: text and images come from the Tauri plugin (arboard),
+ *  because `navigator.clipboard.read*` is permission-gated and CEF shows an
+ *  "allow clipboard" bubble inside the app window. */
+const nativePasteOsReader: PasteOsReader = {
   async readText() {
+    const plugin = await pluginModule;
+    if (plugin) {
+      try {
+        return await plugin.readText();
+      } catch {
+        return ""; // Image-only clipboard; no reason to prompt for text.
+      }
+    }
     try {
       return await navigator.clipboard.readText();
     } catch {
@@ -135,40 +200,19 @@ const navigatorPasteOsReader: PasteOsReader = {
     }
   },
   async readImage() {
-    try {
-      const items = await navigator.clipboard.read();
-      const mime = [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/tiff",
-        "image/bmp",
-      ].find((t) => items[0]?.types.includes(t));
-      if (mime) {
-        const blob = await items[0].getType(mime);
-        return new Uint8Array(await blob.arrayBuffer());
+    const plugin = await pluginModule;
+    if (plugin) {
+      try {
+        const img = await plugin.readImage();
+        const [bytes, size] = await Promise.all([img.rgba(), img.size()]);
+        return { bytes, size };
+      } catch {
+        return null; // Text-only clipboard.
       }
-    } catch {
-      // Unavailable; caller falls back to an empty payload.
     }
-    return null;
+    return webReadImage();
   },
-  async readUriList() {
-    try {
-      const items = await navigator.clipboard.read();
-      if (items[0]?.types.includes("text/uri-list")) {
-        const blob = await items[0].getType("text/uri-list");
-        const raw = new TextDecoder().decode(await blob.arrayBuffer());
-        return raw
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter((l) => l.startsWith("file://"));
-      }
-    } catch {
-      // Unavailable.
-    }
-    return [];
-  },
+  readUriList: webReadUriList,
 };
 
 /**
@@ -179,7 +223,7 @@ const navigatorPasteOsReader: PasteOsReader = {
  */
 export async function readPastePayload(
   event: ClipboardEvent | null,
-  os: PasteOsReader = navigatorPasteOsReader,
+  os: PasteOsReader = nativePasteOsReader,
 ): Promise<PastePayload> {
   if (event?.clipboardData) {
     const files = Array.from(event.clipboardData.files ?? []);
@@ -205,11 +249,13 @@ export async function readPastePayload(
     };
   }
 
-  const bytes = await os.readImage();
+  const [image, text] = await Promise.all([os.readImage(), os.readText()]);
   return {
-    image: bytes ? { bytes, name: "pasted-image.png" } : null,
-    uris: await os.readUriList(),
-    text: await os.readText(),
+    image: image ? { ...image, name: "pasted-image.png" } : null,
+    // Only a file-manager copy reaches this read; probing it on every paste
+    // would make Chromium ask for clipboard permission each time.
+    uris: image || text ? [] : await os.readUriList(),
+    text,
   };
 }
 
@@ -221,7 +267,13 @@ export async function readPastePayload(
 export type ExternalContent =
   | { kind: "text"; text: string }
   | { kind: "uri"; uris: string[] }
-  | { kind: "image"; name: string; bytes: Uint8Array }
+  | {
+      kind: "image";
+      name: string;
+      bytes: Uint8Array;
+      /** Present when `bytes` are raw RGBA pixels (native clipboard path). */
+      size?: { width: number; height: number };
+    }
   | { kind: "path"; path: string };
 
 /** Where pasted/dropped content lands: the scene (append target + flow
@@ -253,7 +305,12 @@ export function externalFromDragEvent(e: {
 function externalFromPastePayload(p: PastePayload): ExternalContent[] {
   const items: ExternalContent[] = [];
   if (p.image) {
-    items.push({ kind: "image", name: p.image.name, bytes: p.image.bytes });
+    items.push({
+      kind: "image",
+      name: p.image.name,
+      bytes: p.image.bytes,
+      size: p.image.size,
+    });
   }
   if (p.uris.length > 0) items.push({ kind: "uri", uris: p.uris });
   const text = p.text.trim();

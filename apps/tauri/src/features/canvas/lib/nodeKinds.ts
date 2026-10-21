@@ -310,6 +310,7 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
         content.name,
         content.bytes,
         ctx.tab.path,
+        content.size,
       );
       if (!path) return [];
       return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
@@ -429,12 +430,15 @@ async function saveImage(
   name: string,
   bytes: Uint8Array,
   notePath: string,
+  size?: { width: number; height: number },
 ): Promise<string | null> {
   try {
     const res = await invoke<SaveAttachmentResult>("save_attachment", {
       name,
       data: Array.from(bytes),
       notePath,
+      // Raw RGBA pixels (native clipboard path) — Rust re-encodes to PNG.
+      ...(size ? { rgba: size } : {}),
     });
     return res?.path ?? null;
   } catch (err) {

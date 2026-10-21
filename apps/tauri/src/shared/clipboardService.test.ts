@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Mock } from "vitest";
 
 // The Tauri plugin is dynamically imported; mock it so the OS-read paths are
 // testable in jsdom. Necessary for the image-only-clipboard regression test.
@@ -15,18 +16,23 @@ const IMAGE_ONLY_CLIPBOARD_ERROR = new DOMException(
   "NotAllowedError",
 );
 
-describe("clipboardService OS reads with an image-only clipboard", () => {
+describe("clipboardService OS reads stay off the permission-gated web API", () => {
+  let navReadText: Mock;
+  let navRead: Mock;
+
   beforeEach(() => {
     vi.resetModules();
     vi.restoreAllMocks();
-    // Simulate an OS screenshot: the Tauri plugin rejects text reads, and the
-    // web clipboard fallback has no text either.
+    // An OS screenshot: the Tauri plugin rejects text reads, and the web
+    // clipboard is permission-gated in Chromium (CEF pops the allow bubble).
+    navReadText = vi.fn().mockRejectedValue(IMAGE_ONLY_CLIPBOARD_ERROR);
+    navRead = vi.fn();
     vi.stubGlobal("navigator", {
       ...window.navigator,
       clipboard: {
-        readText: vi.fn().mockRejectedValue(IMAGE_ONLY_CLIPBOARD_ERROR),
+        readText: navReadText,
         writeText: vi.fn(),
-        read: vi.fn(),
+        read: navRead,
       },
     });
   });
@@ -35,49 +41,27 @@ describe("clipboardService OS reads with an image-only clipboard", () => {
     vi.unstubAllGlobals();
   });
 
-  it("readText resolves empty instead of rejecting (paste-command regression)", async () => {
+  it("readText resolves empty instead of prompting (paste-command regression)", async () => {
     const { clipboardService } = await import("./clipboardService");
     const plugin = await import("@tauri-apps/plugin-clipboard-manager");
     vi.mocked(plugin.readText).mockRejectedValue(IMAGE_ONLY_CLIPBOARD_ERROR);
 
     await expect(clipboardService.readText()).resolves.toBe("");
+    expect(navReadText).not.toHaveBeenCalled();
   });
 
-  it("readImage returns encoded bytes when the web clipboard yields an image", async () => {
+  it("readText uses the plugin when it succeeds", async () => {
     const { clipboardService } = await import("./clipboardService");
     const plugin = await import("@tauri-apps/plugin-clipboard-manager");
-    vi.mocked(plugin.readText).mockRejectedValue(IMAGE_ONLY_CLIPBOARD_ERROR);
-    const nav = navigator as unknown as {
-      clipboard: {
-        read: () => Promise<unknown[]>;
-      };
-    };
-    vi.mocked(nav.clipboard.read).mockResolvedValue([
-      {
-        types: ["image/png"],
-        getType: async (mime: string) =>
-          new Blob([new Uint8Array([1, 2, 3])], { type: mime }),
-      },
-    ]);
+    vi.mocked(plugin.readText).mockResolvedValue("from plugin");
 
-    const image = await clipboardService.readImage();
-    expect(image).toEqual({
-      kind: "encoded",
-      mime: "image/png",
-      data: new Uint8Array([1, 2, 3]),
-    });
+    await expect(clipboardService.readText()).resolves.toBe("from plugin");
+    expect(navReadText).not.toHaveBeenCalled();
   });
 
-  it("readImage falls back to the plugin and returns RGBA + dimensions (Linux screenshot path)", async () => {
+  it("readImage returns RGBA + dimensions from the plugin without touching navigator.clipboard.read", async () => {
     const { clipboardService } = await import("./clipboardService");
     const plugin = await import("@tauri-apps/plugin-clipboard-manager");
-    // Web clipboard exposes no image → plugin supplies raw RGBA.
-    const nav = navigator as unknown as {
-      clipboard: {
-        read: () => Promise<unknown[]>;
-      };
-    };
-    vi.mocked(nav.clipboard.read).mockResolvedValue([]);
     vi.mocked(plugin.readImage).mockResolvedValue({
       rgba: async () => new Uint8Array([1, 2, 3, 4]),
       size: async () => ({ width: 1, height: 1 }),
@@ -90,5 +74,15 @@ describe("clipboardService OS reads with an image-only clipboard", () => {
       width: 1,
       height: 1,
     });
+    expect(navRead).not.toHaveBeenCalled();
+  });
+
+  it("readImage returns null for a text-only clipboard without prompting", async () => {
+    const { clipboardService } = await import("./clipboardService");
+    const plugin = await import("@tauri-apps/plugin-clipboard-manager");
+    vi.mocked(plugin.readImage).mockRejectedValue(IMAGE_ONLY_CLIPBOARD_ERROR);
+
+    await expect(clipboardService.readImage()).resolves.toBeNull();
+    expect(navRead).not.toHaveBeenCalled();
   });
 });
