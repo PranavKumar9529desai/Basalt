@@ -150,7 +150,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FolderIcon />
                   </span>
-                  <span className="truncate leading-none">Daily</span>
+                  <span className="truncate leading-6">Daily</span>
                 </div>
               </div>
 
@@ -163,7 +163,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FolderIcon />
                   </span>
-                  <span className="truncate leading-none">Excalidraw</span>
+                  <span className="truncate leading-6">Excalidraw</span>
                 </div>
               </div>
 
@@ -176,7 +176,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FolderIcon />
                   </span>
-                  <span className="truncate leading-none">Architecture</span>
+                  <span className="truncate leading-6">Architecture</span>
                 </div>
               </div>
 
@@ -186,7 +186,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FileIcon />
                   </span>
-                  <span className="truncate leading-none">
+                  <span className="truncate leading-6">
                     Basalt Workspace
                   </span>
                 </div>
@@ -198,7 +198,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FileIcon />
                   </span>
-                  <span className="truncate leading-none">
+                  <span className="truncate leading-6">
                     Tantivy Search Index
                   </span>
                 </div>
@@ -210,7 +210,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FileIcon />
                   </span>
-                  <span className="truncate leading-none">
+                  <span className="truncate leading-6">
                     WASM Component Host
                   </span>
                 </div>
@@ -225,7 +225,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                   <span className="mr-1.5 flex items-center shrink-0">
                     <FolderIcon />
                   </span>
-                  <span className="truncate leading-none">Templates</span>
+                  <span className="truncate leading-6">Templates</span>
                 </div>
               </div>
             </div>

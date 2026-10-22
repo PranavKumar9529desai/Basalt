@@ -135,6 +135,9 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
             isCut ? "opacity-60" : "",
           )}
           role="treeitem"
+          // Full path as the native tooltip so a truncated label stays
+          // recoverable (VS Code parity, `labelService.getUriLabel`).
+          title={node.path ?? displayName}
           aria-selected={isSelected}
           aria-expanded={isFolder ? isOpen : undefined}
           data-leaf-kind={leafKind}
@@ -203,7 +206,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
           ) : (
             <span
               className={cn(
-                "truncate leading-none antialiased",
+                "truncate leading-6 antialiased",
                 isSelected ? "font-medium" : "font-normal",
               )}
             >
