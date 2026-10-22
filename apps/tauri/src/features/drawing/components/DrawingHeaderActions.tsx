@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import {
   IconCode,
   IconDownload,
@@ -53,6 +53,10 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
   onLoadLibraryFromUrl,
 }: DrawingHeaderActionsProps) {
   const [panelOpen, setPanelOpen] = useState(false);
+  // Base UI's Positioner anchors the popup to an element. Without a
+  // DropdownMenuTrigger (this button is a plain Button so the Tooltip can wrap
+  // it), the anchor must be passed explicitly or the popup opens unpositioned.
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu open={panelOpen} onOpenChange={setPanelOpen}>
@@ -64,6 +68,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
           <TooltipTrigger
             render={
               <Button
+                ref={settingsButtonRef}
                 variant="ghost"
                 size="icon"
                 className={ICON_BTN}
@@ -81,6 +86,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
 
       <DropdownMenuPortal>
         <DropdownMenuContent
+          anchor={settingsButtonRef.current ?? undefined}
           side="left"
           align="start"
           sideOffset={0}
