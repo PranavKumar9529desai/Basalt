@@ -231,7 +231,14 @@ pub fn run() {
     }
     #[cfg(debug_assertions)]
     {
-        runtime = runtime.command_line_arg("remote-debugging-port", Some("9222"));
+        // CDP for chrome://inspect and scripted profiling. Loopback-only and
+        // unauthenticated: any local process can read and rewrite every page this app
+        // shows. Debug builds only — release keeps `RemoteDebugging::Disabled`, which
+        // also pins `devtools.remote_debugging.allowed` off.
+        runtime = runtime.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+            port: 9222,
+            allowed_origins: Vec::new(),
+        });
     }
     let _ = RUNTIME_CONFIGURED.set(std::time::Instant::now());
     let app = tauri::Builder::default()
