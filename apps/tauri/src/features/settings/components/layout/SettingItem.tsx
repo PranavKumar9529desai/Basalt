@@ -10,6 +10,26 @@ export interface SettingItemProps {
   children?: React.ReactNode;
   className?: string;
 }
+/** Tiny indicator for where a value persists (ADR-030 §6). */
+interface ScopeBadgeProps {
+  scope: "app" | "vault";
+}
+
+export function ScopeBadge({ scope }: ScopeBadgeProps) {
+  const label = scope === "vault" ? "This vault" : "App-wide";
+  return (
+    <span
+      className={cn(
+        "rounded px-1.5 py-px text-[10px] leading-4 font-medium select-none",
+        "border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]",
+        "text-[var(--sat-text-muted)]",
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
 
 /**
  * SettingItem — the structural building block of every settings page

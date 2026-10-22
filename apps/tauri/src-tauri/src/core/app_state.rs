@@ -187,6 +187,12 @@ pub struct AppState {
     pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
     /// In-flight `ui::prompt` requests.
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
+    /// Vault-scoped settings cache (Tier 2 per ADR-030 §6, added by ADR-083).
+    /// Filled at vault open, cleared on root switch, written by `set_setting`
+    /// for vault-scoped keys — the vault-tier mirror of the `config` cache.
+    /// Read through [`AppState::effective_setting`]; never a snapshot field.
+    pub vault_settings:
+        RwLock<std::collections::HashMap<String, serde_json::Value>>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
     /// Pre-encoded binary flat tree keyed by generation (ADR-054).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
@@ -213,6 +219,51 @@ impl AppState {
             .ok_or(AppError::NoVault)
     }
 
+    /// Replace the vault-tier cache wholesale (vault open / root switch).
+    pub fn load_vault_settings_cache(
+        &self,
+        map: std::collections::HashMap<String, serde_json::Value>,
+    ) {
+        *self.vault_settings.write() = map;
+    }
+
+    /// Drop the vault-tier cache (root switch / no vault).
+    pub fn clear_vault_settings_cache(&self) {
+        self.vault_settings.write().clear();
+    }
+
+    /// Cache a single vault-tier write from `set_setting`.
+    pub fn sync_vault_settings_cache(&self, key: String, value: serde_json::Value) {
+        self.vault_settings.write().insert(key, value);
+    }
+
+    /// Effective value for `key`: vault tier first, then app tier.
+    ///
+    /// One seam for every Rust settings reader (assets placement, template
+    /// listing, autosave lints, rename-with-note) so a vault-scoped key can
+    /// never be silently taken from the app tier.
+    #[must_use]
+    pub fn effective_setting(&self, key: &str) -> Option<serde_json::Value> {
+        if let Some(value) = self.vault_settings.read().get(key) {
+            return Some(value.clone());
+        }
+        self.config.read().settings.get(key).cloned()
+    }
+
+    /// Merged settings map: app tier overlaid with the vault tier.
+    ///
+    /// For callers that consume a whole map (`Settings::from_map` in the
+    /// attachment branch, template listing, lint options). Vault tier wins
+    /// per key, matching [`AppState::effective_setting`].
+    #[must_use]
+    pub fn effective_settings_map(&self) -> std::collections::HashMap<String, serde_json::Value> {
+        let config = self.config.read();
+        let vault = self.vault_settings.read();
+        let mut merged = config.settings.clone();
+        merged.extend(vault.iter().map(|(k, v)| (k.clone(), v.clone())));
+        merged
+    }
+
     /// Return the active vault root path, if a vault is open.
     pub fn vault_path(&self) -> Option<PathBuf> {
         self.session.read().as_ref().map(|s| s.path.clone())
@@ -236,7 +287,9 @@ impl AppState {
 
     pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), AppError> {
         if let Some(session) = self.session.read().as_ref() {
-            session.install_workspace_db()
+            let settings = session.install_workspace_db()?;
+            self.load_vault_settings_cache(settings);
+            Ok(())
         } else {
             Err(AppError::NoVault)
         }
@@ -411,6 +464,7 @@ impl Default for AppState {
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
+            vault_settings: RwLock::new(std::collections::HashMap::new()),
             config: RwLock::new(crate::config::AppConfig::default()),
         }
     }

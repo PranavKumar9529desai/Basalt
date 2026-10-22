@@ -69,6 +69,12 @@ impl From<crate::core::workspace::WorkspaceDbError> for AppError {
     }
 }
 
+impl From<crate::core::workspace::VaultSettingsError> for AppError {
+    fn from(e: crate::core::workspace::VaultSettingsError) -> Self {
+        AppError::Workspace(e.to_string())
+    }
+}
+
 impl From<basalt_types::path_utils::PathError> for AppError {
     fn from(e: basalt_types::path_utils::PathError) -> Self {
         AppError::Validation(e.to_string())

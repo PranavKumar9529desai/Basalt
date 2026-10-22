@@ -100,8 +100,9 @@ pub async fn set_vault(
         root.clone(),
         token.clone(),
     ));
-    if let Err(error) = new_session.install_workspace_db() {
-        eprintln!("[workspace] database unavailable: {error}");
+    match new_session.install_workspace_db() {
+        Ok(settings) => state.load_vault_settings_cache(settings),
+        Err(error) => eprintln!("[workspace] database unavailable: {error}"),
     }
 
     // 2. Disarm previous session's watcher so no stale file-change events emit
@@ -154,7 +155,7 @@ pub async fn set_vault(
         // `warm_switch_from_cache` already loaded the vault, published the
         // tree bytes, prewarmed suggestions and installed search.
         Some(Some((note_count, known_mtimes, tree))) => {
-            let settings = state.config.read().settings.clone();
+            let settings = state.effective_settings_map();
             let workspace = state
                 .current_workspace_db()
                 .and_then(|db| db.load_snapshot_or_recover().ok())
@@ -221,7 +222,7 @@ pub async fn set_vault(
             // feed silently no-op'ing into it.
             *new_session.search.write() = None;
 
-            let settings = state.config.read().settings.clone();
+            let settings = state.effective_settings_map();
             let workspace = state
                 .current_workspace_db()
                 .and_then(|db| db.load_snapshot_or_recover().ok())

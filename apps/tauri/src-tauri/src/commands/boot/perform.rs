@@ -59,6 +59,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         None => {
             *state.session.write() = None;
             state.clear_workspace_db();
+            state.clear_vault_settings_cache();
             // No loader lane exists for a no-vault boot, so the pipeline
             // settles the stage itself (ADR-054): readiness = this result.
             let result = BootResult {
@@ -66,7 +67,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 note_count: 0,
                 status: "no_vault".into(),
                 tree: Vec::new(),
-                settings: config.settings,
+                settings: state.effective_settings_map(),
                 workspace: Default::default(),
                 timings,
                 indexing: false,
@@ -87,13 +88,14 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let root = PathBuf::from(&vault_path);
     if !root.is_dir() {
         *state.session.write() = None;
+        state.clear_vault_settings_cache();
         // Same no-loader-lane settle as the config branch above.
         let result = BootResult {
             vault_path: None,
             note_count: 0,
             status: "no_vault".into(),
             tree: Vec::new(),
-            settings: config.settings,
+            settings: state.effective_settings_map(),
             workspace: Default::default(),
             timings,
             indexing: false,
@@ -104,8 +106,9 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
 
     let session = Arc::new(crate::core::session::VaultSession::new(root, token.clone()));
     let t = Instant::now();
-    if let Err(error) = session.install_workspace_db() {
-        eprintln!("[workspace] database unavailable: {error}");
+    match session.install_workspace_db() {
+        Ok(settings) => state.load_vault_settings_cache(settings),
+        Err(error) => eprintln!("[workspace] database unavailable: {error}"),
     }
     phase(&mut timings, "rust:workspace_db_open", t);
 
@@ -191,7 +194,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             note_count: note_count as usize,
             status: "loaded_cache".into(),
             tree: Vec::new(),
-            settings: config.settings,
+            settings: state.effective_settings_map(),
             workspace,
             timings,
             indexing: false,
@@ -221,7 +224,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             note_count: 0,
             status: "cold_boot".into(),
             tree: Vec::new(),
-            settings: config.settings,
+            settings: state.effective_settings_map(),
             workspace,
             timings,
             indexing: true,

@@ -38,6 +38,8 @@ const DEFAULTS = {
   themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
   /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
+  /** Folder where pasted/dropped attachments are stored, vault-relative. */
+  attachmentFolder: "_attachments" as string,
   fileAssociations: {} as Record<string, string>,
   fileSortOrder: "name-asc" as FileSortOrder,
   autoRevealActiveFile: false as boolean,

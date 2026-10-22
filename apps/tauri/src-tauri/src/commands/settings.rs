@@ -3,6 +3,46 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::error::AppResult;
 
+/// Which persistence tier owns a setting (ADR-030 §6, ADR-083 §2.1).
+///
+/// Declared once per key; `set_setting` routes by it, the settings UI labels
+/// rows with it, and the Obsidian importer targets by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingScope {
+    App,
+    Vault,
+}
+
+impl SettingScope {
+    /// The tier that declares `key`. App-level: appearance, language, updates —
+    /// everything ADR-030 §6 lists under Tier 1. Everything Obsidian keeps
+    /// inside the vault is `Vault`.
+    #[must_use]
+    pub fn of_key(key: &str) -> Self {
+        if APP_SCOPED_KEYS.contains(&key) {
+            Self::App
+        } else {
+            Self::Vault
+        }
+    }
+}
+
+pub(super) const APP_SCOPED_KEYS: &[&str] = &[
+    "theme",
+    "themeTransitionShape",
+    "accentColor",
+    "fontFamily",
+    "textFontFamily",
+    "monospaceFontFamily",
+    "fontSize",
+    "zoomLevel",
+    "language",
+    "autoUpdates",
+    "earlyAccess",
+];
+
+/// Write a setting into the tier its key declares.
 #[tauri::command]
 pub fn set_setting(
     key: String,
@@ -10,14 +50,35 @@ pub fn set_setting(
     state: State<AppState>,
     app: tauri::AppHandle,
 ) -> AppResult<()> {
-    let config_to_persist = {
-        let mut guard = state.config.write();
-        guard.settings.insert(key, value);
-        guard.clone()
-    };
-    // Flush to disk OUTSIDE the write lock so readers are never blocked by filesystem I/O
-    crate::config::save_config(&app, &config_to_persist);
+    set_setting_impl(&key, value, &state, &app)?;
     Ok(())
+}
+
+/// Testable core: route by scope, write, flush the touched tier.
+pub(super) fn set_setting_impl(
+    key: &str,
+    value: serde_json::Value,
+    state: &AppState,
+    app: &tauri::AppHandle,
+) -> AppResult<()> {
+    match SettingScope::of_key(key) {
+        SettingScope::App => {
+            let config_to_persist = {
+                let mut guard = state.config.write();
+                guard.settings.insert(key.to_owned(), value);
+                guard.clone()
+            };
+            // Flush to disk OUTSIDE the write lock so readers are never blocked by filesystem I/O
+            crate::config::save_config(app, &config_to_persist);
+            Ok(())
+        }
+        SettingScope::Vault => {
+            let db = state.current_workspace_db().ok_or(crate::error::AppError::NoVault)?;
+            db.set_vault_setting(key, &value)?;
+            state.sync_vault_settings_cache(key.to_owned(), value);
+            Ok(())
+        }
+    }
 }
 
 #[cfg(test)]

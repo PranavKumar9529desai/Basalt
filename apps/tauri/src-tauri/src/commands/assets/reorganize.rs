@@ -22,8 +22,8 @@ use super::ReorganizeResult;
 pub fn reorganize_assets(
     state: State<AppState>,
 ) -> AppResult<ReorganizeResult> {
-    let config = state.config.read();
-    reorganize_assets_impl(state.inner(), &config.settings)
+    let settings = state.effective_settings_map();
+    reorganize_assets_impl(state.inner(), &settings)
 }
 
 /// Testable core of `reorganize_assets`. `settings` mirrors `config.settings`
