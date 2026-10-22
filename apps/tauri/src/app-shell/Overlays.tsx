@@ -24,9 +24,9 @@ import {
   PluginNoticeContainer,
   PluginPromptDialog,
 } from "../features/plugins";
-import { IndexingProgressToast, useVaultModalStore, useIndexingProgress } from "../features/vault";
+import { IndexingProgressToast, useIndexingStore, useVaultModalStore } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
-import { mergeImportedSettings } from "../shared/session/mergeImportedSettings";
+import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider, useAppContext } from "../shared";
@@ -189,7 +189,9 @@ export function Overlays({
     void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
   const { refreshTree } = useAppContext();
-  const indexing = useIndexingProgress();
+  const indexingSettled = useIndexingStore(
+    (state) => !state.isIndexing || state.isComplete,
+  );
   const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
   const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
   const closeFileRecovery = useCallback((open: boolean) => {
@@ -290,10 +292,8 @@ export function Overlays({
       <ObsidianImportPrompt
         vaultPath={vaultPath}
         ready={vaultPath !== undefined}
-        bootIndexing={indexing.isIndexing && !indexing.isComplete}
-        indexing={indexing.isIndexing}
-        indexingComplete={indexing.isComplete}
-        onApplied={mergeImportedSettings}
+        indexingSettled={indexingSettled}
+        onApplied={(report) => mergeSettings(report.applied)}
       />
       <PluginNoticeContainer />
       <PluginModalDialog />

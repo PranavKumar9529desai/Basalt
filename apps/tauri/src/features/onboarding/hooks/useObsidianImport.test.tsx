@@ -36,9 +36,7 @@ describe("useObsidianImport", () => {
         initialProps: {
           vaultPath: "/vault",
           ready: true,
-          bootIndexing: true,
-          indexing: true,
-          indexingComplete: false,
+          indexingSettled: false,
           onApplied,
         },
       },
@@ -49,9 +47,7 @@ describe("useObsidianImport", () => {
     rerender({
       vaultPath: "/vault",
       ready: true,
-      bootIndexing: true,
-      indexing: true,
-      indexingComplete: true,
+      indexingSettled: true,
       onApplied,
     });
 
@@ -67,9 +63,7 @@ describe("useObsidianImport", () => {
         initialProps: {
           vaultPath: "/vault",
           ready: true,
-          bootIndexing: false,
-          indexing: false,
-          indexingComplete: false,
+          indexingSettled: true,
           onApplied,
         },
       },
@@ -79,9 +73,7 @@ describe("useObsidianImport", () => {
     rerender({
       vaultPath: "/vault",
       ready: true,
-      bootIndexing: false,
-      indexing: false,
-      indexingComplete: true,
+      indexingSettled: true,
       onApplied,
     });
     await act(async () => Promise.resolve());

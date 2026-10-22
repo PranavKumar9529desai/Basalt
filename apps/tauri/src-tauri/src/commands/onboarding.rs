@@ -204,8 +204,8 @@ fn read_obsidian_files(vault_root: &Path) -> AppResult<ObsidianFiles> {
         let metadata = match std::fs::symlink_metadata(&candidate) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                eprintln!("[onboarding] cannot inspect .obsidian/{name}: {error}");
+            Err(_) => {
+                files.unreadable.push(name.to_string());
                 continue;
             }
         };
@@ -216,16 +216,28 @@ fn read_obsidian_files(vault_root: &Path) -> AppResult<ObsidianFiles> {
         let canonical = basalt_types::path_utils::canonicalize(&candidate)
             .map_err(AppError::InvalidVaultPath)?;
         super::common::ensure_inside_vault(&canonical, &vault_root)?;
-        let file = std::fs::File::open(&canonical)
-            .map_err(|error| AppError::Io(format!("failed to open .obsidian/{name}: {error}")))?;
+        let file = match std::fs::File::open(&canonical) {
+            Ok(file) => file,
+            Err(_) => {
+                files.unreadable.push(name.to_string());
+                continue;
+            }
+        };
         let mut bytes = Vec::with_capacity(MAX_FILE_BYTES.min(metadata.len() as usize));
-        file.take((MAX_FILE_BYTES + 1) as u64)
+        match file
+            .take((MAX_FILE_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
-            .map_err(|error| AppError::Io(format!("failed to read .obsidian/{name}: {error}")))?;
+        {
+            Ok(_) => {}
+            Err(_) => {
+                files.unreadable.push(name.to_string());
+                continue;
+            }
+        }
         match insert_file(&mut files, name, bytes) {
             Ok(()) => {}
             Err(FileError::TooLarge(_)) => {
-                eprintln!("[onboarding] .obsidian/{name} exceeds the 1 MiB import limit");
+                files.unreadable.push(name.to_string());
             }
         }
     }
@@ -250,8 +262,7 @@ fn apply_plan_impl(
         });
     }
 
-    let previous_record = load_record_optional(db)?;
-    let mut record = previous_record.clone().unwrap_or_default();
+    let mut record = load_record_optional(db)?.unwrap_or_default();
     let mut app_values = HashMap::new();
     let mut vault_values = HashMap::new();
     for entry in ready {
@@ -275,14 +286,12 @@ fn apply_plan_impl(
     }
     record.dismissed = false;
     record.applied_at = Some(unix_now());
-    save_record(db, &record)?;
 
     let previous_config = state.config.read().clone();
     let mut next_config = previous_config.clone();
     next_config.settings.extend(app_values.clone());
     if !app_values.is_empty() {
         if let Err(error) = save_config(&next_config) {
-            restore_record(db, previous_record.as_ref());
             return Err(AppError::Io(format!("failed to persist imported app settings: {error}")));
         }
     }
@@ -290,13 +299,11 @@ fn apply_plan_impl(
         if let Err(error) = db.set_vault_settings(&vault_values) {
             if !app_values.is_empty() {
                 if let Err(rollback) = save_config(&previous_config) {
-                    restore_record(db, previous_record.as_ref());
                     return Err(AppError::Io(format!(
                         "vault settings write failed ({error}); app settings rollback failed ({rollback})"
                     )));
                 }
             }
-            restore_record(db, previous_record.as_ref());
             return Err(AppError::Workspace(error.to_string()));
         }
     }
@@ -306,6 +313,7 @@ fn apply_plan_impl(
     for (key, value) in &vault_values {
         state.sync_vault_settings_cache(key.clone(), value.clone());
     }
+    save_record(db, &record)?;
     let applied = app_values.into_iter().chain(vault_values).collect();
     Ok(AppliedReport {
         applied,
@@ -368,7 +376,6 @@ fn revert_import_impl(
         remaining.remove(key);
     }
     state.load_vault_settings_cache(remaining);
-    record.dismissed = true;
     record.applied_at = None;
     record.applied_keys.clear();
     save_record(db, &record)?;
@@ -415,18 +422,6 @@ fn save_record(db: &WorkspaceDb, record: &ImportRecord) -> AppResult<()> {
         .map_err(|error| AppError::Workspace(error.to_string()))?;
     db.save_onboarding_state(RECORD_KEY, &value)
         .map_err(|error| AppError::Workspace(error.to_string()))
-}
-
-fn restore_record(db: &WorkspaceDb, previous: Option<&ImportRecord>) {
-    let result = match previous {
-        Some(record) => save_record(db, record),
-        None => db
-            .remove_onboarding_state(RECORD_KEY)
-            .map_err(|error| AppError::Workspace(error.to_string())),
-    };
-    if let Err(error) = result {
-        eprintln!("[onboarding] failed to restore import record after failed write: {error}");
-    }
 }
 
 fn unix_now() -> u64 {
@@ -488,6 +483,39 @@ mod tests {
         assert!(revert.removed.is_empty());
         assert_eq!(revert.preserved, vec!["templateFolder"]);
         assert_eq!(db.load_vault_settings().unwrap().get("templateFolder"), Some(&serde_json::json!("My templates")));
+    }
+    #[test]
+    fn failed_write_leaves_no_applied_record() {
+        let (directory, db) = make_db();
+        let state = state_for(&db, directory.path());
+        let app_plan = Plan {
+            entries: vec![PlanEntry {
+                source: "appearance.json".into(),
+                key: "accentColor".into(),
+                value: Some(serde_json::json!("#ff0000")),
+                scope: SettingScope::App,
+                status: EntryStatus::Ready,
+                reason: None,
+            }],
+            counts: PlanCounts { app_settings: 1, vault_settings: 0, conflicts: 0, skipped: 0 },
+        };
+        let result = apply_plan_impl(&state, &db, &app_plan, |_| {
+            Err("disk full".to_string())
+        });
+        assert!(result.is_err());
+        assert!(load_record_optional(&db).expect("record read").is_none());
+    }
+
+    #[test]
+    fn revert_preserves_pre_apply_dismissed_state() {
+        let (directory, db) = make_db();
+        let state = state_for(&db, directory.path());
+        apply_plan_impl(&state, &db, &ready_plan(), |_| Ok(())).expect("apply");
+        let revert = revert_import_impl(&state, &db, |_| Ok(())).expect("revert");
+        assert_eq!(revert.removed, vec!["templateFolder"]);
+        let record = load_record_optional(&db).expect("record read").expect("record");
+        assert!(!record.dismissed);
+        assert!(record.applied_at.is_none());
     }
 
     #[test]

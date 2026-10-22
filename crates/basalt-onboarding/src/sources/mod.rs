@@ -42,12 +42,25 @@ impl Candidate {
 
 pub(crate) fn candidates(files: &ObsidianFiles, fonts: &[String]) -> Vec<Candidate> {
     let mut out = Vec::new();
+    for name in &files.unreadable {
+        out.push(Candidate::skip(name, "", "could not read file", SettingScope::Vault));
+    }
     appearance::append(files, fonts, &mut out);
     app::append(files, &mut out);
     attachments::append(files, &mut out);
     daily_notes::append(files, &mut out);
     templates::append(files, &mut out);
     core_plugins::append(files, &mut out);
+    for name in ["community-plugins.json", "hotkeys.json", "graph.json"] {
+        if files.files.contains_key(name) {
+            out.push(Candidate::skip(
+                name,
+                name.trim_end_matches(".json"),
+                "no Basalt equivalent",
+                SettingScope::Vault,
+            ));
+        }
+    }
     out
 }
 

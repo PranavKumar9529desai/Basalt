@@ -1,8 +1,10 @@
 import { commandService } from "@workspace/commands";
 import { invoke } from "@tauri-apps/api/core";
 import { resetSettings } from "../../features/settings";
-import { requestObsidianImport } from "../../features/onboarding/store";
-import type { ObsidianImportStatus } from "../../features/onboarding/types";
+import {
+  requestObsidianImport,
+  type ObsidianImportStatus,
+} from "../../features/onboarding";
 
 commandService.registerCommand("onboarding:import-obsidian", () => {
   void requestObsidianImport(true);

@@ -180,6 +180,18 @@
     "icon": "IconSettings"
   },
   {
+    "id": "onboarding:import-obsidian",
+    "name": "Import Obsidian Settings",
+    "category": "App",
+    "icon": "IconSettings"
+  },
+  {
+    "id": "onboarding:revert-obsidian-import",
+    "name": "Revert Obsidian Settings Import",
+    "category": "App",
+    "icon": "IconSettings"
+  },
+  {
     "id": "dev:editor-benchmark",
     "name": "Run Editor Typing Benchmark",
     "category": "App",

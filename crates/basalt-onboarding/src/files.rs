@@ -7,6 +7,9 @@ pub const OBSIDIAN_FILES: &[&str] = &[
     "daily-notes.json",
     "templates.json",
     "core-plugins.json",
+    "community-plugins.json",
+    "hotkeys.json",
+    "graph.json",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

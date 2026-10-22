@@ -81,6 +81,7 @@ mod tests {
     fn parse(source: &str, fonts: &[String]) -> Vec<Candidate> {
         let files = ObsidianFiles {
             files: HashMap::from([("appearance.json".into(), source.as_bytes().to_vec())]),
+            unreadable: Vec::new(),
         };
         let mut out = Vec::new();
         append(&files, fonts, &mut out);

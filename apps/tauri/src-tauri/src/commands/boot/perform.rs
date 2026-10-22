@@ -89,6 +89,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let root = PathBuf::from(&vault_path);
     if !root.is_dir() {
         *state.session.write() = None;
+        state.clear_vault_settings_cache();
         // Same no-loader-lane settle as the config branch above.
         let result = BootResult {
             vault_path: None,
@@ -96,7 +97,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             status: "no_vault".into(),
             tree: Vec::new(),
             settings: config.settings,
-            vault_settings: state.vault_settings.read().clone(),
+            vault_settings: Default::default(),
             workspace: Default::default(),
             timings,
             indexing: false,

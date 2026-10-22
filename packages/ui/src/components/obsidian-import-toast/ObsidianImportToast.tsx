@@ -1,11 +1,13 @@
 import { Button } from "@workspace/ui/components/ui/button";
-import { Checkbox } from "@workspace/ui/components/ui/checkbox";
+import { CheckboxRoot } from "@workspace/ui/components/ui/checkbox";
 import { cn } from "@workspace/ui/lib/utils";
 
 export interface ObsidianImportToastProps {
   appSettings: number;
   vaultSettings: number;
   conflicts: number;
+  readyKeys: string[];
+  conflictKeys: string[];
   dontAskAgain: boolean;
   busy?: boolean;
   error?: string | null;
@@ -20,6 +22,8 @@ export function ObsidianImportToast({
   appSettings,
   vaultSettings,
   conflicts,
+  readyKeys,
+  conflictKeys,
   dontAskAgain,
   busy = false,
   error,
@@ -50,19 +54,27 @@ export function ObsidianImportToast({
       <p className="mt-1 text-[11px] text-[var(--sat-text-muted)]">
         {appSettings} app-wide · {vaultSettings} for this vault
       </p>
+      {readyKeys.length > 0 ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-[var(--sat-text-secondary)]">
+          Will apply: {readyKeys.join(", ")}
+        </p>
+      ) : null}
+      {conflictKeys.length > 0 ? (
+        <p className="mt-1 text-[11px] leading-relaxed text-[var(--sat-text-muted)]">
+          Keeps yours: {conflictKeys.join(", ")}
+        </p>
+      ) : null}
 
       <label
         htmlFor="obsidian-import-dont-ask-again"
         className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--sat-text-secondary)]"
       >
-        <Checkbox.Root
+        <CheckboxRoot
           id="obsidian-import-dont-ask-again"
           checked={dontAskAgain}
           disabled={busy}
-          onCheckedChange={(checked) => onDontAskAgainChange(checked === true)}
-        >
-          <Checkbox.Indicator />
-        </Checkbox.Root>
+          onCheckedChange={(checked: boolean) => onDontAskAgainChange(checked)}
+        />
         Don’t ask again for this vault
       </label>
 

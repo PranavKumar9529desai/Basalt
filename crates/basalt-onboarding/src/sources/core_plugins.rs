@@ -26,6 +26,15 @@ pub(super) fn append(files: &ObsidianFiles, out: &mut Vec<Candidate>) {
         ));
         return;
     };
+    let malformed = enabled.iter().filter(|item| !item.is_string()).count();
+    if malformed > 0 {
+        out.push(Candidate::skip(
+            "core-plugins.json",
+            "enabledPlugins",
+            "ignored non-string plugin entries",
+            SettingScope::Vault,
+        ));
+    }
     let enabled: std::collections::HashSet<&str> = enabled.iter().filter_map(Value::as_str).collect();
     let native: serde_json::Map<String, Value> = PLUGIN_IDS
         .iter()
@@ -51,6 +60,7 @@ mod tests {
                 "core-plugins.json".into(),
                 br#"["canvas","daily-notes","community-plugin"]"#.to_vec(),
             )]),
+            unreadable: Vec::new(),
         };
         let mut entries = Vec::new();
         append(&files, &mut entries);
@@ -65,5 +75,20 @@ mod tests {
                 "templates": false
             }))
         );
+    }
+
+    #[test]
+    fn malformed_entries_are_skipped_with_reason() {
+        let files = ObsidianFiles {
+            files: HashMap::from([(
+                "core-plugins.json".into(),
+                br#"["canvas",42]"#.to_vec(),
+            )]),
+            unreadable: Vec::new(),
+        };
+        let mut entries = Vec::new();
+        append(&files, &mut entries);
+        assert!(entries.iter().any(|entry| entry.value.is_none() && entry.reason.is_some()));
+        assert!(entries.iter().any(|entry| entry.value.is_some()));
     }
 }

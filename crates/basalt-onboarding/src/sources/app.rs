@@ -68,6 +68,7 @@ mod tests {
                 "app.json".into(),
                 br#"{"useMarkdownLinks":true,"newLinkFormat":"relative"}"#.to_vec(),
             )]),
+            unreadable: Vec::new(),
         };
         let mut entries = Vec::new();
         append(&files, &mut entries);

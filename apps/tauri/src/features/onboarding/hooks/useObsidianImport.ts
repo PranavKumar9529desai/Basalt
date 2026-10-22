@@ -10,21 +10,17 @@ import type { AppliedSettingsReport } from "../types";
 export interface UseObsidianImportOptions {
   vaultPath: string | undefined;
   ready: boolean;
-  bootIndexing: boolean;
-  indexing: boolean;
-  indexingComplete: boolean;
+  indexingSettled: boolean;
   onApplied: (report: AppliedSettingsReport) => void;
 }
-
 export function useObsidianImport({
   vaultPath,
   ready,
-  bootIndexing,
-  indexing,
-  indexingComplete,
+  indexingSettled,
   onApplied,
 }: UseObsidianImportOptions) {
   const attemptedVault = useRef<string | null>(null);
+  const requestId = useRef(0);
   const status = useOnboardingStore((state) => state.status);
   const busy = useOnboardingStore((state) => state.busy);
   const error = useOnboardingStore((state) => state.error);
@@ -32,16 +28,23 @@ export function useObsidianImport({
 
   useEffect(() => {
     attemptedVault.current = null;
+    requestId.current += 1;
     useOnboardingStore.getState().setStatus(null);
     useOnboardingStore.getState().setDontAskAgain(false);
   }, [vaultPath]);
 
   useEffect(() => {
     if (!vaultPath || !ready || attemptedVault.current === vaultPath) return;
-    if ((bootIndexing || indexing) && !indexingComplete) return;
+    if (!indexingSettled) return;
     attemptedVault.current = vaultPath;
-    void requestObsidianImport(false, vaultPath);
-  }, [vaultPath, ready, bootIndexing, indexing, indexingComplete]);
+    const current = ++requestId.current;
+    void requestObsidianImport(false, vaultPath).then((result) => {
+      if (requestId.current !== current) {
+        useOnboardingStore.getState().setStatus(null);
+      }
+      return result;
+    });
+  }, [vaultPath, ready, indexingSettled]);
 
   const apply = useCallback(() => {
     void applyObsidianImport(onApplied);

@@ -68,6 +68,7 @@ mod tests {
     fn files(contents: &str) -> ObsidianFiles {
         ObsidianFiles {
             files: HashMap::from([("app.json".into(), contents.as_bytes().to_vec())]),
+            unreadable: Vec::new(),
         }
     }
 

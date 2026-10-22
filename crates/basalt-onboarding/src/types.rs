@@ -56,4 +56,5 @@ impl Plan {
 #[derive(Debug, Clone, Default)]
 pub struct ObsidianFiles {
     pub files: std::collections::HashMap<String, Vec<u8>>,
+    pub unreadable: Vec<String>,
 }
