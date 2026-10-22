@@ -1,16 +1,16 @@
 //! Token expansion for attachment destinations: turns an Obsidian-style
 //! `${token}` template into a vault-relative directory or filename stem.
 //!
-//! Everything here is pure — no clock, no IO, no config reads — so every rule
-//! is unit-testable without a vault. `now` is a parameter for that reason.
+//! Pure — no clock, no IO, no config reads. `resolve`/`resolve_at` are the only
+//! entry points; everything here is an implementation detail of them.
 
 use chrono::{DateTime, Datelike, Local, Timelike};
 use std::borrow::Cow;
 use std::path::Path;
 
-use basalt_vault::asset_index::infer_file_type_by_ext;
-
-use super::infer::strip_ext_from_name;
+use crate::asset_index::infer_file_type_by_ext;
+#[cfg(test)]
+use super::Request;
 
 pub(crate) const DEFAULT_ATTACHMENT_DATE_FORMAT: &str = "YYYYMMDD";
 
@@ -28,9 +28,27 @@ pub(crate) struct NamingContext<'a> {
     pub now: DateTime<Local>,
 }
 
+impl<'a> NamingContext<'a> {
+    #[cfg(test)]
+    pub fn from_request(
+        req: &Request<'a>,
+        attachment_folder: &'a str,
+        now: DateTime<Local>,
+    ) -> Self {
+        NamingContext {
+            note_path: req.note_path,
+            original_name: req.original_name,
+            extension: req.extension,
+            md5: req.md5,
+            attachment_folder,
+            now,
+        }
+    }
+}
+
 /// Expand every `${token}` in `template`. Unknown tokens, a lone `$`, and an
 /// unterminated `${` are copied through verbatim.
-pub(crate) fn expand(template: &str, ctx: &NamingContext<'_>, date_format: &str) -> String {
+pub(super) fn expand(template: &str, ctx: &NamingContext<'_>, date_format: &str) -> String {
     let mut out = String::with_capacity(template.len());
     let mut i = 0;
     while i < template.len() {
@@ -96,7 +114,7 @@ fn note_stem(note_path: &str) -> &str {
 /// other character is copied through unchanged. Mirrors the TypeScript
 /// formatter in `features/templates/lib/date-format.ts`, restricted to tokens
 /// that make sense in a filename (no month or weekday names).
-pub(crate) fn format_date(now: DateTime<Local>, format: &str) -> String {
+pub(super) fn format_date(now: DateTime<Local>, format: &str) -> String {
     // Longest-first so `YYYY` wins over `YY` and `MM` over `M`.
     const TOKENS: [&str; 13] = [
         "YYYY", "SSS", "YY", "MM", "DD", "HH", "mm", "ss", "M", "D", "H", "m", "s",
@@ -153,12 +171,26 @@ fn push_date_token(out: &mut String, now: DateTime<Local>, token: &str) {
 
 /// `by_type` folder for an extension, using the one classifier the asset index
 /// already stores on every asset.
-pub(crate) fn type_dir(extension: &str) -> &'static str {
+pub(super) fn type_dir(extension: &str) -> &'static str {
     infer_file_type_by_ext(extension).dir_name()
 }
 
+
+/// Strip the file extension from a name, if present and known.
+fn strip_ext_from_name(name: &str) -> &str {
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(name);
+    if stem.len() == name.len() {
+        name
+    } else {
+        stem
+    }
+}
+
 /// Extension of a file name without the dot (`"bin"` when it has none).
-pub(crate) fn extension_of(file_name: &str) -> &str {
+pub fn extension_of(file_name: &str) -> &str {
     std::path::Path::new(file_name)
         .extension()
         .and_then(|e| e.to_str())
@@ -166,7 +198,7 @@ pub(crate) fn extension_of(file_name: &str) -> &str {
 }
 
 /// Make a string safe as a single path segment on every target OS.
-pub(crate) fn sanitize_segment(segment: &str) -> String {
+pub(super) fn sanitize_segment(segment: &str) -> String {
     const REPLACED: [char; 9] = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
     // Windows reserves these names regardless of extension ("con.png" fails to
     // create on `C:`), and a trailing `-` from illegal-char replacement reads
@@ -199,7 +231,7 @@ pub(crate) fn sanitize_segment(segment: &str) -> String {
 
 /// Normalise a directory template: drop empty segments, rejoin with `/`.
 /// A `..` segment survives so the caller can reject the escape.
-pub(crate) fn join_segments(dir_template_expanded: &str) -> String {
+pub(super) fn join_segments(dir_template_expanded: &str) -> String {
     dir_template_expanded
         .split('/')
         .filter(|segment| !segment.is_empty())
@@ -207,11 +239,9 @@ pub(crate) fn join_segments(dir_template_expanded: &str) -> String {
         .join("/")
 }
 
-
-
 /// Normalise an absolute or vault-relative path to a forward-slash path that
 /// is relative to `vault_root` (a `Cow` keeps the borrow when nothing changes).
-pub(crate) fn vault_relative_path<'a>(vault_root: &Path, path: &'a str) -> Cow<'a, str> {
+pub fn vault_relative_path<'a>(vault_root: &Path, path: &'a str) -> Cow<'a, str> {
     match Path::new(path).strip_prefix(vault_root) {
         Ok(relative) => Cow::Owned(relative.to_string_lossy().replace('\\', "/")),
         Err(_) => Cow::Borrowed(path),
@@ -220,18 +250,20 @@ pub(crate) fn vault_relative_path<'a>(vault_root: &Path, path: &'a str) -> Cow<'
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use chrono::TimeZone;
+    use super::*;
 
     fn ctx<'a>(note_path: Option<&'a str>, original_name: &'a str) -> NamingContext<'a> {
-        NamingContext {
-            note_path,
-            original_name,
-            extension: "png",
-            md5: "9f2c1d",
-            attachment_folder: "_attachments",
-            now: Local.with_ymd_and_hms(2026, 10, 21, 13, 5, 9).unwrap(),
-        }
+        NamingContext::from_request(
+            &Request {
+                note_path,
+                original_name,
+                extension: "png",
+                md5: "9f2c1d",
+            },
+            "_attachments",
+            Local.with_ymd_and_hms(2026, 10, 21, 13, 5, 9).unwrap(),
+        )
     }
 
     #[test]

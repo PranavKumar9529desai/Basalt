@@ -3,7 +3,7 @@ use std::path::Path;
 use tauri::State;
 
 use crate::app_state::AppState;
-use crate::commands::assets::{AttachmentSettings, SaveAttachmentResult};
+use crate::commands::assets::{SaveAttachmentResult, Settings};
 use crate::error::{AppError, AppResult};
 
 use super::pipeline::{read_external, save_attachment_impl};
@@ -39,7 +39,7 @@ pub fn save_attachment(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let settings = AttachmentSettings::from_map(&state.config.read().settings);
+    let settings = Settings::from_map(&state.config.read().settings);
     // Pinned RGBA pixels (plugin path) are re-encoded to PNG before the save
     // pipeline sees them, so naming/dedup/ext inference operate on a real file.
     let data = match rgba {
@@ -87,7 +87,7 @@ pub fn copy_attachment_from_path(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let settings = AttachmentSettings::from_map(&state.config.read().settings);
+    let settings = Settings::from_map(&state.config.read().settings);
 
     let (name, data) = read_external(&source_path)?;
     save_attachment_impl(

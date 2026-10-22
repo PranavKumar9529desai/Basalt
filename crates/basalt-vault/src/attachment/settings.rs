@@ -1,51 +1,80 @@
-//! One typed attachment policy shared by every path that moves bytes into the
-//! vault: save, bulk reorganize, and rename-follow. Placement knowledge lives
-//! here only; callers read the resolved [`Target`] instead of re-deriving
-//! folder and name rules from raw settings.
+//! Typed attachment rules: what a pasted, dropped, or renamed file is called
+//! and where it lands. One module owns every placement decision; callers pass
+//! a [`Request`] to [`resolve`] and get a [`Placement`] back.
+//!
+//! Pure: no clock, no IO, no config reads. The caller supplies `now`; tests use
+//! [`resolve_at`] with a fixed timestamp.
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Local};
 use serde_json::Value;
-
-use crate::error::{AppError, AppResult};
+use thiserror::Error;
 
 use super::naming::{
     expand, join_segments, sanitize_segment, NamingContext, DEFAULT_ATTACHMENT_DATE_FORMAT,
 };
 
+/// What can go wrong while turning a [`Request`] into a [`Placement`].
+#[derive(Debug, Error)]
+pub enum PlacementError {
+    /// The path template resolved outside the vault (a `..` walk, a Windows
+    /// drive path, or a UNC share).
+    #[error("attachment path escapes vault: {0}")]
+    EscapesVault(String),
+}
+
+/// One placement question: a file, optionally owned by a note.
+#[derive(Debug)]
+pub struct Request<'a> {
+    /// Vault-relative, forward slashes. `None` = no owning note.
+    pub note_path: Option<&'a str>,
+    /// Name as delivered, extension optional.
+    pub original_name: &'a str,
+    /// Resolved extension, no dot. Drives override selection, not the name —
+    /// the actual file keeps the caller's extension.
+    pub extension: &'a str,
+    /// Content hash, used only by the `${md5}` token.
+    pub md5: &'a str,
+}
+
 /// The effective placement rules for one note (or for one excluded extension).
 #[derive(Debug, Clone)]
-pub(crate) struct AttachmentPolicy {
-    pub path_template: String,
-    pub name_template: String,
-    pub date_format: String,
+struct AttachmentPolicy {
+    path_template: String,
+    name_template: String,
+    date_format: String,
 }
 
 /// Every policy the settings map can produce, precomputed so `for_note` only
 /// ever hands out borrowed references.
-pub(crate) struct AttachmentSettings {
+#[derive(Debug)]
+pub struct Settings {
     /// `attachmentFolder`, also the value of `${attachmentfolder}`.
     pub folder: String,
-    pub global: AttachmentPolicy,
+    global: AttachmentPolicy,
     /// Keyed by normalised note/folder path, sorted deepest first.
-    pub overrides: Vec<(String, AttachmentPolicy)>,
+    overrides: Vec<(String, AttachmentPolicy)>,
     /// Normalised folder prefixes that skip overrides.
-    pub exclude_paths: Vec<String>,
+    exclude_paths: Vec<String>,
     /// Lowercase extensions saved under their original name.
-    pub exclude_extensions: Vec<String>,
+    exclude_extensions: Vec<String>,
     /// Policy for an excluded extension: global path, original name.
-    pub excluded_extension: AttachmentPolicy,
+    excluded_extension: AttachmentPolicy,
 }
 
 /// A resolved destination: vault-relative directory (may be empty) + file stem.
-#[derive(Debug)]
-pub(crate) struct Target {
+/// `dir` carries no leading slash and no `..` segment; `stem` is sanitised and
+/// never empty. Joining `dir` under the vault root and appending the caller's
+/// extension is always safe.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Placement {
     pub dir: String,
     pub stem: String,
 }
 
-impl AttachmentSettings {
-    pub(crate) fn from_map(settings: &HashMap<String, Value>) -> Self {
+impl Settings {
+    pub fn from_map(settings: &HashMap<String, Value>) -> Self {
         let get_str = |key: &str| {
             settings
                 .get(key)
@@ -122,11 +151,18 @@ impl AttachmentSettings {
         }
     }
 
-    /// Effective policy for a note path and the resolved extension.
+    /// Whether the effective path template for this note/extension references
+    /// a `${date…}` token. The caller needs this before resolving: date-filed
+    /// assets keep their own mtime instead of the current clock.
+    pub fn uses_date_template(&self, note_path: Option<&str>, extension: &str) -> bool {
+        self.for_note(note_path, extension)
+            .path_template
+            .contains("${date")
+    }
     ///
     /// Precedence: excluded extension → excluded path → exact note override →
     /// deepest ancestor folder override → global.
-    pub(crate) fn for_note(&self, note_path: Option<&str>, extension: &str) -> &AttachmentPolicy {
+    fn for_note(&self, note_path: Option<&str>, extension: &str) -> &AttachmentPolicy {
         let ext = extension.trim_start_matches('.').to_ascii_lowercase();
         if self.exclude_extensions.contains(&ext) {
             return &self.excluded_extension;
@@ -156,21 +192,36 @@ impl AttachmentSettings {
     }
 }
 
-/// Expand a policy's templates into a concrete destination.
-pub(crate) fn resolve(policy: &AttachmentPolicy, ctx: &NamingContext<'_>) -> AppResult<Target> {
+/// Turn a [`Request`] into a [`Placement`] using the current clock.
+pub fn resolve(settings: &Settings, req: &Request<'_>) -> Result<Placement, PlacementError> {
+    resolve_at(settings, req, Local::now())
+}
+
+/// [`resolve`] with an explicit timestamp — the test seam.
+pub fn resolve_at(
+    settings: &Settings,
+    req: &Request<'_>,
+    now: DateTime<Local>,
+) -> Result<Placement, PlacementError> {
+    let policy = settings.for_note(req.note_path, req.extension);
+    let ctx = NamingContext {
+        note_path: req.note_path,
+        original_name: req.original_name,
+        extension: req.extension,
+        md5: req.md5,
+        attachment_folder: &settings.folder,
+        now,
+    };
     // `join_segments` drops the empty first segment, so a template of
     // `${notepath}/x` with no owning note (`""`) resolves to `x`, not `/x`.
-    let dir = join_segments(&expand(&policy.path_template, ctx, &policy.date_format));
+    let dir = join_segments(&expand(&policy.path_template, &ctx, &policy.date_format));
     if escapes_vault(&dir) {
-        return Err(AppError::Validation(format!(
-            "attachment path escapes vault: {}",
-            policy.path_template
-        )));
+        return Err(PlacementError::EscapesVault(policy.path_template.clone()));
     }
     // `sanitize_segment` maps an empty expansion to "attachment", so the stem
     // is always usable.
-    let stem = sanitize_segment(&expand(&policy.name_template, ctx, &policy.date_format));
-    Ok(Target { dir, stem })
+    let stem = sanitize_segment(&expand(&policy.name_template, &ctx, &policy.date_format));
+    Ok(Placement { dir, stem })
 }
 
 /// A joined directory would escape `vault_root.join(dir)` only as a `..` walk,
@@ -256,7 +307,7 @@ fn path_has_prefix(path: &str, prefix: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Local, TimeZone};
+    use chrono::TimeZone;
 
     fn map(pairs: &[(&str, Value)]) -> HashMap<String, Value> {
         pairs
@@ -265,15 +316,21 @@ mod tests {
             .collect()
     }
 
-    fn ctx<'a>(note_path: Option<&'a str>) -> NamingContext<'a> {
-        NamingContext {
+    fn now() -> DateTime<Local> {
+        Local.with_ymd_and_hms(2026, 10, 21, 13, 5, 9).unwrap()
+    }
+
+    fn req<'a>(note_path: Option<&'a str>, extension: &'a str) -> Request<'a> {
+        Request {
             note_path,
             original_name: "photo.png",
-            extension: "png",
+            extension,
             md5: "abc123",
-            attachment_folder: "_attachments",
-            now: Local.with_ymd_and_hms(2026, 10, 21, 13, 5, 9).unwrap(),
         }
+    }
+
+    fn placed(settings: &Settings, note_path: Option<&str>, extension: &str) -> Placement {
+        resolve_at(settings, &req(note_path, extension), now()).unwrap()
     }
 
     #[test]
@@ -290,9 +347,8 @@ mod tests {
         ];
         for (organization, expected) in cases {
             let settings =
-                AttachmentSettings::from_map(&map(&[("attachmentOrganization", organization.into())]));
-            let policy = settings.for_note(Some("projects/report.md"), "png");
-            let target = resolve(policy, &ctx(Some("projects/report.md"))).unwrap();
+                Settings::from_map(&map(&[("attachmentOrganization", organization.into())]));
+            let target = placed(&settings, Some("projects/report.md"), "png");
             assert_eq!(target.dir, expected, "organization {organization}");
             assert_eq!(target.stem, "photo", "organization {organization}");
         }
@@ -306,31 +362,33 @@ mod tests {
             ("{date}-{original_name}", "20261021-photo"),
         ];
         for (naming, expected) in cases {
-            let settings = AttachmentSettings::from_map(&map(&[("attachmentNaming", naming.into())]));
-            let policy = settings.for_note(Some("projects/report.md"), "png");
-            let target = resolve(policy, &ctx(Some("projects/report.md"))).unwrap();
+            let settings = Settings::from_map(&map(&[("attachmentNaming", naming.into())]));
+            let target = placed(&settings, Some("projects/report.md"), "png");
             assert_eq!(target.stem, expected, "naming {naming}");
         }
     }
 
     #[test]
     fn explicit_templates_win_over_legacy_keys() {
-        let settings = AttachmentSettings::from_map(&map(&[
+        let settings = Settings::from_map(&map(&[
             ("attachmentOrganization", "flat".into()),
             ("attachmentNaming", "{original_name}".into()),
             ("attachmentPathTemplate", "${notepath}".into()),
             ("attachmentNameTemplate", "${notename}-${date}".into()),
             ("attachmentDateFormat", "YYYY-MM-DD".into()),
         ]));
-        let policy = settings.for_note(Some("projects/report.md"), "png");
-        assert_eq!(policy.path_template, "${notepath}");
-        assert_eq!(policy.name_template, "${notename}-${date}");
-        assert_eq!(policy.date_format, "YYYY-MM-DD");
+        let global = settings.for_note(Some("projects/report.md"), "png");
+        assert_eq!(global.path_template, "${notepath}");
+        assert_eq!(global.name_template, "${notename}-${date}");
+        assert_eq!(global.date_format, "YYYY-MM-DD");
+        let target = placed(&settings, Some("projects/report.md"), "png");
+        assert_eq!(target.dir, "projects");
+        assert_eq!(target.stem, "report-2026-10-21");
     }
 
     #[test]
     fn overrides_inherit_absent_fields_and_apply_by_depth() {
-        let settings = AttachmentSettings::from_map(&map(&[
+        let settings = Settings::from_map(&map(&[
             ("attachmentPathTemplate", "${attachmentfolder}".into()),
             ("attachmentNameTemplate", "${originalname}".into()),
             (
@@ -343,37 +401,29 @@ mod tests {
             ),
         ]));
 
-        let global = settings.for_note(None, "png");
-        assert_eq!(global.path_template, "${attachmentfolder}");
+        assert_eq!(placed(&settings, None, "png").dir, "_attachments");
 
-        let exact = settings.for_note(Some("projects/report.md"), "png");
-        assert_eq!(
-            exact.path_template, "${attachmentfolder}",
-            "exact override inherits the global path template"
-        );
-        assert_eq!(exact.name_template, "IMG-${date}");
+        let exact = placed(&settings, Some("projects/report.md"), "png");
+        assert_eq!(exact.dir, "_attachments",
+            "exact override inherits the global path template");
+        assert_eq!(exact.stem, "IMG-20261021");
 
-        let folder = settings.for_note(Some("projects/other.md"), "png");
-        assert_eq!(folder.path_template, "${notepath}");
-        assert_eq!(folder.name_template, "${originalname}");
+        let folder = placed(&settings, Some("projects/other.md"), "png");
+        assert_eq!(folder.dir, "projects");
+        assert_eq!(folder.stem, "photo");
 
-        let deeper = settings.for_note(Some("projects/deep/x.md"), "png");
-        assert_eq!(
-            deeper.name_template, "DEEP-${date}",
-            "deepest ancestor wins over the shallower folder"
-        );
-        assert_eq!(
-            deeper.path_template, "${attachmentfolder}",
-            "an override inherits unspecified fields from the global policy"
-        );
+        let deeper = placed(&settings, Some("projects/deep/x.md"), "png");
+        assert_eq!(deeper.stem, "DEEP-20261021",
+            "deepest ancestor wins over the shallower folder");
+        assert_eq!(deeper.dir, "_attachments",
+            "an override inherits unspecified fields from the global policy");
 
-        let outside = settings.for_note(Some("notes/x.md"), "png");
-        assert_eq!(outside.path_template, "${attachmentfolder}");
+        assert_eq!(placed(&settings, Some("notes/x.md"), "png").dir, "_attachments");
     }
 
     #[test]
     fn excluded_paths_and_extensions_beat_overrides() {
-        let settings = AttachmentSettings::from_map(&map(&[
+        let settings = Settings::from_map(&map(&[
             ("attachmentPathTemplate", "${notepath}".into()),
             (
                 "attachmentOverrides",
@@ -383,46 +433,49 @@ mod tests {
             ("attachmentExcludeExtensions", serde_json::json!([".Png"])),
         ]));
 
-        let excluded_path = settings.for_note(Some("projects/report.md"), "pdf");
-        assert_eq!(excluded_path.name_template, "${originalname}");
+        let excluded_path = placed(&settings, Some("projects/report.md"), "pdf");
+        assert_eq!(excluded_path.stem, "photo");
 
-        let excluded_ext = settings.for_note(Some("projects/report.md"), "png");
-        assert_eq!(excluded_ext.name_template, "${originalname}");
-        assert_eq!(excluded_ext.path_template, "${notepath}");
+        let excluded_ext = placed(&settings, Some("projects/report.md"), "png");
+        assert_eq!(excluded_ext.stem, "photo");
+        assert_eq!(excluded_ext.dir, "projects");
 
         // Sibling folder sharing a name prefix is not excluded.
-        let not_excluded = settings.for_note(Some("projects2/report.md"), "pdf");
-        assert_eq!(not_excluded.name_template, "${originalname}");
+        let not_excluded = placed(&settings, Some("projects2/report.md"), "pdf");
+        assert_eq!(not_excluded.stem, "photo");
     }
 
     #[test]
     fn resolve_rejects_escaping_paths_and_sanitises_stems() {
-        let settings = AttachmentSettings::from_map(&map(&[
+        let settings = Settings::from_map(&map(&[
             ("attachmentPathTemplate", "../outside".into()),
             ("attachmentNameTemplate", "a/b".into()),
         ]));
-        let policy = settings.for_note(None, "png");
-        let err = resolve(policy, &ctx(None)).unwrap_err();
+        let err = resolve_at(&settings, &req(None, "png"), now()).unwrap_err();
         assert!(err.to_string().contains("escapes vault"), "{err}");
 
-        let ok = AttachmentSettings::from_map(&map(&[
+        let ok = Settings::from_map(&map(&[
             ("attachmentPathTemplate", "a//b/".into()),
             ("attachmentNameTemplate", "a/b".into()),
         ]));
-        let target = resolve(ok.for_note(None, "png"), &ctx(None)).unwrap();
+        let target = resolve_at(&ok, &req(None, "png"), now()).unwrap();
         assert_eq!(target.dir, "a/b");
         assert_eq!(target.stem, "a-b");
     }
 
     #[test]
     fn resolve_rejects_windows_absolute_directories() {
-        let settings = AttachmentSettings::from_map(&map(&[(
+        let settings = Settings::from_map(&map(&[(
             "attachmentPathTemplate",
             "${notepath}".into(),
         )]));
 
-        let err = resolve(settings.for_note(None, "png"), &ctx(Some("C:/vault/notes/report.md")))
-            .unwrap_err();
+        let err = resolve_at(
+            &settings,
+            &req(Some("C:/vault/notes/report.md"), "png"),
+            now(),
+        )
+        .unwrap_err();
         assert!(
             err.to_string().contains("escapes vault"),
             "a drive-absolute template must not resolve outside the vault: {err}"
@@ -430,9 +483,12 @@ mod tests {
 
         // A Unix-absolute note path is vault-relative once joined (vault paths
         // carry no leading slash), so it stays inside the vault.
-        let target =
-            resolve(settings.for_note(None, "png"), &ctx(Some("/tmp/vault/notes/report.md")))
-                .unwrap();
+        let target = resolve_at(
+            &settings,
+            &req(Some("/tmp/vault/notes/report.md"), "png"),
+            now(),
+        )
+        .unwrap();
         assert_eq!(target.dir, "tmp/vault/notes");
     }
 }

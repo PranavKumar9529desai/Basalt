@@ -20,12 +20,12 @@ use pipeline::{read_external, save_attachment_impl};
 mod tests {
     use super::*;
 
-    use crate::commands::assets::AttachmentSettings;
+    use basalt_vault::attachment::Settings;
     use crate::commands::common::tests::temp_vault;
 
     /// Build settings from legacy keys — the same shape the settings UI has
     /// always written, which also exercises the legacy template mapping.
-    fn legacy(organization: &str, naming: &str) -> AttachmentSettings {
+    fn legacy(organization: &str, naming: &str) -> Settings {
         let map = [
             ("attachmentOrganization", organization),
             ("attachmentNaming", naming),
@@ -33,15 +33,15 @@ mod tests {
         .into_iter()
         .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
         .collect();
-        AttachmentSettings::from_map(&map)
+        Settings::from_map(&map)
     }
 
-    fn with_path_template(pairs: &[(&str, &str)]) -> AttachmentSettings {
+    fn with_path_template(pairs: &[(&str, &str)]) -> Settings {
         let map = pairs
             .iter()
             .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
             .collect();
-        AttachmentSettings::from_map(&map)
+        Settings::from_map(&map)
     }
 
     #[test]

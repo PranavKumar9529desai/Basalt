@@ -9,11 +9,9 @@ use tauri::State;
 use crate::app_state::AppState;
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
-
-use super::naming::NamingContext;
-use super::policy::resolve;
 use super::save::file_mtime_date;
-use super::{extension_of, vault_relative_path, AttachmentSettings, ReorganizeResult};
+use super::{extension_of, vault_relative_path, ReorganizeResult};
+use basalt_vault::attachment::{resolve_at, Placement, Request, Settings};
 
 /// Bulk-reorganize all existing attachments according to the active attachment
 /// policy.
@@ -36,7 +34,7 @@ fn reorganize_assets_impl(
 ) -> AppResult<ReorganizeResult> {
     use basalt_vault::asset_index::AssetInfo;
 
-    let settings = AttachmentSettings::from_map(settings);
+    let settings = Settings::from_map(settings);
     let session = state.session()?;
     let vault_root = session.path.clone();
 
@@ -57,25 +55,22 @@ fn reorganize_assets_impl(
     for asset in &all_assets {
         let ext = extension_of(&asset.file_name);
         let note_path = owning_note(&asset.embeds_by, &vault_root);
-        let policy = settings.for_note(note_path.as_deref(), ext);
 
         // `by_date` keeps filing assets by their own mtime; every other policy
         // resolves against the clock.
-        let now = if policy.path_template.contains("${date") {
+        let now = if settings.uses_date_template(note_path.as_deref(), ext) {
             mtime_midnight(&vault_root.join(&asset.path))
         } else {
             Local::now()
         };
-        let ctx = NamingContext {
+        let req = Request {
             note_path: note_path.as_deref(),
             original_name: &asset.file_name,
             extension: ext,
             md5: &asset.content_hash,
-            attachment_folder: &settings.folder,
-            now,
         };
-        let mut target = resolve(policy, &ctx)?;
-
+        let mut target: Placement = resolve_at(&settings, &req, now)
+            .map_err(|e| AppError::Validation(e.to_string()))?;
         // Keep an already-correct name, including a `-N` collision suffix, so
         // repeated runs do not renumber filed attachments.
         let current_stem = file_stem(&asset.file_name);

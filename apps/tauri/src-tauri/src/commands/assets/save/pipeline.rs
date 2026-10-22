@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::app_state::AppState;
 use crate::commands::assets::infer::{infer_ext_from_data, infer_ext_from_name};
 use crate::commands::assets::{
-    resolve, AttachmentSettings, NamingContext, SaveAttachmentResult,
+    Request, SaveAttachmentResult, Settings, resolve_at,
 };
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
@@ -31,7 +31,7 @@ pub(crate) fn save_attachment_impl(
     name: &str,
     data: &[u8],
     note_path: Option<&str>,
-    settings: &AttachmentSettings,
+    settings: &Settings,
     vault_root: &Path,
     state: &AppState,
 ) -> AppResult<SaveAttachmentResult> {
@@ -46,15 +46,17 @@ pub(crate) fn save_attachment_impl(
         .unwrap_or("bin");
     let content_hash = compute_md5(data);
 
-    let ctx = NamingContext {
-        note_path,
-        original_name: name,
-        extension: ext,
-        md5: &content_hash,
-        attachment_folder: &settings.folder,
-        now: chrono::Local::now(),
-    };
-    let target = resolve(settings.for_note(note_path, ext), &ctx)?;
+    let target = resolve_at(
+        settings,
+        &Request {
+            note_path,
+            original_name: name,
+            extension: ext,
+            md5: &content_hash,
+        },
+        chrono::Local::now(),
+    )
+    .map_err(|e| AppError::Validation(e.to_string()))?;
 
     if let Ok(session) = state.session() {
         let vault = session.vault.read();

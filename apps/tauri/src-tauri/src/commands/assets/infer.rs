@@ -53,16 +53,3 @@ pub(super) fn infer_ext_from_data(data: &[u8]) -> Option<&'static str> {
     }
     None
 }
-
-/// Strip the file extension from a name, if present and known.
-pub(super) fn strip_ext_from_name(name: &str) -> &str {
-    let stem = Path::new(name)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or(name);
-    if stem.len() == name.len() {
-        name
-    } else {
-        stem
-    }
-}

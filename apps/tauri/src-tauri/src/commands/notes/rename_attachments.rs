@@ -7,7 +7,7 @@ use std::path::Path;
 use chrono::Local;
 
 use crate::app_state::AppState;
-use crate::commands::assets::{extension_of, resolve, vault_relative_path, AttachmentSettings, NamingContext};
+use crate::commands::assets::{extension_of, resolve_at, vault_relative_path, Request, Settings};
 use crate::commands::common::{register_self_writes, rollback_self_write};
 use crate::error::AppResult;
 
@@ -33,7 +33,7 @@ pub(super) fn rename_attachments_for_note(
     if !rename_enabled {
         return Ok(());
     }
-    let settings = AttachmentSettings::from_map(raw);
+    let settings = Settings::from_map(raw);
 
     let session = state.session()?;
     let vault_root = session.path.clone();
@@ -42,6 +42,7 @@ pub(super) fn rename_attachments_for_note(
 
     // Collect assets the old note embeds whose resolved folder moves. The read
     // lock is held only for this scan; filesystem work happens outside it.
+    let now = Local::now();
     let candidates: Vec<(AssetInfo, String)> = {
         let vault = session.vault.read();
         vault
@@ -57,29 +58,30 @@ pub(super) fn rename_attachments_for_note(
             })
             .filter_map(|asset| {
                 let ext = extension_of(&asset.file_name);
-                let now = Local::now();
-                let old_ctx = NamingContext {
-                    note_path: Some(&old_note_rel),
-                    original_name: &asset.file_name,
-                    extension: ext,
-                    md5: &asset.content_hash,
-                    attachment_folder: &settings.folder,
+                let old_dir = resolve_at(
+                    &settings,
+                    &Request {
+                        note_path: Some(&old_note_rel),
+                        original_name: &asset.file_name,
+                        extension: ext,
+                        md5: &asset.content_hash,
+                    },
                     now,
-                };
-                let new_ctx = NamingContext {
-                    note_path: Some(&new_note_rel),
-                    original_name: &asset.file_name,
-                    extension: ext,
-                    md5: &asset.content_hash,
-                    attachment_folder: &settings.folder,
+                )
+                .ok()?
+                .dir;
+                let new_dir = resolve_at(
+                    &settings,
+                    &Request {
+                        note_path: Some(&new_note_rel),
+                        original_name: &asset.file_name,
+                        extension: ext,
+                        md5: &asset.content_hash,
+                    },
                     now,
-                };
-                let old_dir = resolve(settings.for_note(Some(&old_note_rel), ext), &old_ctx)
-                    .ok()?
-                    .dir;
-                let new_dir = resolve(settings.for_note(Some(&new_note_rel), ext), &new_ctx)
-                    .ok()?
-                    .dir;
+                )
+                .ok()?
+                .dir;
                 let parent = Path::new(&asset.path)
                     .parent()
                     .and_then(|p| p.to_str())
