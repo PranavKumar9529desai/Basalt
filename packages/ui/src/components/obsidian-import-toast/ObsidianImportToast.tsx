@@ -1,5 +1,5 @@
 import { Button } from "@workspace/ui/components/ui/button";
-import { CheckboxRoot } from "@workspace/ui/components/ui/checkbox";
+import { CheckboxIndicator, CheckboxRoot } from "@workspace/ui/components/ui/checkbox";
 import { cn } from "@workspace/ui/lib/utils";
 
 export interface ObsidianImportToastProps {
@@ -74,7 +74,9 @@ export function ObsidianImportToast({
           checked={dontAskAgain}
           disabled={busy}
           onCheckedChange={(checked: boolean) => onDontAskAgainChange(checked)}
-        />
+        >
+          <CheckboxIndicator />
+        </CheckboxRoot>
         Don’t ask again for this vault
       </label>
 

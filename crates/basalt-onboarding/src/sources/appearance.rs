@@ -38,7 +38,10 @@ pub(super) fn append(files: &ObsidianFiles, fonts: &[String], out: &mut Vec<Cand
         let family = value.as_str().and_then(first_family);
         match family {
             Some(family) if fonts.iter().any(|known| known.eq_ignore_ascii_case(family)) => {
-                let family = fonts.iter().find(|known| known.eq_ignore_ascii_case(family)).unwrap();
+                let family = fonts
+                    .iter()
+                    .find(|known| known.eq_ignore_ascii_case(family))
+                    .expect("font matched by any() guard above");
                 out.push(Candidate::new("appearance.json", key, json!(family), SettingScope::App));
             }
             Some(_) => out.push(Candidate::skip("appearance.json", key, "font is not installed", SettingScope::App)),
