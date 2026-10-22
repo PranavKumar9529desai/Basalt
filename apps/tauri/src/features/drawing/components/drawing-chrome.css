@@ -26,16 +26,7 @@
  *
  * The canvas itself is transparent (lib/scene.ts); this file only tones the
  * floating chrome, never the drawing surface.
- *
- * The auto-appearing properties panel (`.selected-shape-actions`, both full
- * and compact modes) stays hidden: it pops in on every select/shape-create,
- * shifting focus and committing ~100 DOM nodes per selection. Obsidian parity
- * — no format panel on select. The hamburger menu is a sibling and unaffected.
  */
-.basalt-drawing .excalidraw .selected-shape-actions {
-  display: none;
-}
-
 /*
  * Dark-mode filter kill (Option B backport — see README §dark-mode).
  *
