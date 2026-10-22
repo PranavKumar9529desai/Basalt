@@ -81,7 +81,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
         }
 
         // ── Thematic break ────────────────────────────────────────────────
-        if is_thematic_break(&trimmed) {
+        if is_thematic_break(trimmed) {
             raw_pending.push(line.clone());
             pending_break = true;
             i += 1;
@@ -89,7 +89,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
         }
 
         // ── Heading (lane or archive) ─────────────────────────────────────
-        if let Some(heading_text) = heading_text(&trimmed) {
+        if let Some(heading_text) = heading_text(trimmed) {
             let mut prelude: Vec<String> = std::mem::take(&mut raw_pending);
 
             if board.archive.is_some() {
@@ -138,7 +138,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
         }
 
         // ── Card ──────────────────────────────────────────────────────────
-        if let Some((prefix, check_char)) = parse_card_prefix(&line) {
+        if let Some((prefix, check_char)) = parse_card_prefix(line) {
             pending_break = false;
             let title_raw = line[prefix.len()..].trim_end_matches('\n').to_string();
             let card = Card {
@@ -195,7 +195,7 @@ pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
                         .and_then(card_of_entry_mut)
                 };
                 if let Some(card) = target {
-                    card.lines.extend(raw_pending.drain(..));
+                    card.lines.append(&mut raw_pending);
                     card.lines.push(line.clone());
                     i += 1;
                     continue;

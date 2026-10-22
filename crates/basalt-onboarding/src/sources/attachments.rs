@@ -38,9 +38,7 @@ pub(super) fn append(files: &ObsidianFiles, out: &mut Vec<Candidate>) {
 fn decode(raw: &str) -> Option<(String, &'static str, bool)> {
     let (path, organization, lossy) = if raw.is_empty() {
         ("", "vault_root", false)
-    } else if raw == "./" || raw == "." {
-        ("", "same_folder", false)
-    } else if raw == "$currentFolder" {
+    } else if raw == "./" || raw == "." || raw == "$currentFolder" {
         ("", "same_folder", false)
     } else if let Some(folder) = raw.strip_prefix("$currentFolder/") {
         // Basalt cannot nest under the note's folder: keep the folder, fall

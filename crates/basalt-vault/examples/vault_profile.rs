@@ -30,13 +30,14 @@ fn calculate_markdown_size(path: &Path) -> (u64, usize) {
     let mut total_bytes = 0u64;
     let mut count = 0;
     for entry in ignore::WalkBuilder::new(path).build().flatten() {
-        if entry.file_type().is_some_and(|ft| ft.is_file()) {
-            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("md") {
-                if let Ok(meta) = entry.metadata() {
-                    total_bytes += meta.len();
-                    count += 1;
-                }
-            }
+        if !(entry.file_type().is_some_and(|ft| ft.is_file())
+            && entry.path().extension().and_then(|ext| ext.to_str()) == Some("md"))
+        {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            total_bytes += meta.len();
+            count += 1;
         }
     }
     (total_bytes, count)

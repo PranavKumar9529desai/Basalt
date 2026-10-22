@@ -17,20 +17,20 @@ fn lane_title_wip_parsing() {
 fn card_prefix_variants() {
     assert_eq!(
         parse_card_prefix("- [ ] Buy milk\n"),
-        Some(("- [ ] ".into(), ' '))
+        Some(("- [ ] ", ' '))
     );
     assert_eq!(
         parse_card_prefix("- [x] done\n"),
-        Some(("- [x] ".into(), 'x'))
+        Some(("- [x] ", 'x'))
     );
     assert_eq!(
         parse_card_prefix("* [/] wip\n"),
-        Some(("* [/] ".into(), '/'))
+        Some(("* [/] ", '/'))
     );
-    assert_eq!(parse_card_prefix("- [ ]"), Some(("- [ ]".into(), ' ')));
+    assert_eq!(parse_card_prefix("- [ ]"), Some(("- [ ]", ' ')));
     assert_eq!(
         parse_card_prefix("- [ ]  two spaces\n"),
-        Some(("- [ ] ".into(), ' '))
+        Some(("- [ ] ", ' '))
     );
     assert_eq!(parse_card_prefix("plain text\n"), None);
     assert_eq!(parse_card_prefix("- []\n"), None);
