@@ -252,6 +252,20 @@ pub fn start_fused_indexing(
                     }
                 }
             }
+            // Single install point for every indexing entry point. Without it,
+            // a cold boot (no redb cache) leaves the search slot None: every
+            // feed below is `if let Some(..)`-guarded, so the batch feed is a
+            // silent no-op and both `search_files` and `search_content` fail
+            // with "search index not ready" for the whole session.
+            let index_dir = search_index_dir(&app_handle, &vault_path);
+            if !ensure_search_installed(
+                &search_arc,
+                &index_dir,
+                Path::new(&vault_path),
+                &note_paths,
+            ) {
+                return;
+            }
             if note_paths.is_empty() {
                 if !asset_paths.is_empty() {
                     let mut vault_guard = vault_arc.write();
