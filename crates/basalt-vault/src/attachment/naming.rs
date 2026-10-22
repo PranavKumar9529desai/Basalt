@@ -1,8 +1,8 @@
 //! Token expansion for attachment destinations: turns an Obsidian-style
 //! `${token}` template into a vault-relative directory or filename stem.
 //!
-//! Pure — no clock, no IO, no config reads. `resolve`/`resolve_at` are the only
-//! entry points; everything here is an implementation detail of them.
+//! Pure — no clock, no IO, no config reads. `resolve_at` is the only entry
+//! point; everything here is an implementation detail of it.
 
 use chrono::{DateTime, Datelike, Local, Timelike};
 use std::borrow::Cow;
@@ -90,6 +90,21 @@ fn token_value(body: &str, ctx: &NamingContext<'_>, date_format: &str) -> String
         "attachmentfolder" => ctx.attachment_folder.to_string(),
         _ => format!("${{{body}}}"),
     }
+}
+
+/// Whether `template` references a `${date…}` token. The `${date` prefix scan
+/// matches the `"date"` arm of [`token_value`] above, so the two can never
+/// disagree about what counts as a date reference.
+pub(super) fn template_uses_date(template: &str) -> bool {
+    let mut rest = template;
+    while let Some(start) = rest.find("${date") {
+        let after = &rest[start + "${date".len()..];
+        if after.starts_with(':') || after.starts_with('}') {
+            return true;
+        }
+        rest = after;
+    }
+    false
 }
 
 /// Directory part of a forward-slash vault path (`""` at the vault root).

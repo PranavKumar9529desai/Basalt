@@ -50,7 +50,7 @@ struct AttachmentPolicy {
 #[derive(Debug)]
 pub struct Settings {
     /// `attachmentFolder`, also the value of `${attachmentfolder}`.
-    pub folder: String,
+    folder: String,
     global: AttachmentPolicy,
     /// Keyed by normalised note/folder path, sorted deepest first.
     overrides: Vec<(String, AttachmentPolicy)>,
@@ -154,10 +154,10 @@ impl Settings {
     /// a `${date…}` token. The caller needs this before resolving: date-filed
     /// assets keep their own mtime instead of the current clock.
     pub fn uses_date_template(&self, note_path: Option<&str>, extension: &str) -> bool {
-        self.for_note(note_path, extension)
-            .path_template
-            .contains("${date")
+        crate::attachment::naming::template_uses_date(&self.for_note(note_path, extension).path_template)
     }
+
+    /// Effective policy for a note path and the resolved extension.
     ///
     /// Precedence: excluded extension → excluded path → exact note override →
     /// deepest ancestor folder override → global.
@@ -191,12 +191,9 @@ impl Settings {
     }
 }
 
-/// Turn a [`Request`] into a [`Placement`] using the current clock.
-pub fn resolve(settings: &Settings, req: &Request<'_>) -> Result<Placement, PlacementError> {
-    resolve_at(settings, req, Local::now())
-}
-
-/// [`resolve`] with an explicit timestamp — the test seam.
+/// Turn a [`Request`] into a [`Placement`]. Takes the timestamp explicitly so
+/// this crate stays clock-free (no `Local::now()` in library code); the Tauri
+/// adapter passes `Local::now()`, tests pass a fixed timestamp.
 pub fn resolve_at(
     settings: &Settings,
     req: &Request<'_>,
