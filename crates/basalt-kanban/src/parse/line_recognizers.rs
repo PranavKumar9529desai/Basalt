@@ -26,15 +26,23 @@ pub(crate) fn parse_lane_title(heading_text: &str) -> (String, Option<u32>) {
 /// True when the line is a markdown thematic break (`***`, `---`, `___`,
 /// spaces allowed between markers).
 pub(crate) fn is_thematic_break(trimmed: &str) -> bool {
-    let chars: Vec<char> = trimmed.trim().chars().filter(|c| *c != ' ').collect();
-    if chars.len() < 3 {
-        return false;
+    let mut marker = None;
+    let mut count = 0;
+    for b in trimmed.bytes() {
+        if b == b' ' {
+            continue;
+        }
+        if b != b'*' && b != b'-' && b != b'_' {
+            return false;
+        }
+        match marker {
+            None => marker = Some(b),
+            Some(m) if m == b => {}
+            _ => return false,
+        }
+        count += 1;
     }
-    let marker = chars[0];
-    if marker != '*' && marker != '-' && marker != '_' {
-        return false;
-    }
-    chars.iter().all(|&c| c == marker)
+    count >= 3
 }
 
 /// `Some(text)` when the line is an ATX heading (`#…` followed by a space).
@@ -56,25 +64,23 @@ pub(crate) fn heading_text(trimmed: &str) -> Option<&str> {
 
 /// Recognize a checkbox list item. Returns the verbatim prefix (marker,
 /// `[c]`, and one optional separator space) and the check character.
-pub(crate) fn parse_card_prefix(line: &str) -> Option<(String, char)> {
-    let mut chars = line.chars();
-    let first = chars.next()?;
+pub(crate) fn parse_card_prefix(line: &str) -> Option<(&str, char)> {
+    let mut chars = line.char_indices();
+    let (_, first) = chars.next()?;
     if first != '-' && first != '*' && first != '+' {
         return None;
     }
-    if chars.next()? != ' ' {
+    if chars.next()?.1 != ' ' || chars.next()?.1 != '[' {
         return None;
     }
-    if chars.next()? != '[' {
+    let (_, check_char) = chars.next()?;
+    let (close_idx, close_char) = chars.next()?;
+    if close_char != ']' {
         return None;
     }
-    let check_char = chars.next()?;
-    if chars.next()? != ']' {
-        return None;
+    let mut prefix_end = close_idx + 1;
+    if line.as_bytes().get(prefix_end) == Some(&b' ') {
+        prefix_end += 1;
     }
-    let mut prefix = format!("{first} [{check_char}]");
-    if line.as_bytes().get(prefix.len()) == Some(&b' ') {
-        prefix.push(' ');
-    }
-    Some((prefix, check_char))
+    Some((&line[..prefix_end], check_char))
 }

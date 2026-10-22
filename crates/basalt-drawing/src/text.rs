@@ -1,14 +1,30 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 
-use serde_json::Value;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct ExcalidrawProbe<'a> {
+    #[serde(borrow)]
+    elements: Option<Vec<ExcalidrawElementProbe<'a>>>,
+}
+
+#[derive(Deserialize)]
+struct ExcalidrawElementProbe<'a> {
+    #[serde(borrow)]
+    text: Option<Cow<'a, str>>,
+    #[serde(default)]
+    #[serde(rename = "isDeleted")]
+    is_deleted: bool,
+}
 
 /// Extract non-empty text values from active (non-deleted) text elements in an Excalidraw JSON payload.
 pub fn extract_text_elements_from_json(data_json: &str) -> Vec<String> {
-    let Ok(val) = serde_json::from_str::<Value>(data_json) else {
+    let Ok(probe) = serde_json::from_str::<ExcalidrawProbe>(data_json) else {
         return Vec::new();
     };
 
-    let Some(elements) = val.get("elements").and_then(|e| e.as_array()) else {
+    let Some(elements) = probe.elements else {
         return Vec::new();
     };
 
@@ -16,15 +32,11 @@ pub fn extract_text_elements_from_json(data_json: &str) -> Vec<String> {
     let mut seen = HashSet::new();
 
     for elem in elements {
-        let is_deleted = elem
-            .get("isDeleted")
-            .and_then(|d| d.as_bool())
-            .unwrap_or(false);
-        if is_deleted {
+        if elem.is_deleted {
             continue;
         }
 
-        if let Some(text_str) = elem.get("text").and_then(|t| t.as_str()) {
+        if let Some(text_str) = elem.text {
             for line in text_str.lines() {
                 let trimmed = line.trim();
                 if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {

@@ -11,4 +11,15 @@ pub enum KanbanError {
     ContentAfterArchive,
 }
 
+impl std::fmt::Display for KanbanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnterminatedFrontmatter => write!(f, "unterminated frontmatter"),
+            Self::ContentAfterArchive => write!(f, "content after archive section"),
+        }
+    }
+}
+
+impl std::error::Error for KanbanError {}
+
 pub type KanbanResult<T> = Result<T, KanbanError>;

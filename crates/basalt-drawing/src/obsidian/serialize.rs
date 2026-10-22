@@ -34,10 +34,16 @@ pub fn serialize_obsidian_markdown(data_json: &str, existing: &str) -> String {
 
         // Scan ahead for the fenced scene block under this heading.
         let mut fence_open = None;
+        let mut had_opening_comment = false;
         let mut j = i + 1;
         while j < lines.len() {
             let tj = lines[j].trim();
-            if tj.is_empty() || tj.starts_with("%%") {
+            if tj.is_empty() {
+                j += 1;
+                continue;
+            }
+            if tj == "%%" || tj.starts_with("%%") {
+                had_opening_comment = true;
                 j += 1;
                 continue;
             }
@@ -54,6 +60,9 @@ pub fn serialize_obsidian_markdown(data_json: &str, existing: &str) -> String {
         if let (Some(_), Some(close)) = (fence_open, fence_close) {
             out.push_str(lines[i]);
             out.push('\n');
+            if had_opening_comment {
+                out.push_str("%%\n");
+            }
             out.push_str("```json\n");
             out.push_str(data_json.trim());
             out.push_str("\n```\n");
@@ -74,7 +83,7 @@ pub fn serialize_obsidian_markdown(data_json: &str, existing: &str) -> String {
         }
         out.push_str("## Drawing\n```json\n");
         out.push_str(data_json.trim());
-        out.push_str("\n```\n");
+        out.push_str("\n```\n%%\n");
     }
 
     out
@@ -128,7 +137,7 @@ pub fn create_drawing_file(data_json: &str) -> String {
     out.push_str("\n%%\n");
     out.push_str("## Drawing\n```json\n");
     out.push_str(data_json.trim());
-    out.push_str("\n```\n");
+    out.push_str("\n```\n%%\n");
     out
 }
 
