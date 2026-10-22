@@ -114,6 +114,15 @@ pub async fn set_vault(
     *state.session.write() = Some(new_session.clone());
     update_last_vault(&app, &vault_path);
 
+    // One-time read of the Obsidian attachment plugin's config. Runs before
+    // either boot branch snapshots settings into `BootResult`, and is a no-op
+    // once native templates exist.
+    crate::commands::assets::obsidian_import::import_attachment_management(
+        state.inner(),
+        root.as_path(),
+        &app,
+    );
+
     // (Re-)start the watcher off the command thread so recursive inotify
     // walk does not block the CEF event loop.
     {

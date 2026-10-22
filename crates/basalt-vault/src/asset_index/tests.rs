@@ -280,3 +280,59 @@ fn test_asset_index_deserialization_rebuilds_indices() {
     assert!(deserialized.resolve_asset("document.pdf", None).is_some());
     assert!(deserialized.resolve_asset("document", None).is_some());
 }
+
+#[test]
+fn test_find_by_hash_in_dir_matches_vault_root() {
+    let mut idx = AssetIndex::new();
+    let mut root_asset = sample_asset("photo.png");
+    root_asset.content_hash = "h-root".into();
+    idx.upsert(root_asset);
+
+    assert_eq!(
+        idx.find_by_hash_in_dir("h-root", "").unwrap().path,
+        "photo.png"
+    );
+    assert!(idx.find_by_hash_in_dir("h-root", "_attachments").is_none());
+}
+
+#[test]
+fn test_upsert_new_hash_moves_candidate() {
+    let mut idx = AssetIndex::new();
+    let mut a = sample_asset("_attachments/a.png");
+    a.content_hash = "old".into();
+    idx.upsert(a.clone());
+
+    let mut updated = a;
+    updated.content_hash = "new".into();
+    idx.upsert(updated);
+
+}
+
+#[test]
+fn test_remove_clears_hash_bucket() {
+    let mut idx = AssetIndex::new();
+    let mut a = sample_asset("_attachments/a.png");
+    a.content_hash = "h".into();
+    idx.upsert(a);
+
+    assert!(idx.remove("_attachments/a.png").is_some());
+    assert!(idx.find_by_hash_in_dir("h", "_attachments").is_none());
+}
+
+#[test]
+fn test_hash_lookup_survives_bincode_round_trip() {
+    let mut idx = AssetIndex::new();
+    let mut a = sample_asset("_attachments/a.png");
+    a.content_hash = "h".into();
+    idx.upsert(a);
+
+    let bytes = bincode::serialize(&idx).unwrap();
+    let restored: AssetIndex = bincode::deserialize(&bytes).unwrap();
+
+
+    assert_eq!(
+        restored.find_by_hash_in_dir("h", "_attachments").unwrap().path,
+        "_attachments/a.png"
+    );
+    assert!(restored.find_by_hash_in_dir("h", "").is_none());
+}

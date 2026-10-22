@@ -63,6 +63,12 @@ impl From<std::io::Error> for AppError {
     }
 }
 
+impl From<basalt_vault::attachment::PlacementError> for AppError {
+    fn from(e: basalt_vault::attachment::PlacementError) -> Self {
+        AppError::Validation(e.to_string())
+    }
+}
+
 impl From<crate::core::workspace::WorkspaceDbError> for AppError {
     fn from(e: crate::core::workspace::WorkspaceDbError) -> Self {
         AppError::Workspace(e.to_string())

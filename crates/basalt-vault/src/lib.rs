@@ -1,4 +1,5 @@
 pub mod asset_index;
+pub mod attachment;
 pub mod db;
 pub mod indexer;
 pub mod leaf;

@@ -13,6 +13,7 @@ basalt-kanban = { path = "../basalt-kanban" }
 basalt-calendar = { path = "../basalt-calendar" }
 basalt-doc-text = { path = "../basalt-doc-text" }
 bincode = "1.3"
+chrono = "0.4"
 md5 = "0.7"
 notify = "8.2.0"
 rayon = "1.11"
@@ -34,4 +35,8 @@ tempfile = "3"
 
 [[bench]]
 name = "index_walk"
+harness = false
+
+[[bench]]
+name = "asset_lookup"
 harness = false

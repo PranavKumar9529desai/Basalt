@@ -211,3 +211,75 @@ fn reorganize_note_name_counter_parity() {
     assert!(!root.join("_attachments").join("logo.png").exists());
     assert!(!root.join("_attachments").join("logo2.png").exists());
 }
+
+/// Templates drive both placement and naming: an asset embedded by
+/// `notes/report.md` files into `notes/_attachments/report.png`.
+#[test]
+fn reorganize_follows_path_and_name_templates() {
+    use basalt_vault::asset_index::AssetInfo;
+    use std::collections::HashMap;
+
+    let (root, state) = temp_vault();
+    let note_rel = "notes/report.md";
+    let note_abs = root.join(note_rel);
+    std::fs::create_dir_all(note_abs.parent().unwrap()).unwrap();
+    let content = "![[_attachments/logo.png]]\n";
+    std::fs::write(&note_abs, content).unwrap();
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .add_note(&note_abs.to_string_lossy(), content);
+
+    let attach_dir = root.join("_attachments");
+    std::fs::create_dir_all(&attach_dir).unwrap();
+    std::fs::write(attach_dir.join("logo.png"), [0x89u8]).unwrap();
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .asset_index
+        .upsert(AssetInfo {
+            path: "_attachments/logo.png".into(),
+            file_name: "logo.png".into(),
+            file_type: basalt_vault::asset_index::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 1,
+            content_hash: "hash-template".into(),
+            width: None,
+            height: None,
+            embeds_by: vec![note_rel.to_string()],
+            linked_by: vec![],
+        });
+
+    let settings: HashMap<String, serde_json::Value> = [
+        (
+            "attachmentPathTemplate",
+            "${notepath}/${attachmentfolder}",
+        ),
+        ("attachmentNameTemplate", "${notename}"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+    .collect();
+
+    let res = reorganize_assets_impl(&state, &settings).unwrap();
+    assert_eq!(res.files_moved, 1, "one asset moved");
+
+    let moved = root.join("notes/_attachments/report.png");
+    assert!(moved.exists(), "asset moved to {}", moved.display());
+    assert!(!attach_dir.join("logo.png").exists(), "old asset gone");
+
+    let rewritten = std::fs::read_to_string(&note_abs).unwrap();
+    assert!(
+        rewritten.contains("![[notes/_attachments/report.png]]"),
+        "embed follows the move: {rewritten}"
+    );
+
+    // A second pass must be a no-op: renumbering a filed asset would churn
+    // every embed on every reorganize.
+    let again = reorganize_assets_impl(&state, &settings).unwrap();
+    assert_eq!(again.files_moved, 0, "reorganize is idempotent");
+}

@@ -1,14 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::app_state::AppState;
-use crate::commands::assets::infer::{
-    infer_ext_from_data, infer_ext_from_name, strip_ext_from_name,
+use crate::commands::assets::infer::{infer_ext_from_data, infer_ext_from_name};
+use crate::commands::assets::{
+    Request, SaveAttachmentResult, Settings, resolve_at,
 };
-use crate::commands::assets::SaveAttachmentResult;
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
-
-use super::dates::current_date;
 
 /// Read an OS-delivered external file (`file://` URI or plain path) into a
 /// `(name, bytes)` pair for the shared save pipeline.
@@ -25,32 +23,15 @@ pub(crate) fn read_external(source_path: &str) -> AppResult<(String, Vec<u8>)> {
     Ok((name, data))
 }
 
-/// Read the attachment org policy (`attachmentFolder` / `attachmentOrganization`
-/// / `attachmentNaming`) from user settings so pasted/imported assets share one
-/// code path for placement rules.
-pub(crate) fn attachment_policy(state: &AppState) -> (String, String, String) {
-    let settings = state.effective_settings_map();
-    let get = |key: &str| settings.get(key).and_then(|v| v.as_str());
-    let attachments_dir = get("attachmentFolder").unwrap_or("_attachments");
-    let organization = get("attachmentOrganization").unwrap_or("flat");
-    let naming = get("attachmentNaming").unwrap_or("{original_name}");
-    (
-        attachments_dir.to_string(),
-        organization.to_string(),
-        naming.to_string(),
-    )
-}
-
-/// Shared save pipeline: resolve ext + org subdir + naming, dedup by content
-/// hash, write, and update the asset index. Used by both paste-from-bytes
-/// (`save_attachment`) and paste-from-disk (`copy_attachment_from_path`).
+/// Shared save pipeline: resolve destination through the attachment policy,
+/// dedup by content hash within that destination, write, and update the asset
+/// index. Used by both paste-from-bytes (`save_attachment`) and paste-from-disk
+/// (`copy_attachment_from_path`).
 pub(crate) fn save_attachment_impl(
     name: &str,
     data: &[u8],
     note_path: Option<&str>,
-    attachments_dir: &str,
-    organization: &str,
-    naming: &str,
+    settings: &Settings,
     vault_root: &Path,
     state: &AppState,
 ) -> AppResult<SaveAttachmentResult> {
@@ -63,94 +44,29 @@ pub(crate) fn save_attachment_impl(
     let ext = infer_ext_from_data(data)
         .or_else(|| infer_ext_from_name(name))
         .unwrap_or("bin");
-    let original_stem = strip_ext_from_name(name);
-
-    // Compute organization subdirectory. `vault_root` and `same_folder`
-    // ignore `attachments_dir` entirely (Obsidian's "vault root" /
-    // "same folder as note" attachment locations). `subfolder` mirrors
-    // Obsidian's "subfolder under current folder": the configured attachment
-    // folder is created BESIDE the note (notes/prj/_attachments for
-    // notes/prj/report.md); a note at the vault root falls back to the
-    // global attachment folder.
-    let base_dir = vault_root.join(attachments_dir);
-    let sub_dir = match organization {
-        "vault_root" => vault_root.to_path_buf(),
-        "same_folder" => {
-            let note_dir = note_path
-                .and_then(|p| Path::new(p).parent())
-                .and_then(|s| s.to_str())
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_default();
-            vault_root.join(note_dir)
-        }
-        "subfolder" => {
-            let note_dir = note_path
-                .and_then(|p| Path::new(p).parent())
-                .and_then(|s| s.to_str())
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_default();
-            let note_root = vault_root.join(note_dir);
-            if note_root == vault_root {
-                base_dir.clone()
-            } else {
-                note_root.join(attachments_dir)
-            }
-        }
-        "by_note" => {
-            let note_stem = note_path
-                .and_then(|p| Path::new(p).file_stem())
-                .and_then(|s| s.to_str())
-                .unwrap_or("_unfiled");
-            base_dir.join(note_stem)
-        }
-        "by_type" => {
-            let type_dir = match ext {
-                "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" => "images",
-                "mp3" | "wav" | "flac" | "ogg" | "aac" | "m4a" => "audio",
-                "mp4" | "mov" | "avi" | "webm" | "mkv" => "video",
-                "pdf" | "doc" | "docx" | "xls" | "xlsx" => "documents",
-                _ => "other",
-            };
-            base_dir.join(type_dir)
-        }
-        "by_date" => {
-            let (y, m, _) = current_date();
-            base_dir.join(format!("{y:04}-{m:02}"))
-        }
-        _ => base_dir, // "flat" or unknown
-    };
-
-    std::fs::create_dir_all(&sub_dir)
-        .map_err(|e| AppError::Io(format!("failed to create dir: {e}")))?;
-
-    // Apply naming template.
-    let base_name = match naming {
-        "{note_name}-{n}" => {
-            let note_stem = note_path
-                .and_then(|p| Path::new(p).file_stem())
-                .and_then(|s| s.to_str())
-                .unwrap_or("note");
-            // Counter will be applied in collision loop.
-            note_stem.to_string()
-        }
-        "{date}-{original_name}" => {
-            let (y, m, d) = current_date();
-            format!("{y:04}{m:02}{d:02}-{original_stem}")
-        }
-        _ => original_stem.to_string(), // "{original_name}" or unknown
-    };
-
-    // Content hash for dedup check.
     let content_hash = compute_md5(data);
 
-    // Dedup: check if an asset with this content hash already exists.
+    let target = resolve_at(
+        settings,
+        &Request {
+            note_path,
+            original_name: name,
+            extension: ext,
+            md5: &content_hash,
+        },
+        chrono::Local::now(),
+    )?;
+
     if let Ok(session) = state.session() {
         let vault = session.vault.read();
-        for existing in vault.asset_index.all() {
-            if existing.content_hash == content_hash && !existing.content_hash.is_empty() {
-                // Found a duplicate — return the existing file's path.
+        if let Some(existing) = vault
+            .asset_index
+            .find_by_hash_in_dir(&content_hash, &target.dir)
+        {
+            // The index claims a byte-identical asset here. Only reuse it when
+            // the file still exists on disk — otherwise fall through and write
+            // a fresh copy (the watcher may have missed an external deletion).
+            if vault_root.join(&existing.path).exists() {
                 return Ok(SaveAttachmentResult {
                     path: existing.path.clone(),
                     name: existing.file_name.clone(),
@@ -159,12 +75,16 @@ pub(crate) fn save_attachment_impl(
         }
     }
 
+    let sub_dir = vault_root.join(&target.dir);
+    std::fs::create_dir_all(&sub_dir)
+        .map_err(|e| AppError::Io(format!("failed to create dir: {e}")))?;
+
     // Collision handling: append -1, -2, … until we find a free name.
-    let mut final_name = format!("{base_name}.{ext}");
+    let mut final_name = format!("{}.{ext}", target.stem);
     let mut final_path = sub_dir.join(&final_name);
     let mut counter = 1u32;
     while final_path.exists() {
-        final_name = format!("{base_name}-{counter}.{ext}");
+        final_name = format!("{}-{counter}.{ext}", target.stem);
         final_path = sub_dir.join(&final_name);
         counter += 1;
     }

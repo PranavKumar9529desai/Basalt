@@ -38,7 +38,8 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
   {
     key: "attachmentFolder",
     name: "Attachment folder path",
-    description: "Folder where pasted or dragged attachments are stored.",
+    description:
+      "Folder where pasted or dragged attachments are stored. Ignored while an attachment path template is set.",
     type: "text",
     placeholder: "_attachments",
     keywords: ["attachment", "folder", "paste"],
@@ -46,7 +47,8 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
   {
     key: "attachmentOrganization",
     name: "Attachment organization",
-    description: "How attachments are arranged inside the attachment folder.",
+    description:
+      "How attachments are arranged inside the attachment folder. Ignored while an attachment path template is set.",
     type: "dropdown",
     options: [
       { label: "Flat", value: "flat" },
@@ -58,6 +60,33 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
       { label: "Subfolder under note's folder", value: "subfolder" },
     ],
     keywords: ["attachment", "organization", "folder"],
+  },
+  {
+    key: "attachmentPathTemplate",
+    name: "Attachment path template",
+    description:
+      "Vault-relative folder for new attachments. Tokens: ${notepath}, ${notename}, ${parent}, ${originalname}, ${date}, ${date:FORMAT}, ${md5}, ${extension}, ${filetype}, ${attachmentfolder}.",
+    type: "text",
+    placeholder: "${attachmentfolder}/${notename}",
+    keywords: ["attachment", "template", "folder", "path", "token"],
+  },
+  {
+    key: "attachmentNameTemplate",
+    name: "Attachment name template",
+    description:
+      "File name for new attachments, without extension. Uses the same tokens as the path template; collisions get a -1, -2 suffix.",
+    type: "text",
+    placeholder: "${notename}-${date}",
+    keywords: ["attachment", "template", "name", "filename", "token"],
+  },
+  {
+    key: "attachmentDateFormat",
+    name: "Attachment date format",
+    description:
+      "Format for bare ${date}: YYYY, YY, MM, M, DD, D, HH, H, mm, m, ss, s, SSS, and [literal] escapes.",
+    type: "text",
+    placeholder: "YYYYMMDD",
+    keywords: ["attachment", "template", "date", "format"],
   },
   {
     key: "defaultPasteMode",

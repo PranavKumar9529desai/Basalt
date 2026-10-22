@@ -573,6 +573,7 @@ dependencies = [
  "basalt-parser",
  "basalt-types",
  "bincode",
+ "chrono",
  "criterion",
  "ignore",
  "md5",

@@ -22,16 +22,22 @@ impl FileType {
             Self::Other => "other",
         }
     }
+
+    /// Folder name used by `by_type` attachment placement.
+    pub fn dir_name(&self) -> &'static str {
+        match self {
+            Self::Image => "images",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Document => "documents",
+            Self::Other => "other",
+        }
+    }
 }
 
-/// Infer file type from a filename's extension.
-pub fn infer_file_type(filename: &str) -> FileType {
-    let ext = Path::new(filename)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-    match ext.as_str() {
+/// Classify a bare extension (no dot, any case).
+pub fn infer_file_type_by_ext(ext: &str) -> FileType {
+    match ext.to_ascii_lowercase().as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" | "tiff" | "tif"
         | "heic" | "heif" => FileType::Image,
         "mp4" | "mov" | "avi" | "mkv" | "webm" | "flv" | "wmv" => FileType::Video,
@@ -40,6 +46,15 @@ pub fn infer_file_type(filename: &str) -> FileType {
         | "odt" => FileType::Document,
         _ => FileType::Other,
     }
+}
+
+/// Infer file type from a filename's extension.
+pub fn infer_file_type(filename: &str) -> FileType {
+    let ext = Path::new(filename)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    infer_file_type_by_ext(ext)
 }
 
 /// Infer MIME type from a filename's extension. Returns a static string so the

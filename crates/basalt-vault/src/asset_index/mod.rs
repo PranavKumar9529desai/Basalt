@@ -2,7 +2,7 @@ mod file_type;
 mod hash;
 mod info;
 
-pub use file_type::{infer_file_type, infer_mime_type, FileType};
+pub use file_type::{infer_file_type, infer_file_type_by_ext, infer_mime_type, FileType};
 pub use hash::compute_md5;
 pub use info::{AssetAuditReport, AssetInfo};
 
@@ -27,6 +27,8 @@ pub struct AssetIndex {
     name_lookup: HashMap<String, Vec<String>>,
     /// Lowercase stem -> candidates (canonical paths), sorted by length then path.
     stem_lookup: HashMap<String, Vec<String>>,
+    /// MD5 content hash -> candidates (canonical paths), sorted by length then path.
+    hash_lookup: HashMap<String, Vec<String>>,
     revision: u64,
 }
 
@@ -45,6 +47,7 @@ impl<'de> Deserialize<'de> for AssetIndex {
             path_lookup: HashMap::new(),
             name_lookup: HashMap::new(),
             stem_lookup: HashMap::new(),
+            hash_lookup: HashMap::new(),
             revision: 0,
         };
         idx.rebuild_indices();
@@ -65,13 +68,7 @@ fn remove_candidate(vec: &mut Vec<String>, path: &str) {
 
 impl AssetIndex {
     pub fn new() -> Self {
-        Self {
-            assets: HashMap::new(),
-            path_lookup: HashMap::new(),
-            name_lookup: HashMap::new(),
-            stem_lookup: HashMap::new(),
-            revision: 0,
-        }
+        Self::default()
     }
 
     /// Revision of indexed assets and their graph relationships.
@@ -84,6 +81,7 @@ impl AssetIndex {
         self.path_lookup.clear();
         self.name_lookup.clear();
         self.stem_lookup.clear();
+        self.hash_lookup.clear();
         for (path, info) in &self.assets {
             let path_lower = path.to_ascii_lowercase();
             let name_lower = info.file_name.to_ascii_lowercase();
@@ -92,6 +90,12 @@ impl AssetIndex {
             insert_candidate(self.name_lookup.entry(name_lower).or_default(), path.clone());
             if !stem.is_empty() {
                 insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
+            }
+            if !info.content_hash.is_empty() {
+                insert_candidate(
+                    self.hash_lookup.entry(info.content_hash.clone()).or_default(),
+                    path.clone(),
+                );
             }
         }
     }
@@ -102,6 +106,7 @@ impl AssetIndex {
         let path_lower = path.to_ascii_lowercase();
         let name_lower = info.file_name.to_ascii_lowercase();
         let stem = stem_lower(&info.file_name).unwrap_or_default();
+        let content_hash = info.content_hash.clone();
 
         if let Some(old) = self.assets.get(&path) {
             let old_name_lower = old.file_name.to_ascii_lowercase();
@@ -116,12 +121,26 @@ impl AssetIndex {
                     remove_candidate(c, &path);
                 }
             }
+            if old.content_hash != content_hash && !old.content_hash.is_empty() {
+                if let Some(c) = self.hash_lookup.get_mut(&old.content_hash) {
+                    remove_candidate(c, &path);
+                    if c.is_empty() {
+                        self.hash_lookup.remove(&old.content_hash);
+                    }
+                }
+            }
         }
 
         self.path_lookup.insert(path_lower, path.clone());
         insert_candidate(self.name_lookup.entry(name_lower).or_default(), path.clone());
         if !stem.is_empty() {
             insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
+        }
+        if !content_hash.is_empty() {
+            insert_candidate(
+                self.hash_lookup.entry(content_hash).or_default(),
+                path.clone(),
+            );
         }
 
         self.assets.insert(path, info);
@@ -145,6 +164,14 @@ impl AssetIndex {
                 remove_candidate(c, path);
                 if c.is_empty() {
                     self.stem_lookup.remove(&stem);
+                }
+            }
+            if !info.content_hash.is_empty() {
+                if let Some(c) = self.hash_lookup.get_mut(&info.content_hash) {
+                    remove_candidate(c, path);
+                    if c.is_empty() {
+                        self.hash_lookup.remove(&info.content_hash);
+                    }
                 }
             }
             self.revision = self.revision.wrapping_add(1);
@@ -177,6 +204,25 @@ impl AssetIndex {
     /// Whether the index is empty.
     pub fn is_empty(&self) -> bool {
         self.assets.is_empty()
+    }
+
+    /// First asset with this content hash whose parent directory is `dir`
+    /// (`""` = vault root). Candidates are ordered by path length then path, so
+    /// the shallowest duplicate wins, deterministically.
+    pub fn find_by_hash_in_dir(&self, hash: &str, dir: &str) -> Option<&AssetInfo> {
+        if hash.is_empty() {
+            return None;
+        }
+        let want = dir.trim_matches('/');
+        self.hash_lookup.get(hash)?.iter().find_map(|path| {
+            let parent = Path::new(path)
+                .parent()
+                .and_then(|p| p.to_str())
+                .unwrap_or("");
+            (parent.trim_matches('/') == want)
+                .then(|| self.assets.get(path))
+                .flatten()
+        })
     }
 
     fn register_relationship<F>(&mut self, note_path: &str, targets: &[CompactString], field: F)

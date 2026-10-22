@@ -10,10 +10,15 @@ use crate::error::AppResult;
 use super::common::register_self_writes;
 
 mod infer;
+pub(crate) mod obsidian_import;
 mod reorganize;
-mod save;
+pub(crate) mod save;
 pub use reorganize::reorganize_assets;
 pub use save::{copy_attachment_from_path, save_attachment};
+
+pub(crate) use basalt_vault::attachment::{
+    extension_of, resolve_at, vault_relative_path, Request, Settings,
+};
 
 #[derive(Serialize)]
 /// Result of a bulk asset reorganization.
