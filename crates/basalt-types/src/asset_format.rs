@@ -151,7 +151,10 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
     AssetFormat { ext: "ogv", kind: AssetKind::Video, mime: "video/ogg", surface: Surface::System },
     // `.opus` files are Ogg-encapsulated, and Ogg+Opus decodes in this renderer.
     AssetFormat { ext: "opus", kind: AssetKind::Audio, mime: "audio/ogg", surface: Surface::InApp },
-    AssetFormat { ext: "pdf", kind: AssetKind::Pdf, mime: "application/pdf", surface: Surface::System },
+    // Chromium's PDF viewer (PDFium + the viewer extension) is compiled into the
+    // CEF we ship, so the leaf renders PDFs itself. Chromium's viewer honours the
+    // `#page=N` fragment, which is what Phase 3's search anchors will use.
+    AssetFormat { ext: "pdf", kind: AssetKind::Pdf, mime: "application/pdf", surface: Surface::InApp },
     AssetFormat { ext: "png", kind: AssetKind::Image, mime: "image/png", surface: Surface::InApp },
     AssetFormat { ext: "ppt", kind: AssetKind::Document, mime: "application/vnd.ms-powerpoint", surface: Surface::System },
     AssetFormat {

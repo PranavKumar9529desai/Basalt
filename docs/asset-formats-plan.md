@@ -17,10 +17,16 @@
   "Open in system app" action (`ViewServices.openInSystem`); `resolveAsset` returns
   a URL only for `in-app` formats, so `![[clip.mp4]]` falls back to the embed chip
   instead of a black player, and canvas nodes stop showing dead media frames.
-- **Phase 2 — not started.** Blocked on one smoke test: whether Chromium's PDF
-  viewer triggers for `asset://` (step 1 below). `pdf` stays `system` until then.
+- **Phase 2 — code landed, awaiting eyes on it.** `pdf` is `in-app` in the table
+  and `AssetViewer` renders it in an `<iframe>` (Chromium's built-in PDFium
+  viewer). Landing the code was a prerequisite for the smoke test: with `pdf`
+  at `surface: system`, routing handed the file to the OS before the renderer
+  was ever asked, so an external opener proved nothing about the viewer. If a
+  PDF shows up blank in the leaf, revert the one table row and go to step 1's
+  fallback below — the row is the switch.
 - **Phase 3 — already existed.** `crates/basalt-doc-text/` (pure-Rust
-  `pdf-extract` + ZIP/XML office extraction, 50 MiB cap) is wired into
+  `pdf-extract` + ZIP/XML office extraction, 50 MiB cap; **panic containment
+  still missing** — see §Known gaps) is wired into
   `basalt-vault/src/indexer.rs` and `core/indexing.rs` via `is_searchable_path`
   (ticket T5-omnisearch-pdf). What remains is page-level anchors and surfacing
   truncation — not extraction.
@@ -66,6 +72,27 @@ codec project; `.m4a` is an optional later shim.
 - In-app Office documents.
 - Making `.avi`/`.flv`/`.wmv`/`.mkv` playable ever.
 - Rewriting the save/naming policy (`NATIVE_ATTACHMENT_POLICY_PLAN.md` owns that).
+
+---
+
+## Known gaps (found while implementing Phase 0)
+
+**`pdf-extract` panics are uncontained.** `crates/basalt-doc-text` calls
+`pdf_extract::extract_text_from_mem(bytes).ok()` — `.ok()` maps `Err` to `None`
+and does nothing about unwinding, and upstream's documented posture is that
+malformed input panics (58 panic issues; #125 is titled _"Panic as a feature
+instead"_; #147 is specifically _"panic … when running multithreaded"_). The call
+site runs inside `par_iter()` in `basalt-vault/src/indexer.rs:74`, and there is
+no `catch_unwind` anywhere in the indexing pipeline — so one malformed PDF in a
+25k vault can unwind the whole indexing batch rather than skipping one file.
+
+Fix, independent of Phases 2–3: wrap extraction in
+`catch_unwind(AssertUnwindSafe(...))` at the `basalt-doc-text` boundary, count
+skipped documents, and surface that count instead of silence. The dependency
+choice itself was sound — the ticket's rule was "pure Rust, no system deps,
+permissive license", which `pdfium-render` (per-platform binary in
+`bundle.resources`, AGENTS §9), `mupdf` (AGPL) and `poppler`/Tesseract (system
+binaries) all violate.
 
 ---
 
@@ -133,9 +160,9 @@ codec project; `.m4a` is an optional later shim.
 **Surface table after this phase** (the honest version — this is what the
 implemented table contains):
 
-| Surface  | Extensions                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `in-app` | image: png jpg jpeg jfif gif webp avif svg bmp ico · audio: mp3 wav ogg oga flac opus (Ogg-encapsulated) · video: webm (VP8/VP9/AV1) · pdf (Phase 2) |
+| Surface  | Extensions                                                                                                                                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `in-app` | image: png jpg jpeg jfif gif webp avif svg bmp ico · audio: mp3 wav ogg oga flac opus (Ogg-encapsulated) · video: webm (VP8/VP9/AV1) · pdf (Phase 2)                                               |
 | `system` | image: tiff tif heic heif jxl · video: mp4 m4v mov avi mkv flv wmv ogv 3gp mpeg mpg · audio: m4a aac wma aif aiff · document: doc docx xls xlsx ppt pptx rtf odt odp ods txt csv · everything else |
 
 \* `mp4`/`mov`/`m4a` stay `system` until the codec decision (§Deferred) — claiming them
@@ -173,6 +200,7 @@ today is exactly the bug this plan fixes.
    (`application/pdf`). That is the same condition under which the viewer
    engages in a browser. Remaining unknowns are `Range`/seeking behaviour and
    whether the viewer's toolbar is acceptable inside a leaf.
+
 2. `AssetViewer`: add the `pdf` kind (iframe, `title` = filename) and a toolbar-free
    full-height layout; keep the `openInSystem` escape hatch.
 3. `AssetView.tsx`: remove `kind === "pdf"` from the bail-out.

@@ -75,7 +75,7 @@ export const ASSET_FORMATS: Readonly<Record<string, AssetFormatEntry>> = {
   ogg: { kind: "audio", mime: "audio/ogg", surface: "in-app" },
   ogv: { kind: "video", mime: "video/ogg", surface: "system" },
   opus: { kind: "audio", mime: "audio/ogg", surface: "in-app" },
-  pdf: { kind: "pdf", mime: "application/pdf", surface: "system" },
+  pdf: { kind: "pdf", mime: "application/pdf", surface: "in-app" },
   png: { kind: "image", mime: "image/png", surface: "in-app" },
   ppt: {
     kind: "document",
@@ -126,6 +126,7 @@ export const IN_APP_ASSET_EXTENSIONS: readonly string[] = [
   ".oga",
   ".ogg",
   ".opus",
+  ".pdf",
   ".png",
   ".svg",
   ".wav",

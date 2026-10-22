@@ -13,11 +13,11 @@
 
 Three tables answered "what is this extension" and disagreed with each other:
 
-| Location | Role before |
-|---|---|
-| `crates/basalt-vault/src/asset_index/file_type.rs` | index facts (`FileType`, MIME) |
-| `packages/ui/src/lib/media.ts` | `MEDIA_EXTENSION_GROUPS` → the only list that opened in-app |
-| `apps/tauri/src-tauri/src/commands/assets/infer.rs` | save-side extension inference |
+| Location                                            | Role before                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------- |
+| `crates/basalt-vault/src/asset_index/file_type.rs`  | index facts (`FileType`, MIME)                              |
+| `packages/ui/src/lib/media.ts`                      | `MEDIA_EXTENSION_GROUPS` → the only list that opened in-app |
+| `apps/tauri/src-tauri/src/commands/assets/infer.rs` | save-side extension inference                               |
 
 Measured consequences:
 
@@ -44,9 +44,17 @@ truth. Every extension Basalt recognises is one row of
 without allocating.
 
 - **`AssetKind`** (`image | audio | video | pdf | document | other`) answers
-  *what is it* — icons, grouping, viewer choice.
-- **`Surface`** (`in-app | system`) answers *where does it open*. `system` means
+  _what is it_ — icons, grouping, viewer choice.
+- **`Surface`** (`in-app | system`) answers _where does it open_. `system` means
   the OS default handler, and it is a first-class outcome, not an error.
+- **PDF is `in-app`** because the capability is already in the binary we ship:
+  `libcef.so` contains PDFium and Chromium's viewer extension, this CEF
+  distribution's pack declares the viewer resources (`IDR_PDF_MANIFEST`,
+  `IDR_PDF_INDEX_HTML`, `IDR_PDF_EMBEDDER_HTML`, …), and `tauri-runtime-cef`
+  serves custom schemes through `http://<scheme>.localhost`, i.e. a
+  standard-scheme response with `application/pdf` — the condition Chromium's
+  viewer engages on. The asset leaf mounts an `<iframe>`; no Rust decoder, no
+  bundled binary, nothing to package.
 - The two are **independent**: TIFF is an `image` with surface `system`, MP4 is
   a `video` with surface `system`. Callers must never infer one from the other.
 - **Unlisted extensions default to `Other` / `System`**, so nothing can claim a
@@ -95,9 +103,9 @@ no decoder for `tiff`/`heic`/`jxl`.
 
 ## Alternatives rejected
 
-| Alternative | Why not |
-|---|---|
-| Keep three tables, patch each | Triples the edit cost per format and leaves the drift bug class alive |
-| Read the table over IPC at boot | Violates the `packages/ui` "no Tauri" rule and adds a boot dependency to a pure lookup |
-| Claim everything Obsidian supports | Copies another app's engine capabilities onto ours; produces the dead-player bug |
-| Build codec-enabled CEF now | 150 GB / 2–4 h per platform plus an AVC/AAC licensing decision — deferred, not rejected |
+| Alternative                        | Why not                                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| Keep three tables, patch each      | Triples the edit cost per format and leaves the drift bug class alive                   |
+| Read the table over IPC at boot    | Violates the `packages/ui` "no Tauri" rule and adds a boot dependency to a pure lookup  |
+| Claim everything Obsidian supports | Copies another app's engine capabilities onto ours; produces the dead-player bug        |
+| Build codec-enabled CEF now        | 150 GB / 2–4 h per platform plus an AVC/AAC licensing decision — deferred, not rejected |

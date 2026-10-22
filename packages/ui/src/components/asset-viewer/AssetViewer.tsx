@@ -16,6 +16,7 @@ const RENDERABLE: Record<string, true> = {
   image: true,
   audio: true,
   video: true,
+  pdf: true,
 };
 
 export function AssetViewer({
@@ -51,6 +52,17 @@ export function AssetViewer({
           src={url}
           alt={name}
           onError={onError}
+        />
+      ) : kind === "pdf" ? (
+        // Chromium's built-in PDF viewer renders this: PDFium and the viewer
+        // extension are both inside the CEF we ship (ADR-084). No `sandbox`
+        // attribute — the viewer is an extension-host page and a sandboxed
+        // frame would never load it. The viewport fragment (`#page=N`) is how
+        // search results will open at a page (Phase 3).
+        <iframe
+          className="h-full w-full border-0 bg-white"
+          src={url}
+          title={name}
         />
       ) : kind === "audio" ? (
         // Vault media has no sidecar caption files; captions are not available.
