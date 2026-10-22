@@ -197,7 +197,7 @@ exactly as `dql` does.
 
 ### Phase 1 — ADR + grammar + package deps (this commit)
 
-- Write this ADR to `docs/adr/032-mermaid-math-rendering.md`
+- Write this ADR to `docs/adr/editor/032-mermaid-math-rendering.md`
 - Update `AGENTS.md` status table
 - Add `katex ^0.16.x`, `mermaid ^11.x`, `@types/katex` to
   `packages/editor/package.json`
@@ -334,7 +334,7 @@ exceptions from crashing the widget.
 | `packages/editor/src/editor.ts`                       | **MODIFY** | Register both specs in `commonBlockWidgetExtensions()`                                                      |
 | `packages/editor/src/index.ts`                        | **MODIFY** | Export new symbols                                                                                          |
 | `packages/editor/package.json`                        | **MODIFY** | Add `katex`, `mermaid`, `@types/katex`                                                                      |
-| `docs/adr/032-mermaid-math-rendering.md`              | **NEW**    | This document                                                                                               |
+| `docs/adr/editor/032-mermaid-math-rendering.md`              | **NEW**    | This document                                                                                               |
 | `AGENTS.md`                                           | **MODIFY** | Status table row for Mermaid + Math                                                                         |
 
 **No Rust files. No IPC commands. No `apps/tauri` feature/shared changes.**

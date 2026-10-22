@@ -5,7 +5,7 @@
 **Status:** Accepted (2026-08-29), Extended by ADR-052 (2026-10-06)
 **Date:** 2026-08-29
 **Supersedes/extends:** ADR-011 (view registry), ADR-013 (moves 3–6), ADR-003 (navigation), ADR-005 (Rust responsibility)
-**Extended By:** [ADR-052](052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache with `redb` & Sub-0.05ms Local Graph Queries)
+**Extended By:** [ADR-052](../boot-vault/052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache with `redb` & Sub-0.05ms Local Graph Queries)
 
 ## Context
 

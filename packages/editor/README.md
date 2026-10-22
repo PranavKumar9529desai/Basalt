@@ -437,13 +437,13 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
 ## ADRs
 
-- ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/026-syntax-registry.md`)
-- ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/022-single-renderer-architecture.md`)
-- ADR-027 Embed Rendering (`docs/adr/027-embed-rendering.md`)
-- ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/012-editor-decoration-pipeline.md`)
-- ADR-033 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/033-editor-typing-latency-optimization.md`)
-- ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/015-frontmatter-engine.md`)
-- ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/016-inline-title-rename.md`)
-- ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/040-native-task-management-system.md`)
-- ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/024-pdf-export-snapshot-reading-mode.md`)
-- ADR-005 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/005-typescript-rust-responsibilities.md`)
+- ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/editor/026-syntax-registry.md`)
+- ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/ui-layout/022-single-renderer-architecture.md`)
+- ADR-027 Embed Rendering (`docs/adr/editor/027-embed-rendering.md`)
+- ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/editor/012-editor-decoration-pipeline.md`)
+- ADR-033 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/editor/033-editor-typing-latency-optimization.md`)
+- ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/editor/015-frontmatter-engine.md`)
+- ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/editor/016-inline-title-rename.md`)
+- ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/native-features/040-native-task-management-system.md`)
+- ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/editor/024-pdf-export-snapshot-reading-mode.md`)
+- ADR-005 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/foundations/005-typescript-rust-responsibilities.md`)

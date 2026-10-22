@@ -4,7 +4,7 @@
 
 **Date:** 2026-04-05  
 **Status:** Accepted  
-**Superseded in part by:** [ADR-016](016-inline-title-rename.md) — the
+**Superseded in part by:** [ADR-016](../editor/016-inline-title-rename.md) — the
 "Further Work" section on the inline title shipped there.
 
 ## Context
@@ -26,7 +26,7 @@ The ghost-node inline input is **preserved for folder creation only** (`startFol
 
 - Note creation is now a single action with no intermediate state
 - The `create_note` command (named creation) remains available for programmatic use
-- Renaming a note after creation is complete via the inline title — see [ADR-016](016-inline-title-rename.md)
+- Renaming a note after creation is complete via the inline title — see [ADR-016](../editor/016-inline-title-rename.md)
 
 ## Inline Title (shipped — see ADR-016)
 

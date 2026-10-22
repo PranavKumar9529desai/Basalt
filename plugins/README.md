@@ -4,9 +4,9 @@ The WASM component-model plugin system (ADR-046/056/057). Plugins are compiled
 to `wasm32-wasip2` components, gated by a capability manifest, and run sandboxed
 in a wasmtime host (epoch interruption, per-store memory limits, fault
 isolation). Architecture + wayfinder map:
-[ADR-046](../docs/adr/046-wasm-plugin-host.md),
-[ADR-048](../docs/adr/048-plugin-workbench-integration-and-runtime.md),
-[ADR-049](../docs/adr/049-dynamic-plugin-leaf-types.md),
+[ADR-046](../docs/adr/plugins/046-wasm-plugin-host.md),
+[ADR-048](../docs/adr/plugins/048-plugin-workbench-integration-and-runtime.md),
+[ADR-049](../docs/adr/plugins/049-dynamic-plugin-leaf-types.md),
 [`docs/wayfinder/plugin-system-map.md`](../docs/wayfinder/plugin-system-map.md).
 
 ## Layout

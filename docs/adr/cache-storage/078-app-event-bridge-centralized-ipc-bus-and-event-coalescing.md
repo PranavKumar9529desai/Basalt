@@ -3,7 +3,7 @@
 - **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, React 19 Engine, Tauri 3 CEF Runtime, Concurrency Baseline
-- **Extends:** [ADR-065](065-core-architectural-primitives-and-vault-session.md), [ADR-070](070-coalesced-watcher-batch-sink-and-transaction-choke.md), [ADR-077](077-entry-architecture-and-modern-router-stream.md)
+- **Extends:** [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), [ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md), [ADR-077](../ui-layout/077-entry-architecture-and-modern-router-stream.md)
 
 ---
 
@@ -41,14 +41,14 @@ Multiple split panes and side-dock views simultaneously register independent lis
 - Concurrently, `loader.ts` (Graph Engine) and `useVaultTree.ts` (File Tree) trigger independent timers and re-evaluations.
 
 ### 3. Generation Token Desynchronization (ADR-065 Violation)
-In [ADR-065](065-core-architectural-primitives-and-vault-session.md), `VaultSession` introduced an atomic `generation: u64` to prevent cross-vault data pollution during `set_vault` switches. However, the frontend event listeners carry no generation awareness:
+In [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), `VaultSession` introduced an atomic `generation: u64` to prevent cross-vault data pollution during `set_vault` switches. However, the frontend event listeners carry no generation awareness:
 - Operating system file watchers (inotify on Linux, FSEvents on macOS, ReadDirectoryChangesW on Windows) buffer events in kernel queues.
 - During a vault switch, late events from the dying vault session arrive in the webview *after* the new vault has mounted.
 - Without generation checks, stale events from Vault A trigger file reloads, tree invalidations, and indexing updates against Vault B, risking cross-vault corruption and ghost files.
 
 ### 4. Event Coalescing Deficit & React Render Thrashing
 External tools (`git checkout`, `git pull`, `npm install`, formatting scripts, or automated vault sync) can mutate hundreds of files in 20–50ms.
-- Although the Rust backend features a batch sink ([ADR-070](070-coalesced-watcher-batch-sink-and-transaction-choke.md)), frontend events are received individually per file.
+- Although the Rust backend features a batch sink ([ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md)), frontend events are received individually per file.
 - Disagreeing events arrive in rapid succession: 100 file changes trigger 100 cache purges and CM6 preview rebuild calls within a single frame, violating Basalt's `<16ms input latency` and `60fps` viewport invariants.
 
 ### 5. Architectural Entanglement Across Layers
@@ -95,7 +95,7 @@ We introduce **`AppEventBridge`** in `apps/tauri/src/shared/events/` as the sing
 2. **Synchronous Zero-Leak Subscriber Interface:**
    Components subscribe to the bridge via `appEventBridge.subscribe(topic, handler)`. Because subscription and cancellation are pure in-memory `Set` operations, cleanup is **100% synchronous** ($O(1)$). React 19 StrictMode and rapid component unmounts cannot leak listeners or drop unlisten callbacks.
 3. **Generation Token Filtering:**
-   `AppEventBridge` tracks `activeGeneration: number` initialized by `bootstrapSession` ([ADR-077](077-entry-architecture-and-modern-router-stream.md)) and updated on `set_vault`. Events carrying a generation tag (`vault::stage`, `vault://file-changed`) are validated against `activeGeneration`; stale events from superseded sessions are dropped at the threshold.
+   `AppEventBridge` tracks `activeGeneration: number` initialized by `bootstrapSession` ([ADR-077](../ui-layout/077-entry-architecture-and-modern-router-stream.md)) and updated on `set_vault`. Events carrying a generation tag (`vault::stage`, `vault://file-changed`) are validated against `activeGeneration`; stale events from superseded sessions are dropped at the threshold.
 4. **Coalesced Micro-Batching Engine (16ms RAF Window):**
    Incoming `vault://file-changed` events are buffered into an internal `Map<string, FileChangeEvent>` keyed by canonical relative path. At the next animation frame (~16ms), the map is flushed as a single `BatchedFileChangeEvent`. Multiple updates to the same path are collapsed into their net state (`created` + `modified` $\to$ `created`; `modified` + `deleted` $\to$ `deleted`).
 5. **Architectural Bifurcation (Store Sinks vs View Bus):**

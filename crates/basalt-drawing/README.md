@@ -59,5 +59,5 @@ and none is required for CI. (Atomic writes are the app layer's concern —
 `commands/kanban.rs::atomic_write_file` is the canonical one.)
 
 ## Documentation
-- ADR-039: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/039-native-drawing-infinite-canvas.md)
-- ADR-027: [Embed Rendering — Real Media in Every Surface](../../docs/adr/027-embed-rendering.md)
+- ADR-039: [Native Drawing and Infinite Whiteboard Integration](../../docs/adr/spatial-views/039-native-drawing-infinite-canvas.md)
+- ADR-027: [Embed Rendering — Real Media in Every Surface](../../docs/adr/editor/027-embed-rendering.md)

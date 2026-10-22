@@ -8,12 +8,12 @@ Accepted (2026-09-08)
 
 ## Extends
 
-- [ADR-001](001-sat-css-theme-tokens.md) (`--sat-*` CSS Custom Properties for All Colors)
-- [ADR-002](002-shadcn-radix-over-raw-html.md) (shadcn/Radix Over Raw Tailwind Markup)
+- [ADR-001](../ui-layout/001-sat-css-theme-tokens.md) (`--sat-*` CSS Custom Properties for All Colors)
+- [ADR-002](../ui-layout/002-shadcn-radix-over-raw-html.md) (shadcn/Radix Over Raw Tailwind Markup)
 - [ADR-003](003-state-driven-navigation.md) (State-Driven Navigation Within the Workspace)
 - [ADR-004](004-zustand-feature-state.md) (Zustand for Feature State Management)
 - [ADR-011](011-registry-driven-workbench.md) (Registry-Driven Workbench)
-- [ADR-029](029-core-plugin-architecture.md) (Core Plugin Architecture)
+- [ADR-029](../plugins/029-core-plugin-architecture.md) (Core Plugin Architecture)
 
 ---
 
@@ -73,7 +73,7 @@ A direct visual and architectural audit of Basalt's initial settings implementat
 
 ## Decision
 
-We adopt a **Registry-Driven, Declarative + Component Hybrid Settings Architecture** for Basalt. This brings complete visual, functional, and architectural parity with Obsidian, while remaining compliant with Basalt's four-layer architecture, `--sat-*` design tokens ([ADR-001](001-sat-css-theme-tokens.md)), and shadcn/Radix component rules ([ADR-002](002-shadcn-radix-over-raw-html.md)).
+We adopt a **Registry-Driven, Declarative + Component Hybrid Settings Architecture** for Basalt. This brings complete visual, functional, and architectural parity with Obsidian, while remaining compliant with Basalt's four-layer architecture, `--sat-*` design tokens ([ADR-001](../ui-layout/001-sat-css-theme-tokens.md)), and shadcn/Radix component rules ([ADR-002](../ui-layout/002-shadcn-radix-over-raw-html.md)).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -107,7 +107,7 @@ We adopt a **Registry-Driven, Declarative + Component Hybrid Settings Architectu
 
 ### 1. Settings Tab Registry (`settingsRegistry`)
 
-To eliminate hardcoded section arrays and satisfy [ADR-011](011-registry-driven-workbench.md) and [ADR-029](029-core-plugin-architecture.md), settings tabs register dynamically. Each section declares an `id`, `label`, `group` (options / core-plugins / community-plugins), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections, and optional `specs: SettingItemSpec[]` for declarative rendering.
+To eliminate hardcoded section arrays and satisfy [ADR-011](011-registry-driven-workbench.md) and [ADR-029](../plugins/029-core-plugin-architecture.md), settings tabs register dynamically. Each section declares an `id`, `label`, `group` (options / core-plugins / community-plugins), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections, and optional `specs: SettingItemSpec[]` for declarative rendering.
 
 #### Lifecycle Behavior:
 
@@ -124,7 +124,7 @@ To eliminate hardcoded section arrays and satisfy [ADR-011](011-registry-driven-
 
 ### 3. Visual Primitives & Obsidian Layout Parity
 
-All UI elements are built from modular, stateless primitives styled via `--sat-*` tokens, satisfying [ADR-002](002-shadcn-radix-over-raw-html.md) and [ADR-001](001-sat-css-theme-tokens.md):
+All UI elements are built from modular, stateless primitives styled via `--sat-*` tokens, satisfying [ADR-002](../ui-layout/002-shadcn-radix-over-raw-html.md) and [ADR-001](../ui-layout/001-sat-css-theme-tokens.md):
 
 - **SettingItem:** Two-column horizontal row — left: name + description; right: control widget. Separated by `--sat-layout-border`.
 - **SettingHeading:** Sub-section divider with `h3` title and optional description.

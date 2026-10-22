@@ -1,0 +1,9 @@
+# Plugins ADRs
+
+| ADR | Decision |
+|---|---|
+| [029](029-core-plugin-architecture.md) |  |
+| [046](046-wasm-plugin-host.md) |  |
+| [048](048-plugin-workbench-integration-and-runtime.md) |  |
+| [049](049-dynamic-plugin-leaf-types.md) |  |
+| [050](050-sandboxed-iframe-leaf-ui.md) |  |

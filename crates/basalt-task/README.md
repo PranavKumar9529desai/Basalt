@@ -53,5 +53,5 @@ crate.
 
 ## Documentation
 
-- ADR-040: [Native Task Management System](../../docs/adr/040-native-task-management-system.md)
-- ADR-034: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/034-zero-ast-parser-simd-optimization.md)
+- ADR-040: [Native Task Management System](../../docs/adr/native-features/040-native-task-management-system.md)
+- ADR-034: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md)

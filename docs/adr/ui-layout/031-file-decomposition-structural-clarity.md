@@ -12,9 +12,9 @@ feature, verified at extraction).
 
 ## Extends
 
-- [ADR-023](023-rust-crates-quality-refactor.md) — its file/module budgets (§2.1) covered
+- [ADR-023](../performance/023-rust-crates-quality-refactor.md) — its file/module budgets (§2.1) covered
   Rust only; this ADR promotes them to the whole stack and adds TS- and test-specific rules.
-- [ADR-005](005-typescript-rust-responsibilities.md) — the split surface between TS and Rust
+- [ADR-005](../foundations/005-typescript-rust-responsibilities.md) — the split surface between TS and Rust
   is unchanged; decomposition happens inside each layer.
 
 ---

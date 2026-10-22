@@ -45,4 +45,4 @@ bun run verify:wasm   # drive the C-ABI surface via crates/basalt-wasm/graph-was
 
 ## Documentation
 
-- ADR-014: [Graph View Architecture](../../../docs/adr/014-graph-view-architecture.md)
+- ADR-014: [Graph View Architecture](../../../docs/adr/spatial-views/014-graph-view-architecture.md)

@@ -117,5 +117,5 @@ apps/tauri/src/
 ```
 
 Direction (view registry, leaf types, pane splits) is defined in
-[ADR-011](docs/adr/011-registry-driven-workbench.md) — update this section
+[ADR-011](docs/adr/foundations/011-registry-driven-workbench.md) — update this section
 as phases land.

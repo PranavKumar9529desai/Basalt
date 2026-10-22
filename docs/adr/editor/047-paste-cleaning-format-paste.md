@@ -6,8 +6,8 @@ reconstructs terminal-flattened markdown.
 
 **Status:** Accepted (2026-09-17)
 **Date:** 2026-09-17
-**Relates to:** [ADR-041](041-clipboard-service-architecture.md) (clipboard
-model this sits inside), [ADR-005](005-typescript-rust-responsibilities.md)
+**Relates to:** [ADR-041](../foundations/041-clipboard-service-architecture.md) (clipboard
+model this sits inside), [ADR-005](../foundations/005-typescript-rust-responsibilities.md)
 (TypeScript/Rust split this re-affirms)
 
 ---

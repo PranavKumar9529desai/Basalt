@@ -4,14 +4,14 @@
 
 **Status:** Accepted (2026-09-18)  
 **Date:** 2026-09-18  
-**Extends:** [ADR-011](011-registry-driven-workbench.md) (registry-driven workbench), [ADR-044](044-leaf-kind-resolution.md) (leaf-kind resolution), [ADR-046](046-wasm-plugin-host.md) (WASM plugin host), [ADR-048](048-plugin-workbench-integration-and-runtime.md) (plugin workbench integration)  
-**Relates to:** [ADR-005](005-typescript-rust-responsibilities.md) (TS/Rust responsibility split), [ADR-018](018-tab-lifecycle-and-persistence.md) (tab lifecycle)
+**Extends:** [ADR-011](../foundations/011-registry-driven-workbench.md) (registry-driven workbench), [ADR-044](../foundations/044-leaf-kind-resolution.md) (leaf-kind resolution), [ADR-046](046-wasm-plugin-host.md) (WASM plugin host), [ADR-048](048-plugin-workbench-integration-and-runtime.md) (plugin workbench integration)  
+**Relates to:** [ADR-005](../foundations/005-typescript-rust-responsibilities.md) (TS/Rust responsibility split), [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle)
 
 ---
 
 ## 1. Context & Problem
 
-Basalt's core document surfaces were previously fixed to four built-in leaf kinds: `markdown`, `drawing`, `canvas`, and `kanban` ([ADR-044](044-leaf-kind-resolution.md)).
+Basalt's core document surfaces were previously fixed to four built-in leaf kinds: `markdown`, `drawing`, `canvas`, and `kanban` ([ADR-044](../foundations/044-leaf-kind-resolution.md)).
 
 As the plugin ecosystem expands, community and first-party plugins require introducing **entirely new leaf kinds**:
 

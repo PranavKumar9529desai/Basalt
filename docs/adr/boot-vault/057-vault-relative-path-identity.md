@@ -4,6 +4,6 @@
 
 **Status:** Accepted; migration in progress.
 **Date:** 2026-10-15
-**Extends:** [ADR-056](056-workspace-database-redb.md) (portable workspace paths), [ADR-052](052-vault-indexing-and-acid-cache.md) (vault index and cache).
+**Extends:** [ADR-056](../cache-storage/056-workspace-database-redb.md) (portable workspace paths), [ADR-052](052-vault-indexing-and-acid-cache.md) (vault index and cache).
 
 **Consequences:** IPC results, tabs, recents, bookmarks, graph/search/DQL keys, plugin ports, watcher events, and tree nodes use the same relative path string. The active vault root remains an OS location and is not a file identity. A vault move or cross-platform open must rebuild derived absolute-key caches/indexes once; note files and relative workspace/bookmark paths remain intact.

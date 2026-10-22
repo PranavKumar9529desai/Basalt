@@ -34,4 +34,4 @@ bridge. Backs the ≥25k-node perf gate (ADR-014); default Barnes-Hut `theta` is
 
 ## Documentation
 
-- ADR-014: [Graph View Architecture](../../docs/adr/014-graph-view-architecture.md)
+- ADR-014: [Graph View Architecture](../../docs/adr/spatial-views/014-graph-view-architecture.md)

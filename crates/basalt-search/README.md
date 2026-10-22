@@ -72,5 +72,5 @@ section matching. Query terms keep Basalt's prefix matching; `whole_word` and
 
 ## Documentation
 
-- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/006-native-search-architecture.md)
-- ADR-010: [Benchmark Infrastructure](../../docs/adr/010-benchmark-infrastructure.md)
+- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/search/006-native-search-architecture.md)
+- ADR-010: [Benchmark Infrastructure](../../docs/adr/boot-vault/010-benchmark-infrastructure.md)

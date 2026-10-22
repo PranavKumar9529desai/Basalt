@@ -94,7 +94,7 @@ Every backend write operation touching notes or assets on disk (commands, backgr
 **Owned handle reuse:** Commands running inside `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)` to carry the required `Arc` handles (`vault`, `search`, `self_writes`). 🚫 NEVER create ad-hoc mirror structs (such as `TaskWriteState`, `DrawingWriteState`).
 These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
-[ADR-023](docs/adr/023-rust-crates-quality-refactor.md).
+[ADR-023](docs/adr/performance/023-rust-crates-quality-refactor.md).
 
 ### 12.1 File & function budgets
 

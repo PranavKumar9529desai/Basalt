@@ -4,8 +4,8 @@
 
 **Status:** Accepted (2026-09-04) — **Implemented & Architecture Unified (2026-09)**
 **Date:** 2026-09-04
-**Extends:** [ADR-011](011-registry-driven-workbench.md) (registry-driven workbench), [ADR-018](018-tab-lifecycle-and-persistence.md) (tab lifecycle and persistence)
-**Extended by:** [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-style side docks), [ADR-056](056-workspace-database-redb.md) (transactional workspace persistence with `redb`)
+**Extends:** [ADR-011](../foundations/011-registry-driven-workbench.md) (registry-driven workbench), [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and persistence)
+**Extended by:** [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-style side docks), [ADR-056](../cache-storage/056-workspace-database-redb.md) (transactional workspace persistence with `redb`)
 ## Context
 
 Basalt currently uses a **single-pane tab model**: one `TabPane` object holds all open tabs, rendered as a single `<TabsBar>` + `<Tabs>` column in the workspace grid. This was intentional — ADR-011 Phase 3 explicitly deferred "Layout as serializable tree" until the registry and leaf systems were proven.
@@ -115,7 +115,7 @@ type LayoutNode = SplitNode | LeafNode;
 }
 ```
 
-> Under [ADR-056](056-workspace-database-redb.md), workspace persistence is
+> Under [ADR-056](../cache-storage/056-workspace-database-redb.md), workspace persistence is
 > transactionally committed through `WorkspaceDb` (`.basalt/workspace.redb`),
 > eliminating read-modify-write corruption risks while keeping JSON v2 for
 > migration and export.

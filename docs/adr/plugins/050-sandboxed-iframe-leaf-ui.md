@@ -5,7 +5,7 @@
 **Status:** Accepted (2026-09-26)
 **Date:** 2026-09-26
 **Extends:** [ADR-049](049-dynamic-plugin-leaf-types.md) (custom leaf registration), [ADR-048](048-plugin-workbench-integration-and-runtime.md) (event broker), [ADR-046](046-wasm-plugin-host.md) (WASM host)
-**Relates:** [ADR-001](001-sat-css-theme-tokens.md) (`--sat-*` tokens cross the bridge), [ADR-002](002-shadcn-radix-over-raw-html.md) (plugin bundles own their markup)
+**Relates:** [ADR-001](../ui-layout/001-sat-css-theme-tokens.md) (`--sat-*` tokens cross the bridge), [ADR-002](../ui-layout/002-shadcn-radix-over-raw-html.md) (plugin bundles own their markup)
 
 ---
 

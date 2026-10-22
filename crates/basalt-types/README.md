@@ -55,9 +55,9 @@ crate — it depends on no other `crates/` crate, and is consumed by
 
 ## Documentation
 
-- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/015-frontmatter-engine.md)
-- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/023-rust-crates-quality-refactor.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
-- ADR-044: [Leaf Kind Resolution](../../docs/adr/044-leaf-kind-resolution.md) — `DocumentKind` wire type, `classify_document`
-- ADR-040: [Native Task Management](../../docs/adr/040-native-task-management-system.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
-- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/034-zero-ast-parser-simd-optimization.md) — data model consumed by the metadata scan
-- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/006-native-search-architecture.md)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/015-frontmatter-engine.md)
+- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/023-rust-crates-quality-refactor.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/044-leaf-kind-resolution.md) — `DocumentKind` wire type, `classify_document`
+- ADR-040: [Native Task Management](../../docs/adr/native-features/040-native-task-management-system.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
+- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md) — data model consumed by the metadata scan
+- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/search/006-native-search-architecture.md)

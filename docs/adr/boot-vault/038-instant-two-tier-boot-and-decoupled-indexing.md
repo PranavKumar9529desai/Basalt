@@ -5,8 +5,8 @@
 **Status:** Accepted (2026-09-09), revised 2026-10-09 — **Implemented & Architecture Unified (2026-10)**.
 The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache-ready` event, `tree_published` flag, 2 s timer) was **superseded by ADR-054 on 2026-10-10** (`BootStage` in `AppState`, `vault::stage`, generation-keyed tree bytes). Workspace state moved to `WorkspaceDb` over `redb` (ADR-056).
 **Date:** 2026-09-09
-**Extends:** [ADR-013](013-desktop-tier-performance.md) (Desktop-Tier Performance), [ADR-044](044-leaf-kind-resolution.md) (Leaf-Kind Resolution), [ADR-052](052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache)
-**Extended by:** [ADR-054](054-boot-stage-readiness.md) (Boot-Stage Readiness), [ADR-056](056-workspace-database-redb.md) (Transactional Workspace Persistence with `redb`)
+**Extends:** [ADR-013](../ui-layout/013-desktop-tier-performance.md) (Desktop-Tier Performance), [ADR-044](../foundations/044-leaf-kind-resolution.md) (Leaf-Kind Resolution), [ADR-052](052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache)
+**Extended by:** [ADR-054](054-boot-stage-readiness.md) (Boot-Stage Readiness), [ADR-056](../cache-storage/056-workspace-database-redb.md) (Transactional Workspace Persistence with `redb`)
 **Layer:** `apps/tauri/src-tauri/src/commands/boot/mod.rs`, `core/cache.rs`, `core/indexing.rs`, `apps/tauri/src/routes/index.tsx`, `apps/tauri/src/app-shell/Boot.tsx`
 
 ---

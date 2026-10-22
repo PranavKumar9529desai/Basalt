@@ -170,9 +170,9 @@ effect — covered by the package's unit tests against pure fakes.
 
 [^2]:
     ADR-045 — Unified Frontend Benchmark Architecture
-    (`../../docs/adr/045-benchmark-framework.md`), extends ADR-010
-    (`../../docs/adr/010-benchmark-infrastructure.md`).
+    (`../../docs/adr/performance/045-benchmark-framework.md`), extends ADR-010
+    (`../../docs/adr/boot-vault/010-benchmark-infrastructure.md`).
 
 [^3]:
     ADR-013 — Desktop-Tier Performance Architecture
-    (`../../docs/adr/013-desktop-tier-performance.md`).
+    (`../../docs/adr/ui-layout/013-desktop-tier-performance.md`).

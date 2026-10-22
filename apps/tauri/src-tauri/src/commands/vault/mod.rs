@@ -61,9 +61,9 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
             {
                 return;
             }
-            // A rebuild must also SHRINK: drop the notes that are no longer
-            // on disk (renamed/deleted while the app was closed) before
-            // feeding the walk, or the reindex re-persists them into redb.
+            // A rebuild must also SHRINK: drop the notes AND assets that are
+            // no longer on disk (renamed/deleted while the app was closed)
+            // before feeding the walk, or the reindex re-persists them.
             // The search index purges its own ghosts — see start_fused_indexing.
             {
                 let mut vault_guard = session.vault.write();
@@ -75,6 +75,15 @@ pub fn reindex_vault(state: State<AppState>, app: tauri::AppHandle) -> AppResult
                     .collect();
                 for path in &stale {
                     vault_guard.remove_note(path);
+                }
+                let stale_assets: Vec<String> = vault_guard
+                    .asset_index
+                    .iter()
+                    .filter(|a| !on_disk.contains(&a.path))
+                    .map(|a| a.path.clone())
+                    .collect();
+                for path in &stale_assets {
+                    vault_guard.asset_index.remove(path);
                 }
             }
             crate::core::indexing::start_fused_indexing(&session, &app, vault_path, paths, token);

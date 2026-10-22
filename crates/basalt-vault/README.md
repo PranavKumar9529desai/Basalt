@@ -88,8 +88,8 @@ cargo bench --bench index_walk -p basalt-vault
 
 ## Documentation
 
-- ADR-007: [Rust Crate Restructure](../../docs/adr/007-rust-crate-restructure.md)
-- ADR-052: [Vault Parallel Indexing](../../docs/adr/052-vault-indexing-and-acid-cache.md)
-- ADR-052: [Incremental ACID Vault Cache](../../docs/adr/052-vault-indexing-and-acid-cache.md)
-- ADR-036: [Graph View Layout and Wasm Simulation](../../docs/adr/036-graph-view-layout-and-wasm-simulation.md)
-- ADR-044: [Leaf Kind Resolution](../../docs/adr/044-leaf-kind-resolution.md)
+- ADR-007: [Rust Crate Restructure](../../docs/adr/boot-vault/007-rust-crate-restructure.md)
+- ADR-052: [Vault Parallel Indexing](../../docs/adr/boot-vault/052-vault-indexing-and-acid-cache.md)
+- ADR-052: [Incremental ACID Vault Cache](../../docs/adr/boot-vault/052-vault-indexing-and-acid-cache.md)
+- ADR-036: [Graph View Layout and Wasm Simulation](../../docs/adr/spatial-views/036-graph-view-layout-and-wasm-simulation.md)
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/044-leaf-kind-resolution.md)

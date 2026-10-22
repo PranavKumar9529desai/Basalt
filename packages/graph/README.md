@@ -255,7 +255,7 @@ zero GPU/CPU work.
 
 ## Footnotes
 
-- ADR-014 — [graph view architecture](docs/adr/014-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
-- ADR-036 — [graph layout & wasm simulation](docs/adr/036-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
-- ADR-031 — [file decomposition](docs/adr/031-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
-- ADR-013 — [desktop-tier performance](docs/adr/013-desktop-tier-performance.md): the 25k-node power-user scale.
+- ADR-014 — [graph view architecture](docs/adr/spatial-views/014-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
+- ADR-036 — [graph layout & wasm simulation](docs/adr/spatial-views/036-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
+- ADR-031 — [file decomposition](docs/adr/ui-layout/031-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
+- ADR-013 — [desktop-tier performance](docs/adr/ui-layout/013-desktop-tier-performance.md): the 25k-node power-user scale.

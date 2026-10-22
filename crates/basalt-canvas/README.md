@@ -61,7 +61,7 @@ not currently enforced.
 
 ## Documentation
 
-- ADR-028: [Infinite Canvas — Spatial Note Layout](../../docs/adr/028-infinite-canvas.md)
+- ADR-028: [Infinite Canvas — Spatial Note Layout](../../docs/adr/spatial-views/028-infinite-canvas.md)
 
 ## Tests
 

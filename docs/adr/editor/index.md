@@ -1,0 +1,16 @@
+# Editor ADRs
+
+| ADR | Decision |
+|---|---|
+| [012](012-editor-decoration-pipeline.md) |  |
+| [015](015-frontmatter-engine.md) |  |
+| [016](016-inline-title-rename.md) |  |
+| [019](019-html-rendering-in-markdown.md) |  |
+| [024](024-pdf-export-snapshot-reading-mode.md) |  |
+| [026](026-syntax-registry.md) |  |
+| [027](027-embed-rendering.md) |  |
+| [032](032-mermaid-math-rendering.md) |  |
+| [033](033-editor-typing-latency-optimization.md) |  |
+| [034](034-zero-ast-parser-simd-optimization.md) |  |
+| [047](047-paste-cleaning-format-paste.md) |  |
+| [066](066-multi-pane-document-synchronization.md) |  |

@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 use crate::app_state::AppState;
 use crate::cache::{db_path, search_index_dir};
 use crate::core::session::VaultSession;
-use basalt_types::{is_note_path, mtime_secs, VaultPath};
-use basalt_vault::{prepare_note_batch, sync_incremental_updates_to_db, PreparedNote, VaultDb};
+use basalt_types::{is_searchable_path, mtime_secs, VaultPath};
+use basalt_vault::{
+    assets_in_sync, prepare_note_batch, reconcile_assets, sync_incremental_updates_to_db,
+    PreparedNote, VaultDb,
+};
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -228,17 +231,44 @@ pub fn start_fused_indexing(
             {
                 return;
             }
-            let total = paths.len();
+            // Notes and non-notes part at the lane entry: only searchable
+            // paths go through the parse/Tantivy feed (the batch kernel
+            // filter-maps binaries out, so feeding them wastes I/O and
+            // poisons progress counts); assets upsert straight into the index.
+            let (note_paths, asset_paths): (Vec<String>, Vec<String>) =
+                paths.into_iter().partition(|p| {
+                    basalt_types::is_searchable_path(std::path::Path::new(p))
+                });
+            let total = note_paths.len() + asset_paths.len();
             let start_time = Instant::now();
 
-            // Single install point for every indexing entry point. A failed
-            // open (e.g. a tantivy lockfile still held by the previous
-            // vault's writer) used to leave the slot None with no recovery
-            // path — search dead for the whole session — so stop loudly.
-            let index_dir = search_index_dir(&app_handle, &vault_path);
-            if !ensure_search_installed(&search_arc, &index_dir, Path::new(&vault_path), &paths) {
+            if !asset_paths.is_empty() {
+                let mut vault_guard = vault_arc.write();
+                for rel in &asset_paths {
+                    let abs = Path::new(&vault_path).join(rel);
+                    if let Some(info) = basalt_vault::build_asset_info(&abs, Path::new(&vault_path))
+                    {
+                        vault_guard.asset_index.upsert(info);
+                    }
+                }
+            }
+            if note_paths.is_empty() {
+                if !asset_paths.is_empty() {
+                    let mut vault_guard = vault_arc.write();
+                    vault_guard.prune_orphan_tags();
+                    let state = app_handle.state::<AppState>();
+                    crate::app_state::republish_tree_cache(&state, &vault_path);
+                    let _ = app_handle.emit(
+                        "vault://indexing-complete",
+                        IndexingCompletePayload {
+                            total,
+                            duration_ms: start_time.elapsed().as_millis() as u64,
+                        },
+                    );
+                }
                 return;
             }
+            let paths = note_paths;
 
             if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale()
             {
@@ -324,6 +354,22 @@ pub fn start_fused_indexing(
             let vault_clone = {
                 let mut vault_guard = vault_arc.write();
                 vault_guard.prune_orphan_tags();
+                // A rebuild must also SHRINK assets: drop indexed assets whose
+                // files are gone or this reindex re-persists them via the tree.
+                let on_disk: std::collections::HashSet<String> = paths
+                    .iter()
+                    .chain(asset_paths.iter())
+                    .cloned()
+                    .collect();
+                let stale_assets: Vec<String> = vault_guard
+                    .asset_index
+                    .iter()
+                    .filter(|a| !on_disk.contains(&a.path))
+                    .map(|a| a.path.clone())
+                    .collect();
+                for path in stale_assets {
+                    vault_guard.asset_index.remove(&path);
+                }
                 vault_guard.clone()
             };
 
@@ -434,17 +480,13 @@ pub fn start_background_mtime_sync(
                     if let Ok(entry) = entry {
                         if entry.file_type().is_some_and(|ft| ft.is_file()) {
                             let path = entry.path();
-                            if is_note_path(path) {
-                                let vault_path =
-                                    VaultPath::from_fs_path(&self.canonical_root, path)
-                                        .or_else(|_| {
-                                            VaultPath::from_fs_path(&self.vault_root, path)
-                                        })
-                                        .ok();
-                                if let Some(vp) = vault_path {
-                                    let current_mtime = mtime_secs(path).unwrap_or(0);
-                                    self.local.push((vp.into_inner(), current_mtime));
-                                }
+                            let vault_path =
+                                VaultPath::from_fs_path(&self.canonical_root, path)
+                                    .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
+                                    .ok();
+                            if let Some(vp) = vault_path {
+                                let current_mtime = mtime_secs(path).unwrap_or(0);
+                                self.local.push((vp.into_inner(), current_mtime));
                             }
                         }
                     }
@@ -497,17 +539,21 @@ pub fn start_background_mtime_sync(
             }
 
             let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
+            let mut disk_files: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut stale_paths: Vec<String> = Vec::new();
             {
                 let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
                 for (path_str, current_mtime) in collected.iter() {
                     let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
-                    if *current_mtime > cached_mtime {
+                    let is_note = is_searchable_path(Path::new(path_str));
+                    if *current_mtime > cached_mtime || (cached_mtime == 0 && !is_note) {
                         stale_paths.push(path_str.clone());
                     }
                     disk_mtimes.insert(path_str.clone(), *current_mtime);
+                    disk_files.insert(path_str.clone());
                 }
             }
+
             stale_paths.sort_unstable();
 
             let has_deletions = cached_mtimes.keys().any(|k| !disk_mtimes.contains_key(k));
@@ -516,8 +562,15 @@ pub fn start_background_mtime_sync(
             // fast path and the cold loader path has none, so a None slot here
             // used to read as "nothing to reconcile"
             // (needs_tantivy_reindex=false) for the rest of the session.
+            // Tantivy only ever sees searchable paths — the disk walk above
+            // is the full vault (notes + assets) since assets ride this lane.
+            let mut note_files: Vec<String> = disk_files
+                .iter()
+                .filter(|p| is_searchable_path(Path::new(p)))
+                .cloned()
+                .collect();
+            note_files.sort_unstable();
             let index_dir = search_index_dir(&app_handle, &vault_path);
-            let all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
             if cancelled.load(Ordering::Relaxed)
                 || is_cancelled.load(Ordering::Relaxed)
                 || token.is_stale()
@@ -529,28 +582,36 @@ pub fn start_background_mtime_sync(
                 &search_arc,
                 &index_dir,
                 Path::new(&vault_path),
-                &all_paths,
+                &note_files,
             );
 
             // Check if Tantivy needs full re-indexing (fresh/empty index or missing documents)
             let needs_tantivy_reindex = {
                 let search_guard = search_arc.read();
                 if let Some(search) = search_guard.as_ref() {
-                    search.is_fresh() || search.doc_count() < disk_mtimes.len() as u64
+                    search.is_fresh() || search.doc_count() < note_files.len() as u64
                 } else {
                     false
                 }
             };
 
-            // If no notes were added, modified, or deleted, and Tantivy is populated, we are completely in sync!
-            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex {
+            // Assets ride the same generation: a lost asset index (warm boot) reads as
+            // stale even when every mtime matches.
+            let assets_synced = {
+                let vault_guard = vault_arc.read();
+                assets_in_sync(&vault_guard, &disk_files)
+            };
+            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced
+            {
                 return;
             }
 
+
             let mut prepared_for_sync = Vec::new();
+            let mut assets_changed = false;
 
             // Changes detected: patch vault in background if notes changed or were deleted
-            if !stale_paths.is_empty() || has_deletions {
+            if !stale_paths.is_empty() || has_deletions || !assets_synced {
                 if cancelled.load(Ordering::Relaxed)
                     || is_cancelled.load(Ordering::Relaxed)
                     || token.is_stale()
@@ -558,9 +619,17 @@ pub fn start_background_mtime_sync(
                 {
                     return;
                 }
+                // Notes and non-notes part here: only searchable paths go through
+                // the parse batch (read_to_string filter-maps binaries out);
+                // assets reconcile from the disk-file set instead.
+                let note_stale: Vec<String> = stale_paths
+                    .iter()
+                    .filter(|p| is_searchable_path(Path::new(p)))
+                    .cloned()
+                    .collect();
                 // Read & parse note files concurrently without holding the vault write lock
-                let prepared = if !stale_paths.is_empty() {
-                    let mut to_prep = stale_paths.clone();
+                let prepared = if !note_stale.is_empty() {
+                    let mut to_prep = note_stale;
                     to_prep.sort_unstable();
                     basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path))
                 } else {
@@ -575,6 +644,9 @@ pub fn start_background_mtime_sync(
                     &disk_mtimes,
                     &cached_mtimes,
                 );
+                let (added, removed) =
+                    reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
+                assets_changed = !added.is_empty() || !removed.is_empty();
                 prepared_for_sync = prepared;
             }
 
@@ -594,11 +666,13 @@ pub fn start_background_mtime_sync(
             // If Tantivy needs reindex, index all disk note paths.
             // Otherwise, only index stale paths that changed.
             let tantivy_paths: Vec<String> = if needs_tantivy_reindex {
-                let mut all_paths: Vec<String> = disk_mtimes.keys().cloned().collect();
-                all_paths.sort_unstable();
-                all_paths
+                note_files
             } else {
-                stale_paths.clone()
+                stale_paths
+                    .iter()
+                    .filter(|p| is_searchable_path(Path::new(p)))
+                    .cloned()
+                    .collect()
             };
 
             // Only feed when the install succeeded: every feed site is
@@ -649,7 +723,7 @@ pub fn start_background_mtime_sync(
                     }
                 }
             }
-            if (!stale_paths.is_empty() || has_deletions)
+            if (!stale_paths.is_empty() || has_deletions || assets_changed)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()

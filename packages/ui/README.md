@@ -178,5 +178,5 @@ This package ships the _chrome_ for these concepts; the registries and state
 
 ## Footnotes
 
-[ADR-002](docs/adr/002-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
-[ADR-043](docs/adr/043-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock
+[ADR-002](docs/adr/ui-layout/002-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
+[ADR-043](docs/adr/ui-layout/043-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock

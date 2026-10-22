@@ -19,7 +19,7 @@ from them.
    - **ADR-080 landed.** `2c7d5cbd` "Implement compact vault frontmatter storage", on top of
      `ae16fd50` (`FileMetadata` 360 → 80 B) and `1cea2b74` (fence skipping, links kept in
      tasks/headings). **Step 0 is done**, except that
-     `docs/adr/080-frontmatter-interned-encoded-storage.md` still says "Proposed — design only,
+     `docs/adr/boot-vault/080-frontmatter-interned-encoded-storage.md` still says "Proposed — design only,
      no code written" — a stale Status line, not a gap in the code.
    - **In flight, uncommitted: a `basalt-tables` task-query refactor.** `task_query/{dql.rs,filter.rs}`
      deleted; `from_dql.rs`, `from_wire.rs`, `plan.rs`, `predicate.rs` added; `page_row.rs` cut

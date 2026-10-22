@@ -8,9 +8,9 @@ Accepted (2026-09-16)
 
 ## Extends
 
-- [ADR-011](011-registry-driven-workbench.md) (Registry-Driven Workbench — Phase 5: plugin host)
+- [ADR-011](../foundations/011-registry-driven-workbench.md) (Registry-Driven Workbench — Phase 5: plugin host)
 - [ADR-029](029-core-plugin-architecture.md) (Core Plugin Architecture — registration surfaces)
-- [ADR-030](030-settings-system-architecture.md) (Settings System — Tier 3 plugin storage)
+- [ADR-030](../foundations/030-settings-system-architecture.md) (Settings System — Tier 3 plugin storage)
 
 ## Context
 

@@ -4,8 +4,8 @@
 
 **Status:** Accepted (2026-09-18)  
 **Date:** 2026-09-18  
-**Extends:** [ADR-011](011-registry-driven-workbench.md) (registry-driven workbench), [ADR-046](046-wasm-plugin-host.md) (WASM plugin host)  
-**Relates to:** [ADR-002](002-shadcn-radix-over-raw-html.md) (UI primitives), [ADR-004](004-zustand-feature-state.md) (Zustand state), [ADR-005](005-typescript-rust-responsibilities.md) (TS/Rust responsibility split)
+**Extends:** [ADR-011](../foundations/011-registry-driven-workbench.md) (registry-driven workbench), [ADR-046](046-wasm-plugin-host.md) (WASM plugin host)  
+**Relates to:** [ADR-002](../ui-layout/002-shadcn-radix-over-raw-html.md) (UI primitives), [ADR-004](../foundations/004-zustand-feature-state.md) (Zustand state), [ADR-005](../foundations/005-typescript-rust-responsibilities.md) (TS/Rust responsibility split)
 
 ---
 

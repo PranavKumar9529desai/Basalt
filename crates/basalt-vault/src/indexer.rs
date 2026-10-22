@@ -11,7 +11,7 @@ use basalt_types::{
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::leaf::classify_document;
@@ -308,9 +308,80 @@ pub fn apply_incremental_updates(
         vault.asset_index.remove(&asset_path);
     }
 }
+/// Reconcile the in-memory asset index against the files on disk.
+/// Warm boot hydrates notes from redb but assets were never persisted, so
+/// the index starts empty — and neither the background sync nor the cold
+/// indexer walks non-note files to re-add them. Every non-searchable disk
+/// file missing from the index is upserted (metadata-only, no content
+/// hashing) and every indexed asset whose file is gone is removed.
+/// Returns `(added, removed)` vault-relative paths, both sorted.
+/// Pure vault mutation, no disk writes — the caller decides whether the
+/// change needs a tree republish.
+pub fn reconcile_assets(
+    vault: &mut Vault,
+    vault_root: &Path,
+    disk_files: &HashSet<String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut added = Vec::new();
+    for path in disk_files {
+        if is_searchable_path(Path::new(path)) || vault.asset_index.get(path).is_some() {
+            continue;
+        }
+        if let Some(info) = build_asset_info(&vault_root.join(path), vault_root) {
+            vault.asset_index.upsert(info);
+            added.push(path.clone());
+        }
+    }
+    added.sort_unstable();
+    let mut removed: Vec<String> = vault
+        .asset_index
+        .iter()
+        .filter(|asset| !disk_files.contains(&asset.path))
+        .map(|asset| asset.path.clone())
+        .collect();
+    removed.sort_unstable();
+    for path in &removed {
+        vault.asset_index.remove(path);
+    }
+    (added, removed)
+}
 
-/// Sync incremental note changes and deletions, keyed by canonical relative paths.
-/// Atomically updates only the modified and deleted rows in <0.5ms.
+/// Read-only pre-check behind the mtime-sync early return: true when every
+/// non-searchable disk file is indexed and no indexed asset is stale.
+pub fn assets_in_sync(vault: &Vault, disk_files: &HashSet<String>) -> bool {
+    let mut asset_count = 0;
+    for path in disk_files {
+        if is_searchable_path(Path::new(path)) {
+            continue;
+        }
+        if vault.asset_index.get(path).is_none() {
+            return false;
+        }
+        asset_count += 1;
+    }
+    asset_count == vault.asset_index.len()
+}
+
+/// Walk `vault_root` and reconcile assets — the warm-boot repair (redb
+/// persists notes only, so without this the first paint misses every
+/// attachment folder until a watcher event happens to re-add them).
+pub fn reconcile_assets_from_disk(
+    vault: &mut Vault,
+    vault_root: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let mut disk_files = HashSet::new();
+    for entry in WalkBuilder::new(vault_root).build().flatten() {
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        if let Some(rel) = relative_path(entry.path(), vault_root) {
+            disk_files.insert(rel);
+        }
+    }
+    reconcile_assets(vault, vault_root, &disk_files)
+}
+
+ /// Sync incremental note changes and deletions, keyed by canonical relative paths.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
     vault: &Vault,
@@ -502,6 +573,37 @@ mod tests {
         assert!(prepared[0].content.contains("Team sync"));
         assert!(prepared[0].content.contains("Discuss roadmap"));
         assert!(prepared[0].meta.is_some());
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_reconcile_assets_repairs_warm_boot_loss() {
+        // Warm boot persists notes only — simulate by indexing then clearing
+        // the asset index, then prove the reconcile restores the tree inputs.
+        let temp_dir = unique_temp_dir("basalt_test_reconcile_assets");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("attachments")).unwrap();
+        fs::write(temp_dir.join("note.md"), "# Hello\n\n![[photo.png]]").unwrap();
+        fs::write(temp_dir.join("attachments/photo.png"), b"fake png data").unwrap();
+
+        let mut vault = index_directory(&temp_dir);
+        assert!(vault.asset_index.get("attachments/photo.png").is_some());
+
+        vault.asset_index = crate::AssetIndex::new();
+        let mut files = std::collections::HashSet::new();
+        files.insert("note.md".to_string());
+        files.insert("attachments/photo.png".to_string());
+        assert!(!assets_in_sync(&vault, &files));
+
+        let (added, removed) = reconcile_assets_from_disk(&mut vault, &temp_dir);
+        assert_eq!(added, vec!["attachments/photo.png".to_string()]);
+        assert!(removed.is_empty());
+
+        // Tree builder consumes note_paths + asset index — both present now.
+        let tree = crate::build_flat_tree(&vault, &temp_dir);
+        assert!(tree.iter().any(|n| n.path == "attachments/photo.png"));
+        assert!(tree.iter().any(|n| n.path == "attachments" && n.kind == crate::NodeKind::Folder));
+
         fs::remove_dir_all(&temp_dir).unwrap();
     }
 }

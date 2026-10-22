@@ -7,13 +7,13 @@
 Accepted (2026-06-25) — **Implemented & Architecture Unified (2026-09)**
 
 **Extended by:**
-- [ADR-025](025-split-pane-layout-tree.md) (Split Pane Layout Tree — recursive layout and sash resizing)
+- [ADR-025](../ui-layout/025-split-pane-layout-tree.md) (Split Pane Layout Tree — recursive layout and sash resizing)
 - [ADR-030](030-settings-system-architecture.md) (Settings System Architecture — declarative section registry)
-- [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-Style Side Docks — dock groups, icon strips, view affordances)
+- [ADR-043](../ui-layout/043-obsidian-style-side-dock.md) (Obsidian-Style Side Docks — dock groups, icon strips, view affordances)
 - [ADR-044](044-leaf-kind-resolution.md) (Leaf-Kind Resolution — unified extension and marker evaluation)
-- [ADR-046](046-wasm-plugin-host.md), [ADR-048](048-plugin-workbench-integration-and-runtime.md), [ADR-049](049-dynamic-plugin-leaf-types.md), [ADR-050](050-sandboxed-iframe-leaf-ui.md) (WASM Plugin Host & Workbench Runtime)
-- [ADR-056](056-workspace-database-redb.md) (Transactional Workspace Persistence with dedicated `redb`)
-- [ADR-062](062-nested-palette-commands-and-quickpick.md) (Declarative Nested Command Steps & QuickPick Architecture)
+- [ADR-046](../plugins/046-wasm-plugin-host.md), [ADR-048](../plugins/048-plugin-workbench-integration-and-runtime.md), [ADR-049](../plugins/049-dynamic-plugin-leaf-types.md), [ADR-050](../plugins/050-sandboxed-iframe-leaf-ui.md) (WASM Plugin Host & Workbench Runtime)
+- [ADR-056](../cache-storage/056-workspace-database-redb.md) (Transactional Workspace Persistence with dedicated `redb`)
+- [ADR-062](../ui-layout/062-nested-palette-commands-and-quickpick.md) (Declarative Nested Command Steps & QuickPick Architecture)
 
 ## Context
 

@@ -55,9 +55,9 @@ ADR-005/020, the 25k tier is the real target.
 
 ## Documentation
 
-- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/015-frontmatter-engine.md)
-- ADR-016: [Inline Note Title + Rename](../../docs/adr/016-inline-title-rename.md)
-- ADR-020: [DQL Query Engine](../../docs/adr/020-dql-query-engine.md) — `query` module grammar
-- ADR-021: [DQL Aggregation](../../docs/adr/021-dql-aggregation.md)
-- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/034-zero-ast-parser-simd-optimization.md) — ASCII/Unicode scan tiers
-- ADR-040: [Native Task Management](../../docs/adr/040-native-task-management-system.md) — task scanning (Phase 1)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/015-frontmatter-engine.md)
+- ADR-016: [Inline Note Title + Rename](../../docs/adr/editor/016-inline-title-rename.md)
+- ADR-020: [DQL Query Engine](../../docs/adr/native-features/020-dql-query-engine.md) — `query` module grammar
+- ADR-021: [DQL Aggregation](../../docs/adr/native-features/021-dql-aggregation.md)
+- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md) — ASCII/Unicode scan tiers
+- ADR-040: [Native Task Management](../../docs/adr/native-features/040-native-task-management-system.md) — task scanning (Phase 1)
