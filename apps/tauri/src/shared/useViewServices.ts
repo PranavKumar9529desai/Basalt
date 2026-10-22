@@ -8,7 +8,7 @@ import {
   type ExtensionSpec,
 } from "../features/editor";
 import { commandService } from "@workspace/commands";
-import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
+import { isInAppAsset, stemOf } from "@workspace/ui";
 
 import { usePluginsStore, pluginEventBus } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
@@ -18,7 +18,11 @@ import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { appEventBridge } from "./events";
 import type { FlatTreeNode } from "../features/vault";
-import { getWorkspaceGraphState, setWorkspaceGraphState } from "./workspacePersistence";
+import {
+  getWorkspaceGraphState,
+  setWorkspaceGraphState,
+} from "./workspacePersistence";
+import { openInSystem } from "./openEntry";
 import type { AppContextValue } from "./AppProvider";
 
 function stemMatch(
@@ -120,7 +124,12 @@ export function useViewServices(ws: AppContextValue): ViewServices {
         configuredSequence.length > 0
           ? configuredSequence
           : ["in_progress", "done"];
-      const next = await toggleTaskRow(path, line, statusSequence, expectedLine);
+      const next = await toggleTaskRow(
+        path,
+        line,
+        statusSequence,
+        expectedLine,
+      );
       if (next) {
         editorControllerRegistry.reloadPath(path);
 
@@ -191,14 +200,20 @@ export function useViewServices(ws: AppContextValue): ViewServices {
         ? (target: string) => {
             const path = resolveEmbedTarget(target, ws.treeNodes);
             if (!path) return null;
-            if (classifyMediaExtension(extensionOf(path)) === "other") {
+            // Only in-app formats get a URL. Everything else (mp4, mkv, tiff,
+            // heic, office docs) has no in-app renderer, so the caller falls
+            // back to its chip/OS affordance instead of a dead player.
+            if (!isInAppAsset(path)) {
               return null;
             }
-            const normalizedVault = ws.vaultPath.replace(/\\/g, "/").replace(/\/+$/, "");
+            const normalizedVault = ws.vaultPath
+              .replace(/\\/g, "/")
+              .replace(/\/+$/, "");
             const absPath = `${normalizedVault}/${path}`;
             return getAssetUrl(absPath);
           }
         : undefined,
+      openInSystem: (path: string) => void openInSystem(path),
       getDrawingSvg: async (path: string): Promise<string | null> => {
         const { getDrawingSvgPreview } = await import("../features/drawing");
         return getDrawingSvgPreview(

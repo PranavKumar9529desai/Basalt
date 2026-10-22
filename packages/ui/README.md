@@ -87,9 +87,9 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 | `tabs/`            | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabChrome`, `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support                                                                                                                                  |
 | `header-band/`     | `HeaderBandRule` (+ `HeaderBandRuleProps`) — the 40px unified header band cut-through                                                                                                                                                                                                                                                                 |
 | `icons/`           | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives                                                                                                                                                                                                                                                                   |
-| `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps`, `CommandItemRow`) — hand-rolled virtualized command palette |
+| `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps`, `CommandItemRow`) — hand-rolled virtualized command palette                                                                                                                                                                                                                            |
 | `confirm-dialog/`  | `ConfirmDialog` (+ `ConfirmDialogProps`)                                                                                                                                                                                                                                                                                                              |
-| `palette-shell/`   | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`), `PaletteVirtualList`, `PaletteCloseButton`, `HighlightedText` — the floating palette frame and virtualized list primitive |
+| `palette-shell/`   | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`), `PaletteVirtualList`, `PaletteCloseButton`, `HighlightedText` — the floating palette frame and virtualized list primitive                                                                                                                                                |
 | `indexing-toast/`  | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast                                                                                                                                                                                                                                                                 |
 | `brand/`           | `BasaltMark`, `BasaltWordmark` (+ props/size/variant types)                                                                                                                                                                                                                                                                                           |
 
@@ -108,6 +108,7 @@ cn(...inputs); // clsx + tailwind-merge
   normalizePath,
   pathWithoutExt);
 classifyMediaExtension(ext); // lib/media.ts
+assetSurface(ext); // lib/media.ts
 formatSize(bytes); // lib/format.ts
 ```
 
@@ -123,9 +124,16 @@ Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
 
 - `normalizePath(path)` — forward slashes, stripped of leading/trailing slashes
 
-Media (`lib/media.ts`):
+Asset formats (`lib/media.ts`, generated from `crates/basalt-types/src/asset_format.rs`):
 
-- `classifyMediaExtension(ext)` → `"image" | "audio" | "video" | "pdf" | "other"` — the single authoritative copy; embed widgets and asset resolvers import this rather than re-implement
+- `classifyMediaExtension(ext)` → `"image" | "audio" | "video" | "pdf" | "document" | "other"` — _what is it_
+- `assetSurface(ext)` → `"in-app" | "system"` — _where does it open_; `system` means the OS default handler
+- `isInAppAsset(path)` — convenience for `assetSurface(extensionOf(path)) === "in-app"`
+- `ASSET_VIEW_EXTENSIONS` — the dot-prefixed list the asset leaf registers
+
+Kind and surface are independent: TIFF is an `image` with surface `system` (this renderer has no decoder), and MP4 is a `video` with surface `system` (no H.264). Never infer one from the other.
+
+Do not edit `lib/asset-formats.generated.ts`; run `bun run check:asset-formats` (or `cargo run -p basalt-types --bin gen-asset-formats`) after touching the Rust table.
 
 ## Usage
 

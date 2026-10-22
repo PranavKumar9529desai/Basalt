@@ -1,22 +1,51 @@
 import { useState } from "react";
 
+import { Button } from "@workspace/ui/components/ui/button";
+
 export interface AssetViewerProps {
-  url: string;
-  kind: "image" | "audio" | "video";
+  /** Resolved `asset://` URL, or null when the vault path could not be resolved. */
+  url: string | null;
+  kind: "image" | "audio" | "video" | "pdf" | "document" | "other";
   name: string;
+  /** Hand the file to the OS default handler. Rendered on every unsupported path. */
+  onOpenSystem?: () => void;
 }
 
-export function AssetViewer({ url, kind, name }: AssetViewerProps) {
+/** Kinds this component renders itself; everything else is an OS handoff. */
+const RENDERABLE: Record<string, true> = {
+  image: true,
+  audio: true,
+  video: true,
+};
+
+export function AssetViewer({
+  url,
+  kind,
+  name,
+  onOpenSystem,
+}: AssetViewerProps) {
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
 
+  const unsupported = !url || !RENDERABLE[kind];
+  if (unsupported || failed) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
+        <span className="text-xs text-[var(--sat-text-muted)]">
+          {failed ? `Could not load ${name}` : `No in-app preview for ${name}`}
+        </span>
+        {onOpenSystem ? (
+          <Button variant="outline" size="sm" onClick={onOpenSystem}>
+            Open in system app
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full w-full items-center justify-center overflow-auto bg-[var(--sat-surface-base)] p-4">
-      {failed ? (
-        <span className="text-xs text-[var(--sat-state-error)]">
-          Could not load {name}
-        </span>
-      ) : kind === "image" ? (
+      {kind === "image" ? (
         <img
           className="max-h-full max-w-full object-contain"
           src={url}

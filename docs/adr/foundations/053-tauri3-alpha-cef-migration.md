@@ -80,8 +80,16 @@ process is JS inverts the architecture the backend was built for.
 Embedded Framework). Decision drivers:
 
 1. **Chromium engine** — same version we pin (CEF 152.3.0 / Chromium 152),
-   same codecs (AV1/HEVC), same GPU path, on every machine, not distro-bound.
-   Satisfies driver 1.
+   same GPU path, on every machine, not distro-bound. Satisfies driver 1.
+   **Correction (2026-10-22, ADR-084):** the original claim "same codecs
+   (AV1/HEVC)" is **false** for the distribution this project actually ships.
+   `download-cef` fetches the public CDN's open-source-codec build
+   (`archive.json` → `"type": "minimal"`), and `libcef.so` holds VP9/AV1/FLAC/
+   Opus decoder identifiers with **zero** H.264/AAC ones; HEVC has no Linux
+   decoder in Chromium at all. AV1, VP9, VP8, MP3, FLAC, WAV, Ogg/Opus and the
+   PDF viewer are present; H.264/AAC are not. The migration decision stands on
+   its other drivers (see ADR-084 §Context for the measured evidence and
+   `docs/asset-formats-plan.md` §Deferred for how parity would be restored).
 2. **Zero rewrite surface** — `invoke()`/events/plugins keep their exact
    contracts because the shell is still Tauri; only the runtime backend
    changed. Satisfies driver 2.
@@ -186,8 +194,8 @@ Or merge forward when the branch's release bench suite matches
    (regression 1).
 4. Overlay backdrop blur sampling CEF's white default background — the
    document paints an explicit root background (`:root { background-color:
-   var(--sat-surface-1) }` in `apps/tauri/src/App.css`, plus `html, body,
-   #root` in the `index.html` splash style), so blur samples theme surface,
+var(--sat-surface-1) }` in `apps/tauri/src/App.css`, plus `html, body,
+#root` in the `index.html` splash style), so blur samples theme surface,
    not the browser default.
 
 ## Boot-path consequences (25k vault, measured)

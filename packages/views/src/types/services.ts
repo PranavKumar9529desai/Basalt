@@ -12,7 +12,6 @@ export interface FileChangeBatch {
   needsTreeRefresh: boolean;
 }
 
-
 export interface ViewLinkTarget {
   type: "note" | "folder";
   path: string;
@@ -69,6 +68,8 @@ export interface ViewServices {
   ) => Promise<RenameResult>;
   /** Resolve an embed target (![[target]]) to a loadable asset URL. */
   resolveAsset?: (target: string) => string | null;
+  /** Hand a vault path to the OS default handler (used by the asset leaf). */
+  openInSystem?: (path: string) => void;
   /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */
   getDrawingSvg?: (path: string) => Promise<string | null>;
   /** Open search with a pre-filled query (tag pills, future operators). */

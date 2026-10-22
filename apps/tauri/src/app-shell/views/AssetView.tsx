@@ -5,19 +5,23 @@ import { useViewServices } from "@workspace/views";
 
 /**
  * Asset pane leaf: resolves the tab's file to a URL and hands it to the
- * presentational AssetViewer. Non-media files never reach this view (the
- * registry routes them to the OS), so the fallback only covers unresolved URLs.
+ * presentational AssetViewer, which owns the unsupported/failed presentation.
+ *
+ * The registry only routes `in-app` extensions, so an unsupported file reaches
+ * this leaf only through a stale restored tab — the viewer still shows the OS
+ * handoff instead of an empty pane.
  */
 export function AssetView({ tab }: ViewProps) {
   const services = useViewServices();
-  const kind = classifyMediaExtension(extensionOf(tab.path));
   const url = services.resolveAsset?.(tab.path) ?? null;
-  if (!url || kind === "other" || kind === "pdf") {
-    return (
-      <div className="flex h-full items-center justify-center p-8 text-xs text-[var(--sat-text-muted)]">
-        This file has no in-app preview.
-      </div>
-    );
-  }
-  return <AssetViewer url={url} kind={kind} name={basename(tab.path)} />;
+  const openInSystem = services.openInSystem;
+
+  return (
+    <AssetViewer
+      url={url}
+      kind={classifyMediaExtension(extensionOf(tab.path))}
+      name={basename(tab.path)}
+      onOpenSystem={openInSystem ? () => openInSystem(tab.path) : undefined}
+    />
+  );
 }

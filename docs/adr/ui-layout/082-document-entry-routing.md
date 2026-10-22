@@ -37,7 +37,12 @@ Causes, all structural:
 - `routeEntry(path, treeNodes)` maps facts to a `Route`: `{ kind: "view", type }` or `{ kind: "system" }`. `view://<type>` addresses a view directly.
 - `openNote` performs facts → route → view-in-tab or `openInSystem(path)`. Tree click, graph, and benchmarks all go through it. It returns the tab id, or `null` for OS opens.
 - Indexed `leafKind` is trusted only for paths that pass `isNotePath`. Otherwise the backend is asked.
-- The asset leaf claims image, audio, and video extensions (`MEDIA_EXTENSION_GROUPS`). PDF is excluded in v1.
+- The asset leaf claims the extensions whose surface is `in-app` in the asset
+  format capability table (ADR-084). PDF stays out until Phase 2 of
+  `docs/asset-formats-plan.md` verifies the PDFium viewer over `asset://`.
+  **Superseded text:** this line previously referenced `MEDIA_EXTENSION_GROUPS`,
+  a second extension list in `packages/ui` that claimed formats the renderer
+  cannot decode (H.264/AAC MP4, MKV, TIFF). That list no longer exists.
 
 ### 2.3 OS handoff is confined, and refuses executables
 

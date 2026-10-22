@@ -24,8 +24,11 @@ export {
   stemOf,
 } from "./lib/paths";
 export {
+  assetMimeType,
+  assetSurface,
   classifyMediaExtension,
+  isInAppAsset,
   ASSET_VIEW_EXTENSIONS,
-  MEDIA_EXTENSION_GROUPS,
 } from "./lib/media";
+export type { AssetKind, AssetSurface } from "./lib/media";
 export { formatSize } from "./lib/format";

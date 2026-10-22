@@ -5,8 +5,9 @@ import {
   IconPhoto,
 } from "@tabler/icons-react";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
+import type { AssetKind } from "@workspace/ui";
 
-export type FileNodeMediaType = "image" | "audio" | "video" | "pdf" | "other";
+export type FileNodeMediaType = AssetKind;
 
 export interface FileNodeDisplay {
   borderColor: string;

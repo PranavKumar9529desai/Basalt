@@ -281,4 +281,53 @@ mod tests {
         assert!(root.join("_attachments/mislabeled.jpg").exists());
         assert!(!root.join("_attachments/mislabeled.png").exists());
     }
+
+    #[test]
+    fn save_impl_keeps_real_extensions_instead_of_bin() {
+        let (root, state) = temp_vault();
+
+        // FLAC has magic bytes but was absent from the old name whitelist:
+        // content must decide even when the name lies.
+        let flac = [b'f', b'L', b'a', b'C', 0, 0, 0, 0x22, 0, 0, 0, 0];
+        let res = save_attachment_impl(
+            "recording.xyz",
+            &flac,
+            None,
+            &legacy("flat", "{original_name}"),
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.path, "_attachments/recording.flac");
+
+        // AVIF is an ISOBMFF brand, not a distinct signature.
+        let mut avif = vec![0u8, 0, 0, 0x20];
+        avif.extend_from_slice(b"ftyp");
+        avif.extend_from_slice(b"avif");
+        avif.extend_from_slice(&[0, 0, 0, 0]);
+        let res = save_attachment_impl(
+            "paste",
+            &avif,
+            None,
+            &legacy("flat", "{original_name}"),
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.path, "_attachments/paste.avif");
+
+        // No sniffable magic: the name's known extension must survive. This is
+        // the exact shape of the bug — AAC/M4A used to be written as `.bin`,
+        // which no view claims, so the asset vanished from the explorer.
+        let res = save_attachment_impl(
+            "memo.m4a",
+            b"\x00\x01\x02\x03\x04\x05\x06\x07\x08",
+            None,
+            &legacy("flat", "{original_name}"),
+            &root,
+            &state,
+        )
+        .unwrap();
+        assert_eq!(res.path, "_attachments/memo.m4a");
+    }
 }

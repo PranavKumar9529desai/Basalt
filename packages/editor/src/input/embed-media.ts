@@ -63,9 +63,17 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
   },
 });
 
+/**
+ * Widget kind for a resolved embed target.
+ *
+ * A URL only arrives here for formats whose `surface` is `in-app` (the host's
+ * `resolveAsset` gate) — `mp4`/`mkv`/`tiff` never reach this function, so the
+ * `other`/`document` fallback is unreachable in practice and only exists to
+ * keep the return type closed.
+ */
 function mediaKind(target: string): "image" | "audio" | "video" | "pdf" {
   const kind = classifyMediaExtension(extensionOf(target));
-  if (kind === "other") return "image";
+  if (kind === "other" || kind === "document") return "image";
   return kind;
 }
 

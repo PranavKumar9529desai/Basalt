@@ -1,4 +1,5 @@
 pub mod asset;
+pub mod asset_format;
 pub mod entry;
 pub mod frontmatter;
 pub mod generation;
@@ -8,6 +9,7 @@ pub mod search;
 pub mod task;
 
 pub use asset::{AssetInfo, FileType};
+pub use asset_format::{AssetFormat, AssetKind, Surface, ASSET_FORMATS};
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
 pub use leaf_kind::DocumentKind;
