@@ -8,9 +8,7 @@
 use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
 use crate::markdown_links::{markdown_note_target, scan_markdown_link};
 use crate::task_scan::{is_task_checkbox, scan_task_line};
-use basalt_types::{
-    encode_frontmatter_value, CompactString, FileMetadata, FrontmatterPool, StringList,
-};
+use basalt_types::{yaml_to_typed_pairs, CompactString, FileMetadata, StringList, TypedValue};
 
 mod inline_fields;
 mod links;
@@ -23,28 +21,29 @@ use links::scan_wikilink_or_embed;
 use tags::scan_tag;
 
 /// Consume YAML frontmatter between `---` fences, extracting its properties
-/// as first-class graph/backlink edges. Returns the body byte offset (past
-/// the closing fence) or 0 when no frontmatter is present.
+/// as first-class graph/backlink edges. Returns the body byte offset (past the
+/// closing fence) or 0 when no frontmatter is present, plus the frontmatter
+/// `(key, TypedValue)` pairs (`None` = no frontmatter, or malformed YAML).
+///
+/// The pairs are already typed here so the ONE YAML parse serves both the
+/// backlink/tag refs and the property blob (CONVENTIONS §12.6). The caller
+/// interns them into the vault pool later — interning must stay in note order.
 fn consume_frontmatter(
     input: &str,
     meta: &mut FileMetadata,
-    pool: Option<&mut FrontmatterPool>,
-) -> usize {
+) -> (usize, Option<Vec<(String, TypedValue)>>) {
     let (open_end, close_start) = match fm_bounds(input) {
         Some(bounds) => bounds,
-        None => return 0,
+        None => return (0, None),
     };
     let frontmatter_str = &input[open_end..close_start];
 
     let yaml = match serde_yaml_ng::from_str::<serde_yaml_ng::Value>(frontmatter_str) {
         Ok(v) => v,
         // Malformed YAML is still frontmatter: skip the block so the body scan
-        // cannot re-read property text as tags/links. No blob, no refs.
-        Err(_) => return frontmatter_body_offset(input),
+        // cannot re-read property text as tags/links. No pairs, no refs.
+        Err(_) => return (frontmatter_body_offset(input), None),
     };
-    if let Some(pool) = pool {
-        meta.frontmatter = Some(encode_frontmatter_value(&yaml, pool));
-    }
 
     // Make frontmatter properties first-class: extract wikilinks,
     // tags, and aliases so they reach graph, backlinks and search.
@@ -57,7 +56,10 @@ fn consume_frontmatter(
     meta.tags.extend(fm_tags);
     meta.aliases.extend(fm_aliases);
 
-    frontmatter_body_offset(input)
+    (
+        frontmatter_body_offset(input),
+        Some(yaml_to_typed_pairs(&yaml)),
+    )
 }
 
 /// Byte ranges `(start, end)` of fenced code blocks (```` ``` ```` or `~~~`,
@@ -197,17 +199,26 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
 /// Zero-AST metadata extractor: frontmatter, tags, links, embeds, and tasks.
 /// Used by `basalt-vault` to index thousands of files without building a full
 /// AST.
+///
+/// Convenience for callers that only need the lists: the frontmatter pairs are
+/// dropped. Use [`extract_metadata_with_frontmatter`] to keep them.
 pub fn extract_metadata(input: &str) -> FileMetadata {
-    extract_metadata_inner(input, None)
+    extract_metadata_with_frontmatter(input).0
 }
 
-pub fn extract_metadata_with_pool(input: &str, pool: &mut FrontmatterPool) -> FileMetadata {
-    extract_metadata_inner(input, Some(pool))
-}
-
-fn extract_metadata_inner(input: &str, pool: Option<&mut FrontmatterPool>) -> FileMetadata {
+/// Zero-AST extractor plus the frontmatter `(key, TypedValue)` pairs, both from
+/// the SAME single YAML parse. `None` pairs mean no frontmatter or malformed
+/// YAML — the caller then leaves `meta.frontmatter` unset, exactly like a note
+/// with no frontmatter at all.
+///
+/// Pair interning into `FrontmatterPool` is deliberately NOT done here: pool ids
+/// are insertion-ordered, so the caller must intern in note order to keep
+/// cache bytes deterministic.
+pub fn extract_metadata_with_frontmatter(
+    input: &str,
+) -> (FileMetadata, Option<Vec<(String, TypedValue)>>) {
     let mut meta = FileMetadata::new();
-    let body_start = consume_frontmatter(input, &mut meta, pool);
+    let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
     meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
@@ -218,10 +229,5 @@ fn extract_metadata_inner(input: &str, pool: Option<&mut FrontmatterPool>) -> Fi
     meta.embeds.dedup();
     meta.aliases.sort_unstable();
     meta.aliases.dedup();
-    meta
-}
-
-pub fn parse_frontmatter_yaml(input: &str) -> Option<serde_yaml_ng::Value> {
-    let (open_end, close_start) = fm_bounds(input)?;
-    serde_yaml_ng::from_str(&input[open_end..close_start]).ok()
+    (meta, frontmatter)
 }

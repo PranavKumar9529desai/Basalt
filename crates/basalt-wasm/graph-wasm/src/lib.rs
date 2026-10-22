@@ -32,6 +32,15 @@ thread_local! {
     static EDGE_BUF: RefCell<Option<Vec<u32>>> = RefCell::new(None);
 }
 
+/// 1 when this artifact was built with wasm SIMD128 (`-C
+/// target-feature=+simd128`, set for every build of this crate in
+/// `.cargo/config.toml`). `verify.mjs` asserts this so a scalar rebuild can
+/// never silently take the committed artifact's place.
+#[no_mangle]
+pub extern "C" fn graph_wasm_simd() -> u32 {
+    u32::from(cfg!(target_feature = "simd128"))
+}
+
 /// Allocate a `u32` buffer for `capacity` edges (2 * capacity slots) and return
 /// its linear-memory offset. The worker copies the flat edge array here, then
 /// calls `graph_build` with this offset.

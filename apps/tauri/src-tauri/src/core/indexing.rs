@@ -83,7 +83,7 @@ pub(crate) fn feed_tantivy<F>(
     vault_root: &Path,
     mut on_batch: F,
 ) where
-    F: FnMut(&[PreparedNote]) + Send,
+    F: FnMut(&mut [PreparedNote]) + Send,
 {
     let total = paths.len();
     let mut indexed = 0usize;
@@ -94,7 +94,7 @@ pub(crate) fn feed_tantivy<F>(
     let mut pending: Option<Vec<PreparedNote>> =
         chunks.next().map(|c| prepare_note_batch(c, vault_root));
 
-    while let Some(prepared_batch) = pending.take() {
+    while let Some(mut prepared_batch) = pending.take() {
         // Checked before the batch's work (not before its parse — a cancelled
         if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
             return;
@@ -111,7 +111,7 @@ pub(crate) fn feed_tantivy<F>(
             // serial tantivy upserts under a short write lock, overlapping the
             // next batch's parse on the pool.
             || {
-                on_batch(&prepared_batch);
+                on_batch(&mut prepared_batch);
                 let mut search_guard = search_slot.write();
                 if let Some(search) = &mut *search_guard {
                     for note in &prepared_batch {
@@ -327,13 +327,13 @@ pub fn start_fused_indexing(
                 &is_cancelled,
                 &app_handle,
                 Path::new(&vault_path),
-                |batch| {
+                |batch: &mut [PreparedNote]| {
                     let mut vault_guard = vault_arc.write();
                     for note in batch {
-                        let mut meta = note.resolved_metadata();
-                        if let Some(yaml) = &note.raw_frontmatter {
-                            meta.frontmatter = Some(basalt_types::encode_frontmatter_value(
-                                yaml,
+                        let mut meta = note.take_resolved_metadata();
+                        if let Some(pairs) = &note.frontmatter {
+                            meta.frontmatter = Some(basalt_types::encode_typed_pairs(
+                                pairs,
                                 vault_guard.frontmatter_pool_mut(),
                             ));
                         }
@@ -628,7 +628,7 @@ pub fn start_background_mtime_sync(
                     .cloned()
                     .collect();
                 // Read & parse note files concurrently without holding the vault write lock
-                let prepared = if !note_stale.is_empty() {
+                let mut prepared = if !note_stale.is_empty() {
                     let mut to_prep = note_stale;
                     to_prep.sort_unstable();
                     basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path))
@@ -640,7 +640,7 @@ pub fn start_background_mtime_sync(
                 let mut vault_guard = vault_arc.write();
                 basalt_vault::apply_incremental_updates(
                     &mut vault_guard,
-                    &prepared,
+                    &mut prepared,
                     &disk_mtimes,
                     &cached_mtimes,
                 );

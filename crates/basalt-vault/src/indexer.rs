@@ -4,11 +4,11 @@ use crate::asset_index::{infer_file_type, infer_mime_type};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
-use basalt_parser::{extract_metadata, parse_frontmatter_yaml};
+use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
-    encode_frontmatter_value, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
+    encode_typed_pairs, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
     is_pdf_path, is_searchable_path, mtime_secs, stem_of, AssetInfo, DocumentKind, FileMetadata,
-    VaultPath,
+    TypedValue, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -48,7 +48,10 @@ pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo>
 pub struct PreparedNote {
     pub path: String,
     pub meta: Option<FileMetadata>,
-    pub raw_frontmatter: Option<serde_yaml_ng::Value>,
+    /// Frontmatter `(key, TypedValue)` pairs from the SAME parse that produced
+    /// `meta` — interning into the vault pool happens in note order on the
+    /// serial phase (pool ids are insertion-ordered).
+    pub frontmatter: Option<Vec<(String, TypedValue)>>,
     pub title: String,
     pub content: String,
     pub tags: String,
@@ -58,9 +61,10 @@ pub struct PreparedNote {
 }
 
 impl PreparedNote {
-    /// Resolved metadata with the indexed `leaf_kind` injected.
-    pub fn resolved_metadata(&self) -> FileMetadata {
-        let mut meta = self.meta.clone().unwrap_or_default();
+    /// Resolved metadata with the indexed `leaf_kind` injected. TAKES `meta`:
+    /// the reduce phase owns the note, so cloning it per note was pure waste.
+    pub fn take_resolved_metadata(&mut self) -> FileMetadata {
+        let mut meta = self.meta.take().unwrap_or_default();
         meta.leaf_kind = self.leaf_kind;
         meta
     }
@@ -84,7 +88,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
-                    raw_frontmatter: None,
+                    frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -101,7 +105,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
-                    raw_frontmatter: None,
+                    frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -125,7 +129,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: None,
-                    raw_frontmatter: None,
+                    frontmatter: None,
                     title,
                     content,
                     tags: String::new(),
@@ -135,8 +139,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 })
             } else {
                 let content = std::fs::read_to_string(&abs_path).ok()?;
-                let raw_frontmatter = parse_frontmatter_yaml(&content);
-                let mut meta = extract_metadata(&content);
+                let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
                 let kind = classify_document(path_ref, Some(&content));
                 meta.leaf_kind = kind;
                 let tags = meta.tags.join(" ");
@@ -148,7 +151,7 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: Some(meta),
-                    raw_frontmatter,
+                    frontmatter,
                     title,
                     content: indexed_content,
                     tags,
@@ -194,10 +197,10 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
-    for note in prepared {
-        let mut meta = note.resolved_metadata();
-        if let Some(yaml) = &note.raw_frontmatter {
-            meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
+    for mut note in prepared {
+        let mut meta = note.take_resolved_metadata();
+        if let Some(pairs) = &note.frontmatter {
+            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut vault.frontmatter_pool));
         }
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
@@ -248,27 +251,30 @@ pub fn incremental_reindex(
 
     // Phase 1: Parallel map for modified notes (md, canvas, drawing).
     notes_to_reindex.sort_unstable();
-    let prepared = prepare_note_batch(&notes_to_reindex, vault_path);
+    let mut prepared = prepare_note_batch(&notes_to_reindex, vault_path);
 
-    apply_incremental_updates(vault, &prepared, &new_mtimes, cached_mtimes);
+    apply_incremental_updates(vault, &mut prepared, &new_mtimes, cached_mtimes);
 
     new_mtimes
 }
 
 /// Apply prepared updates and deletions using canonical vault-relative paths.
 /// Pure in-memory mutations (<1ms), does not perform any disk I/O.
+///
+/// Takes `&mut` notes because the reduce TAKES each note's metadata instead of
+/// cloning it; callers that need the notes afterwards still read `path`/`content`.
 pub fn apply_incremental_updates(
     vault: &mut Vault,
-    prepared: &[PreparedNote],
+    prepared: &mut [PreparedNote],
     new_mtimes: &HashMap<String, u64>,
     cached_mtimes: &HashMap<String, u64>,
 ) {
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-044).
     for note in prepared {
-        let mut meta = note.resolved_metadata();
-        if let Some(yaml) = &note.raw_frontmatter {
-            meta.frontmatter = Some(encode_frontmatter_value(yaml, &mut vault.frontmatter_pool));
+        let mut meta = note.take_resolved_metadata();
+        if let Some(pairs) = &note.frontmatter {
+            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut vault.frontmatter_pool));
         }
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
@@ -448,6 +454,46 @@ mod tests {
             .arena
             .get_id(temp_dir.join("a.md").to_str().unwrap())
             .is_none());
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_index_directory_carries_frontmatter_blob() {
+        let temp_dir = unique_temp_dir("basalt_test_frontmatter_index");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("with_fm.md"),
+            "---\ntitle: Indexed\n---\nbody",
+        )
+        .unwrap();
+        fs::write(temp_dir.join("bare.md"), "no frontmatter here").unwrap();
+
+        let vault = index_directory(&temp_dir);
+        let blob = vault
+            .metadata("with_fm.md")
+            .and_then(|m| m.frontmatter.clone())
+            .expect("blob for a note that has frontmatter");
+        let pairs = vault.frontmatter_pairs(&blob).expect("decode indexed blob");
+        assert_eq!(
+            pairs[0],
+            (
+                "title".to_string(),
+                basalt_types::TypedValue::Text {
+                    value: "Indexed".into()
+                }
+            )
+        );
+        assert!(
+            vault
+                .metadata("bare.md")
+                .expect("bare note metadata")
+                .frontmatter
+                .is_none(),
+            "a note without frontmatter must not get a blob"
+        );
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

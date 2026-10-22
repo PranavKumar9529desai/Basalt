@@ -3,10 +3,10 @@ use crate::leaf::classify_document;
 use basalt_graph::NodeId;
 use basalt_graph::NoteGraph;
 use basalt_graph::StringArena;
-use basalt_parser::extract_metadata_with_pool;
+use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
-    decode_frontmatter_pairs, validate_blob, FileMetadata, FrontmatterBlob, FrontmatterPool,
-    TypedValue,
+    decode_frontmatter_pairs, encode_typed_pairs, validate_blob, FileMetadata, FrontmatterBlob,
+    FrontmatterPool, TypedValue,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -74,7 +74,10 @@ impl Vault {
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
-        let mut meta = extract_metadata_with_pool(content, &mut self.frontmatter_pool);
+        let (mut meta, frontmatter) = extract_metadata_with_frontmatter(content);
+        if let Some(pairs) = &frontmatter {
+            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut self.frontmatter_pool));
+        }
         meta.leaf_kind = classify_document(Path::new(path), Some(content));
         self.add_note_metadata(path, meta);
     }

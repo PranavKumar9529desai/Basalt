@@ -173,7 +173,7 @@ fn classify_batch_paths(
 fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let mut classified = classify_batch_paths(&ctx.write_state, batch);
     classified.upsert_paths.sort_unstable();
-    let prepared_notes = if !classified.upsert_paths.is_empty() {
+    let mut prepared_notes = if !classified.upsert_paths.is_empty() {
         basalt_vault::prepare_note_batch(&classified.upsert_paths, &ctx.write_state.vault_path)
     } else {
         Vec::new()
@@ -185,11 +185,11 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     if has_notes || has_assets {
         {
             let mut vault = ctx.write_state.vault.write();
-            for note in &prepared_notes {
-                let mut meta = note.resolved_metadata();
-                if let Some(yaml) = &note.raw_frontmatter {
-                    meta.frontmatter = Some(basalt_types::encode_frontmatter_value(
-                        yaml,
+            for note in &mut prepared_notes {
+                let mut meta = note.take_resolved_metadata();
+                if let Some(pairs) = &note.frontmatter {
+                    meta.frontmatter = Some(basalt_types::encode_typed_pairs(
+                        pairs,
                         vault.frontmatter_pool_mut(),
                     ));
                 }

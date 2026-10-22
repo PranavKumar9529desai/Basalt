@@ -1,11 +1,14 @@
-use super::{extract_metadata, extract_metadata_with_pool, parse_frontmatter_yaml};
-use basalt_types::{decode_frontmatter_pairs, FrontmatterPool};
+use super::{extract_metadata, extract_metadata_with_frontmatter};
+use basalt_types::{decode_frontmatter_pairs, encode_typed_pairs, FrontmatterPool};
 
 #[test]
 fn test_extract_metadata() {
     let input = "---\ntitle: Test\n---\n# My Heading\nHere is a #tag and a [[Link|Alias]] formatting. ^block-1";
     let mut pool = FrontmatterPool::new();
-    let meta = extract_metadata_with_pool(input, &mut pool);
+    let (mut meta, pairs) = extract_metadata_with_frontmatter(input);
+    // Interning is the caller's job: the scanner returns pairs, never a blob.
+    let pairs = pairs.expect("frontmatter present");
+    meta.frontmatter = Some(encode_typed_pairs(&pairs, &mut pool));
 
     assert!(meta.frontmatter.is_some());
     assert_eq!(
@@ -16,7 +19,6 @@ fn test_extract_metadata() {
     assert_eq!(meta.tags, vec!["tag"]);
     assert_eq!(meta.links, vec!["Link"]);
     assert!(meta.embeds.is_empty());
-    assert!(parse_frontmatter_yaml(input).is_some());
 }
 
 #[test]

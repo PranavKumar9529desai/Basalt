@@ -13,6 +13,16 @@ const bytes = readFileSync(wasmPath);
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const e = instance.exports;
 
+// The committed artifact MUST be the SIMD128 build: a scalar rebuild silently
+// replacing graph_sim.wasm makes every layout measurement measure the wrong
+// binary. The flag lives in .cargo/config.toml; this is the guard.
+if (e.graph_wasm_simd() !== 1) {
+  throw new Error(
+    "graph_wasm_simd() !== 1 — artifact was built without -C target-feature=+simd128",
+  );
+}
+console.log("[artifact] simd128 build confirmed");
+
 function readPositions(nodeCount) {
   return new Float32Array(e.memory.buffer, e.graph_positions_ptr(), nodeCount * 2);
 }
