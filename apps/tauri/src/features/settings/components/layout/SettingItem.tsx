@@ -1,3 +1,4 @@
+import { Badge } from "@workspace/ui/components/ui/badge";
 import { cn } from "@workspace/ui/lib/utils";
 import type React from "react";
 
@@ -21,15 +22,9 @@ export interface ScopeBadgeProps {
 /** Badge naming the tier a setting value persists in (ADR-030 §6, ADR-083). */
 export function ScopeBadge({ scope }: ScopeBadgeProps) {
   return (
-    <span
-      className={cn(
-        "shrink-0 rounded px-1.5 py-px text-[10px] leading-4 font-medium select-none",
-        "border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]",
-        "text-[var(--sat-text-muted)]",
-      )}
-    >
+    <Badge variant="secondary" className="shrink-0 select-none">
       {scope === "vault" ? "This vault" : "App-wide"}
-    </span>
+    </Badge>
   );
 }
 

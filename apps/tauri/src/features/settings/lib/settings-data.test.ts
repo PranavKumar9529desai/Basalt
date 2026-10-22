@@ -35,7 +35,7 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
     useSettingsStore.setState({ values: original });
   });
 
-  it("classifies appearance and lifecycle keys as app-scoped", async () => {
+  it("classifies unknown and app-lifecycle keys as app-scoped", async () => {
     const { settingScope } = await import("./settings-data");
     for (const key of [
       "theme",
@@ -50,6 +50,7 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
       "language",
       "autoUpdates",
       "earlyAccess",
+      "misspelledKey",
     ]) {
       expect(settingScope(key)).toBe("app");
     }
@@ -62,19 +63,26 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
       "attachmentOrganization",
       "attachmentNaming",
       "renameAttachmentsWithNote",
-      "templateFolder",
-      "dailyNotesFolder",
-      "dailyNoteDateFormat",
-      "dailyNoteTemplate",
-      "enabledPlugins",
-      "defaultViewMode",
+      "newLinkFormat",
+      "defaultNoteLocation",
       "readableLineLength",
       "strictLineBreaks",
       "showLineNumbers",
       "foldHeading",
       "autoPairBrackets",
-      "tabSize",
       "vimMode",
+      "tabSize",
+      "tabWidth",
+      "defaultViewMode",
+      "defaultViewModeNote",
+      "fileSortOrder",
+      "autoRevealActiveFile",
+      "dailyNotesFolder",
+      "dailyNoteDateFormat",
+      "dailyNoteTemplate",
+      "templateFolder",
+      "weeklyNotesEnabled",
+      "enabledPlugins",
     ]) {
       expect(settingScope(key)).toBe("vault");
     }

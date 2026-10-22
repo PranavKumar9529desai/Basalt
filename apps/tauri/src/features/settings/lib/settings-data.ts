@@ -199,25 +199,37 @@ type SettingsValues = typeof DEFAULTS;
  */
 export type SettingScopeName = "app" | "vault";
 
-/** "app" per ADR-030 §6 Tier 1; missing keys default to "vault" strictly via this map. */
-const APP_SCOPED_SETTING_KEYS = new Set<string>([
-  "theme",
-  "themeTransitionShape",
-  "tabClickOpenBehavior",
-  "accentColor",
-  "fontFamily",
-  "textFontFamily",
-  "monospaceFontFamily",
-  "fontSize",
-  "zoomLevel",
-  "language",
-  "autoUpdates",
-  "earlyAccess",
+/** Vault tier per ADR-030 §6 Tier 2; every other key is app-scoped. */
+const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
+  "attachmentFolder",
+  "attachmentOrganization",
+  "attachmentNaming",
+  "renameAttachmentsWithNote",
+  "newLinkFormat",
+  "defaultNoteLocation",
+  "readableLineLength",
+  "strictLineBreaks",
+  "showLineNumbers",
+  "foldHeading",
+  "autoPairBrackets",
+  "vimMode",
+  "tabSize",
+  "tabWidth",
+  "defaultViewMode",
+  "defaultViewModeNote",
+  "fileSortOrder",
+  "autoRevealActiveFile",
+  "dailyNotesFolder",
+  "dailyNoteDateFormat",
+  "dailyNoteTemplate",
+  "templateFolder",
+  "weeklyNotesEnabled",
+  "enabledPlugins",
 ]);
 
-/** Scope of a setting key; keys not in the map are vault-scoped (ADR-030 §6). */
+/** Scope of a setting key; keys not in the vault map are app-scoped. */
 export function settingScope(key: string): SettingScopeName {
-  return APP_SCOPED_SETTING_KEYS.has(key) ? "app" : "vault";
+  return VAULT_SCOPED_SETTING_KEYS.has(key) ? "vault" : "app";
 }
 
 interface SettingsStore {

@@ -12,19 +12,31 @@ enum SettingScope {
 impl SettingScope {
     fn of_key(key: &str) -> Self {
         match key {
-            "theme"
-            | "themeTransitionShape"
-            | "tabClickOpenBehavior"
-            | "accentColor"
-            | "fontFamily"
-            | "textFontFamily"
-            | "monospaceFontFamily"
-            | "fontSize"
-            | "zoomLevel"
-            | "language"
-            | "autoUpdates"
-            | "earlyAccess" => Self::App,
-            _ => Self::Vault,
+            "attachmentFolder"
+            | "attachmentOrganization"
+            | "attachmentNaming"
+            | "renameAttachmentsWithNote"
+            | "newLinkFormat"
+            | "defaultNoteLocation"
+            | "readableLineLength"
+            | "strictLineBreaks"
+            | "showLineNumbers"
+            | "foldHeading"
+            | "autoPairBrackets"
+            | "vimMode"
+            | "tabSize"
+            | "tabWidth"
+            | "defaultViewMode"
+            | "defaultViewModeNote"
+            | "fileSortOrder"
+            | "autoRevealActiveFile"
+            | "dailyNotesFolder"
+            | "dailyNoteDateFormat"
+            | "dailyNoteTemplate"
+            | "templateFolder"
+            | "weeklyNotesEnabled"
+            | "enabledPlugins" => Self::Vault,
+            _ => Self::App,
         }
     }
 }
@@ -84,6 +96,12 @@ mod tests {
         ] {
             assert_eq!(SettingScope::of_key(key), SettingScope::Vault);
         }
+    }
+
+    #[test]
+    fn unknown_keys_default_to_app_scope() {
+        assert_eq!(SettingScope::of_key("misspelledKey"), SettingScope::App);
+        assert_eq!(SettingScope::of_key("futureSetting"), SettingScope::App);
     }
     #[test]
     fn effective_vault_setting_overrides_app_value() {

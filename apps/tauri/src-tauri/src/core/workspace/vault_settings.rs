@@ -97,11 +97,6 @@ impl WorkspaceDb {
         Ok(())
     }
 
-    /// Remove one vault-scoped setting (revert path: absence means default).
-    pub fn remove_vault_setting(&self, key: &str) -> Result<(), VaultSettingsError> {
-        self.remove_vault_settings(&[key.to_owned()])
-    }
-
     /// Revert imported vault settings in one redb transaction.
     pub fn remove_vault_settings(&self, keys: &[String]) -> Result<(), VaultSettingsError> {
         let write_txn = self
@@ -155,7 +150,7 @@ mod tests {
         let db = open(dir.path());
         db.set_vault_setting("templateFolder", &json!("Templates"))
             .expect("set");
-        db.remove_vault_setting("templateFolder").expect("remove");
+        db.remove_vault_settings(&["templateFolder".to_owned()]).expect("remove");
         assert!(db.load_vault_settings().expect("load").is_empty());
     }
 

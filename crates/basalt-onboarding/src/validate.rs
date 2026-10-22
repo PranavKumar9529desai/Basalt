@@ -46,7 +46,7 @@ pub fn validate_target(key: &str, value: &Value) -> Result<(), &'static str> {
         return Err("unknown import key");
     }
     match key {
-        "theme" => enum_string(value, &["dark", "light"]),
+        "theme" => enum_set(value, "theme"),
         "accentColor" => match value.as_str() {
             Some(color)
                 if color.len() == 7
@@ -61,7 +61,25 @@ pub fn validate_target(key: &str, value: &Value) -> Result<(), &'static str> {
             Some(12..=24) => Ok(()),
             _ => Err("font size must be between 12 and 24"),
         },
-        "fontFamily" | "textFontFamily" | "monospaceFontFamily" => bounded_text(value, 128),
+        "fontFamily" | "textFontFamily" | "monospaceFontFamily" => {
+            let family = value.as_str().ok_or("expected font family string")?;
+            if family.contains('\0') || family.len() > 128 {
+                return Err("expected bounded text");
+            }
+            // Membership in `get_system_fonts()` is checked by the appearance
+            // decoder, which emits a skip for uninstalled families. A bare
+            // bounded-text check here would bless values the decoder rejects,
+            // so the validator requires the decoder's canonical single-family
+            // shape: no list separators, no surrounding quotes, non-empty.
+            if family.contains(',') || family.is_empty() {
+                return Err("expected a single installed font family");
+            }
+            let trimmed = family.trim_matches(['\'', '"']);
+            if trimmed.is_empty() || trimmed.len() != family.len() {
+                return Err("expected a single installed font family");
+            }
+            Ok(())
+        }
         "attachmentFolder" | "dailyNotesFolder" | "dailyNoteTemplate" | "templateFolder" => {
             let path = value.as_str().ok_or("expected string path")?;
             if path.len() > 1024
@@ -74,14 +92,11 @@ pub fn validate_target(key: &str, value: &Value) -> Result<(), &'static str> {
             }
             Ok(())
         }
-        "attachmentOrganization" => enum_string(
-            value,
-            &["flat", "by_note", "by_type", "by_date", "vault_root", "same_folder", "subfolder"],
-        ),
-        "newLinkFormat" => enum_string(value, &["wikilink", "markdown"]),
-        "defaultNoteLocation" => enum_string(value, &["vault-root", "same-folder"]),
-        "defaultViewMode" => enum_string(value, &["live-preview", "reading"]),
-        "tabSize" => enum_string(value, &["2", "4", "tab"]),
+        "attachmentOrganization" => enum_set(value, "attachmentOrganization"),
+        "newLinkFormat" => enum_set(value, "newLinkFormat"),
+        "defaultNoteLocation" => enum_set(value, "defaultNoteLocation"),
+        "defaultViewMode" => enum_set(value, "defaultViewMode"),
+        "tabSize" => enum_set(value, "tabSize"),
         "dailyNoteDateFormat" => bounded_text(value, 128),
         "readableLineLength" | "strictLineBreaks" | "showLineNumbers" | "foldHeading"
         | "autoPairBrackets" | "vimMode" => value
@@ -109,6 +124,26 @@ fn enum_string(value: &Value, allowed: &[&str]) -> Result<(), &'static str> {
         _ => Err("unsupported setting value"),
     }
 }
+
+fn enum_set(value: &Value, key: &str) -> Result<(), &'static str> {
+    let allowed = DECLARED_SETS
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, values)| *values)
+        .ok_or("unsupported setting value")?;
+    enum_string(value, allowed)
+}
+
+/// Declared value sets mirrored from the TypeScript settings unions.
+/// The `settings-import-contract` vitest asserts these match `settings-data.ts`.
+pub const DECLARED_SETS: &[(&str, &[&str])] = &[
+    ("attachmentOrganization", &["flat", "by_note", "by_type", "by_date", "vault_root", "same_folder", "subfolder"]),
+    ("newLinkFormat", &["wikilink", "markdown"]),
+    ("defaultNoteLocation", &["vault-root", "same-folder"]),
+    ("defaultViewMode", &["live-preview", "reading"]),
+    ("tabSize", &["2", "4", "tab"]),
+    ("theme", &["dark", "light"]),
+];
 
 fn bounded_text(value: &Value, max_len: usize) -> Result<(), &'static str> {
     match value.as_str() {
@@ -138,5 +173,22 @@ mod tests {
         }
         assert!(validate_target("newLinkFormat", &json!("markdown")).is_ok());
         assert!(validate_target("enabledPlugins", &json!({"canvas": true})).is_ok());
+    }
+
+    #[test]
+    fn declared_sets_accept_members_and_reject_outsiders() {
+        for (key, allowed) in DECLARED_SETS {
+            assert!(!allowed.is_empty(), "empty declared set for {key}");
+            for value in *allowed {
+                assert!(
+                    validate_target(key, &json!(value)).is_ok(),
+                    "{key} should accept {value}"
+                );
+            }
+            assert!(
+                validate_target(key, &json!("__no_such_value__")).is_err(),
+                "{key} should reject unknown values"
+            );
+        }
     }
 }
