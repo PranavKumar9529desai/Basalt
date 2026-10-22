@@ -1,27 +1,35 @@
-// Headless proof: load the built wasm directly (no browser/Tauri) and drive the
+// Headless proof: load a wasm artifact directly (no browser/Tauri) and drive the
 // C-ABI surface the web worker uses. Verifies the Rust -> wasm -> JS path for
 // both build modes:
 //  - graph_seed: synthetic graph generated in wasm (fallback path)
 //  - graph_build: real graph ingested as edges (get_graph path)
+//
+// By default it loads the COMMITTED artifact (the file the app actually ships);
+// pass a path as argv[2] to check a different one.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-const wasmPath = new URL(
-  "./target/wasm32-unknown-unknown/release/graph_wasm.wasm",
-  import.meta.url,
+const COMMITTED_ARTIFACT = fileURLToPath(
+  new URL(
+    "../../../apps/tauri/src/features/graph/components/graph_sim.wasm",
+    import.meta.url,
+  ),
 );
+// The committed artifact MUST be the SIMD128 build: a scalar rebuild silently
+// replacing graph_sim.wasm makes every layout measurement measure the wrong
+// binary. The flag lives in .cargo/config.toml; this is the guard, and
+// scripts/build-graph-wasm.sh runs it on every build.
+const wasmPath = process.argv[2] ?? COMMITTED_ARTIFACT;
 const bytes = readFileSync(wasmPath);
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const e = instance.exports;
 
-// The committed artifact MUST be the SIMD128 build: a scalar rebuild silently
-// replacing graph_sim.wasm makes every layout measurement measure the wrong
-// binary. The flag lives in .cargo/config.toml; this is the guard.
 if (e.graph_wasm_simd() !== 1) {
   throw new Error(
-    "graph_wasm_simd() !== 1 — artifact was built without -C target-feature=+simd128",
+    `${wasmPath} was built without -C target-feature=+simd128 — rebuild with \`bun run build:wasm\``,
   );
 }
-console.log("[artifact] simd128 build confirmed");
+console.log(`[artifact] ${wasmPath} — simd128 build confirmed`);
 
 function readPositions(nodeCount) {
   return new Float32Array(e.memory.buffer, e.graph_positions_ptr(), nodeCount * 2);

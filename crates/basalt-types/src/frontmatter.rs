@@ -240,13 +240,6 @@ fn encode_value(out: &mut ThinVec<u8>, value: &TypedValue, pool: &mut Frontmatte
     }
 }
 
-pub fn encode_frontmatter_value(
-    value: &serde_yaml_ng::Value,
-    pool: &mut FrontmatterPool,
-) -> FrontmatterBlob {
-    encode_typed_pairs(&crate::yaml_to_typed_pairs(value), pool)
-}
-
 pub fn encode_typed_pairs(
     pairs: &[(String, TypedValue)],
     pool: &mut FrontmatterPool,

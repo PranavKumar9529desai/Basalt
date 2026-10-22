@@ -14,11 +14,11 @@ pub use leaf_kind::DocumentKind;
 
 pub use frontmatter::{
     decode_frontmatter_pairs, decode_frontmatter_pairs_projected,
-    decode_frontmatter_properties_projected, encode_frontmatter_value, encode_typed_pairs,
-    validate_blob, DecodedFrontmatterProperty, FrontmatterBlob, FrontmatterDecodeError,
-    FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel,
-    FrontmatterPool, FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE,
-    TAG_DATETIME, TAG_LINK, TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
+    decode_frontmatter_properties_projected, encode_typed_pairs, validate_blob,
+    DecodedFrontmatterProperty, FrontmatterBlob, FrontmatterDecodeError, FrontmatterDiagnostic,
+    FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel, FrontmatterPool,
+    FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK,
+    TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
 };
 pub use metadata::{FileMetadata, Span};
 pub use search::{

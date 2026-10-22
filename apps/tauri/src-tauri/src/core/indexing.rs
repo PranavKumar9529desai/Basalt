@@ -330,13 +330,7 @@ pub fn start_fused_indexing(
                 |batch: &mut [PreparedNote]| {
                     let mut vault_guard = vault_arc.write();
                     for note in batch {
-                        let mut meta = note.take_resolved_metadata();
-                        if let Some(pairs) = &note.frontmatter {
-                            meta.frontmatter = Some(basalt_types::encode_typed_pairs(
-                                pairs,
-                                vault_guard.frontmatter_pool_mut(),
-                            ));
-                        }
+                        let meta = note.take_resolved_metadata(vault_guard.frontmatter_pool_mut());
                         vault_guard.add_note_metadata(&note.path, meta);
                     }
                 },

@@ -26,6 +26,7 @@ All `#[no_mangle]` `extern "C"`:
 | `graph_edges_ptr()`     | The edge index buffer                              |
 | `graph_alpha()` / `graph_reheat()` | Simulation cooling control        |
 | `graph_set_position(i, x, y)` | Pin a single node position               |
+| `graph_wasm_simd()`     | `1` when built with wasm SIMD128 (artifact guard)  |
 
 Positions are exposed as a flat `f32` `[x0,y0,...]` buffer for **zero-copy**
 rendering — no per-frame serialization.
@@ -37,11 +38,15 @@ The crate's real output name is `graph_wasm.wasm`; `scripts/build-graph-wasm.sh`
 copies it to `graph_sim.wasm` to match the `?init` import in `graph/lib/graphWorker.ts`.
 
 ```bash
-bun run build:wasm    # regenerate graph_sim.wasm
+bun run build:wasm    # regenerate graph_sim.wasm (runs verify.mjs on the copy)
 bun run verify:wasm   # drive the C-ABI surface via crates/basalt-wasm/graph-wasm/verify.mjs
 ```
 
-`verify.mjs` exercises both the `graph_seed` and `graph_build` paths.
+`verify.mjs` exercises both the `graph_seed` and `graph_build` paths, and loads
+the committed `graph_sim.wasm` by default (pass a path as `argv[2]` for another
+artifact). It asserts `graph_wasm_simd() === 1`, so a scalar rebuild fails the
+build instead of silently shipping: the SIMD flag lives in this crate's
+`.cargo/config.toml`, scoped to the `wasm32-unknown-unknown` target.
 
 ## Documentation
 

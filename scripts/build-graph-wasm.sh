@@ -22,3 +22,7 @@ fi
 DEST=../../../apps/tauri/src/features/graph/components/graph_sim.wasm
 cp "$SRC" "$DEST"
 echo "Copied $(basename "$SRC") -> $DEST"
+
+# Fail the build if the artifact we just shipped is not SIMD128. verify.mjs
+# defaults to $DEST, so this guards the committed file, not the crate's target/.
+node ./verify.mjs

@@ -186,13 +186,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         {
             let mut vault = ctx.write_state.vault.write();
             for note in &mut prepared_notes {
-                let mut meta = note.take_resolved_metadata();
-                if let Some(pairs) = &note.frontmatter {
-                    meta.frontmatter = Some(basalt_types::encode_typed_pairs(
-                        pairs,
-                        vault.frontmatter_pool_mut(),
-                    ));
-                }
+                let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
                 if note.mtime.is_some() || note.ctime.is_some() {
                     vault.set_timestamps(&note.path, note.mtime, note.ctime);
                 }

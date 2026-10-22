@@ -22,6 +22,17 @@ fn test_extract_metadata() {
 }
 
 #[test]
+fn frontmatter_presence_is_distinct_from_having_pairs() {
+    // An empty block keeps a blob (present, zero properties) while a note with
+    // no frontmatter gets none — the two differ in persisted cache bytes, so
+    // this Option must survive the single-parse refactor.
+    let (_, empty_block) = extract_metadata_with_frontmatter("---\n---\nbody");
+    assert_eq!(empty_block, Some(Vec::new()));
+    let (_, absent) = extract_metadata_with_frontmatter("body only");
+    assert_eq!(absent, None);
+}
+
+#[test]
 fn test_extract_embeds_and_links() {
     let input = "Here is a [[Link|Alias]] and an ![[image.png]] embed.\nAlso ![[docs/diagram.pdf|Diagram]] and ![[audio.mp3]].";
     let meta = extract_metadata(input);

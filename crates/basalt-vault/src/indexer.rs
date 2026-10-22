@@ -8,7 +8,7 @@ use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
     encode_typed_pairs, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
     is_pdf_path, is_searchable_path, mtime_secs, stem_of, AssetInfo, DocumentKind, FileMetadata,
-    TypedValue, VaultPath,
+    FrontmatterPool, TypedValue, VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;
@@ -61,11 +61,19 @@ pub struct PreparedNote {
 }
 
 impl PreparedNote {
-    /// Resolved metadata with the indexed `leaf_kind` injected. TAKES `meta`:
-    /// the reduce phase owns the note, so cloning it per note was pure waste.
-    pub fn take_resolved_metadata(&mut self) -> FileMetadata {
+    /// Resolved metadata with the indexed `leaf_kind` injected and the
+    /// frontmatter pairs interned into `pool`. TAKES `meta`: the reduce phase
+    /// owns the note, so cloning it per note was pure waste.
+    ///
+    /// `pool` is required, not optional, because interning MUST happen in
+    /// note order (pool ids are insertion-ordered), which is why this is a
+    /// single shared helper rather than four copies.
+    pub fn take_resolved_metadata(&mut self, pool: &mut FrontmatterPool) -> FileMetadata {
         let mut meta = self.meta.take().unwrap_or_default();
         meta.leaf_kind = self.leaf_kind;
+        if let Some(pairs) = &self.frontmatter {
+            meta.frontmatter = Some(encode_typed_pairs(pairs, pool));
+        }
         meta
     }
 }
@@ -198,10 +206,7 @@ pub fn index_directory(path: &Path) -> Vault {
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
     for mut note in prepared {
-        let mut meta = note.take_resolved_metadata();
-        if let Some(pairs) = &note.frontmatter {
-            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut vault.frontmatter_pool));
-        }
+        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
         }
@@ -272,10 +277,7 @@ pub fn apply_incremental_updates(
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-044).
     for note in prepared {
-        let mut meta = note.take_resolved_metadata();
-        if let Some(pairs) = &note.frontmatter {
-            meta.frontmatter = Some(encode_typed_pairs(pairs, &mut vault.frontmatter_pool));
-        }
+        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
         }
