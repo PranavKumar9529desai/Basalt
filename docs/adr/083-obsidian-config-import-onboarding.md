@@ -34,9 +34,9 @@ effective = DEFAULTS (TS) ⊕ app-level (config.json) ⊕ vault tier (WorkspaceD
 ```
 
 - **App-level** stays in `config.json`: vault registry, `last_vault`, `language`, `autoUpdates`, `earlyAccess`, `theme`, `accentColor`, `fontSize`, and the font families. Appearance is app-level because ADR-030 §6 classifies it there ("UI theme, accent color, font size") — which also keeps the pre-paint theme read exactly as it is today.
-- **Vault tier** is new: a dedicated `vault_settings` table in `WorkspaceDb` (`.basalt/workspace.redb`), same key space as the app tier, written one key per transaction. Portable with the vault, ACID, and never silently recreated — the same ownership argument ADR-056 makes for workspace state.
+- **Vault tier** is new: a dedicated `vault_settings` table in `WorkspaceDb` (`.basalt/workspace.redb`), same key space as the app tier. Normal setting writes use one-key transactions; importer batches use one transaction for all imported vault settings. Portable with the vault, ACID, and never silently recreated — the same ownership argument ADR-056 makes for workspace state.
 - **Schema:** `WORKSPACE_DB_VERSION` 1 → 2. `initialize_schema` currently rejects any other version, so the migration must accept v1, create the `vault_settings` table, and write v2 — otherwise every existing vault stops opening.
-- **Scope is declared, not inferred.** `SettingItemSpec` (ADR-030) gains `scope: "app" | "vault"`. Three consumers, one declaration: `set_setting` routes the write, the settings UI groups/marks rows, the importer targets by scope.
+- **Scope is explicit and mirrored.** Rust `SettingScope` owns the IPC routing and importer target; the TypeScript `APP_SCOPED_SETTING_KEYS` mirrors that mapping for the settings UI. A parity test protects the import-target scopes.
 - **Merge at init:** `initSettings()` takes `global` + `vault` maps and merges over `DEFAULTS` in that order. `set_setting` writes the tier its key declares; changing scope is a data change, not a code change in callers.
 - **Pre-paint theme is unchanged.** `theme_from_disk()` keeps reading `config.json`. A vault-scoped theme would put a redb open on the splash path; that is a separate decision to be measured, not a side effect of this one.
 - **Why not `WorkspaceSnapshot`:** `save_workspace_snapshot(snapshot)` sends the whole struct from the frontend and every field carries `#[serde(default)]`. A `settings` field there would be defaulted away by any snapshot the frontend constructs without it, and `save_snapshot` overwrites the `live` row wholesale — moving a tab could wipe vault settings. A separate table has single-key writes and no wholesale overwrite.
@@ -182,7 +182,7 @@ Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dism
 
 ## 4. Consequences and risks
 
-- **Two stores, one key space.** Scope drift would send a key to the wrong tier. Mitigated by declaring scope once in `SettingItemSpec` and asserting it in the parity test.
+- **Two stores, one key space.** Scope drift would send a key to the wrong tier. Rust `SettingScope` is authoritative; its mapping is mirrored in TypeScript for display and checked against import targets in tests.
 - **Two tiers, one schema version bump.** `WorkspaceDb` v1 → v2 must migrate in place; a rejected version means existing vaults stop opening, so the migration is part of the first slice, not a follow-up.
 - **Settings UI must show scope**, or users will not understand why a change followed (or did not follow) them across vaults.
 - **Migration:** existing `config.json` values become app-level values for every vault. No vault tier values exist yet, so behaviour is unchanged; a user-level "copy app-level to this vault" action is not included.
@@ -193,7 +193,7 @@ Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dism
 
 | Alternative | Why rejected |
 |---|---|
-| Keep settings global; import only appearance | Appearance is vault-scoped in Obsidian too; it would still repaint the wrong vault, and vault-scoped keys stay unimportable forever. |
+| Keep settings global; import only app-level fields | Leaves Obsidian's vault-specific preferences without a Basalt destination and would make those values bleed across vaults. Basalt appearance remains app-level by ADR-030 §6 despite Obsidian's per-vault appearance files. |
 | Put settings in `WorkspaceSnapshot` | Whole-struct writes from the frontend plus `#[serde(default)]` would default them away and overwrite `live` wholesale. |
 | Vault settings in a `.basalt/settings.json` sidecar (ADR-030's original medium) | A second durability model for per-vault state next to redb (ADR-056); superseded by the `vault_settings` table. |
 | Move all settings into the vault | App-level state (vault registry, `last_vault`, language, pre-vault splash theme) exists before any vault. Obsidian also keeps an app-level store. |

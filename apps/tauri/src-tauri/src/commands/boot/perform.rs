@@ -59,6 +59,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         None => {
             *state.session.write() = None;
             state.clear_workspace_db();
+            state.clear_vault_settings_cache();
             // No loader lane exists for a no-vault boot, so the pipeline
             // settles the stage itself (ADR-054): readiness = this result.
             let result = BootResult {
@@ -67,6 +68,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 status: "no_vault".into(),
                 tree: Vec::new(),
                 settings: config.settings,
+                vault_settings: Default::default(),
                 workspace: Default::default(),
                 timings,
                 indexing: false,
@@ -94,6 +96,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             status: "no_vault".into(),
             tree: Vec::new(),
             settings: config.settings,
+            vault_settings: state.vault_settings.read().clone(),
             workspace: Default::default(),
             timings,
             indexing: false,
@@ -106,6 +109,19 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let t = Instant::now();
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
+    }
+    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): cache them for the
+    // session; a failure degrades to app-tier values, never to an error boot.
+    if let Some(db) = session.current_workspace_db() {
+        match db.load_vault_settings() {
+            Ok(map) => state.load_vault_settings_cache(map),
+            Err(error) => {
+                eprintln!("[vault_settings] load failed: {error}");
+                state.clear_vault_settings_cache();
+            }
+        }
+    } else {
+        state.clear_vault_settings_cache();
     }
     phase(&mut timings, "rust:workspace_db_open", t);
 
@@ -192,6 +208,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             status: "loaded_cache".into(),
             tree: Vec::new(),
             settings: config.settings,
+            vault_settings: state.vault_settings.read().clone(),
             workspace,
             timings,
             indexing: false,
@@ -222,6 +239,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             status: "cold_boot".into(),
             tree: Vec::new(),
             settings: config.settings,
+            vault_settings: state.vault_settings.read().clone(),
             workspace,
             timings,
             indexing: true,

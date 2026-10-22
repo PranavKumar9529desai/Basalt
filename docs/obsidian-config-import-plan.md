@@ -29,10 +29,10 @@ into a global map therefore changes behaviour in vault B, and no per-vault
 dismissal can fix that.
 
 **Decision (ADR-083 §2.1):** settings become `DEFAULTS ⊕ app(config.json) ⊕
-vault(`WorkspaceDb::vault_settings`)`, with `scope` declared per setting in the ADR-030
-registry. Settings do **not** go into `WorkspaceSnapshot` — `save_workspace_snapshot`
-takes the whole struct from the frontend and every field is `#[serde(default)]`, so
-a snapshot built without them would wipe them on the next tab move.
+vault(`WorkspaceDb::vault_settings`)`, with the scope owned by Rust `SettingScope` and
+mirrored in TypeScript for the settings UI. Settings do **not** go into `WorkspaceSnapshot` —
+`save_workspace_snapshot` takes the whole struct from the frontend and every field is
+`#[serde(default)]`, so a snapshot built without them would wipe them on the next tab move.
 
 ---
 
@@ -60,10 +60,10 @@ Everything in ADR-083 §2.6 — vault-scoped keys included, because Phase A give
 
 | Obsidian source | Value decode | Basalt key (scope) |
 |---|---|---|
-| `appearance.json` → `theme` | `"obsidian"` → `dark`, `"moonstone"` → `light`, `"system"`/unknown → skip[^schema] | `theme` (vault) |
-| `appearance.json` → `accentColor` | normalise to `#rrggbb`, reject anything else | `accentColor` (vault) |
-| `appearance.json` → `baseFontSize` | integer, clamp **12–24** (`specs/appearance.ts`) | `fontSize` (vault) |
-| `appearance.json` → `*FontFamily` | first family only, must appear in `get_system_fonts()` | `fontFamily` / `textFontFamily` / `monospaceFontFamily` (vault) |
+| `appearance.json` → `theme` | `"obsidian"` → `dark`, `"moonstone"` → `light`, `"system"`/unknown → skip[^schema] | `theme` (app) |
+| `appearance.json` → `accentColor` | normalise to `#rrggbb`, reject anything else | `accentColor` (app) |
+| `appearance.json` → `baseFontSize` | integer, clamp **12–24** (`specs/appearance.ts`) | `fontSize` (app) |
+| `appearance.json` → `*FontFamily` | first family only, must appear in `get_system_fonts()` | `fontFamily` / `textFontFamily` / `monospaceFontFamily` (app) |
 | `app.json` → `defaultViewMode` | `"source"` → `live-preview`, `"preview"` → `reading`, else skip[^schema] | `defaultViewMode` (vault) |
 | `app.json` → `useMarkdownLinks` | `true` → `markdown`, `false` → `wikilink` | `newLinkFormat` (vault) |
 | `app.json` → `readableLineLength`, `strictLineBreaks`, `foldHeading`, `autoPairBrackets`, `vimMode`, `showLineNumber` | booleans (`showLineNumber` → `showLineNumbers`) | same-named keys (vault) |
@@ -110,10 +110,11 @@ validate_target(key, value) -> Outcome
 ```
 
 The declared sets are duplicated from TS (`settings-data.ts` unions +
-`specs/*.ts` options) into one Rust table. A vitest asserts the Rust table equals
-the TS unions; a Rust test asserts every mapping row in this plan produces a
-valid value. This is what makes B2 structurally impossible rather than
-caught-by-review: an invalid enum never reaches `config.settings`.
+`specs/*.ts` options) into one Rust table. A settings-side vitest asserts the
+Rust import targets route to the same tiers as the TypeScript settings scope;
+a Rust test asserts every mapping row in this plan produces a valid value.
+This is what makes B2 structurally impossible rather than
+caught-by-review: an invalid enum never reaches a settings store.
 
 ---
 
@@ -150,8 +151,8 @@ Lifecycle: `Pending → Applied` or `Pending → Dismissed`; both terminal for t
 automatic path. `Applied → Pending` only through `force` after revert or after
 the user edits Obsidian settings.
 
-Ordering: write the record **before** committing config, and treat a failed
-config write as "record rolled back". A crash between the two leaves a record for
+Ordering: write the record **before** committing values, and treat a failed
+value write as "record rolled back". A crash between the two leaves a record for
 keys that were not written — revert then deletes nothing, which is harmless; the
 opposite (keys written, no record) would re-prompt and could double-apply.
 

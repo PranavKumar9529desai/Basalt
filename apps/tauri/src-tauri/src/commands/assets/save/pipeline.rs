@@ -29,19 +29,16 @@ pub(crate) fn read_external(source_path: &str) -> AppResult<(String, Vec<u8>)> {
 /// / `attachmentNaming`) from user settings so pasted/imported assets share one
 /// code path for placement rules.
 pub(crate) fn attachment_policy(state: &AppState) -> (String, String, String) {
-    let config = state.config.read();
-    let attachments_dir = config
-        .settings
+    let settings = state.effective_settings();
+    let attachments_dir = settings
         .get("attachmentFolder")
         .and_then(|v| v.as_str())
         .unwrap_or("_attachments");
-    let organization = config
-        .settings
+    let organization = settings
         .get("attachmentOrganization")
         .and_then(|v| v.as_str())
         .unwrap_or("flat");
-    let naming = config
-        .settings
+    let naming = settings
         .get("attachmentNaming")
         .and_then(|v| v.as_str())
         .unwrap_or("{original_name}");

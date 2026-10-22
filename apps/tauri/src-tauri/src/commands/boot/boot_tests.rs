@@ -15,6 +15,7 @@ fn boot_result(status: &str) -> BootResult {
         status: status.into(),
         tree: Vec::new(),
         settings: Default::default(),
+        vault_settings: Default::default(),
         workspace: Default::default(),
         timings: Default::default(),
         indexing: false,

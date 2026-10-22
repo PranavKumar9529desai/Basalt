@@ -103,6 +103,17 @@ pub async fn set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
+    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): load for the new
+    // session; failure degrades to app-tier values.
+    if let Some(db) = new_session.current_workspace_db() {
+        match db.load_vault_settings() {
+            Ok(map) => state.load_vault_settings_cache(map),
+            Err(error) => {
+                eprintln!("[vault_settings] load failed: {error}");
+                state.clear_vault_settings_cache();
+            }
+        }
+    }
 
     // 2. Disarm previous session's watcher so no stale file-change events emit
     if let Some(old) = state.session.read().as_ref() {
@@ -166,6 +177,7 @@ pub async fn set_vault(
                 status: "loaded_cache".into(),
                 tree,
                 settings,
+                vault_settings: state.vault_settings.read().clone(),
                 workspace,
                 timings: HashMap::new(),
                 indexing: false,
@@ -233,9 +245,10 @@ pub async fn set_vault(
                 status: "cold_boot".into(),
                 tree,
                 settings,
+                vault_settings: state.vault_settings.read().clone(),
                 workspace,
                 timings: HashMap::new(),
-                indexing: true,
+                indexing: !paths.is_empty(),
             };
             let boot_result = slim(boot_result);
 

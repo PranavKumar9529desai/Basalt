@@ -7,22 +7,30 @@ use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 1;
+const WORKSPACE_DB_VERSION: u64 = 2;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
 const SNAPSHOT_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_snapshot");
 const SNAPSHOT_RECOVERY_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("workspace_snapshot_recovery");
+const VAULT_SETTINGS_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("vault_settings");
+const ONBOARDING_STATE_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("onboarding_state");
 mod named;
+mod onboarding_state;
 mod paths;
 mod persistence;
 mod recovery;
+mod vault_settings;
 
 pub use named::NAMED_WORKSPACES_TABLE;
+pub use onboarding_state::OnboardingStateError;
 pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
+pub use vault_settings::VaultSettingsError;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceDbError {
@@ -71,9 +79,11 @@ impl WorkspaceDb {
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
                 .map(|value| value.value())
                 .unwrap_or(WORKSPACE_DB_VERSION);
-            if version != WORKSPACE_DB_VERSION {
+            if version > WORKSPACE_DB_VERSION {
                 return Err(WorkspaceDbError::UnsupportedVersion(version));
             }
+            // v1 → v2 (ADR-083): create `vault_settings` in this same transaction.
+            // Older databases upgrade in place; nothing is rejected or recreated.
             meta.insert("version", WORKSPACE_DB_VERSION)
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         }
@@ -94,6 +104,12 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(SNAPSHOT_RECOVERY_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(VAULT_SETTINGS_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(ONBOARDING_STATE_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()

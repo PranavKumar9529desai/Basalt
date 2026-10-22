@@ -88,8 +88,8 @@ pub(crate) fn write_note(
     register_self_write(state, &abs);
 
     let opts = {
-        let config = state.config.read();
-        let get = |name: &str| config.settings.get(name).and_then(|v| v.as_bool());
+        let settings = state.effective_settings();
+        let get = |name: &str| settings.get(name).and_then(|v| v.as_bool());
         LintOptions {
             trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
             collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(true),

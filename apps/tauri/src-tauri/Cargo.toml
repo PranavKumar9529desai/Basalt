@@ -39,6 +39,7 @@ basalt-canvas = { path = "../../../crates/basalt-canvas" }
 basalt-drawing = { path = "../../../crates/basalt-drawing" }
 basalt-kanban = { path = "../../../crates/basalt-kanban" }
 basalt-calendar = { path = "../../../crates/basalt-calendar" }
+basalt-onboarding = { path = "../../../crates/basalt-onboarding" }
 basalt-plugin-host = { path = "../../../plugins/host" }
 redb = "2"
 thiserror = "2"

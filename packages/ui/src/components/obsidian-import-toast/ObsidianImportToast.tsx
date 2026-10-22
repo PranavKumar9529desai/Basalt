@@ -1,0 +1,83 @@
+import { Button } from "@workspace/ui/components/ui/button";
+import { Checkbox } from "@workspace/ui/components/ui/checkbox";
+import { cn } from "@workspace/ui/lib/utils";
+
+export interface ObsidianImportToastProps {
+  appSettings: number;
+  vaultSettings: number;
+  conflicts: number;
+  dontAskAgain: boolean;
+  busy?: boolean;
+  error?: string | null;
+  onDontAskAgainChange: (checked: boolean) => void;
+  onApply: () => void;
+  onNotNow: () => void;
+  className?: string;
+}
+
+/** Presentational onboarding prompt; all persistence and import logic is in the app feature. */
+export function ObsidianImportToast({
+  appSettings,
+  vaultSettings,
+  conflicts,
+  dontAskAgain,
+  busy = false,
+  error,
+  onDontAskAgainChange,
+  onApply,
+  onNotNow,
+  className,
+}: ObsidianImportToastProps) {
+  const total = appSettings + vaultSettings;
+
+  return (
+    <output
+      aria-live="polite"
+      className={cn(
+        "fixed top-4 right-4 z-50 pointer-events-auto w-96 max-w-[calc(100vw-2rem)]",
+        "rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-4 shadow-xl",
+        "animate-in fade-in slide-in-from-top-2 duration-300",
+        className,
+      )}
+    >
+      <div className="text-sm font-semibold text-[var(--sat-text-primary)]">
+        Import Obsidian settings?
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-[var(--sat-text-muted)]">
+        Basalt found {total} setting{total === 1 ? "" : "s"} it can apply
+        {conflicts > 0 ? `; ${conflicts} existing setting${conflicts === 1 ? "" : "s"} will be kept` : ""}.
+      </p>
+      <p className="mt-1 text-[11px] text-[var(--sat-text-muted)]">
+        {appSettings} app-wide · {vaultSettings} for this vault
+      </p>
+
+      <label
+        htmlFor="obsidian-import-dont-ask-again"
+        className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--sat-text-secondary)]"
+      >
+        <Checkbox.Root
+          id="obsidian-import-dont-ask-again"
+          checked={dontAskAgain}
+          disabled={busy}
+          onCheckedChange={(checked) => onDontAskAgainChange(checked === true)}
+        >
+          <Checkbox.Indicator />
+        </Checkbox.Root>
+        Don’t ask again for this vault
+      </label>
+
+      {error ? (
+        <p className="mt-2 text-xs text-[var(--sat-state-danger)]">{error}</p>
+      ) : null}
+
+      <div className="mt-3 flex justify-end gap-2">
+        <Button type="button" variant="sat-ghost" size="sm" disabled={busy} onClick={onNotNow}>
+          Not now
+        </Button>
+        <Button type="button" variant="sat-primary" size="sm" disabled={busy} onClick={onApply}>
+          {busy ? "Applying…" : "Apply settings"}
+        </Button>
+      </div>
+    </output>
+  );
+}

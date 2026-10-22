@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use basalt_vault::fast_scan_flat_tree;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::BootResult;
 use crate::app_state::AppState;
@@ -120,6 +120,14 @@ pub(super) fn spawn_background_cache_load(
                             vault_path,
                             paths,
                             session.indexing_source.token(),
+                        );
+                    } else {
+                        let _ = app.emit(
+                            "vault://indexing-complete",
+                            crate::core::indexing::IndexingCompletePayload {
+                                total: 0,
+                                duration_ms: 0,
+                            },
                         );
                     }
                 }

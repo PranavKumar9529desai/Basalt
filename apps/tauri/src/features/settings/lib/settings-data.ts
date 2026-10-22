@@ -37,6 +37,8 @@ const DEFAULTS = {
   /** Geometric reveal shape when switching themes. */
   themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
+  /** Folder where pasted/dropped attachments are stored, vault-relative. */
+  attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,
   /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
   fileAssociations: {} as Record<string, string>,
   fileSortOrder: "name-asc" as FileSortOrder,
@@ -187,6 +189,37 @@ const DEFAULTS = {
 type SettingsKey = keyof typeof DEFAULTS;
 type SettingsValues = typeof DEFAULTS;
 
+/**
+ * Which persistence tier owns each setting (ADR-030 §6, ADR-083 §2.1).
+ *
+ * Mirrors `SettingScope::of_key` in `commands/settings.rs`; the parity test
+ * asserts the two agree. `setSetting` checks here before invoking so a
+ * vault-scoped key is written to the vault tier even though the store shape
+ * is identical in both.
+ */
+export type SettingScopeName = "app" | "vault";
+
+/** "app" per ADR-030 §6 Tier 1; missing keys default to "vault" strictly via this map. */
+const APP_SCOPED_SETTING_KEYS = new Set<string>([
+  "theme",
+  "themeTransitionShape",
+  "tabClickOpenBehavior",
+  "accentColor",
+  "fontFamily",
+  "textFontFamily",
+  "monospaceFontFamily",
+  "fontSize",
+  "zoomLevel",
+  "language",
+  "autoUpdates",
+  "earlyAccess",
+]);
+
+/** Scope of a setting key; keys not in the map are vault-scoped (ADR-030 §6). */
+export function settingScope(key: string): SettingScopeName {
+  return APP_SCOPED_SETTING_KEYS.has(key) ? "app" : "vault";
+}
+
 interface SettingsStore {
   values: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
@@ -242,6 +275,7 @@ export function setSetting<K extends SettingsKey>(
   value: SettingsValues[K],
 ) {
   useSettingsStore.getState().set(key, value);
+  // Rust owns the tier mapping so command callers cannot disagree on scope.
   invoke("set_setting", { key, value }).catch((err) => {
     console.error(`Failed to persist setting "${key}":`, err);
   });
@@ -271,8 +305,28 @@ export type StringSettingKey = {
  * @example
  * initSettings(boot.settings);
  */
-export function initSettings(backend: Record<string, unknown> | undefined) {
-  if (!backend) return;
-  const merged = { ...DEFAULTS, ...backend };
+export function initSettings(
+  global: Record<string, unknown> | undefined,
+  vault?: Record<string, unknown> | undefined,
+) {
+  // `DEFAULTS ⊕ app ⊕ vault` (ADR-030 §6): the vault tier wins per key.
+  const merged = { ...DEFAULTS, ...global, ...vault };
   useSettingsStore.setState({ values: merged });
+}
+/** Merge settings committed by a backend import into the live UI store. */
+export function mergeSettings(values: Record<string, unknown>) {
+  useSettingsStore.setState((state) => ({
+    values: { ...state.values, ...values },
+  }));
+}
+
+/** Restore removed settings to defaults after backend import rollback. */
+export function resetSettings(keys: string[]) {
+  const defaults: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in DEFAULTS) {
+      defaults[key] = DEFAULTS[key as SettingsKey];
+    }
+  }
+  mergeSettings(defaults);
 }

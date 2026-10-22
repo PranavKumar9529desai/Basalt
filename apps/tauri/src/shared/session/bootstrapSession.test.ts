@@ -11,6 +11,7 @@ describe("bootstrapSession", () => {
   const mockBoot: BootResult = {
     vault_path: "/test/vault",
     note_count: 42,
+    vault_settings: {},
     timings: {
       boot_start_ms: 0,
       config_loaded_ms: 2,

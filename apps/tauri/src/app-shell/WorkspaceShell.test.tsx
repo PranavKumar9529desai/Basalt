@@ -26,6 +26,7 @@ describe("<WorkspaceShell />", () => {
     status: "no_vault",
     tree: [],
     settings: {},
+      vault_settings: {},
     workspace: {
       version: 2,
     },

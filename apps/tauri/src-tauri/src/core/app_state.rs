@@ -194,6 +194,12 @@ pub struct AppState {
     pub boot_stage: Arc<RwLock<BootStage>>,
     /// In-memory configuration cache eliminating autosave disk reads (ADR-067).
     pub config: RwLock<crate::config::AppConfig>,
+    /// Vault-scoped settings cache (Tier 2 per ADR-030 §6, added by ADR-083).
+    /// Filled at vault open, cleared on root switch, written by `set_setting`
+    /// for vault-scoped keys — the vault-tier mirror of the `config` cache.
+    /// Read through [`AppState::effective_setting`]; never a snapshot field.
+    pub vault_settings:
+        RwLock<std::collections::HashMap<String, serde_json::Value>>,
 }
 
 impl AppState {
@@ -211,6 +217,45 @@ impl AppState {
             .as_ref()
             .cloned()
             .ok_or(AppError::NoVault)
+    }
+
+    /// Replace the vault-tier cache wholesale (vault open / root switch).
+    pub fn load_vault_settings_cache(
+        &self,
+        map: std::collections::HashMap<String, serde_json::Value>,
+    ) {
+        *self.vault_settings.write() = map;
+    }
+
+    /// Drop the vault-tier cache (root switch / no vault).
+    pub fn clear_vault_settings_cache(&self) {
+        self.vault_settings.write().clear();
+    }
+
+    /// Cache a single vault-tier write from `set_setting`.
+    pub fn sync_vault_settings_cache(&self, key: String, value: serde_json::Value) {
+        self.vault_settings.write().insert(key, value);
+    }
+
+    /// Effective value for `key`: vault tier first, then app tier.
+    ///
+    /// One seam for every Rust settings reader (`assets/save/pipeline.rs`,
+    /// `templates/mod.rs`, `files.rs` autosave, `rename_attachments.rs`) so a
+    /// vault-scoped key can never be silently taken from the app tier.
+    #[must_use]
+    pub fn effective_setting(&self, key: &str) -> Option<serde_json::Value> {
+        if let Some(value) = self.vault_settings.read().get(key) {
+            return Some(value.clone());
+        }
+        self.config.read().settings.get(key).cloned()
+    }
+
+    /// Effective settings map: app values over defaults, then vault overrides.
+    #[must_use]
+    pub fn effective_settings(&self) -> std::collections::HashMap<String, serde_json::Value> {
+        let mut settings = self.config.read().settings.clone();
+        settings.extend(self.vault_settings.read().clone());
+        settings
     }
 
     /// Return the active vault root path, if a vault is open.
@@ -411,6 +456,7 @@ impl Default for AppState {
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
+            vault_settings: RwLock::new(std::collections::HashMap::new()),
             config: RwLock::new(crate::config::AppConfig::default()),
         }
     }
