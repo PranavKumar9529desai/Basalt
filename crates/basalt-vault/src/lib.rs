@@ -15,7 +15,7 @@ pub use db::{LocalGraph, VaultDb, VaultDbError, DB_VERSION};
 pub use indexer::{
     apply_incremental_updates, assets_in_sync, build_asset_info, incremental_reindex,
     prepare_note_batch, reconcile_assets, reconcile_assets_from_disk,
-    sync_incremental_updates_to_db, PreparedNote,
+    sync_incremental_updates_to_db, PreparedBatch, PreparedNote, UnreadableDoc,
 };
 
 pub use links::{BacklinkContext, BacklinkMention};

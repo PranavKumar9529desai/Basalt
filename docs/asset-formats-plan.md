@@ -75,24 +75,42 @@ codec project; `.m4a` is an optional later shim.
 
 ---
 
-## Known gaps (found while implementing Phase 0)
+## Known gaps
 
-**`pdf-extract` panics are uncontained.** `crates/basalt-doc-text` calls
-`pdf_extract::extract_text_from_mem(bytes).ok()` — `.ok()` maps `Err` to `None`
-and does nothing about unwinding, and upstream's documented posture is that
-malformed input panics (58 panic issues; #125 is titled _"Panic as a feature
-instead"_; #147 is specifically _"panic … when running multithreaded"_). The call
-site runs inside `par_iter()` in `basalt-vault/src/indexer.rs:74`, and there is
-no `catch_unwind` anywhere in the indexing pipeline — so one malformed PDF in a
-25k vault can unwind the whole indexing batch rather than skipping one file.
+### `pdf-extract` panics — **fixed**
 
-Fix, independent of Phases 2–3: wrap extraction in
-`catch_unwind(AssertUnwindSafe(...))` at the `basalt-doc-text` boundary, count
-skipped documents, and surface that count instead of silence. The dependency
-choice itself was sound — the ticket's rule was "pure Rust, no system deps,
-permissive license", which `pdfium-render` (per-platform binary in
-`bundle.resources`, AGENTS §9), `mupdf` (AGPL) and `poppler`/Tesseract (system
-binaries) all violate.
+Upstream treats malformed input as a panic condition rather than an error (58
+panic issues; #125 is titled _"Panic as a feature instead"_; #147 is specifically
+_"panic … when running multithreaded"_), and our own ZIP reader in `office.rs`
+indexed raw bytes. Extraction runs inside `par_iter()` in
+`basalt-vault/src/indexer.rs`, so an unwind took down the whole indexing batch,
+not one document.
+
+`crates/basalt-doc-text` now guarantees the opposite, with tests:
+
+| Contract                  | Implementation                                                                                                                                                                                              | Test                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Never unwinds             | every parser call goes through `guarded(...)` → `catch_unwind(AssertUnwindSafe(..))`, panic becomes `SkipReason::Malformed` with the panic message                                                          | `guard_turns_a_panic_into_data`, `malformed_pdfs_never_unwind_the_caller`, `truncated_office_zip_is_skipped_not_panicked` |
+| Per-page text             | `extract_text_from_mem_by_pages` → `ExtractedDoc { pages }`, `joined_text()` keeps the indexed body byte-identical                                                                                          | `pages_stay_separate_instead_of_collapsing_into_one_string`                                                               |
+| Nothing vanishes silently | `ExtractOutcome::{Extracted, Skipped{reason, detail}, Unsupported}`; `prepare_note_batch` returns `PreparedBatch { notes, unreadable }` and prints one `[index] skipped <path>: <reason>` line per document | `test_prepare_note_batch_reports_unreadable_documents_without_dropping_them`                                              |
+
+A skipped document is still **indexed** (empty body) — it stays searchable by
+name and visible in the graph; only its text is missing, and now that fact is
+reported rather than implied.
+
+### Still open
+
+- **Reporting is stderr + data, not UI.** `PreparedBatch::unreadable` is returned
+  so the indexing toast can show "N documents couldn't be read"; wiring that
+  through `IndexingCompletePayload` → store → hook → `IndexingToast` is a separate
+  small frontend slice, deliberately not bundled with the parser fix.
+- **Partial documents are indistinguishable from short ones.** Upstream's
+  `…_by_pages` stops at the first unreadable page and reports no error, so a
+  mid-document failure yields fewer pages than the file has.
+- **Recall on hard PDFs** (CID/CMap fonts, tiny text, multi-column order) is
+  still ~8 points behind PDFium/Poppler in third-party corpora. That is the only
+  remaining reason to change engines, and it should be decided on a measured run
+  over real vault PDFs, not on vendor tables.
 
 ---
 

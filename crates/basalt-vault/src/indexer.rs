@@ -77,24 +77,86 @@ impl PreparedNote {
         meta
     }
 }
+/// A document that was recognised but produced no indexable text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadableDoc {
+    /// Canonical vault-relative path.
+    pub path: String,
+    /// `skip reason (parser detail)`, for the log line and any later UI surface.
+    pub reason: String,
+}
+
+/// One batch's preparation result.
+///
+/// `unreadable` exists so a skipped document cannot disappear silently: the
+/// parallel kernel reports it (see `prepare_note_batch`) and returns it, so a
+/// caller that wants to surface a count has the data without re-reading files.
+#[derive(Default)]
+pub struct PreparedBatch {
+    pub notes: Vec<PreparedNote>,
+    /// PDF/Office documents whose *text* could not be read — each one is still
+    /// present in `notes` with an empty body, so it stays searchable by name and
+    /// visible in the graph. Markdown-family files that are simply not text are
+    /// not listed: that is a normal skip, not a failure to report.
+    pub unreadable: Vec<UnreadableDoc>,
+}
+
 /// Parallel disk-read + metadata/tag extraction for relative note paths
 /// (markdown, canvas, drawing, and PDF). Paths are joined to `vault_root` only
 /// for filesystem access and retained as canonical forward-slash identities.
-/// Unreadable paths are skipped.
-pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNote> {
-    paths
+///
+/// Unreadable paths are skipped. A recognised PDF/Office document is never
+/// dropped, though: it is still indexed (empty body) and *additionally*
+/// reported — one `[index] skipped …` line per document on stderr (this
+/// codebase's convention for non-fatal per-file failures, see `basalt-search`)
+/// plus an entry in [`PreparedBatch::unreadable`]. Losing the file from search
+/// and the graph would be a worse outcome than missing its text.
+pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> PreparedBatch {
+    let prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> = paths
         .par_iter()
-        .filter_map(|path| {
-            let title = stem_of(path).unwrap_or(path.as_str()).to_string();
-            let abs_path = vault_root.join(path);
-            let path_ref = abs_path.as_path();
-            let (mtime, ctime) = crate::tree::path_timestamps(path_ref);
-            if is_canvas_path(path_ref) {
-                let content = std::fs::read_to_string(&abs_path).ok()?;
-                let extracted = extract_text_from_json(&content);
-                let content = extracted.join("\n");
-                Some(PreparedNote {
-                    path: path.clone(),
+        .map(|path| prepare_one(path, vault_root))
+        .collect();
+
+    let mut batch = PreparedBatch {
+        notes: Vec::with_capacity(prepared.len()),
+        unreadable: Vec::new(),
+    };
+    for (note, unreadable) in prepared {
+        if let Some(note) = note {
+            batch.notes.push(note);
+        }
+        if let Some(unreadable) = unreadable {
+            // Reported here rather than at each call site: the watcher, the
+            // incremental sync and the mtime sync all funnel through this
+            // kernel, and a skip that only one path reports is a skip the user
+            // cannot trust.
+            eprintln!("[index] skipped {}: {}", unreadable.path, unreadable.reason);
+            batch.unreadable.push(unreadable);
+        }
+    }
+    batch
+}
+
+/// Read and parse one path. The second value is `Some` only for a
+/// recognised document type that yielded no text.
+fn prepare_one(path: &str, vault_root: &Path) -> (Option<PreparedNote>, Option<UnreadableDoc>) {
+    // The inner closure keeps the original control flow: `None` is a silent skip
+    // (a file that is simply not text). A recognised document always produces a
+    // note — dropping it from the index because its *text* was unreadable would
+    // lose the file from search and the graph — with an optional skip reason
+    // carried alongside.
+    let body = || -> Option<(PreparedNote, Option<String>)> {
+        let title = stem_of(path).unwrap_or(path).to_string();
+        let abs_path = vault_root.join(path);
+        let path_ref = abs_path.as_path();
+        let (mtime, ctime) = crate::tree::path_timestamps(path_ref);
+        if is_canvas_path(path_ref) {
+            let content = std::fs::read_to_string(&abs_path).ok()?;
+            let extracted = extract_text_from_json(&content);
+            let content = extracted.join("\n");
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
                     meta: None,
                     frontmatter: None,
                     title,
@@ -103,15 +165,18 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     leaf_kind: Some(DocumentKind::Canvas),
                     mtime,
                     ctime,
-                })
-            } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
-                // Standalone `.excalidraw` — tracked as a note (tree/graph),
-                // extension-truth kind, no markdown parsing.
-                let content = std::fs::read_to_string(&abs_path).ok().unwrap_or_default();
-                let payload = parse_drawing_content(&content);
-                let content = payload.text_elements.join("\n");
-                Some(PreparedNote {
-                    path: path.clone(),
+                },
+                None,
+            ))
+        } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
+            // Standalone `.excalidraw` — tracked as a note (tree/graph),
+            // extension-truth kind, no markdown parsing.
+            let content = std::fs::read_to_string(&abs_path).ok().unwrap_or_default();
+            let payload = parse_drawing_content(&content);
+            let content = payload.text_elements.join("\n");
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
                     meta: None,
                     frontmatter: None,
                     title,
@@ -120,22 +185,15 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     leaf_kind: Some(DocumentKind::Drawing),
                     mtime,
                     ctime,
-                })
-            } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
-                // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
-                let within_cap = std::fs::metadata(&abs_path)
-                    .map(|m| m.len() <= basalt_doc_text::MAX_DOC_BYTES as u64)
-                    .unwrap_or(false);
-                let content = if within_cap {
-                    std::fs::read(&abs_path)
-                        .ok()
-                        .and_then(|bytes| basalt_doc_text::extract_text(path_ref, &bytes))
-                        .unwrap_or_default()
-                } else {
-                    String::new()
-                };
-                Some(PreparedNote {
-                    path: path.clone(),
+                },
+                None,
+            ))
+        } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
+            // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
+            let (content, skip) = document_text(path_ref, &abs_path);
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
                     meta: None,
                     frontmatter: None,
                     title,
@@ -144,20 +202,23 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     leaf_kind: Some(DocumentKind::Markdown),
                     mtime,
                     ctime,
-                })
+                },
+                skip,
+            ))
+        } else {
+            let content = std::fs::read_to_string(&abs_path).ok()?;
+            let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
+            let kind = classify_document(path_ref, Some(&content));
+            meta.leaf_kind = kind;
+            let tags = meta.tags.join(" ");
+            let indexed_content = if kind == Some(DocumentKind::Drawing) {
+                parse_drawing_content(&content).text_elements.join("\n")
             } else {
-                let content = std::fs::read_to_string(&abs_path).ok()?;
-                let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
-                let kind = classify_document(path_ref, Some(&content));
-                meta.leaf_kind = kind;
-                let tags = meta.tags.join(" ");
-                let indexed_content = if kind == Some(DocumentKind::Drawing) {
-                    parse_drawing_content(&content).text_elements.join("\n")
-                } else {
-                    content
-                };
-                Some(PreparedNote {
-                    path: path.clone(),
+                content
+            };
+            Some((
+                PreparedNote {
+                    path: path.to_string(),
                     meta: Some(meta),
                     frontmatter,
                     title,
@@ -166,11 +227,49 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                     leaf_kind: kind,
                     mtime,
                     ctime,
-                })
-            }
-        })
-        .collect()
+                },
+                None,
+            ))
+        }
+    };
+
+    match body() {
+        None => (None, None),
+        Some((note, skip)) => (
+            Some(note),
+            skip.map(|reason| UnreadableDoc {
+                path: path.to_string(),
+                reason,
+            }),
+        ),
+    }
 }
+
+/// Indexable text for a PDF/Office document, plus the reason it has none.
+///
+/// The size gate stays here (before `fs::read`) so an over-cap document is never
+/// pulled into memory; `basalt_doc_text::extract` re-checks as a second gate.
+fn document_text(path: &Path, abs_path: &Path) -> (String, Option<String>) {
+    let within_cap = std::fs::metadata(abs_path)
+        .map(|m| m.len() <= basalt_doc_text::MAX_DOC_BYTES as u64)
+        .unwrap_or(false);
+    if !within_cap {
+        return (String::new(), Some("over-cap (not read)".to_string()));
+    }
+    let Some(bytes) = std::fs::read(abs_path).ok() else {
+        return (String::new(), Some("read failed".to_string()));
+    };
+    match basalt_doc_text::extract(path, &bytes) {
+        basalt_doc_text::ExtractOutcome::Extracted(doc) => (doc.joined_text(), None),
+        basalt_doc_text::ExtractOutcome::Skipped { reason, detail } => {
+            (String::new(), Some(format!("{} ({detail})", reason.as_str())))
+        }
+        basalt_doc_text::ExtractOutcome::Unsupported => {
+            (String::new(), Some("unsupported".to_string()))
+        }
+    }
+}
+
 /// Convert a walked filesystem path into its canonical vault-relative identity.
 fn relative_path(path: &Path, vault_root: &Path) -> Option<String> {
     VaultPath::from_fs_path(vault_root, path)
@@ -205,7 +304,7 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
-    for mut note in prepared {
+    for mut note in prepared.notes {
         let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
         if note.mtime.is_some() || note.ctime.is_some() {
             vault.set_timestamps(&note.path, note.mtime, note.ctime);
@@ -258,7 +357,7 @@ pub fn incremental_reindex(
     notes_to_reindex.sort_unstable();
     let mut prepared = prepare_note_batch(&notes_to_reindex, vault_path);
 
-    apply_incremental_updates(vault, &mut prepared, &new_mtimes, cached_mtimes);
+    apply_incremental_updates(vault, &mut prepared.notes, &new_mtimes, cached_mtimes);
 
     new_mtimes
 }
@@ -555,6 +654,39 @@ mod tests {
     }
 
     #[test]
+    fn test_prepare_note_batch_reports_unreadable_documents_without_dropping_them() {
+        // A PDF whose text cannot be read must still be indexed (search by
+        // name, graph visibility) *and* reported — dropping it would make a
+        // malformed file silently disappear from the vault.
+        let temp_dir = unique_temp_dir("basalt_test_prepare_unreadable");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(temp_dir.join("broken.pdf"), b"%PDF-1.4 truncated").unwrap();
+        fs::write(temp_dir.join("note.md"), "# keep me\n").unwrap();
+
+        let paths = vec!["broken.pdf".to_string(), "note.md".to_string()];
+        let batch = prepare_note_batch(&paths, &temp_dir);
+
+        assert_eq!(batch.notes.len(), 2, "the PDF must stay in the batch");
+        assert_eq!(batch.unreadable.len(), 1);
+        assert_eq!(batch.unreadable[0].path, "broken.pdf");
+        assert!(
+            batch.unreadable[0].reason.contains("malformed"),
+            "reason should name the failure class, got {}",
+            batch.unreadable[0].reason
+        );
+        let pdf = batch
+            .notes
+            .iter()
+            .find(|n| n.path == "broken.pdf")
+            .expect("pdf note");
+        assert!(pdf.content.is_empty());
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
     fn test_prepare_note_batch_canvas() {
         let temp_dir = unique_temp_dir("basalt_test_prepare_canvas");
         let _ = fs::remove_dir_all(&temp_dir);
@@ -567,11 +699,11 @@ mod tests {
         let paths = vec!["board.canvas".to_string()];
         let prepared = prepare_note_batch(&paths, &temp_dir);
 
-        assert_eq!(prepared[0].path, "board.canvas");
-        assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Canvas));
-        assert!(prepared[0].content.contains("Hello Canvas"));
-        assert!(prepared[0].meta.is_none());
+        assert_eq!(prepared.notes[0].path, "board.canvas");
+        assert_eq!(prepared.notes.len(), 1);
+        assert_eq!(prepared.notes[0].leaf_kind, Some(DocumentKind::Canvas));
+        assert!(prepared.notes[0].content.contains("Hello Canvas"));
+        assert!(prepared.notes[0].meta.is_none());
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -587,23 +719,23 @@ mod tests {
 
         let paths = vec!["sketch.excalidraw".to_string()];
         let prepared = prepare_note_batch(&paths, &temp_dir);
-        assert_eq!(prepared[0].path, "sketch.excalidraw");
-        assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Drawing));
-        assert!(prepared[0].content.contains("Hello Drawing"));
-        assert!(prepared[0].meta.is_none());
+        assert_eq!(prepared.notes[0].path, "sketch.excalidraw");
+        assert_eq!(prepared.notes.len(), 1);
+        assert_eq!(prepared.notes[0].leaf_kind, Some(DocumentKind::Drawing));
+        assert!(prepared.notes[0].content.contains("Hello Drawing"));
+        assert!(prepared.notes[0].meta.is_none());
 
         // Also test .excalidraw.md hybrid format
         let md_drawing = "---\nexcalidraw-plugin: parsed\ntags:\n  - sketch\n---\n\n# Excalidraw Data\n\n## Text Elements\nHello Excalidraw MD ^t1\n\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"elements\":[{\"type\":\"text\",\"text\":\"Hello Excalidraw MD\"}]}\n```\n";
         fs::write(temp_dir.join("diagram.excalidraw.md"), md_drawing).unwrap();
         let paths_md = vec!["diagram.excalidraw.md".to_string()];
         let prepared_md = prepare_note_batch(&paths_md, &temp_dir);
-        assert_eq!(prepared_md[0].path, "diagram.excalidraw.md");
-        assert_eq!(prepared_md.len(), 1);
-        assert_eq!(prepared_md[0].leaf_kind, Some(DocumentKind::Drawing));
-        assert!(prepared_md[0].content.contains("Hello Excalidraw MD"));
+        assert_eq!(prepared_md.notes[0].path, "diagram.excalidraw.md");
+        assert_eq!(prepared_md.notes.len(), 1);
+        assert_eq!(prepared_md.notes[0].leaf_kind, Some(DocumentKind::Drawing));
+        assert!(prepared_md.notes[0].content.contains("Hello Excalidraw MD"));
         // Ensure raw JSON block is NOT in searchable content
-        assert!(!prepared_md[0].content.contains("```json"));
+        assert!(!prepared_md.notes[0].content.contains("```json"));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
@@ -617,11 +749,11 @@ mod tests {
         fs::write(temp_dir.join("team.md"), md).unwrap();
         let paths = vec!["team.md".to_string()];
         let prepared = prepare_note_batch(&paths, &temp_dir);
-        assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].leaf_kind, Some(DocumentKind::Calendar));
-        assert!(prepared[0].content.contains("Team sync"));
-        assert!(prepared[0].content.contains("Discuss roadmap"));
-        assert!(prepared[0].meta.is_some());
+        assert_eq!(prepared.notes.len(), 1);
+        assert_eq!(prepared.notes[0].leaf_kind, Some(DocumentKind::Calendar));
+        assert!(prepared.notes[0].content.contains("Team sync"));
+        assert!(prepared.notes[0].content.contains("Discuss roadmap"));
+        assert!(prepared.notes[0].meta.is_some());
         fs::remove_dir_all(&temp_dir).unwrap();
     }
 

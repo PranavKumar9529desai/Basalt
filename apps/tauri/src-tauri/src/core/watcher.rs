@@ -175,6 +175,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     classified.upsert_paths.sort_unstable();
     let mut prepared_notes = if !classified.upsert_paths.is_empty() {
         basalt_vault::prepare_note_batch(&classified.upsert_paths, &ctx.write_state.vault_path)
+            .notes
     } else {
         Vec::new()
     };

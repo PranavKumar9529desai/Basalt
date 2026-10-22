@@ -91,10 +91,13 @@ pub(crate) fn feed_tantivy<F>(
     let mut last_emit = Instant::now();
 
     let mut chunks = paths.chunks(index_batch_size());
-    let mut pending: Option<Vec<PreparedNote>> =
+    let mut pending: Option<basalt_vault::PreparedBatch> =
         chunks.next().map(|c| prepare_note_batch(c, vault_root));
+    let mut unreadable_total = 0usize;
 
-    while let Some(mut prepared_batch) = pending.take() {
+    while let Some(batch) = pending.take() {
+        unreadable_total += batch.unreadable.len();
+        let mut prepared_batch = batch.notes;
         // Checked before the batch's work (not before its parse — a cancelled
         if token.is_stale() || is_cancelled.load(Ordering::Relaxed) || session_token.is_stale() {
             return;
@@ -150,6 +153,11 @@ pub(crate) fn feed_tantivy<F>(
     let mut search_guard = search_slot.write();
     if let Some(search) = &mut *search_guard {
         let _ = search.commit();
+    }
+    if unreadable_total > 0 {
+        eprintln!(
+            "[index] {unreadable_total} document(s) could not be read; their text is not searchable"
+        );
     }
 }
 
@@ -235,10 +243,9 @@ pub fn start_fused_indexing(
             // paths go through the parse/Tantivy feed (the batch kernel
             // filter-maps binaries out, so feeding them wastes I/O and
             // poisons progress counts); assets upsert straight into the index.
-            let (note_paths, asset_paths): (Vec<String>, Vec<String>) =
-                paths.into_iter().partition(|p| {
-                    basalt_types::is_searchable_path(std::path::Path::new(p))
-                });
+            let (note_paths, asset_paths): (Vec<String>, Vec<String>) = paths
+                .into_iter()
+                .partition(|p| basalt_types::is_searchable_path(std::path::Path::new(p)));
             let total = note_paths.len() + asset_paths.len();
             let start_time = Instant::now();
 
@@ -364,11 +371,8 @@ pub fn start_fused_indexing(
                 vault_guard.prune_orphan_tags();
                 // A rebuild must also SHRINK assets: drop indexed assets whose
                 // files are gone or this reindex re-persists them via the tree.
-                let on_disk: std::collections::HashSet<String> = paths
-                    .iter()
-                    .chain(asset_paths.iter())
-                    .cloned()
-                    .collect();
+                let on_disk: std::collections::HashSet<String> =
+                    paths.iter().chain(asset_paths.iter()).cloned().collect();
                 let stale_assets: Vec<String> = vault_guard
                     .asset_index
                     .iter()
@@ -488,10 +492,9 @@ pub fn start_background_mtime_sync(
                     if let Ok(entry) = entry {
                         if entry.file_type().is_some_and(|ft| ft.is_file()) {
                             let path = entry.path();
-                            let vault_path =
-                                VaultPath::from_fs_path(&self.canonical_root, path)
-                                    .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
-                                    .ok();
+                            let vault_path = VaultPath::from_fs_path(&self.canonical_root, path)
+                                .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
+                                .ok();
                             if let Some(vp) = vault_path {
                                 let current_mtime = mtime_secs(path).unwrap_or(0);
                                 self.local.push((vp.into_inner(), current_mtime));
@@ -547,7 +550,8 @@ pub fn start_background_mtime_sync(
             }
 
             let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
-            let mut disk_files: std::collections::HashSet<String> = std::collections::HashSet::new();
+            let mut disk_files: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
             let mut stale_paths: Vec<String> = Vec::new();
             {
                 let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -609,11 +613,9 @@ pub fn start_background_mtime_sync(
                 let vault_guard = vault_arc.read();
                 assets_in_sync(&vault_guard, &disk_files)
             };
-            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced
-            {
+            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced {
                 return;
             }
-
 
             let mut prepared_for_sync = Vec::new();
             let mut assets_changed = false;
@@ -639,7 +641,7 @@ pub fn start_background_mtime_sync(
                 let mut prepared = if !note_stale.is_empty() {
                     let mut to_prep = note_stale;
                     to_prep.sort_unstable();
-                    basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path))
+                    basalt_vault::prepare_note_batch(&to_prep, Path::new(&vault_path)).notes
                 } else {
                     Vec::new()
                 };
