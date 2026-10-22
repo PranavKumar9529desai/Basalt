@@ -239,9 +239,9 @@ impl AppState {
 
     /// Effective value for `key`: vault tier first, then app tier.
     ///
-    /// One seam for every Rust settings reader (assets placement, template
-    /// listing, autosave lints, rename-with-note) so a vault-scoped key can
-    /// never be silently taken from the app tier.
+    /// One seam for every Rust settings reader (`assets/save/pipeline.rs`,
+    /// `templates/mod.rs`, `files.rs` autosave, `rename_attachments.rs`) so a
+    /// vault-scoped key can never be silently taken from the app tier.
     #[must_use]
     pub fn effective_setting(&self, key: &str) -> Option<serde_json::Value> {
         if let Some(value) = self.vault_settings.read().get(key) {
@@ -250,18 +250,12 @@ impl AppState {
         self.config.read().settings.get(key).cloned()
     }
 
-    /// Merged settings map: app tier overlaid with the vault tier.
-    ///
-    /// For callers that consume a whole map (`Settings::from_map` in the
-    /// attachment branch, template listing, lint options). Vault tier wins
-    /// per key, matching [`AppState::effective_setting`].
+    /// Effective settings map: app values over defaults, then vault overrides.
     #[must_use]
-    pub fn effective_settings_map(&self) -> std::collections::HashMap<String, serde_json::Value> {
-        let config = self.config.read();
-        let vault = self.vault_settings.read();
-        let mut merged = config.settings.clone();
-        merged.extend(vault.iter().map(|(k, v)| (k.clone(), v.clone())));
-        merged
+    pub fn effective_settings(&self) -> std::collections::HashMap<String, serde_json::Value> {
+        let mut settings = self.config.read().settings.clone();
+        settings.extend(self.vault_settings.read().clone());
+        settings
     }
 
     /// Return the active vault root path, if a vault is open.
@@ -287,8 +281,16 @@ impl AppState {
 
     pub fn install_workspace_db(&self, _vault_path: &str) -> Result<(), AppError> {
         if let Some(session) = self.session.read().as_ref() {
-            let settings = session.install_workspace_db()?;
-            self.load_vault_settings_cache(settings);
+            session.install_workspace_db()?;
+            if let Some(db) = session.current_workspace_db() {
+                match db.load_vault_settings() {
+                    Ok(map) => self.load_vault_settings_cache(map),
+                    Err(error) => {
+                        eprintln!("[vault_settings] load failed: {error}");
+                        self.clear_vault_settings_cache();
+                    }
+                }
+            }
             Ok(())
         } else {
             Err(AppError::NoVault)

@@ -14,7 +14,7 @@ import { appEventBridge } from "../events";
  */
 export function bootstrapSession(boot: BootResult): void {
   // 1. Settings state (theme, font, user prefs)
-  initSettings(boot.settings);
+  initSettings(boot.settings, boot.vault_settings);
 
   // 2. Tab workspace hierarchy (panes, tabs, active leaves)
   restoreTabWorkspace({

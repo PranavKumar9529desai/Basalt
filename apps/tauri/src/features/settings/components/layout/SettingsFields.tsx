@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { useSettingsStore, writeSetting } from "../../lib/settings-data";
+import {
+  useSettingsStore,
+  writeSetting,
+  settingScope,
+} from "../../lib/settings-data";
 import type { SettingItemSpec } from "../../types";
 import {
   SettingFontPicker,
@@ -183,6 +187,7 @@ function SettingRow({ spec, query }: { spec: SettingItemSpec; query: string }) {
 
   return (
     <SettingItem
+      scope={spec.key ? settingScope(spec.key) : undefined}
       name={highlight(spec.name, query)}
       description={
         typeof spec.description === "string" && query

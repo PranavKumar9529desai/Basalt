@@ -1,4 +1,5 @@
 import "./benchmarks/registrations";
+import "./commands/onboardingCommands";
 
 // editorCommands / tableCommands / devBenchmarks are NOT statically imported
 // here: editorCommands pulls the CodeMirror vendor graph (+ paste pipeline),

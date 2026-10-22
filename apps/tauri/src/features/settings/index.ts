@@ -14,6 +14,8 @@ export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";
 export {
   getSetting,
   initSettings,
+  mergeSettings,
+  resetSettings,
   setSetting,
   useSetting,
 } from "./lib/settings-data";

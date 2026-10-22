@@ -128,20 +128,11 @@ impl VaultSession {
     }
 
     /// Open and retain the workspace database for the session's vault path.
-    /// Returns the vault-tier settings so the caller can fill the
-    /// `AppState` cache — kept out of `AppState` to avoid a session→state
-    /// back-pointer.
-    pub fn install_workspace_db(
-        &self,
-    ) -> Result<std::collections::HashMap<String, serde_json::Value>, crate::error::AppError> {
+    pub fn install_workspace_db(&self) -> Result<(), crate::error::AppError> {
         let db = crate::workspace::open_workspace_db(&self.path.to_string_lossy())
             .map_err(|error| crate::error::AppError::Workspace(error.to_string()))?;
-        let settings = db.load_vault_settings().unwrap_or_else(|error| {
-            eprintln!("[vault_settings] failed to load, using empty tier: {error}");
-            std::collections::HashMap::new()
-        });
         *self.workspace_db.write() = Some(db);
-        Ok(settings)
+        Ok(())
     }
 
     pub fn current_workspace_db(&self) -> Option<crate::workspace::WorkspaceDb> {

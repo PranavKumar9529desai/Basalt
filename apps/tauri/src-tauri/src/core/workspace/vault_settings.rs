@@ -63,10 +63,20 @@ impl WorkspaceDb {
         Ok(settings)
     }
 
-    /// Write one vault-scoped setting. Single-key transaction: concurrent
-    /// snapshot saves never overwrite another key.
+    /// Write one vault-scoped setting.
     pub fn set_vault_setting(&self, key: &str, value: &Value) -> Result<(), VaultSettingsError> {
-        let encoded = serde_json::to_vec(value)?;
+        self.set_vault_settings(&std::collections::HashMap::from([(key.to_owned(), value.clone())]))
+    }
+
+    /// Commit a set of imported settings in one redb transaction.
+    pub fn set_vault_settings(
+        &self,
+        settings: &std::collections::HashMap<String, Value>,
+    ) -> Result<(), VaultSettingsError> {
+        let encoded: Vec<(String, Vec<u8>)> = settings
+            .iter()
+            .map(|(key, value)| Ok((key.clone(), serde_json::to_vec(value)?)))
+            .collect::<Result<_, serde_json::Error>>()?;
         let write_txn = self
             .db
             .begin_write()
@@ -75,9 +85,11 @@ impl WorkspaceDb {
             let mut table = write_txn
                 .open_table(VAULT_SETTINGS_TABLE)
                 .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
-            table
-                .insert(key, encoded.as_slice())
-                .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
+            for (key, value) in &encoded {
+                table
+                    .insert(key.as_str(), value.as_slice())
+                    .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
+            }
         }
         write_txn
             .commit()
@@ -85,8 +97,8 @@ impl WorkspaceDb {
         Ok(())
     }
 
-    /// Remove one vault-scoped setting (revert path: absence means default).
-    pub fn remove_vault_setting(&self, key: &str) -> Result<(), VaultSettingsError> {
+    /// Revert imported vault settings in one redb transaction.
+    pub fn remove_vault_settings(&self, keys: &[String]) -> Result<(), VaultSettingsError> {
         let write_txn = self
             .db
             .begin_write()
@@ -95,9 +107,11 @@ impl WorkspaceDb {
             let mut table = write_txn
                 .open_table(VAULT_SETTINGS_TABLE)
                 .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
-            table
-                .remove(key)
-                .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
+            for key in keys {
+                table
+                    .remove(key.as_str())
+                    .map_err(|error| VaultSettingsError::Storage(error.to_string()))?;
+            }
         }
         write_txn
             .commit()
@@ -136,7 +150,7 @@ mod tests {
         let db = open(dir.path());
         db.set_vault_setting("templateFolder", &json!("Templates"))
             .expect("set");
-        db.remove_vault_setting("templateFolder").expect("remove");
+        db.remove_vault_settings(&["templateFolder".to_owned()]).expect("remove");
         assert!(db.load_vault_settings().expect("load").is_empty());
     }
 

@@ -59,7 +59,7 @@ pub fn rename_note(
     new_name: String,
     state: State<AppState>,
 ) -> AppResult<RenameNoteResult> {
-    let settings = state.effective_settings_map();
+    let settings = state.effective_settings();
     rename_note_impl(&path, &new_name, &state, Some(&settings))
 }
 

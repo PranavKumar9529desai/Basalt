@@ -61,6 +61,7 @@ fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
         status: "boot_superseded".into(),
         tree: Vec::new(),
         settings: Default::default(),
+        vault_settings: Default::default(),
         workspace: Default::default(),
         timings,
         indexing: false,
@@ -102,6 +103,9 @@ pub struct BootResult {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
     /// Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local)
     pub workspace: basalt_types::WorkspaceSnapshot,
+    /// Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1); empty for
+    /// no-vault boots. The frontend merges this over the global tier.
+    pub vault_settings: std::collections::HashMap<String, serde_json::Value>,
     /// Boot phase durations in µs (TTI instrumentation, ADR-017). Frontend
     /// merges these with its own performance marks into the TTI report.
     pub timings: HashMap<String, u64>,

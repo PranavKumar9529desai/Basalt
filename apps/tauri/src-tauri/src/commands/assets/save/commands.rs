@@ -39,7 +39,7 @@ pub fn save_attachment(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let merged = state.effective_settings_map();
+    let merged = state.effective_settings();
     let settings = Settings::from_map(&merged);
     // Pinned RGBA pixels (plugin path) are re-encoded to PNG before the save
     // pipeline sees them, so naming/dedup/ext inference operate on a real file.
@@ -88,7 +88,7 @@ pub fn copy_attachment_from_path(
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
-    let merged = state.effective_settings_map();
+    let merged = state.effective_settings();
     let settings = Settings::from_map(&merged);
 
     let (name, data) = read_external(&source_path)?;

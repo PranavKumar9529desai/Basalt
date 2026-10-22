@@ -13,6 +13,7 @@ export {
   type VaultTreeState,
 } from "./store";
 export { VaultSwitcherModal } from "./components/VaultSwitcherModal";
+export { useIndexingProgress } from "./hooks/useIndexingProgress";
 export { useFileRecovery } from "./hooks/useFileRecovery";
 export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
 export type { VaultRegistryEntry } from "./types";

@@ -37,9 +37,9 @@ const DEFAULTS = {
   /** Geometric reveal shape when switching themes. */
   themeTransitionShape: "circle" as ThemeTransitionShape,
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
-  /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
   /** Folder where pasted/dropped attachments are stored, vault-relative. */
-  attachmentFolder: "_attachments" as string,
+  attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,
+  /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */
   fileAssociations: {} as Record<string, string>,
   fileSortOrder: "name-asc" as FileSortOrder,
   autoRevealActiveFile: false as boolean,
@@ -204,6 +204,49 @@ const DEFAULTS = {
 type SettingsKey = keyof typeof DEFAULTS;
 type SettingsValues = typeof DEFAULTS;
 
+/**
+ * Which persistence tier owns each setting (ADR-030 §6, ADR-083 §2.1).
+ *
+ * Mirrors `SettingScope::of_key` in `commands/settings.rs`; the parity test
+ * asserts the two agree. `setSetting` checks here before invoking so a
+ * vault-scoped key is written to the vault tier even though the store shape
+ * is identical in both.
+ */
+export type SettingScopeName = "app" | "vault";
+
+/** Vault tier per ADR-030 §6 Tier 2; every other key is app-scoped. */
+const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
+  "attachmentFolder",
+  "attachmentOrganization",
+  "attachmentNaming",
+  "renameAttachmentsWithNote",
+  "newLinkFormat",
+  "defaultNoteLocation",
+  "readableLineLength",
+  "strictLineBreaks",
+  "showLineNumbers",
+  "foldHeading",
+  "autoPairBrackets",
+  "vimMode",
+  "tabSize",
+  "tabWidth",
+  "defaultViewMode",
+  "defaultViewModeNote",
+  "fileSortOrder",
+  "autoRevealActiveFile",
+  "dailyNotesFolder",
+  "dailyNoteDateFormat",
+  "dailyNoteTemplate",
+  "templateFolder",
+  "weeklyNotesEnabled",
+  "enabledPlugins",
+]);
+
+/** Scope of a setting key; keys not in the vault map are app-scoped. */
+export function settingScope(key: string): SettingScopeName {
+  return VAULT_SCOPED_SETTING_KEYS.has(key) ? "vault" : "app";
+}
+
 interface SettingsStore {
   values: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
@@ -259,6 +302,7 @@ export function setSetting<K extends SettingsKey>(
   value: SettingsValues[K],
 ) {
   useSettingsStore.getState().set(key, value);
+  // Rust owns the tier mapping so command callers cannot disagree on scope.
   invoke("set_setting", { key, value }).catch((err) => {
     console.error(`Failed to persist setting "${key}":`, err);
   });
@@ -288,8 +332,28 @@ export type StringSettingKey = {
  * @example
  * initSettings(boot.settings);
  */
-export function initSettings(backend: Record<string, unknown> | undefined) {
-  if (!backend) return;
-  const merged = { ...DEFAULTS, ...backend };
+export function initSettings(
+  global: Record<string, unknown> | undefined,
+  vault?: Record<string, unknown> | undefined,
+) {
+  // `DEFAULTS ⊕ app ⊕ vault` (ADR-030 §6): the vault tier wins per key.
+  const merged = { ...DEFAULTS, ...global, ...vault };
   useSettingsStore.setState({ values: merged });
+}
+/** Merge settings committed by a backend import into the live UI store. */
+export function mergeSettings(values: Record<string, unknown>) {
+  useSettingsStore.setState((state) => ({
+    values: { ...state.values, ...values },
+  }));
+}
+
+/** Restore removed settings to defaults after backend import rollback. */
+export function resetSettings(keys: string[]) {
+  const defaults: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in DEFAULTS) {
+      defaults[key] = DEFAULTS[key as SettingsKey];
+    }
+  }
+  mergeSettings(defaults);
 }

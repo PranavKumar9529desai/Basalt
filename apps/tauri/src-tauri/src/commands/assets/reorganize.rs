@@ -24,7 +24,7 @@ use basalt_vault::attachment::{resolve_at, Placement, Request, Settings};
 pub fn reorganize_assets(
     state: State<AppState>,
 ) -> AppResult<ReorganizeResult> {
-    let settings = state.effective_settings_map();
+    let settings = state.effective_settings();
     reorganize_assets_impl(state.inner(), &settings)
 }
 

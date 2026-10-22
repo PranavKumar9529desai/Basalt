@@ -1,3 +1,4 @@
+import { Badge } from "@workspace/ui/components/ui/badge";
 import { cn } from "@workspace/ui/lib/utils";
 import type React from "react";
 
@@ -8,28 +9,22 @@ export interface SettingItemProps {
   description?: React.ReactNode;
   /** Right-column control widget(s). */
   children?: React.ReactNode;
+  /** Persistence tier name shown as a leading badge (ADR-030 §6, ADR-083). */
+  scope?: "app" | "vault";
   className?: string;
 }
-/** Tiny indicator for where a value persists (ADR-030 §6). */
-interface ScopeBadgeProps {
+/** Badge naming the tier a setting value persists in (ADR-030 §6, ADR-083). */
+export interface ScopeBadgeProps {
   scope: "app" | "vault";
 }
-
+/** Badge naming the tier a setting value persists in (ADR-030 §6, ADR-083). */
 export function ScopeBadge({ scope }: ScopeBadgeProps) {
-  const label = scope === "vault" ? "This vault" : "App-wide";
   return (
-    <span
-      className={cn(
-        "rounded px-1.5 py-px text-[10px] leading-4 font-medium select-none",
-        "border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]",
-        "text-[var(--sat-text-muted)]",
-      )}
-    >
-      {label}
-    </span>
+    <Badge variant="secondary" className="shrink-0 select-none">
+      {scope === "vault" ? "This vault" : "App-wide"}
+    </Badge>
   );
 }
-
 
 /**
  * SettingItem — the structural building block of every settings page
@@ -42,6 +37,7 @@ export function SettingItem({
   name,
   description,
   children,
+  scope,
   className,
 }: SettingItemProps) {
   return (
@@ -62,6 +58,7 @@ export function SettingItem({
         )}
       </div>
       <div className="flex items-center justify-end shrink-0 gap-2 min-w-0">
+        {scope ? <ScopeBadge scope={scope} /> : null}
         {children}
       </div>
     </div>

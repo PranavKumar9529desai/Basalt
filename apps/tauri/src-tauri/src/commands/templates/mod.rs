@@ -87,7 +87,7 @@ pub fn read_template_impl(
 
 #[tauri::command]
 pub fn list_templates(state: State<AppState>) -> AppResult<Vec<String>> {
-    let settings = state.effective_settings_map();
+    let settings = state.effective_settings();
     let vault_root = canonical_vault_path(&state)?;
     list_templates_impl(&settings, &vault_root)
 }
@@ -97,7 +97,7 @@ pub fn read_template(
     name: String,
     state: State<AppState>,
 ) -> AppResult<String> {
-    let settings = state.effective_settings_map();
+    let settings = state.effective_settings();
     read_template_impl(&state, &settings, &name)
 }
 

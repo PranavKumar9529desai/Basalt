@@ -464,6 +464,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-onboarding"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "basalt-parser"
 version = "0.1.0"
 dependencies = [
@@ -6281,6 +6289,7 @@ dependencies = [
  "basalt-drawing",
  "basalt-graph",
  "basalt-kanban",
+ "basalt-onboarding",
  "basalt-parser",
  "basalt-plugin-host",
  "basalt-search",

@@ -146,6 +146,8 @@ export interface BootResult {
   tree: FlatTreeNode[];
   /** Persisted settings from config.json (Tier 1: global) */
   settings: Record<string, unknown>;
+  /** Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1). */
+  vault_settings: Record<string, unknown>;
   /** Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local) */
   workspace: WorkspaceSnapshot;
   /** Rust boot phase durations in µs (TTI instrumentation, ADR-010). */

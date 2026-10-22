@@ -85,13 +85,32 @@ fn read_config_at(path: &std::path::Path) -> AppConfig {
         .unwrap_or_default()
 }
 
+pub fn save_config_checked(
+    app: &tauri::AppHandle,
+    config: &AppConfig,
+) -> Result<(), String> {
+    save_config_at(&config_path(app), config)
+}
+
+fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), String> {
+    use std::io::Write;
+
+    let parent = path
+        .parent()
+        .ok_or_else(|| "config path has no parent directory".to_owned())?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let json = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    temp.write_all(&json).map_err(|error| error.to_string())?;
+    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.persist(path)
+        .map_err(|error| error.error.to_string())?;
+    Ok(())
+}
+
 pub fn save_config(app: &tauri::AppHandle, config: &AppConfig) {
-    let path = config_path(app);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(config) {
-        let _ = std::fs::write(path, json);
+    if let Err(error) = save_config_checked(app, config) {
+        eprintln!("[config] failed to save config: {error}");
     }
 }
 pub fn register_vault_entry(app: &tauri::AppHandle, path: &str) {
